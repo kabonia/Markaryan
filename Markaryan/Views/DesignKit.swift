@@ -167,62 +167,6 @@ struct SourcePhotoCard: View {
     }
 }
 
-// MARK: Пока ИИ рисует
-
-/// Приглушённое фото, по которому идёт жёлтая линия, и сколько уже рисуем. Вместо серого мерцающего прямоугольника.
-struct DrawingCard: View {
-    let image: UIImage?
-    /// Русский ключ: «Рисуем».
-    var title = "Рисуем"
-    let since: Date
-    /// Сколько обычно, секунд: по ним идёт линейка (до конца не доходит, пока картинки нет).
-    var usual: TimeInterval = 40
-    /// Что можно делать, пока ждём; русские ключи.
-    var notes: [String]
-    var height: CGFloat = 230
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
-                ZStack {
-                    if let image {
-                        Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped().saturation(0.25).overlay(Theme.scene.opacity(0.45))
-                    } else { Theme.panelRaised }
-                    if !reduceMotion { sweep(context.date) }
-                }
-                .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            }
-            .accessibilityHidden(true)
-            TimelineView(.periodic(from: since, by: 1)) { context in
-                let spent = max(0, context.date.timeIntervalSince(since))
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: title.tr + " · " + Self.clock(spent)).font(.cardTitle).foregroundStyle(Theme.ink).monospacedDigit()
-                    MaketRuler(progress: 1 - exp(-1.6 * spent / max(1, usual)))
-                }
-            }
-            ForEach(notes, id: \.self) { note in Text(note.tr).captionStyle().fixedSize(horizontal: false, vertical: true) }
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
-        .accessibilityElement(children: .combine)
-    }
-
-    private func sweep(_ date: Date) -> some View {
-        GeometryReader { geo in
-            let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.8) / 2.8
-            let x = CGFloat(phase < 0.5 ? phase * 2 : 2 - phase * 2) * geo.size.width
-            Rectangle().fill(Theme.fill).frame(width: 3).shadow(color: Theme.fill.opacity(0.8), radius: 10).offset(x: x - 1.5)
-        }
-    }
-
-    /// «0:24».
-    static func clock(_ seconds: TimeInterval) -> String {
-        let s = max(0, Int(seconds))
-        return String(format: "%d:%02d", s / 60, s % 60)
-    }
-}
-
 // MARK: Не получилось
 
 /// Ошибка на месте картинки: что случилось и «Повторить». Текст уже переведён.

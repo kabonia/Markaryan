@@ -893,7 +893,9 @@ struct HouseMaterialsSection: View {
             if let problem = prices.problem {
                 Label(problem.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger)
             }
-            if let found = prices.found { cost(found) }
+            if prices.busy {
+                AIWaitCard(.materialPrices, stage: "Ищем цены…", place: .house)
+            } else if let found = prices.found { cost(found) }
             ForEach(sections, id: \.self) { section in
                 HouseCard(section) { rows(lines.filter { $0.section == section }) }
             }

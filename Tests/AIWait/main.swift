@@ -15,6 +15,11 @@ for work in AIWait.allCases {
 check(AIWait.smeta.worksInBackground && AIWait.roomDesign.worksInBackground && AIWait.materialPrices.worksInBackground, "answers come by themselves")
 check(!AIWait.render.worksInBackground && !AIWait.walkVideo.worksInBackground && !AIWait.photo360.worksInBackground, "frames need the app")
 check(AIWait.receipt.text().leave.contains("Побудьте"), "nothing is kept — stay")
+check(AIWait.facade.text().leave.contains("«Моих рендерах»") && AIWait.photoDesign.text().leave == AIWait.facade.text().leave, "designs by photo and facades are kept in one list")
+check(AIWait.walkVideo.text().app.contains("Дальше кадры рисуются и без него") && AIWait.photo360.text().app == AIWait.walkVideo.text().app, "a walk needs the app only at first")
+check(AIWait.render.text().app.contains("Не сворачивайте") && AIWait.housePhotos.text().app.contains("Не сворачивайте"), "other frames need the app to the end")
+check(AIWait.materialPrices.text(place: .room).leave.contains("в комнате") && AIWait.materialPrices.text().leave.contains("«Моих файлах»"), "a screen may keep the result elsewhere")
+check(AIWait.clock(24.9) == "0:24" && AIWait.clock(725) == "12:05" && AIWait.clock(-3) == "0:00" && AIWait.clock(.nan) == "0:00", "the clock")
 check(AIWait.roomDesign.text().leave.contains("в комнате") && AIWait.quoteCheck.text().leave.contains("«Моих файлах»"), "where the result is")
 
 // Время: сколько считает экран, важнее общего.

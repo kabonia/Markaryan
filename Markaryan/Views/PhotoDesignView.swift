@@ -200,7 +200,7 @@ struct PhotoDesignView: View {
     @ViewBuilder private func work(_ source: UIImage) -> some View {
         Group {
             if let run {
-                DrawingCard(image: run.base, since: run.startedAt, usual: 40, notes: PhotoDesignCenter.waitNotes)
+                AIWaitCard(.photoDesign, stage: "Рисуем", startedAt: run.startedAt, picture: run.base)
             } else if let failure, current == nil {
                 DesignFailureCard(text: failure) { generate() }
             } else if let current {
@@ -638,9 +638,6 @@ struct PhotoDesignView: View {
     private var pending: [UUID: (signature: String, key: String)] = [:]
 
     /// Пока ИИ рисует: картинка рисуется, только пока приложение открыто.
-    static let waitNotes = ["Обычно до минуты. Можно уйти с экрана — картинка сохранится здесь и в «Моих рендерах».",
-                            "Приложение не сворачивайте: без него ИИ остановится и продолжит, когда вернётесь."]
-
     func start(_ ask: Ask, record: PhotoDesignRecord, store: AppStore) {
         let id = record.id
         guard runs[id] == nil else { return }

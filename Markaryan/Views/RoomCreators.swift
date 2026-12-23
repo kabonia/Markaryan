@@ -390,19 +390,13 @@ struct PlanFromImageView: View {
                     .disabled(busy || !plans.isEmpty)
                     Text("Лучше всего — ровный снимок сверху, где видны размеры или площади комнат.").font(.footnote).foregroundStyle(Theme.muted)
                 }
-                if (image != nil || busy) && plans.isEmpty {
+                if busy, plans.isEmpty {
+                    // Черновик чтения держит объект, а не экран: вернулись — результат уже здесь.
+                    AIWaitCard(.planPhoto, stage: "Находим комнаты и размеры")
+                } else if image != nil, plans.isEmpty {
                     StepCard(number: 2, title: "ИИ читает план") {
-                        if busy {
-                            HStack(spacing: 10) {
-                                Image(systemName: "wand.and.stars").foregroundStyle(Theme.accent).symbolEffect(.pulse, isActive: busy)
-                                Text("Находим комнаты и размеры… 20–60 секунд").foregroundStyle(Theme.muted)
-                            }
-                            SkeletonBlock(height: 14)
-                            SkeletonBlock(height: 14, width: 180)
-                        } else {
-                            PrimaryButton(title: "Прочитать план", icon: "wand.and.stars") { Task { await read() } }
-                            PaidNote(kind: "json")
-                        }
+                        PrimaryButton(title: "Прочитать план", icon: "wand.and.stars") { Task { await read() } }
+                        PaidNote(kind: "json")
                     }
                 }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }

@@ -436,7 +436,7 @@ struct CineWalkScreen: View {
             HStack {
                 Text(verbatim: roomNow).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(verbatim: DrawingCard.clock(player.time) + " / " + DrawingCard.clock(player.duration)).monospacedDigit()
+                Text(verbatim: AIWait.clock(player.time) + " / " + AIWait.clock(player.duration)).monospacedDigit()
             }
             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
         }
@@ -444,7 +444,7 @@ struct CineWalkScreen: View {
         .background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Перемотка")
-        .accessibilityValue(Text(verbatim: roomNow + ", " + DrawingCard.clock(player.time)))
+        .accessibilityValue(Text(verbatim: roomNow + ", " + AIWait.clock(player.time)))
         .accessibilityAdjustableAction { direction in player.seek(to: player.time + (direction == .increment ? 5 : -5)) }
     }
 
@@ -731,31 +731,22 @@ extension CineWalkStore {
     }
 }
 
-/// Полоса прогресса «iPhone снимает» поверх экрана.
+/// «iPhone собирает ролик» поверх экрана.
 struct CineWalkProgressOverlay: View {
     let progress: Double
     let stage: String
-    /// «Отмена» — если съёмку можно остановить.
+    /// «Остановить» — если съёмку можно остановить.
     var onCancel: (() -> Void)?
+
+    private var lines: [WaitCard.Line] {
+        let own = WaitCard.Line("iphone", "Около минуты, бесплатно. Собирает сам iPhone — не сворачивайте приложение.")
+        return stage.isEmpty ? [own] : [.init("film", stage), own]
+    }
+
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "film.stack").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.sceneAccent)
-            ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 230)
-            Text("Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
-            Text(stage).font(.subheadline).foregroundStyle(Theme.onScene)
-            Text("Около минуты, бесплатно. Собирает сам iPhone — не сворачивайте приложение.").font(.subheadline).foregroundStyle(Theme.onScene)
-                .multilineTextAlignment(.center).padding(.horizontal, 34)
-            if let onCancel {
-                Button { Haptics.tap(); onCancel() } label: {
-                    Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
-                        .padding(.horizontal, 22).frame(minHeight: 44)
-                        .background(Theme.onScene.opacity(0.16), in: MaketPlate())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 6)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.88))
+        WaitCard(title: "Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %", clip: "reel", expected: 60, progress: progress,
+                 lines: lines, onCancel: onCancel)
+            .overScene()
     }
 }
 

@@ -75,6 +75,8 @@ struct FurnitureEditorView: View {
     @State private var renders: [UIImage] = []
     @State private var renderIndex = 0
     @State private var renderBusy = false
+    /// Идёт правка отмеченного места, а не новый рендер.
+    @State private var renderFixing = false
     @State private var renderMark: CGPoint?
     @State private var renderEdit = false
     /// «По вашему фото» из листа правки: выбор фото открывается, когда лист уже закрылся (иначе iOS его не покажет).
@@ -244,7 +246,7 @@ struct FurnitureEditorView: View {
                         if expanded && mode != .render { floatingBar(plan, walls: walls) }
                     }
                 }
-                .overlay { if recognizing { busy("ИИ смотрит на фото…") } }
+                .overlay { if recognizing { AIWaitCard(.ownMaterial, stage: "Узнаём предмет").overScene() } }
                 .frame(maxHeight: .infinity)
             if !expanded {
                 if mode == .render {
@@ -537,19 +539,8 @@ struct FurnitureEditorView: View {
         .accessibilityHint("Закрыть")
     }
 
-    private func busy(_ text: String, detail: String? = nil) -> some View {
-        VStack(spacing: 12) {
-            ProgressView().tint(Theme.accent).controlSize(.large)
-            Text(text.tr).font(.headline).foregroundStyle(Theme.ink)
-            if let detail {
-                Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, 26).padding(.vertical, 22)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .shadow(color: Theme.glassShadow, radius: 18, y: 10)
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.18))
+    private var renderWait: some View {
+        AIWaitCard(renderFixing ? .renderEdit : .render, stage: renderFixing ? "Меняем отмеченное место" : "Рисуем рендер").overScene()
     }
 
     // MARK: По фото: ИИ понимает, что это, — поставить в комнату, на стены или пол, на предмет или на рендер
@@ -772,7 +763,7 @@ struct FurnitureEditorView: View {
                         Text("Обычно 30–60 секунд").font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
-                if renderBusy { busy("Рисуем рендер…", detail: "Обычно 30–60 секунд") }
+                if renderBusy { renderWait }
             }
         }
         .onAppear { loadRenders() }
@@ -964,8 +955,9 @@ struct FurnitureEditorView: View {
         let fov = renderFOV[ObjectIdentifier(current)]
         renderEdit = false
         renderBusy = true
+        renderFixing = true
         Task {
-            defer { renderBusy = false }
+            defer { renderBusy = false; renderFixing = false }
             do {
                 guard let result = try await RoomPictureEdit.apply(to: current, at: mark, text: text, reference: reference, planID: planID,
                                                                    proposalID: proposalID, fov: fov, store: store) else { return }

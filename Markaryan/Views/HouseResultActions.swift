@@ -287,11 +287,7 @@ struct HouseVisualCard: View {
                 SavePictureToObjectButton(image: picture, title: "Дом с отделкой")
             }
             if drawing {
-                VStack(spacing: 10) {
-                    SkeletonBlock(height: 180, radius: Theme.Radius.card)
-                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Рисуем дом… около 1–2 минут").font(.subheadline).foregroundStyle(Theme.muted) }
-                }
-                .frame(maxWidth: .infinity)
+                AIWaitCard(.render, stage: "Рисуем дом", place: .here)
             } else {
                 PrimaryButton(title: picture == nil ? "Сделать рендер" : "Сделать ещё раз", icon: "wand.and.stars") { Task { await draw() } }
                 LockedPriceNote(frames: 1)

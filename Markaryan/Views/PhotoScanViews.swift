@@ -955,10 +955,9 @@ struct PhotoCaptureView: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
                 .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
                 .padding(.horizontal, 24)
-            ProgressRing(progress: f, size: 96, lineWidth: 7, caption: "готово")
-            Text("Собираем 3D‑модель…").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
-            Text("Обычно 2–10 минут, бесплатно. Не сворачивайте приложение: модель собирается прямо на iPhone.").font(.subheadline).foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center).padding(.horizontal, 40)
+            WaitCard(title: "Собираем 3D‑модель…".tr + " \(Int(f * 100)) %", expected: 360, progress: f,
+                     lines: [.init("iphone", "Обычно 2–10 минут, бесплатно. Не сворачивайте приложение: модель собирается прямо на iPhone.")])
+                .padding(.horizontal, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(MeshBackground())
     }

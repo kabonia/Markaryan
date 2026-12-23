@@ -88,7 +88,7 @@ struct DesignRequestSheet: View {
     @ViewBuilder private func myRoom(_ style: DesignStyle) -> some View {
         let id = plan.map { StylePreviews.key($0.id, style.id) } ?? ""
         if let run = previews.runs[id] {
-            DrawingCard(image: StylePicture.image(style.id), since: run, usual: 40, notes: ["Обычно до минуты. Картинка сохранится у этой комнаты."], height: 170)
+            AIWaitCard(.stylePreview, startedAt: run, picture: StylePicture.image(style.id))
         } else if let image = own[style.id] {
             Button { Haptics.tap(); viewing = FloorPlanDetailView.PhotoSheetItem(image: image) } label: {
                 Image(uiImage: image).resizable().scaledToFit()

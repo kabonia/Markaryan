@@ -130,9 +130,7 @@ struct FacadeView: View {
     @ViewBuilder private var work: some View {
         Group {
             if let run = center.run {
-                DrawingCard(image: run.base, since: run.startedAt, usual: 40,
-                            notes: ["Обычно до минуты. Можно уйти с экрана — картинка сохранится здесь и в «Моих рендерах».",
-                                    "Приложение не сворачивайте: без него ИИ остановится и продолжит, когда вернётесь."])
+                AIWaitCard(.facade, stage: "Рисуем", startedAt: run.startedAt, picture: run.base)
             } else if let current {
                 result(current)
             } else if let source {

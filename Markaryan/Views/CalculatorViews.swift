@@ -453,7 +453,9 @@ struct CalculatorView: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader("Цены города", note: fit?.rows.isEmpty == false ? fit?.city : nil, inCard: true)
                 if let fit, !fit.rows.isEmpty { foundPrices(fit) }
-                if fit == nil || fit?.missing.isEmpty == false { searchRow(result, owner: owner, count: fit?.missing.count ?? result.purchasableLines(for: kind).count) }
+                if let since = prices.searching[owner] {
+                    AIWaitCard(.materialPrices, stage: "Ищем цены…", startedAt: since)
+                } else if fit == nil || fit?.missing.isEmpty == false { searchRow(result, owner: owner, count: fit?.missing.count ?? result.purchasableLines(for: kind).count) }
                 if let failure = prices.failures[owner] {
                     Label(failure.text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
                     if failure.needsTopUp { PlaceLink(place: .credits) { Text("Пополнить").font(.subheadline.weight(.bold)).maketWordLink() } }
@@ -476,14 +478,13 @@ struct CalculatorView: View {
     }
 
     @ViewBuilder private func searchRow(_ result: CalculationResult, owner: UUID, count: Int) -> some View {
-        let searching = prices.searching[owner] != nil
         let block = store.priceCity.searchBlock
         PriceCityRow(plain: true)
-        MaketButton(title: searching ? "Ищем цены…" : "Найти цены в магазинах", icon: "magnifyingglass", primary: false, fill: true) {
+        MaketButton(title: "Найти цены в магазинах", icon: "magnifyingglass", primary: false, fill: true) {
             prices.search(kind, result, city: store.projectCityOrNil)
         }
-        .maketDisabled(searching ? "Обычно до минуты" : block)
-        if block == nil, !searching { PaidNote(kind: "priceEstimate25", items: min(FoundPrices.batch, count)) }
+        .maketDisabled(block)
+        if block == nil { PaidNote(kind: "priceEstimate25", items: min(FoundPrices.batch, count)) }
     }
 
     /// Расчёт с ценами — текстом для отправки.

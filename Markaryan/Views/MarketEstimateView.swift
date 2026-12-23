@@ -388,16 +388,7 @@ struct MarketEstimateView: View {
     }
 
     private var waiting: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                GradientIconTile("magnifyingglass", size: 48, clip: "magic")
-                Text(String(format: "Ищем цены: %@".tr, store.priceCity.title)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 6)
-                ProgressView()
-            }
-            ForEach(AIWait.materialPrices.text(tr: { $0.tr }).lines, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Theme.muted) }
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        AIWaitCard(.materialPrices, stage: String(format: "Ищем цены: %@".tr, store.priceCity.title), place: .room)
     }
 
     // MARK: Готово

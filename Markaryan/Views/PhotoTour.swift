@@ -347,18 +347,10 @@ struct PhotoTourScreen: View {
 
     /// iPhone собирает видео: ход и «Остановить».
     private func filming(_ value: Double) -> some View {
-        VStack(spacing: 14) {
-            ProgressView(value: value).tint(Theme.fill).environment(\.colorScheme, .dark).frame(width: 220)
-            Text(verbatim: "Собираем видео…".tr + " \(Int(value * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
-            Text("Собирает сам iPhone — бесплатно. Не сворачивайте приложение.").font(.subheadline).foregroundStyle(Theme.onScene)
-                .multilineTextAlignment(.center).padding(.horizontal, 30)
-            Button { Haptics.tap(); exportTask?.cancel() } label: {
-                Text("Остановить").font(.headline).foregroundStyle(Theme.onScene)
-                    .padding(.horizontal, 22).frame(minHeight: 48).background(Theme.onScene.opacity(0.16), in: MaketPlate())
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.88))
+        WaitCard(title: "Собираем видео…".tr + " \(Int(value * 100)) %", clip: "reel", progress: value,
+                 lines: [.init("iphone", "Собирает сам iPhone — бесплатно. Не сворачивайте приложение.")],
+                 onCancel: { exportTask?.cancel() })
+            .overScene()
     }
 
     // MARK: Дела

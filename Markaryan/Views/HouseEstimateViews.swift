@@ -330,13 +330,11 @@ struct HouseEstimateParamsView: View {
     /// До отправки — что это и сколько стоит; после — где появится результат и ссылка туда.
     @ViewBuilder private var aiCard: some View {
         if aiSent {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Смета считается", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.success)
-                ForEach(AIWait.smeta.text(tr: { $0.tr }).lines, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Theme.muted) }
+            VStack(spacing: 10) {
+                AIWaitCard(.smeta, stage: "Смета считается")
                 PlaceLink(place: .estimate) { MaketButtonFace(title: "Открыть «Мои сметы»", icon: "doc.text", kind: .second) }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
         } else {
             MaketActionGroup {
                 MaketActionRow(symbol: "doc.text.magnifyingglass", title: "Точный расчёт ИИ‑сметчиком",

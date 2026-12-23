@@ -766,22 +766,12 @@ struct ReelMakerView: View {
     // MARK: Сборка
 
     private func renderingSection(_ value: Double, _ stage: ReelComposer.Stage) -> some View {
-        VStack(spacing: 18) {
-            ProgressRing(progress: value, size: 120, lineWidth: 8, caption: "готово")
-                .animation(.easeOut(duration: 0.25), value: value)
-            Text(stageTitle(stage)).font(.cardTitle).foregroundStyle(Theme.ink)
-            Text("Обычно около минуты. Не сворачивайте приложение: ролик собирает сам iPhone.").captionStyle().multilineTextAlignment(.center)
-            Button(role: .cancel) { model.cancel() } label: {
-                Label("Отменить", systemImage: "xmark").font(.buttonLabel).foregroundStyle(Theme.danger)
-                    .padding(.horizontal, 22).padding(.vertical, 12)
-                    .background(Theme.dangerTint, in: MaketPlate())
-            }
-            .buttonStyle(.pressScale)
-        }
-        .padding(.vertical, 36).frame(maxWidth: .infinity).softCard()
+        WaitCard(title: stageTitle(stage), clip: "reel", progress: value,
+                 lines: [.init("iphone", "Обычно около минуты. Не сворачивайте приложение: ролик собирает сам iPhone.")],
+                 onCancel: { model.cancel() })
     }
 
-    private func stageTitle(_ stage: ReelComposer.Stage) -> LocalizedStringKey {
+    private func stageTitle(_ stage: ReelComposer.Stage) -> String {
         switch stage {
         case .voice: return "Записываем голос за кадром…"
         case .frames: return "Рисуем кадры…"

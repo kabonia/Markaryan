@@ -173,7 +173,8 @@ struct FinishTryOnView: View {
     @ViewBuilder private func work(_ source: UIImage) -> some View {
         Group {
             if let working {
-                DrawingCard(image: source, title: stage.isEmpty ? "Примеряем" : stage, since: working, usual: 6, notes: ["Обычно несколько секунд. Считает сам iPhone."])
+                WaitCard(title: stage.isEmpty ? "Примеряем" : stage, picture: source, startedAt: working, expected: 6,
+                         lines: [.init("iphone", "Обычно несколько секунд. Считает сам iPhone.")])
             } else if let result {
                 resultCard(before: source, after: result)
             } else {

@@ -98,15 +98,7 @@ struct HouseWaitCard: View {
     let scan: HouseScanRemote
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Собираем макет дома").maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
-            MaketRuler(progress: max(0.04, scan.progress ?? 0))
-            Text(verbatim: HouseScanCenter.stage(scan)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHero)
-            Text(verbatim: AIWait.houseOutside.text(tr: { $0.tr }).spoken)
-                .font(.subheadline).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true)
-        }
-        .maketHero()
-        .accessibilityElement(children: .combine)
+        AIWaitCard(.houseOutside, stage: HouseScanCenter.stage(scan), startedAt: scan.date, progress: scan.progress.flatMap { $0 > 0 ? $0 : nil })
     }
 }
 

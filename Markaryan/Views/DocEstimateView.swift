@@ -13,16 +13,23 @@ struct DocEstimateProgressCard: View {
     private let stages: [(String, String)] = [("read", "Читаем листы"), ("merge", "Собираем список работ"), ("norms", "Считаем материалы и технику"), ("prices", "Ищем цены в вашем городе"), ("audit", "Проверяем, что не забыли"), ("additions", "Добавляем забытое"), ("verify", "Перепроверяем крупные цены")]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                GradientIconTile(job.error == nil ? "wand.and.stars" : "exclamationmark.triangle.fill", size: 44, clip: job.error == nil ? "ai" : nil)
-                Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 6)
-                if job.error == nil { ProgressView() }
+        if let error = job.error {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    GradientIconTile("exclamationmark.triangle.fill", size: 44)
+                    Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 6)
+                }
+                failed(error)
             }
-            if let error = job.error { failed(error) } else { steps }
+            .padding(16).softCard()
+        } else {
+            VStack(spacing: 10) {
+                AIWaitCard(.smeta, stage: job.title, startedAt: job.startedAt, progress: job.progress > 0 ? job.progress : nil)
+                VStack(alignment: .leading, spacing: 10) { steps }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            }
         }
-        .padding(16).softCard()
     }
 
     /// «Повторить» открывает анкету с теми же файлами: загружать их заново не нужно, прочитанные листы сервер помнит.
@@ -46,11 +53,9 @@ struct DocEstimateProgressCard: View {
                     Text(index == current ? DocEstimateCenter.stageText(job.stage, server: job.stageTitle) : stage.1.tr).font(.subheadline.weight(index == current ? .semibold : .regular))
                         .foregroundStyle(index <= current ? Theme.ink : Theme.muted)
                     Spacer(minLength: 6)
-                    if index == current, job.progress > 0, job.progress < 1 { Text("\(Int(job.progress * 100)) %").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted) }
                 }
             }
         }
-        Text(AIWait.smeta.text(tr: { $0.tr }).spoken).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 

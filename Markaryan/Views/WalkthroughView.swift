@@ -2692,23 +2692,10 @@ struct WalkthroughView: View {
             if filming {
                 CineWalkProgressOverlay(progress: progress, stage: status.title, onCancel: { cancelCine() })
             } else {
-                VStack(spacing: 14) {
-                    ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 220)
-                    Text(String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
-                    if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(Theme.onScene) }
-                    Text(FrameWait.film.now(prepared: status.prepared).tr)
-                        .font(.subheadline).foregroundStyle(Theme.onScene).multilineTextAlignment(.center).padding(.horizontal, 30)
-                    HStack(spacing: 12) {
-                        MinimizeTaskButton { dismiss() }
-                        Button { Haptics.tap(); cancelCine() } label: {
-                            Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
-                                .padding(.horizontal, 22).frame(minHeight: 44)
-                                .background(Theme.onScene.opacity(0.16), in: MaketPlate())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.85))
+                AIWaitCard(.walkVideo, stage: String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total),
+                           progress: status.done > 0 ? progress : nil, app: FrameWait.film.now(prepared: status.prepared),
+                           onHide: { dismiss() }, onCancel: { cancelCine() })
+                    .overScene()
             }
         }
     }
@@ -3479,20 +3466,10 @@ struct WalkthroughView: View {
     }
 
     private func exportOverlay(_ progress: Double) -> some View {
-        VStack(spacing: 14) {
-            ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 220)
-            Text("Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
-            Text("Снимает сам iPhone — бесплатно, 2–5 минут. Не сворачивайте приложение.").font(.subheadline).foregroundStyle(Theme.onScene)
-                .multilineTextAlignment(.center).padding(.horizontal, 30)
-            Button { Haptics.tap(); exportTask?.cancel() } label: {
-                Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
-                    .padding(.horizontal, 22).frame(minHeight: 44)
-                    .background(Theme.onScene.opacity(0.16), in: MaketPlate())
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 6)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.85))
+        WaitCard(title: "Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %", clip: "reel", expected: 200, progress: progress,
+                 lines: [.init("iphone", "Снимает сам iPhone — бесплатно, 2–5 минут. Не сворачивайте приложение.")],
+                 onCancel: { exportTask?.cancel() })
+            .overScene()
     }
 
     // MARK: Видео и ИИ‑кадр

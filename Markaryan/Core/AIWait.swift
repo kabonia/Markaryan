@@ -19,7 +19,7 @@ enum AIWait: String, CaseIterable, Sendable {
     // Работы и материалы
     case defects, ownMaterial, picture
     // Свои у ожидания: в ценах это тоже «Рендер»
-    case renderEdit, roomLook, presentation, housePhotos
+    case renderEdit, roomLook, presentation, housePhotos, stylePreview
 
     /// Где человек найдёт результат, если уйдёт с экрана.
     enum Place: Sendable {
@@ -41,6 +41,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .photo360: return "Фото 360°"
         case .house360: return "Дом в 360°"
         case .housePhotos: return "Картинки дома"
+        case .stylePreview: return "Ваша комната в этом стиле"
         case .walkVideo: return "Видеоролик прогулки"
         case .planPhoto: return "План по фото"
         case .roomSize: return "Размеры по фото"
@@ -61,7 +62,7 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Сколько обычно длится, русский ключ. У прогулки и 360° время зависит от числа комнат — его считает экран (`expected`).
     private var usual: String {
         switch self {
-        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture: return "Обычно до минуты."
+        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture, .stylePreview: return "Обычно до минуты."
         case .planPhoto, .materialPrices: return "Обычно до минуты, иногда две."
         case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return "Обычно 1–2 минуты."
         case .houseOutside, .shopPrices: return "Обычно 1–3 минуты."
@@ -72,7 +73,7 @@ enum AIWait: String, CaseIterable, Sendable {
 
     var place: Place {
         switch self {
-        case .roomDesign, .render, .renderEdit, .roomLook, .presentation, .planPhoto, .scanDetails: return .room
+        case .roomDesign, .render, .renderEdit, .roomLook, .presentation, .planPhoto, .scanDetails, .stylePreview: return .room
         case .quoteCheck, .photoCount, .roomSize, .materialPrices, .picture: return .files
         case .photoDesign, .facade: return .designs
         case .smeta: return .money
@@ -111,17 +112,18 @@ enum AIWait: String, CaseIterable, Sendable {
     }
 
     /// `expected` — сколько секунд займёт именно эта задача, если экран знает (RenderSpeed, `LiveProgress.start(expected:)`).
-    func text(expected: TimeInterval? = nil, tr: Translate = { $0 }) -> Text {
-        Text(time: expected.flatMap { Self.time($0, tr: tr) } ?? tr(usual), leave: tr(leave), app: tr(app))
+    /// `place` — если на этом экране результат ложится не туда, куда обычно (цены дома остаются у дома, а не в файлах).
+    func text(expected: TimeInterval? = nil, place: Place? = nil, tr: Translate = { $0 }) -> Text {
+        Text(time: expected.flatMap { Self.time($0, tr: tr) } ?? tr(usual), leave: tr(Self.leave(place ?? self.place)), app: tr(app))
     }
 
-    private var leave: String {
+    private static func leave(_ place: Place) -> String {
         switch place {
         case .room: return "Можно уйти с экрана — результат появится в комнате."
         case .files: return "Можно уйти с экрана — результат появится в «Моих файлах»."
         case .money: return "Можно уйти с экрана — смета появится в «Деньгах»."
         case .shopping: return "Можно уйти с экрана — цены лягут в закупку."
-        case .designs: return "Можно уйти с экрана — картинка появится в «Дизайне по фото»."
+        case .designs: return "Можно уйти с экрана — картинка сохранится здесь и в «Моих рендерах»."
         case .walk: return "Экран можно спрятать — готовое останется в этой прогулке."
         case .house: return "Экран можно спрятать — готовое останется у этого дома."
         case .here: return "Побудьте на этом экране — результат появится здесь."
@@ -129,8 +131,10 @@ enum AIWait: String, CaseIterable, Sendable {
     }
 
     private var app: String {
-        worksInBackground ? "Приложение можно свернуть — пришлём уведомление."
-            : "Не сворачивайте приложение: без него ИИ остановится и продолжит, когда вернётесь."
+        if worksInBackground { return "Приложение можно свернуть — пришлём уведомление." }
+        // Виды снимает сам iPhone, а кадры по ним рисуются и без приложения (Core/FrameCourier.swift).
+        if place == .walk { return "Первые минуты не сворачивайте приложение: iPhone снимает виды. Дальше кадры рисуются и без него." }
+        return "Не сворачивайте приложение: без него ИИ остановится и продолжит, когда вернётесь."
     }
 
     /// «Около 12 минут.» — по расчёту экрана; меньше полутора минут — «Около минуты.».
@@ -141,12 +145,18 @@ enum AIWait: String, CaseIterable, Sendable {
         return String(format: tr("Около %lld мин."), minutes)
     }
 
+    /// Сколько уже идёт: «0:24», «12:05».
+    static func clock(_ seconds: TimeInterval) -> String {
+        let whole = seconds.isFinite ? max(0, Int(min(seconds, 360_000))) : 0
+        return String(format: "%d:%02d", whole / 60, whole % 60)
+    }
+
     // MARK: Ход по времени — когда настоящего нет
 
     /// Сколько секунд обычно длится: по ним идёт линейка на карточке ожидания, пока сервер молчит.
     var typical: TimeInterval {
         switch self {
-        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture: return 40
+        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture, .stylePreview: return 40
         case .planPhoto, .materialPrices: return 60
         case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return 100
         case .houseOutside, .shopPrices: return 120
@@ -190,6 +200,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .photoCount: return "count"
         case .defects: return "remarks"
         case .picture: return "ai"
+        case .stylePreview: return "variants"
         }
     }
 

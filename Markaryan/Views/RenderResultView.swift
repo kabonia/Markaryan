@@ -194,15 +194,7 @@ struct RenderResultView: View {
     }
 
     private func wait(since: Date) -> some View {
-        VStack(spacing: 14) {
-            TimelineView(.periodic(from: since, by: 1)) { context in
-                Text(verbatim: "Меняем отмеченное место".tr + " · " + DrawingCard.clock(context.date.timeIntervalSince(since)))
-                    .font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
-            }
-            ProgressView().tint(Theme.sceneAccent)
-            Text("Обычно 1–2 минуты. Не сворачивайте приложение.").font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.85)).multilineTextAlignment(.center)
-        }
-        .padding(24).background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)).padding(24)
+        AIWaitCard(.renderEdit, stage: "Меняем отмеченное место", startedAt: since).frame(maxWidth: 460).padding(20)
     }
 
     // MARK: Действия

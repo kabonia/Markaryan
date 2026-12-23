@@ -445,16 +445,8 @@ struct HouseOutsideView: View {
 
     /// Рисуем: сколько готово, сколько ждать, можно ли уйти.
     private func waiting(_ title: String, done: Int, total: Int, wait: AIWait) -> some View {
-        VStack(spacing: 14) {
-            ProgressView(value: Double(done), total: Double(max(1, total))).environment(\.colorScheme, .dark).frame(width: 220)
-            Text(title).font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
-            VStack(spacing: 6) {
-                ForEach(wait.text(tr: { $0.tr }).lines, id: \.self) { Text(verbatim: $0) }
-            }
-            .font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.88)).multilineTextAlignment(.center).padding(.horizontal, 30)
-            MinimizeTaskButton { dismiss() }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.9)).ignoresSafeArea()
+        // Кадры идут пачками: пока первого нет, линейка живёт по времени, а не стоит на нуле.
+        AIWaitCard(wait, stage: title, progress: done > 0 ? Double(done) / Double(max(1, total)) : nil, onHide: { dismiss() }).overScene()
     }
 
     // MARK: Рендер: один выбор с ценой

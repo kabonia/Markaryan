@@ -131,7 +131,7 @@ struct UserMaterialEditor: View {
     private func photo(_ image: UIImage) -> some View {
         Group {
             if let recognizing {
-                DrawingCard(image: image, title: "Узнаём материал", since: recognizing, usual: 15, notes: ["Обычно до минуты. Побудьте на этом экране."], height: 200)
+                AIWaitCard(.ownMaterial, stage: "Узнаём материал", startedAt: recognizing, picture: image)
             } else {
                 SourcePhotoCard(image: image, tag: "Ваш образец", camera: { showCamera = true }, gallery: { showGallery = true })
             }
@@ -328,7 +328,7 @@ struct UserMaterialsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let recognizing { DrawingCard(image: photo, title: "Узнаём предмет", since: recognizing, usual: 15, notes: ["Обычно до минуты. Побудьте на этом экране."], height: 180) }
+                if let recognizing { AIWaitCard(.ownMaterial, stage: "Узнаём предмет", startedAt: recognizing, picture: photo) }
                 if let problem { DesignFailureCard(text: problem) }
                 if isEmpty {
                     MaketEmptyState(clip: "mats", title: "Ваша плитка и ваш диван — в рендере",

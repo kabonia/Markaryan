@@ -676,13 +676,3 @@ struct StopTaskConfirmation: ViewModifier {
         }
     }
 }
-
-/// «Спрятать этот экран»: экран задачи закрывается, а задача идёт дальше — её видно на плашке поверх приложения.
-struct MinimizeTaskButton: View {
-    var action: () -> Void
-    var body: some View {
-        Button { Haptics.tap(); action() } label: { MaketButtonFace(title: AIWait.hideScreen, icon: "chevron.down", wide: false) }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            .padding(.top, 8)
-    }
-}
