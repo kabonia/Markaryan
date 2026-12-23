@@ -272,7 +272,7 @@ struct DocWorkRow: View {
     /// «12 м² × 1 200 ₽».
     private var quantity: String {
         let price = work.price?.hasPrice == true ? MoneyText.full(work.price?.typical ?? 0) : "нет цены".tr
-        return CalculationEngine.format(work.quantity) + " " + work.unit.tr + " × " + price
+        return CalculationEngine.format(work.quantity) + " " + work.unit.trUnit(work.quantity) + " × " + price
     }
 
     private var details: some View {
@@ -305,7 +305,7 @@ struct DocWorkRow: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name.tr).font(.subheadline).foregroundStyle(Theme.ink)
-                Text(CalculationEngine.format(item.quantity) + " " + item.unit.tr).font(.footnote).foregroundStyle(Theme.muted)
+                Text(CalculationEngine.format(item.quantity) + " " + item.unit.trUnit(item.quantity)).font(.footnote).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(MoneyText.full(item.sum ?? 0)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)

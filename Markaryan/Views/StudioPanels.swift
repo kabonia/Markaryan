@@ -1064,7 +1064,7 @@ struct StudioEstimatePanel: View {
         case .purchase:
             return e.lines.filter { $0.material > 0 || $0.furniture > 0 }.map { line in
                 let qty = line.unit == "шт." ? StudioNumber.decimal(max(1, line.quantity), digits: 0) + " " + "шт.".tr
-                    : StudioNumber.decimal(line.quantity * (line.group == "Полы" || line.group == "Стены" ? StudioEstimate.waste : 1), digits: 1) + " " + line.unit.tr
+                    : StudioNumber.decimal(line.quantity * (line.group == "Полы" || line.group == "Стены" ? StudioEstimate.waste : 1), digits: 1) + " " + line.unit.trUnit(line.quantity)
                 // Мебель с выбранным товаром — по цене товара.
                 let chosen: String = (line.group == "Мебель" && line.source == .user) ? " · " + "цена товара".tr : ""
                 return Row(id: line.id, icon: line.group == "Мебель" ? "shippingbox.fill" : "cart.fill", palette: line.group == "Мебель" ? .orange : .green,
@@ -1279,7 +1279,7 @@ struct StudioEstimateLinesList: View {
 
     private func detail(_ line: StudioEstimate.Line) -> String {
         let digits = line.unit == "шт." ? 0 : 1
-        var parts = [StudioNumber.decimal(line.quantity, digits: digits) + " " + line.unit.tr]
+        var parts = [StudioNumber.decimal(line.quantity, digits: digits) + " " + line.unit.trUnit(line.quantity)]
         if showRoom { parts.append(line.room.tr) }
         if line.labor > 0 && line.material + line.furniture > 0 {
             parts.append(String(format: "работа %@".tr, StudioMoney.full(line.labor)))
@@ -1695,7 +1695,7 @@ private struct StudioOutsideCard: View {
                         Text(item.line.name { $0.tr }).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Text(HouseTakeoff.fmt(item.line.quantity, item.line.quantity < 20 ? 1 : 0) + " " + item.line.unit.tr)
+                        Text(HouseTakeoff.fmt(item.line.quantity, item.line.quantity < 20 ? 1 : 0) + " " + item.line.unit.trUnit(item.line.quantity))
                             .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(Theme.ink)
                     }
                 }

@@ -933,7 +933,7 @@ struct HouseMaterialsSection: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(line.name { $0.tr }).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
-                        Text("\(HouseTakeoff.fmt(line.quantity, line.quantity < 20 ? 1 : 0)) \(line.unit.tr)").font(.subheadline.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.ink)
+                        Text("\(HouseTakeoff.fmt(line.quantity, line.quantity < 20 ? 1 : 0)) \(line.unit.trUnit(line.quantity))").font(.subheadline.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.ink)
                     }
                     Text(line.note { $0.tr }).font(.footnote).foregroundStyle(Theme.muted)
                 }

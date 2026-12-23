@@ -314,7 +314,7 @@ struct RoomMaterialsView: View {
 
     /// Крупно — сколько нести к кассе; количество в метрах и норма — пояснением.
     private func goodsRow(_ line: MaterialLine) -> some View {
-        let amount = ParcelRules.format(line.quantity, digits: line.quantity < 10 ? 1 : 0) + " " + line.unit.tr
+        let amount = ParcelRules.format(line.quantity, digits: line.quantity < 10 ? 1 : 0) + " " + line.unit.trUnit(line.quantity)
         let packs = line.packs.flatMap { count in line.pack.map { "\(count) × " + $0.trNumbers } }
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
