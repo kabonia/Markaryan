@@ -390,7 +390,7 @@ struct HomeView: View {
             }
             // Частые действия, которые были здесь раньше: смета по документам, обмер дома, размеры по фото, AR‑рулетка.
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                PlaceLink(place: .estimateDocs) label: {
+                PlaceLink(place: .estimateDocs) {
                     IconTileLabel(title: "Смета по документам", symbol: "doc.text.magnifyingglass", palette: .teal, lead: "PDF, DWG", caption: "объёмы и цены")
                 }
                 .buttonStyle(TiltPressStyle(haptic: true))
