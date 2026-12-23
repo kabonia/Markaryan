@@ -557,24 +557,6 @@ extension SmetaProBackup {
         return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : (name == "Новый объект" ? name.tr : name)
     }
 
-    /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект.
-    func moveFloorPlan(_ planID: FloorPlan.ID, to target: UUID) {
-        guard target != activeProjectID, let plan = floorPlans.first(where: { $0.id == planID }),
-              projectWorkspaces.contains(where: { $0.id == target }) else { return }
-        // Работы комнаты (расчёт материалов) переезжают вместе с ней: у прежнего объекта их уберёт отметка удаления.
-        let works = roomWorks(for: planID)
-        floorPlans.removeAll { $0.id == planID }
-        if let index = projectWorkspaces.firstIndex(where: { $0.id == target }) {
-            projectWorkspaces[index].floorPlans.append(plan)
-            if let works {
-                var all = projectWorkspaces[index].roomWorks ?? [:]
-                all[planID.uuidString] = works
-                projectWorkspaces[index].roomWorks = all
-            }
-        }
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-    }
-
     private func restoreWorkspace(_ workspace: ProjectWorkspace) {
         isRestoringWorkspace = true
         passport = workspace.passport

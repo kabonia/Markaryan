@@ -413,6 +413,8 @@
 		C16750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift */; };
 		C1148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift */; };
 		C12B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift */; };
+		C18FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift */; };
+		C1EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift */; };
 		C199615E51D82FD9ECEE9995 /* Markaryan/Core/ApartmentSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C299615E51D82FD9ECEE9995 /* Markaryan/Core/ApartmentSummary.swift */; };
 		C16CF8F219EEAB41042E1F2D /* Markaryan/Core/WallScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26CF8F219EEAB41042E1F2D /* Markaryan/Core/WallScheme.swift */; };
 		C1348F5820C6601D3DD4368F /* Markaryan/Core/RoomDesigns+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2348F5820C6601D3DD4368F /* Markaryan/Core/RoomDesigns+App.swift */; };
@@ -796,6 +798,8 @@
 		C26750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomWalls.swift; sourceTree = "<group>"; };
 		C2148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomMaketFaces.swift; sourceTree = "<group>"; };
 		C22B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomRetake.swift; sourceTree = "<group>"; };
+		C28FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/RoomMove+App.swift"; sourceTree = "<group>"; };
+		C2EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomMove.swift; sourceTree = "<group>"; };
 		C299615E51D82FD9ECEE9995 /* Markaryan/Core/ApartmentSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ApartmentSummary.swift; sourceTree = "<group>"; };
 		C26CF8F219EEAB41042E1F2D /* Markaryan/Core/WallScheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WallScheme.swift; sourceTree = "<group>"; };
 		C2348F5820C6601D3DD4368F /* Markaryan/Core/RoomDesigns+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/RoomDesigns+App.swift"; sourceTree = "<group>"; };
@@ -1260,6 +1264,8 @@
 				C26750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift */,
 				C2148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift */,
 				C22B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift */,
+				C28FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift */,
+				C2EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift */,
 				C299615E51D82FD9ECEE9995 /* Markaryan/Core/ApartmentSummary.swift */,
 				C26CF8F219EEAB41042E1F2D /* Markaryan/Core/WallScheme.swift */,
 				C2348F5820C6601D3DD4368F /* Markaryan/Core/RoomDesigns+App.swift */,
@@ -2094,6 +2100,8 @@
 				C16750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift in Sources */,
 				C1148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift in Sources */,
 				C12B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift in Sources */,
+				C18FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift in Sources */,
+				C1EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift in Sources */,
 				C199615E51D82FD9ECEE9995 /* Markaryan/Core/ApartmentSummary.swift in Sources */,
 				C16CF8F219EEAB41042E1F2D /* Markaryan/Core/WallScheme.swift in Sources */,
 				C1348F5820C6601D3DD4368F /* Markaryan/Core/RoomDesigns+App.swift in Sources */,

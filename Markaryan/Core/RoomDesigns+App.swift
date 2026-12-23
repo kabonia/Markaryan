@@ -37,7 +37,8 @@ extension AppStore {
         let walls = RoomWalls.list(plan)
         var byWall: [Int: [Remark]] = [:]
         for remark in roomRemarks(plan.id) where !remark.isClosed {
-            guard let photo = remark.beforePhoto, let wall = projectPhotos.first(where: { $0.id == photo })?.wall, walls.indices.contains(wall) else { continue }
+            guard let photo = remark.beforePhoto, let wall = projectPhotos.first(where: { $0.id == photo && $0.roomID == plan.id })?.wall,
+                  walls.indices.contains(wall) else { continue }
             byWall[wall, default: []].append(remark)
         }
         return byWall.sorted { $0.key < $1.key }.flatMap { wall, remarks in zip(remarks, walls[wall].pins(remarks.count)).map { (remark: $0, at: $1) } }
