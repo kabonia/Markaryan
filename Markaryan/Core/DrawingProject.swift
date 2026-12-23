@@ -118,7 +118,7 @@ struct DrawingProject {
             let floor = stack.floor(level)
             var rooms: [Room] = []
             for (index, r) in layout.rooms.enumerated() {
-                let proposal = r.plan.proposals.last
+                let proposal = r.plan.chosenProposal
                 let kind = RoomKind.detect(plan: r.plan, proposal: proposal)
                 let number = isHouse ? "\(li + 1)\(String(format: "%02d", index + 1))" : "\(index + 1)"
                 rooms.append(Room(id: r.id, number: number, name: r.name, kind: kind, plan: r.plan, proposal: proposal, label: r.labelPoint))
@@ -159,7 +159,7 @@ struct DrawingProject {
         self.name = name
         self.info = info
         let rooms = layout.rooms.map { r -> Room in
-            let proposal = r.plan.proposals.last
+            let proposal = r.plan.chosenProposal
             return Room(id: r.id, number: "\(r.number)", name: r.name, kind: RoomKind.detect(plan: r.plan, proposal: proposal), plan: r.plan,
                         proposal: proposal, label: r.labelPoint)
         }

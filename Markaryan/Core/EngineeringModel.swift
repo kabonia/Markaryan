@@ -14,12 +14,12 @@ enum EngLayer: String, CaseIterable, Codable, Hashable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Полное название (ключ каталога строк).
+    /// Полное название обычными словами (ключ каталога строк).
     var title: String {
         switch self {
         case .power: return "Розетки и силовые линии"
         case .lighting: return "Освещение"
-        case .lowVoltage: return "Слаботочные сети"
+        case .lowVoltage: return "Интернет, ТВ и домофон"
         case .coldWater: return "Холодная вода"
         case .hotWater: return "Горячая вода"
         case .sewer: return "Канализация"
@@ -29,19 +29,25 @@ enum EngLayer: String, CaseIterable, Codable, Hashable, Identifiable {
         }
     }
 
-    /// Подпись чипа (ключ каталога строк).
+    /// Подпись кнопки (ключ каталога строк): слова, которыми говорит хозяин, — без «ХВС», «ГВС» и «слаботочки».
     var chip: String {
         switch self {
-        case .power: return "Силовая"
+        case .power: return "Розетки"
         case .lighting: return "Свет"
-        case .lowVoltage: return "Слаботочка"
-        case .coldWater: return "ХВС"
-        case .hotWater: return "ГВС"
-        case .sewer: return "Канализация"
+        case .lowVoltage: return "Интернет и ТВ"
+        case .coldWater: return "Холодная вода"
+        case .hotWater: return "Горячая вода"
+        case .sewer: return "Слив"
         case .heating: return "Отопление"
         case .ventilation: return "Вентиляция"
         case .gas: return "Газ"
         }
+    }
+
+    /// Строка списка: название первым, обозначение с чертежей — вторым («Горячая вода · Т3»). Обозначения российские:
+    /// в схемах по нормам других стран их нет.
+    func label(_ standard: EngStandard) -> String {
+        standard == .ru ? ScreenText.tr(title) + " · " + mark : ScreenText.tr(title)
     }
 
     /// Обозначение сети на чертежах: В1, Т3, К1 — ГОСТ 21.601; Т1/Т2 — подача и обратка отопления; ЭМ/ЭО — силовая
@@ -124,7 +130,7 @@ enum EngLayer: String, CaseIterable, Codable, Hashable, Identifiable {
 enum EngSection: String, CaseIterable, Hashable {
     case electric, lowVoltage, plumbing, hvac, gas
 
-    /// Ключ каталога строк.
+    /// Название раздела на листах чертежей (ключ каталога строк); на экранах — `name`.
     var title: String {
         switch self {
         case .electric: return "Электрика"
@@ -144,6 +150,22 @@ enum EngSection: String, CaseIterable, Hashable {
         case .hvac: return "ОВ"
         case .gas: return "ГС"
         }
+    }
+
+    /// Название для экранов обычными словами (ключ каталога строк); `title` — для листов чертежей, его не меняем.
+    var name: String {
+        switch self {
+        case .electric: return "Электрика"
+        case .lowVoltage: return "Интернет, ТВ и домофон"
+        case .plumbing: return "Вода и канализация"
+        case .hvac: return "Отопление и вентиляция"
+        case .gas: return "Газ"
+        }
+    }
+
+    /// Заголовок списка: «Электрика · ЭЛ»; по нормам других стран — без российской марки.
+    func label(_ standard: EngStandard) -> String {
+        standard == .ru ? ScreenText.tr(name) + " · " + code : ScreenText.tr(name)
     }
 
     var layers: [EngLayer] { EngLayer.allCases.filter { $0.section == self } }
@@ -348,7 +370,8 @@ struct EngDevice: Identifiable, Hashable {
     var value: Double? = nil
     /// Пояснение: «7 секций», «IP44», «Ø50».
     var detail: String = ""
-    /// Можно перетащить пальцем (розетки, выключатели, свет, слаботочка, радиаторы, щит).
+    /// Можно перетащить пальцем: розетки, выключатели, свет, слаботочка, радиаторы, щит, а ещё стояки, решётка вытяжки
+    /// и котёл — пока их место приняло приложение, а не отметил человек или скан.
     var movable = false
     /// Место принято приложением — уточнить по месту.
     var assumed = false
@@ -422,6 +445,8 @@ struct EngAssumption: Hashable {
     let layer: EngLayer
     let level: Int
     var at: PlanPoint?
+    /// Точка плана, место которой принято (`EngDevice.id`): её можно показать, передвинуть или подтвердить.
+    var target: String? = nil
 }
 
 // MARK: - Щит
@@ -640,8 +665,11 @@ struct EngineeringOptions: Codable, Hashable {
     var floorHeating = true
     /// Розетки под кондиционеры в жилых комнатах (подготовка трассы), даже если кондиционера нет в дизайне.
     var airConditioners = false
-    /// Охранная сигнализация: датчик движения в прихожей и датчик открытия входной двери.
-    var alarm = true
+    /// Охранная сигнализация: датчик движения в прихожей и датчик открытия входной двери. Сначала выключена: датчики
+    /// попадают в закупку, а нужны они немногим.
+    var alarm = false
+    /// Есть ли в доме газ: nil — судим по плану (газовая труба, газовая плита), иначе — ответ человека.
+    var gas: Bool? = nil
     /// Разрешённая мощность, кВт (из ТУ); nil — типовая: квартира 10 кВт с электроплитой и 7 кВт без неё, дом — 15 кВт.
     var allowedPower: Double? = nil
     /// Нормы страны; nil — по региону объекта и языку.
@@ -653,12 +681,13 @@ struct EngineeringOptions: Codable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         floorHeating = (try? c.decode(Bool.self, forKey: .floorHeating)) ?? true
         airConditioners = (try? c.decode(Bool.self, forKey: .airConditioners)) ?? false
-        alarm = (try? c.decode(Bool.self, forKey: .alarm)) ?? true
+        alarm = (try? c.decode(Bool.self, forKey: .alarm)) ?? false
+        gas = try? c.decode(Bool.self, forKey: .gas)
         allowedPower = try? c.decode(Double.self, forKey: .allowedPower)
         standard = try? c.decode(EngStandard.self, forKey: .standard)
     }
 
-    private enum CodingKeys: String, CodingKey { case floorHeating, airConditioners, alarm, allowedPower, standard }
+    private enum CodingKeys: String, CodingKey { case floorHeating, airConditioners, alarm, gas, allowedPower, standard }
 }
 
 /// Ручные правки: перенесённые точки (id точки → место на плане объекта) и место щита.
@@ -682,6 +711,10 @@ struct EngineeringEdits: Codable, Hashable {
         panel = nil
         panelLocal = room.toLocal(point)
         panelRoom = room.id
+    }
+    /// «Да, он здесь»: место поставило приложение, человек его подтвердил — дальше оно не сдвинется и не под вопросом.
+    mutating func confirm(_ device: EngDevice, in room: EngRoom) {
+        if device.kind == .panel { movePanel(to: device.position, in: room) } else { move(device.id, to: device.position, in: room) }
     }
     mutating func reset(_ id: String) { moved[id] = nil; local[id] = nil }
     mutating func resetPanel() { panel = nil; panelLocal = nil; panelRoom = nil }

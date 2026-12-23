@@ -358,6 +358,7 @@ import UIKit
         case .work(let id): return store.objectWorks.schedule.contains { $0.id == id }
         case .task(let id): return store.projectTasks.contains { $0.id == id }
         case .crewLink(let id): return store.projectTeam.contains { $0.id == id }
+        case .contract(let id): return store.objectWorks.contract(id) != nil
         default: return true
         }
     }
@@ -394,10 +395,5 @@ import UIKit
 
 private extension AppPlace {
     /// Экраны новых функций приезжают отдельно: пока экрана нет, место открывает ближайший готовый. Приехал — строку убрать.
-    var ready: AppPlace {
-        switch self {
-        case .bubbleLevel: return .ruler
-        default: return self
-        }
-    }
+    var ready: AppPlace { self }
 }

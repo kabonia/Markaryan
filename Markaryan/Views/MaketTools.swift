@@ -115,9 +115,7 @@ struct MaketCapabilitiesView: View {
             MaketNewCard(title: "Примерка на стене", detail: "материал → упаковки → закупка", action: { material = true }) {
                 MaketNewCardPhoto(file: "demo-apt-2.jpg")
             }
-            // Сравнения цен со сроком доставки в приложении нет: ближе всего «Закупка» — у каждой позиции «Где купить»
-            // (поиск на сайтах сетей и маркетплейсов) и «Магазины рядом». Подпись поэтому честная: «где купить».
-            MaketNewCard(title: "Сравнить магазины", detail: "где купить · бесплатно", action: { openFeature("purchase") }) {
+            MaketNewCard(title: "Сравнить магазины", detail: "где список выйдет дешевле", action: { AppNavigator.shared.go(.compareShops) }) {
                 MaketNewCardObject(asset: "i3d_cart", symbol: "cart")
             }
         }
