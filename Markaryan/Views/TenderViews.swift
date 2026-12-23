@@ -7,6 +7,8 @@ struct TenderStartButton: View {
     @ObservedObject private var center = TenderCenter.shared
     let title: String
     var about = ""
+    /// Строкой внутри карточки «Что дальше», а не отдельной плашкой.
+    var row = false
     let lines: () -> [TenderLineDraft]
     @State private var busy = false
     @State private var createdID: String?
@@ -16,6 +18,10 @@ struct TenderStartButton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if row {
+                MaketActionRow(symbol: "person.3.sequence.fill", title: busy ? "Готовим ссылку…" : "Сравнить цены мастеров",
+                               detail: "ссылка 3–5 мастерам: каждый впишет свою цену", clip: "crew") { if !busy { Task { await start() } } }
+            } else {
             Button { Task { await start() } } label: {
                 HStack(spacing: 12) {
                     GradientIconTile("person.3.sequence.fill", palette: .violet, size: 46)
@@ -32,6 +38,7 @@ struct TenderStartButton: View {
             }
             .buttonStyle(PremiumCardPressStyle())
             .disabled(busy)
+            }
             if let error { Text(error.tr).font(.footnote).foregroundStyle(Theme.danger) }
             if let notice {
                 Label(notice, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.muted)

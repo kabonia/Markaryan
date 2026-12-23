@@ -360,59 +360,6 @@ struct SavedCalculationPage: View {
     }
 }
 
-/// «Предложение заказчику»: из какой сметы и что уже выдано. Хозяин — смета.
-struct ProposalPage: View {
-    @ObservedObject private var docs = DocEstimateCenter.shared
-    @ObservedObject private var history = ProposalHistoryStore.shared
-    @Environment(\.openPlace) private var open
-    @State private var making: Making?
-
-    private struct Making: Identifiable {
-        let id: String
-        let result: DocEstimateResult
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionHeader("Из какой сметы?")
-                if docs.saved.isEmpty {
-                    MaketEmptyState(clip: "smeta", title: "Смет пока нет", text: "Посчитайте смету — предложение соберётся из неё.",
-                                    button: "Посчитать") { open(.price) }
-                } else {
-                    estimates
-                }
-                if !history.records.isEmpty {
-                    NavigationLink { ProposalHistoryView() } label: {
-                        MaketActionRowLabel(symbol: "tray.full", title: "Выданные", detail: "\(history.records.count)")
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                    .padding(.horizontal, 14)
-                    .softCard()
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Предложение заказчику")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Предложение заказчику")
-        .sheet(item: $making) { ProposalExportSheet(result: $0.result) }
-    }
-
-    private var estimates: some View {
-        MaketActionGroup {
-            ForEach(docs.saved) { item in
-                MaketActionRow(symbol: "doc.text", title: item.title, detail: CalculationEngine.money(item.total),
-                               separator: item.id != docs.saved.last?.id) {
-                    if let result = docs.result(item.id) { making = Making(id: item.id, result: result) }
-                }
-            }
-        }
-    }
-}
-
 // MARK: Работы
 
 /// «Пригласить»: общий доступ к объекту. Хозяин — работы.

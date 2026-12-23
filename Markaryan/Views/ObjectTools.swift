@@ -111,70 +111,52 @@ struct VariantsRow: View {
 
 // MARK: - Смета → план работ и бюджет объекта
 
-struct EstimateToObjectButtons: View {
+/// «В бюджет объекта» и «В план работ» — строками, одинаково у сметы дома, навеса и по документам.
+/// Повторный перенос той же сметы обновляет её суммы: ключ — номер сметы, а не название.
+struct EstimateToObjectRows: View {
     @EnvironmentObject private var store: AppStore
     let result: DocEstimateResult
-    @State private var done: String?
+    /// Номер в «Моих сметах»; nil — смета не записана.
+    let id: String?
+    var separator = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MaketButtonRow {
-                Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }.buttonStyle(PremiumPressStyle())
-                Button { toTasks() } label: { SecondaryActionLabel(title: "План работ", icon: "checklist") }.buttonStyle(PremiumPressStyle())
-            }
-            if let done { Label(done, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(Theme.success) }
-            else if !store.inObject { Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.footnote).foregroundStyle(Theme.muted) }
-        }
+        BudgetPutRow(transfer: { store.documentTransfer(id: id ?? result.title, title: result.title, sections: sections) })
+        MaketActionRow(symbol: "checklist", title: "В план работ", detail: "по задаче на каждый раздел, неделя на раздел", separator: separator) { toTasks() }
     }
 
-    /// Каждый раздел сметы — строка бюджета (план); доставка, резерв и НДС — отдельной строкой, чтобы бюджет
-    /// сошёлся с итогом сметы. Повторное нажатие обновляет суммы этой сметы, а строки, которые вы завели сами
-    /// (даже с тем же названием), не трогает.
-    private func toBudget() {
-        let estimateKey = "estimate-\(result.title)-\(result.createdAt)"
-        var current = Set<String>()
-        func put(id: String, legacy: String?, title: String, amount: Double) {
-            current.formUnion([id, legacy].compactMap { $0 })
-            if let index = store.budgetItems.firstIndex(where: { $0.id == id || (legacy != nil && $0.id == legacy) }) {
-                store.budgetItems[index].planned = amount.rounded()
-            } else {
-                var item = ProjectBudgetItem(id: id, title: title)
-                item.planned = amount.rounded()
-                store.budgetItems.append(item)
-            }
-        }
-        var sum = 0.0
-        for section in result.sections where section.total > 0 {
-            put(id: "\(estimateKey)-\(section.title)", legacy: "estimate-\(section.title)", title: section.title, amount: section.total)
-            sum += section.total.rounded()
-        }
-        let extras = result.totals.typical.total - sum
-        if extras >= 1 {
-            put(id: "\(estimateKey)-extras", legacy: nil, title: "Доставка, резерв и НДС по смете".tr, amount: extras)
-        }
-        // Раздел убрали из сметы («не надо», опция) — его план не остаётся в бюджете. Есть траты — строку оставляем с нулевым планом.
-        store.budgetItems.removeAll { $0.id.hasPrefix(estimateKey + "-") && !current.contains($0.id) && $0.actual == 0 }
-        for index in store.budgetItems.indices where store.budgetItems[index].id.hasPrefix(estimateKey + "-") && !current.contains(store.budgetItems[index].id) {
-            store.budgetItems[index].planned = 0
-        }
-        done = String(format: "Разделы сметы добавлены в бюджет «%@»".tr, store.projectDisplayName)
-        Haptics.success()
+    /// Разделы сметы; доставка, резерв и НДС — отдельной строкой, чтобы бюджет сошёлся с итогом.
+    private var sections: [(title: String, sum: Double)] {
+        var out = result.sections.filter { $0.total > 0 }.map { (title: $0.title, sum: $0.total.rounded()) }
+        let extras = result.totals.typical.total - out.reduce(0) { $0 + $1.sum }
+        if extras >= 1 { out.append((title: "Доставка, резерв и НДС по смете".tr, sum: extras)) }
+        return out
     }
 
-    /// Разделы сметы по порядку — задачи со сроками по неделе на раздел.
     private func toTasks() {
         var date = Calendar.current.startOfDay(for: Date())
         let existing = Set(store.projectTasks.map(\.title))
+        var added: [ProjectTask] = []
         for section in result.sections where !existing.contains(section.title) {
             date = Calendar.current.date(byAdding: .day, value: 7, to: date) ?? date
-            store.projectTasks.append(ProjectTask(title: section.title, dueDate: date, notes: "Из сметы «\(result.title)»: \(CalculationEngine.money(section.total))"))
+            let note = String(format: "Из сметы «%@»: %@".tr, result.title, CalculationEngine.money(section.total))
+            added.append(ProjectTask(title: section.title, dueDate: date, notes: note))
         }
-        let stages = result.sections.count
-        done = AppLanguage.isRussian
-            ? "План работ: \(stages) " + ShoppingText.plural(stages, "этап", "этапа", "этапов") + " в задачах объекта"
-            : String(format: "План работ: %lld этапов в задачах объекта".tr, stages)
         Haptics.success()
+        guard !added.isEmpty else {
+            UndoCenter.shared.saved("Задачи этой сметы уже в плане", button: "Открыть") { AppNavigator.shared.open(.tasks) }
+            return
+        }
+        store.projectTasks += added
+        let ids = Set(added.map(\.id))
+        UndoCenter.shared.deleted(String(format: "Добавлено задач: %lld".tr, added.count)) { store.projectTasks.removeAll { ids.contains($0.id) } }
     }
+}
+
+/// То же карточкой — для страницы «Дом снаружи».
+struct EstimateToObjectButtons: View {
+    let result: DocEstimateResult
+    var body: some View { MaketActionGroup { EstimateToObjectRows(result: result, id: nil, separator: false) } }
 }
 
 // MARK: - Ссылка для подрядчика
