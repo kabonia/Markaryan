@@ -217,7 +217,7 @@ struct RoomEstimateTab: View {
                 .buttonStyle(PressScaleStyle(scale: 0.98))
             }
             if plan.chosenProposal != nil {
-                PlaceRow(.priceRoom(plan.id), "rublesign.circle", "Цена этого дизайна", "по магазинам и мастерам вашего города", clip: "mats", price: "priceEstimate25", last: true)
+                DesignPriceRow(plan: plan)
             } else {
                 MaketActionRow(symbol: "wand.and.stars", title: "Сделать дизайн", detail: "сумма станет точнее: по вашей отделке и мебели", clip: "magic", action: makeDesign)
             }

@@ -383,6 +383,27 @@ struct WhoToCallCard: View {
     }
 }
 
+/// Строка «Цена этого дизайна» у комнаты: ищем — так и сказано, нашли — сумма справа, ещё не искали — цена поиска.
+struct DesignPriceRow: View {
+    let plan: FloorPlan
+    @ObservedObject private var prices = DesignPrices.shared
+
+    var body: some View {
+        let design = plan.chosenProposal?.id
+        let sum = design.flatMap { total($0) }
+        let searching = design.map { prices.searching[$0] != nil } ?? false
+        PlaceRow(.priceRoom(plan.id), "rublesign.circle", "Цена этого дизайна",
+                 searching ? "Ищем цены…" : "по магазинам и мастерам вашего города",
+                 clip: "mats", price: sum == nil && !searching ? "priceEstimate25" : nil, value: sum, last: true)
+            .task(id: design) { if let design { prices.open(design) } }
+    }
+
+    private func total(_ design: UUID) -> String? {
+        let sum = (prices.found[design]?.items ?? []).reduce(0) { $0 + $1.total }
+        return sum > 0 ? MoneyText.short(sum) : nil
+    }
+}
+
 /// «Цена этого дизайна»: материалы и работы комнаты по предложениям магазинов и мастеров города. Платно, один раз: готовая
 /// цена открывается снова бесплатно.
 struct MarketEstimateView: View {

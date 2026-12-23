@@ -94,7 +94,6 @@ struct ShoppingListView: View {
     @State private var sheet: ShoppingSheet?
     @State private var scanning = false
     @State private var scannedAtOnce = false
-    @State private var toast: ShoppingToast?
     @State private var confirmClear = false
     /// «Не куплено» у товара, который уже в «Потрачено»: спросить, убрать ли и сумму.
     @State private var returning: ShoppingItem?
@@ -121,7 +120,6 @@ struct ShoppingListView: View {
                              details: { assistantDetails }, snapshot: { voiceSnapshot() }, restore: { voiceRestore($0) },
                              handle: { action in voiceHandle(action) })
             .featureIntro(.purchase)
-            .overlay(alignment: .top) { toastView }
             .sheet(item: $sheet) { sheetView($0) }
             .fullScreenCover(isPresented: $scanning) { scanner }
             .confirmationDialog("Очистить список?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -700,32 +698,9 @@ struct ShoppingListView: View {
 
     // MARK: Подсказка
 
-    /// `text` — уже переведён, название кнопки — русский ключ.
+    /// Общим сообщением внизу. `text` — уже переведён, название кнопки — русский ключ.
     private func show(_ text: String, action: (String, () -> Void)? = nil) {
-        let next = ShoppingToast(text: text, actionTitle: action?.0, action: action?.1)
-        withAnimation(.snappy) { toast = next }
-        UIAccessibility.post(notification: .announcement, argument: text)
-        Task {
-            try? await Task.sleep(for: .seconds(action == nil ? 3 : 6))
-            if toast?.id == next.id { withAnimation(.easeOut(duration: 0.25)) { toast = nil } }
-        }
-    }
-
-    @ViewBuilder private var toastView: some View {
-        if let toast {
-            HStack(spacing: 10) {
-                Text(verbatim: toast.text).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                if let title = toast.actionTitle, let action = toast.action {
-                    Button(title.tr) { action(); self.toast = nil }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
-                }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .softCard()
-            .padding(.horizontal, 16).padding(.top, 64)
-            .transition(.move(edge: .top).combined(with: .opacity))
-            .onTapGesture { self.toast = nil }
-        }
+        if let action { UndoCenter.shared.saved(text, button: action.0, action: action.1) } else { UndoCenter.shared.saved(text) }
     }
 
     static func palette(_ stage: ShoppingStage) -> IconPalette {
@@ -762,13 +737,6 @@ private enum ShoppingSheet: Identifiable {
         case .storeRequest: return "storeRequest"
         }
     }
-}
-
-private struct ShoppingToast {
-    let id = UUID()
-    let text: String
-    var actionTitle: String?
-    var action: (() -> Void)?
 }
 
 /// Кружок — куплено, строка — карточка товара, тележка — в корзину. Всё не меньше 44: список держат в магазине одной рукой.
