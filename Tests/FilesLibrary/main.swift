@@ -273,6 +273,52 @@ check(!exists("StudioRenders/\(alone!.key)") && exists("StudioRenders/\(proposal
 let after = FilesLibrary.scan(input, mark: mark)
 check(!after.contains { [studioFile, lookFile, design, v1, v2].contains($0.key) }, "deleted things do not come back from other folders")
 
+// MARK: Модели из файла: рядом со снятыми, без хозяина — в «Моих файлах»
+
+let sofa = UUID().uuidString
+put("ImportedModels/\(sofa)/meta.json", #"{"key":"\#(sofa)","name":"Диван из каталога","file":"sofa.glb","unit":0.01,"tilt":0,"turn":1,"width":2,"height":0.8,"depth":0.9,"mount":"floor","createdAt":\#(t2.timeIntervalSinceReferenceDate)}"#)
+put("ImportedModels/\(sofa)/sofa.glb"); put("ImportedModels/\(sofa)/thumb.jpg")
+put("ImportedModels/\(UUID().uuidString)/meta.json", #"{"key":"k","name":"Файла нет","file":"no.usdz","createdAt":1}"#)
+func imported() -> FileEntry? { FilesLibrary.scan(input, mark: mark).first { $0.data == .importedModel } }
+let loadedModel = imported()
+check(loadedModel.map { $0.kind == .model && $0.title == "Диван из каталога" && $0.note == "Из файла" && $0.date == t2 && $0.objects.isEmpty && $0.preview != nil && $0.file?.lastPathComponent == "sofa.glb" } == true, "a model from a file is a model")
+let everything = FilesLibrary.scan(input, mark: mark)
+check(everything.filter { $0.data == .importedModel }.count == 1 && FilesLibrary.list(everything, scope: .all, shelf: .models).count == 2, "taken and loaded models are together, a broken one is not shown")
+check(!FilesLibrary.list(everything, scope: .object(flat)).contains { $0.key == sofa } && FilesLibrary.list(everything, scope: .all).contains { $0.key == sofa }, "a thing without an object is in «Мои файлы»")
+check(FilesLibrary.total(everything) == FilesLibrary.list(everything, scope: .all).count && FilesLibrary.total(everything, scope: .object(house)) < FilesLibrary.total(everything) && FilesLibrary.total([]) == 0, "the number for the profile row")
+
+// MARK: Новое имя: остальное в описании на месте
+
+check(FilesLibrary.rename(loadedModel!, to: "  Диван серый\n") && imported()?.title == "Диван серый" && imported()?.date == t2, "a model is renamed")
+let meta = (try? String(contentsOf: base.appendingPathComponent("ImportedModels/\(sofa)/meta.json"), encoding: .utf8)) ?? ""
+check(meta.contains("\"unit\":0.01") && meta.contains("\"turn\":1") && meta.contains("sofa.glb"), "its size and turn stay: \(meta)")
+check(!FilesLibrary.rename(loadedModel!, to: "  ") && imported()?.title == "Диван серый", "an empty name is refused")
+func walk(_ key: String) -> FileEntry? { FilesLibrary.scan(input, mark: mark).first { $0.data == .walk && $0.key == key } }
+check(walk("w-old").map { FilesLibrary.rename($0, to: "Кухня вечером") } == true && walk("w-old")?.title == "Кухня вечером" && walk("w-old")?.date == t0, "an old walk without a description keeps its date")
+check(walk("w1").map { FilesLibrary.rename($0, to: "Квартира") } == true && walk("w1")?.title == "Квартира" && walk("w1")?.date == t3, "a walk is renamed")
+check(everything.filter { !$0.canRename }.allSatisfy { !FilesLibrary.rename($0, to: "Имя") }, "what has no name of its own is not renamed")
+let archivedBefore = PaidArchive.list().count
+FilesLibrary.delete(imported()!, title: "Диван серый")
+check(!exists("ImportedModels/\(sofa)") && PaidArchive.list().count == archivedBefore, "a loaded model is deleted, not archived: it is free")
+
+// MARK: «Посчитать смету» из дизайна: картинка «после» ложится в комнату позже — это та же картинка
+
+let chosen = UUID().uuidString
+put("PhotoDesigns/\(chosen)/v1.jpg", "warm*", at: t1)
+put("PhotoDesigns/\(chosen)/meta.json", #"{"id":"\#(chosen)","date":"\#(iso.string(from: t1))","room":"bathroom","mode":"redesign","style":"loft","wishes":"","versions":["v1.jpg"]}"#)
+put("RoomLooks/\(bath.uuidString).jpg", "warm", at: t1 + 90_000)
+let dressed = FilesLibrary.scan(input, mark: mark)
+check(dressed.first { $0.key == chosen }.map { $0.room == bath && $0.objects.contains(flat) && $0.copies.contains { $0.data == .roomLook } } == true, "the design belongs to the room now")
+check(!dressed.contains { $0.data == .roomLook && $0.key == bath.uuidString }, "and the picture is shown once")
+
+// MARK: Дата снимка из его данных
+
+let moscow = TimeZone(identifier: "Europe/Moscow")!
+check(PhotoDate.parse("2026:09:14 18:40:00", now: now, zone: moscow) == ISO8601DateFormatter().date(from: "2026-09-14T15:40:00Z"), "time of this iPhone when the zone is unknown")
+check(PhotoDate.parse("2026:09:14 18:40:00", offset: "+05:00", now: now, zone: moscow) == ISO8601DateFormatter().date(from: "2026-09-14T13:40:00Z"), "the zone of the shot")
+check(PhotoDate.parse("2026:09:14 18:40:00\0", now: now, zone: moscow) != nil, "a trailing zero byte is not a problem")
+for broken in ["", "0000:00:00 00:00:00", "    :  :     :  :  ", "1980:01:01 00:00:00", "2031:01:01 00:00:00", "вчера"] { check(PhotoDate.parse(broken, now: now, zone: moscow) == nil, "«\(broken)» is not a date") }
+
 // MARK: Журнал: незнакомый вид записи (новая версия) не стирает остальных хозяев
 
 try? Data(#"{"entries":[{"kind":"walk","key":"w1","project":"\#(flat.uuidString)","at":1},{"kind":"будущее","key":"x","project":"\#(flat.uuidString)","at":1}],"hidden":["houseScan:1"]}"#.utf8)

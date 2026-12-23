@@ -921,14 +921,14 @@ extension SmetaProBackup {
         try addProjectPhoto(image, caption: caption, roomID: nil, wall: nil, hidden: nil)
     }
 
-    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). Возвращает id фото — оно появится
-    /// в списке, когда файл запишется.
+    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). `takenAt` — когда снято: с камеры — сейчас,
+    /// из галереи — `PhotoDate.of`; nil — неизвестно. Возвращает id фото — оно появится в списке, когда файл запишется.
     @discardableResult
-    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?) throws -> UUID {
+    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?, takenAt: Date? = nil) throws -> UUID {
         let folder = try Self.projectImageFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
         let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
-                                 roomID: roomID, wall: wall, hidden: hidden)
+                                 roomID: roomID, wall: wall, hidden: hidden, takenAt: takenAt)
         let object = activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
@@ -980,13 +980,23 @@ extension SmetaProBackup {
     }
     /// Перепривязать фото: комната, стена, «скрытые работы», подпись.
     func updateProjectPhoto(_ id: UUID, roomID: UUID?, wall: Int?, hidden: Bool?, caption: String? = nil) {
-        guard let index = projectPhotos.firstIndex(where: { $0.id == id }) else { return }
-        var photo = projectPhotos[index]
-        photo.roomID = roomID
-        photo.wall = wall
-        photo.hidden = hidden
-        if let caption { photo.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
-        projectPhotos[index] = photo
+        changeProjectPhoto(id) { photo in
+            photo.roomID = roomID
+            photo.wall = wall
+            photo.hidden = hidden
+            if let caption { photo.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+    }
+
+    /// Поправить подпись или «Когда снято» — у фото любого объекта: «Мои файлы» показывают их все.
+    func changeProjectPhoto(_ id: UUID, _ change: (inout ProjectPhoto) -> Void) {
+        if let index = projectPhotos.firstIndex(where: { $0.id == id }) {
+            change(&projectPhotos[index])
+        } else if let index = projectWorkspaces.firstIndex(where: { $0.projectPhotos.contains { $0.id == id } }),
+                  let at = projectWorkspaces[index].projectPhotos.firstIndex(where: { $0.id == id }) {
+            change(&projectWorkspaces[index].projectPhotos[at])
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
     }
 
     /// Удалить фото любого объекта по имени файла: «Мои файлы» показывают фото всех объектов, а не только открытого.

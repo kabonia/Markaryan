@@ -246,6 +246,12 @@ struct ProjectPhoto: Codable, Identifiable {
     var wall: Int? = nil
     /// Скрытые работы — снято до закрытия стены или пола (трассы, гидроизоляция, армирование).
     var hidden: Bool? = nil
+    /// Когда снято: камерой — сейчас, из галереи — дата самого снимка (`PhotoDate`) или та, что назвал человек. nil — неизвестно:
+    /// тогда `createdAt` — это когда добавили.
+    var takenAt: Date? = nil
+
+    /// День фото: в списке, отчёте и акте.
+    var date: Date { takenAt ?? createdAt }
 }
 struct PriceLine: Codable, Identifiable {
     let code: String
@@ -942,6 +948,7 @@ extension ProjectWorkspace {
                 clone.roomID = room(original.roomID)
                 clone.wall = clone.roomID == nil ? nil : original.wall
                 clone.hidden = original.hidden
+                clone.takenAt = original.takenAt
                 return clone
             }
             if var book = works {

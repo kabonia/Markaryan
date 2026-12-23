@@ -109,6 +109,8 @@ struct FileEntry: Identifiable, Hashable, Sendable {
     var record: UUID? { key.split(separator: "/").last.flatMap { UUID(uuidString: String($0)) } }
     /// Рендеры прогулок лежат и внутри самих прогулок: отдельно — только на полке «Рендеры», одной строкой «Рендеры прогулок».
     var minor: Bool { kind == .frame }
+    /// Имя можно поменять (`FilesLibrary.rename`): у остальных оно — подпись фото, комната или то, что прочитал ИИ.
+    var canRename: Bool { [.walk, .panorama, .photoScan, .importedModel].contains(data) }
 }
 
 /// Что приложение знает само: объекты, их комнаты и фото, связи «В объект», сметы.
@@ -212,6 +214,26 @@ enum MyFileName {
     }
 }
 
+/// Когда снято — из данных самого снимка. Мастер прислал фото за прошлую неделю: в списке и в акте скрытых работ должно
+/// стоять то число, а не сегодняшнее. Чтение файла — в FilesLibrary+App.swift.
+enum PhotoDate {
+    /// «2026:12:14 18:40:00» и часовой пояс снимка «+03:00»; пояса нет — время этого iPhone. nil — даты нет или часы камеры врут.
+    static func parse(_ text: String, offset: String? = nil, now: Date = Date(), zone: TimeZone = .current) -> Date? {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.isLenient = false
+        format.timeZone = zone
+        format.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        var line = text.trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespacesAndNewlines))
+        if let offset = offset?.trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespaces)), offset.count == 6 {
+            format.dateFormat += " xxx"
+            line += " " + offset
+        }
+        guard let date = format.date(from: line), date > Date(timeIntervalSince1970: 631_152_000), date < now.addingTimeInterval(86_400) else { return nil }
+        return min(date, now)
+    }
+}
+
 enum FilesLibrary {
     // MARK: Собрать
 
@@ -255,6 +277,9 @@ enum FilesLibrary {
         return counts
     }
 
+    /// Сколько всего вещей — у строки «Мои файлы» в «Профиле» (`FilesCenter.loaded` ещё false — без числа).
+    static func total(_ entries: [FileEntry], scope: FilesScope = .all) -> Int { counts(entries, scope: scope).values.reduce(0, +) }
+
     /// По дням, свежие первыми.
     static func days(_ entries: [FileEntry], calendar: Calendar = .current) -> [(day: Date, entries: [FileEntry])] {
         let groups = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date) }
@@ -283,6 +308,26 @@ enum FilesLibrary {
         guard entry.data == .walk, let folder = UserDataPaths.paths(.walk, key: entry.key).first else { return [] }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return names.filter { $0.hasSuffix(".jpg") }.sorted(by: UserDataPaths.natural).map { folder.appendingPathComponent($0) }
+    }
+
+    // MARK: Переименовать
+
+    /// Новое имя — в описание вещи рядом с её файлами; остальное там не трогаем. false — имя пустое, у этой вещи его нет
+    /// (`canRename`) или не записалось.
+    @discardableResult
+    static func rename(_ entry: FileEntry, to name: String) -> Bool {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard entry.canRename, !clean.isEmpty, let folder = UserDataPaths.paths(entry.data, key: entry.key).first else { return false }
+        let file = folder.appendingPathComponent(entry.data == .walk ? "info.json" : "meta.json")
+        var fields = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        // У старой прогулки описания нет: вместе с именем пишем и её время, иначе она станет «сегодняшней».
+        if fields.isEmpty {
+            guard entry.data == .walk else { return false }
+            fields["createdAt"] = entry.date.timeIntervalSinceReferenceDate
+        }
+        fields[entry.data == .importedModel ? "name" : "title"] = clean
+        guard let data = try? JSONSerialization.data(withJSONObject: fields) else { return false }
+        return (try? data.write(to: file, options: .atomic)) != nil
     }
 
     /// «Приёмка» находится и по «приемка».
@@ -457,7 +502,8 @@ private struct Scanner {
                 let url = base.appendingPathComponent("RoomLooks/\(room.id.uuidString).jpg")
                 guard existing(url) != nil else { continue }
                 let files = UserDataPaths.paths(.roomLook, key: room.id.uuidString)
-                if let index = twin(url, modified(url), taken: taken) {
+                // Рендер отделки ложится в «Мои файлы» в ту же минуту; картинка «Дизайна по фото» приходит в комнату позже.
+                if let index = twin(url, modified(url), taken: taken) ?? original(of: url) {
                     taken.insert(pictures[index].id)
                     place(index, room, object.id)
                     pictures[index].copies.append(FileCopy(data: .roomLook, key: room.id.uuidString, files: files))
@@ -625,7 +671,16 @@ private struct Scanner {
             out.append(FileEntry(kind: .model, data: .photoScan, key: name, title: tr(meta.title), date: meta.createdAt,
                                  objects: objects(.photoScan, name, link: "photoScan"), file: model))
         }
+        // Загруженные из файла: диван от магазина — такая же своя модель, как снятая камерой.
+        for name in names("ImportedModels") {
+            let dir = base.appendingPathComponent("ImportedModels/" + name)
+            guard let meta = decode(ImportedMeta.self, dir.appendingPathComponent("meta.json")), let model = existing(dir.appendingPathComponent(meta.file)) else { continue }
+            out.append(FileEntry(kind: .model, data: .importedModel, key: name, title: meta.name, note: tr("Из файла"), date: meta.createdAt,
+                                 objects: objects(.importedModel, name), preview: existing(dir.appendingPathComponent("thumb.jpg")), file: model))
+        }
     }
+
+    private struct ImportedMeta: Decodable { var name: String; var file: String; var createdAt: Date }
 
     // MARK: Проверки и расчёты
 

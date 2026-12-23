@@ -50,7 +50,7 @@ import UIKit
         workspaces.flatMap { workspace -> [String] in
             let rooms = workspace.floorPlans.map { $0.id.uuidString + $0.name + $0.proposals.map(\.id.uuidString).joined() }
             let photos = workspace.projectPhotos.map { photo in
-                photo.filename + photo.caption + (photo.roomID?.uuidString ?? "") + (photo.hidden == true ? "+" : "")
+                photo.filename + photo.caption + (photo.roomID?.uuidString ?? "") + (photo.hidden == true ? "+" : "") + String(Int(photo.date.timeIntervalSince1970))
             }
             return [workspace.id.uuidString + workspace.passport.name] + rooms + photos
         }
@@ -95,12 +95,20 @@ import UIKit
         DataDeletionCenter.announce()
     }
 
+    /// Новое имя прогулки, панорамы или модели (`entry.canRename`).
+    func rename(_ entry: FileEntry, to name: String) {
+        guard FilesLibrary.rename(entry, to: name) else { return }
+        refresh(after: 0)
+    }
+
     /// Файлов уже нет — убрать записи о них.
     private func forget(_ data: UserDataKind, _ key: String) {
         switch data {
         case .projectPhoto: store?.deleteProjectPhoto(file: key)
         case .objectPicture: ObjectLinks.shared.unlink(.picture, id: key)
         case .photoScan: ObjectLinks.shared.unlink(.photoScan, id: key)
+        // Модель ещё держит в памяти студия: вещи с ней дальше рисуются обычной мебелью.
+        case .importedModel: ImportedModels.remove(key)
         case .docEstimate: DocEstimateCenter.shared.delete(key)
         case .presentation: if let proposal = UUID(uuidString: key) { store?.forgetPresentation(proposal) }
         default: break
@@ -127,7 +135,7 @@ import UIKit
                 id: workspace.id, name: store.objectName(workspace.id) ?? "Без объекта".tr,
                 rooms: plans.map { FilesInput.Room(id: $0.id, name: $0.name.tr, proposals: $0.proposals.map(\.id)) },
                 photos: photos.map { photo in
-                    FilesInput.Photo(id: photo.id, file: photo.filename, caption: photo.caption, date: photo.createdAt, room: photo.roomID,
+                    FilesInput.Photo(id: photo.id, file: photo.filename, caption: photo.caption, date: photo.date, room: photo.roomID,
                                      hidden: photo.hidden == true, ai: ObjectMediaView.isAI(photo))
                 })
         }
@@ -164,6 +172,24 @@ import UIKit
 
     /// О ком уже спрашивали в этом запуске: ключи комнат считать недёшево, а ничья прогулка останется ничьей.
     private static var asked: Set<String> = []
+}
+
+// MARK: - Дата снимка
+
+extension PhotoDate {
+    /// Когда снят снимок из галереи или файла; nil — в данных даты нет (мессенджеры её стирают): тогда спросить «Когда снято».
+    static func of(_ data: Data) -> Date? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let fields = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let exif = fields[kCGImagePropertyExifDictionary] as? [CFString: Any],
+              let text = exif[kCGImagePropertyExifDateTimeOriginal] as? String else { return nil }
+        return parse(text, offset: exif[kCGImagePropertyExifOffsetTimeOriginal] as? String)
+    }
+}
+
+extension ProjectPhoto {
+    /// «снято 14 дек. 2026 г.»; когда снято — неизвестно, тогда «добавлено …»: одинаково в просмотре, отчёте и акте.
+    var dateText: String { String(format: (takenAt == nil ? "добавлено %@" : "снято %@").tr, date.formatted(date: .abbreviated, time: .omitted)) }
 }
 
 // MARK: - Отпечатки картинок

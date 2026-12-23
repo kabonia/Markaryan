@@ -32,6 +32,8 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
     case photoDesign
     /// 3D‑модель предмета или участка: PhotoScans/<id>.
     case photoScan
+    /// Своя 3D‑модель из файла: ImportedModels/<id>.
+    case importedModel
     /// Смета по документам: Documents/doc-estimates/<id>.json.
     case docEstimate
     /// макет дома снаружи: модель на iPhone HouseScans/models/<id>.obj; сам скан — на сервере (скрывается).
@@ -62,7 +64,7 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
         // по времени под «Разбор фото» подошёл бы и чужой чек.
         case .savedResult: return key.split(separator: "/").first.map(String.init)
         case .marketEstimate: return "market"
-        case .roomScan, .projectPhoto, .panorama: return nil
+        case .roomScan, .projectPhoto, .panorama, .importedModel: return nil
         }
     }
 
@@ -92,7 +94,7 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
         case .studioRender, .presentation, .roomLook, .objectPicture, .photoDesign: return .renders
         case .roomScan: return .rooms
         case .projectPhoto: return .photos
-        case .photoScan, .houseScan: return .scans
+        case .photoScan, .houseScan, .importedModel: return .scans
         case .docEstimate, .savedResult, .marketEstimate: return .estimates
         }
     }
@@ -220,6 +222,7 @@ enum UserDataPaths {
         case .panorama: return [b.appendingPathComponent("Panoramas/\(key)", isDirectory: true)]
         case .photoDesign: return [b.appendingPathComponent("PhotoDesigns/\(key)", isDirectory: true)]
         case .photoScan: return [b.appendingPathComponent("PhotoScans/\(key)", isDirectory: true)]
+        case .importedModel: return [b.appendingPathComponent("ImportedModels/\(key)", isDirectory: true)]
         case .docEstimate: return [documents.appendingPathComponent("doc-estimates/\(key).json")]
         case .houseScan: return [b.appendingPathComponent("HouseScans/models/\(key).obj")]
         case .savedResult: return [b.appendingPathComponent("SavedResults/\(key)", isDirectory: true)]

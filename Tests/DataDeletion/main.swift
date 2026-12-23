@@ -31,7 +31,7 @@ check(UserDataKind.myFile.archiveKind(key: "videos/a.mp4") == "walk" && UserData
 check(UserDataKind.myFile.archiveKind(key: "photos/a.jpg") == nil, "4K snapshot is free")
 check(UserDataKind.photoScan.archiveKind(key: "x") == "photo3d" && UserDataKind.docEstimate.archiveKind(key: "j") == "smeta", "photo3d/smeta")
 check(UserDataKind.roomLook.archiveKind(key: "x") == "finish" && UserDataKind.photoDesign.archiveKind(key: "x") == "imageEdit", "finish/design")
-for free in [UserDataKind.roomScan, .projectPhoto, .panorama] { check(free.archiveKind(key: "x") == nil, "free \(free)") }
+for free in [UserDataKind.roomScan, .projectPhoto, .panorama, .importedModel] { check(free.archiveKind(key: "x") == nil, "free \(free)") }
 check(UserDataKind.allCases.allSatisfy { !$0.group(key: "renders/x").title.isEmpty }, "every kind has a group")
 
 // Ключи «Моих файлов».
