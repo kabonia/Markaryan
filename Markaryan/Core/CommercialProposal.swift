@@ -93,7 +93,7 @@ final class ProposalProfileStore: ObservableObject {
 }
 
 /// What is asked for one proposal right before it is made.
-struct ProposalDetails {
+struct ProposalDetails: Codable, Equatable {
     var number: String
     var client = ""
     var address = ""
@@ -120,6 +120,27 @@ struct ProposalDetails {
     var customer: ProposalCustomer {
         get { ProposalCustomer(name: client, phone: clientPhone, email: clientEmail, address: address) }
         set { client = newValue.name; clientPhone = newValue.phone; clientEmail = newValue.email; address = newValue.address }
+    }
+
+    /// Чистый лист: график платежей и налог — из реквизитов, заказчик — из прошлого предложения по этой смете.
+    static func clean(for r: DocEstimateResult, profile: ProposalProfile, customer: ProposalCustomer?) -> ProposalDetails {
+        var details = ProposalDetails(number: "")
+        details.paymentStages = profile.paymentStages
+        // Смета посчитана «без НДС» без уточнений — подпись налога из реквизитов («самозанятый», «в т.ч. НДС»), если она подходит к итогу.
+        if r.tax == .noVAT, profile.taxMode != .noVAT, TaxMode.printChoices(for: r).contains(profile.taxMode) { details.taxMode = profile.taxMode }
+        if let customer { details.customer = customer }
+        return details
+    }
+}
+
+extension ProposalDetails {
+    // Every field is optional when reading: a later version may add fields without losing what was saved.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        self.init(number: v(.number, ""), client: v(.client, ""), address: v(.address, ""), term: v(.term, ""), clientPhone: v(.clientPhone, ""),
+                  clientEmail: v(.clientEmail, ""), detailed: v(.detailed, true), includeNotes: v(.includeNotes, true), taxMode: v(.taxMode, nil),
+                  paymentStages: v(.paymentStages, []), schedule: v(.schedule, nil))
     }
 }
 
@@ -197,36 +218,55 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
     var total: Double = 0
     /// Копия выданного PDF (имя файла в Application Support/Proposals) — отправить ещё раз из «Выданных КП».
     var pdfFile: String? = nil
+    /// Рядом — таблица и то, чем предложение можно изменить (`ProposalDraft` вместе со сметой). У старых записей их нет.
+    var tableFile: String? = nil
+    var draftFile: String? = nil
+    /// Из какой сметы (`ProposalDraftStore`): по названию смету не отличить — у двух квартир оно одинаковое.
+    var source: String? = nil
 
     init(number: String, date: Date = Date(), estimateTitle: String, customer: ProposalCustomer, total: Double, pdfFile: String? = nil) {
         self.number = number; self.date = date; self.estimateTitle = estimateTitle; self.customer = customer; self.total = total
         self.pdfFile = pdfFile
     }
 
+    /// Для тестов — своя папка.
+    nonisolated(unsafe) static var baseOverride: URL?
+
     static var folder: URL {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Proposals", isDirectory: true)
+        let base = baseOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let url = base.appendingPathComponent("Proposals", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
 
+    var fileNames: [String] { [pdfFile, tableFile, draftFile].compactMap { $0 } }
+    /// Всё, что лежит на диске у этого предложения.
+    var files: [URL] { fileNames.compactMap(Self.existing) }
     /// PDF этого КП, если копия на месте.
-    var pdfURL: URL? {
-        guard let pdfFile else { return nil }
-        let url = Self.folder.appendingPathComponent(pdfFile)
+    var pdfURL: URL? { pdfFile.flatMap(Self.existing) }
+    var tableURL: URL? { tableFile.flatMap(Self.existing) }
+    var draftURL: URL? { draftFile.flatMap(Self.existing) }
+
+    private static func existing(_ name: String) -> URL? {
+        let url = folder.appendingPathComponent(name)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     /// Сохранить копию PDF (из временной папки, которую iOS чистит); имя — номер КП.
     static func keepPDF(_ source: URL, number: String) -> String? {
+        let name = fileName(number, "pdf")
+        return (try? FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(name))) == nil ? nil : name
+    }
+
+    /// То же для таблицы и черновика.
+    static func keep(_ data: Data, number: String, ext: String) -> String? {
+        let name = fileName(number, ext)
+        return (try? data.write(to: folder.appendingPathComponent(name), options: .atomic)) == nil ? nil : name
+    }
+
+    private static func fileName(_ number: String, _ ext: String) -> String {
         let safe = String(number.map { "/\\:*?\"<>|".contains($0) ? "-" : $0 }.prefix(60))
-        let name = "\(safe.isEmpty ? "КП" : safe) \(UUID().uuidString.prefix(6)).pdf"
-        let target = folder.appendingPathComponent(name)
-        do {
-            try FileManager.default.copyItem(at: source, to: target)
-            return name
-        } catch {
-            return nil
-        }
+        return "\(safe.isEmpty ? "КП" : safe) \(UUID().uuidString.prefix(6)).\(ext)"
     }
 
     // Every field is optional when reading: a later version may add fields without losing what was saved.
@@ -239,6 +279,18 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
         customer = (try? c.decodeIfPresent(ProposalCustomer.self, forKey: .customer)) ?? ProposalCustomer()
         total = (try? c.decodeIfPresent(Double.self, forKey: .total)) ?? 0
         pdfFile = try? c.decodeIfPresent(String.self, forKey: .pdfFile)
+        tableFile = try? c.decodeIfPresent(String.self, forKey: .tableFile)
+        draftFile = try? c.decodeIfPresent(String.self, forKey: .draftFile)
+        source = try? c.decodeIfPresent(String.self, forKey: .source)
+    }
+}
+
+extension ProposalRecord {
+    /// Заказчик последнего предложения по этой смете. Своя запись — по номеру сметы, старая — по названию.
+    static func customer(in records: [ProposalRecord], title: String, source: String?) -> ProposalCustomer? {
+        let filled = records.filter { !$0.customer.isEmpty }
+        if let source, let own = filled.first(where: { $0.source == source }) { return own.customer }
+        return filled.first { $0.estimateTitle == title && ($0.source == nil || source == nil) }?.customer
     }
 }
 
@@ -270,25 +322,37 @@ final class ProposalHistoryStore: ObservableObject {
         return out
     }
 
-    /// Заказчик последнего КП по этой смете — для повторного КП.
-    func customer(forEstimate title: String) -> ProposalCustomer? {
-        records.first(where: { $0.estimateTitle == title && !$0.customer.isEmpty })?.customer
+    /// Заказчик последнего КП по этой смете — для повторного КП. Старые записи помнят только её название.
+    func customer(forEstimate title: String, source: String? = nil) -> ProposalCustomer? {
+        ProposalRecord.customer(in: records, title: title, source: source)
+    }
+
+    /// Такой номер уже выдан: новое предложение под ним заменило бы прежнее.
+    func isIssued(_ number: String) -> Bool {
+        let year = ProposalNumbering.year(Date())
+        return records.contains { $0.number == number } || (ProposalNumbering.sequence(of: number, year: year) ?? .max) <= ProposalNumbering.last(year: year)
+    }
+
+    /// Предложение выдано: номер занят, PDF, таблица и то, чем его можно изменить, — в «Выданных».
+    @discardableResult
+    func issue(_ form: inout ProposalForm, pdf: URL? = nil, table: URL? = nil, date: Date = Date()) -> ProposalRecord {
+        let record = ProposalRecord.issued(form, pdf: pdf, table: table, before: records, date: date)
+        ProposalNumbering.commit(record.number, date: date)
+        add(record)
+        form.issued()
+        return record
     }
 
     /// КП сформировано: запись с тем же номером заменяется, новая — первой.
     func add(_ record: ProposalRecord) {
-        // Тот же номер выдан заново — старая копия PDF больше не нужна.
-        for old in records where old.number == record.number { if let url = old.pdfURL { try? FileManager.default.removeItem(at: url) } }
-        var list = records.filter { $0.number != record.number }
-        list.insert(record, at: 0)
-        if list.count > Self.limit { list = Array(list.prefix(Self.limit)) }
+        let list = ProposalRecord.adding(record, to: records, limit: Self.limit)
+        ProposalRecord.sweep(records, kept: list)
         records = list
     }
 
     func remove(atOffsets offsets: IndexSet) {
-        var list = records
-        for index in offsets where list.indices.contains(index) { if let url = list[index].pdfURL { try? FileManager.default.removeItem(at: url) } }
-        list.remove(atOffsets: offsets)
+        let list = records.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        ProposalRecord.sweep(records, kept: list)
         records = list
     }
 }
@@ -445,8 +509,8 @@ enum PaymentPlan: String, CaseIterable, Identifiable {
 /// График работ для КП: этапы по разделам сметы один за другим, рабочие дни пн–пт (по желанию и суббота),
 /// без нерабочих праздничных дней (переносы выходных не учитываются). Дни — ориентир по стоимости работ раздела
 /// и дню мастера; человек правит их сам.
-struct ProposalSchedule: Hashable {
-    struct Stage: Hashable, Identifiable {
+struct ProposalSchedule: Codable, Hashable {
+    struct Stage: Codable, Hashable, Identifiable {
         var id = UUID()
         var title: String
         var days: Int
@@ -552,6 +616,23 @@ struct ProposalSchedule: Hashable {
     }
 }
 
+// Every field is optional when reading: a later version may add fields without losing what was saved.
+extension ProposalSchedule {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        self.init(start: v(.start, Date()), crew: v(.crew, 3), saturdays: v(.saturdays, false), stages: v(.stages, []), dayRate: v(.dayRate, Self.moscowDayRate))
+    }
+}
+
+extension ProposalSchedule.Stage {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        self.init(id: v(.id, UUID()), title: v(.title, ""), days: v(.days, 0), labor: v(.labor, 0))
+    }
+}
+
 // MARK: - Сумма прописью
 
 enum RussianAmount {
@@ -646,7 +727,7 @@ enum RussianAmount {
 /// Наценка — на все цены, кроме цен, которые человек ввёл сам (они уже окончательные).
 /// Режим с НДС сверху (22 %, УСН 5 % / 7 %) пересчитывает итог; «без НДС», «самозанятый», «в т.ч. НДС» — нет.
 struct ProposalEdits: Equatable {
-    struct Item: Equatable {
+    struct Item: Codable, Hashable {
         var name: String? = nil
         var quantity: Double? = nil
         /// Своя цена работы за единицу, ₽.

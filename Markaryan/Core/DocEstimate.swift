@@ -593,6 +593,7 @@ final class DocEstimateCenter: ObservableObject {
         // Сюда же приходит удаление объекта целиком (DataDeletionCenter.purge) и из списка (DataDeletionCenter.delete).
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         SmetaWorkspaceStore.remove(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
+        ProposalDraftStore.clear(id)
         // И из объекта: иначе в «Документах» осталась бы строка, за которой сметы нет.
         ObjectLinks.shared.unlink(.docEstimate, id: id)
         persist()

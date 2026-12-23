@@ -68,6 +68,9 @@ struct ProjectDeletionPreview: Identifiable {
             for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
         }
         ShoppingListStore().delete(workspace.id.uuidString)
+        // Недописанные предложения заказчику; выданные остаются в «Выданных».
+        ProposalDraftStore.clear(ProposalDraftStore.object(workspace.id))
+        for plan in workspace.floorPlans { ProposalDraftStore.clear(ProposalDraftStore.room(plan.id)) }
         // Участок и черновики («План пальцем», «План по картинке») этого объекта.
         ParcelStore.remove(workspace.id)
         SketchDraft.clear(workspace.id)
@@ -151,6 +154,7 @@ struct ProjectDeletionPreview: Identifiable {
         targets += keys.walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
         targets += keys.live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }
         for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
+        ProposalDraftStore.clear(ProposalDraftStore.room(plan.id))
         let existing = targets.filter(\.exists)
         guard !existing.isEmpty else { return }
         Task.detached(priority: .userInitiated) {

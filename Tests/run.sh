@@ -213,6 +213,10 @@ if command -v node >/dev/null 2>&1; then
 else
   echo "ScopeDoc tests skipped: нужен node (эталон считает код сервера)"
 fi
+# Предложение заказчику: черновик переживает закрытый лист и пересчитанную смету, выданное меняют и выдают заново. Модели — без PDF и экранов.
+{ echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^struct ProposalProfile:/{f=1} /^final class ProposalProfileStore/{f=0} /^struct ProposalDetails:/{f=1} /^final class ProposalHistoryStore/{f=0} /^struct PaymentStage:/{f=1} /^enum PaymentPlan/{f=0} /^struct ProposalSchedule:/{f=1} /^enum RussianAmount/{f=0} /^struct ProposalEdits:/{f=1} /^enum ProposalCSV/{f=0} /^private extension String/{f=1} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanProposal.swift"
+swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$CORE/DocDraft.swift" "$CORE/ProposalDraft.swift" "$OUT/MarkaryanProposal.swift" Tests/ScopeDoc/Stubs.swift Tests/Proposal/main.swift -o "$OUT/markaryan-proposal-tests"
+"$OUT/markaryan-proposal-tests"
 # Инженерные сети: трассы кабеля от щита по зонам, вода и канализация от стояка с уклонами, проверки по нормам РФ (MEP).
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
