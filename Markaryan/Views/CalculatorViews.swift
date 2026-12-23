@@ -455,8 +455,8 @@ struct CalculatorView: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader("Цены города", note: fit?.rows.isEmpty == false ? fit?.city : nil, inCard: true)
                 if let fit, !fit.rows.isEmpty { foundPrices(fit) }
-                if let since = prices.searching[owner] {
-                    AIWaitCard(.materialPrices, stage: "Ищем цены…", startedAt: since, place: .kept)
+                if prices.searching[owner] != nil {
+                    AIWaitCard(.materialPrices, stage: "Ищем цены…", place: .kept)
                 } else if fit == nil || fit?.missing.isEmpty == false { searchRow(result, owner: owner, count: fit?.missing.count ?? result.purchasableLines(for: kind).count) }
                 if let failure = prices.failures[owner] {
                     Label(failure.text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
