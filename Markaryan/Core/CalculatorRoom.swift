@@ -1,0 +1,82 @@
+import Foundation
+
+// MARK: - Калькулятор без лишних вопросов: что спросить, что подставлено, что взять из обмера
+// Чистый Foundation (Tests/RepairQuote). Поля и формулы — Calculator.swift, площади комнаты — RoomMaterials.surfaces.
+
+/// Что облицовывают в комнате: у плитки площадь бывает и пола, и стен.
+enum CalculatorSurface: String, CaseIterable, Identifiable {
+    case floor, walls
+    var id: String { rawValue }
+    /// Ключ каталога строк.
+    var title: String { self == .floor ? "Пол" : "Стены" }
+}
+
+extension CalculationKind {
+    /// Под «Уточнить»: расход, упаковка, запас и мелкие размеры — обычные уже подставлены. На виду остаются размеры и цена.
+    var refineFields: Set<String> {
+        let common: Set<String> = ["reserve", "consumption", "package"]
+        switch self {
+        case .masonry: return common.union(["blockLength", "blockHeight", "joint"])
+        case .tiles: return common.union(["glue", "glueBag"])
+        case .rebar: return common.union(["stock"])
+        case .roof: return common.union(["overhang"])
+        case .concreteMix: return common.union(["sand", "gravel", "water"])
+        case .drywall: return common.union(["sheetLength", "sheetWidth", "screws"])
+        case .fence: return common.union(["sheetWidth", "postStep", "rails", "postDepth", "hole"])
+        case .wallpaper: return common.union(["rollWidth", "rollLength", "rapport"])
+        case .laminate: return common.union(["underlay"])
+        case .skirting: return common.union(["plank", "corners"])
+        case .waterproofing: return common.union(["upturn", "shower", "coats"])
+        case .electricPoints: return common.union(["cable"])
+        case .archRoof: return common.union(["sheetWidth", "sheetLength"])
+        case .slab, .strip, .piles, .insulation, .screed, .plaster, .paint, .selfLeveling, .slopes, .primer: return common
+        }
+    }
+
+    /// Размеры, которые человек вписывает сам, — в порядке полей.
+    var sizeFields: [FieldSpec] { fields.filter { !refineFields.contains($0.id) && $0.id != "price" && $0.id != "labor" } }
+
+    /// Своих размеров ещё нет: ответ на экране — пример («Пример для 25 м², впишите свои»).
+    func isExample(_ values: [String: String]) -> Bool {
+        sizeFields.allSatisfy { (values[$0.id] ?? $0.initial).trimmingCharacters(in: .whitespaces) == $0.initial }
+    }
+
+    /// Главный размер примера: «25 м²», «10 м» (единица — ключ, на экран — `.tr`).
+    var exampleSize: (value: String, unit: String)? { sizeFields.first.map { ($0.initial, $0.unit) } }
+
+    /// Что выбрать перед «Взять из обмера»; пусто — выбирать нечего.
+    var surfaces: [CalculatorSurface] { self == .tiles ? CalculatorSurface.allCases : [] }
+
+    /// «Взять из обмера»: поля, которые знает план комнаты; nil — этот калькулятор не про комнату (фундамент, крыша, забор).
+    func values(from plan: FloorPlan, surface: CalculatorSurface = .floor) -> [String: String]? {
+        let s = RoomMaterials.surfaces(plan)
+        let numbers: [String: Double]
+        switch self {
+        case .screed, .selfLeveling: numbers = ["area": s.floor]
+        case .tiles: numbers = ["area": surface == .floor ? s.floor : s.wallsNet]
+        case .laminate: numbers = ["area": s.floor, "perimeter": s.perimeter, "doors": s.doorsWidth]
+        case .skirting: numbers = ["perimeter": s.perimeter, "doors": s.doorsWidth]
+        case .waterproofing: numbers = ["area": s.floor, "perimeter": s.perimeter]
+        // Проёмы калькулятор вычитает сам.
+        case .plaster, .paint, .drywall: numbers = ["area": s.wallsGross, "openings": s.openings]
+        case .primer: numbers = ["area": s.wallsNet]
+        case .wallpaper:
+            let gaps = plan.segments.filter { $0.kind != .wall }.reduce(0) { $0 + $1.length }
+            numbers = ["perimeter": s.perimeter, "height": s.height, "openings": gaps]
+        case .slopes:
+            let windows = plan.windowsOnly
+            guard !windows.isEmpty else { return nil }
+            // Окна разные — берём средние: общая длина откосов та же.
+            let count = Double(windows.count)
+            numbers = ["width": windows.reduce(0) { $0 + $1.length } / count, "height": windows.reduce(0) { $0 + $1.height } / count, "count": count]
+        case .electricPoints:
+            let design = plan.proposals.last
+            let electric = ElectricPlanner.plan(for: plan, proposal: design, room: RoomKind.detect(plan: plan, proposal: design))
+            numbers = ["sockets": Double(electric.sockets.count), "switches": Double(electric.switches.count), "lights": Double(electric.lights.count)]
+        case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .roof, .insulation, .fence, .archRoof: return nil
+        }
+        // Комната без размеров — подставлять нечего.
+        guard numbers.values.allSatisfy({ $0.isFinite }), numbers.values.contains(where: { $0 > 0.01 }) else { return nil }
+        return numbers.mapValues { CalculationEngine.inputText((max(0, $0) * 100).rounded() / 100) }
+    }
+}

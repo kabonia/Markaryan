@@ -217,14 +217,17 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
 
     /// Уведомление прямо сейчас; касание ведёт к самой вещи (`result`, nil — просто откроет приложение) — это весь путь для любой
     /// новости: ответ оператора, мастер прислал фото или назвал цену. `id` — номер события: то же ещё раз заменит прежнее, а не
-    /// придёт вторым. Ночью («Не беспокоить · 22:00–8:00») — без звука; `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
-    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, silent: Bool = false) {
+    /// придёт вторым. `kind` — вид из «Уведомлений» (Core/NotifyPrefs.swift); `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
+    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, kind: NotifyKind = .ready, silent: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = title.tr
         content.body = body.tr
-        let quiet = silent || NotifyPrefs.quiet && NotifyPrefs.isQuiet(Date())
-        content.sound = quiet ? nil : .default
-        if quiet { content.interruptionLevel = .passive }
+        // Звук и важность — по виду и часу; вид выключен в «Уведомлениях» — не присылаем.
+        guard NotifyPrefs.configure(content, kind) else { return }
+        if silent {
+            content.sound = nil
+            content.interruptionLevel = .passive
+        }
         if let result { content.userInfo = [ResultAddress.notificationKey: result.url.absoluteString] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
@@ -306,8 +309,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     /// Касание уведомления — прямо к результату, платежу или задаче (Core/ResultAddress.swift), а не просто открыть приложение.
-    /// Приложение только запускается — ссылка дождётся главного экрана.
+    /// Приложение только запускается — ссылка дождётся главного экрана. «Позвонить» в напоминании о задаче — сразу звонок.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let url = TaskReminders.callURL(response) { Task { @MainActor in UIApplication.shared.open(url) } }
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let address = Self.address(response.notification.request) {
             Task { @MainActor in DeepLinkCenter.shared.open(.result(address)) }
         }
@@ -368,13 +372,13 @@ enum AppAppearance {
 }
 
 
-/// Напоминания о задачах объекта: накануне срока в 9:00 (или в день срока, если накануне уже прошло).
+/// Напоминания о задачах: накануне срока в 9:00, а у «Перезвонить» и «Приедет» — в свой час (когда — TaskMoments.swift).
 enum TaskReminders {
     private static var pending: DispatchWorkItem?
-    /// Последний список задач со сроком — чтобы поставить напоминания сразу после «Разрешить».
+    /// Последний список задач — чтобы поставить напоминания сразу после «Разрешить».
     private static var last: [ProjectTask] = []
 
-    /// Пересобирает напоминания по открытым задачам со сроком; частые правки склеиваются в один проход.
+    /// Пересобирает напоминания по открытым задачам; частые правки склеиваются в один проход.
     static func sync(_ tasks: [ProjectTask]) {
         pending?.cancel()
         last = tasks
@@ -398,33 +402,66 @@ enum TaskReminders {
 
     private static func schedule(_ tasks: [ProjectTask]) {
         let center = UNUserNotificationCenter.current()
-        let open = tasks.filter { $0.status != .done && $0.dueDate != nil }
+        let now = Date()
+        let next = TaskMoments.nearest(tasks.filter { $0.status != .done }.map { task in
+            (item: task, moments: TaskMoments.list(due: task.dueDate, remindAt: task.remindAt, timed: task.timed == true,
+                                                   since: task.timeSetAt ?? task.createdAt, now: now))
+        })
         center.getPendingNotificationRequests { requests in
-            center.removePendingNotificationRequests(withIdentifiers: requests.map(\.identifier).filter { $0.hasPrefix("task-") })
-            guard !open.isEmpty else { return }
+            // «maket.nikaHint.…» ставила подсказка на «Доме» — вторым уведомлением о той же задаче, и снять его было некому.
+            center.removePendingNotificationRequests(withIdentifiers: requests.map(\.identifier).filter {
+                $0.hasPrefix(prefix) || $0.hasPrefix("maket.nikaHint.")
+            })
+            guard !next.isEmpty else { return }
             // Без вопроса: разрешения ещё не спрашивали — молча пропускаем (спросим, когда человек сам поставит срок).
             center.getNotificationSettings { settings in
                 let status = settings.authorizationStatus
                 guard status == .authorized || status == .provisional || status == .ephemeral else { return }
-                let calendar = Calendar.current
-                let now = Date()
-                for task in open.prefix(40) {
-                    guard let due = task.dueDate else { continue }
-                    let day = calendar.startOfDay(for: due)
-                    let before = calendar.date(byAdding: .hour, value: -15, to: day) ?? day      // накануне, 9:00
-                    let morning = calendar.date(byAdding: .hour, value: 9, to: day) ?? day       // в день срока, 9:00
-                    let fire = before > now ? before : morning
-                    guard fire > now else { continue }
-                    let content = UNMutableNotificationContent()
-                    content.title = (fire == before ? "Завтра срок задачи" : "Сегодня срок задачи").tr
-                    content.body = task.title
-                    content.sound = .default
-                    let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-                    center.add(UNNotificationRequest(identifier: "task-\(task.id.uuidString)", content: content,
-                                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
-                }
+                center.setNotificationCategories([UNNotificationCategory(identifier: callCategory, actions: [
+                    UNNotificationAction(identifier: callAction, title: "Позвонить".tr, options: [.foreground])
+                ], intentIdentifiers: [])])
+                for entry in next { if let reminder = request(entry.item, entry.moment) { center.add(reminder) } }
             }
         }
+    }
+
+    private static let prefix = "task-"
+    private static let callCategory = "task.call", callAction = "task.call.phone", phoneKey = "phone"
+
+    /// nil — «Сроки задач» выключены в «Уведомлениях».
+    private static func request(_ task: ProjectTask, _ moment: TaskMoment) -> UNNotificationRequest? {
+        let content = UNMutableNotificationContent()
+        content.title = title(task, moment)
+        content.body = task.title
+        guard NotifyPrefs.configure(content, .tasks, at: moment.date) else { return nil }
+        // Позвонить можно прямо из уведомления — номер есть у «Перезвонить» и «Приедет».
+        if let phone = task.assigneePhone, PhoneRU.telURL(phone) != nil {
+            content.categoryIdentifier = callCategory
+            content.userInfo = [phoneKey: phone]
+        }
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: moment.date)
+        // У приезда два напоминания: у второго свой номер, иначе оно заменило бы первое.
+        let id = prefix + task.id.uuidString + (moment.kind == .hourBefore ? "-hour" : "")
+        return UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+    }
+
+    private static func title(_ task: ProjectTask, _ moment: TaskMoment) -> String {
+        let clock = task.clock.map { $0.formatted(date: .omitted, time: .shortened) }
+        switch moment.kind {
+        case .eve: return clock.map { String(format: "Завтра в %@".tr, $0) } ?? "Завтра срок задачи".tr
+        case .day: return "Сегодня срок задачи".tr
+        case .hourBefore: return clock.map { String(format: "Сегодня в %@".tr, $0) } ?? "Сегодня срок задачи".tr
+        case .exact:
+            // Слова общие: в общем объекте напоминание приходит и второму участнику, который его не ставил.
+            if task.remindAt == nil || task.remindAt == task.dueDate, let clock { return String(format: "Сегодня в %@".tr, clock) }
+            return "Напоминание".tr
+        }
+    }
+
+    /// Нажали «Позвонить» в уведомлении — номер для звонка; обычное касание — nil.
+    static func callURL(_ response: UNNotificationResponse) -> URL? {
+        guard response.actionIdentifier == callAction else { return nil }
+        return (response.notification.request.content.userInfo[phoneKey] as? String).flatMap(PhoneRU.telURL)
     }
 }
 

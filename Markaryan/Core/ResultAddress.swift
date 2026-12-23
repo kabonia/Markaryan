@@ -14,6 +14,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case estimate
         /// Картинка или видео в «Моих файлах»: id — «раздел/файл».
         case file
+        /// Сохранённый разбор — проверка сметы, счёт, размеры, цены: id — номер вещи в «Моих файлах» (`FileEntry.id`).
+        case saved
         /// Последний рендер варианта дизайна: id — вариант.
         case render
         /// Комната с примеренной отделкой: id — комната.
@@ -84,11 +86,11 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case .film: return "Смотреть ролик"
         case .walk: return "Гулять"
         case .planImage: return "Открыть план"
-        case .answer, .work, .remark, .report, .act, .priceRequest, .photos: return "Открыть"
+        case .answer, .saved, .work, .remark, .report, .act, .priceRequest, .photos: return "Открыть"
         case .payment: return "Открыть платёж"
         case .task: return "Открыть задачу"
         case .shopping: return "Открыть закупку"
-        case .houseScans: return "Открыть макеты"
+        case .houseScans: return id == nil ? "Открыть макеты" : "Открыть дом"
         case .ticket: return "Открыть обращение"
         case .process: return "Что случилось"
         case .section: return id == "smeta" ? "К списку смет" : "К рендерам"

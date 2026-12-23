@@ -5,7 +5,7 @@ import Foundation
 // Нормы — типовые нормы расхода производителей (Ceresit, Knauf, Litokol, Bergauf…) и СП 71.13330.2017.
 // Всё считается по точной геометрии: площадь пола по контуру, стены за вычетом дверей и окон, высота облицовки.
 
-struct RoomWorks: Codable, Equatable {
+struct RoomWorks: Codable, Hashable {
     // Плитка
     var floorTiles = false
     var floorTileWidthMM = 600.0

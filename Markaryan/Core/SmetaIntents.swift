@@ -50,14 +50,6 @@ import SwiftUI
         return SiriBudget(project: workspace.displayName.tr, spent: workspace.budgetActual, planned: workspace.budgetPlanned,
                           limit: ObjectBudget.limit(id), lines: lines)
     }
-
-    /// Статья бюджета — как у голосовой команды в объекте (VoiceAction): «плитка» → «Отделка», «кровля» → «Кровля».
-    static func article(for item: String, store: AppStore) -> String {
-        var words = item
-        for word in ["бюджет", "budget"] { words = words.replacingOccurrences(of: word, with: " ", options: .caseInsensitive) }
-        if case .spend(_, let article)? = VoiceAction.parse("потратил 1 на " + words, store: store) { return article }
-        return store.budgetItems.first?.title ?? "Отделка"
-    }
 }
 
 // MARK: Объект — параметр для Siri и «Команд»
@@ -109,8 +101,9 @@ struct AddExpenseIntent: AppIntent {
         guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("В какой объект записать?") }
         let sum = min(amount, 1_000_000_000).rounded()
         let expense = SmetaIntentStore.within(id, store: store) { () -> SiriExpense in
-            let article = SmetaIntentStore.article(for: what, store: store)
-            VoiceAction.spend(sum, item: article).apply(store: store)
+            // Трата — со словами «на что»: в «Потрачено» видно не только сумму.
+            let article = store.spendArticle(for: what)
+            store.addSpend(sum, what: what, article: article, source: .voice)
             // Как у чека: в журнале объекта видно, что это была за трата.
             store.addDiary(SiriReply.fill("Трата через Siri: %@ — %@ → «%@»".tr, [CalculationEngine.money(sum), what, article.tr]))
             return SiriExpense(amount: sum, item: what, article: article)
@@ -242,6 +235,8 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         var at = Date()
     }
     private var held: Held?
+    /// Просьба ждёт «да» на кредит за ответ (бесплатные вопросы кончились): после «да» — отвечаем на неё.
+    private var heldPay: (said: String, price: Int, at: Date)?
     /// Как вернуть последнюю трату, бюджет, задачу или запись («Siri, спроси СтройПлан 3D» → «отмени»).
     private var lastUndo: AssistantDataUndo?
     /// Её строка в журнале «Что делал ИИ»: «отмени» через Siri отменяет через журнал.
@@ -263,6 +258,22 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             let words = ok ? (HumanVoice.voiceSetting == "male" ? "Вернул как было." : "Вернула как было.").tr : "Это уже поменяли — возвращать нечего".tr
             remember(said, words)
             return .answer(words)
+        }
+        // Ответ на «дальше 1 кредит за ответ, продолжить?»: «да» — отвечаем на ту просьбу, «нет» — ничего не тратим.
+        if let waiting = heldPay {
+            heldPay = nil
+            if Date().timeIntervalSince(waiting.at) < VoiceAssistantModel.heldLimit {
+                switch AssistantConfirm.answer(said) {
+                case .yes:
+                    NikaPay.shared.agree(waiting.price)
+                    return await handle(waiting.said)
+                case .no:
+                    NikaPay.shared.decline()
+                    return .answer(NikaPayText.declined)
+                case .other:
+                    break
+                }
+            }
         }
         // Ответ на «записать трату …?»: «да» — записываем, «нет» — ничего не трогаем; другая фраза — новая просьба.
         if let waiting = held {
@@ -289,7 +300,12 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         let reply: AssistantReply
         let started = Date()
         do {
-            reply = try await AssistantClient.ask(request)
+            reply = try await AssistantClient.ask(request, pay: .agreedOnly)
+        } catch let need as NikaPayNeeded {
+            // Бесплатные вопросы кончились: окна у Siri нет — спрашиваем голосом. Недавно отказались — не переспрашиваем.
+            guard !NikaPay.shared.declinedRecently else { return .answer(NikaPayText.declined) }
+            heldPay = (said, need.price, Date())
+            return .question(NikaPayText.spoken(price: need.price))
         } catch {
             // Согласие отозвали, пока Siri спрашивала. Окна не было (приложение не на экране) — спросим в приложении;
             // человек сам нажал «Не сейчас» — так и ответить.
@@ -416,7 +432,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         let action: VoiceAction
         switch command {
         case .budget(let value): action = .budget(value)
-        case .spend(let value, let item): action = .spend(value, item: item ?? store.budgetItems.first?.title ?? "Отделка")
+        case .spend(let value, let item): action = .spend(value, item: item.map { store.ledger.article(like: $0) } ?? PurchaseArticle.other)
         case .task(let text): action = .task(text)
         case .note(let text): action = .note(text)
         case .objectKind(let kind, let floor): action = .kind(ProjectKind(rawValue: kind) ?? .house, floor: floor)

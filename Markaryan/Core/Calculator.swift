@@ -286,9 +286,9 @@ enum CalculationEngine {
         formatter.maximumFractionDigits = 3
         return formatter
     }
-    /// Whole units of money: «12 500 ₽» / «12,500 $».
+    /// Whole units of money: «12 500 ₽» / «12,500 $». Пробел перед знаком неразрывный: ₽ не уезжает на другую строку.
     static func money(_ value: Double) -> String {
-        "\(formatter.string(from: NSNumber(value: value.rounded())) ?? String(Int(value.rounded()))) \(currencySymbol)"
+        "\(formatter.string(from: NSNumber(value: value.rounded())) ?? String(Int(value.rounded())))\u{00A0}\(currencySymbol)"
     }
     /// Число из поля ввода: «1 234,5», «1234.5», «1,234.5» (американский разделитель тысяч), «1.234,5».
     static func parse(_ text: String) -> Double? {

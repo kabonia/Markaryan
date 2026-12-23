@@ -719,6 +719,8 @@ enum HouseScanStore {
         var createdAt = Date()
         /// Сервер был выключен: скан отправим сами, как только он заработает.
         var sendWhenOn: Bool?
+        /// Сколько кредитов человек разрешил, нажав кнопку с ценой: досылая сами, больше не тратим.
+        var agreed: Int?
         /// Объект, в котором снимали: туда ляжет макет.
         var object: UUID?
         /// Ключ скана для сервера: повтор создания с тем же ключом возвращает тот же скан без второй оплаты.
@@ -758,6 +760,8 @@ enum HouseScanStore {
         let folder: URL
         let state: State
         var id: URL { folder }
+        /// Отправим сами, без вопроса.
+        var goesByItself: Bool { HouseScanBook.goesByItself(status: state.status, promised: state.sendWhenOn == true, createdAt: state.createdAt, now: Date()) }
     }
 
     /// Удаляет кадры, глубину и архив отправленного скана, оставляя запись о нём.
@@ -876,14 +880,13 @@ struct HouseScanUploader {
 
     func status(_ id: String) async throws -> Remote { try await call(request("v1/ai/house/scans/\(id)", method: "GET")) }
 
-    /// Удалить скан на сервере (пакет, макет, модель) и скачанную модель на iPhone.
+    /// Удалить скан на сервере (пакет, макет, модель). Скачанную модель сначала забирают в «Оплаченные» — HouseScanCenter.delete.
     func delete(_ id: String) async throws {
         let (data, response) = try await URLSession.shared.data(for: request("v1/ai/house/scans/\(id)", method: "DELETE"))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 || status == 404 else {
             throw ClaudeError.from(data, status: status, fallback: "Не удалось удалить скан.")
         }
-        try? FileManager.default.removeItem(at: HouseScanStore.root.appendingPathComponent("models/\(id).obj"))
     }
 
     /// 3D‑модель готового макета (OBJ) — скачивается один раз и хранится в телефоне.
@@ -920,6 +923,7 @@ struct HouseScanUploader {
             if status == 409, let message = json?["error"] as? String {
                 throw ResendParts(message: message, code: json?["code"] as? String)
             }
+            if let need = AIPayNeeded(data, status: status) { throw need }
             throw ClaudeError.from(data, status: status)
         }
         return try JSONDecoder().decode(Remote.self, from: data)
@@ -973,19 +977,23 @@ struct HouseScanUploader {
             HouseScanStore.save(state, in: folder)
             throw ClaudeError.api(existing.message ?? "Сервер не смог принять скан. Снимите дом ещё раз.")
         } else if let existing {
-            return existing // уже загружен раньше
+            // Уже загружен раньше, а ответ об этом до iPhone не дошёл: записать, иначе скан так и числился бы неотправленным.
+            finished(existing, state, in: folder)
+            return existing
         } else {
             var create = request("v1/ai/house/scans", method: "POST")
             create.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]]
             if let key = state.clientKey { payload["clientKey"] = key }
+            // Цена с кнопки — потолком: дороже сервер не спишет, а спросит.
+            if let shown = AILaunch.current?.maxCredits { payload["maxCredits"] = shown }
             let body = try JSONSerialization.data(withJSONObject: payload)
             remote = try await call(create, body: body)
             state.serverID = remote.id
             state.status = remote.status
             HouseScanStore.save(state, in: folder)
             // Повтор с тем же ключом: сервер вернул уже загруженный скан.
-            if remote.status != "uploading" { return remote }
+            if remote.status != "uploading" { finished(remote, state, in: folder); return remote }
         }
 
         // Части → «complete». Если сервер ответил 409 (пакет повредился или не хватает частей) — досылаем и повторяем.
@@ -995,12 +1003,7 @@ struct HouseScanUploader {
             guard await AIConsent.shared.isGranted else { throw AIConsentDeclined() }
             do {
                 let final = try await call(request("v1/ai/house/scans/\(remote.id)/complete", method: "POST"), body: Data("{}".utf8))
-                state.status = final.status
-                state.message = final.message
-                HouseScanStore.save(state, in: folder)
-                // Пакет целиком на сервере (SHA‑256 сошёлся) — кадры, глубину и архив с iPhone удаляем:
-                // это сотни мегабайт на каждый обмер. Остаётся только запись о скане (state.json).
-                if final.status != "uploading" { HouseScanStore.removeData(in: folder) }
+                finished(final, state, in: folder)
                 return final
             } catch let resend as ResendParts {
                 rounds += 1
@@ -1015,15 +1018,23 @@ struct HouseScanUploader {
                     throw ClaudeError.api(fresh.message ?? resend.message)
                 }
                 if fresh.status != "uploading" {
-                    state.status = fresh.status
-                    state.message = fresh.message
-                    HouseScanStore.save(state, in: folder)
-                    HouseScanStore.removeData(in: folder)
+                    finished(fresh, state, in: folder)
                     return fresh
                 }
                 remote = fresh
             }
         }
+    }
+
+    /// Записать, что сервер получил скан. Пакет там целиком (SHA‑256 сошёлся) — кадры, глубину и архив с iPhone удаляем: это сотни
+    /// мегабайт на каждый скан. Остаётся только запись о нём (state.json).
+    private func finished(_ remote: Remote, _ state: HouseScanStore.State, in folder: URL) {
+        var state = state
+        state.serverID = remote.id
+        state.status = remote.status
+        state.message = remote.message
+        HouseScanStore.save(state, in: folder)
+        if remote.status != "uploading" { HouseScanStore.removeData(in: folder) }
     }
 
     /// Отправляет части, которых у сервера ещё нет (`remote.received`).

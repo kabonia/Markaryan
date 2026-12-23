@@ -533,20 +533,22 @@ test('отбракованный кадр: кредиты за оплаченн�
   assert.equal(results.at(-1).reason, 'limit');
 });
 
-test('ATTEST_STRICT: бесплатная квота помощника и озвучки — только подлинному приложению', () => {
+test('ATTEST_STRICT: бесплатные вопросы — только подлинному приложению, общие на текст и голос', () => {
   const before = process.env.ATTEST_STRICT;
   process.env.ATTEST_STRICT = 'tts,helper';
   try {
     const id = '00000000-0000-4000-8000-00000000a771';
     billing.account(id, '', { attested: true });
     billing.compensate(id, 5, 'test-strict');
-    const fake = billing.chargeCall(id, 'tts', {}, '', { attested: false });
+    const fake = billing.chargeCall(id, 'helper', {}, '', { attested: false });
     assert.equal(fake.free, undefined);
     assert.equal(fake.credits, 1, 'неподлинному — за кредит');
-    const real = billing.chargeCall(id, 'tts', {}, '', { attested: true });
-    assert.equal(real.free, true, 'подлинному — из общей квоты помощника');
-    const helper = billing.chargeCall(id, 'assistant', {}, '', { attested: false });
-    assert.equal(helper.credits, 1, 'голосовой помощник — тоже квота helper');
+    assert.equal(billing.question(id, { attested: false }).left, 0, 'и остаток бесплатных у него — ноль');
+    const real = billing.chargeCall(id, 'helper', {}, '', { attested: true });
+    assert.equal(real.free, true, 'подлинному — из квоты дня');
+    assert.equal(billing.question(id).left, billing.HELPER_FREE_PER_DAY - 1);
+    const voice = billing.chargeCall(id, 'assistant', {}, '', { attested: false });
+    assert.equal(voice.credits, 1, 'вопрос голосом — та же квота');
   } finally {
     if (before === undefined) delete process.env.ATTEST_STRICT; else process.env.ATTEST_STRICT = before;
   }

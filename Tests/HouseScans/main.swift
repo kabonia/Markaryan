@@ -63,4 +63,11 @@ defaults.removePersistentDomain(forName: "house-finish-tests")
 var house = HouseResult(); house.key = "rooms-7"
 try check(JSONDecoder().decode(HouseResult.self, from: JSONEncoder().encode(house)).key == "rooms-7", "house key is saved")
 try check(JSONDecoder().decode(HouseResult.self, from: data("{}")).key == nil, "old house without a key")
+
+// 7. Досылаем сами обещанное и прерванную (оплаченную) загрузку, но не после двух дней: сервер её уже забыл и вернул кредиты.
+let today = Date()
+check(HouseScanBook.goesByItself(status: "local", promised: true, createdAt: today.addingTimeInterval(-9 * 86_400), now: today), "a promised scan goes by itself")
+check(HouseScanBook.goesByItself(status: "uploading", promised: false, createdAt: today.addingTimeInterval(-3_600), now: today), "a broken upload goes on")
+check(!HouseScanBook.goesByItself(status: "uploading", promised: false, createdAt: today.addingTimeInterval(-3 * 86_400), now: today), "an old upload waits for the person")
+check(!HouseScanBook.goesByItself(status: "local", promised: false, createdAt: today, now: today), "a scan nobody sent stays")
 print("House scans: \(passed) checks passed")

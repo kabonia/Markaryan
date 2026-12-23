@@ -327,9 +327,10 @@ private struct HouseScanWalkView: View {
             MaketDisabledReason("Нет доступа к камере. Разрешите её в Настройках iPhone.", symbol: "camera.fill")
             PrimaryButton(title: "Открыть Настройки", icon: "gear") { openSettings() }
         } else if showShort, let short = creditsShort {
-            MaketDisabledReason(String(format: "Макет стоит %@, а у вас %@.".tr, CreditsText.count(short.need), CreditsText.count(short.have)), symbol: "exclamationmark.triangle")
+            MaketDisabledReason(error ?? String(format: "Макет стоит %@, а у вас %@.".tr, CreditsText.count(short.need), CreditsText.count(short.have)), symbol: "exclamationmark.triangle")
             PrimaryButton(title: "Пополнить", icon: "plus") { topUp = true }
-            MaketButton(title: "Снять сейчас, оплатить потом", icon: nil, primary: false, fill: true) { begin(anyway: true) }
+            // Дом уже снят и ждёт отправки (`error`) — предлагать снять его ещё раз незачем.
+            if error == nil { MaketButton(title: "Снять сейчас, оплатить потом", icon: nil, primary: false, fill: true) { begin(anyway: true) } }
         } else {
             if let error { MaketDisabledReason(error, symbol: "exclamationmark.triangle") }
             PrimaryButton(title: checking ? "Проверяем…" : "Начать скан дома", icon: "viewfinder") { begin() }.disabled(checking)
@@ -520,7 +521,9 @@ private struct HouseScanWalkView: View {
 
     private func upload(_ folder: URL, frames: Int) async {
         phase = .sending
-        switch await center.send(folder, frames: frames, object: store.activeProjectID) {
+        let object = store.activeProjectID
+        let launch = AILaunch(.houseOutside, price: billing.price(.houseOutside), place: AIPlace(title: "Дом снаружи", objectID: object))
+        switch await launch.run({ await center.send(folder, frames: frames, object: object) }) {
         case .sent(let scan):
             sentID = scan.id
             store.track("house_scan_uploaded")

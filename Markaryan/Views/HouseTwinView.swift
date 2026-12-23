@@ -110,7 +110,7 @@ struct HouseOutsideView: View {
     /// Окно или дверь убраны или возвращены — дом пересобирается.
     let onEdited: () -> Void
     @StateObject private var scene: TwinSceneController
-    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
     /// Платные задачи дома живут дольше экрана (спрятали — рисуют дальше): по плашке задач видно, что рендер этого дома
     /// уже идёт, и второй такой же не запускается.
     @ObservedObject private var taskCenter = TaskCenter.shared
@@ -131,6 +131,11 @@ struct HouseOutsideView: View {
     @State private var confirmDelete = false
     @State private var problem: String?
     @State private var estimating = false
+    @State private var helping = false
+    /// Дом в 3D‑студии: фасады по этажам, забор, участок. Закрыли — отделка и предметы здесь те же, что там.
+    @State private var studio = false
+    /// Какие окна и двери убраны: рендер дома с лишним окном к этому дому уже не подходит.
+    private let cuts: String
     // Рендер.
     @State private var renderKind = HouseRender.view
     @State private var picture: HousePicture?
@@ -158,6 +163,8 @@ struct HouseOutsideView: View {
         self.result = result
         self.page = page
         self.onEdited = onEdited
+        let removed = TwinEdits.removedOpenings(twin.shapeKey).sorted()
+        cuts = removed.isEmpty ? "" : "-no" + removed.map(String.init).joined(separator: "_")
         _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look, stateKey: twin.shapeKey, keepsLook: true, houseKey: result?.key))
         _section = State(initialValue: section ?? HouseSection.last(twin.shapeKey) ?? .sizes)
     }
@@ -180,9 +187,10 @@ struct HouseOutsideView: View {
         .hidesFloatingTabBar()
         .helperScreen("Дом снаружи", details: helperDetails)
         .modifier(HouseWindows(shareFile: $shareFile, arURL: $arURL, sending: $sending, asScanned: $asScanned, picking: $picking,
-                               confirmDelete: $confirmDelete, problem: $problem, page: page, scene: scene, result: result,
+                               confirmDelete: $confirmDelete, helping: $helping, problem: $problem, page: page, scene: scene, result: result,
                                lines: takeoffLines, onDelete: { Task { await delete() } }))
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
+        .fullScreenCover(isPresented: $studio, onDismiss: onEdited) { ProStudioScreen(house: result, startOutside: true) }
         .navigationDestination(isPresented: $estimating) { HouseEstimateDoor() }
         .overlay {
             if let p = live360Progress { waiting(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .house360) }
@@ -199,7 +207,7 @@ struct HouseOutsideView: View {
         .onChange(of: pricesKey, initial: true) { _, key in prices.load(key) }
         // Рендер, запущенный с прошлого открытия экрана, закончился — готовое сразу у макета, «Перерисовать» только неточное.
         .onChange(of: taskRunning(housePhotosTaskID)) { _, running in if !running { restoreHouseDraft(force: true) } }
-        .onChange(of: taskRunning(pictureTaskID)) { _, running in if !running, picture == nil { restorePicture() } }
+        .onChange(of: taskRunning(pictureTaskID)) { _, running in if !running { restorePicture() } }
         .onChange(of: houseKey) { _, _ in houseNote = nil; restorePicture(); restoreHouseDraft() }
         .onChange(of: live360RunningElsewhere) { _, running in if !running { Task { await reloadLive360() } } }
     }
@@ -227,7 +235,7 @@ struct HouseOutsideView: View {
     /// Объект и когда снято; нет связи — от какого числа данные.
     private var subtitle: String {
         guard let page else { return store.projectDisplayName }
-        if HouseScanCenter.shared.problem != nil { return String(format: "данные от %@".tr, page.savedAt.formatted(.dateTime.day().month(.wide))) }
+        if !network.online || HouseScanCenter.shared.problem != nil { return String(format: "данные от %@".tr, page.savedAt.formatted(.dateTime.day().month(.wide))) }
         guard let date = page.scan.date else { return store.projectDisplayName }
         return store.projectDisplayName + " · " + date.formatted(.dateTime.day().month(.wide))
     }
@@ -235,6 +243,7 @@ struct HouseOutsideView: View {
     private var topBar: some View {
         MaketTopBar(title: title, subtitle: subtitle, back: { dismiss() }) {
             Button { sending = true } label: { Label("Отправить", systemImage: "paperplane") }
+            if result != nil { Button { studio = true } label: { Label("Открыть в 3D", systemImage: "cube.transparent") } }
             Button { arURL = scene.usdz(scale: 0.02) } label: { Label("Поставить на стол", systemImage: "arkit") }
             Button { arURL = scene.usdz(scale: 1) } label: { Label("Поставить рядом, в полный размер", systemImage: "arkit") }
             Button { asScanned = true } label: { Label("Как снято, в 3D", systemImage: "cube") }
@@ -242,6 +251,7 @@ struct HouseOutsideView: View {
             Button { imperial.toggle(); Units.imperial = imperial } label: {
                 Label(imperial ? "Показать в метрах" : "Показать в футах", systemImage: "arrow.left.arrow.right")
             }
+            Button { helping = true } label: { Label("Как пользоваться", systemImage: "questionmark.circle") }
             if page != nil {
                 Button { picking = true } label: { Label("В другой объект", systemImage: "folder") }
                 Button { open(.houseOutside) } label: { Label("Снять заново", systemImage: "arrow.clockwise") }
@@ -272,6 +282,7 @@ struct HouseOutsideView: View {
         case .finish:
             HouseFinishSection(scene: scene, onEdited: onEdited)
             renderCard
+            if result != nil { studioRow }
         case .sun: HouseSunSection(scene: scene, day: $day, hour: $hour, latitude: latitude, longitude: longitude, update: updateSun)
         case .around: HouseAroundSection(scene: scene, result: result)
         case .energy: HouseEnergySection(scene: scene, key: result?.key ?? twin.shapeKey, latitude: latitude, longitude: longitude)
@@ -296,9 +307,12 @@ struct HouseOutsideView: View {
         case .finish: renderButton
         case .around: HouseAddObjectMenu(scene: scene)
         case .materials:
-            if prices.found == nil {
-                PrimaryButton(title: prices.busy ? "Ищем цены…" : "Узнать цены", icon: "rublesign.circle") { findPrices() }.disabled(prices.busy)
-                PaidNote(kind: "priceEstimate25", items: 25)
+            if store.projectCityOrNil == nil, prices.found == nil {
+                MaketDisabledReason("Цены ищем в вашем городе — выберите его.", symbol: "mappin.and.ellipse")
+                PrimaryButton(title: "Выбрать город", icon: "mappin.and.ellipse") { open(.city) }
+            } else if prices.found == nil {
+                HouseAIButton(work: .materialPrices, items: HousePrices.asked(takeoffLines).count, verb: "Узнать цены", icon: "rublesign.circle",
+                              busy: prices.busy ? "Ищем цены…" : nil) { findPrices($0) }
             } else {
                 ShareLink(item: HouseTexts.materials(takeoffLines, prices: prices.found, object: store.projectDisplayName)) {
                     MaketButtonFace(title: "Отправить список", icon: "paperplane")
@@ -309,7 +323,7 @@ struct HouseOutsideView: View {
             PrimaryButton(title: "Чертежи в PDF", icon: "doc.richtext") {
                 if let url = drawings() { shareFile = SharedFile(url: url); Haptics.success() } else { problem = "Не получилось собрать PDF. Проверьте свободное место и попробуйте ещё раз.".tr }
             }
-        case .count: PrimaryButton(title: "Посчитать дом", icon: "rublesign.circle") { HouseEstimateDoor.prepare(result, finish: scene.look.finish); estimating = true }
+        case .count: PrimaryButton(title: page.flatMap { store.houseEstimate($0.scan.id) } == nil ? "Посчитать дом" : "Посчитать заново", icon: "rublesign.circle") { HouseEstimateDoor.prepare(result, finish: scene.look.finish); estimating = true }
         case .sun, .energy: EmptyView()
         }
     }
@@ -320,7 +334,8 @@ struct HouseOutsideView: View {
 
     private func delete() async {
         guard let page else { return }
-        if let words = await HouseScanCenter.shared.delete(page.scan) { problem = words } else { dismiss() }
+        // Удалён — страницу закроет HousePage.
+        problem = await HouseScanCenter.shared.delete(page.scan)
     }
 
     private var helperDetails: String {
@@ -353,9 +368,9 @@ struct HouseOutsideView: View {
                 withFence ? "fence" : "house", store.projectCity].joined(separator: ".")
     }
 
-    private func findPrices() {
+    private func findPrices(_ launch: AILaunch) {
         let lines = takeoffLines, key = pricesKey, city = store.projectCity
-        Task { await prices.find(lines, key: key, city: city) }
+        Task { await launch.run { await prices.find(lines, key: key, city: city) } }
     }
 
     private func updateSun() { scene.setSun(day.addingTimeInterval(hour * 3600)) }
@@ -486,13 +501,19 @@ struct HouseOutsideView: View {
         }
     }
 
-    /// Сколько спишет запуск — на самой кнопке; оплата выключена — без цены.
-    private func renderPrice(_ kind: HouseRender) -> String? {
-        guard billing.me?.enabled == true else { return nil }
-        switch kind {
-        case .view: return GeometryLockedRender.credits(frames: 1).map(HouseTexts.upTo)
-        case .angles: return GeometryLockedRender.credits(frames: housePhotosCount).map(HouseTexts.upTo)
-        case .around: return Live360V2.price(points: live360Partial ? live360TodoCount : scene.live360Points().count).map(HouseTexts.upTo)
+    /// Сколько картинок нарисует запуск: цена на кнопке — за них.
+    private var renderFrames: Int {
+        switch renderKind {
+        case .view: return 1
+        case .angles: return housePhotosCount
+        case .around: return AIWork.photo360Frames * (live360Partial ? live360TodoCount : scene.live360Points().count)
+        }
+    }
+
+    /// Фасады по этажам, забор и участок — в 3D‑студии, на том же доме.
+    private var studioRow: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "cube.transparent", title: "Открыть в 3D", detail: "фасад по этажам, забор и участок", clip: "studio") { studio = true }
         }
     }
 
@@ -504,8 +525,7 @@ struct HouseOutsideView: View {
         } else if renderReady(renderKind) {
             PrimaryButton(title: "Смотреть", icon: "eye") { showReady() }
         } else {
-            let words = [renderVerb, renderPrice(renderKind)].compactMap { $0 }.joined(separator: " · ")
-            PrimaryButton(title: words, icon: "wand.and.stars") { startRender() }
+            HouseAIButton(work: renderKind == .around ? .house360 : .render, frames: renderFrames, verb: renderVerb) { startRender($0) }
                 // Кадры и 360° снимают одну сцену и ставят ей солнце: одновременно — свет одного съехал бы в другом.
                 .disabled(houseProgress != nil || live360Progress != nil)
             if let draft = currentDraft, renderKind == .angles, draft.images.contains(where: { $0 != nil }) {
@@ -516,9 +536,9 @@ struct HouseOutsideView: View {
 
     private var renderVerb: String {
         switch renderKind {
-        case .view: return (picture?.image == nil ? "Сделать рендер" : "Сделать ещё раз").tr
-        case .angles: return (currentDraft == nil ? "Сделать рендер" : "Дорисовать").tr
-        case .around: return (live360Partial ? "Дорисовать" : "Сделать рендер").tr
+        case .view: return picture?.image == nil ? "Сделать рендер" : "Сделать ещё раз"
+        case .angles: return currentDraft == nil ? "Сделать рендер" : "Дорисовать"
+        case .around: return live360Partial ? "Дорисовать" : "Сделать рендер"
         }
     }
 
@@ -530,13 +550,26 @@ struct HouseOutsideView: View {
         }
     }
 
-    private func startRender() {
-        Haptics.tap()
-        switch renderKind {
-        case .view: Task { await makePicture() }
-        case .angles: Task { await makeHousePhotos() }
-        case .around: Task { await makeLive360() }
+    /// `launch` — цена с кнопки и дом: дороже неё сервер не спишет, а спросит.
+    private func startRender(_ launch: AILaunch) {
+        let kind = renderKind
+        Task {
+            await launch.run {
+                switch kind {
+                case .view: await makePicture()
+                case .angles: await makeHousePhotos()
+                case .around: await makeLive360()
+                }
+            }
+            // Остаток — и новая цена, если сервер ответил, что она выросла.
+            await BillingCenter.shared.refresh()
         }
+    }
+
+    /// Готовый рендер лежит на странице дома: «Открыть» ведёт сюда и после перезапуска приложения.
+    private func leadHere(_ task: String) {
+        guard let id = page?.scan.id else { return }
+        TaskCenter.shared.lead(task, to: ResultAddress(.houseScans, id: id))
     }
 
     private var pictureTaskID: String { "housepicture-" + houseKey }
@@ -551,6 +584,7 @@ struct HouseOutsideView: View {
         shooter.camera = (scene.cameraNode.camera?.copy() as? SCNCamera) ?? SCNCamera()
         shooter.simdWorldTransform = scene.cameraNode.simdWorldTransform
         LiveProgress.shared.start(liveID, kind: "render", title: "Рендер дома".tr, symbol: "photo.fill", stage: "Снимаем макет".tr, expected: 90, open: reopen)
+        leadHere(liveID)
         scene.shootsPhoto = true
         let passes = await LockedShots.captureAsync(rig: SketchRig(scene: scene.scene, device: device), scene: scene.scene, from: shooter,
                                                     size: CGSize(width: 2048, height: 1536), interior: false, hidden: [scene.compass])
@@ -569,7 +603,7 @@ struct HouseOutsideView: View {
             let done = try await LockedShots.render(sketch, recipe: recipe, facts: scene.houseFacts, requestKey: "house:\(key):view-\(UUID().uuidString.prefix(8))",
                                                     library: .renders, useAnchor: true, job: job, store: store, run: run)
             let before = done.fallback ? nil : sketch.beauty
-            Self.keepPicture(done.image, before: before, exact: done.fallback, key: key)
+            await Self.keepPicture(done.image, before: before, exact: done.fallback, key: key)
             // Пока рисовали, отделку могли сменить: картинка ложится к своей, на экране — та, что выбрана.
             if key == houseKey { picture = HousePicture(image: done.image, before: before, note: done.fallback ? done.fallbackMessage(" ") : nil) }
             LiveProgress.shared.finish(liveID, stage: "Рендер дома готов".tr, action: "Открыть".tr)
@@ -581,13 +615,13 @@ struct HouseOutsideView: View {
     }
 
     /// Последний рендер дома с этой отделкой — на диске: экран закрыли, а «Открыть» из уведомления всё равно покажет картинку.
-    private static func keepPicture(_ image: UIImage, before: UIImage?, exact: Bool, key: String) {
-        Task.detached(priority: .utility) {
+    private static func keepPicture(_ image: UIImage, before: UIImage?, exact: Bool, key: String) async {
+        await Task.detached(priority: .userInitiated) {
             let place = "view-" + key
             HouseDraftStore.remove(place)
             if let before { HouseDraftStore.save(place, frame: 1, image: before, has: [false, true], exact: [exact, false]) }
             HouseDraftStore.save(place, frame: 0, image: image, has: [true, before != nil], exact: [exact, false])
-        }
+        }.value
     }
 
     private func restorePicture() {
@@ -611,7 +645,7 @@ struct HouseOutsideView: View {
 
     private var houseKey: String {
         let l = scene.look
-        return "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)"
+        return "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)" + cuts
     }
 
     /// Задачи на плашке: кадры дома и рендер 360° с этой отделкой (те же id, что у `LiveProgress.start` ниже).
@@ -796,6 +830,7 @@ struct HouseOutsideView: View {
                                       steps: points.map(\.title), expected: RenderSpeed.seconds360(points: missing.count, fast: store.renderFast,
                                           lanes: RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()), pace: store.renderPace),
                                       open: reopen)
+            leadHere(liveID)
             let started = Date()
             var finished = 0
             // Ракурсы — по `RenderSpeed.pointsInFlight` одновременно (сейчас по одному; свободная память меряется перед каждым
@@ -967,6 +1002,7 @@ struct HouseOutsideView: View {
         var failure: String? = sketches.count < todo.count ? "Не удалось снять 3D для части кадров — нажмите ещё раз.".tr : nil
         LiveProgress.shared.start(liveID, kind: "walk", title: "Три ракурса дома".tr, symbol: "photo.fill",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, sketches.count), expected: 60, open: reopen)
+        leadHere(liveID)
         let started = Date()
         var finished = 0
         await withTaskGroup(of: (Int, UIImage?, Bool, String?).self) { group in

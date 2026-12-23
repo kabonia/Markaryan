@@ -130,11 +130,6 @@ extension UndoCenter {
         deleteCounts([(index, session.parts[index])], in: session, text: DeletedRecord.count.message.tr) { session.remove(id) }
     }
 
-    /// «Сбросить» весь счёт.
-    func resetCount(_ session: CountSession) {
-        deleteCounts(session.parts.enumerated().map { ($0.offset, $0.element) }, in: session, text: "Счёт сброшен".tr) { session.reset() }
-    }
-
     private func deleteCounts(_ parts: [(index: Int, part: CountPart)], in session: CountSession, text: String, _ delete: () -> Void) {
         let name = session.detectedName, selected = session.selectedID
         delete()

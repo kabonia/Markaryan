@@ -114,6 +114,14 @@ enum HouseScanBook {
         return sorted(fresh.map { Page(scan: $0, savedAt: now) } + kept)
     }
 
+    // MARK: Дослать самим
+
+    /// Неотправленный скан досылаем сами, если обещали (обработка была выключена) или загрузка оборвалась посередине: он уже
+    /// оплачен. Недогруженное сервер забывает на третий день и возвращает кредиты — после двух дней решает человек.
+    static func goesByItself(status: String, promised: Bool, createdAt: Date, now: Date) -> Bool {
+        promised || (status == "uploading" && now.timeIntervalSince(createdAt) < 2 * 86_400)
+    }
+
     // MARK: Ожидание
 
     /// Чем кончился запрос «дождаться макета».

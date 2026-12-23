@@ -29,10 +29,22 @@ struct HousePage: View {
                 plain { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
         }
+        .overlay { if center.deleting == id { deletingCover } }
         .task { await center.refresh(); asked = true }
+        // Удалили этот дом — возвращаемся туда, откуда пришли.
+        .onChange(of: center.page(id) == nil) { _, gone in if gone, DataLedger.isHidden(.houseScan, key: id) { dismiss() } }
+        .showsResult(ResultAddress(.houseScans, id: id))
         .alert("Не получилось удалить", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("Понятно", role: .cancel) {}
         } message: { Text(verbatim: problem ?? "") }
+    }
+
+    private var deletingCover: some View {
+        ZStack {
+            Theme.background.opacity(0.8).ignoresSafeArea()
+            HStack(spacing: 10) { ProgressView(); Text("Удаляем…").font(.headline).foregroundStyle(Theme.ink) }
+                .padding(.horizontal, 20).frame(minHeight: 56).softCard()
+        }
     }
 
     private func plain<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -49,7 +61,11 @@ struct HousePage: View {
             VStack(alignment: .leading, spacing: 14) {
                 if scan.isFailed {
                     MaketEmptyState(clip: "housescan", title: "Макет не получился", text: HouseScanCenter.failure(scan), button: "Снять заново", icon: "arrow.clockwise") { open(.houseOutside) }
-                    Button { Task { await remove(scan) } } label: { SecondaryActionLabel(title: "Удалить", icon: "trash") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                    removeButton(scan)
+                } else if scan.status == "uploading" {
+                    MaketEmptyState(clip: "housescan", title: "Загрузка не закончена", text: "Часть скана не дошла, а на этом iPhone его уже нет. Снимите дом заново, а этот скан удалите — кредиты вернутся.",
+                                    button: "Снять заново", icon: "arrow.clockwise") { open(.houseOutside) }
+                    removeButton(scan)
                 } else {
                     HouseWaitCard(scan: scan)
                     Button { dismiss() } label: { SecondaryActionLabel(title: "Вернуться", icon: "chevron.left") }.buttonStyle(PressScaleStyle(scale: 0.98))
@@ -59,8 +75,9 @@ struct HousePage: View {
         }
     }
 
-    private func remove(_ scan: HouseScanRemote) async {
-        if let words = await center.delete(scan) { problem = words } else { dismiss() }
+    private func removeButton(_ scan: HouseScanRemote) -> some View {
+        Button { Task { problem = await center.delete(scan) } } label: { SecondaryActionLabel(title: "Удалить", icon: "trash") }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
     @ViewBuilder private var missing: some View {
@@ -423,6 +440,8 @@ struct HouseScansInline: View {
             .accessibilityLabel(Text("Ещё"))
         }
         .padding(12).softCard()
+        .opacity(center.deleting == scan.id ? 0.5 : 1)
+        .disabled(center.deleting == scan.id)
     }
 }
 
@@ -479,6 +498,8 @@ private struct HouseUnsentRow: View {
             if let mine {
                 MaketRuler(progress: mine.share, height: 14)
             } else {
+                // Прерванная загрузка уже оплачена: цена — только у того, что ещё не заказывали.
+                if scan.state.serverID == nil { PaidNote(kind: "houseScan") }
                 HStack(spacing: 10) {
                     MaketButton(title: "Отправить", icon: "icloud.and.arrow.up", fill: true) { send() }
                     MaketButton(title: "Удалить", icon: nil, primary: false, action: erase)
@@ -489,9 +510,12 @@ private struct HouseUnsentRow: View {
     }
 
     private func send() {
+        let launch = AILaunch(.houseOutside, price: BillingCenter.shared.price(.houseOutside), place: AIPlace(title: "Дом снаружи", objectID: scan.state.object))
         Task {
-            switch await HouseScanCenter.shared.send(scan.folder, frames: scan.state.frames, object: scan.state.object) {
-            case .sent(let remote): open(.house(remote.id))
+            let outcome = await launch.run { await HouseScanCenter.shared.send(scan.folder, frames: scan.state.frames, object: scan.state.object) }
+            switch outcome {
+            // Загрузка шла минуты, человек мог уйти: никуда не уводим — этот дом уже стоит здесь же строкой с ходом.
+            case .sent: break
             case .later: failed("Обработка сейчас выключена у нас. Скан сохранён — отправим сами, когда заработает.".tr)
             case .short: open(.credits)
             case .trouble(let words, _): failed(words)

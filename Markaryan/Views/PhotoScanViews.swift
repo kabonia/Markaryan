@@ -1245,6 +1245,7 @@ struct PhotoModelSceneView: UIViewRepresentable {
 
 struct PhotoModelView: View {
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var billing = BillingCenter.shared
     @Environment(\.dismiss) private var dismiss
     let item: PhotoScanItem
     var onChange: () -> Void
@@ -1599,7 +1600,7 @@ struct PhotoModelView: View {
                 }
                 .disabled(preparing)
                 Menu {
-                    ForEach(Self.styles, id: \.0) { style in Button(style.0.tr) { Task { await restyle(style.1) } } }
+                    ForEach(Self.styles, id: \.0) { style in Button(style.0.tr) { draw(style.1) } }
                 } label: {
                     MaketActionRowLabel(symbol: "wand.and.stars", title: styling ? "Рисуем…" : "Рендер этого вида", detail: "ночь, зима, после ремонта, кино", value: renderPrice, valueKind: .assistant,
                                         separator: photos != nil || hasOriginal, clip: "render")
@@ -1624,8 +1625,8 @@ struct PhotoModelView: View {
     }
 
     private var renderPrice: String? {
-        guard BillingCenter.shared.me?.enabled == true else { return nil }
-        return GeometryLockedRender.credits(frames: 1).map(HouseTexts.upTo)
+        let price = billing.price(.render)
+        return price == .free ? nil : price.text
     }
 
     @ViewBuilder private var formats: some View {
@@ -1666,6 +1667,12 @@ struct PhotoModelView: View {
     /// Выбранный образ («Как в игре», «Зима», «Ночь с фонарями»…) идёт стилем рецепта (`style`), а не фактами сцены:
     /// для скана со стилем сервер ставит его главным указанием образа вместо дневного света фотографа недвижимости,
     /// разрешая менять свет, погоду и сезон при том же замке геометрии.
+    /// Дороже цены, что написана в строке, сервер не спишет.
+    private func draw(_ look: String) {
+        let launch = AILaunch(.render, price: billing.price(.render), place: AIPlace(title: title, objectID: store.activeProjectID))
+        Task { await launch.run { await restyle(look) } }
+    }
+
     private func restyle(_ look: String) async {
         guard let view = controller.view, let full = LockedShots.snapshot(view) else { return }
         styling = true; note = nil; styledTime = nil

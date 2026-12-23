@@ -36,6 +36,8 @@ import SwiftUI
     @Published private(set) var problem: String?
     /// Диск прочитан: до этого «макетов нет» говорить рано.
     @Published private(set) var loaded = false
+    /// Макет, который сейчас удаляется: строка сереет, а не исчезает раньше времени — вдруг не выйдет.
+    @Published private(set) var deleting: String?
     private var followers: [String: Task<Void, Never>] = [:]
     private var refreshing: Task<Void, Never>?
     private static let waitingKey = "houseScans.waiting"
@@ -50,8 +52,12 @@ import SwiftUI
         }
         // Удалили объект вместе с домом или стёрли данные — список перечитать сразу.
         NotificationCenter.default.addObserver(forName: DataDeletion.changed, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.dropHidden() }
+            Task { @MainActor in await self?.reread() }
         }
+        // Удалённое давно и насовсем: его размеры на iPhone больше не нужны.
+        let gone = DataLedger.hiddenKeys(.houseScan)
+        Task.detached(priority: .utility) { for id in gone { HouseScanBook.remove(id, in: root) } }
+        AppNetwork.shared.whenBack("houseScan") { [weak self] in self?.resume() }
     }
 
     // MARK: Что есть
@@ -73,6 +79,9 @@ import SwiftUI
     /// Дома этого объекта: сначала добавленные в него, за ними — снятые раньше и никуда не добавленные (иначе их не найти).
     func pages(in object: UUID?) -> [HouseScanBook.Page] {
         let links = ObjectLinks.shared
+        // Недогруженный скан уже стоит строкой «не отправлен»: второй строкой о том же он не нужен.
+        let unfinished = Set(unsent.compactMap(\.state.serverID))
+        let pages = pages.filter { $0.scan.status != "uploading" || !unfinished.contains($0.scan.id) }
         let own = object == AppStore.looseWorkID ? nil : object
         let mine = own == nil ? [] : pages.filter { links.object(of: .houseScan, id: $0.scan.id) == own }
         return mine + pages.filter { links.object(of: .houseScan, id: $0.scan.id) == nil }
@@ -84,9 +93,9 @@ import SwiftUI
     func resume() {
         reloadUnsent()
         // Сканов нет и не ждали — сервер не тревожим.
-        guard !Self.waiting.isEmpty || pages.contains(where: { $0.scan.isWorking }) || unsent.contains(where: { $0.state.sendWhenOn == true }) else { return }
+        guard !Self.waiting.isEmpty || pages.contains(where: { $0.scan.isWorking }) || unsent.contains(where: \.goesByItself) else { return }
         for id in Self.waiting { follow(id) }
-        Task { await refresh(); await sendDelayed() }
+        Task { await refresh(); await sendRest() }
     }
 
     func reloadUnsent() { unsent = HouseScanStore.pending() }
@@ -116,6 +125,8 @@ import SwiftUI
 
     /// Состояние скана с сервера: на диск, в список, а законченный, которого ждали, — объявить.
     private func take(_ scan: HouseScanRemote, showing: Bool = true) {
+        // Ответ о скане, который тем временем удалили.
+        guard deleting != scan.id, !DataLedger.isHidden(.houseScan, key: scan.id) else { return }
         if scan.status != "uploading" { HouseScanBook.save(scan, in: HouseScanStore.root) }
         if showing {
             let others = pages.filter { $0.scan.id != scan.id }
@@ -130,9 +141,12 @@ import SwiftUI
         if visible != pages { withAnimation(.snappy) { pages = visible } }
     }
 
-    private func dropHidden() {
-        for id in DataLedger.hiddenKeys(.houseScan) { HouseScanBook.remove(id, in: HouseScanStore.root) }
-        show(pages)
+    /// Что‑то удалили или вернули: список — как на диске. Спрятанное с диска не стираем: удаление объекта без связи возвращает
+    /// макет в список, и его размеры должны быть на месте.
+    private func reread() async {
+        let root = HouseScanStore.root
+        let saved = await Task.detached(priority: .userInitiated) { HouseScanBook.all(in: root) }.value
+        show(saved)
         reloadUnsent()
     }
 
@@ -164,7 +178,7 @@ import SwiftUI
 
     /// Пока приложение на экране, ход обновляется сам, даже если длинный запрос ещё молчит.
     private func watch(_ id: String) async {
-        while !Task.isCancelled {
+        while !Task.isCancelled, Self.waiting.contains(id) {
             if UIApplication.shared.applicationState == .active, let scan = try? await HouseScanUploader()?.status(id), !Task.isCancelled { take(scan) }
             try? await Task.sleep(for: .seconds(12))
         }
@@ -253,69 +267,123 @@ import SwiftUI
         return AIFeatures.shared.isEnabled("houseScan")
     }
 
-    /// Упаковать и отправить. `object` — чей это дом. Отправку ведёт центр: экран можно закрыть.
+    /// Упаковать и отправить. `object` — чей это дом. Отправку ведёт центр: экран можно закрыть, ход и причина неудачи — на плашке
+    /// задач. Цена с кнопки — `AILaunch(.houseOutside, …).run { … }` вокруг вызова.
     func send(_ folder: URL, frames: Int, object: UUID?) async -> Outcome {
         guard let uploader = HouseScanUploader() else {
             return .trouble("Сервер ИИ не настроен — скан сохранён в телефоне, отправим позже.".tr, again: true)
         }
         if sending != nil { return .trouble("Уже отправляем другой скан — этот подождёт.".tr, again: true) }
         sending = Sending(folder: folder)
+        let pill = Self.uploadTask(folder)
+        startPill(pill, folder: folder, frames: frames, object: object)
         defer { sending = nil; reloadUnsent() }
         do {
             let scan = try await uploader.upload(folder: folder, frames: frames, lidar: true) { [weak self] share, text in
                 self?.sending?.share = share
                 self?.sending?.text = text
+                LiveProgress.shared.update(pill, stage: text.tr, progress: share, remaining: nil)
             }
             if let object, object != AppStore.looseWorkID {
                 ObjectLinks.shared.link(.houseScan, id: scan.id, to: object, title: "Дом снаружи".tr)
             }
+            LiveProgress.shared.cancel(pill)
             take(scan)
             return .sent(scan)
         } catch {
-            let state = HouseScanStore.state(of: folder)
-            // Сервер окончательно отказал (скан не принят, кредиты вернулись): отправлять его ещё раз незачем.
-            if state?.status == "failed" { return .trouble(error.localizedDescription, again: false) }
-            if (error as? ClaudeError)?.needsTopUp == true { return .short }
-            if !AIFeatures.shared.isEnabled("houseScan") { delay(folder, true); return .later }
-            if error is AIConsentDeclined { return .trouble(error.localizedDescription, again: true) }
-            return .trouble(String(format: "Загрузка прервалась: %@. Скан сохранён — нажмите «Отправить», когда будет связь.".tr, error.localizedDescription), again: true)
+            // Отметка «функция выключена» приходит вместе с ответом сервера, но следующим ходом главного потока.
+            await Task.yield()
+            let outcome = outcome(error, folder: folder)
+            finishPill(pill, outcome)
+            return outcome
         }
     }
 
-    private func delay(_ folder: URL, _ on: Bool) {
+    private func outcome(_ error: Error, folder: URL) -> Outcome {
+        let words = error.localizedDescription
+        // Сервер окончательно отказал (скан не принят, кредиты вернулись): отправлять его ещё раз незачем.
+        if HouseScanStore.state(of: folder)?.status == "failed" { return .trouble(words, again: false) }
+        // Дальше решает человек: пополнить или согласиться с новой ценой. Сами больше не пробуем.
+        if (error as? ClaudeError)?.needsTopUp == true { remember(folder, sendWhenOn: false); return .short }
+        if error is AIPayNeeded {
+            remember(folder, sendWhenOn: false)
+            Task { await BillingCenter.shared.refresh() }
+            return .trouble(words, again: true)
+        }
+        if !AIFeatures.shared.isEnabled("houseScan") { remember(folder, sendWhenOn: true); return .later }
+        if error is AIConsentDeclined { return .trouble(words, again: true) }
+        return .trouble(String(format: "Загрузка прервалась: %@. Скан сохранён — нажмите «Отправить», когда будет связь.".tr, words), again: true)
+    }
+
+    // MARK: Плашка отправки
+
+    private static func uploadTask(_ folder: URL) -> String { "houseupload-" + folder.lastPathComponent }
+
+    private func startPill(_ pill: String, folder: URL, frames: Int, object: UUID?) {
+        let again: @MainActor () -> Void = {
+            Task { _ = await Self.launch(HouseScanStore.state(of: folder)?.agreed).run { await HouseScanCenter.shared.send(folder, frames: frames, object: object) } }
+        }
+        LiveProgress.shared.start(pill, kind: "walk", title: "Отправляем скан дома".tr, symbol: "icloud.and.arrow.up", stage: "Готовим скан…".tr,
+                                  expected: 180, open: { AppNavigator.shared.go(.houseOutside) }, retry: again)
+    }
+
+    /// Не вышло, а экран могли закрыть: причина остаётся на плашке, там же — «Повторить».
+    private func finishPill(_ pill: String, _ outcome: Outcome) {
+        switch outcome {
+        case .sent, .later, .trouble(_, again: false): LiveProgress.shared.cancel(pill)
+        case .short: LiveProgress.shared.finish(pill, stage: "Не хватает кредитов. Скан сохранён на iPhone.".tr, failed: true)
+        case .trouble(let words, again: true): LiveProgress.shared.finish(pill, stage: words, failed: true)
+        }
+    }
+
+    // MARK: Дослать самим
+
+    private static func launch(_ agreed: Int?) -> AILaunch {
+        AILaunch(.houseOutside, price: agreed.map { AIPrice.credits($0) }, place: AIPlace(title: "Дом снаружи"))
+    }
+
+    /// Обещали отправить сами — и на какую цену человек согласился: дороже без него не спишется.
+    private func remember(_ folder: URL, sendWhenOn: Bool) {
         guard var state = HouseScanStore.state(of: folder) else { return }
-        state.sendWhenOn = on
+        state.sendWhenOn = sendWhenOn
+        if let agreed = AILaunch.current?.maxCredits { state.agreed = agreed }
         HouseScanStore.save(state, in: folder)
     }
 
-    /// Сервер снова принимает сканы — отправить то, что обещали отправить сами. Без вопросов и только с данным согласием.
-    private func sendDelayed() async {
-        guard AIConsent.shared.isGranted, AIFeatures.shared.isEnabled("houseScan"), sending == nil,
-              let scan = unsent.first(where: { $0.state.sendWhenOn == true }) else { return }
-        delay(scan.folder, false)
-        _ = await send(scan.folder, frames: scan.state.frames, object: scan.state.object)
+    /// Связь вернулась или сервер снова принимает сканы — дослать то, что обещали: прерванную загрузку (она уже оплачена) и скан,
+    /// который ждал выключенную обработку. Без вопросов и только с данным согласием.
+    private func sendRest() async {
+        guard AIConsent.shared.isGranted, sending == nil, let scan = unsent.first(where: \.goesByItself) else { return }
+        if scan.state.sendWhenOn == true {
+            guard await accepts(), sending == nil else { return }
+        }
+        _ = await Self.launch(scan.state.agreed).run { await send(scan.folder, frames: scan.state.frames, object: scan.state.object) }
     }
 
     // MARK: Удалить
 
-    /// Удалить макет: оплаченное (размеры и 3D‑модель) — в «Оплаченные», скан — с сервера. Не вышло — слова человеку.
+    /// Удалить макет: оплаченное (размеры и 3D‑модель) — в «Оплаченные», скан — с сервера. Не вышло — слова человеку, макет на месте.
     func delete(_ scan: HouseScanRemote) async -> String? {
         guard let uploader = HouseScanUploader() else { return "Сервис макетов сейчас недоступен.".tr }
-        let before = pages
-        withAnimation(.snappy) { pages.removeAll { $0.scan.id == scan.id } }
-        if scan.hasModel { _ = try? await uploader.model(scan.id) }
-        do {
-            try await uploader.delete(scan.id)
-        } catch {
-            pages = before
-            return error.localizedDescription
+        guard deleting == nil else { return nil }
+        deleting = scan.id
+        defer { deleting = nil }
+        // Сначала забираем оплаченную 3D‑модель: после удаления взять её будет неоткуда.
+        if scan.isReady, scan.hasModel {
+            do { _ = try await uploader.model(scan.id) } catch is URLError {
+                return "Не удалось сохранить оплаченную 3D‑модель — нет связи. Попробуйте ещё раз, когда появится интернет.".tr
+            } catch {}
         }
+        do { try await uploader.delete(scan.id) } catch { return error.localizedDescription }
         if scan.isReady { DataDeletionCenter.archiveHouseScan(id: scan.id, result: scan.result) }
         Self.waiting.remove(scan.id)
         followers[scan.id]?.cancel()
+        if scan.isWorking { LiveProgress.shared.cancel(Self.task(scan.id)) }
         HouseScanBook.remove(scan.id, in: HouseScanStore.root)
+        for path in UserDataPaths.paths(.houseScan, key: scan.id) { try? FileManager.default.removeItem(at: path) }
         DataLedger.hide(.houseScan, key: scan.id)
         ObjectLinks.shared.unlink(.houseScan, id: scan.id)
+        withAnimation(.snappy) { pages.removeAll { $0.scan.id == scan.id } }
         DataDeletionCenter.announce()
         Haptics.success()
         return nil
