@@ -109,11 +109,6 @@ t = play(4.2, [(0, { p, e, k in e.stop(); p.feed(whole, whole: true, talk: k); p
 j = judge(t.sound)
 check(t.events == ["started", "finished true 3.1"] && j.gaps == 0 && j.jumps == 0 && t.first >= 0.5 && t.first < 0.55, "engine late: \(t.events) \(j) \(t.first)")
 
-// Пауза ролика‑подсказки.
-t = play(4.6, [(0, { p, _, k in p.feed(whole, whole: true, talk: k); p.end(talk: k) }), (1.0, { p, _, _ in p.pause() }), (1.8, { p, _, _ in p.resume() })])
-j = judge(t.sound)
-check(t.events == ["started", "finished true 3.1"] && j.gaps == 1 && j.jumps == 0 && abs(j.seconds - length) < 0.02, "pause: \(t.events) \(j)")
-
 // Две части — подряд, одной речью.
 let a = mp3(0..<60), b = mp3(60..<total)
 t = play(3.8, [(0, { p, _, k in p.feed(a, talk: k); p.nextFile(talk: k); p.feed(b, talk: k); p.end(talk: k) })])

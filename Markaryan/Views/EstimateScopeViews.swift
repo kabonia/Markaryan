@@ -53,6 +53,7 @@ struct EstimateScopeCard: View {
         .padding(12).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: found)
         .onChange(of: voice.listening) { _, listening in if !listening, !voice.text.isEmpty { typed = voice.text; find(voice.text) } }
+        .onDisappear { voice.stop() }
     }
 
     private func find(_ text: String) {

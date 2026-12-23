@@ -46,7 +46,10 @@ class AVAudioEngine: NSObject {
     static let shared = VoiceSession()
     enum Use { case speech, call }
     private(set) var log: [String] = []
-    func begin(_ use: Use) throws { log.append("begin \(use)") }
+    var onSpeechTaken: (() -> Void)?
+    /// Человек диктует: речи звук не дают.
+    var dictating = false
+    func begin(_ use: Use) throws { if dictating { throw URLError(.unknown) }; log.append("begin \(use)") }
     func end(_ use: Use, stopping engine: AVAudioEngine? = nil) { engine?.stop(); log.append("end \(use)") }
 }
 
@@ -86,10 +89,8 @@ final class SpeechPlayer: @unchecked Sendable {
         done?(.finished(ok: true, seconds: 1, loudness: -14))
     }
     func halt() { locked { talk += 1; report = nil } }
-    func pause() {}
     func hush(_ on: Bool) {}
     func cue(_ sound: [Float]) { locked { cues.append((sound, engine)) } }
-    func resume() {}
     func now() -> (level: Double, seconds: Double, stuck: Bool) { (0.5, 0, false) }
 }
 

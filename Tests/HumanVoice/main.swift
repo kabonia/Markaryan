@@ -161,11 +161,15 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await voice.say("Кредиты есть.")
     check(voice.notice == nil && voice.silentReason == nil && speechCalls.count == e + 2, "E: the assistant answered → voice again")
 
-    // Выключенные ответы — только текст; ролик‑подсказка звучит всё равно.
+    // Выключенные ответы — только текст; «Озвучить» и «Послушать» человек просит сам — звучат всё равно.
     defaults.set(false, forKey: HumanVoice.speakKey)
     let n = played.count
     await voice.say("Выключено.")
     check(played.count == n && voice.caption == "Выключено.", "answers off → text only")
+    await voice.read("Выключено.")
+    check(played.count == n + 1 && played.last == Played(sound: sound("bbb", "Выключено.")) && !voice.unspoken, "answers off → «Озвучить» still speaks")
+    await voice.preview()
+    check(played.count == n + 2, "answers off → «Послушать» still speaks")
     defaults.removeObject(forKey: HumanVoice.speakKey)
 
     // Перебили: реплика кончается сразу, звук следующей — её собственный.
@@ -183,8 +187,22 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await long.value
     check(!voice.isSpeaking && voice.level == 0, "interrupted: silence at once")
     await voice.say("Новый ответ.")
-    hold = false
     check(played.last == Played(sound: sound("bbb", "Новый ответ.")), "interrupted: the next reply is clean")
+
+    // Человек стал диктовать посреди её слов: замолкает сразу; пока диктует — ответы текстом, и сервер в этом не виноват.
+    let over = Task { await voice.say("Говорю долго, а человек диктует.") }
+    await settle { voice.isSounding }
+    VoiceSession.shared.onSpeechTaken?()
+    await over.value
+    check(!voice.isSpeaking, "dictation: silence at once")
+    VoiceSession.shared.dictating = true
+    let quiet = played.count
+    for word in ["Первый.", "Второй.", "Третий."] { await voice.say(word) }
+    check(played.count == quiet && voice.unspoken && voice.notice == nil, "dictation: answers are text, the server is not blamed")
+    VoiceSession.shared.dictating = false
+    await voice.say("Продиктовано.")
+    check(played.last == Played(sound: sound("bbb", "Продиктовано.")), "dictation is over: the voice is back")
+    hold = false
 
     // Звонок: речь — в его движке; кончился — снова в своём, а не заговорит в остановленном.
     let call = AVAudioEngine()

@@ -154,6 +154,8 @@ enum ObjectDashboard {
         let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard speech == .authorized else { problem = String(format: "Разрешите распознавание речи: Настройки → %@.".tr, Brand.name); return }
         guard await AVAudioApplication.requestRecordPermission() else { problem = String(format: "Разрешите микрофон: Настройки → %@.".tr, Brand.name); return }
+        // Пока спрашивали, экран закрыли: микрофон не включаем — выключить его было бы некому.
+        guard starting else { return }
         let locale = AppLanguage.isRussian ? Locale(identifier: "ru-RU") : Locale.current
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else { problem = "Распознавание речи сейчас недоступно.".tr; return }
         try? VoiceSession.shared.begin(.dictation)
@@ -186,6 +188,7 @@ enum ObjectDashboard {
     }
 
     func stop() {
+        starting = false
         guard listening else { return }
         listening = false
         engine.stop()

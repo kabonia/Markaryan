@@ -10,8 +10,8 @@ import Combine
 //   (`SpeechPlayer`) начинает, накопив 0,3 с.
 // • Говорит только голос помощника. Чужого голоса — запасной модели, голоса iPhone — нет: старый сервер ответил чужим
 //   (X-TTS-Fallback) — не играем. Не вышло — ответ текстом; почему — строка под словами (`silentReason`) и в настройках (`notice`).
-// • Один путь звука и одна громкость у всего, что говорит Ника: ответы, готовые фразы, «Послушать», подсказки. В звонке речь
-//   идёт в движке микрофона (`join`), без микрофона — в своём.
+// • Один путь звука и одна громкость у всего, что говорит Ника: ответы, готовые фразы, «Послушать». В звонке речь идёт в движке
+//   микрофона (`join`), без микрофона — в своём.
 // • Готовые фразы — в небольшом кэше (Caches/AssistantSpeech, до ~30 МБ) под меткой голоса. Метку сервер присылает до
 //   первой фразы (`SpeechCache.update`, /v1/ai/capabilities): сменился голос или его настройки — прежние фразы не звучат.
 // Связь моргнула посреди фразы — просим ещё раз: сервер отдаёт тот же звук с начала, сказанное пропускаем. Две реплики подряд
@@ -111,6 +111,7 @@ import Combine
     private override init() {
         super.init()
         SpeechCache.dropLegacy()
+        VoiceSession.shared.onSpeechTaken = { HumanVoice.shared.stop() }
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
@@ -134,12 +135,9 @@ import Combine
 
     // MARK: Сказать
 
-    /// Как говорить: ответ разговора, без связи (только готовые фразы), «Послушать» в настройках, ролик‑подсказка.
-    private enum Mode {
-        case conversation, offline, preview, narration
-        /// Звучит, даже если «Отвечать голосом» выключено (у роликов свой переключатель звука).
-        var ignoresSetting: Bool { self == .preview || self == .narration }
-    }
+    /// Как говорить: ответ разговора; без связи — только готовые фразы; по просьбе человека («Озвучить», «Послушать») — звучит и с
+    /// выключенными ответами вслух, и всегда спрашивает сервер.
+    private enum Mode { case conversation, offline, asked }
 
     /// Сказать вслух и дождаться конца речи (или `stop()`). Пустой текст — ничего. Когда «Отвечать голосом» выключено, только
     /// показывает текст (`caption`). Манера у Ники одна, настроения у фразы нет.
@@ -151,15 +149,14 @@ import Combine
     /// «Секунду…», пока сервер думает: та же фраза тем же голосом, но это не ответ.
     func fill(_ text: String) async { await speak(text, mode: .conversation, filler: true) }
 
-    /// Ролик‑подсказка: голосом Ники, независимо от «Отвечать голосом».
-    func narrate(_ text: String) async { await speak(text, mode: .narration) }
+    /// «Озвучить» под ответом: человек попросил сам.
+    func read(_ text: String) async { await speak(text, mode: .asked) }
 
-    /// «Послушать» в настройках — любой из двух голосов, выбранный при этом не меняется: звучит, даже если ответы голосом
-    /// выключены, и всегда спрашивает сервер. `voice` nil — голос, который выбран.
+    /// «Послушать» в настройках — любой из двух голосов, выбранный при этом не меняется. `voice` nil — голос, который выбран.
     func preview(voice: String? = nil) async {
         let voice = voice ?? Self.voiceSetting
         let words = String(format: "Привет! Я %@. Скажите, что сделать, — и я помогу.".tr, AssistantMemory.shared.name(voice: voice))
-        await speak(words, mode: .preview, voice: voice)
+        await speak(words, mode: .asked, voice: voice)
     }
 
     /// Выбрать голос: «female» или «male». Сам по себе голос не меняется никогда — только кнопкой «Выбрать» в настройках и
@@ -205,9 +202,6 @@ import Combine
         finishState()
     }
 
-    /// Пауза и продолжение (ролики‑подсказки).
-    func pause() { player.pause() }
-    func resume() { player.resume() }
     /// Громкий звук поверх речи: притихнуть, пока не ясно, человек это или шум. Распознались слова — `stop()`, шум — обратно.
     func hush(_ on: Bool) { player.hush(on) }
 
@@ -236,15 +230,15 @@ import Combine
         caption = pieces.joined(separator: " ")
         silentReason = nil
         unspoken = false
-        guard !pieces.isEmpty, mode.ignoresSetting || Self.speaksAnswers else { return }
+        guard !pieces.isEmpty, mode == .asked || Self.speaksAnswers else { return }
         isFiller = filler
         isSpeaking = true
         let now = Date()
         refreshNotice(now)
-        // Сервер отказал или две реплики подряд не ответил, нет связи — только готовые фразы. «Послушать» — всегда сервер.
+        // Сервер отказал или две реплики подряд не ответил, нет связи — только готовые фразы.
         var request = SpeechRequest()
         if let voice { request.voice = voice }
-        request.cacheOnly = mode == .offline || mode != .preview && (now < refusedUntil || now < serverPausedUntil)
+        request.cacheOnly = mode == .offline || mode != .asked && (now < refusedUntil || now < serverPausedUntil)
         let fed = await sound(pieces, request, token: token)
         guard generation == token else { return }
         if case .whole(let fresh) = fed {
