@@ -15,6 +15,10 @@
 	<dict>
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<false/>
 	</dict>
 	<!-- Номер приложения в App Store — для ссылки в приглашениях (AppLink); пусто — без ссылки. -->
 	<key>AppStoreID</key>

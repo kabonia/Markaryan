@@ -387,7 +387,7 @@ struct ObjectMoneyCard: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
             }
             HStack(spacing: 8) {
-                NavigationLink { ReceiptScanView() } label: { chip("Чек → в траты", icon: "receipt") }
+                NavigationLink { ReceiptScanView() } label: { chip("Чек → в траты", icon: "doc.text.viewfinder") }
                 NavigationLink { QuoteCheckView() } label: { chip("Проверить смету подрядчика", icon: "checkmark.shield") }
             }
             .buttonStyle(.pressScale)
