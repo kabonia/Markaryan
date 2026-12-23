@@ -732,7 +732,8 @@ extension SmetaProBackup {
         if let floor { next.floor = floor }
         passport = next
         kindNotice = nil
-        if old != kind { applyKindDefaults(kind) }
+        // Тип угадан верно, а статьи остались от другого (объект создан раньше, чем спросили) — привести и их.
+        if old != kind || kind.replaces(budgetItems.map(\.title)) { applyKindDefaults(kind) }
         publishObjectSetting()
     }
 
