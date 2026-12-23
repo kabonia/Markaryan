@@ -1117,14 +1117,6 @@ struct StudioRenderRun {
         return false
     }
 
-    /// Ошибка рендера к человеку: понятный текст помощника, а не кончились кредиты — с кнопкой «Пополнить».
-    /// Остановку сами не показываем.
-    @MainActor static func failed(_ error: Error) {
-        guard !isStop(error) else { return }
-        HelperCenter.shared.failed(error, action: "Рендер HD".tr)
-        Haptics.warning()
-    }
-
     /// Тот же кадр как бесплатная перерисовка: ключ «<кадр>:r1» (сервер даёт её один раз в пределах 3 часов).
     func redrawRequest() -> StudioRenderRun {
         StudioRenderRun(sketch: sketch, recipe: recipe, facts: facts, products: products, requestKey: requestKey + ":r1", look: look,
