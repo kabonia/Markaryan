@@ -102,6 +102,9 @@ struct FinishTryOnView: View {
         var ceiling: FinishSwatch?
         var isEmpty: Bool { wall == nil && floor == nil && ceiling == nil }
 
+        /// Краска и пол — в смету новой комнаты. Имена русские: по ним каталог находит цену.
+        var wish: RoomWish { RoomWish(wall: wall?.name ?? "", wallColor: wall?.hex ?? "", floor: floor?.name ?? "") }
+
         /// «Стены: Шалфей · Пол: Орех».
         var summary: String {
             [wall.map { "Стены".tr + ": " + $0.name.tr }, floor.map { "Пол".tr + ": " + $0.name.tr }, ceiling.map { "Потолок".tr + ": " + $0.name.tr }]
@@ -278,7 +281,7 @@ struct FinishTryOnView: View {
                 PlaceRow(.calculator(CalculationKind.paint.rawValue), "paintbrush.fill", "Посчитать краску", "сколько банок на стены", clip: "roller")
             }
             if tiled { PlaceRow(.calculator(CalculationKind.tiles.rawValue), "square.grid.3x3.fill", "Посчитать плитку", "сколько пачек на пол", clip: "tiles") }
-            NavigationLink { DesignEstimate.screen(before: before, after: after, style: applied?.summary, wishes: "", planID: planID) } label: {
+            NavigationLink { DesignEstimate.screen(before: before, after: after, wish: applied?.wish ?? RoomWish(), planID: planID) } label: {
                 MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Посчитать смету", detail: "сколько стоит такой ремонт",
                                     priceKind: planID == nil ? "vision" : nil, separator: true, clip: "smeta")
             }

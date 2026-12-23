@@ -52,6 +52,10 @@ struct PhotoDesignView: View {
     /// Выбор, с которым сделан последний вариант: поменяли — главная кнопка снова рисует.
     @State private var made: PhotoDesignChoice?
     @State private var correction = ""
+    /// Последняя правка словами: не вышло — текст возвращается в поле, а «Повторить» шлёт его же.
+    @State private var sentFix: String?
+    /// Фото осветлили: это уже другой снимок, прежний оплаченный ответ к нему не подходит.
+    @State private var lighter = false
     @State private var library: [PhotoDesignRecord] = []
     @State private var confirmDelete: PhotoDesignRecord?
     /// Не ИИ: фото не открылось, нет доступа к «Фото». Русский ключ или готовый текст.
@@ -124,7 +128,7 @@ struct PhotoDesignView: View {
             take(image)
         }
         .onAppear(perform: enter)
-        .onReceive(center.finished) { id in if id == record?.id { refresh() } else { library = PhotoDesignLibrary.all() } }
+        .onReceive(center.finished) { id in finished(id) }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { if let item = confirmDelete { remove(item) }; confirmDelete = nil }
         } message: {
@@ -214,7 +218,7 @@ struct PhotoDesignView: View {
         if let problem { DesignFailureCard(text: problem) }
         if run == nil, current == nil { qualityBanner }
         if let current, run == nil {
-            if let failure { DesignFailureCard(text: failure) }
+            if let failure { DesignFailureCard(text: failure) { again(current) } }
             variants
             fixBlock(current)
             next(before: source, after: current)
@@ -354,8 +358,8 @@ struct PhotoDesignView: View {
     private func next(before: UIImage, after: UIImage) -> some View {
         VStack(spacing: 10) {
             MaketActionGroup {
-                NavigationLink { DesignEstimate.screen(before: before, after: after, style: style?.title, wishes: choice.cleanWishes, planID: planID) } label: {
-                    MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Посчитать смету", detail: "сколько стоит такой ремонт", priceKind: planID == nil ? "vision" : nil,
+                NavigationLink { DesignEstimate.screen(before: before, after: after, wish: RoomWish(style: style?.title ?? "", wishes: choice.cleanWishes), planID: plan?.id) } label: {
+                    MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Посчитать смету", detail: "сколько стоит такой ремонт", priceKind: plan == nil ? "vision" : nil,
                                         separator: true, clip: "smeta")
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -455,9 +459,11 @@ struct PhotoDesignView: View {
         problem = nil
         correction = ""
         fresh = false
+        lighter = false
+        sentFix = nil
         materials = []
         clearSaved()
-        choice.newPhoto(room: plan.map { PhotoDesignRoom(RoomKind.detect(plan: $0, proposal: $0.proposals.last)) })
+        choice.newPhoto(room: plan.map { PhotoDesignRoom(RoomKind.detect(plan: $0, proposal: $0.chosenProposal)) })
         quality = nil
         qualityAccepted = false
         checkQuality(image)
@@ -484,6 +490,7 @@ struct PhotoDesignView: View {
             let lighter = await PhotoQuality.brightened(image)
             guard source === image else { return }
             source = lighter
+            self.lighter = true
             quality = nil
             checkQuality(lighter)
         }
@@ -508,6 +515,8 @@ struct PhotoDesignView: View {
         made = full
         problem = nil
         correction = ""
+        sentFix = nil
+        lighter = false
         fresh = false
         clearSaved()
         // Уже сделан по этому фото — не предупреждаем снова.
@@ -522,11 +531,19 @@ struct PhotoDesignView: View {
         guard let id = record?.id, let item = PhotoDesignLibrary.record(id) else { return }
         let before = results.count
         record = item
+        guard item.versions.count > before else { return }
         results = item.versions.compactMap { PhotoDesignLibrary.image($0, in: item.id) }
         guard results.count > before else { return }
         shown = results.count - 1
         fresh = true
         clearSaved()
+    }
+
+    /// Работа над дизайном кончилась: вышло — новый вариант, нет — вернуть текст правки в поле.
+    private func finished(_ id: UUID) {
+        guard id == record?.id else { library = PhotoDesignLibrary.all(); return }
+        refresh()
+        if failure != nil, let sentFix { if correction.isEmpty { correction = sentFix } } else { sentFix = nil }
     }
 
     private func remove(_ item: PhotoDesignRecord) {
@@ -556,7 +573,8 @@ struct PhotoDesignView: View {
             Haptics.warning()
             return
         }
-        launch(base: source, mode: choice.mode, style: choice.style, wishes: choice.cleanWishes)
+        sentFix = nil
+        launch(base: source, name: lighter ? "source+" : "source", mode: choice.mode, style: choice.style, wishes: choice.cleanWishes)
         made = full
     }
 
@@ -564,23 +582,30 @@ struct PhotoDesignView: View {
     private func fix(_ image: UIImage) {
         let text = correction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, run == nil else { return }
-        launch(base: image, mode: .refine, style: nil, wishes: text)
+        sentFix = text
+        launch(base: image, name: record?.versions.indices.contains(shown) == true ? record?.versions[shown] ?? "" : "", mode: .refine, style: nil, wishes: text)
         correction = ""
     }
 
-    private func launch(base: UIImage, mode: PhotoDesignMode, style: String?, wishes: String) {
+    /// «Повторить» при готовых вариантах: то же, что не вышло, — правка словами или новый вариант.
+    private func again(_ image: UIImage) {
+        if sentFix != nil { fix(image) } else { generate() }
+    }
+
+    /// `name` — что рисуем: по нему повтор после обрыва узнаёт уже оплаченный ответ, даже если экран открыли заново.
+    private func launch(base: UIImage, name: String, mode: PhotoDesignMode, style: String?, wishes: String) {
         guard let source else { return }
         problem = nil
         var item = record ?? PhotoDesignRecord(id: UUID(), date: .now, room: (choice.room ?? .other).rawValue, mode: choice.mode.rawValue,
                                                style: choice.style, wishes: choice.cleanWishes, versions: [], plan: planID)
         item.room = (choice.room ?? .other).rawValue
-        do { try PhotoDesignLibrary.begin(item, source: record == nil ? source : nil) } catch {
+        do { try PhotoDesignLibrary.begin(item, source: results.isEmpty ? source : nil) } catch {
             problem = "Не хватает места на iPhone. Освободите немного и попробуйте ещё раз."
             return
         }
         record = item
         let kept = PhotoDesignKeep.allCases.filter { choice.keep.contains($0.rawValue) }.map(\.english)
-        center.start(PhotoDesignCenter.Ask(base: base, room: choice.room ?? .other, mode: mode, style: style, wishes: wishes, keep: kept, materials: materials),
+        center.start(PhotoDesignCenter.Ask(base: base, name: name, room: choice.room ?? .other, mode: mode, style: style, wishes: wishes, keep: kept, materials: materials),
                      record: item, store: store)
     }
 
@@ -613,6 +638,8 @@ struct PhotoDesignView: View {
 
     struct Ask {
         let base: UIImage
+        /// Что это за картинка: «source», «v2.jpg».
+        let name: String
         let room: PhotoDesignRoom
         let mode: PhotoDesignMode
         let style: String?
@@ -650,7 +677,7 @@ struct PhotoDesignView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         let samples = ask.materials.map { "\($0.id.uuidString)/\($0.placement?.en ?? "")/\($0.method?.en ?? "")/\($0.note)" }.joined(separator: ";")
         let signature = ["\(record.versions.count)", ask.mode.rawValue, ask.room.rawValue, ask.style ?? "", ask.wishes, ask.keep.joined(separator: ","), samples,
-                         "\(ObjectIdentifier(ask.base).hashValue)"].joined(separator: "|")
+                         ask.name].joined(separator: "|")
         let key = pending[id].flatMap { $0.signature == signature ? $0.key : nil } ?? "photodesign:\(id.uuidString.prefix(8)):\(record.versions.count)\(RenderJobKey.nonce())"
         pending[id] = (signature, key)
         Task {
@@ -697,8 +724,8 @@ struct PhotoDesignView: View {
 /// «Посчитать смету» после «Дизайна по фото» и «Примерить отделку»: стиль, пожелания и картинка уходят вместе с фото.
 /// Комната уже есть — новую не заводим, сразу её «Смета».
 enum DesignEstimate {
-    @MainActor @ViewBuilder static func screen(before: UIImage, after: UIImage, style: String?, wishes: String, planID: UUID?) -> some View {
-        if let planID { PlaceView(.room(planID, .estimate)) } else { PhotoRoomView(initialPhotos: [before]) }
+    @MainActor @ViewBuilder static func screen(before: UIImage, after: UIImage, wish: RoomWish, planID: UUID?) -> some View {
+        if let planID { PlaceView(.room(planID, .estimate)) } else { PhotoRoomView(initialPhotos: [before], wish: wish, after: after) }
     }
 }
 

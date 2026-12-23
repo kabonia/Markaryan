@@ -532,18 +532,31 @@ struct ReceiptScanView: View {
 
 struct PhotoRoomView: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var photos: [UIImage]
-    @State private var reading: PhotoRoomReading?
+    @ObservedObject private var sizes = PhotoSizes.shared
+    /// Запись с размерами: живёт на диске, пока из неё не создали комнату.
+    @State private var recordID: UUID?
     @State private var length = ""
     @State private var width = ""
     @State private var height = ""
     @State private var name = "Комната"
-    @State private var busy = false
     @State private var error: String?
+    /// Вид из «Дизайна по фото» или «Примерки отделки»: комната получит его, картинку «после» и смету.
+    private let wish: RoomWish?
+    private let after: UIImage?
 
-    init(initialPhotos: [UIImage] = []) { _photos = State(initialValue: initialPhotos) }
+    init(initialPhotos: [UIImage] = [], open record: UUID? = nil, wish: RoomWish? = nil, after: UIImage? = nil) {
+        _photos = State(initialValue: initialPhotos)
+        _recordID = State(initialValue: record)
+        self.wish = wish
+        self.after = after
+    }
+
+    private var record: RoomSizesRecord? { recordID.flatMap { sizes.record($0) } }
+    private var reading: PhotoRoomReading? { record?.reading }
+    private var busy: Bool { sizes.starting || recordID.map { sizes.reading.contains($0) } == true }
+    private var failure: SavedFailure? { recordID.flatMap { sizes.failures[$0] } }
 
     private var stepIndex: Int {
         if photos.isEmpty { return 0 }
@@ -577,14 +590,14 @@ struct PhotoRoomView: View {
                     }
                 }
                 if busy { HStack(spacing: 10) { ProgressView(); Text("Оцениваем размеры…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let error = error ?? failure?.text { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if reading == nil && !photos.isEmpty && !busy {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Получите длину, ширину и высоту комнаты, число окон и дверей. Цифры можно поправить до создания комнаты.")
                             .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         PaidNote(kind: "vision")
                     }
-                    PrimaryButton(title: "Оценить размеры", icon: "ruler") { Task { await read() } }
+                    PrimaryButton(title: failure == nil ? "Оценить размеры" : "Повторить", icon: "ruler") { read() }
                 }
                 if let reading { sizesCard(reading) }
             }
@@ -597,9 +610,15 @@ struct PhotoRoomView: View {
             Task {
                 var loaded: [UIImage] = []
                 for item in items { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { loaded.append(image) } }
-                photos = loaded; reading = nil
+                // Пусто — выбор сняли или фото не открылись: прежние остаются.
+                guard !loaded.isEmpty else { return }
+                photos = loaded
+                recordID = nil
+                error = nil
             }
         }
+        .onChange(of: reading == nil) { _, _ in fill() }
+        .onAppear(perform: fill)
     }
 
     private func sizesCard(_ r: PhotoRoomReading) -> some View {
@@ -633,37 +652,38 @@ struct PhotoRoomView: View {
 
     private func value(_ text: String) -> Double { CalculationEngine.parse(text) ?? 0 }
 
-    private func create() {
-        let l = Float(value(length)), w = Float(value(width))
-        let points: [SIMD3<Float>] = [SIMD3(0, 0, 0), SIMD3(l, 0, 0), SIMD3(l, 0, w), SIMD3(0, 0, w)]
-        guard let plan = FloorPlanBuilder.fromContour(points, name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната" : name, ceilingHeight: value(height)) else { return }
-        // Размеры — оценка по фото: в «Обмере» комната ждёт проверки рулеткой.
-        MaketMeasureLog.set(.photo, for: plan.id)
-        store.floorPlans.append(plan)
-        store.track("photo_room_created")
-        Haptics.success()
-        store.planToOpen = plan.id
-        dismiss()
+    /// Цифры ИИ — в поля, дальше их правит человек.
+    private func fill() {
+        guard let record, !record.isDraft else { return }
+        length = record.length
+        width = record.width
+        height = record.height
+        name = record.name
     }
 
-    private func read() async {
-        guard let base = AIServerConfig.baseURL else { error = "Работает через сервер приложения."; return }
-        busy = true; error = nil
-        defer { busy = false }
-        do {
-            var turns = photos.map { ClaudeTurn(role: .user, text: "Фото комнаты", image: $0) }
-            turns.append(ClaudeTurn(role: .user, text: "Оцени размеры комнаты."))
-            let data = try await ServerAIClient(base: base).structured(system: PhotoRoomReading.system, turns: turns, toolName: "room_size", toolDescription: "Размеры комнаты по фото", schema: PhotoRoomReading.schema, maxTokens: 2000)
-            let r = try JSONDecoder().decode(PhotoRoomReading.self, from: data)
-            reading = r
-            length = CalculationEngine.format((r.length * 10).rounded() / 10)
-            width = CalculationEngine.format((r.width * 10).rounded() / 10)
-            height = CalculationEngine.format((r.height * 100).rounded() / 100)
-            if let room = r.room, !room.isEmpty { name = room.prefix(1).uppercased() + room.dropFirst() }
-            Haptics.success()
-        } catch {
-            self.error = error.localizedDescription
+    private func create() {
+        guard let recordID else { return }
+        let hasLook = record?.wish?.isEmpty == false
+        sizes.edit(recordID) {
+            $0.length = length
+            $0.width = width
+            $0.height = height
+            $0.name = name
         }
+        guard let plan = sizes.makeRoom(recordID, store: store) else {
+            error = "Проверьте цифры: длина и ширина — от 0,8 м, высота — от 1,8 до 8 м"
+            return
+        }
+        // Комната готова — «Назад» ведёт в «Дизайн», а не к снимкам: второй раз их оценивать не за что.
+        AppNavigator.shared.go(hasLook ? .room(plan.id, .estimate) : .room(plan.id))
+    }
+
+    private func read() {
+        error = nil
+        // Обрыв связи — тот же запрос: второй раз не спишется. Фото не прочитались — уже другая оценка.
+        if let recordID, let record, record.isDraft, failure?.needsNewPhotos != true { sizes.read(recordID); return }
+        guard !busy else { return }
+        Task { recordID = await sizes.start(photos, object: store.activeProjectID, wish: wish, after: after, instead: recordID) ?? recordID }
     }
 }
 
