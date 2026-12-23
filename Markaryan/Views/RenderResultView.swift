@@ -228,11 +228,16 @@ struct RenderResultView: View {
         working = Date()
         marking = false
         note = nil
+        // Дороже цены на кнопке «Поправить» сервер не спишет, а спросит.
+        let launch = AILaunch(.render, price: StudioRenderPricing.hd().launch, place: AIPlace(title: title, planID: editing.planID, objectID: store.activeProjectID))
         Task {
             defer { working = nil; mark = nil }
             do {
-                guard let result = try await RoomPictureEdit.apply(to: picture, at: place, text: text, reference: item, planID: editing.planID,
-                                                                   proposalID: editing.proposalID, fov: fov, store: store) else { return }
+                let made = try await launch.run {
+                    try await RoomPictureEdit.apply(to: picture, at: place, text: text, reference: item, planID: editing.planID,
+                                                    proposalID: editing.proposalID, fov: fov, store: store)
+                }
+                guard let result = made else { return }
                 earlier.insert((result.image, result.fov), at: 0)
                 withAnimation { edited = result.image }
                 if !result.exact { note = Note(text: RoomPictureEdit.inexact, bad: true) } else { Haptics.success() }
@@ -280,7 +285,7 @@ private struct PlaceEditSheet: View {
                         SecondaryActionLabel(title: recognizing ? "Узнаём, что на фото…" : "Свой предмет по фото", icon: "photo")
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.98)).disabled(recognizing)
-                    PaidNote(kind: "vision")
+                    PaidNote(kind: "material")
                 }
                 if let problem { DesignFailureCard(text: problem) }
             }
@@ -310,7 +315,11 @@ private struct PlaceEditSheet: View {
         recognizing = true
         problem = nil
         defer { recognizing = false }
-        do { item = try await MaterialRecognizer.identifyItem(image, room: room) } catch { problem = error.localizedDescription }
+        let launch = AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial), place: AIPlace(title: room))
+        do { item = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: room) } } catch {
+            problem = error.localizedDescription
+            HelperCenter.shared.offerTopUp(error)
+        }
     }
 }
 

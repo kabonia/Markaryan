@@ -258,7 +258,9 @@ struct UserMaterialEditor: View {
         problem = nil
         defer { recognizing = nil }
         do {
-            let found = try await MaterialRecognizer.identifyItem(image, room: "")
+            // Цена — та, что написана у этой кнопки: дороже сервер не спишет, а спросит.
+            let launch = AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial))
+            let found = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: "") }
             guard found.isFinish || found.finish == "paint" else {
                 UserFurnitureStore.shared.add(found, source: mark ?? UUID().uuidString)
                 problem = String(format: Self.thing.tr, found.title.tr)
@@ -482,7 +484,9 @@ struct UserMaterialsView: View {
         recognizing = Date()
         defer { recognizing = nil }
         do {
-            let found = try await MaterialRecognizer.identifyItem(image, room: "")
+            // Цена — та, что написана у этой кнопки: дороже сервер не спишет, а спросит.
+            let launch = AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial))
+            let found = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: "") }
             Haptics.success()
             if found.isFinish {
                 // На фото — отделка: ей место среди образцов.
