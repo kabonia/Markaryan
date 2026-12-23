@@ -294,7 +294,8 @@ struct EngineeringScreen: View {
     private var kind: ProjectKind { isDemo ? demoKind : store.objectKind }
     private var objectKey: String { isDemo ? "demo" : (store.activeProjectID?.uuidString ?? "loose") }
     private var computeKey: String { objectKey + "#" + standard.rawValue + "#" + EngineeringCache.key(plans: plans, kind: kind, saved: saved) }
-    private var noRooms: Bool { plans.isEmpty }
+    /// Комнат нет или по их размерам схему не построить (одна стена вместо комнаты).
+    private var noRooms: Bool { plans.isEmpty || !computing && result?.isEmpty == true }
     private var status: EngStatus { noRooms ? .noRooms : EngStatus.of(result, computing: computing) }
 
     /// Нормы по региону объекта и языку: город объекта из списка городов России — российские; иначе страна устройства,
@@ -623,7 +624,7 @@ struct EngineeringScreen: View {
     }
 
     private func chip(_ view: EngView, on: Bool) -> some View {
-        let color = view == .all ? nil : view.layers.sorted { $0.rawValue < $1.rawValue }.first.map(EngPalette.color)
+        let color = view == .all ? nil : EngLayer.allCases.first { view.layers.contains($0) }.map(EngPalette.color)
         return Button {
             Haptics.selection()
             visible = view.layers
