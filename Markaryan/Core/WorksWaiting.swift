@@ -74,7 +74,7 @@ struct WaitingItem: Identifiable, Equatable {
     var title: String
     var subtitle: String
     var button: String
-    /// Просрочено больше двух недель назад.
+    /// Просрочено больше двух недель назад — или столько же лежит без ответа: акт без второй подписи, непринятый отчёт.
     var isStale = false
 
     /// Дело на сейчас: такое «Дом» ставит в «Дальше» раньше следующего этапа. Давно забытое дорогу не загораживает — оно
@@ -99,6 +99,8 @@ struct WaitingSource {
         var title: String
         var due: Date?
         var done: Bool
+        /// Час, если о нём договорились («18:30»); пусто — у дела только день.
+        var clock = ""
     }
 
     /// Закупка: сколько позиций осталось и когда человек просил напомнить.
@@ -143,11 +145,14 @@ enum WorksWaiting {
         func line(_ parts: String?...) -> String { parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
 
         let works = source.works
-        func room(_ remark: Remark) -> String { remark.roomID.flatMap { source.rooms[$0] } ?? remark.room }
+        func room(_ remark: Remark) -> String { remark.roomID.flatMap { source.rooms[$0] } ?? remark.room.tr }
         var out: [WaitingItem] = []
+        /// С какого дня ждёт то, у чего своего срока нет: строка → день.
+        var since: [String: Date] = [:]
 
         // Замечания: исправленные — проверить; срок прошёл — напомнить или отправить; выбрали мастера, но не отправили.
         for remark in works.remarks where remark.awaitsCheck {
+            since["remark-\(remark.id)"] = remark.fixedAt
             out.append(WaitingItem(id: "remark-\(remark.id)", kind: .remarkCheck, urgency: .today, date: remark.fixedAt, target: .remark(remark.id),
                                    title: String(format: "Замечание %lld исправлено".tr, remark.number),
                                    subtitle: line(remark.title, room(remark)), button: "Проверить".tr))
@@ -169,11 +174,16 @@ enum WorksWaiting {
         let unsent = works.remarks.filter { remark in
             remark.needsSending && !remark.assignee.isEmpty && !late.contains { $0.id == remark.id }
         }.sorted { $0.number < $1.number }
+        // Дописали или вернули в работу вчера — ждёт со вчера, а не с дня, когда нашли. Срок ещё впереди — не забытое.
+        let written = unsent.contains { $0.due != nil } ? nil
+            : unsent.map { [$0.createdAt, $0.editedAt, $0.returnedAt].compactMap { $0 }.max() ?? $0.createdAt }.max()
         if let only = unsent.first, unsent.count == 1 {
+            since["remark-\(only.id)"] = written
             out.append(WaitingItem(id: "remark-\(only.id)", kind: .remarkSend, urgency: .today, date: only.due, target: .remark(only.id),
                                    title: String(format: "Замечание %lld не отправлено".tr, only.number),
                                    subtitle: line(only.title, only.assignee), button: "Отправить".tr))
         } else if unsent.count > 1 {
+            since["remarks-unsent"] = written
             out.append(WaitingItem(id: "remarks-unsent", kind: .remarkSend, urgency: .today, date: unsent.compactMap(\.due).min(), target: .remarks,
                                    title: String(format: "Не отправлены замечания: %lld".tr, unsent.count),
                                    subtitle: unsent.map(\.title).prefix(3).joined(separator: ", "), button: "Отправить".tr))
@@ -181,6 +191,7 @@ enum WorksWaiting {
 
         // Отчёты мастера, которые ещё не смотрели. Свои — не ждут никого.
         for report in works.reports where report.awaitsAccept {
+            since["report-\(report.id)"] = report.date
             out.append(WaitingItem(id: "report-\(report.id)", kind: .report, urgency: .today, date: report.date, target: .report(report.id),
                                    title: String(format: "Отчёт за %@".tr, day(report.date)), subtitle: report.author, button: "Посмотреть".tr))
         }
@@ -196,6 +207,7 @@ enum WorksWaiting {
                 (title, subtitle, button) = ("Акт не подписан: %@", "проверьте итог и подпишите", "Подписать")
             }
             let name = act.roomID.flatMap { source.rooms[$0] } ?? act.room
+            since["act-\(act.id)"] = act.signedAt
             out.append(WaitingItem(id: "act-\(act.id)", kind: .act, urgency: act.isSigned ? .today : .soon, date: act.signedAt, target: .act(act.id),
                                    title: String(format: title.tr, name), subtitle: subtitle.tr, button: button.tr))
         }
@@ -220,12 +232,14 @@ enum WorksWaiting {
         for job in source.jobs where !job.done {
             guard let when = urgency(job.due) else { continue }
             out.append(WaitingItem(id: "task-\(job.id)", kind: .task, urgency: when, date: job.due, target: .task(job.id),
-                                   title: job.title, subtitle: line(when == .overdue ? "срок прошёл".tr : nil, job.due.map(day)), button: "Открыть".tr))
+                                   title: job.title, subtitle: line(when == .overdue ? "срок прошёл".tr : nil,
+                                                                   job.due.map { job.clock.isEmpty ? day($0) : day($0) + ", " + job.clock }), button: "Открыть".tr))
         }
 
         // График: приёмка и доставка — в свой день; опоздания — одной строкой, а не списком из шести этапов.
         for event in works.events(on: now, calendar: calendar) {
             if isAcceptance(event.title) {
+                guard !isHeld(event, works: works, rooms: source.rooms, calendar: calendar) else { continue }
                 out.append(WaitingItem(id: "event-\(event.id)", kind: .acceptance, urgency: .today, date: event.start,
                                        target: .acceptance(roomID(event, rooms: source.rooms)),
                                        title: String(format: "Сегодня приёмка: %@".tr, event.place.isEmpty ? event.title : event.place),
@@ -246,12 +260,14 @@ enum WorksWaiting {
                                    subtitle: behind.map(\.title).prefix(3).joined(separator: ", "), button: "Открыть".tr))
         }
 
-        for index in out.indices where out[index].urgency == .overdue {
-            out[index].isStale = out[index].date.map { days(to: $0) < -staleDays } ?? false
+        for index in out.indices where out[index].urgency != .soon {
+            let from = out[index].urgency == .overdue ? out[index].date : since[out[index].id]
+            out[index].isStale = from.map { days(to: $0) < -staleDays } ?? false
         }
         func rank(_ item: WaitingItem) -> Int {
+            if item.isStale { return 2 }
             switch item.urgency {
-            case .overdue: return item.isStale ? 2 : 0
+            case .overdue: return 0
             case .today: return 1
             case .soon: return 3
             }
@@ -271,6 +287,15 @@ enum WorksWaiting {
     }
 
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }
+
+    /// Приёмка по графику уже прошла: в этот день или позже хозяин подписал акт её комнаты или всего объекта.
+    static func isHeld(_ event: WorkItem, works: ObjectWorks, rooms: [UUID: String], calendar: Calendar = .current) -> Bool {
+        let room = roomID(event, rooms: rooms), day = calendar.startOfDay(for: event.start)
+        func signed(_ id: UUID?) -> Bool {
+            works.acts.contains { $0.roomID == id && $0.ownerSignature != nil && ($0.ownerSignedAt ?? $0.date) >= day }
+        }
+        return signed(room) || signed(nil) || (room == nil && works.allAccepted(rooms: Array(rooms.keys)))
+    }
 
     /// «3 мастера прислали цены» — по‑русски со склонением, на других языках — «Цены мастеров: 3».
     static func offers(_ count: Int) -> String {
@@ -326,9 +351,11 @@ struct WorksDigest: Equatable {
         if open.contains(where: { $0.isOverdue(now: now, calendar: calendar) }) { alarms.insert("remarks") }
 
         let today = calendar.startOfDay(for: now)
-        let planned = works.schedule.filter { $0.kind == .event && $0.status != .done && WorksWaiting.isAcceptance($0.title) && calendar.startOfDay(for: $0.start) >= today }
-            .min { $0.start < $1.start }
-        let accepted = Set(works.acts.filter(\.acceptsRoom).compactMap(\.roomID)).intersection(rooms.keys)
+        let planned = works.schedule.filter { item in
+            item.kind == .event && item.status != .done && WorksWaiting.isAcceptance(item.title) && calendar.startOfDay(for: item.start) >= today
+                && !WorksWaiting.isHeld(item, works: works, rooms: rooms, calendar: calendar)
+        }.min { $0.start < $1.start }
+        let accepted = rooms.keys.filter { works.isAccepted($0) }
         if works.allAccepted(rooms: Array(rooms.keys)) {
             acceptance = "всё принято".tr
         } else if let planned {

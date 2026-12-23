@@ -74,12 +74,24 @@ struct ObjectWorks: Codable, Equatable {
 }
 
 extension ObjectWorks {
+    /// Хранить нечего: ни записей, ни выданного номера. Единственное замечание удалили — номер всё равно помним: он уже мог
+    /// уйти мастеру.
+    var isBlank: Bool { isEmpty && lastNumber == 0 }
+
     /// Название комнаты — рядом с замечанием: переименовали — новое, удалили — остаётся последнее известное.
     mutating func nameRooms(_ names: [UUID: String]) {
         for index in remarks.indices {
             guard let id = remarks[index].roomID, let name = names[id], remarks[index].room != name else { continue }
             remarks[index].room = name
         }
+    }
+
+    /// То же с людьми: участника команды переименовали — в его работах и замечаниях новое имя. Мастеру заново ничего не
+    /// отправляем: замечание не поменялось.
+    mutating func namePeople(_ names: [UUID: String]) {
+        func name(_ id: UUID?) -> String? { id.flatMap { names[$0] }.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } }
+        for index in schedule.indices { if let name = name(schedule[index].assigneeID), schedule[index].assignee != name { schedule[index].assignee = name } }
+        for index in remarks.indices { if let name = name(remarks[index].assigneeID), remarks[index].assignee != name { remarks[index].assignee = name } }
     }
 }
 
@@ -167,7 +179,8 @@ struct Remark: Codable, Identifiable, Equatable {
     var id = UUID()
     var number: Int
     var title: String
-    /// Комната; nil — объект целиком. Название — рядом: комнату могли удалить или перенести в другой объект.
+    /// Комната; nil — объект целиком. Название — рядом (как в плане, показывать через `.tr`): комнату могли удалить или
+    /// перенести в другой объект.
     var roomID: UUID?
     var room: String = ""
     /// Место в комнате: «пол у ванны».
@@ -320,9 +333,9 @@ struct DailyReport: Codable, Identifiable, Equatable {
         from = (try? c.decodeIfPresent(String.self, forKey: .from)) ?? ""
         to = (try? c.decodeIfPresent(String.self, forKey: .to)) ?? ""
         people = (try? c.decodeIfPresent(Int.self, forKey: .people)) ?? 1
-        lines = (try? c.decodeIfPresent([Line].self, forKey: .lines)) ?? []
+        lines = c.kept(.lines)
         needs = (try? c.decodeIfPresent(String.self, forKey: .needs)) ?? ""
-        photos = (try? c.decodeIfPresent([UUID].self, forKey: .photos)) ?? []
+        photos = c.kept(.photos)
         tomorrow = (try? c.decodeIfPresent(String.self, forKey: .tomorrow)) ?? ""
         accepted = (try? c.decodeIfPresent(Bool.self, forKey: .accepted)) ?? false
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
@@ -450,7 +463,7 @@ struct ActLine: Codable, Equatable {
 
     /// Под названием замечания: «Кухня, пол у окна · исправить до 25 дек». Комната — только в акте на весь объект.
     func caption(whole: Bool, day: (Date) -> String = RoomAcceptance.day) -> String {
-        let spot = [whole ? room : "", place].filter { !$0.isEmpty }.joined(separator: ", ")
+        let spot = [whole ? room.tr : "", place].filter { !$0.isEmpty }.joined(separator: ", ")
         let when = closed ? "исправлено".tr : due.map { String(format: "исправить до %@".tr, day($0)) } ?? ""
         return [spot, when].filter { !$0.isEmpty }.joined(separator: " · ")
     }

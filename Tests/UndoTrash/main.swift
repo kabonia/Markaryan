@@ -93,16 +93,19 @@ func fillRoom() {
     touch("MarkaryanRoomScans/scan.usdz", "скан")
     touch("PhotoTours/kitchen/0.jpg", "кадр")
     touch("Live360/kitchen/1-pano.jpg", "360")
+    touch("market-estimates/\(loft.uuidString).json", "рынок")
+    touch("SavedResults/\(SavedResultKind.prices.key(room))/\(SavedResultKind.resultFile)", "цены")
     DataLedger.record(.studioRender, key: loft.uuidString, project: object, at: made)
 }
 let ours = DataDeletion.roomTargets(room, name: name, proposals: [loft, scandi], modelFile: "scan.usdz", scanFolder: "model-3d", walks: ["kitchen"], live360: ["kitchen"])
 let places = ["RoomLooks/\(room.uuidString).jpg", "RoomLooks/\(room.uuidString).base.jpg", "StudioRenders/\(loft.uuidString)/1.jpg",
-              "MarkaryanPresentations/\(scandi.uuidString)/Дизайн.pdf", "MarkaryanRoomScans/scan.usdz", "PhotoTours/kitchen/0.jpg", "Live360/kitchen/1-pano.jpg"]
+              "MarkaryanPresentations/\(scandi.uuidString)/Дизайн.pdf", "MarkaryanRoomScans/scan.usdz", "PhotoTours/kitchen/0.jpg", "Live360/kitchen/1-pano.jpg",
+              "market-estimates/\(loft.uuidString).json", "SavedResults/\(SavedResultKind.prices.key(room))/\(SavedResultKind.resultFile)"]
 fillRoom()
 touch("StudioRenders/чужая/1.jpg", "другая комната")
 let before = PaidArchive.list().count
 let gone = ours.filter(\.exists).compactMap { UndoTrash.put($0, projectName: "Квартира") }
-check(gone.count == 6 && places.allSatisfy { !exists($0) }, "everything of the room left at once (\(gone.count))")
+check(gone.count == 8 && places.allSatisfy { !exists($0) }, "everything of the room left at once (\(gone.count))")
 check(exists("StudioRenders/чужая/1.jpg"), "another room is untouched")
 gone.reversed().forEach { UndoTrash.restore($0.id) }
 check(places.allSatisfy { exists($0) } && text("StudioRenders/\(loft.uuidString)/1.json") == "{}", "«Отменить» — everything is back in its place")
@@ -114,7 +117,8 @@ again.forEach { UndoTrash.finish($0.id) }
 DataDeletion.execute(ours.filter(\.exists), projectName: "Квартира")
 let kept = PaidArchive.list().filter { $0.projectName == "Квартира" }
 check(ours.allSatisfy { !$0.exists } && UndoTrash.entries().isEmpty, "time is up — nothing is left in the lists")
-check(Set(kept.map(\.title)) == ["Отделка · Кухня", "Рендеры · Кухня", "Презентация · Кухня", "Прогулка · Кухня", "Рендер 360° · Кухня"],
+check(Set(kept.map(\.title)) == ["Отделка · Кухня", "Рендеры · Кухня", "Презентация · Кухня", "Прогулка · Кухня", "Рендер 360° · Кухня",
+                                    "Смета по рынку · Кухня", "Цены материалов · Кухня"],
       "paid pictures are in «Оплаченные», the scan is not (\(kept.map(\.title).sorted()))")
 check(kept.filter { $0.title == "Рендеры · Кухня" }.flatMap(\.files).sorted() == ["1.jpg", "2.jpg"], "and the late picture too")
 

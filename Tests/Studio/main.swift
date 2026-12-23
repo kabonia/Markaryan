@@ -62,8 +62,8 @@ let voronezh = RegionPriceFactor.factor(regionName: "Воронежская об
 check(voronezh == 0.8, "Воронеж — миллионник 0,8")
 check(RegionPriceFactor.factor(regionName: "Тамбовская область", city: "Тамбов") == 0.7, "остальные — 0,7")
 check(RegionPriceFactor.factor(regionName: nil, city: nil) == 1, "без города — Москва")
-check(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж") == "Цены: Воронеж, ориентир ×0,8", "чип: \(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж"))")
-check(RegionPriceFactor.label(regionName: nil, city: nil) == "Цены: ориентир по Москве, 2026", "чип без города")
+check(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж") == "Цены: Воронеж · работы на 20\u{00A0}% дешевле, чем в Москве", "чип: \(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж"))")
+check(RegionPriceFactor.label(regionName: nil, city: nil) == "Город не выбран — цены по Москве", "чип без города")
 let rooms = [(plan: room, proposal: proposal)]
 let moscowEstimate = StudioEstimate.make(rooms, options: StudioEstimate.Options())
 check(abs(moscowEstimate.total - estimate.total) < 0.01, "коэффициент 1 не меняет итог")
@@ -174,6 +174,13 @@ let byTitle = WorksPriceCSV.importRows(WorksPriceCSV.parse("Покраска с�
 check(byTitle.overrides.first?.code == "finish.paint" && byTitle.overrides.first?.labor == 1_200.5, "цена по названию")
 let exported = WorksPriceCSV.export(rates: [WorksPriceBook.rate("finish.paint")!], overrides: [:], factor: 1)
 check(exported.hasPrefix("\u{FEFF}код;работа") && exported.contains("finish.paint;Покраска стен в 2 слоя;м²;380"), "выгрузка CSV")
+// Архив «Выгрузить всё»: только своё. Вернули файл — вернулись свои цены, а ориентир остался ориентиром.
+let archiveRates = [WorksPriceBook.rate("finish.paint")!, WorksPriceBook.rate("log.cleaning")!]
+let archivedPrices = WorksPriceCSV.own(rates: archiveRates + imported.added, overrides: ["finish.paint": WorkPriceOverride(code: "finish.paint", title: "", unit: "м²", labor: 512)])
+let restoredPrices = WorksPriceCSV.importRows(WorksPriceCSV.parse(archivedPrices ?? ""), rates: archiveRates)
+check(restoredPrices.overrides.map(\.code) == ["finish.paint"] && restoredPrices.overrides.first?.labor == 512, "своя цена вернулась, чужая своей не стала \(restoredPrices.overrides)")
+check(restoredPrices.added.map(\.id) == imported.added.map(\.id) && restoredPrices.added.first?.typical == 900, "своя работа вернулась")
+check(WorksPriceCSV.own(rates: archiveRates, overrides: [:]) == nil, "своих цен нет — и файла нет")
 
 // График: демонтаж → электрика и сантехника → черновые (с высыханием) → отделка; только рабочие дни.
 let monday = Date(timeIntervalSince1970: 1_767_571_200)   // 5 января 2026, понедельник
