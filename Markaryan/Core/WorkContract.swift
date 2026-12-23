@@ -797,6 +797,27 @@ extension WorkContract {
         }
     }
 
+    /// Мастера сменили: то, что подставили под прежнего сами, подберётся заново; поправленное руками остаётся.
+    mutating func forgetMaster() {
+        if !worksTouched {
+            works = []
+            worksFrom = .own
+        }
+        if priceFrom != .own {
+            price = 0
+            priceFrom = .works
+        }
+        if plan == .existing {
+            payments = []
+            plan = .thirds
+        }
+        if datesFrom != .own {
+            start = nil
+            finish = nil
+            datesFrom = .works
+        }
+    }
+
     /// Взять работы из этого источника: отмечаются те, что подходят мастеру.
     mutating func take(_ origin: Origin, from sources: ContractSources, master: ContractMaster) {
         worksFrom = origin

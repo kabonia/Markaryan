@@ -173,6 +173,24 @@ draft = WorkContract.draft(number: 1, master: oleg, from: bare, now: now, calend
 check(draft.works.map(\.title) == ["Плитка на стены"], "плиточнику из сметы — плитка")
 draft.fill(for: ContractMaster(name: "Света", trades: ["electrician"]), from: bare, now: now, calendar: utc, dayOff: dayOff)
 check(draft.works.map(\.title) == ["Электроточка под ключ"], "сменили мастера — работы его")
+// Был выбран мастер с предложением, выбрали другого: чужая сумма, срок и работы не остаются, своё — остаётся.
+var swapped = WorkContract.draft(number: 1, master: ContractMaster(name: "Олег"), from: offered, now: now, calendar: utc, dayOff: dayOff)
+swapped.forgetMaster()
+check(swapped.works.isEmpty && swapped.price == 0 && swapped.start == nil && swapped.payments.count == 3 && swapped.priceFrom == .works, "подставленное под прежнего — заново")
+swapped.fill(for: igor, from: bare, now: now, calendar: utc, dayOff: dayOff)
+check(swapped.works.count == 2 && swapped.price == 53_500 && swapped.datesFrom == .works && swapped.missing(money: money)?.step == nil, "и подобралось под нового: \(swapped.price)")
+var stubborn = swapped
+stubborn.price = 70_000
+stubborn.priceFrom = .own
+stubborn.worksTouched = true
+stubborn.setDates(start: on(2027, 2, 1), finish: on(2027, 2, 20), calendar: utc)
+stubborn.datesFrom = .own
+let mineWorks = stubborn.works
+stubborn.forgetMaster()
+check(stubborn.price == 70_000 && stubborn.works == mineWorks && stubborn.start == on(2027, 2, 1), "поправленное руками остаётся")
+var fromPayments = WorkContract.draft(number: 2, master: igor, from: paying, now: now, calendar: utc, dayOff: dayOff)
+fromPayments.forgetMaster()
+check(fromPayments.payments.isEmpty && fromPayments.plan == .thirds, "платежи прежнего мастера новому не достаются")
 draft.works = [.init(title: "Щит")]
 draft.worksTouched = true
 draft.fill(for: igor, from: bare, now: now, calendar: utc, dayOff: dayOff)

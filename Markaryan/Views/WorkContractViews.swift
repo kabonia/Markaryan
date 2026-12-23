@@ -354,9 +354,14 @@ struct ContractMasterRow: View {
 
     /// Выбрали мастера: стороны, работы, цена и сроки — под него. Поправленное руками остаётся.
     func pick(_ item: ContractPerson) {
+        // Нажали на уже выбранного — ничего не пересобираем.
+        guard !isPicked(item) || contract.master.name.isEmpty else { return }
         let before = contract
-        person = item
         var next = contract
+        // Гарантию обещал прежний мастер — к новому она не относится.
+        if let promised = person?.offer?.warrantyMonths, promised == next.warrantyMonths { next.warrantyMonths = 24 }
+        person = item
+        next.forgetMaster()
         next.master = item.offer?.party ?? .init(kind: item.kind, name: item.name)
         if next.master.taxID.isEmpty { next.master.taxID = item.taxID }
         next.masterID = item.memberID
@@ -364,16 +369,19 @@ struct ContractMasterRow: View {
         contract = next
         papers.masterPhone = item.memberID == nil ? item.phone : ""
         // Готовый договор пересобрался под другого — об этом сказано, и это можно вернуть.
-        if isKept, before.step == nil, before.works != next.works || before.price != next.price {
+        if isKept, before.step == nil, before.works.map(\.source) != next.works.map(\.source) || before.price != next.price {
             UndoCenter.shared.offer("Работы и цена — под этого мастера".tr) { [weak self] in self?.contract = before }
         }
     }
 
-    /// «Вписать другого».
+    /// «Вписать другого»: работы, цену и сроки подберём, когда назовут имя (`confirmMaster`).
     func typeOwn(name: String = "", phone: String = "") {
         person = nil
-        contract.masterID = nil
-        contract.master = .init(name: name)
+        var next = contract
+        next.forgetMaster()
+        next.masterID = nil
+        next.master = .init(name: name)
+        contract = next
         papers.masterPhone = phone
     }
 
@@ -396,7 +404,7 @@ struct ContractMasterRow: View {
             // Телефон теперь в команде объекта — второй раз его не храним.
             if next.masterID != nil { papers.masterPhone = "" }
         }
-        if next.works.isEmpty, !next.worksTouched { fill(&next) }
+        if (next.works.isEmpty && !next.worksTouched) || next.payments.isEmpty || next.start == nil { fill(&next) }
         contract = next
         isTouched = true
         flush()

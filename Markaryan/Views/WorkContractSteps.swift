@@ -16,6 +16,7 @@ struct ContractField: View {
     var keyboard: UIKeyboardType = .default
     var content: UITextContentType?
     var capitals: TextInputAutocapitalization = .sentences
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -23,9 +24,15 @@ struct ContractField: View {
             TextField(title.tr, text: $text, prompt: Text(prompt.tr), axis: .vertical)
                 .font(.body.weight(.medium)).foregroundStyle(Theme.ink)
                 .keyboardType(keyboard).textContentType(content).textInputAutocapitalization(capitals)
-                .lineLimit(1...3)
+                .lineLimit(1...3).submitLabel(.done).focused($focused)
                 .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 50)
-                .fieldSurface(14)
+                .fieldSurface(14, focused: focused)
+                // Длинный адрес виден целиком, но «Готово» на клавиатуре — это готово, а не новая строка.
+                .onChange(of: text) { _, now in
+                    guard now.contains(where: \.isNewline) else { return }
+                    text = now.split(whereSeparator: \.isNewline).joined(separator: " ")
+                    focused = false
+                }
         }
     }
 }
@@ -671,8 +678,10 @@ struct ContractWorksStep: View {
 struct ContractWorkSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State var work: WorkContract.Work
     @ObservedObject var editor: ContractEditor
+    @State private var work: WorkContract.Work
+    /// Название — на языке приложения; не тронули — в договоре остаётся русский ключ прайса.
+    @State private var title: String
     @State private var quantity: Double
     @State private var price: Double
 
@@ -680,12 +689,14 @@ struct ContractWorkSheet: View {
 
     init(work: WorkContract.Work, editor: ContractEditor) {
         _work = State(initialValue: work)
+        _title = State(initialValue: work.title.trNumbers)
         _quantity = State(initialValue: work.quantity ?? 0)
         _price = State(initialValue: work.price ?? 0)
         self.editor = editor
     }
 
-    private var isEmpty: Bool { work.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var cleanTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isEmpty: Bool { cleanTitle.isEmpty }
 
     var body: some View {
         ScrollView {
@@ -695,7 +706,7 @@ struct ContractWorkSheet: View {
                     Spacer(minLength: 8)
                     CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
                 }
-                ContractField(title: "Что сделать", prompt: "перенести розетку", text: $work.title)
+                ContractField(title: "Что сделать", prompt: "перенести розетку", text: $title)
                 VStack(alignment: .leading, spacing: 8) {
                     ContractField(title: "Где", prompt: "санузел, кухня", text: $work.place)
                     if !rooms.isEmpty {
@@ -745,7 +756,7 @@ struct ContractWorkSheet: View {
     }
 
     private func save() {
-        work.title = work.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanTitle != work.title.trNumbers { work.title = cleanTitle }
         work.place = work.place.trimmingCharacters(in: .whitespacesAndNewlines)
         work.quantity = quantity > 0 ? quantity : nil
         work.price = price > 0 ? price : nil
