@@ -382,6 +382,8 @@ struct NikaFloatingOrb: View {
     var defaultBottom: CGFloat = 70
     /// Закреплённые внизу кнопки экрана: шар встаёт над ними, даже если его туда перетащили (Core/OrbPlacement.swift).
     var buttons: [CGRect] = []
+    /// Место, которое экран сам оставил шару в ряду этих кнопок (`NikaOrbSlot`): шар стоит на нём, а не над рядом.
+    var slot: CGRect? = nil
     /// Шар начали тащить (спрятать подсказку над ним).
     var onDragStart: (() -> Void)? = nil
     var action: () -> Void
@@ -407,17 +409,19 @@ struct NikaFloatingOrb: View {
     static let edge = OrbPlacement.edge     // отступ от края после прилипания
     private var touch: CGFloat { Self.touch }
 
-    init(isOff: Bool = false, defaultBottom: CGFloat = 70, buttons: [CGRect] = [], onDragStart: (() -> Void)? = nil, action: @escaping () -> Void) {
+    init(isOff: Bool = false, defaultBottom: CGFloat = 70, buttons: [CGRect] = [], slot: CGRect? = nil, onDragStart: (() -> Void)? = nil,
+         action: @escaping () -> Void) {
         self.isOff = isOff
         self.defaultBottom = defaultBottom
         self.buttons = buttons
+        self.slot = slot
         self.onDragStart = onDragStart
         self.action = action
     }
 
     var body: some View {
         GeometryReader { geo in
-            let rest = OrbPlacement.rest(in: geo.size, onLeft: onLeft, storedY: storedY, defaultBottom: defaultBottom, buttons: buttons)
+            let rest = OrbPlacement.rest(in: geo.size, onLeft: onLeft, storedY: storedY, defaultBottom: defaultBottom, buttons: buttons, slot: slot)
             let point = dragging
                 ? OrbPlacement.clamped(CGPoint(x: rest.x + drag.width, y: rest.y + drag.height), in: geo.size, edge: 6)
                 : rest

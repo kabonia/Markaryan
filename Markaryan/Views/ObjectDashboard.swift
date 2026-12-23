@@ -1328,7 +1328,7 @@ struct ObjectBackupCard: View {
         }
     }
 
-    /// Восстановить новым объектом; итог — в окне «Резервная копия» у корня приложения.
+    /// Восстановить новым объектом; итог — плашкой или сообщением поверх любого экрана.
     @MainActor private func restore(_ url: URL) async {
         busy = true
         defer { busy = false }
