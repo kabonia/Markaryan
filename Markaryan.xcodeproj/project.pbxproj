@@ -537,6 +537,12 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		62A1F306DD64593518646479 /* Markaryan/Views/PriceListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED7D478EBEC210BEA3345D47 /* Markaryan/Views/PriceListViews.swift */; };
+		7839F0BD2C2ADFF86FCAB76E /* Markaryan/Views/CalculatorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D62C4034E31DB5DEADFAC9EA /* Markaryan/Views/CalculatorViews.swift */; };
+		88600C08711A1323FE487C29 /* Markaryan/Views/SmetaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8802B7BB701546D8929D17B8 /* Markaryan/Views/SmetaView.swift */; };
+		A3F8D570673C0833EF55D36C /* Markaryan/Views/SmetaSectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70A1D434525D6F8C7B62257 /* Markaryan/Views/SmetaSectionsView.swift */; };
+		8A76BCBBED34177C9D8C647A /* Markaryan/Views/SmetaResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE9C34A581CF5D79E679A9F /* Markaryan/Views/SmetaResultView.swift */; };
+		41F95D86B3794BD8616DA066 /* Markaryan/Views/OwnWorkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC6FB5FE6AC3D037CA75C118 /* Markaryan/Views/OwnWorkViews.swift */; };
 		A714E22F4B123972F1C2CEBC /* Markaryan/Views/RepairPriceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB03379A6CEA748284568F36 /* Markaryan/Views/RepairPriceViews.swift */; };
 		69FDB3F6C3A80CAD3FF91BB7 /* Markaryan/Views/PriceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA23E57FAC6B6E13CBF6A8B4 /* Markaryan/Views/PriceRow.swift */; };
 		C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */; };
@@ -1072,6 +1078,12 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		ED7D478EBEC210BEA3345D47 /* Markaryan/Views/PriceListViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PriceListViews.swift; sourceTree = "<group>"; };
+		D62C4034E31DB5DEADFAC9EA /* Markaryan/Views/CalculatorViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CalculatorViews.swift; sourceTree = "<group>"; };
+		8802B7BB701546D8929D17B8 /* Markaryan/Views/SmetaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SmetaView.swift; sourceTree = "<group>"; };
+		A70A1D434525D6F8C7B62257 /* Markaryan/Views/SmetaSectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SmetaSectionsView.swift; sourceTree = "<group>"; };
+		6EE9C34A581CF5D79E679A9F /* Markaryan/Views/SmetaResultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SmetaResultView.swift; sourceTree = "<group>"; };
+		AC6FB5FE6AC3D037CA75C118 /* Markaryan/Views/OwnWorkViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/OwnWorkViews.swift; sourceTree = "<group>"; };
 		EB03379A6CEA748284568F36 /* Markaryan/Views/RepairPriceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RepairPriceViews.swift; sourceTree = "<group>"; };
 		AA23E57FAC6B6E13CBF6A8B4 /* Markaryan/Views/PriceRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PriceRow.swift; sourceTree = "<group>"; };
 		C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppTour.swift; sourceTree = "<group>"; };
@@ -1682,6 +1694,12 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				ED7D478EBEC210BEA3345D47 /* Markaryan/Views/PriceListViews.swift */,
+				D62C4034E31DB5DEADFAC9EA /* Markaryan/Views/CalculatorViews.swift */,
+				8802B7BB701546D8929D17B8 /* Markaryan/Views/SmetaView.swift */,
+				A70A1D434525D6F8C7B62257 /* Markaryan/Views/SmetaSectionsView.swift */,
+				6EE9C34A581CF5D79E679A9F /* Markaryan/Views/SmetaResultView.swift */,
+				AC6FB5FE6AC3D037CA75C118 /* Markaryan/Views/OwnWorkViews.swift */,
 				EB03379A6CEA748284568F36 /* Markaryan/Views/RepairPriceViews.swift */,
 				AA23E57FAC6B6E13CBF6A8B4 /* Markaryan/Views/PriceRow.swift */,
 				C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */,
@@ -2673,6 +2691,12 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				62A1F306DD64593518646479 /* Markaryan/Views/PriceListViews.swift in Sources */,
+				7839F0BD2C2ADFF86FCAB76E /* Markaryan/Views/CalculatorViews.swift in Sources */,
+				88600C08711A1323FE487C29 /* Markaryan/Views/SmetaView.swift in Sources */,
+				A3F8D570673C0833EF55D36C /* Markaryan/Views/SmetaSectionsView.swift in Sources */,
+				8A76BCBBED34177C9D8C647A /* Markaryan/Views/SmetaResultView.swift in Sources */,
+				41F95D86B3794BD8616DA066 /* Markaryan/Views/OwnWorkViews.swift in Sources */,
 				A714E22F4B123972F1C2CEBC /* Markaryan/Views/RepairPriceViews.swift in Sources */,
 				69FDB3F6C3A80CAD3FF91BB7 /* Markaryan/Views/PriceRow.swift in Sources */,
 				C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */,

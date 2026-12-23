@@ -91,7 +91,7 @@ enum ScreenshotRoute {
         } else if route == "maket-payments" {
             PaymentsMaketView()
         } else if route == "maket-smeta" {
-            SmetaMaketView()
+            SmetaView()
         } else if route == "maket-team" {
             WorksTeamMaketView()
         } else if route.hasPrefix("who-sees") {
@@ -128,7 +128,7 @@ enum ScreenshotRoute {
         } else if route == "photodesign" {
             PhotoDesignView()
         } else if route == "docs" {
-            DocEstimateHubView()
+            DocEstimateNewView()
         } else if route == "docsnew" {
             DocEstimateNewView()
         } else if route == "splash" {
@@ -335,13 +335,13 @@ enum ScreenshotRoute {
             RegionPickerView()
         } else if route == "calcs-nav" { NavigationStack { CalculatorsView() }
         } else if route == "estimate-result" { NavigationStack { DocEstimateResultView(result: .pinesPreview) }
-        } else if route == "apartment-estimate" { NavigationStack { ApartmentEstimateHubView() }
+        } else if route == "apartment-estimate" { NavigationStack { SmetaView() }
         } else if route == "calc-result" { NavigationStack { CalculatorView(kind: .slab) }
         } else if route == "market-estimate", let sample = Room3DDemoRoute.sample("") { NavigationStack { MarketEstimateView(plan: sample.plan, proposal: sample.proposal) }
         } else if route == "acceptance-check" { NavigationStack { AcceptanceView() }
         } else if route == "tenders" { NavigationStack { TendersListView() }
         } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview, key: "demo")
-        } else if route == "docs-nav" { NavigationStack { DocEstimateHubView() }
+        } else if route == "docs-nav" { NavigationStack { DocEstimateNewView() }
         } else if route == "estimate-nav" { NavigationStack { HouseEstimateParamsView() }
         } else if route == "design-gallery" { NavigationStack { DesignGalleryDemoRoute() }
         } else if route == "room-page" { NavigationStack { RoomPageDemoRoute() }
