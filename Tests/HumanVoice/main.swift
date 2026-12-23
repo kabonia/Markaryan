@@ -4,9 +4,10 @@
 // голосом; в звонке — в его движке. Звук и сервер — заглушки (Stubs.swift).
 import Foundation
 
-Task.detached { try? await Task.sleep(nanoseconds: 60_000_000_000); print("FAIL: voice tests hung"); exit(1) }
 var failures = 0, passed = 0
-func check(_ ok: Bool, _ name: String) { if ok { passed += 1 } else { failures += 1; print("FAIL:", name) } }
+nonisolated(unsafe) var last = ""
+Task.detached { try? await Task.sleep(nanoseconds: 180_000_000_000); print("FAIL: voice tests hung after:", last); exit(1) }
+func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else { failures += 1; print("FAIL:", name) } }
 
 /// Звук фразы голосом `tag`: одинаковый для одинаковой фразы.
 @Sendable func sound(_ tag: String, _ text: String) -> Data { Data((tag + "|" + text).utf8) + Data(repeating: 7, count: 3_000) }
@@ -171,15 +172,68 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await voice.say("Слово в звонке.")
     check(VoiceSession.shared.log.count == sessions && played.last == Played(sound: sound("bbb", "Слово в звонке.")), "call: the session is not touched")
     call.stop()
+    await voice.say("Движок звонка встал.")
+    check(played.last == Played(sound: sound("bbb", "Движок звонка встал.")) && call.isRunning && VoiceSession.shared.log.count == sessions, "call: a stopped engine is raised, the voice stays in it")
+    call.stop()
+    AVAudioEngine.refuses = true
     let still = played.count
     await voice.say("Движок звонка стоит.")
     check(played.count == still && voice.unspoken, "call: the engine stopped → text, not another path")
     // Звук не открыл телефон, а не сервер подвёл: сколько бы раз ни повторилось — сервер не «отдыхает» две минуты.
     for word in ["Раз.", "Два.", "Три."] { await voice.say(word) }
     check(voice.notice == nil && voice.silentReason != nil, "call: no sound on the phone is not the server's failure")
+    AVAudioEngine.refuses = false
     voice.leave()
     await voice.say("После звонка.")
     check(played.count == still + 1 && VoiceSession.shared.log.count > sessions, "after the call: own engine again")
+
+    // Слух выключен, его движок доигрывает «паузу»: короткий звук — в нём, а новая речь — уже в своём, прежний гасится до неё.
+    let last = AVAudioEngine()
+    try? last.start()
+    voice.join(last)
+    var ended = 0
+    voice.callEnding = { ended += 1; last.stop(); voice.leave() }
+    voice.cue(.pause)
+    check(cues.last?.sound == [2] && cues.last?.engine === last && ended == 0, "the pause sound plays in the engine of the call")
+    await voice.say("Сразу после разговора.")
+    check(ended == 1 && voice.callEnding == nil && played.last == Played(sound: sound("bbb", "Сразу после разговора.")), "the next reply ends that engine and speaks in its own")
+    voice.cue(.error)
+    check(cues.count == 2 && cues.last?.sound == [3] && cues.last?.engine !== last && cues.last?.engine?.isRunning == true, "no call: a short sound plays in the own engine")
+    AVAudioEngine.refuses = true
+    try? await Task.sleep(for: .seconds(1.7))
+    voice.cue(.listen)
+    check(cues.count == 2, "the phone gives no sound: a short sound is just silence")
+    AVAudioEngine.refuses = false
+
+    // «Послушать» чужую карточку голос не меняет; меняет только «Выбрать».
+    await voice.preview(voice: "male")
+    check(speechVoices.last == "male" && voice.caption.contains("Макс") && HumanVoice.voiceSetting == "female", "listening to the other voice does not choose it")
+    await voice.say("Голос прежний.")
+    check(speechVoices.last == "female", "and the next reply is in the chosen voice")
+    HumanVoice.choose("male")
+    await voice.say("Теперь другой.")
+    check(speechVoices.last == "male" && HumanVoice.voiceSetting == "male", "«Выбрать» changes it")
+    HumanVoice.choose("female")
+
+    // Наушники вынули — молчит и говорит об этом слуху; вынули то, что не играло, — говорит дальше.
+    var unplugged: [Bool] = []
+    voice.onUnplugged = { unplugged.append($0) }
+    func pull(_ port: AVAudioSession.Port) async {
+        let before = AVAudioSessionRouteDescription(outputs: [.init(portType: port)])
+        await Task.detached { NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil, userInfo: ["reason": UInt(2), "before": before]) }.value
+    }
+    hold = true
+    let private_ = Task { await voice.say("Говорю долго и тихо.") }
+    await settle { voice.isSounding }
+    await pull(.builtInSpeaker)
+    check(voice.isSpeaking && unplugged.isEmpty, "a microphone is unplugged: she goes on")
+    await pull(.headphones)
+    await private_.value
+    check(!voice.isSpeaking && unplugged == [true], "headphones are out: silence at once")
+    await pull(.headphones)
+    check(unplugged == [true, false], "headphones are out in silence: only a notice")
+    hold = false
+    voice.onUnplugged = nil
 
     // Длинная реплика — крупными частями по концу предложения, следующая — тем же голосом и в той же реплике плеера.
     let sentence = "Сначала выровняйте стены по маякам, потом загрунтуйте их и дайте высохнуть сутки. "

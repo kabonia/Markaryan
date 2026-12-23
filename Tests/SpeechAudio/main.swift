@@ -96,5 +96,17 @@ check(short.add(0.2) == .none && short.end() == .play && short.advance(0.2) == .
 var empty = SpeechPlayout()
 check(empty.end() == .finish, "nothing came → finish")
 
+// MARK: Короткие звуки
+for (name, cue, seconds) in [("listen", SpeechCue.listen, 0.12), ("pause", SpeechCue.pause, 0.12), ("error", SpeechCue.error, 0.2)] {
+    let peak = cue.map(abs).max()!, step = zip(cue, cue.dropFirst()).map { abs($0 - $1) }.max()!
+    check(abs(Double(cue.count) / 44_100 - seconds) < 0.001, "\(name): \(Double(cue.count) / 44_100) s")
+    check(peak <= 0.1001 && peak > 0.09 && abs(cue[0]) < 0.001 && abs(cue.last!) < 0.001 && step < 0.02, "\(name): quieter than speech, no clicks")
+}
+func rises(_ cue: [Float]) -> Bool {
+    func ups(_ part: ArraySlice<Float>) -> Int { zip(part, part.dropFirst()).filter { $0 <= 0 && $1 > 0 }.count }
+    return ups(cue[(cue.count / 2)...]) > ups(cue[..<(cue.count / 2)])
+}
+check(rises(SpeechCue.listen) && !rises(SpeechCue.pause) && !rises(SpeechCue.error), "«listen» goes up, «pause» and «error» go down")
+
 print("passed \(passed)")
 if failures > 0 { print("failed \(failures)"); exit(1) }

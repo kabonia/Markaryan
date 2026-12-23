@@ -157,6 +157,14 @@ mkdir -p "$OUT/voice-session"
 sed -e '/^import AVFoundation$/d' "$CORE/VoiceSession.swift" > "$OUT/voice-session/VoiceSession.swift"
 swiftc -swift-version 5 -O "$OUT/voice-session/VoiceSession.swift" Tests/VoiceSession/Fake.swift Tests/VoiceSession/main.swift -o "$OUT/markaryan-voice-session-tests"
 "$OUT/markaryan-voice-session-tests"
+# Слух Ники на поддельном микрофоне: включили и сразу закрыли — микрофон не остаётся; шум не перебивает, слово перебивает;
+# фраза с паузой склеена; эхо её слов — не человек; наушники, звонок, диктовка.
+mkdir -p "$OUT/nika-ear"
+for file in NikaEar VoiceSession; do
+  sed -E '/^import (AVFoundation|Speech|Network|UIKit)$/d' "$CORE/$file.swift" > "$OUT/nika-ear/$file.swift"
+done
+swiftc -swift-version 5 "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/nika-ear/NikaEar.swift" "$OUT/nika-ear/VoiceSession.swift" Tests/NikaEar/Fake.swift Tests/NikaEar/main.swift -o "$OUT/markaryan-nika-ear-tests"
+"$OUT/markaryan-nika-ear-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"
 "$OUT/markaryan-ai-consent-tests"
