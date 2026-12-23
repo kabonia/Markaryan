@@ -93,7 +93,7 @@ struct PriceRequestSheet: View {
         .tint(Theme.accent)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(Theme.Radius.sheet)
-        .interactiveDismissDisabled(busy)
+        .interactiveDismissDisabled(busy || created == nil && source == .own && !(draft?.lines.isEmpty ?? true))
         .task { load() }
     }
 
@@ -144,7 +144,11 @@ struct PriceRequestSheet: View {
         let known = [Source.documents, .rooms].filter { pool[$0] != nil }
         if !known.isEmpty {
             MWChips(selection: $source, items: (known + [.own]).map { ($0, $0.title.tr) })
-                .onChange(of: source) { _, now in fill(now) }
+                .onChange(of: source) { was, now in
+                    // Вписанное руками не пропадает, если заглянули в смету.
+                    if was == .own { pool[.own] = draft?.lines.map(\.line) }
+                    fill(now)
+                }
         }
     }
 

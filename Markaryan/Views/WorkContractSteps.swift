@@ -453,6 +453,8 @@ struct ContractWorksStep: View {
             }
         }
         .sheet(item: $editing) { work in ContractWorkSheet(work: work, editor: editor) }
+        // Написали работу и убрали клавиатуру, не нажав «плюс», — она уже в списке, а не потерялась.
+        .onChange(of: typing) { _, now in if !now { add() } }
     }
 
     /// Список, который показан: из него же собран договор; его больше нет (удалили смету) — первый из тех, что есть.

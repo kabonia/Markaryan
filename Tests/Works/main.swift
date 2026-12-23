@@ -756,6 +756,10 @@ check(glance.acceptance(of: kitchen).isListDone && !glance.acceptance(of: flatPl
 eye.id = id(951)
 glance.record(eye, in: bath)
 check(glance.acceptance(of: flatPlace).looked && glance.acceptance(of: flatPlace).state == .clean, "осмотрел все комнаты — и объект")
+// Показание уровня — проверка, но не осмотр: чек‑лист не закрыт, подписывать рано.
+var bubble = ObjectWorks()
+bubble.record(.reading(room: "", title: "Стена: 0,4° — 7 мм на метр", detail: "Померено уровнем в телефоне"), in: kitchen)
+check(!bubble.acceptance(of: kitchen).looked && !bubble.acceptance(of: kitchen).isListDone && bubble.acceptance(of: kitchen).checked == 1, "уровень не отмечает комнату осмотренной")
 var byRooms = ObjectWorks()
 for place in [bath, kitchen] {
     byRooms.record(point("floor", ok: true, at: t0), in: place)

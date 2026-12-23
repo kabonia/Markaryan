@@ -118,7 +118,7 @@ struct AcceptanceScreen: View {
     }
 
     @ViewBuilder private func menu(_ state: RoomAcceptance) -> some View {
-        Button { newRemark = true } label: { Label("Новое замечание", systemImage: "exclamationmark.bubble") }
+        Button { newRemark = true } label: { Label("Снять замечание", systemImage: "exclamationmark.bubble") }
         Button { open(.remarks) } label: { Label("Все замечания", systemImage: "list.bullet") }
         Button { DefectListPDF.share(checks: store.objectWorks.checks(in: state.place), remarks: store.objectWorks.remarks(in: state.place), store: store) } label: {
             Label("Список замечаний (PDF)", systemImage: "doc.richtext")
@@ -167,7 +167,7 @@ struct AcceptanceScreen: View {
             SectionHeader("Замечания", note: "\(state.open.count)")
             RemarkRows(remarks: state.open)
         }
-        MaketButton(title: "Новое замечание", icon: "camera", primary: false, fill: true) { newRemark = true }
+        MaketButton(title: "Снять замечание", icon: "camera", primary: false, fill: true) { newRemark = true }
     }
 
     // MARK: 2. Подпишите акт
@@ -478,12 +478,14 @@ struct AcceptanceChecks: View {
     enum Phase: Equatable { case finding, found(Int), clean, failed(String) }
     struct Job: Equatable {
         var place: String
+        /// Чей снимок: «Весь дом» есть у каждого объекта, карточка и «Повторить» — только в своём.
+        var object: UUID?
         var photo: UIImage
         /// nil — ответ пришёл без приложения: повторять нечего.
         var launch: AILaunch?
         var phase: Phase
         var startedAt = Date()
-        static func == (a: Job, b: Job) -> Bool { a.place == b.place && a.phase == b.phase && a.photo === b.photo }
+        static func == (a: Job, b: Job) -> Bool { a.place == b.place && a.object == b.object && a.phase == b.phase && a.photo === b.photo }
     }
 
     @Published private(set) var job: Job?
@@ -497,12 +499,12 @@ struct AcceptanceChecks: View {
         guard !busy else { return }
         let title = store.inObject ? place.name : ""
         let launch = AILaunch(.defects, price: price, place: AIPlace(title: title, planID: place.roomID, objectID: store.activeProjectID))
-        run(Job(place: place.id, photo: photo, launch: launch, phase: .finding), launch, place, store)
+        run(Job(place: place.id, object: store.activeProjectID, photo: photo, launch: launch, phase: .finding), launch, place, store)
     }
 
     /// Тот же снимок и тот же запуск: если ответ уже оплачен, второй раз кредиты не спишутся.
     func again(in place: AcceptancePlace, store: AppStore) {
-        guard var job, let launch = job.launch, !busy else { return }
+        guard var job, let launch = job.launch, !busy, job.object == store.activeProjectID else { return }
         job.phase = .finding
         job.startedAt = Date()
         run(job, launch, place, store)
@@ -544,7 +546,7 @@ struct AcceptanceChecks: View {
               let answer = PaidDelivery.take(tool: "defects", object: object),
               let reading = try? JSONDecoder().decode(DefectReading.self, from: answer.data) else { return nil }
         let place = store.acceptancePlace(ticket.owner.plan), photo = answer.images.first.flatMap(UIImage.init(data:))
-        job = Job(place: place.id, photo: photo ?? UIImage(), launch: nil, phase: .finding)
+        job = Job(place: place.id, object: object, photo: photo ?? UIImage(), launch: nil, phase: .finding)
         record(reading, photo: photo, in: place, store: store)
         return place
     }
@@ -558,7 +560,7 @@ private struct DefectSearchCard: View {
     @ObservedObject private var search = DefectSearch.shared
 
     var body: some View {
-        if let job = search.job, job.place == place.id {
+        if let job = search.job, job.place == place.id, job.object == store.activeProjectID {
             Group {
                 if job.phase == .finding { AIWaitCard(.defects, startedAt: job.startedAt) } else { result(job) }
             }

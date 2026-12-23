@@ -11,6 +11,8 @@ struct WorkScheduleMaketView: View {
     @Environment(\.openPlace) private var open
     @State private var creating: WorkItem?
     @State private var filling = false
+    /// «Добавить работу» из окна сборки: форма — когда оно закроется.
+    @State private var byHand = false
     @State private var step: Step?
 
     private enum Step: String, Identifiable, Hashable { case duration, deadline; var id: String { rawValue } }
@@ -53,7 +55,7 @@ struct WorkScheduleMaketView: View {
         .hidesFloatingTabBar()
         .helperScreen("График")
         .sheet(item: $creating) { WorkItemEditor(item: $0, isNew: true) }
-        .sheet(isPresented: $filling) { ScheduleFillSheet { creating = .blank } }
+        .sheet(isPresented: $filling, onDismiss: { if byHand { byHand = false; creating = .blank } }) { ScheduleFillSheet { byHand = true } }
         .navigationDestination(item: $step) { step in
             PlaceStep { if step == .duration { ScheduleDurationPage() } else { ContractRiskPickerView() } }
         }
@@ -241,7 +243,7 @@ private struct ScheduleFillSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Сначала нужен дизайн комнат").font(.cardTitle).foregroundStyle(Theme.ink)
             Text("По нему смета узнает, сколько работ. Пока можно добавить работы вручную.").captionStyle()
-            PrimaryButton(title: "Добавить работу", icon: "plus") { dismiss(); manual() }
+            PrimaryButton(title: "Добавить работу", icon: "plus") { manual(); dismiss() }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -646,9 +648,14 @@ struct WorkItemDetailView: View {
                         WriteMenu(name: name, phone: phone, telegram: member.telegram) { MaketButtonFace(title: "Написать", icon: "message", kind: .second, wide: false) }
                     }
                 }
-                if let member { MaketLink("Отправить чертежи") { open(.sendTo(member.id)) } }
             }
             .padding(16).softCard()
+            if let member {
+                MaketActionGroup {
+                    PlaceRow(.crewLink(member.id), "link", "Ссылка мастеру", store.crewLine(for: member.id), clip: "crew")
+                    PlaceRow(.sendTo(member.id), "paperplane.fill", "Отправить", "чертежи, смету, замечания", clip: "send", last: true)
+                }
+            }
         }
     }
 

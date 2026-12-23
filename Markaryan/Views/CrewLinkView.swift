@@ -76,7 +76,7 @@ private struct CrewBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            CircleGlassButton("chevron.left", label: "Назад", size: 52, action: back)
+            CircleGlassButton("chevron.left", label: "Назад", action: back)
             VStack(spacing: 0) {
                 Text("Ссылка мастеру").maketFont(21, .black, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -84,7 +84,7 @@ private struct CrewBar: View {
             }
             .lineLimit(1).minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, minHeight: 48)
-            Color.clear.frame(width: 52, height: 1)
+            Color.clear.frame(width: 44, height: 1)
         }
         .frame(minHeight: 54)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)

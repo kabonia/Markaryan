@@ -572,7 +572,7 @@ struct MarketEstimateRowCard: View {
                 if let example = row.example, !example.isEmpty { Label(example.tr, systemImage: "tag").font(.subheadline).foregroundStyle(Theme.ink) }
                 PriceSourceLinks(sources: row.sources ?? [])
             }
-            if row.kind == "work" { CallMasterButton(scope: scope, title: "Найти мастера") }
+            if row.kind == "work" { CallMasterButton(scope: scope, title: "Позвать") }
         }
         .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, 2)
         .frame(maxWidth: .infinity, alignment: .leading)

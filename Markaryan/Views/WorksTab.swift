@@ -11,6 +11,7 @@ struct WorksTabView: View {
     @Environment(\.openPlace) private var open
     @ObservedObject private var tenders = TenderCenter.shared
     @ObservedObject private var purchases = PurchaseFacts.shared
+    @Environment(\.scenePhase) private var phase
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var newTask: ProjectTask?
     @State private var newReport = false
@@ -55,12 +56,20 @@ struct WorksTabView: View {
             await CrewInbox.shared.refresh(force: true)
             _ = await tenders.refresh()
         }
+        .onAppear { catchUp() }
+        .onChange(of: phase) { _, now in if now == .active { catchUp() } }
         .addsMaster($adding)
         .sheet(item: $newTask) { task in
             ProjectTaskEditor(task: task, shared: store.isSharedObject, objectName: store.projectDisplayName, isNew: true, onSave: { store.saveTask($0) })
         }
         .sheet(isPresented: $newReport) { DailyReportEditor() }
         .sheet(item: $editing) { WorkItemEditor(item: $0, isNew: false) }
+    }
+
+    /// Приложение оставили открытым на ночь: вчерашнего дня в неделе уже нет — показываем сегодня.
+    private func catchUp() {
+        let today = Calendar.current.startOfDay(for: Date())
+        if day < today { day = today }
     }
 
     // MARK: Пусто

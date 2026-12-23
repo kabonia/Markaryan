@@ -190,8 +190,9 @@ struct LevelRecordSheet: View {
             draft.detail = detail
             store.addRemark(draft)
         } else {
-            let check = AcceptanceCheck(kind: .look, room: chosen.name, title: title, detail: detail, norm: "", ok: true)
-            store.addChecks([check], photo: nil, in: chosen)
+            // Не замечание — просто показание: «Стена: 0,4° — 7 мм на метр», а не «не по отвесу» с зелёной галочкой.
+            let name = reading.isLevel ? title : subject.title.tr + ": " + summary
+            store.addChecks([.reading(room: chosen.name, title: name, detail: detail)], photo: nil, in: chosen)
         }
         Haptics.success()
         withAnimation(.easeOut(duration: 0.2)) { saved = chosen }
