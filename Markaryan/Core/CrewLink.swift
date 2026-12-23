@@ -1,0 +1,869 @@
+import Foundation
+
+// MARK: - «Ссылка мастеру»: ответы мастера из браузера становятся обычными записями объекта
+//
+// Мастер открывает страницу /b/<ключ> в телефоне — без приложения и регистрации — и присылает фото и сообщения, отмечает
+// «Готово, принимайте» и «Исправил». Сервер отдаёт его ответы событиями по порядку номеров. Здесь — что объект помнит о
+// ссылке, разбор событий и правила, во что каждое превращается: отчёт мастера за день, сданная работа, исправленное
+// замечание. И обратная дорога: что именно уходит на страницу мастера (`CrewContent`) — в ней нет полей для денег.
+//
+// Каждый ответ записывается ровно один раз: номер последнего (`CrewLink.seen`) меняется вместе с самими записями и лежит в
+// том же объекте, поэтому сохраняются они только вместе. Повтор, обрыв связи и закрытое на полпути приложение ничего не
+// задваивают. Сеть — CrewInbox.swift, экран — Views/CrewLinkView.swift.
+// Только Foundation: проверяется тестами (Tests/CrewLink).
+
+/// Ссылка на одного мастера. Лежит в объекте (`ObjectWorks.links`): второй участник видит, что она есть.
+struct CrewLink: Codable, Identifiable, Equatable {
+    var id = UUID()
+    /// Ключ на сервере — конец адреса страницы.
+    var key: String
+    /// Адрес страницы целиком — его и отправляют.
+    var url: String
+    /// Участник команды объекта.
+    var workerID: UUID
+    var worker: String
+    /// Язык страницы: тот, на котором ссылку сделали. Хозяин сменит язык телефона — страница мастера останется прежней.
+    var lang = "ru"
+    var createdAt = Date()
+    /// До какого номера ответы мастера уже в объекте.
+    var seen = 0
+    /// Закрыли: страница больше не открывается.
+    var closedAt: Date?
+
+    init(id: UUID = UUID(), key: String, url: String, workerID: UUID, worker: String, lang: String = "ru", createdAt: Date = Date(), seen: Int = 0) {
+        self.id = id; self.key = key; self.url = url; self.workerID = workerID; self.worker = worker
+        self.lang = lang; self.createdAt = createdAt; self.seen = seen
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // Без ключа и мастера это не ссылка — запись пропустится, остальные останутся.
+        key = try c.decode(String.self, forKey: .key)
+        workerID = try c.decode(UUID.self, forKey: .workerID)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? CrewLink.stableID("link", key)
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? ""
+        worker = (try? c.decodeIfPresent(String.self, forKey: .worker)) ?? ""
+        lang = (try? c.decodeIfPresent(String.self, forKey: .lang)) ?? "ru"
+        createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+        seen = (try? c.decodeIfPresent(Int.self, forKey: .seen)) ?? 0
+        closedAt = (try? c.decodeIfPresent(Date.self, forKey: .closedAt)) ?? nil
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, key, url, workerID, worker, lang, createdAt, seen, closedAt }
+
+    var isOpen: Bool { closedAt == nil }
+
+    /// Та же страница глазами хозяина: «открывал» не отмечается, отправить с неё нельзя.
+    var previewURL: String { url + "?see=1" }
+
+    /// Готовое сообщение мастеру: что это и что делать.
+    func invitation(object: String) -> String {
+        String(format: "%@, здесь ваши работы и замечания по объекту «%@». Откройте на телефоне: оттуда можно прислать фото и отметить «Готово». Приложение не нужно.".tr, worker, object)
+            + "\n" + url
+    }
+
+    /// Номер отчёта мастера за день: дополняем один и тот же, сколько бы раз за день он ни писал.
+    func reportID(on day: Date, calendar: Calendar) -> UUID {
+        let d = calendar.dateComponents([.year, .month, .day], from: day)
+        return Self.stableID("report", id.uuidString, "\(d.year ?? 0)-\(d.month ?? 0)-\(d.day ?? 0)")
+    }
+
+    /// Номер фото мастера в объекте — свой, а не присланный: чужой номер не заденет фото, которые в объекте уже есть.
+    func photoID(_ source: UUID) -> UUID { Self.stableID("photo", id.uuidString, source.uuidString) }
+
+    /// Из одних и тех же слов — один и тот же номер: повтор находит прежнюю запись, а не заводит вторую.
+    static func stableID(_ parts: String...) -> UUID {
+        var a: UInt64 = 0xcbf2_9ce4_8422_2325, b: UInt64 = 0x9ae1_6a3b_2f90_404f
+        for byte in parts.joined(separator: "|").utf8 {
+            a = (a ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+            b = (b ^ UInt64(byte) ^ (a >> 32)) &* 0x9e37_79b9_7f4a_7c15
+        }
+        a ^= a >> 33; a = a &* 0xff51_afd7_ed55_8ccd; a ^= a >> 33
+        b ^= b >> 33; b = b &* 0xc4ce_b9fe_1a85_ec53; b ^= b >> 33
+        func byte(_ word: UInt64, _ index: Int) -> UInt8 { UInt8(truncatingIfNeeded: word >> UInt64(56 - 8 * index)) }
+        return UUID(uuid: (byte(a, 0), byte(a, 1), byte(a, 2), byte(a, 3), byte(a, 4), byte(a, 5), byte(a, 6) & 0x0f | 0x80, byte(a, 7),
+                           byte(b, 0) & 0x3f | 0x80, byte(b, 1), byte(b, 2), byte(b, 3), byte(b, 4), byte(b, 5), byte(b, 6), byte(b, 7)))
+    }
+}
+
+/// Работа или задача, которую мастер сдал по ссылке: «Готово, принимайте». Закроется она, только когда хозяин примет.
+struct Handover: Codable, Identifiable, Equatable {
+    enum Status: String, Codable {
+        /// Ждёт хозяина.
+        case sent
+        /// Принята: работа закрыта.
+        case accepted
+        /// «Ещё не готово»: мастер видит, что поправить, и сдаст снова.
+        case returned
+    }
+
+    /// Номер самой работы графика или задачи.
+    var id: UUID
+    var isTask = false
+    var workerID: UUID?
+    var worker = ""
+    var status: Status = .sent
+    /// Когда сдал.
+    var at: Date
+    /// Что написал мастер.
+    var note = ""
+    /// Фото объекта (`ProjectPhoto`).
+    var photos: [UUID] = []
+    var acceptedAt: Date?
+    var returnedAt: Date?
+    /// Что поправить — это увидит мастер.
+    var returnNote = ""
+
+    init(id: UUID, isTask: Bool = false, workerID: UUID? = nil, worker: String = "", at: Date, note: String = "", photos: [UUID] = []) {
+        self.id = id; self.isTask = isTask; self.workerID = workerID; self.worker = worker; self.at = at; self.note = note; self.photos = photos
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        isTask = (try? c.decodeIfPresent(Bool.self, forKey: .isTask)) ?? false
+        workerID = (try? c.decodeIfPresent(UUID.self, forKey: .workerID)) ?? nil
+        worker = (try? c.decodeIfPresent(String.self, forKey: .worker)) ?? ""
+        status = (try? c.decodeIfPresent(Status.self, forKey: .status)) ?? .sent
+        at = (try? c.decodeIfPresent(Date.self, forKey: .at)) ?? Date()
+        note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
+        photos = (try? c.decodeIfPresent([UUID].self, forKey: .photos)) ?? []
+        acceptedAt = (try? c.decodeIfPresent(Date.self, forKey: .acceptedAt)) ?? nil
+        returnedAt = (try? c.decodeIfPresent(Date.self, forKey: .returnedAt)) ?? nil
+        returnNote = (try? c.decodeIfPresent(String.self, forKey: .returnNote)) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, isTask, workerID, worker, status, at, note, photos, acceptedAt, returnedAt, returnNote
+    }
+
+    /// Ждёт хозяина: принять или вернуть.
+    var waits: Bool { status == .sent }
+}
+
+// MARK: - Что приходит с сервера
+
+/// Один ответ мастера.
+struct CrewEvent: Decodable, Equatable {
+    enum Kind: String {
+        /// Фото и сообщение: «Что сделали», «Что нужно от хозяина».
+        case report
+        /// «Готово, принимайте».
+        case done
+        /// «Исправил».
+        case fixed
+        /// Передумал: отменил «Готово» или «Исправил».
+        case undo
+    }
+
+    struct Photo: Decodable, Equatable {
+        var id: UUID
+        /// Сервер это фото уже удалил: забирать нечего.
+        var gone = false
+    }
+
+    var n: Int
+    var kind: Kind
+    var at: Date
+    var job: UUID?
+    var fix: UUID?
+    /// Как работа или замечание назывались у мастера: в объекте их могли убрать, пока он был без связи.
+    var title = ""
+    var text = ""
+    var needs = ""
+    var photos: [Photo] = []
+
+    init(n: Int, kind: Kind, at: Date, job: UUID? = nil, fix: UUID? = nil, title: String = "", text: String = "", needs: String = "", photos: [UUID] = []) {
+        self.n = n; self.kind = kind; self.at = at; self.job = job; self.fix = fix
+        self.title = title; self.text = text; self.needs = needs; self.photos = photos.map { Photo(id: $0) }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        n = try c.decode(Int.self, forKey: .n)
+        // Незнакомый вид из новой версии сервера: слова и фото из него всё равно не потеряем.
+        kind = (try? c.decode(String.self, forKey: .kind)).flatMap(Kind.init(rawValue:)) ?? .report
+        at = (try? c.decode(String.self, forKey: .at)).flatMap(CrewTime.date) ?? Date()
+        job = c.id(.job)
+        fix = c.id(.fix)
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
+        needs = (try? c.decodeIfPresent(String.self, forKey: .needs)) ?? ""
+        photos = (try? c.decodeIfPresent([Photo].self, forKey: .photos)) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey { case n, kind, at, job, fix, title, text, needs, photos }
+
+    /// Сообщение по строкам: каждая — своя строка «Сделано».
+    var lines: [String] {
+        text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+}
+
+extension CrewEvent.Photo {
+    private enum CodingKeys: String, CodingKey { case id, gone }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) ?? false
+    }
+}
+
+private extension KeyedDecodingContainer {
+    func id(_ key: Key) -> UUID? { ((try? decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap(UUID.init(uuidString:)) }
+}
+
+/// Время сервера: «2026-12-21T14:20:31.512Z», с долями секунды и без.
+enum CrewTime {
+    static func date(_ text: String) -> Date? {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = format.date(from: text) { return date }
+        format.formatOptions = [.withInternetDateTime]
+        return format.date(from: text)
+    }
+}
+
+/// Ссылка глазами сервера: открывал ли её мастер, и новые ответы.
+struct CrewReply: Decodable, Equatable {
+    var key: String
+    /// Сервер ссылку не знает: закрыта, истекла или сделана на другом телефоне.
+    var closed = false
+    var url = ""
+    var object = ""
+    var master = ""
+    /// Когда мастер открывал страницу в последний раз; nil — ещё не открывал.
+    var openedAt: Date?
+    var opens = 0
+    /// Номер последнего ответа и до какого мы подтвердили запись.
+    var last = 0
+    var saved = 0
+    var events: [CrewEvent] = []
+    /// Ответов больше, чем поместилось: спросить ещё раз.
+    var more = false
+
+    init(key: String, closed: Bool = false, last: Int = 0, saved: Int = 0, events: [CrewEvent] = []) {
+        self.key = key; self.closed = closed; self.last = last; self.saved = saved; self.events = events
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .id)
+        closed = (try? c.decodeIfPresent(Bool.self, forKey: .closed)) ?? false
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? ""
+        object = (try? c.decodeIfPresent(String.self, forKey: .object)) ?? ""
+        master = (try? c.decodeIfPresent(String.self, forKey: .master)) ?? ""
+        openedAt = ((try? c.decodeIfPresent(String.self, forKey: .openedAt)) ?? nil).flatMap(CrewTime.date)
+        opens = (try? c.decodeIfPresent(Int.self, forKey: .opens)) ?? 0
+        last = (try? c.decodeIfPresent(Int.self, forKey: .last)) ?? 0
+        saved = (try? c.decodeIfPresent(Int.self, forKey: .saved)) ?? 0
+        events = (try? c.decodeIfPresent([CrewEvent].self, forKey: .events)) ?? []
+        more = (try? c.decodeIfPresent(Bool.self, forKey: .more)) ?? false
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, closed, url, object, master, openedAt, opens, last, saved, events, more }
+}
+
+/// Ответ на «что нового по ссылкам»; `others` — ссылки этой установки, о которых мы не спросили.
+struct CrewReplies: Decodable {
+    var links: [CrewReply]
+    var others: [CrewReply]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        links = (try? c.decodeIfPresent([CrewReply].self, forKey: .links)) ?? []
+        others = (try? c.decodeIfPresent([CrewReply].self, forKey: .others)) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey { case links, others }
+}
+
+/// Ответ на «создать» и «обновить»: ссылка и картинки, которых у сервера ещё нет.
+struct CrewMade: Decodable {
+    var link: CrewReply
+    var need: [String]
+    /// Такая ссылка уже была: вторая на того же мастера не заводится.
+    var again: Bool
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        link = try c.decode(CrewReply.self, forKey: .link)
+        need = (try? c.decodeIfPresent([String].self, forKey: .need)) ?? []
+        again = (try? c.decodeIfPresent(Bool.self, forKey: .again)) ?? false
+    }
+
+    private enum CodingKeys: String, CodingKey { case link, need, again }
+}
+
+// MARK: - Во что превращается ответ
+
+/// Задача объекта простыми значениями. Заметок здесь нет: в них бывают суммы, а отсюда строки уходят мастеру.
+struct CrewTask: Equatable {
+    var id: UUID
+    var title: String
+    var worker = ""
+    var due: Date?
+    var done = false
+}
+
+/// Объект простыми значениями: чтобы правила проверялись тестами без остального приложения.
+struct CrewSite: Equatable {
+    var object: UUID
+    var name: String
+    /// Комнаты: номер → название на языке интерфейса.
+    var rooms: [UUID: String] = [:]
+    var tasks: [CrewTask] = []
+}
+
+/// Новое от мастера — для уведомления и для строки в приложении.
+struct CrewNews: Identifiable, Equatable {
+    enum Kind: String, CaseIterable {
+        /// Только фото.
+        case photos
+        /// Сообщение, с фото или без.
+        case message
+        /// «Готово, принимайте».
+        case done
+        /// «Исправил».
+        case fixed
+    }
+
+    /// Один и тот же при любом повторе.
+    var id: String
+    var kind: Kind
+    var object: UUID
+    var objectName: String
+    var workerID: UUID
+    var worker: String
+    /// Работа, задача или замечание; у фото и сообщения — пусто.
+    var title: String
+    /// Первые слова мастера.
+    var text: String
+    /// Сколько фото.
+    var photos: Int
+    var date: Date
+    /// Что открыть по касанию.
+    var target: WaitingItem.Target
+
+    /// Заголовок уведомления: «Иван · Квартира на Лесной».
+    var heading: String { [worker, objectName].filter { !$0.isEmpty }.joined(separator: " · ") }
+
+    /// Строка уведомления: «Примите работу: Плитка — Санузел», «Новые фото: 5».
+    var line: String {
+        switch kind {
+        case .photos: return String(format: "Новые фото: %lld".tr, photos)
+        case .message: return photos == 0 ? text : [text, String(format: "фото: %lld".tr, photos)].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .done: return String(format: "Примите работу: %@".tr, title)
+        case .fixed: return String(format: "%@ — проверьте".tr, title)
+        }
+    }
+}
+
+/// Что вышло из новых ответов: фото, которые надо добавить в объект, и новости для хозяина.
+struct CrewTaken: Equatable {
+    struct Photo: Equatable {
+        /// Номер в объекте; файл уже лежит под ним.
+        var id: UUID
+        var date: Date
+        var caption: String
+        var roomID: UUID?
+    }
+
+    var photos: [Photo] = []
+    var news: [CrewNews] = []
+}
+
+extension ObjectWorks {
+    /// Открытая ссылка мастера.
+    func link(of worker: UUID) -> CrewLink? { links.last { $0.workerID == worker && $0.isOpen } }
+
+    /// Сдал ли мастер эту работу или задачу.
+    func handover(_ id: UUID) -> Handover? { handovers.first { $0.id == id } }
+
+    /// Записать новые ответы мастера. Уже записанные (номер не больше `CrewLink.seen`) пропускаются.
+    /// `got` — какие фото мастера уже скачаны (номера сервера): фото, которых на сервере больше нет, в записи не попадут.
+    mutating func take(_ events: [CrewEvent], link id: UUID, site: CrewSite, got: Set<UUID> = [], calendar: Calendar = .current) -> CrewTaken {
+        var out = CrewTaken()
+        guard let at = links.firstIndex(where: { $0.id == id }) else { return out }
+        for event in events.sorted(by: { $0.n < $1.n }) where event.n > links[at].seen {
+            links[at].seen = event.n
+            var step = CrewStep(event: event, link: links[at], site: site, photos: event.photos.map(\.id).filter(got.contains).map(links[at].photoID), calendar: calendar)
+            switch event.kind {
+            case .report: takeReport(&step)
+            case .done: takeDone(&step)
+            case .fixed: takeFixed(&step)
+            case .undo: takeUndo(step, &out)
+            }
+            out.photos += step.kept
+            if let news = step.news { out.news.append(news) }
+        }
+        tidy()
+        return out
+    }
+
+    /// Фото и сообщение — в отчёт этого мастера за день.
+    private mutating func takeReport(_ step: inout CrewStep) {
+        let event = step.event
+        guard !event.lines.isEmpty || !event.needs.isEmpty || !step.photos.isEmpty || !event.photos.isEmpty else { return }
+        let first = event.lines.first ?? event.needs
+        step.keep(caption: first.isEmpty ? String(format: "От мастера: %@".tr, step.link.worker) : step.link.worker + ": " + first.crewShort(80))
+        // Фото уже нет на сервере, а слов не было: сказать об этом честнее, чем промолчать.
+        let lost = event.photos.count - step.photos.count
+        var lines = event.lines.map { DailyReport.Line(title: $0, share: nil) }
+        if lost > 0 { lines.append(DailyReport.Line(title: String(format: "Фото не сохранились: %lld".tr, lost), share: nil)) }
+        write(lines, step)
+        step.tell(event.lines.isEmpty && event.needs.isEmpty ? .photos : .message, text: first, target: .report(step.reportID))
+    }
+
+    /// «Готово, принимайте»: работа ждёт хозяина и сама не закрывается.
+    private mutating func takeDone(_ step: inout CrewStep) {
+        let event = step.event
+        let work = event.job.flatMap { id in schedule.first { $0.id == id } }, task = event.job.flatMap { id in step.site.tasks.first { $0.id == id } }
+        guard let id = work?.id ?? task?.id else {
+            // Работу успели убрать из объекта: слова и фото мастера остаются в отчёте за день.
+            step.keep(caption: event.title.isEmpty ? String(format: "От мастера: %@".tr, step.link.worker) : event.title)
+            write([DailyReport.Line(title: String(format: "Готово: %@".tr, event.title), note: event.text, share: nil)], step)
+            step.tell(.message, text: String(format: "Готово: %@".tr, event.title), target: .report(step.reportID))
+            return
+        }
+        let title = work?.titleWithPlace ?? task?.title ?? event.title
+        // Подпись — как у фото, снятых с экрана работы: они соберутся вместе.
+        step.keep(caption: work.map { $0.title + ($0.place.isEmpty ? "" : " · " + $0.place) } ?? title,
+                  room: work.flatMap { work in work.place.isEmpty ? nil : Self.room(named: work.place, in: step.site.rooms) })
+        if work?.status == .done || work == nil && task?.done == true {
+            // Хозяин принял раньше, чем дошло «Готово». Мастер что‑то написал или снял — сохраним.
+            guard !event.text.isEmpty || !step.photos.isEmpty else { return }
+            write([DailyReport.Line(title: title, note: event.text, share: nil)], step)
+            step.tell(event.text.isEmpty ? .photos : .message, text: event.text, target: .report(step.reportID))
+            return
+        }
+        var next = Handover(id: id, isTask: work == nil, workerID: step.link.workerID, worker: step.link.worker, at: event.at, note: event.text, photos: step.photos)
+        if let old = handover(id) {
+            next.returnedAt = old.returnedAt
+            next.returnNote = old.returnNote
+            // Дослал ещё раз, не дождавшись проверки: первые фото и слова остаются.
+            if old.waits {
+                next.photos = old.photos + next.photos
+                next.note = [old.note, next.note].filter { !$0.isEmpty }.joined(separator: "\n")
+            }
+        }
+        handovers.removeAll { $0.id == id }
+        handovers.append(next)
+        step.tell(.done, title: title, text: event.text, target: work == nil ? .task(id) : .work(id))
+    }
+
+    /// «Исправил»: замечание ждёт проверки хозяина, фото — «стало».
+    private mutating func takeFixed(_ step: inout CrewStep) {
+        let event = step.event
+        guard let index = event.fix.flatMap({ id in remarks.firstIndex { $0.id == id } }) else {
+            step.keep(caption: event.title.isEmpty ? String(format: "От мастера: %@".tr, step.link.worker) : event.title)
+            write([DailyReport.Line(title: String(format: "Исправлено: %@".tr, event.title), note: event.text, share: nil)], step)
+            step.tell(.message, text: String(format: "Исправлено: %@".tr, event.title), target: .report(step.reportID))
+            return
+        }
+        let remark = remarks[index], name = String(format: "Замечание %lld".tr, remark.number)
+        step.keep(caption: String(format: "Замечание %lld — стало".tr, remark.number), room: remark.roomID)
+        if remark.isClosed {
+            guard !event.text.isEmpty || !step.photos.isEmpty else { return }
+            write([DailyReport.Line(title: name + ": " + remark.title, note: event.text, share: nil)], step)
+            step.tell(event.text.isEmpty ? .photos : .message, text: event.text, target: .report(step.reportID))
+            return
+        }
+        remarks[index].fix(photos: step.photos, note: event.text, at: event.at)
+        step.tell(.fixed, title: String(format: "Замечание %lld исправлено".tr, remark.number), text: event.text, target: .remark(remark.id))
+    }
+
+    /// Мастер передумал: «Готово» или «Исправил» нажал по ошибке.
+    private mutating func takeUndo(_ step: CrewStep, _ out: inout CrewTaken) {
+        let event = step.event
+        if let id = event.job, let index = handovers.firstIndex(where: { $0.id == id }), handovers[index].waits {
+            // До этого возвращали — снова «поправьте», а не «ещё не делали».
+            if handovers[index].returnedAt == nil { handovers.remove(at: index) } else { handovers[index].status = .returned }
+            out.news.removeAll { $0.target == .work(id) || $0.target == .task(id) }
+        }
+        if let id = event.fix, let index = remarks.firstIndex(where: { $0.id == id }), remarks[index].awaitsCheck {
+            remarks[index].undoFix(at: event.at)
+            out.news.removeAll { $0.target == .remark(id) }
+        }
+    }
+
+    /// Дописать отчёт мастера за день; нет ещё такого — завести.
+    private mutating func write(_ lines: [DailyReport.Line], _ step: CrewStep) {
+        let id = step.reportID
+        if !reports.contains(where: { $0.id == id }) {
+            var fresh = DailyReport(date: step.calendar.startOfDay(for: step.event.at), author: step.link.worker, authorID: step.link.workerID)
+            fresh.id = id
+            // Часов и числа людей мастер по ссылке не пишет — и мы их не выдумываем.
+            fresh.from = ""
+            fresh.to = ""
+            fresh.people = 0
+            fresh.createdAt = step.event.at
+            fresh.crew = step.link.id
+            reports.append(fresh)
+        }
+        guard let index = reports.firstIndex(where: { $0.id == id }) else { return }
+        reports[index].lines += lines
+        reports[index].needs = [reports[index].needs, step.event.needs].filter { !$0.isEmpty }.joined(separator: "\n")
+        reports[index].photos += step.photos
+        reports[index].crewLast = max(reports[index].crewLast, step.event.n)
+        // Прислал ещё — посмотреть надо ещё раз.
+        reports[index].accepted = false
+    }
+
+    // MARK: Хозяин решает
+
+    /// Как было до «Принять» или «Ещё не готово» — вернёт «Отменить».
+    struct HandoverUndo: Equatable {
+        var handover: Handover
+        var work: WorkItem?
+        /// Состояние задачи до «Принять» (`ProjectTaskStatus`): задачи лежат не в книге работ, их меняет хранилище.
+        var task: String?
+    }
+
+    /// Принять сданную работу: она закрывается. Состояние задачи меняет вызывающий.
+    @discardableResult
+    mutating func acceptHandover(_ id: UUID, at date: Date = Date()) -> HandoverUndo? {
+        // Задачу приняли, а потом сняли с неё отметку: принять можно ещё раз.
+        guard let index = handovers.firstIndex(where: { $0.id == id }), handovers[index].status != .accepted || handovers[index].isTask else { return nil }
+        let undo = HandoverUndo(handover: handovers[index], work: schedule.first { $0.id == id })
+        handovers[index].status = .accepted
+        handovers[index].acceptedAt = date
+        if let work = schedule.firstIndex(where: { $0.id == id }) {
+            schedule[work].status = .done
+            schedule[work].progress = 1
+        }
+        return undo
+    }
+
+    /// Ещё не готово: мастер увидит на своей странице, что поправить, и сдаст снова.
+    @discardableResult
+    mutating func returnHandover(_ id: UUID, note: String, at date: Date = Date()) -> HandoverUndo? {
+        guard let index = handovers.firstIndex(where: { $0.id == id }), handovers[index].waits || handovers[index].isTask && handovers[index].status == .accepted else { return nil }
+        let undo = HandoverUndo(handover: handovers[index], work: schedule.first { $0.id == id })
+        handovers[index].status = .returned
+        handovers[index].acceptedAt = nil
+        handovers[index].returnedAt = date
+        handovers[index].returnNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return undo
+    }
+
+    mutating func undo(_ step: HandoverUndo) {
+        if let index = handovers.firstIndex(where: { $0.id == step.handover.id }) { handovers[index] = step.handover } else { handovers.append(step.handover) }
+        if let work = step.work, let index = schedule.firstIndex(where: { $0.id == work.id }) {
+            schedule[index].status = work.status
+            schedule[index].progress = work.progress
+        }
+    }
+
+    /// Правило для `tidy()`: работу закрыли обычной отметкой — сданное принято; отметку сняли — снова ждёт проверки.
+    mutating func settleHandovers(at date: Date = Date()) {
+        guard handovers.contains(where: { !$0.isTask }) else { return }
+        let done = Dictionary(schedule.map { ($0.id, $0.status == .done) }, uniquingKeysWith: { first, _ in first })
+        for index in handovers.indices where !handovers[index].isTask {
+            guard let closed = done[handovers[index].id] else { continue }
+            if closed, handovers[index].status != .accepted {
+                handovers[index].status = .accepted
+                handovers[index].acceptedAt = date
+            } else if !closed, handovers[index].status == .accepted {
+                handovers[index].status = .sent
+                handovers[index].acceptedAt = nil
+            }
+        }
+    }
+}
+
+/// Один ответ в разборе: что пришло, от кого и что из него уже вышло.
+private struct CrewStep {
+    let event: CrewEvent
+    let link: CrewLink
+    let site: CrewSite
+    /// Скачанные фото — номерами объекта.
+    let photos: [UUID]
+    let calendar: Calendar
+    private(set) var kept: [CrewTaken.Photo] = []
+    private(set) var news: CrewNews?
+
+    init(event: CrewEvent, link: CrewLink, site: CrewSite, photos: [UUID], calendar: Calendar) {
+        self.event = event; self.link = link; self.site = site; self.photos = photos; self.calendar = calendar
+    }
+
+    var reportID: UUID { link.reportID(on: event.at, calendar: calendar) }
+
+    mutating func keep(caption: String, room: UUID? = nil) {
+        kept = photos.map { CrewTaken.Photo(id: $0, date: event.at, caption: caption, roomID: room) }
+    }
+
+    mutating func tell(_ kind: CrewNews.Kind, title: String = "", text: String, target: WaitingItem.Target) {
+        news = CrewNews(id: "\(link.id.uuidString)-\(event.n)", kind: kind, object: site.object, objectName: site.name, workerID: link.workerID, worker: link.worker,
+                        title: title, text: text.crewShort(160), photos: photos.count, date: event.at, target: target)
+    }
+}
+
+extension String {
+    /// Одной строкой и не длиннее `limit`: для подписи под фото и уведомления.
+    func crewShort(_ limit: Int) -> String {
+        let flat = components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        guard flat.count > limit else { return flat }
+        return flat.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "…"
+    }
+}
+
+extension DailyReport {
+    /// «9:00–18:00 · людей: 3». Пусто — мастер прислал отчёт по ссылке, часов в нём нет.
+    var hours: String {
+        if !from.isEmpty, !to.isEmpty { return String(format: "%@–%@ · людей: %lld".tr, from, to, people) }
+        return people > 0 ? String(format: "людей: %lld".tr, people) : ""
+    }
+
+    /// Одной строкой для списка: что сделано, без слов — что нужно, без слов совсем — сколько фото.
+    var summary: String {
+        let done = lines.map(\.title).filter { !$0.isEmpty }.joined(separator: ", ")
+        if !done.isEmpty { return done.crewShort(160) }
+        if !needs.isEmpty { return String(format: "нужно: %@".tr, needs.crewShort(120)) }
+        return photos.isEmpty ? "" : String(format: "фото: %lld".tr, photos.count)
+    }
+}
+
+// MARK: - Что видит мастер
+
+/// Страница мастера: его работы, задачи и замечания, размеры комнат и материалы. Денег, чужих дел, телефонов и заметок
+/// хозяина здесь нет — для них нет и полей.
+struct CrewContent: Codable, Equatable {
+    /// Что с работой или замечанием на странице: сделать, отправлено, принято, вернули.
+    enum State: String, Codable { case todo, sent, done, back }
+
+    struct Job: Codable, Equatable {
+        var id: String
+        /// «work» — работа графика, «task» — задача.
+        var kind: String
+        var title: String
+        var place = ""
+        /// Дни «2026-12-21»; пусто — срока нет.
+        var from = ""
+        var to = ""
+        var state: State
+        /// Вернули — что поправить.
+        var note = ""
+    }
+
+    struct Fix: Codable, Equatable {
+        var id: String
+        var number: Int
+        var title: String
+        var room = ""
+        var place = ""
+        var detail = ""
+        var due = ""
+        var state: State
+        var note = ""
+        /// Картинки: «было» и то, что не приняли. Сами файлы уходят отдельно.
+        var photo = ""
+        var back = ""
+    }
+
+    struct Room: Codable, Equatable {
+        var name: String
+        /// «12,4 м² · периметр 14,2 м · потолок 2,70 м».
+        var line: String
+        /// План комнаты.
+        var photo = ""
+    }
+
+    var object: String
+    var master: String
+    var title: String
+    var name: String
+    var lang: String
+    var jobs: [Job] = []
+    var fixes: [Fix] = []
+    var rooms: [Room] = []
+    var materials: [String] = []
+    /// До какого номера ответы мастера здесь уже учтены и до какого хозяин посмотрел его отчёты.
+    var seen = 0
+    var looked = 0
+
+    /// Сколько дней принятое ещё видно мастеру: чтобы он увидел «Принято».
+    static let doneWorkDays = 30
+    static let doneFixDays = 14
+
+    /// Что мастер увидит и чего не увидит — словами до создания ссылки. Списки сверены с полями выше.
+    static let sees = ["Свои работы и задачи со сроками", "Свои замечания с фото", "Размеры комнат и планы", "Материалы без цен"]
+    static let hides = ["Смету, бюджет, траты и платежи", "Чужие работы и замечания", "Чеки, договор и акты", "Телефоны, адрес и ваши заметки"]
+
+    /// Какие картинки нужны странице.
+    var pictures: [String] {
+        var seen = Set<String>()
+        return (fixes.flatMap { [$0.photo, $0.back] } + rooms.map(\.photo)).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// Тело запроса; одинаковое содержимое — одинаковые байты: по ним видно, поменялось ли что‑то.
+    var body: Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(self)) ?? Data()
+    }
+
+    /// День «2026-12-21» по григорианскому календарю — каким бы ни был календарь телефона.
+    static func day(_ date: Date?, zone: TimeZone = .current) -> String {
+        guard let date else { return "" }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let d = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
+    }
+
+    /// Номер картинки замечания — номер фото объекта.
+    static func picture(_ photo: UUID?) -> String { photo?.uuidString.lowercased() ?? "" }
+}
+
+extension ObjectWorks {
+    /// Страница этого мастера сейчас. `rooms` и `materials` готовит приложение: в них нужны планы и расчёты.
+    func crewContent(_ link: CrewLink, site: CrewSite, rooms: [CrewContent.Room] = [], materials: [String] = [], now: Date = Date(),
+                     zone: TimeZone = .current) -> CrewContent {
+        var page = CrewContent(object: site.object.uuidString, master: link.workerID.uuidString, title: site.name, name: link.worker, lang: link.lang)
+        page.rooms = rooms
+        page.materials = materials
+        page.seen = link.seen
+        page.looked = looked(link.id)
+
+        func same(_ a: String, _ b: String) -> Bool {
+            let x = a.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !x.isEmpty && x == b.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        func his(_ id: UUID?, _ name: String) -> Bool { id.map { $0 == link.workerID } ?? same(name, link.worker) }
+        func recent(_ date: Date, _ days: Int) -> Bool { now.timeIntervalSince(date) < Double(days) * 86_400 }
+        func state(_ handed: Handover?) -> (CrewContent.State, String) {
+            switch handed?.status {
+            case .sent: return (.sent, "")
+            case .returned: return (.back, handed?.returnNote ?? "")
+            case .accepted: return (.done, "")
+            case nil: return (.todo, "")
+            }
+        }
+
+        var open: [CrewContent.Job] = [], closed: [CrewContent.Job] = []
+        for work in schedule.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }) where work.kind == .work && his(work.assigneeID, work.assignee) {
+            let handed = handover(work.id), done = work.status == .done
+            guard !done || recent(handed?.acceptedAt ?? work.end, CrewContent.doneWorkDays) else { continue }
+            let now = done ? (.done, "") : state(handed)
+            let job = CrewContent.Job(id: work.id.uuidString.lowercased(), kind: "work", title: work.title, place: work.place, from: CrewContent.day(work.start, zone: zone),
+                                      to: CrewContent.day(work.end, zone: zone), state: now.0, note: now.1)
+            if done { closed.append(job) } else { open.append(job) }
+        }
+        for task in site.tasks.sorted(by: { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }) where same(task.worker, link.worker) {
+            let handed = handover(task.id)
+            // Когда закрыли обычную задачу, неизвестно: мастеру показываем только ту, что он сдал сам.
+            if task.done { guard let at = handed?.acceptedAt ?? handed?.at, recent(at, CrewContent.doneWorkDays) else { continue } }
+            // Приняли, а потом сняли отметку: снова ждёт хозяина.
+            let now = task.done ? (.done, "") : (handed?.status == .accepted ? (.sent, "") : state(handed))
+            let job = CrewContent.Job(id: task.id.uuidString.lowercased(), kind: "task", title: task.title, to: CrewContent.day(task.due, zone: zone), state: now.0, note: now.1)
+            if task.done { closed.append(job) } else { open.append(job) }
+        }
+        page.jobs = open + closed
+
+        var waiting: [CrewContent.Fix] = [], fixed: [CrewContent.Fix] = []
+        for remark in remarks.sorted(by: { $0.number < $1.number }) where his(remark.assigneeID, remark.assignee) {
+            var fix = CrewContent.Fix(id: remark.id.uuidString.lowercased(), number: remark.number, title: remark.title,
+                                      room: remark.roomID.flatMap { site.rooms[$0] } ?? remark.room.tr, place: remark.place, state: .todo)
+            if remark.isClosed {
+                guard recent(remark.closedAt ?? remark.createdAt, CrewContent.doneFixDays) else { continue }
+                fix.state = .done
+                fixed.append(fix)
+                continue
+            }
+            fix.detail = remark.detail
+            fix.due = CrewContent.day(remark.due, zone: zone)
+            fix.photo = CrewContent.picture(remark.beforePhoto)
+            if remark.awaitsCheck {
+                fix.state = .sent
+            } else if remark.status == .returned {
+                fix.state = .back
+                fix.note = remark.returnNote
+                // Фото хозяина при возврате; не снимал — то, что не приняли, мастер и так знает.
+                fix.back = CrewContent.picture(remark.log.last { $0.kind == .returned }?.photo)
+            }
+            waiting.append(fix)
+        }
+        page.fixes = waiting + fixed
+        return page
+    }
+
+    /// Мастер открыл страницу, на которой уже стояли эти замечания, — они у него, отдельно отправлять не нужно. `page` — что
+    /// на странице было, `opened` — когда он её открыл. Замечание, которое после этого поправили, он ещё не видел.
+    @discardableResult
+    mutating func markSeen(_ page: CrewContent, link: CrewLink, site: CrewSite, opened: Date, zone: TimeZone = .current) -> Bool {
+        let now = crewContent(link, site: site, now: opened, zone: zone)
+        var changed = false
+        for fix in page.fixes where fix.state == .todo || fix.state == .back {
+            guard let index = remarks.firstIndex(where: { $0.id.uuidString.lowercased() == fix.id }), remarks[index].needsSending,
+                  now.fixes.first(where: { $0.id == fix.id }) == fix else { continue }
+            // Часы сервера и телефона могут расходиться: отправка — не раньше самого возврата.
+            remarks[index].send(at: [opened, remarks[index].returnedAt, remarks[index].editedAt].compactMap { $0 }.max() ?? opened)
+            changed = true
+        }
+        return changed
+    }
+
+    /// До какого номера хозяин посмотрел отчёты этого мастера: дальше есть непосмотренный — не дальше него.
+    func looked(_ link: UUID) -> Int {
+        let own = reports.filter { $0.crew == link }
+        let next = own.filter { !$0.accepted }.map(\.crewLast).min() ?? .max
+        return own.filter { $0.accepted && $0.crewLast < next }.map(\.crewLast).max() ?? 0
+    }
+}
+
+// MARK: - Память телефона о своей ссылке
+
+/// Что сервер уже принял и что ещё не ушло. В объект не входит: это дела телефона, на котором ссылку сделали, — он один и
+/// может обновлять её и забирать ответы.
+struct CrewMemory: Codable, Equatable {
+    var object: UUID
+    var worker: UUID
+    /// Содержимое страницы, которое сервер подтвердил, и когда — по его часам.
+    var page: CrewContent?
+    var pageAt: Date?
+    /// Картинки, которых у сервера ещё нет.
+    var need: [String] = []
+    /// Когда мастер открывал страницу в последний раз; nil — ещё не открывал.
+    var openedAt: Date?
+    /// Когда последний раз узнали у сервера.
+    var checkedAt: Date?
+    /// Ссылку закрывают: закроется, как только появится связь.
+    var closing = false
+    /// С какого времени мастера нет в команде или нет самого объекта.
+    var missingSince: Date?
+
+    init(object: UUID, worker: UUID, page: CrewContent? = nil, pageAt: Date? = nil, need: [String] = []) {
+        self.object = object; self.worker = worker; self.page = page; self.pageAt = pageAt; self.need = need
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        object = try c.decode(UUID.self, forKey: .object)
+        worker = try c.decode(UUID.self, forKey: .worker)
+        page = (try? c.decodeIfPresent(CrewContent.self, forKey: .page)) ?? nil
+        pageAt = (try? c.decodeIfPresent(Date.self, forKey: .pageAt)) ?? nil
+        need = (try? c.decodeIfPresent([String].self, forKey: .need)) ?? []
+        openedAt = (try? c.decodeIfPresent(Date.self, forKey: .openedAt)) ?? nil
+        checkedAt = (try? c.decodeIfPresent(Date.self, forKey: .checkedAt)) ?? nil
+        closing = (try? c.decodeIfPresent(Bool.self, forKey: .closing)) ?? false
+        missingSince = (try? c.decodeIfPresent(Date.self, forKey: .missingSince)) ?? nil
+    }
+
+    private enum CodingKeys: String, CodingKey { case object, worker, page, pageAt, need, openedAt, checkedAt, closing, missingSince }
+
+    /// Мастер открыл страницу уже после того, как на ней появилось нынешнее содержимое.
+    var opened: Date? { openedAt.flatMap { at in pageAt.map { at >= $0 } == true ? at : nil } }
+
+    /// Удаление могут отменить, а объект — просто не прочитаться при запуске: закрываем не сразу.
+    static let undoTime: TimeInterval = 60, doubtTime: TimeInterval = 86_400
+
+    /// Мастера убрали из команды или объект удалили — его страница больше ни к чему. `sure` — пропал на наших глазах, а не
+    /// отсутствовал с запуска. Возвращает, пора ли закрывать.
+    mutating func missing(_ gone: Bool, sure: Bool, now: Date = Date()) -> Bool {
+        guard gone else { missingSince = nil; return false }
+        let since = missingSince ?? now
+        missingSince = since
+        return now.timeIntervalSince(since) >= (sure ? Self.undoTime : Self.doubtTime)
+    }
+}

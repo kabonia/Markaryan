@@ -186,8 +186,20 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 "$OUT/markaryan-acceptance-tests"
 # «Работы и приёмка»: старые сохранения, проверка → замечание → акт → подписи, путь замечания, этапы объекта, «Ждёт вас»,
 # график, скан после ремонта и слияние двух участников (Fixtures/works-284.json записан кодом прошлой версии).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
 "$OUT/markaryan-works-tests"
+# «Ссылка мастеру»: ответы из браузера — записями объекта ровно один раз, что видит мастер, два телефона. Тело ссылки
+# пишет приложение, принимает и отвечает на него настоящий код сервера (server/src/crew.js).
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/CrewLink/main.swift -o "$OUT/markaryan-crew-tests"
+if command -v node >/dev/null 2>&1; then
+  # NODE_ENV=test — сервер при загрузке не ходит в сеть; DATA_DIR — его файлы не попадают в репозиторий.
+  "$OUT/markaryan-crew-tests" body "$OUT/markaryan-crew-body.json"
+  NODE_ENV=test DATA_DIR="$OUT/markaryan-crew-server-data" node Tests/CrewLink/server-cases.mjs "$OUT/markaryan-crew-body.json" "$OUT/markaryan-crew-cases.json"
+  "$OUT/markaryan-crew-tests" "$OUT/markaryan-crew-cases.json"
+else
+  echo "CrewLink: договор с сервером не проверен — нужен node"
+  "$OUT/markaryan-crew-tests"
+fi
 # Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; мастеру — только своё; что обещано до создания кода.
 swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" "$CORE/ObjectAccess.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
 "$OUT/markaryan-contractor-kit-tests"

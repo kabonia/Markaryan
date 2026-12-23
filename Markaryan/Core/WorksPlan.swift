@@ -60,9 +60,10 @@ extension ObjectWorks {
         schedule.filter { $0.kind == .event && $0.status != .done && $0.covers(day, calendar: calendar) }.sorted { $0.start < $1.start }
     }
 
-    /// Опаздывают: срок по графику прошёл, «Готово» нет. Самые недавние первыми.
+    /// Опаздывают: срок по графику прошёл, «Готово» нет. Самые недавние первыми. Сданная мастером работа не опаздывает:
+    /// она ждёт уже хозяина.
     func lateWorks(now: Date = Date(), calendar: Calendar = .current) -> [WorkItem] {
-        schedule.filter { $0.isLate(now: now, calendar: calendar) }.sorted { $0.end > $1.end }
+        schedule.filter { $0.isLate(now: now, calendar: calendar) && handover($0.id)?.waits != true }.sorted { $0.end > $1.end }
     }
 
     /// Кто на объекте в этот день: по «Кто делает» у работ графика, а сегодня — ещё и по задачам «в работе».
