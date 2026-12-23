@@ -741,6 +741,8 @@ struct PaymentStagesEditor: View {
     @Binding var stages: [PaymentStage]
     /// Смета КП: суммы этапов и шаблон «по разделам». nil — график по умолчанию в реквизитах.
     var result: DocEstimateResult? = nil
+    /// Этапы для предложения заказчику; false — график объекта: слов про реквизиты там нет.
+    var isProposal = true
 
     private var sum: Double { PaymentStage.sum(stages) }
     private var amounts: [Double] { result.map { PaymentStage.amounts(stages, total: $0.totals.typical.total) } ?? [] }
@@ -794,7 +796,7 @@ struct PaymentStagesEditor: View {
                     Button("Очистить график", role: .destructive) { stages = [] }
                 }
             } footer: {
-                Text("Пусто — будет текст «Порядок оплаты» из реквизитов.")
+                if isProposal { Text("Пусто — будет текст «Порядок оплаты» из реквизитов.") }
             }
         }
         .scrollDismissesKeyboard(.interactively)

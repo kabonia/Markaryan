@@ -1,13 +1,11 @@
 import SwiftUI
 import UIKit
-import UserNotifications
 
-// MARK: - Закупки: список покупок объекта
+// MARK: - «Закупка»: список покупок объекта
 //
-// Список собирается из расчётов материалов комнат, калькуляторов, добавленных в объект, и смет («В список
-// покупок»). Герой с кольцом прогресса, чипы этапов, группы по этапам или отделам магазина, отметки «в корзине /
-// куплено», план и факт цены, «Записать в траты» (бюджет объекта), сканер штрихкодов с памятью кодов,
-// напоминание «Напомнить купить», «Отправить». Логика — Core/ShoppingList.swift (проверяется на Linux).
+// Список собирается сам: материалы комнат, калькуляторы и сметы («В список покупок»), остальное добавляют руками, голосом или
+// сканером. Сверху — одна строка «Куплено 4 из 15 · осталось ≈ …» и сразу товары; кружок слева — куплено, тележка справа — в корзину.
+// «Оплатил» → «Записать покупку» (ShoppingSheets.swift). Логика — Core/ShoppingList.swift (проверяется на Linux).
 
 /// Что добавить в список при открытии: строки одного источника (комната, калькулятор, смета).
 struct ShoppingImportPayload {
@@ -58,34 +56,52 @@ struct ShoppingImportPayload {
     }
 }
 
+/// В каком порядке показывать список; запоминается между открытиями.
+enum ShoppingOrder: String, CaseIterable, Identifiable {
+    case queue, stage, section
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .queue: return "По очереди"
+        case .stage: return ShoppingGrouping.stage.title
+        case .section: return ShoppingGrouping.section.title
+        }
+    }
+
+    /// Для «Отправить список»: очереди в тексте нет, там — виды работ.
+    var grouping: ShoppingGrouping { self == .section ? .section : .stage }
+}
+
 struct ShoppingListView: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
 
     /// Пример (снимки экрана, витрина): не сохраняется и не трогает бюджет.
     private let demo: ShoppingList?
     private let incoming: ShoppingImportPayload?
+    /// «Штрихкод» из поиска: список открывается сразу со сканером.
+    private let scansAtOnce: Bool
 
     @State private var list = ShoppingList(projectKey: "", title: "")
     @State private var memory = ShoppingBarcodeMemory()
     @State private var loaded = false
-    /// Группировка и «скрыть купленное» запоминаются между открытиями списка.
-    @AppStorage("shopping.grouping") private var grouping: ShoppingGrouping = .stage
-    @State private var stageFilter: ShoppingStage?
+    @AppStorage("shopping.order") private var order: ShoppingOrder = .queue
     @AppStorage("shopping.hideBought") private var hideBought = false
+    @State private var stageFilter: ShoppingStage?
+    /// «Куплено» свёрнуто до трёх строк: главное — что ещё купить.
+    @State private var showsBought = false
     @State private var sheet: ShoppingSheet?
     @State private var scanning = false
+    @State private var scannedAtOnce = false
     @State private var toast: ShoppingToast?
-    @State private var notificationsDenied = false
     @State private var confirmClear = false
-    /// Лист, который откроется, когда закроется сканер или текущий лист (два листа сразу SwiftUI не показывает).
-    @State private var pendingSheet: ShoppingSheet?
+    /// «Не куплено» у товара, который уже в «Потрачено»: спросить, убрать ли и сумму.
+    @State private var returning: ShoppingItem?
+    /// Пока ответ iPhone не пришёл, считаем, что можно: иначе на миг мелькает «Разрешите уведомления».
+    @State private var allowed: Bool? = true
 
     private let io = ShoppingListStore()
-
-    /// «Штрихкод» из поиска: список открывается сразу со сканером.
-    private let scansAtOnce: Bool
-    @State private var scannedAtOnce = false
 
     init(demo: ShoppingList? = nil, importing: ShoppingImportPayload? = nil, scansAtOnce: Bool = false) {
         self.scansAtOnce = scansAtOnce
@@ -99,68 +115,54 @@ struct ShoppingListView: View {
     private var totals: ShoppingTotals { list.totals() }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if list.isEmpty {
-                    if loaded { emptyState } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
-                } else {
-                    hero
-                    if totals.needed + totals.inCart > 0 {
-                        MaketActionGroup { PlaceRow(.compareShops, "bag", "Где дешевле", "сравним магазины по этому списку", clip: "bag", last: true) }
-                    }
-                    spendBanner
-                    reminderCard
-                    controls
-                    MaketHint("Кружок слева — отметить купленным. Нажмите на позицию — цена, где купить, удалить.", key: "shopping.rows")
-                    suggestions
-                    groupsList
-                    footer
-                }
+        page
+            .assistantScreen("shopping", title: "Закупка".tr, tools: Self.assistantTools,
+                             details: { assistantDetails }, snapshot: { voiceSnapshot() }, restore: { voiceRestore($0) },
+                             handle: { action in voiceHandle(action) })
+            .featureIntro(.purchase)
+            .overlay(alignment: .top) { toastView }
+            .sheet(item: $sheet) { sheetView($0) }
+            .fullScreenCover(isPresented: $scanning) { scanner }
+            .confirmationDialog("Очистить список?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Очистить", role: .destructive) { clearAll() }
+            } message: {
+                Text("Записанное в «Потрачено» останется.")
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .readableWidth()
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: list)
-        }
-        .screenBackground(mesh: false)
-        .navigationTitle("Список покупок")
-        .navigationBarTitleDisplayMode(.inline)
-        .assistantScreen("shopping", title: "Список покупок".tr, tools: Self.assistantTools,
-                         details: { assistantDetails }, snapshot: { voiceSnapshot() }, restore: { voiceRestore($0) },
-                         handle: { action in voiceHandle(action) })
-        .featureIntro(.purchase)
-        .safeAreaInset(edge: .bottom) { cartBar }
-        .overlay(alignment: .top) { toastView }
-        .sheet(item: $sheet, onDismiss: presentPending) { sheetView($0) }
-        .fullScreenCover(isPresented: $scanning, onDismiss: presentPending) {
-            BarcodeScannerView { handleScan($0) }
-        }
-        .alert("Уведомления выключены", isPresented: $notificationsDenied) {
-            Button("Открыть Настройки") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            .confirmationDialog("Этот товар уже в «Потрачено». Убрать и его сумму?", isPresented: Binding(get: { returning != nil }, set: { if !$0 { returning = nil } }),
+                                titleVisibility: .visible, presenting: returning) { item in
+                Button("Убрать и сумму") { store.takeBack(item.id, list: $list) }
+                Button("Оставить сумму") { list.setStatus(.needed, of: item.id) }
             }
-            Button("Не сейчас", role: .cancel) {}
-        } message: {
-            Text("Разрешите уведомления для приложения в Настройках — тогда напомним, что купить.")
+            .tracksReminders($allowed)
+            .onAppear(perform: appear)
+            .task { await openScanner() }
+            .onChange(of: list) { _, newValue in save(newValue) }
+            .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { reload($0) }
+            .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
+    }
+
+    @ViewBuilder private var page: some View {
+        if list.isEmpty {
+            MoneyPage("Закупка", subtitle: store.projectDisplayName) {
+                if loaded || demo != nil { emptyState } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
+            }
+        } else {
+            MoneyPage("Закупка", subtitle: list.title) { menu } content: { content }
+                .maketPinned { bar }
         }
-        .confirmationDialog("Очистить список покупок?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Очистить", role: .destructive) { clearAll() }
-        } message: {
-            Text("Траты, уже записанные в бюджет, останутся.")
-        }
-        .onAppear(perform: load)
-        .task { await openScanner() }
-        .onChange(of: list) { _, newValue in save(newValue) }
-        .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { reload($0) }
-        .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
     }
 
     // MARK: Загрузка и сохранение
 
-    private func load() {
+    /// Первый показ — собрать список; вернулись сверху — показать правки, сделанные мимо этого экрана.
+    private func appear() {
         ShoppingText.localize = { $0.tr }
         ShoppingText.isRussian = AppLanguage.isRussian
-        guard !loaded else { return }
+        guard loaded else { return load() }
+        if demo == nil, let fresh = io.newer(than: list) { list = fresh }
+    }
+
+    private func load() {
         defer { loaded = true }
         guard demo == nil else { return }
         memory = io.loadMemory()
@@ -188,12 +190,12 @@ struct ShoppingListView: View {
         guard scansAtOnce, !scannedAtOnce else { return }
         scannedAtOnce = true
         try? await Task.sleep(for: .milliseconds(450))
-        scanning = true
+        if !Task.isCancelled { scanning = true }
     }
 
     private func save(_ value: ShoppingList) {
         guard demo == nil, loaded, !value.projectKey.isEmpty else { return }
-        try? io.save(value)
+        do { try io.save(value) } catch { store.storageError = "Список не сохранился: на iPhone нет места.".tr }
     }
 
     /// Соавтор отметил купленное или поправил список — показать его правки.
@@ -221,258 +223,161 @@ struct ShoppingListView: View {
     }
 
     private func clearAll() {
+        let old = list
         // Очищенное не возвращается при следующем открытии; «Обновить из сметы» вернёт.
         list.clear()
-        cancelReminder()
-    }
-
-    // MARK: Герой
-
-    private var hero: some View {
-        let t = totals
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center, spacing: 16) {
-                ProgressRing(progress: t.progress, size: 88, lineWidth: 7, caption: "куплено", onPhoto: true)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: list.title.isEmpty ? "Закупка".tr : list.title)
-                        .font(.captionMedium).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                    Text("Куплено \(t.bought) из \(t.items)")
-                        .font(.title2.weight(.heavy)).foregroundStyle(.white).monospacedDigit()
-                        .contentTransition(.numericText(value: Double(t.bought)))
-                    if t.planned > 0 || t.spent > 0 {
-                        Text(String(format: "Потрачено %@ из %@".tr, CalculationEngine.money(t.spent), CalculationEngine.money(max(t.planned, t.spent))))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9)).monospacedDigit()
-                            .minimumScaleFactor(0.7).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
-                if t.remaining > 0 { ShoppingHeroPill(icon: "bag", text: String(format: "Осталось ≈ %@".tr, CalculationEngine.money(t.remaining))) }
-                if t.savings > 0.5 { ShoppingHeroPill(icon: "arrow.down.circle", text: String(format: "Экономия %@".tr, CalculationEngine.money(t.savings))) }
-                if t.unpriced > 0 { ShoppingHeroPill(icon: "questionmark.circle", text: String(format: "Без цены: %lld".tr, t.unpriced)) }
-            }
-            HStack(spacing: 10) {
-                HeroButton("Сканировать", icon: "barcode.viewfinder", primary: true) { scanning = true }
-                HeroButton("Добавить", icon: "plus") { sheet = .add(code: nil) }
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: Theme.cardShadow, radius: 18, x: 0, y: 10)
-    }
-
-    // MARK: Траты
-
-    @ViewBuilder private var spendBanner: some View {
-        let lines = list.unrecordedSpend()
-        if !lines.isEmpty {
-            let total = lines.reduce(0) { $0 + $1.amount }
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    GradientIconTile("rublesign.circle.fill", palette: .green, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Записать в траты").font(.cardTitle).foregroundStyle(Theme.ink)
-                        Text(verbatim: lines.map { "\($0.title.tr) — \(CalculationEngine.money($0.amount))" }.joined(separator: " · "))
-                            .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
-                }
-                HStack(spacing: 10) {
-                    Button { recordSpend(lines) } label: {
-                        Label(String(format: "Записать %@".tr, CalculationEngine.money(total)), systemImage: "checkmark")
-                            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    Button { list.markSpendRecorded(lines.flatMap(\.itemIDs)) } label: {
-                        Text("Не нужно").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                            .padding(.horizontal, 16).frame(minHeight: 44)
-                            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
-            .padding(16)
-            .softCard(radius: 22)
-            .transition(.move(edge: .top).combined(with: .opacity))
-        }
-    }
-
-    /// Купленное — в факт бюджета объекта по статьям (как «Потратил 20 тысяч на плитку» у помощника).
-    private func recordSpend(_ lines: [ShoppingSpendLine]) {
-        let total = lines.reduce(0) { $0 + $1.amount }
-        if demo == nil, let draft = store.purchaseDraft(list, ids: lines.flatMap(\.itemIDs)) { store.recordPurchase(draft, list: $list) }
-        list.markSpendRecorded(lines.flatMap(\.itemIDs).filter { list.item($0)?.recordedCount == nil })
-        Haptics.success()
-        show(String(format: "В бюджет объекта: %@".tr, CalculationEngine.money(total)))
-    }
-
-    // MARK: Напоминание
-
-    @ViewBuilder private var reminderCard: some View {
-        if let date = list.reminder, date > Date() {
-            HStack(spacing: 12) {
-                GradientIconTile("bell.badge.fill", palette: .amber, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Напомню купить").font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                    Text(verbatim: date.formatted(.dateTime.weekday(.wide).day().month().hour().minute()))
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-                Button { cancelReminder() } label: {
-                    Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                        .frame(minHeight: 44)
-                }
-                .accessibilityLabel("Отменить напоминание")
-            }
-            .padding(14)
-            .softCard(radius: 20)
-        }
-        // Предложение «Напомнить купить» — строкой в «Действиях со списком» внизу: наверху только то, что уже стоит.
-    }
-
-    /// Напоминание поставлено и ещё не прошло.
-    private var reminderActive: Bool {
-        if let date = list.reminder, date > Date() { return true }
-        return false
-    }
-
-    private func scheduleReminder(_ date: Date) async {
-        let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        switch settings.authorizationStatus {
-        case .denied:
-            notificationsDenied = true
-            return
-        case .notDetermined:
-            let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-            guard granted else { notificationsDenied = true; return }
-        default:
-            break
-        }
-        let content = UNMutableNotificationContent()
-        content.title = list.reminderTitle + (list.title.isEmpty ? "" : " · " + list.title)
-        content.body = list.reminderBody()
-        guard NotifyPrefs.configure(content, .deliveries, at: date) else {
-            show("Уведомления о доставках выключены: Профиль → Уведомления".tr)
-            return
-        }
-        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-        let request = UNNotificationRequest(identifier: reminderID, content: content,
-                                            trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
-        center.removePendingNotificationRequests(withIdentifiers: [reminderID])
-        do {
-            try await center.add(request)
-            list.reminder = date
-            Haptics.success()
-            show(String(format: "Напомню %@".tr, date.formatted(.dateTime.day().month().hour().minute())))
-        } catch {
-            show("Не удалось поставить напоминание".tr)
-        }
-    }
-
-    private func cancelReminder() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [reminderID])
         list.reminder = nil
+        syncReminder(asks: false)
+        offerBack("Список очищен", old)
     }
 
-    private var reminderID: String { "shopping-" + ShoppingListStore.fileName(for: list.projectKey) }
+    /// «Отменить» возвращает список целиком — и в файл, если экран уже закрыт.
+    private func offerBack(_ message: String, _ old: ShoppingList) {
+        let io = self.io, state = $list, persist = demo == nil && loaded
+        UndoCenter.shared.offer(message.tr) {
+            if state.wrappedValue.projectKey == old.projectKey { withAnimation(.snappy) { state.wrappedValue = old } }
+            if persist { try? io.save(old) }
+        }
+    }
 
-    // MARK: Фильтры
+    // MARK: Ещё
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PillSegmented(selection: $grouping, segments: [
-                PillSegment("По этапам", value: ShoppingGrouping.stage, icon: "list.number"),
-                PillSegment("По отделам", value: ShoppingGrouping.section, icon: "storefront")
-            ], style: .neutral)
+    @ViewBuilder private var menu: some View {
+        Picker("Порядок", selection: $order) { ForEach(ShoppingOrder.allCases) { Text($0.title.tr).tag($0) } }
+        Button { withAnimation(.snappy) { hideBought.toggle() } } label: {
+            Label(hideBought ? "Показать купленное" : "Скрыть купленное", systemImage: hideBought ? "eye" : "eye.slash")
+        }
+        Divider()
+        ShareLink(item: shareText) { Label("Отправить список", systemImage: "square.and.arrow.up") }
+        Button(role: .destructive) { confirmClear = true } label: { Label("Очистить список", systemImage: "trash") }
+    }
+
+    private var shareText: String { list.shareText(grouping: order.grouping, footer: Brand.shareFooter) }
+
+    // MARK: Страница
+
+    @ViewBuilder private var content: some View {
+        summary
+        missed
+        reminderLine
+        stageChips
+        groupsList
+        suggestions
+        numbers
+        actions
+        if let id = store.activeProjectID, demo == nil, ObjectSync.code(id) != nil {
+            Text("Список общий для всех, кто открыл объект по коду.").captionStyle()
+        }
+    }
+
+    /// «Куплено 4 из 15 · осталось ≈ 78 708 ₽» — одна строка, и сразу товары.
+    private var summary: some View {
+        let t = totals
+        var text = String(format: "Куплено %lld из %lld".tr, t.bought, t.items)
+        if t.remaining > 0 { text += " · " + String(format: "осталось ≈ %@".tr, CalculationEngine.money(t.remaining)) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: text).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            MaketRuler(progress: t.progress, height: 14).accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Купили, а в «Потрачено» не записали: закрыли окно или отмечали кружком.
+    @ViewBuilder private var missed: some View {
+        if let draft = store.purchaseDraft(list) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Куплено, но не записано").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text(verbatim: draft.total > 0 ? CalculationEngine.money(draft.total) : AppStore.purchaseText(draft.names))
+                        .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                MaketButton(title: "Записать", primary: false) { sheet = .record(draft) }
+            }
+            .padding(14).softCard()
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder private var reminderLine: some View {
+        let state = MoneyReminders.purchaseState(list, allowed: allowed)
+        if let text = state.text {
+            HStack(spacing: 10) {
+                Image(systemName: "bell").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+                ReminderLine(text: text, fix: state.fix) { allowed = $0 }
+                Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+            }
+            .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8).softCard()
+        }
+    }
+
+    /// Виды работ — только когда их в списке больше одного.
+    @ViewBuilder private var stageChips: some View {
+        let stages = ShoppingStage.allCases.filter { list.count(stage: $0) > 0 }
+        if stages.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    GlassChip("Все", icon: "square.grid.2x2", selected: stageFilter == nil) { stageFilter = nil }
-                    ForEach(ShoppingStage.allCases) { stage in
-                        let count = list.count(stage: stage)
-                        if count > 0 {
-                            GlassChip("\(stage.shortTitle.tr) · \(count)", icon: stage.symbol, palette: Self.palette(stage),
-                                      selected: stageFilter == stage) { stageFilter = stageFilter == stage ? nil : stage }
-                        }
+                    GlassChip("Все", selected: stageFilter == nil) { stageFilter = nil }
+                    ForEach(stages) { stage in
+                        GlassChip(stage.shortTitle.tr, selected: stageFilter == stage) { stageFilter = stageFilter == stage ? nil : stage }
                     }
-                    GlassChip(hideBought ? "Показать купленное" : "Скрыть купленное", icon: hideBought ? "eye" : "eye.slash",
-                              selected: hideBought) { hideBought.toggle() }
                 }
-                .padding(.vertical, 2)
+                .padding(.horizontal, 20).padding(.vertical, 2)
             }
-        }
-    }
-
-    @ViewBuilder private var suggestions: some View {
-        let forgotten = ShoppingSuggestions.forgotten(in: list).filter { !list.dismissedSuggestions.contains($0.name) }
-        if !forgotten.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                KickerLabel("Часто забывают", icon: "lightbulb.fill", color: Theme.accent)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(forgotten) { s in
-                            HStack(spacing: 6) {
-                                Button {
-                                    list.addCustom(name: s.name.tr, unit: s.unit, count: s.count, stage: .tools)
-                                    Haptics.tap()
-                                } label: {
-                                    Label(s.name.tr, systemImage: "plus.circle.fill")
-                                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                }
-                                Button { list.dismissedSuggestions.append(s.name) } label: {
-                                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
-                                }
-                                .accessibilityLabel("Скрыть подсказку")
-                            }
-                            .padding(.horizontal, 12).frame(height: 38)
-                            .glassPanel(in: MaketPlate(), chip: true)
-                            .overlay(MaketPlate().strokeBorder(Theme.hairline))
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-            }
+            .padding(.horizontal, -20)
         }
     }
 
     // MARK: Список
 
+    private var groups: [ShoppingGroup] {
+        order == .queue ? list.queue(stage: stageFilter, hideBought: hideBought) : list.groups(by: order.grouping, stage: stageFilter, hideBought: hideBought)
+    }
+
     @ViewBuilder private var groupsList: some View {
-        let groups = list.groups(by: grouping, stage: stageFilter, hideBought: hideBought)
+        let groups = groups
         if groups.isEmpty {
-            Text(hideBought ? LocalizedStringKey("Всё куплено — молодцы!") : LocalizedStringKey("На этом этапе покупок нет."))
-                .font(.subheadline).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity).padding(.vertical, 24)
+            MaketEmptyState(symbol: "checkmark", title: hideBought ? "Всё куплено" : "Здесь покупок нет", text: hideBought ? "Купленное скрыто — показать его можно в «Ещё»." : "")
         }
-        ForEach(groups) { group in
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: group.symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
-                    Text(group.title.tr).font(.headline).foregroundStyle(Theme.ink)
-                    Text(verbatim: "\(group.bought)/\(group.items.count)").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).monospacedDigit()
-                    Spacer()
-                    if group.planned > 0 {
-                        Text(verbatim: CalculationEngine.money(group.planned)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).monospacedDigit()
-                    }
+        ForEach(groups) { group($0) }
+    }
+
+    private static let shortBought = 3
+
+    private func group(_ group: ShoppingGroup) -> some View {
+        let isShort = group.id == "bought" && !showsBought && group.items.count > Self.shortBought + 1
+        let shown = isShort ? Array(group.items.prefix(Self.shortBought)) : group.items
+        return VStack(alignment: .leading, spacing: 10) {
+            groupHeader(group)
+            VStack(spacing: 0) {
+                ForEach(shown) { item in
+                    ShoppingItemRow(item: item, reserve: list.reserve, origins: list.sources.count > 1 ? list.origins(of: item) : [],
+                                    request: list.lastRequest(for: item.id), separator: isShort || item.id != shown.last?.id,
+                                    toggle: { toggleBought(item) }, cart: { list.toggleCart(item.id); Haptics.tap() }, open: { sheet = .edit(item.id) })
+                        .contextMenu { rowMenu(item) }
                 }
-                .padding(.horizontal, 4)
-                VStack(spacing: 0) {
-                    ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 { Divider().padding(.leading, 96) }
-                        ShoppingItemRow(item: item, reserve: list.reserve, origins: list.sources.count > 1 ? list.origins(of: item) : [],
-                                        request: list.lastRequest(for: item.id),
-                                        toggle: { toggleBought(item) }, open: { sheet = .edit(item.id) })
-                            .contextMenu { rowMenu(item) }
-                    }
+                if isShort {
+                    MaketLink(String(format: "Всё купленное · %lld".tr, group.items.count)) { withAnimation(.snappy) { showsBought = true } }
+                        .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .padding(.vertical, 4)
-                .softCard(radius: 22)
+            }
+            .softCard()
+        }
+    }
+
+    private func groupHeader(_ group: ShoppingGroup) -> some View {
+        // «Сейчас · Электрика»: к чему готовиться, видно без фильтра.
+        let stage = group.id == "now" && stageFilter == nil ? list.currentStage.map { " · " + $0.shortTitle.tr } ?? "" : ""
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: group.title.tr + stage).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if group.planned > 0, group.id != "bought" {
+                Text(verbatim: "≈ " + CalculationEngine.money(group.planned)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
+        .padding(.top, 4)
     }
 
     @ViewBuilder private func rowMenu(_ item: ShoppingItem) -> some View {
@@ -489,7 +394,7 @@ struct ShoppingListView: View {
         Button(role: .destructive) { remove(item.id) } label: { Label("Удалить", systemImage: "trash") }
     }
 
-    /// Удалить позицию; 10 секунд — «Отменить»: позиция возвращается на своё место (и в файл списка, если экран уже закрыт).
+    /// Удалить позицию; «Отменить» возвращает её на своё место (и в файл списка, если экран уже закрыт).
     private func remove(_ id: UUID) {
         guard let index = list.items.firstIndex(where: { $0.id == id }) else { return }
         let item = list.items[index]
@@ -498,190 +403,224 @@ struct ShoppingListView: View {
         let persist = demo == nil && loaded && !key.isEmpty
         let io = self.io
         let state = $list
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { list.remove(id) }
+        withAnimation(.snappy) { list.remove(id) }
         Haptics.warning()
         UndoCenter.shared.deleted("Позиция удалена".tr) {
             if persist, var saved = io.load(key) {
                 saved.restore(item, at: index, sources: sources)
                 try? io.save(saved)
             }
-            guard state.wrappedValue.projectKey == key else { return }
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { state.wrappedValue.restore(item, at: index, sources: sources) }
+            guard state.wrappedValue.projectKey == key, state.wrappedValue.item(item.id) == nil else { return }
+            withAnimation(.snappy) { state.wrappedValue.restore(item, at: index, sources: sources) }
         }
     }
 
     private func toggleBought(_ item: ShoppingItem) {
-        list.toggleBought(item.id)
+        // Уже записан в «Потрачено»: снять отметку молча — сумма осталась бы там без товара.
+        if item.isBought, list.item(item.id)?.purchaseID != nil, demo == nil { returning = item; return }
+        withAnimation(.snappy) { list.toggleBought(item.id) }
         guard let updated = list.item(item.id) else { return }
         if updated.isBought {
             Haptics.success()
             if updated.effectivePrice == nil {
-                show(String(format: "«%@» куплено. Укажите цену — запишем в траты".tr, updated.name.tr), action: ("Цена".tr, { sheet = .edit(updated.id) }))
+                show(String(format: "«%@» куплено. Укажите цену — запишем в траты".tr, updated.name.tr), action: ("Цена", { sheet = .edit(updated.id) }))
             }
         } else {
             Haptics.tap()
         }
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !list.sources.isEmpty {
-                Text(String(format: "Из сметы: %@".tr, list.sources.map(\.title).joined(separator: ", ")))
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
-            if list.reservePercent > 0 {
-                Text(String(format: "Общий запас списка +%@ %% — к позициям, где запас ещё не учтён в расчёте. Количество округлено до упаковок.".tr,
-                            ShoppingText.number(list.reservePercent, digits: 0)))
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            } else if list.items.contains(where: { $0.reserveIncluded == true }) {
-                Text("Запас уже учтён в расчёте. Количество округлено до упаковок.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
-            Text("Действия со списком").font(.headline).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, 6)
-            MaketActionGroup {
-                if totals.items > totals.bought {
-                    MaketActionRow(symbol: "paperplane.fill", title: "Заявка в магазин",
-                                   detail: "отправим магазину список с количеством — пришлют счёт", palette: .blue,
-                                   separator: true) { sheet = .storeRequest }
-                }
-                ShareLink(item: list.shareText(grouping: grouping, footer: Brand.shareFooter)) {
-                    MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить список",
-                                        detail: "текстом — мастеру, водителю или себе", palette: .green, separator: true)
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                if !reminderActive && totals.items > totals.bought {
-                    MaketActionRow(symbol: "bell.fill", title: "Напомнить купить",
-                                   detail: "пришлём уведомление со списком к нужному дню", palette: .amber,
-                                   separator: true) { sheet = .reminder }
-                }
-                if demo == nil {
-                    MaketActionRow(symbol: "arrow.triangle.2.circlepath", title: "Обновить из сметы",
-                                   detail: "добавим новое из расчётов объекта, купленное не тронем", palette: .teal,
-                                   chevron: false, separator: true) { refreshFromProject() }
-                }
-                Menu {
-                    Picker(selection: Binding(get: { list.reservePercent }, set: { list.reservePercent = $0 })) {
-                        ForEach([0.0, 5, 10, 15], id: \.self) { value in
-                            Text(verbatim: "+\(Int(value)) %").tag(value)
+    // MARK: Часто забывают
+
+    @ViewBuilder private var suggestions: some View {
+        let forgotten = ShoppingSuggestions.forgotten(in: list).filter { !list.dismissedSuggestions.contains($0.name) }
+        if !forgotten.isEmpty {
+            SectionHeader("Часто забывают").padding(.top, 8)
+            VStack(spacing: 0) {
+                ForEach(forgotten.prefix(5)) { tip in
+                    HStack(spacing: 8) {
+                        Text(verbatim: tip.name.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            withAnimation(.snappy) { _ = list.addCustom(name: tip.name.tr, unit: tip.unit, count: tip.count, stage: .tools) }
+                            Haptics.tap()
+                        } label: {
+                            Label("Добавить", systemImage: "plus").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 12).frame(minHeight: 44).quietPlate()
                         }
-                    } label: {
-                        Text("Общий запас списка")
+                        .buttonStyle(PressScaleStyle(scale: 0.96))
+                        .accessibilityLabel(Text(verbatim: "Добавить".tr + ", " + tip.name.tr))
+                        Button { withAnimation(.snappy) { list.dismissedSuggestions.append(tip.name) } } label: {
+                            Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.94))
+                        .accessibilityLabel(Text("Скрыть подсказку"))
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    MaketActionRowLabel(symbol: "plus.forwardslash.minus", title: "Общий запас",
-                                        detail: "на бой и подрезку — если в расчёте запас не учтён",
-                                        value: "+" + ShoppingText.number(list.reservePercent, digits: 0) + " %", valueKind: .accent,
-                                        palette: .violet, separator: true)
+                    .padding(.vertical, 6)
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                if totals.bought > 0 {
-                    MaketActionRow(symbol: "checkmark.circle.badge.xmark", title: "Убрать купленное",
-                                   detail: "траты в бюджете останутся", palette: .slate,
-                                   chevron: false, separator: true) { list.removeBought() }
+            }
+            .padding(.leading, 16).padding(.trailing, 6).softCard()
+        }
+    }
+
+    // MARK: Итоги
+
+    @ViewBuilder private var numbers: some View {
+        let t = totals
+        if t.planned > 0 || t.spent > 0 {
+            SectionHeader("Итоги").padding(.top, 8)
+            VStack(spacing: 0) {
+                number("План", t.planned)
+                number("Куплено на", t.spent)
+                number("Осталось купить", t.remaining)
+                if t.savings > 0.5 { number("Экономия", t.savings) }
+                if t.unpriced > 0 {
+                    PriceRow("Без цены", detail: "в суммы не вошли", text: "\(t.unpriced)", separator: false)
                 }
-                MaketActionRow(symbol: "trash", title: "Очистить список", detail: "спросим ещё раз перед удалением",
-                               destructive: true, chevron: false) { confirmClear = true }
+            }
+            .padding(.horizontal, 16).softCard()
+        }
+        VStack(alignment: .leading, spacing: 6) {
+            if !list.sources.isEmpty { Text(verbatim: String(format: "Из сметы: %@".tr, list.sources.map(\.title).joined(separator: ", "))) }
+            if list.reservePercent > 0 {
+                Text(verbatim: String(format: "Общий запас +%@ %% — у товаров, где он ещё не учтён.".tr, ShoppingText.number(list.reservePercent, digits: 0)))
+            } else if list.items.contains(where: { $0.reserveIncluded == true }) {
+                Text("Запас уже учтён в расчёте, количество округлено до упаковок.")
             }
         }
-        .padding(.top, 4)
+        .captionStyle()
+    }
+
+    private func number(_ title: String, _ value: Double) -> some View { PriceRow(title, text: CalculationEngine.money(value)) }
+
+    // MARK: Действия
+
+    private var actions: some View {
+        let t = totals, isOpen = t.items > t.bought
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Действия со списком")
+            MaketActionGroup {
+                if isOpen {
+                    PlaceRow(.compareShops, "bag", "Где дешевле", "сравним магазины по этому списку", clip: "bag")
+                    MaketActionRow(symbol: "paperplane", title: "Заявка в магазин", detail: "отправим магазину список — пришлют счёт", separator: true, clip: "send") { sheet = .storeRequest }
+                }
+                ShareLink(item: shareText) {
+                    MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить список", detail: "текстом — мастеру, водителю или себе", separator: true, clip: "docs")
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                if isOpen, !isReminded {
+                    MaketActionRow(symbol: "bell", title: "Напомнить купить", detail: "пришлём уведомление к нужному дню", separator: true) { sheet = .reminder }
+                }
+                PlaceRow(.stores, "mappin.and.ellipse", "Магазины рядом", "на карте, с дорогой и телефоном")
+                if demo == nil {
+                    MaketActionRow(symbol: "arrow.triangle.2.circlepath", title: "Обновить из сметы",
+                                   detail: "добавим новое из расчётов, купленное не тронем", chevron: false, separator: true) { refreshFromProject() }
+                }
+                reserveMenu
+                if t.bought > 0 {
+                    MaketActionRow(symbol: "checkmark.circle", title: "Убрать купленное", detail: "записанное в «Потрачено» останется", chevron: false, separator: true) { removeBought() }
+                }
+                MaketActionRow(symbol: "trash", title: "Очистить список", detail: "спросим ещё раз", destructive: true, chevron: false) { confirmClear = true }
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private var isReminded: Bool { list.reminder.map { $0 > Date() } ?? false }
+
+    private var reserveMenu: some View {
+        Menu {
+            Picker(selection: Binding(get: { list.reservePercent }, set: { list.reservePercent = $0 })) {
+                ForEach([0.0, 5, 10, 15], id: \.self) { value in Text(verbatim: "+\(Int(value)) %").tag(value) }
+            } label: {
+                Text("Общий запас")
+            }
+            .pickerStyle(.inline)
+        } label: {
+            MaketActionRowLabel(symbol: "plus.forwardslash.minus", title: "Общий запас", detail: "на бой и подрезку — если в расчёте не учтён",
+                                value: "+" + ShoppingText.number(list.reservePercent, digits: 0) + " %", valueKind: .accent, separator: true)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    private func removeBought() {
+        let old = list
+        withAnimation(.snappy) { list.removeBought() }
+        offerBack("Купленное убрано из списка", old)
+    }
+
+    /// Дата сохраняется и без разрешения: включат уведомления — напоминание встанет само.
+    private func setReminder(_ date: Date?) {
+        withAnimation(.snappy) { list.reminder = date }
+        syncReminder(asks: date != nil)
+        if date != nil { Haptics.success() }
+    }
+
+    private func syncReminder(asks: Bool) {
+        guard demo == nil else { return }
+        let current = list
+        Task {
+            await MoneyReminders.syncPurchase(current, asks: asks)
+            allowed = await MoneyReminders.allowed()
+        }
     }
 
     // MARK: Пусто
 
-    private var emptyState: some View {
-        VStack(spacing: 18) {
-            GradientIconTile("cart.fill", palette: .green, size: 76)
-                .padding(.top, 24)
-            Text("Список покупок пуст").font(.sectionTitle).foregroundStyle(Theme.ink)
-            Text("Посчитайте материалы — они сами соберутся сюда: одинаковое сложено, округлено до мешков, коробок и рулонов, с запасом.")
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            PrimaryButton(title: "Добавить вручную", icon: "plus") { sheet = .add(code: nil) }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Или соберите из расчётов").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
-                    .accessibilityAddTraits(.isHeader)
-                MaketActionGroup {
-                    // Списком приходят и с калькулятора, и из комнаты: PlaceRow ляжет поверх него, откуда бы ни открыли.
-                    PlaceRow(.roomMaterials, "square.split.bottomrightquarter", "Из комнаты",
-                             "«Материалы, цены и визуализация» → «В список покупок»")
-                    PlaceRow(.estimate, "function", "Из сметы", "калькулятор или смета дома → «Список покупок»")
-                    MaketActionRow(symbol: "barcode.viewfinder", title: "Сканировать штрихкод",
-                                   detail: "в магазине — товар добавится или отметится сам", palette: .teal) { scanning = true }
-                }
-            }
+    @ViewBuilder private var emptyState: some View {
+        MaketEmptyState(clip: "cart", title: "Список покупок пуст",
+                        text: "Посчитайте ремонт — материалы соберутся сюда сами: сложены, округлены до мешков и коробок, с запасом.",
+                        button: "Посчитать ремонт", icon: "arrow.right") { open(.price) }
+        MaketActionGroup {
+            MaketActionRow(symbol: "plus", title: "Добавить вручную", detail: "название, сколько и почём", separator: true) { sheet = .add(code: nil) }
+            MaketActionRow(symbol: "barcode.viewfinder", title: "Сканировать штрихкод", detail: "в магазине — товар добавится сам", separator: true) { scanning = true }
+            // Материалы комнаты: «Сколько купить» → «В список покупок».
+            PlaceRow(.roomMaterials, "square.split.bottomrightquarter", "Собрать из комнаты", "сколько купить на пол, стены и потолок", clip: "roller", last: true)
         }
-        .frame(maxWidth: .infinity)
     }
 
-    // MARK: Корзина
+    // MARK: Низ экрана
 
-    @ViewBuilder private var cartBar: some View {
+    @ViewBuilder private var bar: some View {
         let t = totals
         if t.inCart > 0 {
-            HStack(spacing: 12) {
-                Image(systemName: "cart.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("В корзине: \(t.inCart)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    if t.cart > 0 {
-                        Text(verbatim: CalculationEngine.money(t.cart)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).monospacedDigit()
-                    }
-                }
-                Spacer()
-                Button {
-                    let ids = list.checkoutCart()
-                    Haptics.success()
-                    show(String(format: "Куплено позиций: %lld".tr, ids.count))
-                } label: {
-                    Label("Оплатил", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 16).frame(height: 44)
-                        .background(Theme.accentGradient, in: MaketPlate())
-                }
-                .buttonStyle(PremiumPressStyle())
+            HStack(spacing: 8) {
+                PrimaryButton(title: t.cart > 0 ? "Оплатил".tr + " · " + CalculationEngine.money(t.cart) : "Оплатил", icon: "checkmark") { checkout() }
+                CircleGlassButton("barcode.viewfinder", label: "Сканировать", size: 52) { scanning = true }
+                CircleGlassButton("plus", label: "Добавить", size: 52) { sheet = .add(code: nil) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .glassCard(radius: 24)
-            .padding(.horizontal, 16).padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else {
+            MaketButtonRow {
+                MaketButton(title: "Сканировать", icon: "barcode.viewfinder") { scanning = true }
+                MaketButton(title: "Добавить", icon: "plus", primary: false) { sheet = .add(code: nil) }
+            }
+        }
+    }
+
+    /// «Оплатил»: корзина куплена — и сразу «Записать покупку».
+    private func checkout() {
+        let ids = withAnimation(.snappy) { list.checkoutCart() }
+        guard !ids.isEmpty else { return }
+        Haptics.success()
+        if let draft = store.purchaseDraft(list, ids: ids) {
+            sheet = .record(draft)
+        } else {
+            show(String(format: "Куплено позиций: %lld".tr, ids.count))
         }
     }
 
     @ViewBuilder private func sheetView(_ sheet: ShoppingSheet) -> some View {
         switch sheet {
-        case .add(let code):
-            ShoppingAddSheet(code: code) { name, unit, count, price, stage in
-                if let id = list.addCustom(name: name, unit: unit, count: count, price: price, stage: stage, barcode: code.flatMap(ShoppingBarcode.normalize)) {
-                    if let code { list.link(code: code, to: id, memory: &memory); saveMemory() }
-                    Haptics.success()
-                }
-            }
+        case .add(let code): ShoppingAddSheet(code: code) { add($0, code: code) }
         case .edit(let id):
             if let item = list.item(id) {
-                ShoppingItemEditor(item: item, reserve: list.reserve, origins: list.origins(of: item)) { edited in
-                    list.update(edited)
-                    if let price = edited.actualPrice ?? edited.plannedPrice, !edited.barcodes.isEmpty {
-                        memory.updatePrice(price, codes: edited.barcodes)
-                        saveMemory()
-                    }
-                } onDelete: {
-                    remove(id)
-                }
+                ShoppingItemEditor(item: item, reserve: list.reserve, origins: list.origins(of: item)) { update($0, was: $1) } onDelete: { remove(id) }
+            } else {
+                MaketEmptyState(symbol: "trash", title: "Товар убран из списка", page: true)
             }
-        case .link(let code):
-            ShoppingLinkSheet(code: code, items: list.items.filter { !$0.isBought }) { id in
-                list.link(code: code, to: id, memory: &memory)
-                saveMemory()
-                Haptics.success()
-                if let item = list.item(id) { show(String(format: "Запомнил код: «%@» — в корзине".tr, item.name.tr)) }
-            } onNew: {
-                pendingSheet = .add(code: code)
-            }
+        case .record(let draft): PurchaseSheet(draft: draft, list: $list, isDemo: demo != nil)
         case .whereToBuy(let id):
-            if let item = list.item(id) {
-                ShoppingWhereToBuySheet(item: item) { edited in list.update(edited) }
-            }
+            if let item = list.item(id) { ShoppingWhereToBuySheet(item: item) { list.update($0, was: item) } }
         case .storeRequest:
             StoreRequestSheet(list: list, demo: demo != nil) { storeName, ids in
                 list.logRequest(store: storeName, itemIDs: ids)
@@ -689,46 +628,84 @@ struct ShoppingListView: View {
                     store.addDiary(String(format: "Заявка в «%@», позиций: %lld".tr, storeName.isEmpty ? "магазин".tr : storeName, ids.count))
                 }
             }
-        case .reminder:
-            ShoppingReminderSheet(initial: list.reminder) { date in
-                Task {
-                    // Сначала лист закрывается, потом системный запрос разрешения или подсказка про Настройки.
-                    try? await Task.sleep(nanoseconds: 450_000_000)
-                    await scheduleReminder(date)
-                }
-            }
+        case .reminder: ShoppingReminderSheet(initial: list.reminder) { setReminder($0) }
+        }
+    }
+
+    @discardableResult
+    private func add(_ new: ShoppingNewItem, code: String?) -> UUID? {
+        guard let id = list.addCustom(name: new.name, unit: new.unit, count: new.count, price: new.price, stage: new.stage,
+                                      barcode: code.flatMap(ShoppingBarcode.normalize)) else { return nil }
+        if let code {
+            list.link(code: code, to: id, memory: &memory)
+            saveMemory()
+        }
+        Haptics.success()
+        return id
+    }
+
+    /// Карточку сохранили: меняется только то, что в ней поправили; записанное по ценам списка меняется следом.
+    private func update(_ edited: ShoppingItem, was: ShoppingItem) {
+        // «Не куплено» у записанного: сначала остальное, потом вопрос про сумму.
+        let isReturned = was.isBought && !edited.isBought && list.item(was.id)?.purchaseID != nil && demo == nil
+        var next = edited
+        if isReturned {
+            next.status = was.status
+            next.boughtCount = was.boughtCount
+            next.boughtAt = was.boughtAt
+        }
+        list.update(next, was: was)
+        if demo == nil { store.followPrices($list) }
+        if let price = next.actualPrice ?? next.plannedPrice, !next.barcodes.isEmpty {
+            memory.updatePrice(price, codes: next.barcodes)
+            saveMemory()
+        }
+        guard isReturned, let item = list.item(was.id) else { return }
+        Task {
+            // Вопрос — когда карточка закроется.
+            try? await Task.sleep(for: .milliseconds(450))
+            returning = item
         }
     }
 
     // MARK: Сканер
 
-    private func handleScan(_ raw: String) {
-        guard let result = list.applyScan(raw, memory: memory) else { return }
-        switch result {
-        case .matched(let id, let alreadyBought):
-            guard let item = list.item(id) else { return }
-            show(alreadyBought ? String(format: "«%@» уже куплено".tr, item.name.tr) : String(format: "«%@» — в корзине".tr, item.name.tr))
-        case .known(let code, let entry):
-            list.addKnown(entry, code: code)
-            show(String(format: "«%@» — добавлено в корзину".tr, entry.name.tr))
-        case .unknown(let code):
-            // Откроется, когда сканер закроется (onDismiss), — без гонки двух презентаций.
-            pendingSheet = .link(code: code)
+    private var scanner: some View {
+        let open = list.items.filter { !$0.isBought }.map { BarcodeSession.Item(id: $0.id, name: $0.name.tr, hasCode: !$0.barcodes.isEmpty) }
+        return BarcodeScannerView(items: open) { code, run in
+            scanned(code, run)
+        } onLink: { code, id, run in
+            list.link(code: code, to: id, memory: &memory)
+            saveMemory()
+            run.mark(list.item(id)?.name.tr ?? "")
+        } onNew: { code, new, run in
+            guard let id = add(new, code: code) else { return }
+            run.mark(list.item(id)?.name.tr ?? new.name)
         }
     }
 
-    private func presentPending() {
-        guard let next = pendingSheet else { return }
-        pendingSheet = nil
-        DispatchQueue.main.async { sheet = next }
+    private func scanned(_ raw: String, _ run: BarcodeRun) {
+        switch list.applyScan(raw, memory: memory) {
+        case .matched(let id, let alreadyBought):
+            let name = list.item(id)?.name.tr ?? ""
+            run.mark(name, text: alreadyBought ? String(format: "«%@» уже куплено".tr, name) : nil)
+        case .known(let code, let entry):
+            list.addKnown(entry, code: code)
+            run.mark(entry.name.tr)
+        case .unknown(let code): run.ask(code)
+        case nil: run.tell("Это не код товара. Наведите на полоски или введите цифры под ними.".tr)
+        }
     }
 
     // MARK: Подсказка
 
+    /// `text` — уже переведён, название кнопки — русский ключ.
     private func show(_ text: String, action: (String, () -> Void)? = nil) {
         let next = ShoppingToast(text: text, actionTitle: action?.0, action: action?.1)
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { toast = next }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (action == nil ? 2.6 : 4.5)) {
+        withAnimation(.snappy) { toast = next }
+        UIAccessibility.post(notification: .announcement, argument: text)
+        Task {
+            try? await Task.sleep(for: .seconds(action == nil ? 3 : 6))
             if toast?.id == next.id { withAnimation(.easeOut(duration: 0.25)) { toast = nil } }
         }
     }
@@ -736,17 +713,15 @@ struct ShoppingListView: View {
     @ViewBuilder private var toastView: some View {
         if let toast {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
                 Text(verbatim: toast.text).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 if let title = toast.actionTitle, let action = toast.action {
-                    Button(title) { action(); self.toast = nil }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
+                    Button(title.tr) { action(); self.toast = nil }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .glassCard(radius: 20)
-            .padding(.horizontal, 16).padding(.top, 8)
+            .softCard()
+            .padding(.horizontal, 16).padding(.top, 64)
             .transition(.move(edge: .top).combined(with: .opacity))
             .onTapGesture { self.toast = nil }
         }
@@ -768,7 +743,8 @@ struct ShoppingListView: View {
 private enum ShoppingSheet: Identifiable {
     case add(code: String?)
     case edit(UUID)
-    case link(code: String)
+    /// «Записать покупку»: после «Оплатил» или пропущенное.
+    case record(PurchaseDraft)
     case reminder
     /// «Где купить»: поиск позиции на сайтах магазинов, магазины рядом, ссылка на товар.
     case whereToBuy(UUID)
@@ -779,11 +755,104 @@ private enum ShoppingSheet: Identifiable {
         switch self {
         case .add(let code): return "add-" + (code ?? "")
         case .edit(let id): return "edit-" + id.uuidString
-        case .link(let code): return "link-" + code
+        case .record(let draft): return "record-" + draft.id.uuidString
         case .reminder: return "reminder"
         case .whereToBuy(let id): return "where-" + id.uuidString
         case .storeRequest: return "storeRequest"
         }
+    }
+}
+
+private struct ShoppingToast {
+    let id = UUID()
+    let text: String
+    var actionTitle: String?
+    var action: (() -> Void)?
+}
+
+/// Кружок — куплено, строка — карточка товара, тележка — в корзину. Всё не меньше 44: список держат в магазине одной рукой.
+private struct ShoppingItemRow: View {
+    let item: ShoppingItem
+    let reserve: Double
+    let origins: [String]
+    /// Последняя заявка в магазин с этой позицией: «запрошено: Бауцентр, 7 дек.».
+    var request: StoreRequest? = nil
+    var separator = true
+    let toggle: () -> Void
+    let cart: () -> Void
+    let open: () -> Void
+
+    private var isInCart: Bool { item.status == .inCart }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: toggle) { circle }.buttonStyle(PressScaleStyle(scale: 0.9))
+                .accessibilityLabel(Text(verbatim: (item.isBought ? "Не куплено" : "Куплено").tr + ", " + item.name.tr))
+            Button { Haptics.tap(); open() } label: { words }.buttonStyle(PressScaleStyle(scale: 0.98))
+            if !item.isBought {
+                Button(action: cart) { cartFace }.buttonStyle(PressScaleStyle(scale: 0.92))
+                    .accessibilityLabel(Text(verbatim: (isInCart ? "Убрать из корзины" : "В корзину").tr + ", " + item.name.tr))
+            }
+        }
+        .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
+        .overlay(alignment: .bottom) { if separator { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 58) } }
+    }
+
+    private var circle: some View {
+        ZStack {
+            Circle().strokeBorder(item.isBought ? Theme.fill : Theme.outline, lineWidth: 2)
+            if item.isBought {
+                Circle().fill(Theme.fill)
+                Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
+            }
+        }
+        .frame(width: 32, height: 32)
+        .frame(width: 48, height: 52)
+        .contentShape(Rectangle())
+    }
+
+    private var cartFace: some View {
+        Image(systemName: isInCart ? "cart.fill" : "cart.badge.plus").font(.body.weight(.bold))
+            .foregroundStyle(isInCart ? Theme.onAccent : Theme.accent)
+            .frame(width: 50, height: 44)
+            .background(isInCart ? Theme.fill : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isInCart ? Color.clear : Theme.stroke))
+            .contentShape(Rectangle())
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: item.name.tr).font(.body.weight(.bold)).foregroundStyle(item.isBought ? Theme.muted : Theme.ink)
+                .strikethrough(item.isBought, color: Theme.muted)
+            Text(verbatim: amount).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(item.isBought ? Theme.muted : Theme.inkSecondary)
+            if let rest = item.topUpCount(reserve: reserve) {
+                Text(String(format: "докупить %@".tr, item.countText(rest))).font(.subheadline.weight(.bold)).foregroundStyle(Theme.warning)
+            }
+            if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2) }
+        }
+        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// «4 мешка · 1 800 ₽»; цены нет — «цена не указана».
+    private var amount: String {
+        let price = item.isBought ? (item.spent > 0 ? item.spent : nil) : item.plannedTotal(reserve: reserve)
+        let money = price.map { CalculationEngine.money($0) } ?? (item.isBought ? "" : "цена не указана".tr)
+        return [item.buyText(reserve: reserve), money].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var detail: String? {
+        var parts: [String] = []
+        if let need = item.needText(reserve: reserve) { parts.append(need) }
+        if let request, !item.isBought {
+            parts.append(String(format: "Запрошено: %@, %@".tr, request.store, request.date.formatted(.dateTime.day().month(.abbreviated))))
+        }
+        if let shop = item.storeName?.trimmingCharacters(in: .whitespacesAndNewlines), !shop.isEmpty { parts.append(shop) }
+        if !origins.isEmpty { parts.append(origins.joined(separator: ", ")) }
+        if !item.note.isEmpty { parts.append(item.note) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -797,13 +866,13 @@ extension ShoppingListView {
         AssistantTool("shop.remove", "Убрать позицию из списка", args: ["name": "string — какую позицию"]),
         AssistantTool("shop.check", "Отметить позицию купленной или снять отметку",
                       args: ["name": "string — какую позицию", "done": "bool? — true купил (по умолчанию), false ещё не купил"]),
-        AssistantTool("shop.clearDone", "Убрать из списка всё купленное (траты в бюджете остаются)"),
+        AssistantTool("shop.clearDone", "Убрать из списка всё купленное (записанное в «Потрачено» остаётся)"),
     ]
 
     /// Что видит помощник: итоги и позиции списка — что купить, что уже куплено.
     @MainActor var assistantDetails: String {
         let t = totals
-        var lines = ["Список покупок «\(list.title.isEmpty ? "Закупка".tr : list.title)»: куплено \(t.bought) из \(t.items)."]
+        var lines = ["Закупка «\(list.title.isEmpty ? "Закупка".tr : list.title)»: куплено \(t.bought) из \(t.items)."]
         if t.remaining > 0 { lines.append("Осталось купить примерно на \(CalculationEngine.money(t.remaining)).") }
         if t.spent > 0 { lines.append("Потрачено \(CalculationEngine.money(t.spent)).") }
         let open = list.items.filter { !$0.isBought }
@@ -862,16 +931,17 @@ extension ShoppingListView {
             let name = action.string("name") ?? ""
             let done = action.bool("done") ?? true
             guard let item = voiceItem(name, preferOpen: done) else { return notFound(name) }
+            let isRecorded = !done && item.purchaseID != nil
             list.setStatus(done ? .bought : .needed, of: item.id)
             if done { Haptics.success() } else { Haptics.tap() }
             let priced = list.item(item.id)?.effectivePrice != nil
             return AssistantScreenText.done(String(format: (done ? "Куплено: %@" : "Снова нужно: %@").tr, item.name.tr),
-                                            detail: done && !priced ? "Укажите цену — запишем в траты".tr : nil)
+                                            detail: isRecorded ? "Сумма в «Потрачено» осталась".tr : done && !priced ? "Укажите цену — запишем в траты".tr : nil)
         case "shop.clearDone":
             let count = list.items.filter(\.isBought).count
             guard count > 0 else { return AssistantScreenText.done("Купленного в списке нет".tr) }
             list.removeBought()
-            return AssistantScreenText.done(String(format: "Убрано купленное: %lld".tr, count), detail: "Траты в бюджете остались".tr)
+            return AssistantScreenText.done(String(format: "Убрано купленное: %lld".tr, count), detail: "Записанное в «Потрачено» осталось".tr)
         default:
             return nil
         }
@@ -881,469 +951,6 @@ extension ShoppingListView {
         let open = list.items.filter { !$0.isBought }.prefix(12).map { $0.name.tr.lowercased() }
         return AssistantScreenText.failed(String(format: "В списке нет: %@".tr, name),
                                           detail: open.isEmpty ? nil : String(format: "Есть: %@".tr, open.joined(separator: ", ")))
-    }
-}
-
-private struct ShoppingToast {
-    let id = UUID()
-    let text: String
-    var actionTitle: String?
-    var action: (() -> Void)?
-}
-
-private struct ShoppingHeroPill: View {
-    let icon: String
-    let text: String
-
-    var body: some View {
-        Label(text, systemImage: icon)
-            .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 10).frame(height: 28)
-            .background(Color.white.opacity(0.16), in: MaketPlate())
-    }
-}
-
-private struct ShoppingItemRow: View {
-    let item: ShoppingItem
-    let reserve: Double
-    let origins: [String]
-    /// Последняя заявка в магазин с этой позицией: «запрошено: Бауцентр, 7 дек.».
-    var request: StoreRequest? = nil
-    let toggle: () -> Void
-    let open: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: toggle) {
-                ZStack {
-                    Circle().strokeBorder(item.isBought ? Theme.success : (item.status == .inCart ? Theme.sky : Theme.faint), lineWidth: 2)
-                    if item.isBought {
-                        Circle().fill(Theme.success)
-                        Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.onStatus)
-                    } else if item.status == .inCart {
-                        Image(systemName: "cart.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.sky)
-                    }
-                }
-                .frame(width: 28, height: 28)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(item.isBought ? "Отметить как не купленное" : "Отметить купленным")
-            Button(action: open) {
-                HStack(spacing: 12) {
-                    GradientIconTile(item.symbol, palette: ShoppingListView.palette(item.stage), size: 44)
-                        .opacity(item.isBought ? 0.45 : 1)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: item.name.tr)
-                            .font(.cardTitleSmall).foregroundStyle(item.isBought ? Theme.muted : Theme.ink)
-                            .strikethrough(item.isBought, color: Theme.muted)
-                            .lineLimit(2).multilineTextAlignment(.leading)
-                        Text(verbatim: item.buyText(reserve: reserve))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(item.isBought ? Theme.muted : Theme.accent)
-                        if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
-                    }
-                    Spacer(minLength: 4)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if let price {
-                            Text(verbatim: CalculationEngine.money(price)).font(.subheadline.weight(.bold)).monospacedDigit()
-                                .foregroundStyle(item.isBought ? Theme.muted : Theme.ink)
-                        } else if !item.isBought {
-                            Text("цена?").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
-                        }
-                        if let rest = item.topUpCount(reserve: reserve) {
-                            StatusTag(String(format: "докупить %@".tr, item.countText(rest)), kind: .warning)
-                        } else if item.status == .inCart {
-                            StatusTag("в корзине", kind: .info)
-                        } else if !item.barcodes.isEmpty && !item.isBought {
-                            Image(systemName: "barcode").font(.caption).foregroundStyle(Theme.faint)
-                        }
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 8)
-    }
-
-    private var price: Double? {
-        if item.isBought { return item.spent > 0 ? item.spent : nil }
-        return item.plannedTotal(reserve: reserve)
-    }
-
-    private var detail: String? {
-        var parts: [String] = []
-        if let need = item.needText(reserve: reserve) { parts.append(need) }
-        if let request, !item.isBought {
-            parts.append(String(format: "Запрошено: %@, %@".tr, request.store, request.date.formatted(.dateTime.day().month(.abbreviated))))
-        }
-        if let shop = item.storeName?.trimmingCharacters(in: .whitespacesAndNewlines), !shop.isEmpty { parts.append(shop) }
-        if !origins.isEmpty { parts.append(origins.joined(separator: ", ")) }
-        if !item.note.isEmpty { parts.append(item.note) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-}
-
-// MARK: - Правка позиции
-
-private struct ShoppingItemEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var item: ShoppingItem
-    let reserve: Double
-    let origins: [String]
-    let onSave: (ShoppingItem) -> Void
-    let onDelete: () -> Void
-    @State private var count: String
-    @State private var planned: String
-    @State private var actual: String
-
-    init(item: ShoppingItem, reserve: Double, origins: [String], onSave: @escaping (ShoppingItem) -> Void, onDelete: @escaping () -> Void) {
-        _item = State(initialValue: item)
-        self.reserve = reserve
-        self.origins = origins
-        self.onSave = onSave
-        self.onDelete = onDelete
-        _count = State(initialValue: item.manualCount.map { ShoppingText.number($0) } ?? "")
-        _planned = State(initialValue: item.plannedPrice.map { ShoppingText.number($0) } ?? "")
-        _actual = State(initialValue: item.actualPrice.map { ShoppingText.number($0) } ?? "")
-    }
-
-    var body: some View {
-        NavigationStack {
-            MaketForm {
-                Section {
-                    TextField("Название", text: $item.name)
-                    Picker("Этап", selection: $item.stage) {
-                        ForEach(ShoppingStage.allCases) { Text($0.title.tr).tag($0) }
-                    }
-                    Picker("Статус", selection: Binding(get: { item.status }, set: { setStatus($0) })) {
-                        ForEach(ShoppingStatus.allCases) { Text($0.title.tr).tag($0) }
-                    }
-                } footer: {
-                    if !origins.isEmpty { Text(String(format: "Из сметы: %@".tr, origins.joined(separator: ", "))) }
-                }
-                Section {
-                    HStack {
-                        Text("Купить")
-                        Spacer()
-                        TextField(ShoppingText.number(autoCount), text: $count)
-                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 120)
-                        Text(verbatim: unitWord).foregroundStyle(Theme.muted)
-                    }
-                    if let need = item.needText(reserve: reserve) { LabeledContent("По расчёту", value: need) }
-                    if let norm = item.norm, !norm.isEmpty { LabeledContent("Норма", value: norm) }
-                } header: {
-                    Text("Количество")
-                } footer: {
-                    Text(String(format: "Пусто — по расчёту: %@ (с запасом).".tr, item.countText(autoCount)))
-                }
-                Section {
-                    priceField("План", text: $planned)
-                    priceField("Факт", text: $actual)
-                    if let total = previewTotal { LabeledContent("Итого", value: CalculationEngine.money(total)) }
-                } header: {
-                    Text(String(format: "Цена %@".tr, item.perUnitText))
-                }
-                whereToBuySection
-                Section("Заметка") {
-                    TextField("Цвет, размер, пожелания…", text: $item.note, axis: .vertical)
-                }
-                if !item.barcodes.isEmpty {
-                    Section {
-                        ForEach(item.barcodes, id: \.self) { code in
-                            LabeledContent(ShoppingBarcode.kind(code).tr, value: code)
-                        }
-                        .onDelete { item.barcodes.remove(atOffsets: $0) }
-                    } header: {
-                        Text("Штрихкоды")
-                    } footer: {
-                        Text("Скан этого кода сам положит позицию в корзину.")
-                    }
-                }
-                Section {
-                    Button("Удалить позицию", role: .destructive) { onDelete(); dismiss() }
-                }
-            }
-            .navigationTitle("Позиция")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() }.fontWeight(.semibold) }
-            }
-        }
-        .presentationDetents([.large])
-    }
-
-    /// «Где купить»: магазин, артикул и ссылка на товар (ссылка открывается в магазине или его приложении).
-    private var whereToBuySection: some View {
-        Section {
-            TextField("Магазин", text: Binding(get: { item.storeName ?? "" }, set: { item.storeName = Self.clean($0) }))
-            TextField("Артикул", text: Binding(get: { item.article ?? "" }, set: { item.article = Self.clean($0) }))
-            TextField("Ссылка на товар", text: Binding(get: { item.productURL ?? "" }, set: { item.productURL = Self.clean($0) }))
-                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            if let url = ShoppingWhereToBuySheet.webURL(item.productURL) {
-                Link(destination: url) { Label("Открыть товар", systemImage: "arrow.up.right.square") }
-            }
-            // Поиск по сетям и маркетплейсам — и из карточки позиции, не только из меню строки (долгое нажатие).
-            NavigationLink {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        StoreSearchLinksList(query: item.searchQuery, chosen: item.storeName) { link in
-                            item.storeName = item.storeName == link.title ? nil : link.title
-                        }
-                        InfoNote(text: "Поиск откроется на сайте магазина — цены и наличие смотрите там")
-                    }
-                    .padding(20)
-                }
-                .screenBackground(mesh: false)
-                .navigationTitle("Где купить")
-                .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                Label("Найти в магазине", systemImage: "magnifyingglass")
-            }
-        } header: {
-            Text("Где купить")
-        }
-    }
-
-    private static func clean(_ text: String) -> String? {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? nil : text
-    }
-
-    private var autoCount: Double {
-        var copy = item
-        copy.manualCount = nil
-        return copy.buyCount(reserve: reserve)
-    }
-
-    private var unitWord: String {
-        if let package = item.package { return package.kind.title.tr }
-        if item.fixedPacks != nil { return "уп".tr }
-        return item.unit.tr
-    }
-
-    private var previewTotal: Double? {
-        let price = CalculationEngine.parse(actual) ?? CalculationEngine.parse(planned)
-        let n = CalculationEngine.parse(count) ?? autoCount
-        guard let price, price > 0 else { return nil }
-        return price * (item.isBought && item.boughtCount > 0 ? item.boughtCount : n)
-    }
-
-    private func priceField(_ title: LocalizedStringKey, text: Binding<String>) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            TextField("0", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 140)
-            Text(verbatim: "₽").foregroundStyle(Theme.muted)
-        }
-    }
-
-    private func setStatus(_ status: ShoppingStatus) {
-        if status == .bought && item.status != .bought {
-            item.boughtCount = manualOrAuto
-            item.boughtAt = Date()
-        } else if status != .bought && item.status == .bought {
-            item.boughtCount = 0
-            item.boughtAt = nil
-        }
-        item.status = status
-    }
-
-    private var manualOrAuto: Double { CalculationEngine.parse(count).flatMap { $0 > 0 ? $0 : nil } ?? autoCount }
-
-    private func save() {
-        item.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !item.name.isEmpty else { dismiss(); return }
-        item.storeName = item.storeName.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        item.article = item.article.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        item.productURL = item.productURL.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        item.manualCount = CalculationEngine.parse(count).flatMap { $0 >= 0 && $0 < 1e9 ? $0 : nil }
-        item.plannedPrice = CalculationEngine.parse(planned).flatMap { $0 > 0 ? $0 : nil }
-        item.actualPrice = CalculationEngine.parse(actual).flatMap { $0 > 0 ? $0 : nil }
-        if item.isBought { item.boughtCount = manualOrAuto }
-        onSave(item)
-        Haptics.success()
-        dismiss()
-    }
-}
-
-// MARK: - Новая позиция
-
-private struct ShoppingAddSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let code: String?
-    let onAdd: (String, String, Double, Double?, ShoppingStage?) -> Void
-    @State private var name = ""
-    @State private var unit = "шт"
-    @State private var count = "1"
-    @State private var price = ""
-    @State private var stage: ShoppingStage?
-    @FocusState private var focused: Bool
-
-    private static let units = ["шт", "уп", "м²", "м", "кг", "л", "м³", "компл", "пара"]
-
-    var body: some View {
-        NavigationStack {
-            MaketForm {
-                if let code {
-                    Section {
-                        Label {
-                            Text(verbatim: "\(ShoppingBarcode.kind(code).tr) · \(code)")
-                        } icon: {
-                            Image(systemName: "barcode").foregroundStyle(Theme.accent)
-                        }
-                    } footer: {
-                        Text("Запомним код — в следующий раз товар отметится сам.")
-                    }
-                }
-                Section {
-                    TextField("Например: Грунтовка 10 л", text: $name).focused($focused)
-                    HStack {
-                        TextField("1", text: $count).keyboardType(.decimalPad).frame(maxWidth: 90)
-                        Picker("Единица", selection: $unit) {
-                            ForEach(Self.units, id: \.self) { Text($0.tr).tag($0) }
-                        }
-                    }
-                    HStack {
-                        Text("Цена за единицу")
-                        Spacer()
-                        TextField("0", text: $price).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 120)
-                        Text(verbatim: "₽").foregroundStyle(Theme.muted)
-                    }
-                    Picker("Этап", selection: $stage) {
-                        Text("Определить сам").tag(ShoppingStage?.none)
-                        ForEach(ShoppingStage.allCases) { Text($0.title.tr).tag(ShoppingStage?.some($0)) }
-                    }
-                }
-            }
-            .navigationTitle("Новая позиция")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Добавить") {
-                        let n = CalculationEngine.parse(count).flatMap { $0 > 0 ? $0 : nil } ?? 1
-                        onAdd(name, unit, n, CalculationEngine.parse(price), stage)
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .onAppear { focused = true }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-// MARK: - Новый штрихкод: что это?
-
-private struct ShoppingLinkSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let code: String
-    let items: [ShoppingItem]
-    let onPick: (UUID) -> Void
-    let onNew: () -> Void
-    @State private var query = ""
-
-    private var filtered: [ShoppingItem] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return items }
-        return items.filter { $0.name.lowercased().contains(q) || $0.name.tr.lowercased().contains(q) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            MaketList {
-                Section {
-                    Button { dismiss(); onNew() } label: {
-                        Label("Новая позиция с этим кодом", systemImage: "plus.circle.fill").foregroundStyle(Theme.accent)
-                    }
-                } footer: {
-                    Text(String(format: "Код %@ ещё не знаком. Выберите товар из списка — запомню, и следующий скан отметит его сам.".tr, code))
-                }
-                if !filtered.isEmpty {
-                    Section("Из списка") {
-                        ForEach(filtered) { item in
-                            Button { onPick(item.id); dismiss() } label: {
-                                HStack(spacing: 12) {
-                                    GradientIconTile(item.symbol, palette: ShoppingListView.palette(item.stage), size: 34)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(verbatim: item.name.tr).foregroundStyle(Theme.ink)
-                                        Text(verbatim: item.buyText()).font(.footnote).foregroundStyle(Theme.muted)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .searchable(text: $query, prompt: Text("Найти в списке"))
-            .navigationTitle("Что это за товар?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-// MARK: - Напоминание
-
-private struct ShoppingReminderSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let onSave: (Date) -> Void
-    @State private var date: Date
-
-    init(initial: Date?, onSave: @escaping (Date) -> Void) {
-        self.onSave = onSave
-        _date = State(initialValue: initial.flatMap { $0 > Date() ? $0 : nil } ?? Self.preset(daysAhead: 1, hour: 9))
-    }
-
-    /// Ближайший день через `daysAhead` дней в `hour`:00 (если сегодня уже поздно — завтра).
-    static func preset(daysAhead: Int, hour: Int) -> Date {
-        let calendar = Calendar.current
-        let day = calendar.date(byAdding: .day, value: daysAhead, to: Date()) ?? Date()
-        var result = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
-        if result <= Date() { result = calendar.date(byAdding: .day, value: 1, to: result) ?? result }
-        return result
-    }
-
-    static func saturday() -> Date {
-        let calendar = Calendar.current
-        let next = calendar.nextDate(after: Date(), matching: DateComponents(hour: 10, minute: 0, weekday: 7), matchingPolicy: .nextTime)
-        return next ?? preset(daysAhead: 2, hour: 10)
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 8) {
-                    quick("Сегодня вечером", Self.preset(daysAhead: 0, hour: 18))
-                    quick("Завтра утром", Self.preset(daysAhead: 1, hour: 9))
-                    quick("В субботу", Self.saturday())
-                }
-                DatePicker("Когда", selection: $date, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                    .datePickerStyle(.graphical)
-                    .tint(Theme.accent)
-                    .padding(12)
-                    .softCard(radius: 22)
-                Spacer(minLength: 0)
-                PrimaryButton(title: "Напомнить", icon: "bell.fill") { onSave(date); dismiss() }
-            }
-            .padding(20)
-            .background(Theme.background)
-            .navigationTitle("Напомнить купить")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
-        }
-        .presentationDetents([.large])
-    }
-
-    private func quick(_ title: String, _ value: Date) -> some View {
-        GlassChip(title, selected: abs(date.timeIntervalSince(value)) < 60) { date = value }
     }
 }
 
@@ -1498,7 +1105,7 @@ private struct WhereToBuyQuerySheet: View {
 }
 
 /// «Где купить» одной позиции: поиск на сайтах сетей и маркетплейсов, магазины рядом на карте, ссылка на товар.
-private struct ShoppingWhereToBuySheet: View {
+struct ShoppingWhereToBuySheet: View {
     @Environment(\.dismiss) private var dismiss
     let item: ShoppingItem
     let onUpdate: (ShoppingItem) -> Void

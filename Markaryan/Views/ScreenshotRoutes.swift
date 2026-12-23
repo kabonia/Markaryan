@@ -81,6 +81,7 @@ enum ScreenshotRoute {
         "maket-profile": .profile, "credits": .credits, "settings": .settings, "notifications": .notifications, "data-account": .privacy,
         "requisites": .requisites, "join-code": .joinByCode, "help": .help, "write-us": .support, "siri": .siri, "about-app": .about, "ai-consent": .aiConsent,
         "repair-path": .repairPath, "passport": .passport,
+        "maket-spending": .spending, "maket-receipts": .receipts, "maket-pay": .payments, "maket-shopping": .shopping,
         "home": .tab(.home), "features": .allFunctions, "showcase": .clips(), "example": .example, "new-object": .newObject, "archive": .archive,
         "loose": .library(AppStore.looseWorkID),
     ]
@@ -108,6 +109,9 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("contract-") {
             // «Договор с мастером»: список, пять шагов, документ, отправлен, подписан, бумага — Views/WorkContractDemo.swift.
             ContractRoute(route: String(route.dropFirst("contract-".count)))
+        } else if route.hasPrefix("money-") {
+            // «Деньги» на заполненном примере: корень, траты, чеки, платежи, закупка и их окна — Views/MoneyDemo.swift.
+            MoneyDemoRoute(route: String(route.dropFirst("money-".count)))
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
@@ -124,7 +128,7 @@ enum ScreenshotRoute {
         } else if route == "maket-measure" {
             AllRoomsPage()
         } else if route == "maket-payments" {
-            PaymentsMaketView()
+            PaymentsView()
         } else if route == "maket-smeta" {
             SmetaView()
         } else if route == "maket-team" {
@@ -321,7 +325,7 @@ enum ScreenshotRoute {
         } else if route == "quote-check" {
             NavigationStack { QuoteCheckView() }
         } else if route == "receipt-scan" {
-            NavigationStack { ReceiptScanView() }
+            NavigationStack { ReceiptScreen() }
         } else if route == "photo-room" {
             NavigationStack { PhotoRoomView() }
         } else if route == "helpguide" {
@@ -329,7 +333,7 @@ enum ScreenshotRoute {
         } else if route == "support" {
             SupportComposeView(topic: "howto", feature: nil, sheet: false)
         } else if route == "purchase" {
-            ShoppingListView(demo: ShoppingList.sample())
+            NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
         } else if route == "region" {
             RegionPickerView()
         } else if route == "calcs-nav" { NavigationStack { CalculatorsView() }
@@ -404,7 +408,7 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
         } else if route == "shops" || route.hasPrefix("shops-") { NavigationStack { ShopCompareView(demo: .make(route)) }
         } else if route == "barcode" {
-            BarcodeScannerView { _ in }
+            BarcodeScannerView(items: []) { _, _ in } onLink: { _, _, _ in } onNew: { _, _, _ in }
         } else if route == "studio-apartment" {
             StudioDemoRoute(state: "apartment")
         } else if route == "studio-apartment-whole" {
@@ -1095,7 +1099,7 @@ private struct RoomShot: View {
 }
 
 /// Приложение целиком, а поверх — место: так же, как его открывает навигатор.
-private struct PlaceRoute: View {
+struct PlaceRoute: View {
     let place: AppPlace
 
     var body: some View {

@@ -32,146 +32,6 @@ enum SpokenNumber {
 
 // MARK: - Сводка объекта: деньги, этапы, задачи — на один взгляд
 
-/// Деньги объекта: «Мой бюджет», смета (план) и факт — полосы в одном масштабе, вывод и перерасход по статьям;
-/// чек в траты и проверка сметы подрядчика. Сводка объекта и раздел «Траты» вкладки «Деньги».
-struct ObjectMoneyCard: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var editingLimit = false
-    @State private var limitText = ""
-    @State private var barsShown = false
-
-    /// «Мой бюджет» — из объекта (виден всем участникам совместного доступа).
-    private var limit: Double { store.budgetLimit(for: store.activeProjectID) }
-    private var planned: Double { store.budgetPlanned }
-    private var actual: Double { store.budgetActual }
-    private var overspent: [ProjectBudgetItem] { store.budgetItems.filter { $0.included && $0.planned > 0 && $0.actual > $0.planned * 1.05 } }
-
-    var body: some View {
-        moneyCard
-            .alert("Мой бюджет на объект", isPresented: $editingLimit) {
-                TextField("Например, 1 500 000", text: $limitText).keyboardType(.numberPad)
-                Button("Сохранить") {
-                    let typed = limitText.trimmingCharacters(in: .whitespaces)
-                    // Нечитаемый ввод не обнуляет бюджет.
-                    if typed.isEmpty || SpokenNumber.parse(typed) != nil {
-                        let value = SpokenNumber.parse(typed) ?? 0
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { store.setBudgetLimit(value, for: store.activeProjectID) }
-                        Haptics.success()
-                    }
-                }
-                Button("Отмена", role: .cancel) {}
-            } message: { Text("Сколько вы готовы потратить. Сравним со сметой и тратами.") }
-    }
-
-    private var overBudget: Bool { actual > max(planned, limit) && max(planned, limit) > 0 }
-
-    private var moneyCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            DashHeader(title: "Бюджет", link: "Статьи и траты") { ProjectBudgetTrackerView() }
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Смета (план)").captionStyle()
-                    Text(planned > 0 ? CalculationEngine.money(planned) : "—")
-                        .maketFont(30, .heavy, relativeTo: .title).tracking(-0.8).monospacedDigit()
-                        .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                        .contentTransition(.numericText(value: planned))
-                }
-                Spacer(minLength: 0)
-                if max(planned, limit) > 0 {
-                    ProgressRing(progress: actual / max(planned, limit), size: 58, caption: "потрачено")
-                }
-            }
-            if max(limit, planned) > 0 { bars }
-            VStack(spacing: 10) {
-                moneyRow("Мой бюджет", limit, color: Theme.ink.opacity(0.35), valueColor: Theme.ink, action: { limitText = limit > 0 ? (Int(exactly: limit.rounded()).map { String($0) } ?? "") : ""; editingLimit = true },
-                         hint: limit > 0 ? nil : "указать")
-                moneyRow("Смета (план)", planned, color: Theme.accent, hint: planned > 0 ? nil : "добавьте смету или материалы в бюджет")
-                moneyRow("Потрачено (факт)", actual, color: overBudget ? Theme.danger : Theme.success, hint: actual > 0 ? nil : "вносите траты в «Статьи и траты» или голосом")
-            }
-            verdict
-            ForEach(overspent) { item in
-                let pct = Int(((item.actual / item.planned) - 1) * 100)
-                Label(String(format: "Перерасход «%@»: +%lld %% (%@)".tr, item.title.tr, pct, CalculationEngine.money(item.actual - item.planned)),
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
-            }
-            HStack(spacing: 8) {
-                NavigationLink { ReceiptScanView() } label: { chip("Чек → в траты", icon: "doc.text.viewfinder") }
-                NavigationLink { QuoteCheckView() } label: { chip("Проверить смету подрядчика", icon: "checkmark.shield") }
-            }
-            .buttonStyle(.pressScale)
-        }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
-        .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.85).delay(0.15)) { barsShown = true } }
-    }
-
-    private func chip(_ title: String, icon: String) -> some View {
-        Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
-            .background(Theme.accentTint, in: MaketPlate())
-    }
-
-    private func moneyRow(_ title: String, _ value: Double, color: Color, valueColor: Color? = nil, action: (() -> Void)? = nil, hint: String? = nil) -> some View {
-        Button { action?() } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Circle().fill(color).frame(width: 8, height: 8)
-                Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
-                Spacer()
-                if value > 0 {
-                    Text(CalculationEngine.money(value)).font(.headline.monospacedDigit()).foregroundStyle(valueColor ?? color)
-                        .contentTransition(.numericText(value: value))
-                }
-                else if let hint { Text(hint.tr).font(.footnote).foregroundStyle(action == nil ? Theme.muted : Theme.accent).multilineTextAlignment(.trailing) }
-                if action != nil { Image(systemName: "pencil").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(action == nil)
-    }
-
-    /// Три полосы в одном масштабе: бюджет, смета, факт.
-    private var bars: some View {
-        let top = max(limit, planned, actual, 1)
-        return VStack(spacing: 6) {
-            bar(limit / top, AnyShapeStyle(Theme.ink.opacity(0.22)))
-            bar(planned / top, AnyShapeStyle(Theme.accentGradient))
-            bar(actual / top, overBudget ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.success))
-        }
-    }
-    private func bar(_ share: Double, _ style: AnyShapeStyle) -> some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                MaketPlate().fill(Theme.panelRaised)
-                MaketPlate().fill(style).frame(width: max(6, g.size.width * min(1, barsShown ? share : 0)))
-            }
-        }
-        .frame(height: 8)
-    }
-
-    @ViewBuilder private var verdict: some View {
-        if limit > 0 && planned > 0 {
-            let diff = planned - limit
-            if diff > 0 {
-                Label(String(format: "Смета больше бюджета на %@ (+%lld %%). Уберите часть работ или выберите «Эконом».".tr,
-                             CalculationEngine.money(diff), Int(diff / limit * 100)), systemImage: "exclamationmark.octagon.fill")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            } else {
-                Label(String(format: "Укладываетесь в бюджет: запас %@.".tr, CalculationEngine.money(-diff)), systemImage: "checkmark.seal.fill")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.successTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-        } else if limit == 0 && planned > 0 {
-            Text("Укажите свой бюджет — покажем, укладывается ли смета.").font(.footnote).foregroundStyle(Theme.muted)
-        }
-        if planned > 0 && actual > 0 {
-            Text(String(format: "Потрачено %lld %% от сметы.".tr, Int(actual / planned * 100))).font(.footnote).foregroundStyle(Theme.muted)
-        }
-    }
-}
 
 /// Заголовок карточки сводки: название и ссылка «Все ›».
 struct DashHeader<Destination: View>: View {
@@ -247,7 +107,7 @@ enum ObjectDashboard {
         switch action.name {
         case "obj.payStage", "obj.unpayStage":
             guard !store.paymentStages.isEmpty else {
-                return AssistantScreenText.failed("Графика платежей ещё нет".tr, detail: "Составьте его в карточке «Платежи по договору»".tr)
+                return AssistantScreenText.failed("Графика платежей ещё нет".tr, detail: "Составьте его в «Деньгах» → «Платежи»".tr)
             }
             let name = action.string("stage") ?? ""
             guard let (index, stage) = voiceStage(name, store: store) else {
@@ -265,8 +125,9 @@ enum ObjectDashboard {
                 }
                 return AssistantScreenText.done(String(format: "Оплата снята: %@".tr, stage.title.tr))
             }
-            let amounts = PaymentStage.amounts(store.paymentStages, total: store.paymentContractSum)
-            let planned = index < amounts.count ? amounts[index] : 0
+            // «Оставить 10 %» включено — платят без удержанного; у оплаченного — весь этап.
+            let lines = store.paymentLines
+            let planned = index < lines.count ? (lines[index].isPaid ? lines[index].full : lines[index].now) : 0
             let amount = action.number("amount").flatMap { $0.isFinite && $0 > 0 && $0 < 1e12 ? $0 : nil } ?? planned
             guard amount > 0 else {
                 return AssistantScreenText.failed(String(format: "Сколько заплатили за «%@»?".tr, stage.title.tr))

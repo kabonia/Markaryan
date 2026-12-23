@@ -88,7 +88,7 @@ struct PlaceScreen: View {
 
     private func moneyScreen(_ place: AppPlace) -> AnyView? {
         switch place {
-        case .spending: return AnyView(SmetaMaketView())
+        case .spending: return AnyView(SpendingView())
         case .estimate: return AnyView(SmetaView())
         case .estimateNetworks: return AnyView(SmetaIncludedView(networks: true))
         case .savedEstimate(let id): return AnyView(DocEstimateResultLoader(id: id))
@@ -104,10 +104,10 @@ struct PlaceScreen: View {
             return AnyView(ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) }))
         case .barcode: return AnyView(ShoppingListView(scansAtOnce: true))
         case .stores: return AnyView(NearbyStoresView())
-        case .receipts: return AnyView(ReceiptsMaketView())
-        case .scanReceipt: return AnyView(ReceiptScanView())
-        case .payments: return AnyView(PaymentsMaketView())
-        case .payment(let id): return AnyView(PaymentDetailView(stageID: id))
+        case .receipts: return AnyView(ReceiptsView())
+        case .scanReceipt: return AnyView(ReceiptScreen())
+        case .payments: return AnyView(PaymentsView())
+        case .payment(let id): return AnyView(PaymentView(id: id).id(id))
         case .calculators: return AnyView(CalculatorsView())
         case .calculator(let kind): return calculator(kind)
         case .myCalculations: return AnyView(CalculationHistoryView())

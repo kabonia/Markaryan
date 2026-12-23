@@ -28,6 +28,11 @@ struct SpendLine: Identifiable, Equatable {
     let record: SpendRecord
 }
 
+/// Окно «Изменить трату» открывается по строке (`navigationDestination(item:)`).
+extension SpendLine: Hashable {
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
 /// Одна покупка целиком: запись или несколько записей с общим номером.
 struct SpendPurchase: Identifiable, Equatable {
     let id: UUID
@@ -131,6 +136,8 @@ enum SpendBook {
         case withoutReceipt
         /// «Оплатил» в закупке: ищем уже записанную по чеку — список только отметим записанным.
         case byReceipt
+        /// Вписали руками или сказали голосом в тот же день, а теперь записывают ещё раз — из закупки или вторым разом.
+        case byHand
     }
 
     /// Похоже, эту покупку уже записали: рядом по дню и по сумме. Из списка закупки сумма плановая — расходится сильнее;
@@ -147,9 +154,13 @@ enum SpendBook {
             case .byReceipt:
                 guard purchase.records.allSatisfy({ $0.receiptID != nil && $0.source == .receipt }) else { return false }
                 planned = true
+            case .byHand:
+                guard purchase.records.allSatisfy({ $0.receiptID == nil && $0.stageID == nil && ($0.source == .manual || $0.source == .voice) }) else { return false }
+                planned = false
             }
             let days = abs(calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: date)).day ?? 99)
-            return days <= 3 && abs(purchase.total - total) <= max(20, total * (planned ? 0.35 : 0.03))
+            // Вписанное руками — только соседний день: одинаковые суммы на неделе бывают и у разных покупок.
+            return days <= (kind == .byHand ? 1 : 3) && abs(purchase.total - total) <= max(20, total * (planned ? 0.35 : 0.03))
         }
         return candidates.min { abs($0.total - total) < abs($1.total - total) }
     }

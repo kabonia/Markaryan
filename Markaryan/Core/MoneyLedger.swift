@@ -27,6 +27,19 @@ struct MoneyLedger: Equatable {
         item(itemID).map { SpendBook.lines(itemID: itemID, actual: $0.actual, money: money) } ?? []
     }
 
+    /// Строка общего списка трат: статья и сама трата.
+    struct Row: Identifiable, Equatable {
+        let item: ProjectBudgetItem
+        let line: SpendLine
+        var id: String { item.id + line.id }
+    }
+
+    /// Траты всех статей, новые первыми; без даты — в конце. `withRest` — и «внесено раньше одной суммой».
+    func rows(withRest: Bool = true) -> [Row] {
+        items.flatMap { item in lines(item.id).filter { withRest || $0.origin != .rest }.map { Row(item: item, line: $0) } }
+            .sorted { SpendBook.newer($0.line.record, $1.line.record) }
+    }
+
     /// Покупка или платёж целиком: записи с одним номером.
     func purchase(_ id: UUID) -> SpendPurchase? {
         let records = money.linkedSpends.filter { $0.purchaseID == id }

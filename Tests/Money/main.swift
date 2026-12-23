@@ -153,6 +153,10 @@ do {
     same(twin(9_554, t0, scanned, .byReceipt)?.total, 9_780, "чек этой покупки уже записан")
     check(twin(9_554, t0, bought, .byReceipt) == nil, "без чека — это другая покупка")
     check(twin(9_554, t0, paired, .byReceipt) == nil, "чек уже относится к списку")
+    let typed = [SpendRecord(itemID: "a", amount: 9_500, date: t0, source: .manual)]
+    same(twin(9_554, t0, typed, .byHand)?.total, 9_500, "вписали руками, а потом «Оплатил» — та же покупка")
+    check(twin(9_554, t0.addingTimeInterval(3 * 86_400), typed, .byHand) == nil, "через три дня — уже другая")
+    check(twin(9_554, t0, scanned, .byHand) == nil && twin(9_554, t0, bought, .byHand) == nil, "по чеку и из списка — не «руками»")
 
     var money = ObjectMoney(receipts: [ReceiptRecord(photoID: nil, total: 9_780, date: t0, storeName: "Леруа Мерлен", fn: "1", fd: "2", fp: "3")])
     check(money.similarReceipt(total: 9_780, date: t0 + 60, storeName: "", calendar: utc) != nil, "тот же чек без QR")
