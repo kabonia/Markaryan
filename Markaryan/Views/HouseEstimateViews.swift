@@ -120,7 +120,7 @@ struct HouseEstimateParamsView: View {
         .navigationTitle("Смета дома").navigationBarTitleDisplayMode(.inline).featureIntro(.houseEstimate)
         .helperScreen("Смета дома", details: p.description)
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
-        .navigationDestination(item: $kept) { KeptEstimateView(kept: $0) }
+        .navigationDestination(item: $kept) { kept in PlaceStep { KeptEstimateView(kept: kept) } }
         .onAppear(perform: load)
         .task(id: store.priceCity.city) { facts = await store.housePriceFacts() }
         .onChange(of: p) { _, now in remember(now) }

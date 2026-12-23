@@ -30,7 +30,8 @@ struct PriceChoices: View {
         let house = store.objectKind == .house
         MaketActionGroup {
             if house { houseRow }
-            NavigationLink { RepairQuoteView() } label: {
+            // Со своей цепочкой: дизайн и готовая смета лягут поверх расчёта, «Назад» вернёт к нему.
+            NavigationLink { PlaceStep { RepairQuoteView() } } label: {
                 MaketActionRowLabel(symbol: "sofa.fill", title: "Квартира или комната", detail: "по вашим комнатам или по площади",
                                     separator: true, clip: "apartment")
             }

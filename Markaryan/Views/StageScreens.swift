@@ -238,7 +238,8 @@ struct StageScreenView: View {
             return left ? Deal(title: step.title, icon: "sparkles", place: step.open) : Deal(title: "Открыть дизайн", icon: "sofa", place: .tab(.design))
         case .smeta:
             return path.isDone(.smeta) ? Deal(title: "Открыть смету", icon: "doc.text", place: .estimate)
-                : Deal(title: "Посчитать смету", icon: "plus.forwardslash.minus", place: .price)
+                // Туда же, куда «Дальше» на «Доме» и кнопка комнаты: есть комнаты — сразу сумма по ним, нет — «Что считаем?».
+                : Deal(title: "Посчитать смету", icon: "plus.forwardslash.minus", place: .estimate)
         case .zakupka:
             return Deal(title: path.purchaseTotal > 0 ? "Открыть закупку" : "Составить закупку", icon: "cart", place: .shopping)
         case .remont, .priemka: return Deal(title: step.title, icon: stage == .remont ? "hammer" : "checkmark.shield", place: step.open)
@@ -753,6 +754,6 @@ struct MaketCameraScreen: View {
         })
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
-        .navigationDestination(isPresented: $manual) { MaketManualRoomView() }
+        .navigationDestination(isPresented: $manual) { PlaceStep { MaketManualRoomView() } }
     }
 }

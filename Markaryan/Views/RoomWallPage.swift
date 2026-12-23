@@ -128,7 +128,7 @@ struct RoomWallPage: View {
             }
         }
         MaketActionGroup {
-            NavigationLink { WallMaterialView(planID: planID, wall: wall) } label: {
+            NavigationLink { PlaceStep { WallMaterialView(planID: planID, wall: wall) } } label: {
                 MaketActionRowLabel(symbol: "square.grid.3x3", title: "Материал", detail: "плитка, обои или краска: сколько купить и цена", separator: true, clip: "tiles")
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
