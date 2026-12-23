@@ -9,6 +9,8 @@ enum OwnEstimate: String, CaseIterable {
     case house, metal, repair
 
     static let prefix = "own-"
+    /// Быстрый расчёт всех комнат объекта; иначе в ответе `rooms` — номера комнат.
+    static let allRooms = "all"
     static func isOwn(_ id: String) -> Bool { id.hasPrefix(prefix) }
 
     /// Вид по номеру сметы; nil — смета по документам.
@@ -60,6 +62,18 @@ struct SavedEstimate: Codable, Identifiable, Hashable {
 
     var own: OwnEstimate? { OwnEstimate(id: id) }
 
+    /// Посчитано не всё жильё, а часть: одна комната (по обмеру или по площади) или постройка на участке — навес, забор.
+    var isPart: Bool {
+        switch own {
+        case .metal: return true
+        case .house, nil: return false
+        case .repair:
+            guard let asked = OwnEstimate.form([String: String].self, from: answers) else { return false }
+            if let rooms = asked["rooms"] { return rooms != OwnEstimate.allRooms }
+            return asked["place"].map { $0 != "flat" } ?? false
+        }
+    }
+
     /// Список с диска: одна испорченная строка не прячет остальные сметы.
     static func list(from data: Data) -> [SavedEstimate] {
         struct Row: Decodable {
@@ -95,14 +109,16 @@ enum SmetaEntry: Equatable {
     }
 
     /// `object` nil — работа без объекта: в счёт идут сметы, которые никуда не положили. Позже посчитали или положили в объект —
-    /// та и последняя; пустые (сумма ноль) не в счёт.
+    /// та и последняя; пустые (сумма ноль) не в счёт. Смета одной комнаты — не смета квартиры, а смета забора — не смета дома: пока
+    /// есть комнаты, вместо неё показываем сумму по всем.
     static func pick(_ estimates: [SavedEstimate], links: [Link], object: UUID?, hasRooms: Bool) -> SmetaEntry {
         let places = Dictionary(links.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let mine = estimates.compactMap { item -> (item: SavedEstimate, date: Date)? in
-            guard item.total.isFinite, item.total > 0, places[item.id]?.object == object else { return nil }
+            guard item.total.isFinite, item.total > 0, places[item.id]?.object == object, !(hasRooms && item.isPart) else { return nil }
             return (item, max(item.date, places[item.id]?.addedAt ?? item.date))
         }
-        if let last = mine.max(by: { $0.date < $1.date })?.item { return .saved(id: last.id, total: last.total) }
+        let whole = mine.filter { !$0.item.isPart }
+        if let last = (whole.isEmpty ? mine : whole).max(by: { $0.date < $1.date })?.item { return .saved(id: last.id, total: last.total) }
         return hasRooms ? .rooms : .ask
     }
 }

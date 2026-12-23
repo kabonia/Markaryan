@@ -37,13 +37,18 @@ extension AppStore {
     var quoteKey: Int {
         var hasher = Hasher()
         hasher.combine(activeProjectID)
+        // Этаж — это подъём материалов.
+        hasher.combine(passport.floor)
         for plan in floorPlans {
             hasher.combine(plan.id)
+            // Переименовали «Комнату» в «Санузел» — это уже другая отделка, а отметки правки у названия нет.
+            hasher.combine(plan.name)
             hasher.combine(plan.editedAt)
             hasher.combine(plan.netFloorArea)
             hasher.combine(roomWorks(for: plan.id))
             if let design = plan.proposals.last {
                 hasher.combine(design.id)
+                hasher.combine(design.roomKind)
                 hasher.combine([design.floor, design.walls, design.ceiling])
                 hasher.combine(design.furniture)
             }
@@ -61,7 +66,10 @@ extension AppStore {
     /// Возвращает номер сметы для «Открыть»; не записалась — nil.
     @discardableResult
     func saveRepairQuote(_ quote: RepairQuote, rooms: [RepairQuote.Room], input: RepairQuote.Input? = nil) -> String? {
-        let asked = input?.saved ?? ["rooms": quote.whole ? "all" : rooms.map(\.plan.id.uuidString).joined(separator: ","), "tier": quote.tier.rawValue]
+        var input = input
+        // Какой ремонт — всегда из самой суммы, даже если экран передал прошлый выбор.
+        input?.tier = quote.tier
+        let asked = input?.saved ?? ["rooms": quote.whole ? OwnEstimate.allRooms : rooms.map(\.plan.id.uuidString).joined(separator: ","), "tier": quote.tier.rawValue]
         let title = quote.title(room: quote.whole ? nil : rooms.first?.plan.name.tr)
         let result = quote.document(title: title, city: priceCity.city, rooms: rooms)
         guard let id = DocEstimateCenter.shared.keep(result, .repair, answers: OwnEstimate.answers(asked), object: inObject ? activeProjectID : nil) else { return nil }
@@ -72,22 +80,23 @@ extension AppStore {
 
     /// Дом посчитан — сразу в «Мои сметы». Открывать `DocEstimateResultView(result: kept.result, saveID: kept.id)`.
     func keepEstimate(_ result: DocEstimateResult, _ form: HouseParams) -> KeptEstimate {
-        keepEstimate(result, .house, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form))
+        keepEstimate(result, .house, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form), key: OwnEstimate.answers(form.counted))
     }
 
     /// То же для навеса, ангара и забора.
     func keepEstimate(_ result: DocEstimateResult, _ form: MetalParams) -> KeptEstimate {
-        keepEstimate(result, .metal, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form))
+        keepEstimate(result, .metal, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form), key: OwnEstimate.answers(form.counted))
     }
 
     /// В «Мои сметы» — всегда, в открытый объект — если это дом (`OwnEstimate.belongs`).
-    private func keepEstimate(_ result: DocEstimateResult, _ kind: OwnEstimate, title: String, answers: String) -> KeptEstimate {
+    private func keepEstimate(_ result: DocEstimateResult, _ kind: OwnEstimate, title: String, answers: String, key: String) -> KeptEstimate {
         var result = result
         result.title = title
-        // Города нет — сервер считает по Москве и подписывает её: в смете честно остаётся «город не выбран».
-        if !priceCity.isChosen { result.city = "" }
+        // Города нет — сервер считает по Москве и подписывает её: в смете честно остаётся «город не выбран». Подписан другой
+        // город — значит, по нему и посчитано: его не прячем.
+        if !priceCity.isChosen, RegionPriceFactor.key(result.city) == "москва" { result.city = "" }
         let object = inObject && kind.belongs(toHouse: objectKind == .house) ? activeProjectID : nil
-        return KeptEstimate(result: result, id: DocEstimateCenter.shared.keep(result, kind, answers: answers, object: object))
+        return KeptEstimate(result: result, id: DocEstimateCenter.shared.keep(result, kind, answers: answers, key: key, object: object))
     }
 
     /// Куда ведёт «Смета» и какая сумма на плитке. Экрану, который её показывает, нужны `@ObservedObject` на `DocEstimateCenter.shared`
@@ -132,6 +141,7 @@ extension RepairQuote {
         if city.isEmpty { notes.append("Город не выбран: цены средние по Москве.") }
         if !missing.isEmpty { notes.append("Не вошло: " + missing.map(\.title).joined(separator: ", ") + ".") }
         result.assumptions = notes
+        result.prices = .init(city: city, labor: laborFactor)
         return result
     }
 }

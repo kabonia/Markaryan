@@ -15,26 +15,38 @@ extension DocEstimateResult {
     /// «Цены города: 48 из 60 позиций, остальные примерные · декабрь 2026»; быстрый расчёт — «Цены: Воронеж · работы на 20 %
     /// дешевле, чем в Москве» (уже переведено).
     func pricesText(locale: Locale = DocEstimateResult.appLocale) -> String {
+        if isGuidePrices, let labor = prices?.labor { return RegionPriceFactor.label(city: city, labor: labor) }
         // Без города сервер считает по Москве — говорим то же, что и быстрый расчёт.
         if isGuidePrices || !PriceCity(city: city).isChosen { return PriceCity(city: city).note }
         let count = realPrices
         let text: String
         if count.real == 0 {
             text = PriceText.tr("Цены примерные")
+        } else if let near = nearestCity {
+            text = count.real == count.total ? String(format: PriceText.tr("Цены ближайшего города (%@): все позиции (%lld)"), PriceText.tr(near), count.total)
+                : String(format: PriceText.tr("Цены ближайшего города (%@): %lld из %lld позиций, остальные примерные"), PriceText.tr(near), count.real, count.total)
         } else if count.real == count.total {
             text = String(format: PriceText.tr("Цены города: все позиции (%lld)"), count.total)
         } else {
             text = String(format: PriceText.tr("Цены города: %lld из %lld позиций, остальные примерные"), count.real, count.total)
         }
-        return [text, Self.month(prices?.updatedAt ?? createdAt, locale: locale)].filter { !$0.isEmpty }.joined(separator: " · ")
+        // Своих цен у сервера не нашлось — и обновлять было нечего: сегодняшний месяц здесь был бы неправдой.
+        return [text, Self.month(prices.map { $0.updatedAt ?? "" } ?? createdAt, locale: locale)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Чего в сумме нет: у дома — по его анкете, у остальных — из примечания сметы («Не вошло: …», «Не входит: …»). Ничего не
-    /// сказано или сказано на полстраницы — nil: длинное читают на вкладке «Источники».
+    /// Прайса своего города у сервера ещё нет, и он взял ближайший — его название; nil — цены свои.
+    private var nearestCity: String? {
+        guard let near = prices?.city, PriceCity(city: near).isChosen, RegionPriceFactor.key(near) != RegionPriceFactor.key(city) else { return nil }
+        return near
+    }
+
+    /// Чего в сумме нет (уже переведено): у дома — по его анкете, у остальных — из примечания сметы («Не вошло: …», «Не входит: …»).
+    /// Ничего не сказано или сказано на полстраницы — nil: длинное читают на вкладке «Источники».
     func missingText(_ saved: SavedEstimate) -> String? {
         if saved.own == .house, let form = OwnEstimate.form(HouseParams.self, from: saved.answers) { return form.missingText }
         guard let note = assumptions?.first(where: { $0.hasPrefix("Не вошло: ") || $0.hasPrefix("Не входит: ") }), note.count <= 180 else { return nil }
-        return note.hasSuffix(".") ? String(note.dropLast()) : note
+        if saved.own == .repair, let text = RepairQuote.missingText(RepairQuote.missing(inNote: note)) { return text }
+        return PriceText.tr(note.hasSuffix(".") ? String(note.dropLast()) : note)
     }
 
     /// Язык приложения, а не телефона: на русском экране месяц тоже русский.

@@ -1518,8 +1518,9 @@ extension StudioEstimate {
             if byGroup[group] == nil { order.append(group) }
             byGroup[group, default: []].append(line)
         }
-        // Мебель — последним разделом.
-        if let index = order.firstIndex(of: "Мебель") { order.append(order.remove(at: index)) }
+        // По ходу ремонта, как в студии, а не по порядку комнат: иначе сантехника санузла встаёт после плинтуса спальни. Мебель — последним разделом.
+        let known = Self.groupOrder.filter { $0 != "Мебель" }
+        order = known.filter(order.contains) + order.filter { !known.contains($0) && $0 != "Мебель" } + order.filter { $0 == "Мебель" }
         var sections: [DocSection] = []
         for (sIndex, group) in order.enumerated() {
             let groupLines = byGroup[group] ?? []

@@ -139,6 +139,21 @@ let ownQuote = RepairQuote.make([ownRoom], options: options(RepairQuote.turnkey(
 check(ownQuote.estimate.lines.contains { $0.code == "finish.wallpaper" } && ownQuote.estimate.lines.contains { $0.code == "finish.putty.wallpaper" }, "под обои — шпаклёвка под обои")
 check(ownQuote.finishText == "обои, плитка на полу", ownQuote.finishText)
 
+// Дизайн выбран, а работы в комнате — ещё нет: черновые работы под этот дизайн, а не под покраску с ламинатом.
+func codes(_ walls: String, _ floor: String, works: RoomWorks? = nil) -> Set<String> {
+    var look = DesignProposal()
+    look.walls.pattern = walls; look.floor.pattern = floor
+    let all = options(RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), works: { _ in works })
+    return Set(RepairQuote.make([RepairQuote.room(hall, design: look)], options: all).estimate.lines.compactMap(\.code))
+}
+let putties: Set = ["finish.putty.paint", "finish.putty.wallpaper"]
+check(codes("", "oak").intersection(putties) == ["finish.putty.paint"] && codes("", "oak").contains("rough.selfLeveling"), "покраска и ламинат — шпаклёвка под покраску, наливной пол")
+check(codes("wallpaper-linen", "oak").intersection(putties) == ["finish.putty.wallpaper"], "обои — шпаклёвка под обои")
+for walls in ["tile-metro", "brick-red", "stone-grey", "panel-oak"] { check(codes(walls, "oak").isDisjoint(with: putties), "\(walls): стены не шпаклюют") }
+check(!codes("", "tile-white").contains("rough.selfLeveling") && !codes("", "marble").contains("rough.selfLeveling") && codes("", "concrete").contains("rough.selfLeveling"), "плитку кладут на стяжку, микроцемент — на ровный пол")
+check(codes("wallpaper-linen", "tile-white", works: .suggested(for: .living)).contains("finish.putty.paint"), "работы выбраны самим человеком — их не меняем")
+for kind in [RoomKind.living, .kitchen, .bathroom, .garage] { check(RoomWorks.suggested(for: kind, design: nil) == RoomWorks.suggested(for: kind), "\(kind): без дизайна — по виду комнаты") }
+
 // MARK: Простой, обычный, дорогой
 
 let three = RepairQuote.tiers(flatRooms, options: turnkey())
@@ -187,6 +202,16 @@ var typedWindow = living
 for index in typedWindow.segments.indices where typedWindow.segments[index].kind == .window { typedWindow.segments[index].window = WindowSpec() }
 let withWindow = RepairQuote.make([RepairQuote.room(typedWindow)], options: turnkey())
 check(!withWindow.missing.contains(.openings) && withWindow.estimate.lines.contains { $0.group == "Окна" }, "окну выбран тип — окно в сумме")
+var slopes = RoomWorks.suggested(for: .living)
+slopes.slopes = .pvc
+let oldWindow = RepairQuote.make([RepairQuote.room(living)], options: options(RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), works: { _ in slopes }))
+check(oldWindow.estimate.lines.contains { $0.code == "win.slopes" } && oldWindow.missing.contains(.openings), "откосы старого окна — ещё не новое окно")
+// Примечание сохранённой сметы — по‑русски; на экране из него снова получается список, который можно перевести.
+for mask in 0..<(1 << RepairQuote.Missing.allCases.count) {
+    let items = RepairQuote.Missing.allCases.enumerated().filter { mask & (1 << $0.offset) != 0 }.map(\.element)
+    let note = "Не вошло: " + items.map(\.title).joined(separator: ", ") + "."
+    check(RepairQuote.missing(inNote: note) == items, "из примечания: \(note)")
+}
 var demolished = RoomWorks.suggested(for: .living)
 demolished.demolishFloor = .laminate
 let secondHand = RepairQuote.make([RepairQuote.room(hall)], options: options(RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), works: { _ in demolished }))
@@ -211,6 +236,13 @@ for text in [none.title, none.note, none.searchBlock ?? "", RegionPriceFactor.la
 check(RegionPriceFactor.label(regionName: "Москва", city: "Москва") == "Цены: Москва", "Москва с собой не сравнивается")
 check(RegionPriceFactor.label(regionName: "Мурманская область", city: "Мурманск") == "Цены: Мурманск · работы как в Москве", "Мурманск")
 check(RegionPriceFactor.label(regionName: "Ханты-Мансийский автономный округ", city: "Сургут") == "Цены: Сургут · работы на 5\(nb)% дороже, чем в Москве", "Сургут")
+// Подпись сохранённой сметы — с поправкой, по которой её считали, а не с сегодняшней.
+check(voronezh.laborFactor == 0.8 && nowhere.laborFactor == 1, "поправка записана в расчёт")
+let chosenNote = chosenCity.note, noneNote = none.note
+RegionPriceFactor.userOverride = 1.5
+check(RegionPriceFactor.label(city: "Воронеж", labor: 0.8) == chosenNote && RegionPriceFactor.label(city: " ", labor: 1) == noneNote, "подпись сохранённой: " + RegionPriceFactor.label(city: "Воронеж", labor: 0.8))
+check(RegionPriceFactor.label(city: "Москва", labor: 1) == "Цены: Москва" && RegionPriceFactor.label(city: "Мурманск", labor: 1) == "Цены: Мурманск · работы как в Москве", "Москва и Мурманск")
+check(RegionPriceFactor.label(city: "", labor: 0.9) == "Город не выбран — цены по Москве · работы на 10\(nb)% дешевле, чем в Москве", "своя поправка без города")
 RegionPriceFactor.userOverride = 0.9
 check(RegionPriceFactor.label(regionName: nil, city: "Воронеж") == "Цены: Воронеж · ваша поправка: работы на 10\(nb)% дешевле, чем в Москве", RegionPriceFactor.label(regionName: nil, city: "Воронеж"))
 RegionPriceFactor.userOverride = nil
@@ -305,6 +337,27 @@ check(SmetaEntry.pick(list, links: links, object: objectA, hasRooms: true) == .s
 check(SmetaEntry.pick(list, links: [links[0]], object: objectA, hasRooms: true) == .saved(id: "6f1c", total: 31_400_000), "смета этого объекта")
 check(SmetaEntry.pick(list, links: links, object: objectB, hasRooms: true) == .rooms && SmetaEntry.pick(list, links: links, object: objectB, hasRooms: false) == .ask, "чужих смет на плитке нет: комнаты или «Что считаем?»")
 check(SmetaEntry.pick(list, links: links, object: nil, hasRooms: false) == .saved(id: houseID, total: 9_100_000), "без объекта — та, что никуда не положена")
+// Комната, навес и забор — часть: сметой объекта с комнатами они не становятся.
+func estimate(_ kind: OwnEstimate, _ asked: [String: String], day: Double, total: Double = 200_000) -> SavedEstimate {
+    let answers = OwnEstimate.answers(asked)
+    return SavedEstimate(id: kind.id(answers: answers, object: objectA), title: "", city: "", total: total, date: Date(timeIntervalSinceReferenceDate: 790_000_000 + day), answers: answers)
+}
+let allRooms = estimate(.repair, ["rooms": OwnEstimate.allRooms, "tier": "standard"], day: 1, total: 900_000)
+let oneRoom = estimate(.repair, ["rooms": UUID().uuidString, "tier": "standard"], day: 2)
+let flatByArea = estimate(.repair, RepairQuote.Input(place: .flat, area: 54).saved, day: 3, total: 1_300_000)
+let kitchenByArea = estimate(.repair, RepairQuote.Input(place: .kitchen, area: 10).saved, day: 4)
+let fence = estimate(.metal, ["type": "fence"], day: 5)
+check([allRooms, flatByArea, mine, oldList[0]].allSatisfy { !$0.isPart } && [oneRoom, kitchenByArea, fence].allSatisfy(\.isPart), "что считается частью")
+var damaged = oneRoom
+damaged.answers = "{"
+check(!damaged.isPart, "ответы не читаются — смета как смета")
+func entry(_ list: [SavedEstimate], hasRooms: Bool) -> SmetaEntry {
+    SmetaEntry.pick(list, links: list.map { SmetaEntry.Link(id: $0.id, object: objectA, addedAt: $0.date) }, object: objectA, hasRooms: hasRooms)
+}
+check(entry([oneRoom, kitchenByArea, fence], hasRooms: true) == .rooms, "посчитали одну кухню — на плитке по‑прежнему все комнаты")
+check(entry([allRooms, oneRoom, fence], hasRooms: true) == .saved(id: allRooms.id, total: 900_000) && entry([flatByArea, kitchenByArea], hasRooms: true) == .saved(id: flatByArea.id, total: 1_300_000), "вся квартира важнее, даже если комнату посчитали позже")
+check(entry([kitchenByArea, fence], hasRooms: false) == .saved(id: fence.id, total: 200_000), "комнат нет — показываем то, что посчитали")
+check(entry([mine, fence], hasRooms: false) == .saved(id: houseID, total: 9_000_000), "дом важнее забора вокруг него")
 var empty = mine
 empty.total = 0
 check(SmetaEntry.pick([empty], links: [], object: nil, hasRooms: true) == .rooms, "смета без суммы — не смета")

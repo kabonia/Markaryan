@@ -232,7 +232,7 @@ struct StudioEstimate: Equatable {
         for (plan, proposal) in rooms {
             let id = plan.id, name = plan.name
             let roomKind = RoomKind.detect(plan: plan, proposal: proposal)
-            let works: RoomWorks? = o.rough || o.logistics != nil ? (o.roomWorks?(plan) ?? RoomWorks.suggested(for: roomKind)) : nil
+            let works: RoomWorks? = o.rough || o.logistics != nil ? (o.roomWorks?(plan) ?? RoomWorks.suggested(for: roomKind, design: proposal)) : nil
             if o.rough, let works {
                 for (index, q) in works.workQuantities(plan, scope: .rough).enumerated() {
                     if let line = pricer.line(q, id: "\(id)-r\(index)-\(q.code)", roomID: id, room: name) { lines.append(line) }
@@ -403,6 +403,27 @@ struct WorkPricer {
         return StudioEstimate.Line(id: id, roomID: roomID, room: room, group: group, title: title, quantity: quantity, unit: unit,
                                    material: quantity * waste * materialRate, labor: quantity * laborRate, furniture: 0, code: code, stage: .finish, source: source,
                                    ownMaterial: own?.material != nil)
+    }
+}
+
+extension RoomWorks {
+    /// Типовые работы комнаты под её дизайн. Под обои шпаклюют в два слоя, а не в три под покраску; под плитку, кирпич, камень и
+    /// панели — не шпаклюют вовсе; плитку кладут на стяжку без наливного пола. Без дизайна — просто по виду комнаты.
+    static func suggested(for room: RoomKind, design: DesignProposal?) -> RoomWorks {
+        var works = suggested(for: room)
+        guard let design else { return works }
+        let walls = design.walls.pattern, floor = design.floor.pattern
+        let panelled = ["brick", "stone", "panel"].contains { walls.hasPrefix($0) }
+        works.wallTiles = walls.hasPrefix("tile")
+        works.wallpaper = walls.hasPrefix("wallpaper") ? true : nil
+        works.paintWalls = !works.wallTiles && works.wallpaper == nil && !panelled
+        works.putty = panelled ? .off : nil
+        // В гараже и на складе пол бетонный: ни ламината, ни наливного пола там не спрашивают.
+        guard room != .garage && room != .warehouse else { return works }
+        works.floorTiles = floor.hasPrefix("tile") || floor == "marble"
+        works.laminate = !works.floorTiles && floor != "microcement" && floor != "concrete"
+        works.selfLeveling = !works.floorTiles
+        return works
     }
 }
 
@@ -626,6 +647,15 @@ enum RegionPriceFactor {
         // Москва с собой не сравнивается.
         guard !name.isEmpty, key(name) != "москва" else { return title }
         return title + " · " + comparison(pair(regionName: regionName, city: city).labor)
+    }
+
+    /// То же у сохранённой сметы — с той поправкой, по которой её считали: город в настройках и свою поправку с тех пор могли сменить.
+    static func label(city: String, labor factor: Double) -> String {
+        let name = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = name.isEmpty ? PriceText.tr("Город не выбран — цены по Москве") : String(format: PriceText.tr("Цены: %@"), PriceText.tr(name))
+        // Московская цена в Москве и без города — сравнивать не с чем.
+        if abs(factor - 1) < 0.005, name.isEmpty || key(name) == "москва" { return title }
+        return title + " · " + comparison(factor)
     }
 
     /// Коэффициент работ словами: «работы на 20 % дешевле, чем в Москве» (уже переведено).
@@ -1715,7 +1745,7 @@ enum EstimateLint {
         for (plan, proposal) in rooms {
             let kind = RoomKind.detect(plan: plan, proposal: proposal)
             let saved = roomWorks(plan)
-            let works = saved ?? RoomWorks.suggested(for: kind)
+            let works = saved ?? RoomWorks.suggested(for: kind, design: proposal)
             let name = plan.name
             let tiledFloor = works.floorTiles || (proposal?.floor.pattern.hasPrefix("tile") ?? false)
             if kind == .bathroom, tiledFloor, !works.waterproofing {

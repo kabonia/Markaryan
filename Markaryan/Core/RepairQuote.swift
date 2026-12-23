@@ -38,6 +38,8 @@ struct RepairQuote: Equatable {
     var plainRooms: Int
     /// Посчитано по одной площади, без замера: точнее будет по скану.
     var isGuessed: Bool
+    /// Поправка на город или своя, с которой посчитаны работы (1 — Москва).
+    var laborFactor: Double
 
     /// Итог складывается из тех же округлённых сумм, что на экране: 195 + 125 = 320.
     var total: MoneyRange { works + materials }
@@ -271,7 +273,7 @@ struct RepairQuote: Equatable {
                            works: works.rounded(to: step), materials: materials.rounded(to: step), furniture: furniture,
                            missing: missing(estimate, kinds: rooms.map(\.kind), options: options, whole: whole),
                            finish: finish(rooms, tier: options.tier ?? .standard), rooms: rooms.count, plainRooms: plain.count,
-                           isGuessed: rooms.contains(where: \.isGuessed))
+                           isGuessed: rooms.contains(where: \.isGuessed), laborFactor: options.laborFactor)
     }
 
     /// Три ремонта сразу — на карточках видно, во сколько обойдётся каждый. Настройки объекта, кроме уровня, — из `options`.
@@ -400,6 +402,19 @@ struct RepairQuote: Equatable {
     }
     var missingText: String? { Self.missingText(missing) }
 
+    /// То же из примечания сохранённой сметы: «Не вошло: мебель и техника, ванна, унитаз и раковина.» → что это было. Смета
+    /// по‑русски, а строка под суммой — на языке приложения.
+    static func missing(inNote note: String) -> [Missing] {
+        var rest = note
+        // Длинные названия — первыми: «вывоз мусора» есть и внутри «щит и вывоз мусора на всю квартиру».
+        let found = Missing.allCases.sorted { $0.title.count > $1.title.count }.filter { item in
+            guard let range = rest.range(of: item.title) else { return false }
+            rest.removeSubrange(range)
+            return true
+        }
+        return Missing.allCases.filter(found.contains)
+    }
+
     /// Чего нет в смете студии и смете квартиры с этими настройками объекта (мебель и отделка — по дизайну, они в ней есть).
     static func missing(in settings: ObjectPriceSettings) -> [Missing] {
         Missing.allCases.filter { item in item.setting.map { settings[keyPath: $0] != true } ?? false }
@@ -414,7 +429,8 @@ struct RepairQuote: Equatable {
         let stages = Set(estimate.lines.map(\.workStage))
         var out: [Missing] = [.furniture]
         if kinds.contains(.bathroom) { out.append(.fixtures) }
-        if !stages.contains(.windowsDoors) { out.append(.openings) }
+        // Окно и дверь с выбранным типом — строка без кода работы; одни откосы старого окна — ещё не новое окно.
+        if !estimate.lines.contains(where: { $0.workStage == .windowsDoors && $0.code == nil }) { out.append(.openings) }
         if !options.rough { out.append(.rough) } else if !stages.contains(.demolition) { out.append(.demolition) }
         if options.electrics == nil { out.append(.electrics) }
         if !options.plumbing && kinds.contains(where: { $0 == .bathroom || $0 == .kitchen }) { out.append(.plumbing) }

@@ -1921,6 +1921,8 @@ extension AppStore {
     /// (StudioPriceBook.openingMarket) — только стороны строк с рыночными данными не старше 45 дней; и параметры
     /// живой сметы открытого объекта для `StudioEstimate.make(_:)` без параметров. Вызывается при обновлении прайса.
     func installPriceHooks() {
+        // Цена своего пола («Мои материалы») — и там, где студию ещё не открывали: сумма комнаты одна и та же.
+        StudioPriceBook.userFloorPrice = { UserMaterialFiles.material($0)?.pricePerM2 }
         let book = priceBook
         let fresh = !book.isBase && book.coverage != "import" && Date().timeIntervalSince(book.updatedAt) < 45 * 86_400
         var labor: [String: Double] = [:]
@@ -2022,8 +2024,8 @@ extension AppStore {
         guard let fix = hint.fix else { return }
         switch fix {
         case .waterproofing(let id), .puttyForPaint(let id), .primer(let id), .selfLeveling(let id):
-            let plan = floorPlans.first { $0.id == id }
-            var works = roomWorks(for: id) ?? RoomWorks.suggested(for: RoomKind.detect(plan: plan, proposal: nil))
+            let plan = floorPlans.first { $0.id == id }, design = plan?.proposals.last
+            var works = roomWorks(for: id) ?? RoomWorks.suggested(for: RoomKind.detect(plan: plan, proposal: design), design: design)
             EstimateLint.apply(fix, to: &works)
             setRoomWorks(works, for: id)
         case .electrics, .logistics, .rough, .openings:

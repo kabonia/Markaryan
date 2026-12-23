@@ -315179,6 +315179,121 @@
           }
         }
       }
+    },
+    "Цены ближайшего города (%@): %lld из %lld позиций, остальные примерные": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearest city prices (%1$@): %2$lld of %3$lld items, the rest are approximate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios de la ciudad más cercana (%1$@): %2$lld de %3$lld partidas, el resto son aproximados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近城市（%1$@）的价格：%3$lld 项中的 %2$lld 项，其余为参考价"
+          }
+        }
+      }
+    },
+    "Цены ближайшего города (%@): все позиции (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearest city prices (%1$@): all %2$lld items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios de la ciudad más cercana (%1$@): las %2$lld partidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近城市（%1$@）的价格：全部 %2$lld 项"
+          }
+        }
+      }
+    },
+    "проект и согласования": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "design documents and permits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "proyecto y permisos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设计图纸和审批手续"
+          }
+        }
+      }
+    },
+    "Не входит: проект КМ/КЖ и согласования, вывоз грунта, электрика и освещение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not included: structural design documents and permits, soil removal, wiring and lighting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No incluye: proyecto de estructura y permisos, retirada de tierra, instalación eléctrica e iluminación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未包含：结构设计图纸和审批手续、土方外运、电气和照明"
+          }
+        }
+      }
+    },
+    "внутренняя лестница": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "indoor staircase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "escalera interior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "室内楼梯"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -336,17 +336,18 @@ extension HouseParams {
     /// Раздел, где это исправляют: свёрнутый раскрываем сами.
     var problemPart: Part? { needsRigidBase ? .foundation : nil }
 
-    /// Название сохранённой сметы — со стенами: «Дом 12×10 м, 1 этаж, 120 м², газобетон». Иначе два расчёта одного дома в «Моих
-    /// сметах» не различить.
+    /// Название сохранённой сметы — со стенами и отделкой: «Дом 12×10 м, 1 эт., 120 м², газобетон, под ключ». Иначе два расчёта
+    /// одного дома в «Моих сметах» не различить.
     func savedTitle(_ title: String) -> String {
-        guard let name = HouseOptions.walls.first(where: { $0.0 == walls })?.1 else { return title }
+        var parts = title.isEmpty ? [] : [title]
         // «СИП‑панели» — сокращение, маленькими не пишем.
-        let word = name.hasPrefix("СИП") ? name : name.lowercased()
-        return title.isEmpty ? word : title + ", " + word
+        if let name = HouseOptions.walls.first(where: { $0.0 == walls })?.1 { parts.append(name.hasPrefix("СИП") ? name : name.lowercased()) }
+        if finish != "rough", let name = HouseOptions.finish.first(where: { $0.0 == finish })?.1 { parts.append(name.lowercased()) }
+        return parts.joined(separator: ", ")
     }
 
-    /// Чего в смете дома нет — строка под суммой: «Не вошло: чистовая отделка, подключение к сетям…» (уже переведено). Последние три
-    /// сервер не считает никогда — даже в доме «под ключ».
+    /// Чего в смете дома нет — строка под суммой: «Не вошло: чистовая отделка, проект и согласования…» (уже переведено). Последние
+    /// пять сервер не считает никогда — даже в доме «под ключ».
     var missingText: String {
         var out: [String] = []
         if finish == "shell" { out.append("черновая и чистовая отделка") }
@@ -356,8 +357,44 @@ extension HouseParams {
         if !water { out.append("водопровод") }
         if sewer == "none" { out.append("канализация") }
         if heating == "none" { out.append("отопление") }
-        out += ["подключение к сетям", "благоустройство участка", "мебель и техника"]
+        // Перекрытия сервер считает, а лестницу — нет.
+        if floors > 1 || basement || roof == "mansard" { out.append("внутренняя лестница") }
+        out += ["проект и согласования", "подключение к сетям", "благоустройство участка", "ванна, унитаз и раковина", "мебель и техника"]
         return String(format: PriceText.tr("Не вошло: %@"), out.map(PriceText.tr).joined(separator: ", "))
+    }
+
+    /// Только то, от чего зависит сумма: высота этажа, которого нет, и стены отключённого цоколя — как обычные. По этим ответам
+    /// сохранённая смета узнаёт себя: включили и выключили цоколь — это та же смета, а не вторая.
+    var counted: HouseParams {
+        var p = self
+        let usual = HouseParams()
+        // 10×12 и 12×10 — один дом.
+        if width > length { p.length = width; p.width = length }
+        for index in p.floorHeights.indices where index >= floors { p.floorHeights[index] = usual.floorHeights[0] }
+        if basement {
+            // Фундамент дома с цоколем — сам цоколь; выбирают только сваи под ним.
+            p.foundations = foundations.filter { $0 == "piles" || $0 == "bored" }
+            if p.foundations.isEmpty { p.foundations = usual.foundations }
+        } else {
+            p.basementHeight = usual.basementHeight
+            p.basementWalls = usual.basementWalls
+            p.basementInsulate = usual.basementInsulate
+        }
+        p.wallThick = thickness
+        // Перекрытий нет или стены лёгкие — тогда балки деревянные при любом выборе.
+        if (floors == 1 && !basement) || (!heavyWalls && !basement) { p.slabs = usual.slabs }
+        if floors == 1 && !basement && roof != "mansard" { p.soundSlabs = false }
+        // Пенопласт в вентфасад не ставят: посчитана минвата.
+        if facadeInsulation == "eps", HouseOptions.ventFacades.contains(facade) { p.facadeInsulation = "wool" }
+        if facadeInsulation == "none" { p.facadeInsulationThick = usual.facadeInsulationThick }
+        // У ломаной крыши скаты по чертежу мансарды.
+        if flatRoof || roof == "mansard" { p.pitch = usual.pitch }
+        if flatRoof || roof == "mansard" { p.roofInsulation = usual.roofInsulation }
+        // Санузлы — это точки воды и плитка: ни того, ни другого нет — их число ни при чём.
+        if !water && finish != "turnkey" { p.bathrooms = usual.bathrooms }
+        p.taxMode = tax.rawValue
+        p.vat = tax == .vatOnTop
+        return p
     }
 }
 
@@ -383,5 +420,18 @@ extension MetalParams {
         // Десятичная точка — от сервера: «высота 2.7 м» по‑русски пишут с запятой.
         let clean = title.replacingOccurrences(of: #"(\d)\.(\d)"#, with: "$1,$2", options: .regularExpression)
         return [clean, word ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Только то, от чего зависит сумма: ширина забора и ворота навеса на неё не влияют (как `HouseParams.counted`).
+    var counted: MetalParams {
+        var p = self
+        let usual = MetalParams()
+        if type != "canopy" { p.roof = usual.roof; p.cover = usual.cover }
+        if type != "hangar" { p.walls = usual.walls; p.floor = usual.floor; p.doors = usual.doors }
+        if type == "canopy" { p.gates = usual.gates }
+        if !isFence { p.wickets = usual.wickets; p.filling = usual.filling } else { p.width = usual.width }
+        p.taxMode = tax.rawValue
+        p.vat = tax == .vatOnTop
+        return p
     }
 }

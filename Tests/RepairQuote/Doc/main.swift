@@ -8,8 +8,8 @@ func check(_ ok: Bool, _ message: @autoclosure () -> String) { if !ok { failures
 func near(_ a: Double, _ b: Double, _ eps: Double = 0.02) -> Bool { abs(a - b) <= eps }
 RegionPriceFactor.userOverride = nil
 
-func options(_ tier: WorkTier, own: [String: WorkPriceOverride] = [:]) -> StudioEstimate.Options {
-    StudioEstimate.Options(settings: RepairQuote.turnkey(ObjectPriceSettings(), tier: tier), regionName: nil, city: nil, floor: 3, overrides: own, electrics: { plan, design in
+func options(_ tier: WorkTier, city: String? = nil, own: [String: WorkPriceOverride] = [:]) -> StudioEstimate.Options {
+    StudioEstimate.Options(settings: RepairQuote.turnkey(ObjectPriceSettings(), tier: tier), regionName: nil, city: city, floor: 3, overrides: own, electrics: { plan, design in
         ElectricPlanner.workQuantities(plan: plan, proposal: design, room: RoomKind.detect(plan: plan, proposal: design))
     })
 }
@@ -27,6 +27,9 @@ for section in doc.sections {
     check(near(section.items.reduce(0) { $0 + ($1.sum ?? 0) }, section.total, 0.05), "раздел «\(section.title)» — сумма его строк")
     check(!section.title.isEmpty && section.title != "Мебель", "мебели в расчёте нет")
 }
+// Разделы — по ходу ремонта, как в студии, а не по порядку комнат: сантехника санузла не встаёт после плинтуса спальни.
+let order = doc.sections.map(\.title)
+check(order == StudioEstimate.groupOrder.filter(order.contains) && order.contains("Сантехника") && order.contains("Плинтус"), "порядок разделов: \(order)")
 check(doc.object?.area == 54 && doc.title == "Ремонт 54 м², обычный" && doc.isGuidePrices, "что за смета: \(doc.title)")
 
 // Чего в смете нет и на чём она построена — в примечаниях.
@@ -58,12 +61,19 @@ if let floor = exact.sections.first(where: { $0.title == "Полы" })?.items.fi
     check(floor.price?.low == floor.price?.high && floor.materials.first?.price?.low == floor.materials.first?.price?.high, "ваша цена точная")
 } else { check(false, "ламинат пропал") }
 let proposal = quote.estimate.proposal(title: "КП", city: "Казань", rooms: rooms.map { (plan: $0.plan, proposal: $0.design) })
+let furnished = StudioEstimate.make(rooms.map { (plan: $0.plan, proposal: $0.design) }, options: options(.standard)).proposal(title: "КП", city: "Казань", rooms: rooms.map { (plan: $0.plan, proposal: $0.design) })
+check(furnished.sections.last?.title == "Мебель" && furnished.sections.dropLast().map(\.title) == order, "мебель в КП — последней: \(furnished.sections.map(\.title))")
 check(proposal.totals.low == proposal.totals.typical && proposal.totals.high == proposal.totals.typical && near(proposal.totals.typical.total, quote.estimate.total), "КП заказчику — одна цена")
 
 // Откуда цены и чего нет — две строки под суммой.
 let ru = Locale(identifier: "ru_RU")
 check(doc.pricesText(locale: ru) == "Город не выбран — цены по Москве", "быстрый расчёт без города: \(doc.pricesText(locale: ru))")
-check(quote.document(title: "", city: "Воронеж", rooms: rooms).pricesText(locale: ru).hasPrefix("Цены: Воронеж · работы на 20"), "быстрый расчёт в Воронеже")
+let voronezh = RepairQuote.make(rooms, options: options(.standard, city: "Воронеж")).document(title: "", city: "Воронеж", rooms: rooms)
+check(voronezh.pricesText(locale: ru).hasPrefix("Цены: Воронеж · работы на 20"), "быстрый расчёт в Воронеже: \(voronezh.pricesText(locale: ru))")
+// Город или поправку потом сменили — у сохранённой сметы подпись та, по которой её посчитали.
+RegionPriceFactor.userOverride = 1.3
+check(voronezh.pricesText(locale: ru).hasPrefix("Цены: Воронеж · работы на 20") && doc.pricesText(locale: ru) == "Город не выбран — цены по Москве", "подпись не зависит от сегодняшних настроек")
+RegionPriceFactor.userOverride = nil
 func market(_ json: String) -> DocEstimateResult? { try? JSONDecoder().decode(DocEstimateResult.self, from: Data(json.utf8)) }
 let sums = #""totals":{"typical":{"works":1,"materials":1,"machines":0,"delivery":0,"contingency":0,"subtotal":2,"vat":0,"total":2},"low":{"works":1,"materials":1,"machines":0,"delivery":0,"contingency":0,"subtotal":2,"vat":0,"total":2},"high":{"works":1,"materials":1,"machines":0,"delivery":0,"contingency":0,"subtotal":2,"vat":0,"total":2}}"#
 let head = #"{"title":"Дом 12×10 м, 1 этаж, 120 м²","city":"Воронеж","createdAt":"2026-12-22T10:00:00.000Z","materials":[],"machines":[],"sections":[],"# + sums
@@ -75,6 +85,11 @@ for odd in [#""строка""#, "null", "[]", #"{"real":"много","total":60,
     check(market(head + #","prices":"# + odd + "}") != nil, "странный ответ о ценах сметы не теряет: \(odd)")
 }
 check(fresh?.pricesText(locale: Locale(identifier: "en_US")).hasSuffix("November 2026") == true, "месяц — на языке приложения")
+func facts(_ json: String) -> String { market(head + #","prices":"# + json + "}")?.pricesText(locale: ru) ?? "не открылась" }
+check(facts(#"{"city":"Липецк","coverage":"nearby","updatedAt":"2026-11-30","real":48,"total":60}"#) == "Цены ближайшего города (Липецк): 48 из 60 позиций, остальные примерные · ноябрь 2026", "своего прайса нет — говорим, чьи цены: \(facts(#"{"city":"Липецк","real":48,"total":60}"#))")
+check(facts(#"{"city":"Липецк","updatedAt":"2026-11-30","real":60,"total":60}"#) == "Цены ближайшего города (Липецк): все позиции (60) · ноябрь 2026", "ближайший город, все позиции")
+check(facts(#"{"city":" воронеж ","updatedAt":"2026-11-30","real":60,"total":60}"#) == "Цены города: все позиции (60) · ноябрь 2026", "тот же город в другом написании")
+check(facts(#"{"city":null,"coverage":"national","updatedAt":null,"real":0,"total":60}"#) == "Цены примерные", "цен города нет — и месяца нет: \(facts(#"{"city":null,"real":0,"total":60}"#))")
 check(DocEstimateResult.month("не дата", locale: ru) == "" && DocEstimateResult.month("2026-13", locale: ru) == "", "не дата — без даты")
 var mixed = doc
 mixed.priceSource = nil
@@ -95,12 +110,15 @@ check(house.isUsual(.facade), "толщина утеплителя, которо
 check(house.problem(length: 12, width: 10) == nil && house.problem(length: nil, width: 10)?.contains("от 4 м") == true, "размеры не вписаны")
 house.toggleFoundation("piles"); house.toggleFoundation("strip")
 check(house.problem(length: 12, width: 10)?.contains("фундамент") == true && house.problemPart == .foundation, "сваи под газобетон: раскрыть «Фундамент»")
-check(HouseParams().savedTitle("Дом 12×10 м, 1 этаж, 120 м²") == "Дом 12×10 м, 1 этаж, 120 м², газобетон", "стены — в названии")
+check(HouseParams().savedTitle("Дом 12×10 м, 1 эт., 120 м²") == "Дом 12×10 м, 1 эт., 120 м², газобетон", "стены — в названии")
 var panels = HouseParams()
 panels.walls = "sip"; panels.finish = "turnkey"
-let never = "подключение к сетям, благоустройство участка, мебель и техника"
-check(panels.savedTitle("Дом") == "Дом, СИП‑панели" && panels.missingText == "Не вошло: " + never, "СИП — сокращение; под ключ — всё, кроме сетей, участка и мебели")
+let never = "проект и согласования, подключение к сетям, благоустройство участка, ванна, унитаз и раковина, мебель и техника"
+check(panels.savedTitle("Дом") == "Дом, СИП‑панели, под ключ" && panels.missingText == "Не вошло: " + never, "СИП — сокращение; под ключ — всё, кроме проекта, сетей, участка, сантехприборов и мебели")
 check(HouseParams().missingText == "Не вошло: чистовая отделка, " + never, "черновая: \(HouseParams().missingText)")
+var tall = HouseParams()
+tall.floors = 2
+check(tall.missingText == "Не вошло: чистовая отделка, внутренняя лестница, " + never, "два этажа — а лестницы в сумме нет: \(tall.missingText)")
 panels.finish = "shell"; panels.electric = false; panels.sewer = "none"
 check(panels.missingText == "Не вошло: черновая и чистовая отделка, электрика, канализация, " + never, "коробка: \(panels.missingText)")
 var canopy = doc
@@ -110,7 +128,32 @@ check(canopy.missingText(savedCanopy) == "Не входит: проект КМ/�
 canopy.assumptions = ["Не входит: " + String(repeating: "очень длинно ", count: 30)]
 check(canopy.missingText(savedCanopy) == nil, "полстраницы под суммой не пишем")
 let savedHouse = SavedEstimate(id: OwnEstimate.house.id(answers: "x", object: nil), title: "", city: "", total: 1, date: Date(), answers: OwnEstimate.answers(panels))
+check(panels.savedTitle("") == "СИП‑панели, коробка", "названия нет — хотя бы стены и отделка")
 check(doc.missingText(savedHouse) == panels.missingText && OwnEstimate.form(HouseParams.self, from: savedHouse.answers) == panels, "сохранённая смета дома помнит анкету")
+
+// От чего сумма не зависит, то смету не раздваивает; от чего зависит — другая смета.
+func key(_ change: (inout HouseParams) -> Void) -> String { var p = HouseParams(); change(&p); return OwnEstimate.answers(p.counted) }
+let same = key { _ in }
+let hidden: [(String, (inout HouseParams) -> Void)] = [
+    ("высота третьего этажа", { $0.floorHeights = [2.8, 3.4, 3.4] }), ("стены отключённого цоколя", { $0.basementHeight = 2.2; $0.basementWalls = "fbs"; $0.basementInsulate = false }),
+    ("толщина стены по умолчанию", { $0.wallThick = 400 }), ("перекрытия одноэтажного дома", { $0.slabs = "wood"; $0.soundSlabs = true }),
+    ("толщина утеплителя, которого нет", { $0.facadeInsulationThick = 200 }), ("режим налога словом", { $0.taxMode = "none" }), ("ширина и длина наоборот", { $0.length = 10; $0.width = 12 }),
+]
+for (name, change) in hidden { check(key(change) == same, "\(name): та же смета") }
+check(key { $0.basement = true; $0.foundations = ["slab"] } == key { $0.basement = true } && key { $0.basement = true; $0.foundations = ["piles"] } != key { $0.basement = true }, "под цоколем важны только сваи")
+check(key { $0.facade = "siding"; $0.facadeInsulation = "eps" } == key { $0.facade = "siding"; $0.facadeInsulation = "wool" } && key { $0.facadeInsulation = "eps" } != key { $0.facadeInsulation = "wool" }, "пенопласт в вентфасаде считается минватой, на короеде — нет")
+check(key { $0.setRoof("mansard"); $0.pitch = 45 } == key { $0.setRoof("mansard") }, "уклон мансарды ни при чём")
+check(key { $0.water = false; $0.bathrooms = 3 } == key { $0.water = false } && key { $0.bathrooms = 3 } != same, "санузлы без воды ни при чём")
+let visible: [(String, (inout HouseParams) -> Void)] = [
+    ("первый этаж выше", { $0.floorHeights[0] = 3 }), ("второй этаж", { $0.floors = 2 }), ("цоколь", { $0.basement = true }), ("стены тоньше", { $0.wallThick = 300 }),
+    ("уклон", { $0.pitch = 45 }), ("утепление фасада", { $0.facadeInsulation = "wool" }), ("под ключ", { $0.finish = "turnkey" }), ("НДС", { $0.vat = true }), ("запас", { $0.contingency = 0 }),
+]
+for (name, change) in visible { check(key(change) != same, "\(name): другая смета") }
+check(Set(visible.map { key($0.1) }).count == visible.count, "и все разные")
+func metalKey(_ type: String, _ change: (inout MetalParams) -> Void) -> String { var p = MetalParams(); p.type = type; change(&p); return OwnEstimate.answers(p.counted) }
+check(metalKey("fence") { $0.width = 9; $0.cover = "metaltile"; $0.doors = 3; $0.floor = false } == metalKey("fence") { _ in } && metalKey("fence") { $0.gates = 2 } != metalKey("fence") { _ in }, "забор: ширина и кровля ни при чём, ворота — при чём")
+check(metalKey("canopy") { $0.gates = 3; $0.walls = "sandwich"; $0.filling = "mesh3d" } == metalKey("canopy") { _ in } && metalKey("canopy") { $0.cover = "metaltile" } != metalKey("canopy") { _ in }, "навес: ворота и стены ни при чём")
+check(metalKey("hangar") { $0.roof = "arch"; $0.wickets = 4 } == metalKey("hangar") { _ in } && metalKey("hangar") { $0.floor = false } != metalKey("hangar") { _ in }, "ангар: калитки ни при чём")
 
 // Анкеты прошлых сборок открываются.
 func old<T: Decodable>(_ type: T.Type, _ json: String) -> T? { try? JSONDecoder().decode(type, from: Data(json.utf8)) }
