@@ -188,6 +188,9 @@ enum RoomListSort: String, CaseIterable, Identifiable {
 // MARK: - Экран «Все комнаты»
 
 struct MaketPlanLibraryView: View {
+    /// Куда переносят комнаты, у которых есть фото, замечания или задачи: взять их с собой или нет.
+    private struct MoveAsk { let ids: [UUID]; let target: UUID; let text: String }
+    @State private var moveAsk: MoveAsk?
     let workspaceID: UUID
 
     @EnvironmentObject private var store: AppStore
@@ -301,11 +304,23 @@ struct MaketPlanLibraryView: View {
         .sheet(isPresented: $moving) {
             NavigationStack {
                 ObjectPickerSheet(title: "Куда перенести", current: loose ? nil : workspaceID) { target in
-                    let ids = chosen.map(\.id)
-                    store.movePlans(ids, from: workspaceID, to: target)
+                    let ids = chosen.map(\.id), question = store.moveQuestion(ids)
                     finishAction()
+                    // Записей у комнат нет — спрашивать нечего, «Отменить» есть и так.
+                    guard question.hasMore else { store.moveRooms(ids, to: target); return }
+                    // Вопрос — когда закроется выбор объекта.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        moveAsk = MoveAsk(ids: ids, target: target, text: question.text)
+                    }
                 }
             }
+        }
+        .confirmationDialog(moveAsk?.text ?? "", isPresented: Binding(get: { moveAsk != nil }, set: { if !$0 { moveAsk = nil } }),
+                            titleVisibility: .visible, presenting: moveAsk) { ask in
+            Button("Перенести всё") { store.moveRooms(ask.ids, to: ask.target) }
+            Button((ask.ids.count == 1 ? "Только комнату" : "Только комнаты").tr) { store.moveRooms(ask.ids, to: ask.target, everything: false) }
+            Button("Отмена", role: .cancel) {}
         }
         .alert("Объединить в одну квартиру", isPresented: $grouping) {
             TextField("Название, например «Квартира»", text: $groupName)
@@ -703,7 +718,7 @@ struct MaketLooseWorkCard: View {
         .sheet(isPresented: $moving) {
             NavigationStack {
                 ObjectPickerSheet(title: "Перенести всё в объект") { target in
-                    store.movePlans(plans.map(\.id), from: AppStore.looseWorkID, to: target)
+                    store.moveRooms(plans.map(\.id), to: target)
                 }
             }
         }
