@@ -19,6 +19,7 @@ import UIKit
         switch address.place {
         case .estimate: return UserDataPaths.exists(.docEstimate, key: key)
         case .file: return UserDataPaths.exists(.myFile, key: key)
+        case .saved: return UserDataPaths.exists(.savedResult, key: String(key.drop { $0 != ":" }.dropFirst()))
         case .render: return lastRender(key) != nil
         case .roomLook: return UserDataPaths.exists(.roomLook, key: key)
         case .presentation: return id.flatMap(presentation) != nil || presentationPicture(id) != nil
@@ -66,6 +67,7 @@ import UIKit
         case .estimate: return .savedEstimate(key)
         case .design: return id.map { .room($0, .design) }
         case .planImage: return .planPhoto
+        case .saved: return .file(key)
         case .payment: return id.map { .payment($0) } ?? .payments
         case .shopping: return .shopping
         case .work: return id.map { .work($0) }
@@ -150,7 +152,7 @@ import UIKit
         case .remark: place = .remarks
         case .report: place = .reports
         case .act: place = .acceptance
-        case .photos: place = .files
+        case .photos, .saved: place = .files
         case .priceRequest: place = .comparePrices
         case .ticket: place = .support
         default: place = .tab(.design)

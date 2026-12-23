@@ -35,6 +35,8 @@ enum DeepLink: Hashable, Sendable {
     /// Кнопки на значке приложения: снять чек и записать замечание с фото.
     case receipt
     case remark
+    /// «На что ушло» объекта — касание бюджета на экране блокировки.
+    case spending(UUID?)
 
     static let scheme = "smetapro"
 
@@ -84,6 +86,8 @@ enum DeepLink: Hashable, Sendable {
             self = .receipt
         case "remark":
             self = .remark
+        case "spending":
+            self = .spending((query["id"] ?? rest.first).flatMap(UUID.init(uuidString:)))
         default:
             return nil
         }
@@ -112,6 +116,9 @@ enum DeepLink: Hashable, Sendable {
         case .result(let address): return address.url
         case .receipt: c.host = "receipt"
         case .remark: c.host = "remark"
+        case .spending(let id):
+            c.host = "spending"
+            if let id { c.queryItems = [URLQueryItem(name: "id", value: id.uuidString)] }
         }
         return c.url ?? URL(fileURLWithPath: "/")
     }
@@ -131,6 +138,7 @@ enum DeepLink: Hashable, Sendable {
         case .result(let address): return "result_" + address.place.rawValue
         case .receipt: return "receipt"
         case .remark: return "remark"
+        case .spending: return "spending"
         }
     }
 
@@ -469,6 +477,9 @@ enum SiriText {
             guard let id, store.projectWorkspaces.contains(where: { $0.id == id }) else { nav.go(.objects); return }
             if id != store.activeProjectID { store.selectProject(id) }
             nav.go(.tab(.home))
+        case .spending(let id):
+            if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
+            nav.go(.spending)
         case .demo: nav.watchDemo(.demoStudio, mode: nil)
         case .shopping: nav.go(.shopping)
         case .feature(let id): nav.go(.feature(id))

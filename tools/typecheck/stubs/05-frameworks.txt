@@ -44,6 +44,12 @@ class SFSpeechRecognitionResult: NSObject { var isFinal: Bool { get }; var bestT
 class SFTranscription: NSObject { var formattedString: String { get } }
 class SFSpeechRecognitionTask: NSObject { func cancel(); func finish(); var isCancelled: Bool { get } }
 class UNUserNotificationCenter: NSObject { class func current() -> UNUserNotificationCenter; var delegate: (any UNUserNotificationCenterDelegate)?; func requestAuthorization(options: UNAuthorizationOptions = []) async throws -> Bool; func requestAuthorization(options: UNAuthorizationOptions = [], completionHandler: @escaping (Bool, Error?) -> Void); func notificationSettings() async -> UNNotificationSettings; func getNotificationSettings(completionHandler: @escaping (UNNotificationSettings) -> Void); func add(_ r: UNNotificationRequest) async throws; func add(_ r: UNNotificationRequest, withCompletionHandler: ((Error?) -> Void)? = nil); func removePendingNotificationRequests(withIdentifiers: [String]); func removeDeliveredNotifications(withIdentifiers: [String]); func removeAllPendingNotificationRequests(); func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void); func pendingNotificationRequests() async -> [UNNotificationRequest] }
+class UNNotificationAction: NSObject { init(identifier: String, title: String, options: UNNotificationActionOptions = []) }
+struct UNNotificationActionOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let foreground: UNNotificationActionOptions; static let destructive: UNNotificationActionOptions; static let authenticationRequired: UNNotificationActionOptions }
+class UNNotificationCategory: NSObject { init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String], options: UNNotificationCategoryOptions = []) }
+struct UNNotificationCategoryOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let customDismissAction: UNNotificationCategoryOptions }
+extension UNUserNotificationCenter { func setNotificationCategories(_ c: Set<UNNotificationCategory>) }
+extension UNMutableNotificationContent { var categoryIdentifier: String { get set } }
 protocol UNUserNotificationCenterDelegate: AnyObject { }
 class UNNotificationSettings: NSObject { var authorizationStatus: UNAuthorizationStatus { get } }
 enum UNAuthorizationStatus: Int { case notDetermined, denied, authorized, provisional, ephemeral }
@@ -112,6 +118,7 @@ class RoomBuilder { struct ConfigurationOptions: OptionSet { let rawValue: UInt6
 class PDFDocument: NSObject { init?(data: Data); init?(url: URL); var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func dataRepresentation() -> Data? }
 class PDFPage: NSObject { func thumbnail(of: CGSize, for: PDFDisplayBox) -> UIImage; func bounds(for: PDFDisplayBox) -> CGRect; func draw(with: PDFDisplayBox, to: CGContext) }
 enum PDFDisplayBox: Int { case mediaBox, cropBox }
+extension PDFDocument { var isLocked: Bool { get } }
 enum PDFDisplayMode: Int { case singlePage, singlePageContinuous, twoUp }
 enum PDFDisplayDirection: Int { case vertical, horizontal }
 extension Notification.Name { static let PDFViewPageChanged: Notification.Name }
@@ -135,6 +142,9 @@ let kCLLocationAccuracyBest: Double
 let kCLLocationAccuracyHundredMeters: Double
 let kCLLocationAccuracyKilometer: Double
 class CLLocation: NSObject, @unchecked Sendable { init(latitude: Double, longitude: Double); var coordinate: CLLocationCoordinate2D { get }; var horizontalAccuracy: Double { get }; var altitude: Double { get }; var timestamp: Date { get }; func distance(from: CLLocation) -> Double }
+class CLRegion: NSObject { var identifier: String { get } }
+class CLPlacemark: NSObject { init(placemark: CLPlacemark); var location: CLLocation? { get }; var name: String? { get }; var thoroughfare: String? { get }; var subThoroughfare: String? { get }; var locality: String? { get }; var subLocality: String? { get }; var administrativeArea: String? { get }; var subAdministrativeArea: String? { get }; var postalCode: String? { get }; var isoCountryCode: String? { get }; var country: String? { get }; var timeZone: TimeZone? { get } }
+class CLGeocoder: NSObject { init(); var isGeocoding: Bool { get }; func reverseGeocodeLocation(_ l: CLLocation) async throws -> [CLPlacemark]; func reverseGeocodeLocation(_ l: CLLocation, preferredLocale: Locale?) async throws -> [CLPlacemark]; @preconcurrency func reverseGeocodeLocation(_ l: CLLocation, completionHandler: @escaping @Sendable ([CLPlacemark]?, (any Error)?) -> Void); func geocodeAddressString(_ a: String) async throws -> [CLPlacemark]; func geocodeAddressString(_ a: String, in region: CLRegion?) async throws -> [CLPlacemark]; func geocodeAddressString(_ a: String, in region: CLRegion?, preferredLocale: Locale?) async throws -> [CLPlacemark]; @preconcurrency func geocodeAddressString(_ a: String, completionHandler: @escaping @Sendable ([CLPlacemark]?, (any Error)?) -> Void); func cancelGeocode() }
 enum CLAuthorizationStatus: Int32 { case notDetermined, restricted, denied, authorizedAlways, authorizedWhenInUse }
 class CLLocationManager: NSObject { var delegate: (any CLLocationManagerDelegate)?; var desiredAccuracy: Double; var authorizationStatus: CLAuthorizationStatus { get }; var location: CLLocation? { get }; func requestWhenInUseAuthorization(); func startUpdatingLocation(); func stopUpdatingLocation(); func requestLocation() }
 protocol CLLocationManagerDelegate: AnyObject { }

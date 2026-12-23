@@ -355,7 +355,7 @@ struct FloorPlanDetailView: View {
             counts.append(AppLanguage.isRussian ? "\(doors) " + CraftText.plural(doors, "дверь", "двери", "дверей") : String(format: "Двери: %lld".tr, doors))
         }
         var text = counts.joined(separator: ", ")
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
         let total = OpeningCatalog.lines(for: [plan], factor: factor).reduce(0) { $0 + $1.total }
         if total > 0 {
             let guide: String = "ориентир 2026".tr

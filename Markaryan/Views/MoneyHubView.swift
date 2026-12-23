@@ -66,6 +66,7 @@ struct MoneyHubView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .helperScreen("Деньги")
+        .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
         .task(id: store.activeProjectID) { list = store.activeProjectID.flatMap { ShoppingListStore().load($0.uuidString) } }
         // Голосом — те же действия, что в сводке объекта: оплата этапов договора и задачи по названию.
         .assistantScreen("object", title: store.projectDisplayName, tools: ObjectDashboard.assistantTools,
@@ -306,22 +307,14 @@ struct MoneySpendingSection: View {
         Self.builtInTitles.contains(item.title) ? item.title.tr : item.title
     }
 
-    /// Сумма — к факту статьи; 5 секунд «Отменить» вернут прежний факт.
+    /// Сумма — записью в траты статьи: с датой и «Отменить».
     private func addSpend() {
-        let store = self.store
         guard let item = spending else { return }
         spending = nil
         let typed = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
         amountText = ""
-        guard let value = SpokenNumber.parse(typed), value.isFinite, value > 0, value < 1e12,
-              let index = store.budgetItems.firstIndex(where: { $0.id == item.id }) else { return }
-        let object = store.activeProjectID
-        let previous = store.budgetItems[index].actual
-        withAnimation(.snappy) { store.budgetItems[index].actual = previous + value }
+        guard let value = SpokenNumber.parse(typed), value > 0 else { return }
+        store.changeMoney(undo: "Трата записана") { $0.add(SpendRecord(itemID: item.id, amount: value)) }
         Haptics.success()
-        UndoCenter.shared.offer("Трата записана".tr) {
-            guard store.activeProjectID == object, let i = store.budgetItems.firstIndex(where: { $0.id == item.id }) else { return }
-            withAnimation(.snappy) { store.budgetItems[i].actual = previous }
-        }
     }
 }

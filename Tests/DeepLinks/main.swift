@@ -27,6 +27,8 @@ check(link("smetapro://project?id=\(id.uuidString)") == .project(id), "project?i
 check(link("smetapro://project/\(id.uuidString)") == .project(id), "project/id")
 check(link("smetapro://project?id=broken") == .project(nil), "битый id → вкладка")
 check(link("smetapro://project") == .project(nil), "project без id")
+check(link("smetapro://spending?id=\(id.uuidString)") == .spending(id) && link("smetapro://spending") == .spending(nil), "бюджет на экране блокировки → «На что ушло»")
+check(DeepLink.spending(id).url.absoluteString == "smetapro://spending?id=\(id.uuidString)" && DeepLink.spending(nil).name == "spending", "spending: ссылка и имя")
 check(link("smetapro://feature/docs") == .feature("docs"), "feature")
 check(link("smetapro://feature?id=photoRoom") == .feature("photoRoom"), "feature?id")
 check(link("smetapro://feature/../../etc") == nil || link("smetapro://feature/../../etc") == .feature(".."), "feature: путь не уходит")
@@ -41,7 +43,7 @@ check(DeepLink.isFeatureID("docs") && !DeepLink.isFeatureID("") && !DeepLink.isF
 check(!DeepLink.isFeatureID("плитка"), "isFeatureID: только латиница")
 
 // 2. Каноническая ссылка разбирается обратно.
-let all: [DeepLink] = [.voice, .scan(.room), .scan(.house), .scan(.ar), .estimate, .demo, .project(nil), .project(id), .shopping,
+let all: [DeepLink] = [.voice, .scan(.room), .scan(.house), .scan(.ar), .estimate, .demo, .project(nil), .project(id), .spending(nil), .spending(id), .shopping,
                        .feature("purchase"), .home, .design, .result(ResultAddress(.payment, id: id.uuidString, object: id))]
 for l in all { check(DeepLink(url: l.url) == l, "туда-обратно \(l.url.absoluteString)") }
 check(DeepLink.voice.url.absoluteString == "smetapro://voice", "url voice")

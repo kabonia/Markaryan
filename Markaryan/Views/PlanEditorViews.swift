@@ -1725,7 +1725,7 @@ struct PlanEditorView: View {
     }
 
     private func openingRows(_ plan: FloorPlan) -> [OpeningRow] {
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
         return plan.segments.filter { $0.kind != .wall }.compactMap { segment in
             guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
             let title = segment.kind == .window ? "Окно" : (segment.kind == .door ? "Дверь" : "Проём")

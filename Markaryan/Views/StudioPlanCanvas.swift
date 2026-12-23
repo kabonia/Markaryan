@@ -822,7 +822,7 @@ private struct StudioOpeningsCard: View {
     /// «ПВХ · 1‑кам. · Г+П/О · ≈ 40 500 ₽» или «Тип не выбран»; у проёма без двери — nil.
     private func typeLine(_ pick: StudioOpeningPick) -> String? {
         guard let segment = plan(pick.room)?.segments.first(where: { $0.id == pick.id }) else { return nil }
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
         return PlanEditorView.typeLine(segment, factor: factor)
     }
 
