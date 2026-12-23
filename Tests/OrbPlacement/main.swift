@@ -9,46 +9,55 @@ let size = CGSize(width: 390, height: 763)
 func rest(_ buttons: [CGRect] = [], left: Bool = false, y: Double = -1, bottom: CGFloat = 70, in s: CGSize = size) -> CGPoint {
     OrbPlacement.rest(in: s, onLeft: left, storedY: y, defaultBottom: bottom, buttons: buttons)
 }
+/// Половина шара и крайние места: 12 от края сбоку, 8 сверху и снизу.
+let r = OrbPlacement.touch / 2, leftX = 12 + r, topY = 8 + r
 func covers(_ point: CGPoint, _ buttons: [CGRect]) -> Bool { buttons.contains { OrbPlacement.frame(point).intersects($0) } }
 
 // Без кнопок — как раньше.
-check(rest() == CGPoint(x: 390 - 12 - 30, y: 763 - 70 - 30), "default place")
-check(rest(left: true).x == 42 && rest(y: 0.5).y == 381.5, "other side and dragged")
-check(rest(y: 2, bottom: 0).y == 763 - 38 && rest(y: 0).y == 38, "never off the screen")
+check(rest() == CGPoint(x: 390 - 12 - r, y: 763 - 70 - r), "default place")
+check(rest(left: true).x == leftX && rest(y: 0.5).y == 381.5, "other side and dragged")
+check(rest(y: 2, bottom: 0).y == 763 - topY && rest(y: 0).y == topY, "never off the screen")
 check(rest(y: 0.97) == rest(), "dragged onto the tabs — not lower than its own place")
 
 // Закреплённая кнопка во всю ширину.
 let send = CGRect(x: 20, y: 763 - 66, width: 350, height: 56)
 let over = rest([send], bottom: 16)
-check(!covers(over, [send]) && over.y == send.minY - 8 - 30, "above the pinned button")
+check(!covers(over, [send]) && over.y == send.minY - 8 - r, "above the pinned button")
 check(rest([send], bottom: 120) == rest(bottom: 120), "already above — does not move")
 // Перетащили прямо на кнопку — тоже поднимается, а без неё возвращается.
 let dragged = Double((send.midY) / size.height)
 check(!covers(rest([send], y: dragged, bottom: 8), [send]), "a dragged orb leaves the button too")
 check(rest(y: dragged, bottom: 8).y == send.midY, "and comes back when the button is gone")
-check(rest([send], left: true, y: dragged, bottom: 8).x == 42 && !covers(rest([send], left: true, y: dragged, bottom: 8), [send]), "on the left as well")
+check(rest([send], left: true, y: dragged, bottom: 8).x == leftX && !covers(rest([send], left: true, y: dragged, bottom: 8), [send]), "on the left as well")
 
 // Две кнопки друг над другом: «Оплатил» и под ней «Отменить».
 let paid = CGRect(x: 20, y: send.minY - 64, width: 350, height: 56)
-check(!covers(rest([send, paid], bottom: 16), [send, paid]) && rest([send, paid], bottom: 16).y == paid.minY - 38, "above both")
+check(!covers(rest([send, paid], bottom: 16), [send, paid]) && rest([send, paid], bottom: 16).y == paid.minY - topY, "above both")
 check(rest([paid, send], bottom: 16) == rest([send, paid], bottom: 16), "order does not matter")
 // Кнопка только слева: шар справа ей не мешает.
 let half = CGRect(x: 20, y: 763 - 66, width: 170, height: 56)
 check(rest([half], bottom: 16) == rest(bottom: 16), "a button on the other side")
 check(!covers(rest([half], left: true, bottom: 16), [half]), "but on its own side it is avoided")
 // Экран оставил шару место в ряду кнопок, а отметил весь ряд: шар стоит на своём месте, пока его не перетащили.
-let row = CGRect(x: 0, y: 763 - 80, width: 390, height: 80), slot = CGRect(x: 318, y: 763 - 70, width: 60, height: 60)
+let row = CGRect(x: 0, y: 763 - 80, width: 390, height: 80), slot = CGRect(x: 314, y: 763 - 74, width: 64, height: 64)
 let inSlot = OrbPlacement.rest(in: size, onLeft: false, storedY: -1, defaultBottom: 10, buttons: [row], slot: slot)
 check(OrbPlacement.frame(inSlot) == slot, "its own place in the row (\(inSlot))")
-check(OrbPlacement.rest(in: size, onLeft: false, storedY: -1, defaultBottom: 10, buttons: [row]).y == row.minY - 38, "without the place — above the row")
+check(OrbPlacement.rest(in: size, onLeft: false, storedY: -1, defaultBottom: 10, buttons: [row]).y == row.minY - topY, "without the place — above the row")
 let moved = OrbPlacement.rest(in: size, onLeft: true, storedY: 0.95, defaultBottom: 10, buttons: [row], slot: slot)
-check(!covers(moved, [row]) && moved.x == 42, "dragged onto the row — above it")
+check(!covers(moved, [row]) && moved.x == leftX, "dragged onto the row — above it")
 let two2 = OrbPlacement.rest(in: size, onLeft: false, storedY: -1, defaultBottom: 10, buttons: [row, CGRect(x: 300, y: 763 - 74, width: 80, height: 30)], slot: slot)
 check(two2.y < slot.minY, "another button over its place still wins")
+// Студия: место в верхнем ряду, 48 — шар стоит ровно на нём и уменьшается; перетащили — снова обычный.
+let small = CGRect(x: 330, y: 4, width: 48, height: 48)
+let studio = OrbPlacement.rest(in: size, onLeft: true, storedY: -1, defaultBottom: 700, buttons: [], slot: small)
+check(studio == CGPoint(x: 354, y: 28), "exactly on its place at the top edge (\(studio))")
+check(OrbPlacement.scale(storedY: -1, slot: small) == 0.75 && OrbPlacement.scale(storedY: 0.5, slot: small) == 1, "smaller only on its place")
+check(OrbPlacement.scale(storedY: -1, slot: nil) == 1 && OrbPlacement.scale(storedY: -1, slot: slot) == 1, "full size elsewhere")
+check(OrbPlacement.scale(storedY: -1, slot: CGRect(x: 0, y: 0, width: 20, height: 20)) * OrbPlacement.touch == 44, "never smaller than a finger")
 
 // Места нет совсем: шар остаётся на экране.
 let wall = CGRect(x: 0, y: 0, width: 390, height: 763)
-check(rest([wall]).y == 38, "nowhere to go — at the top, still on the screen")
+check(rest([wall]).y == topY, "nowhere to go — at the top, still on the screen")
 let tiny = CGSize(width: 50, height: 40)
 check(rest(in: tiny).x.isFinite && rest(in: tiny).y.isFinite, "a tiny window")
 

@@ -366,7 +366,7 @@ final class NikaOrbLayerView: UIView {
 
 // MARK: - 2. Шар на экране: перетаскивается и прилипает к краю
 
-/// Где сейчас шар на экране (зона нажатия 60 pt, глобальные координаты): окно помощника ловит касания только здесь.
+/// Где сейчас шар на экране (зона нажатия, глобальные координаты): окно помощника ловит касания только здесь.
 struct NikaOrbFrameKey: PreferenceKey {
     static let defaultValue: CGRect? = nil
     static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
@@ -404,8 +404,8 @@ struct NikaFloatingOrb: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let touch = OrbPlacement.touch   // зона нажатия
-    private let orb: CGFloat = 54     // видимый шар
+    static let touch = OrbPlacement.touch   // зона нажатия: графитовая подложка
+    private let orb: CGFloat = 54     // янтарный шар в ней
     static let edge = OrbPlacement.edge     // отступ от края после прилипания
     private var touch: CGFloat { Self.touch }
 
@@ -425,9 +425,12 @@ struct NikaFloatingOrb: View {
             let point = dragging
                 ? OrbPlacement.clamped(CGPoint(x: rest.x + drag.width, y: rest.y + drag.height), in: geo.size, edge: 6)
                 : rest
+            let scale = dragging ? 1 : OrbPlacement.scale(storedY: storedY, slot: slot)
 
-            NikaOrb(size: orb, isOff: isOff)
-                .frame(width: touch, height: touch)
+            NikaOrb(size: orb * scale, isOff: isOff)
+                .frame(width: touch * scale, height: touch * scale)
+                // Графит — тот же, что у плашки: шар в неё и превращается.
+                .background { NikaPlate(shape: Circle()).shadow(color: Color.black.opacity(0.28), radius: 10, x: 0, y: 5) }
                 .contentShape(Circle())
                 .scaleEffect(dragging ? 1.1 : 1)
                 .background(GeometryReader { frame in

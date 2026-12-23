@@ -201,9 +201,9 @@ struct NikaStrip: View {
     }
 }
 
-/// Корпус: днём графит, вечером — графит светлее фона, с тонкой линией.
-private struct NikaPlate: View {
-    let shape: RoundedRectangle
+/// Корпус Ники — шара, плашки и панели: днём графит, вечером — графит светлее фона, с тонкой линией.
+struct NikaPlate<Plate: InsettableShape>: View {
+    let shape: Plate
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
