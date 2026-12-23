@@ -443542,6 +443542,29 @@
           }
         }
       }
+    },
+    "Все комнаты объекта: суммы по этапам станут планом трат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All rooms of the project: stage totals become the spending plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las habitaciones del proyecto: los importes por etapas serán el plan de gastos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目的所有房间：各阶段金额将成为支出计划"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

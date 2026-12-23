@@ -808,6 +808,11 @@ private enum AssistantText {
 
 // MARK: - Правила
 
+/// Стена, названная буквой: «стена Б» — сторона контура 1 → номер 101. Какая это стена плана, знает открытая комната (`WallNames`).
+enum WallLetters {
+    static let base = 100
+}
+
 private enum AssistantRules {
     // Глаголы и словари
     static let openVerbs = ["открой", "открыть", "откро", "покажи", "показать", "перейди", "перейти", "зайди", "зайти", "иди", "запусти",
@@ -2561,8 +2566,6 @@ extension AssistantRules {
         return nil
     }
 
-    /// Буква вместо номера: «стена Б» — сторона контура 1 → 101. Какая это стена плана, знает открытая комната (`WallNames`).
-    static let wallLetterBase = 100
     private static let wallLetters: [String: Int] = {
         let ru = ["а", "б", "в", "г", "д", "е", "ж", "з", "и", "к", "л", "м", "н", "о", "п", "р"]
         let en = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"]
@@ -2578,7 +2581,7 @@ extension AssistantRules {
         guard k < t.count, let index = wallLetters[t[k]] else { return nil }
         let words: Set<String> = ["а", "в", "и", "к", "о", "a", "i"]
         if words.contains(t[k]), k + 1 < t.count { return nil }
-        return wallLetterBase + index
+        return WallLetters.base + index
     }
 
     /// Номер стены: «стена 2», «стену номер 3», «вторую стену», «wall 2»; `at` — где во фразе это число.
@@ -2592,7 +2595,7 @@ extension AssistantRules {
             let unitAfter = next < t.count ? AssistantText.unit(t[next]) : nil
             if !["m", "cm", "mm"].contains(unitAfter ?? "") { return (Int(value), k) }
         }
-        if k < t.count, ["буква", "букву", "letter"].contains(t[k]), k + 1 < t.count, let index = wallLetters[t[k + 1]] { return (wallLetterBase + index, k + 1) }
+        if k < t.count, ["буква", "букву", "letter"].contains(t[k]), k + 1 < t.count, let index = wallLetters[t[k + 1]] { return (WallLetters.base + index, k + 1) }
         if let letter = wallLetter(t, at: k) { return (letter, k) }
         let ordinals: [(String, Int)] = [("перв", 1), ("втор", 2), ("трет", 3), ("четверт", 4), ("пят", 5), ("шест", 6), ("седьм", 7), ("восьм", 8),
                                          ("first", 1), ("second", 2), ("third", 3), ("fourth", 4), ("fifth", 5), ("sixth", 6)]
