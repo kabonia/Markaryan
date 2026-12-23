@@ -47,6 +47,8 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     @Published var surface: ARSurface = .floor
     /// Что мешает прямо сейчас: камера ещё не готова или точка не подошла. nil — экран говорит, что делать дальше. Русский ключ.
     @Published var problem: String? = "Медленно наведите камеру на освещённую поверхность"
+    /// Камера остановилась с ошибкой: внизу — «Заново», а не кнопки точек.
+    @Published private(set) var failed = false
     /// Макет поставлен на площадке.
     @Published private(set) var placed = false
     @Published var points: [SIMD3<Float>] = []
@@ -83,9 +85,9 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     /// Opens the camera immediately if access was granted earlier (no extra tap on every launch).
     func checkExistingAccess() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: permission = true
+        case .authorized: permission = true; denied = false
         case .denied, .restricted: denied = true
-        default: break
+        default: denied = false
         }
     }
     func requestAccess() {
@@ -98,9 +100,22 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     func start(_ view: ARView) {
         arView = view
         view.session.delegate = self
+        failed = false
+        view.session.run(Self.config, options: [.resetTracking, .removeExistingAnchors])
+        watchCentre()
+    }
+    private static var config: ARWorldTrackingConfiguration {
         let config = ARWorldTrackingConfiguration()
         config.planeDetection = [.horizontal, .vertical]
-        view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
+        return config
+    }
+    /// Вернулись с проверки комнаты: камера снова идёт, углы на своих местах.
+    func resume() {
+        guard readinessTimer == nil, !failed, let arView else { return }
+        arView.session.run(Self.config)
+        watchCentre()
+    }
+    private func watchCentre() {
         readinessTimer?.cancel()
         // Check the centre point ~8 times per second instead of on every camera frame (60 fps):
         // less CPU and heat, the reticle still feels instant.
@@ -158,7 +173,10 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         let message = error.localizedDescription
-        Task { @MainActor in self.problem = String(format: "Камера недоступна: %@. Нажмите «Заново».".tr, message); self.ready = false; self.trackingNormal = false }
+        Task { @MainActor in
+            self.problem = String(format: "Камера недоступна: %@. Нажмите «Заново».".tr, message)
+            self.ready = false; self.trackingNormal = false; self.failed = true
+        }
     }
     func reset() {
         anchors.forEach { $0.removeFromParent() }; anchors.removeAll(); previewAnchor?.removeFromParent(); previewAnchor = nil; points.removeAll(); floorY = nil; placed = false
@@ -167,9 +185,11 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         guard !points.isEmpty else { return }
         points.removeLast()
         if points.isEmpty { floorY = nil }
+        if trackingNormal { problem = nil }
         redraw()
     }
-    private func refuse(_ text: String) {
+    /// Почему не вышло — текстом и толчком, на несколько секунд.
+    func refuse(_ text: String) {
         problem = text
         Haptics.warning()
         refusal?.cancel()
@@ -469,7 +489,9 @@ struct ARMeasureView: View {
                 introPage
             }
         }
-        .onAppear(perform: begin)
+        .onAppear { begin(); model.resume() }
+        // Доступ к камере включили в «Настройках», а приложение осталось открытым.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in if !model.permission { model.checkExistingAccess() } }
         .onDisappear { model.stop(); RoomRetaking.shared.stop() }
         // Углы набраны: ссылка и голос их не закроют.
         .holdsScreen(!model.points.isEmpty || draft != nil)
@@ -574,7 +596,9 @@ struct ARMeasureView: View {
 
     private var strip: some View {
         CameraStrip {
-            if model.mode == .preview { previewControls } else {
+            if model.failed {
+                PrimaryButton(title: "Заново", icon: "arrow.counterclockwise") { model.restart() }
+            } else if model.mode == .preview { previewControls } else {
                 if !readout.isEmpty { readoutLine }
                 measureControls
             }
@@ -585,6 +609,7 @@ struct ARMeasureView: View {
         switch model.mode {
         case .distance: return model.points.count == 2 ? "≈ " + Units.length(model.distance) : ""
         case .area:
+            if let wall = model.wall, model.surface == .wall { return "≈ " + Units.area(wall.area) }
             if model.surface == .wall { return model.points.count >= 2 ? "≈ " + Units.length(MeasurementGeometry.distance(model.points[0], model.points[1])) : "" }
             return model.points.count >= 3 ? "≈ " + Units.area(model.area) : ""
         case .preview: return ""
@@ -608,8 +633,13 @@ struct ARMeasureView: View {
 
     private var measureControls: some View {
         HStack(spacing: 8) {
-            CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.points.isEmpty) { model.undo() }
-                .accessibilityLabel(Text(model.mode == .area && model.surface == .floor ? "Отменить угол" : "Отменить точку"))
+            if model.points.isEmpty, model.mode == .distance, Self.levelReady {
+                // Отменять нечего — на этом месте дорога к «Уровню».
+                CameraStripButton(symbol: "level.fill", title: "Уровень") { AppNavigator.shared.open(.bubbleLevel) }
+            } else {
+                CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.points.isEmpty) { model.undo() }
+                    .accessibilityLabel(Text(model.mode == .area && model.surface == .floor ? "Отменить угол" : "Отменить точку"))
+            }
             if model.measured, model.mode == .distance || model.surface == .wall {
                 PrimaryButton(title: "Готово", icon: "checkmark") { finish() }
                 CameraStripButton(symbol: "arrow.counterclockwise", title: "Ещё замер") { model.reset() }
@@ -621,6 +651,9 @@ struct ARMeasureView: View {
             }
         }
     }
+
+    /// Экран «Уровень» уже есть; пока его нет, навигатор ведёт обратно в рулетку.
+    private static var levelReady: Bool { AppNavigator.shared.named(.bubbleLevel) == .bubbleLevel }
 
     private var pointTitle: String { model.mode == .area ? (model.surface == .wall && model.points.count == 2 ? "Отметить верх" : "Отметить угол") : "Отметить точку" }
 
@@ -637,8 +670,7 @@ struct ARMeasureView: View {
             if model.surface == .wall {
                 if let wall = model.wall { result = RulerResult(kind: .wall(wall)) }
             } else if MeasurementGeometry.selfIntersects(model.points) {
-                model.problem = "Последняя стена пересекает другие. Отметьте недостающий угол или отмените лишний"
-                Haptics.warning()
+                model.refuse("Последняя стена пересекает другие. Отметьте недостающий угол или отмените лишний")
             } else if forRoom {
                 saveRoom()
             } else {
@@ -731,7 +763,7 @@ struct ARMeasureView: View {
                 if model.supported {
                     MaketEmptyState(clip: "ruler", title: "Нужна камера", text: "Наводите крестик и отмечайте точки — длина и площадь посчитаются сами. Видео не записывается.",
                                     button: model.denied ? "Открыть настройки" : "Включить камеру", icon: "camera") {
-                        if model.denied { MaketCamera.openSettings(from: forRoom ? .scanRoom : (model.mode == .area ? .area : .ruler)) } else { model.requestAccess() }
+                        if model.denied { MaketCamera.openSettings(from: forRoom ? (RoomScanView.lidarAvailable ? .outlineFloor : .scanRoom) : (model.mode == .area ? .area : .ruler)) } else { model.requestAccess() }
                     }
                 } else {
                     MaketEmptyState(clip: "ruler", title: "Рулетка здесь не работает", text: "На этом устройстве камера не меряет расстояния. Впишите размеры с обычной рулетки.",
@@ -754,7 +786,7 @@ struct ARMeasureView: View {
     /// Комната по углам пола: дальше — её название, потолок, окна и двери.
     private func saveRoom() {
         result = nil
-        guard let plan = FloorPlanBuilder.fromContour(model.points, name: "") else { return }
+        guard draft == nil, let plan = FloorPlanBuilder.fromContour(model.points, name: "") else { return }
         Task { @MainActor in
             // Лист результата должен закрыться раньше, чем откроется проверка.
             if !forRoom { try? await Task.sleep(for: .milliseconds(450)) }
@@ -767,7 +799,12 @@ struct ARMeasureView: View {
         store.track("contour_plan_saved")
         model.reset()
         dismiss()
-        Task { @MainActor in try? await Task.sleep(for: .milliseconds(450)); store.planToOpen = room }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            // Проверка закрыта вместе с рулеткой: экран больше ничего не держит.
+            draft = nil
+            store.planToOpen = room
+        }
     }
 
     private func startAgain() {
@@ -895,7 +932,9 @@ struct RulerResultSheet: View {
                     floor(.screed, "square.stack.3d.down.right"), floor(.selfLeveling, "drop"), floor(.insulation, "square.3.layers.3d")]
         case .wall(let wall):
             func side(_ kind: CalculationKind, _ symbol: String) -> Target {
-                Target(title: kind.title, symbol: symbol, transfer: ARTransfer(kind: kind, key: "area", value: area, extra: ["openings": 0]))
+                // Окна и двери уже вычтены: у калькулятора, где есть такое поле, — ноль, а не число из примера.
+                let extra: [String: Double] = kind.fields.contains { $0.id == "openings" } ? ["openings": 0] : [:]
+                return Target(title: kind.title, symbol: symbol, transfer: ARTransfer(kind: kind, key: "area", value: area, extra: extra))
             }
             let gaps = openings.reduce(0) { $0 + (CalculationEngine.parse($1.width) ?? 0) }
             let paper = ARTransfer(kind: .wallpaper, key: "perimeter", value: wall.length, extra: ["height": wall.height, "openings": gaps])

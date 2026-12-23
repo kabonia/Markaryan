@@ -7,6 +7,9 @@ struct MaketPlanDrawing: View {
     let polygon: [PlanPoint]
     var openings: [PlanSegment] = []
     var highlight: Int? = nil
+    /// Перегородки внутри комнаты: у них нет буквы, но на чертеже они есть.
+    var partitions: [PlanSegment] = []
+    var columns: [PlanColumn] = []
     /// Сверенные рулеткой стены — с галочкой.
     var checked: [Int] = []
     /// Размеры ещё не введены: у стен только буквы.
@@ -85,6 +88,18 @@ struct MaketPlanDrawing: View {
             wall.addLine(to: fit.point(polygon[(index + 1) % polygon.count]))
             let color: Color = index == highlight ? Theme.fill : Theme.ink
             context.stroke(wall, with: .color(color), style: StrokeStyle(lineWidth: 7, lineCap: .square))
+        }
+        for partition in partitions {
+            var line = Path()
+            line.move(to: fit.point(partition.start))
+            line.addLine(to: fit.point(partition.end))
+            context.stroke(line, with: .color(Theme.ink), style: StrokeStyle(lineWidth: 5, lineCap: .square))
+        }
+        for column in columns {
+            var shape = Path()
+            shape.addLines(column.footprint.map(fit.point))
+            shape.closeSubpath()
+            context.fill(shape, with: .color(Theme.ink))
         }
         for opening in openings {
             let a = fit.point(opening.start), b = fit.point(opening.end)
@@ -338,6 +353,7 @@ struct MeasureTile: View {
 
 struct MaketManualRoomView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var openPlace
     @Environment(\.dismiss) private var dismiss
 
     enum Step: Int, Hashable, CaseIterable { case shape, sizes, openings }
@@ -368,10 +384,11 @@ struct MaketManualRoomView: View {
 
     /// Значение для чертежа: своё, а пока его нет — из примера.
     private var values: [Double] {
-        shape.parameters.map { parameter in
+        let typed: [Double?] = shape.parameters.map { parameter in
             let text = parameter.id < texts.count ? texts[parameter.id] : ""
-            return text.isEmpty ? parameter.value : (CalculationEngine.parse(text) ?? 0)
+            return text.isEmpty ? nil : (CalculationEngine.parse(text) ?? 0)
         }
+        return shape.filled(typed)
     }
     private var polygon: [PlanPoint]? { shape.polygon(values) }
     private var allTyped: Bool { shape.parameters.allSatisfy { $0.id < texts.count && !texts[$0.id].isEmpty } }
@@ -469,8 +486,8 @@ struct MaketManualRoomView: View {
                 }
                 MaketActionGroup {
                     MaketActionRow(symbol: "scribble.variable", title: "Другая форма или вся квартира", detail: "нарисуйте пальцем или стена за стеной") {
-                        dismiss()
-                        AppNavigator.shared.open(.drawRoom)
+                        // «Назад» с рисунка — сюда же: введённое название не пропадёт.
+                        openPlace(.drawRoom)
                     }
                 }
             }
@@ -490,7 +507,7 @@ struct MaketManualRoomView: View {
 
     private var isCeiling: Bool { current >= shape.parameters.count }
     private var typed: String { isCeiling ? ceiling : (current < texts.count ? texts[current] : "") }
-    private var example: String { MaketMeasureText.meters(isCeiling ? Self.usualCeiling : shape.parameters[current].value) }
+    private var example: String { MaketMeasureText.meters(isCeiling ? Self.usualCeiling : values[current]) }
     /// Потолок можно не мерить: останется обычный, с пометкой «примерно». Стены — только свои.
     private var canNext: Bool { isCeiling ? (1.8...8).contains(height) : (!typed.isEmpty && (CalculationEngine.parse(typed) ?? 0) > 0) }
 
@@ -612,6 +629,7 @@ struct MaketManualRoomView: View {
     }
 
     private func create() {
+        guard !saved else { return }
         guard let plan else { Haptics.warning(); return }
         saved = true
         store.floorPlans.append(plan.measured(.manual, ceilingGuessed: ceiling.isEmpty))
@@ -777,6 +795,7 @@ struct MaketOpeningEditor: View {
                     field("Высота, м", $height)
                     if draft.kind == .window { field("Подоконник от пола, м", $sill) }
                 }
+                if draft.kind == .window || draft.kind == .door { typeSection }
                 if !isNew {
                     Section {
                         Button(role: .destructive) { delete(draft.id); dismiss() } label: { Label("Удалить", systemImage: "trash").frame(minHeight: 44) }
@@ -798,6 +817,25 @@ struct MaketOpeningEditor: View {
             width = MaketMeasureText.meters(draft.width)
             height = MaketMeasureText.meters(draft.height)
             sill = MaketMeasureText.meters(draft.sill)
+        }
+    }
+
+    /// Вид окна или двери с ценой — тот же выбор, что в «Окнах и дверях».
+    private var typeSection: some View {
+        let label = draft.kind == .window ? draft.window.map { OpeningLabels.window($0, localized: true) } : draft.door.map { OpeningLabels.door($0, localized: true) }
+        let now = typed
+        return Section {
+            NavigationLink {
+                OpeningTypeEditor(kind: now.kind, width: now.width, height: now.height, sill: now.sill, window: $draft.window, door: $draft.door)
+            } label: {
+                HStack {
+                    Text("Тип и цена")
+                    Spacer(minLength: 8)
+                    Text(label ?? "Тип не выбран".tr).foregroundStyle(label == nil ? Theme.muted : Theme.accent)
+                        .lineLimit(2).multilineTextAlignment(.trailing)
+                }
+                .frame(minHeight: 44)
+            }
         }
     }
 

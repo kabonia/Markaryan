@@ -31,6 +31,8 @@ enum SurfaceCaptureOutcome: Equatable {
     @Published var permission = false
     @Published var denied = false
     @Published var outcome: Result<SurfaceCaptureOutcome, Error>?
+    /// Камера остановилась с ошибкой: внизу — «Заново».
+    @Published private(set) var failed = false
     var arView: ARView?
     private var readinessTimer: AnyCancellable?
     private var anchors: [AnchorEntity] = []
@@ -55,9 +57,9 @@ enum SurfaceCaptureOutcome: Equatable {
 
     func checkExistingAccess() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: permission = true
+        case .authorized: permission = true; denied = false
         case .denied, .restricted: denied = true
-        default: break
+        default: denied = false
         }
     }
     func requestAccess() {
@@ -75,7 +77,9 @@ enum SurfaceCaptureOutcome: Equatable {
         config.planeDetection = [.horizontal, .vertical]
         // С лидаром прицел попадает и в кривую поверхность (сетка), без него — в найденные и оценённые плоскости.
         if lidar { config.sceneReconstruction = .mesh }
+        failed = false
         view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
+        readinessTimer?.cancel()
         readinessTimer = Timer.publish(every: 0.12, on: .main, in: .common).autoconnect().sink { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -85,6 +89,7 @@ enum SurfaceCaptureOutcome: Equatable {
         }
         status = step?.prompt ?? status
     }
+    func restart() { reset(); if let arView { start(arView) } }
     func stop() { readinessTimer?.cancel(); readinessTimer = nil; arView?.session.pause() }
 
     func centerHit() -> P3? {
@@ -171,8 +176,9 @@ enum SurfaceCaptureOutcome: Equatable {
         switch camera.trackingState {
         case .normal: normal = true; message = nil
         case .limited(.excessiveMotion): normal = false; message = "Двигайте iPhone медленнее"
-        case .limited(.insufficientFeatures): normal = false; message = "Мало ориентиров. Выберите освещённую фактурную поверхность"
-        default: normal = false; message = "Осматривайте поверхность: AR уточняет положение"
+        case .limited(.insufficientFeatures): normal = false; message = "Мало ориентиров: включите свет или наведите на что‑нибудь с рисунком"
+        case .limited(.relocalizing): normal = false; message = "Наведите камеру туда, где уже отмечали, — продолжим с того же места"
+        default: normal = false; message = "Осмотритесь камерой вокруг — она ищет пол и стены"
         }
         Task { @MainActor in
             self.trackingNormal = normal
@@ -180,14 +186,16 @@ enum SurfaceCaptureOutcome: Equatable {
         }
     }
     nonisolated func sessionWasInterrupted(_ session: ARSession) {
-        Task { @MainActor in self.ready = false; self.trackingNormal = false; self.status = "AR приостановлен. После возврата начните заново." }
+        Task { @MainActor in self.ready = false; self.trackingNormal = false }
     }
-    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
-        Task { @MainActor in self.reset(); if let view = self.arView { self.start(view) } }
-    }
+    /// Позвонили или свернули приложение: точки остаются, камера ищет прежнее место — как в «Рулетке».
+    nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         let message = error.localizedDescription
-        Task { @MainActor in self.status = String(format: "Камера недоступна: %@. Нажмите «Сбросить».".tr, message); self.ready = false; self.trackingNormal = false }
+        Task { @MainActor in
+            self.status = String(format: "Камера недоступна: %@. Нажмите «Заново».".tr, message)
+            self.ready = false; self.trackingNormal = false; self.failed = true
+        }
     }
 }
 
@@ -246,6 +254,7 @@ struct SurfaceCaptureView: View {
             .padding(.top, 8)
         }
         .onAppear { model.checkExistingAccess() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in if !model.permission { model.checkExistingAccess() } }
         .onDisappear { model.stop() }
     }
 
@@ -275,7 +284,7 @@ struct SurfaceCaptureView: View {
             Text(model.supported ? "Приложение подскажет, куда навести: края, несколько точек по дуге, верх. Дугу, купол или шатёр оно подберёт само." : "Введите размеры вручную — расчёт по форме работает и без камеры.")
                 .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             if model.denied {
-                Text("Разрешите камеру в настройках iPhone, затем откройте AR снова.").font(.footnote).foregroundStyle(Theme.ink)
+                Text("Разрешите камеру в «Настройках» — потом продолжим отсюда же.").font(.footnote).foregroundStyle(Theme.ink)
                 Button { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } } label: { SecondaryActionLabel(title: "Открыть настройки", icon: "gear") }
             } else if model.supported {
                 PrimaryButton(title: "Включить камеру", icon: "camera") { model.requestAccess() }
@@ -300,8 +309,10 @@ struct SurfaceCaptureView: View {
     /// Узкая полоса: шаги, «Добавить точку», «Отменить», «Дальше». Итог — здесь же, когда точки набраны и целиться уже не надо.
     private var controls: some View {
         CameraStrip {
-            if model.outcome == nil, model.steps.count > 1 { stepsProgress }
+            if model.outcome == nil, !model.failed, model.steps.count > 1 { stepsProgress }
             switch model.outcome {
+            case nil where model.failed:
+                PrimaryButton(title: "Заново", icon: "arrow.counterclockwise") { model.restart() }
             case .success(let outcome):
                 outcomeView(outcome)
                 redo

@@ -1684,7 +1684,8 @@ struct PlanEditorView: View {
         let report = MeasureReport(plan)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketPlanDrawing(polygon: plan.outline, openings: plan.segments.filter { $0.kind != .wall }, checked: report.checked,
+                MaketPlanDrawing(polygon: plan.outline, openings: plan.segments.filter { $0.kind != .wall }, partitions: plan.partitions,
+                                 columns: plan.columns, checked: report.checked,
                                  title: Units.area(plan.area, digits: 1)) { side in
                     if let wall = walls.first(where: { names.side($0.number) == side }) { editWall(wall.number) }
                 }

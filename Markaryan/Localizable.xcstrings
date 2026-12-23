@@ -335902,6 +335902,75 @@
           }
         }
       }
+    },
+    "Добавьте дверь и окна — от них зависят дизайн и материалы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add the door and windows — the design and materials depend on them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade la puerta y las ventanas: de ellas dependen el diseño y los materiales."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请添加门和窗——设计和材料都取决于它们。"
+          }
+        }
+      }
+    },
+    "Разрешите камеру в «Настройках» — потом продолжим отсюда же.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow camera access in Settings — then we’ll pick up right here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite la cámara en Ajustes y seguiremos justo desde aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“设置”中允许使用相机，之后从这里继续。"
+          }
+        }
+      }
+    },
+    "Файл не записался — проверьте, есть ли место на iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file wasn’t saved — check that your iPhone has free space."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo no se guardó: comprueba si hay espacio en el iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件未保存——请检查 iPhone 是否有剩余空间。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

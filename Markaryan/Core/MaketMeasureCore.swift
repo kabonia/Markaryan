@@ -50,6 +50,21 @@ enum MaketRoomShape: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Размеры для чертежа: введённые, а на месте пустых — пример, который помещается в уже введённые стены. Иначе вырез из
+    /// примера (1,5 м) не влезал в узкую комнату, и дальше первой стены было не пройти.
+    func filled(_ typed: [Double?]) -> [Double] {
+        var out = parameters.map { $0.id < typed.count ? typed[$0.id] ?? $0.value : $0.value }
+        func free(_ index: Int) -> Bool { index >= typed.count || typed[index] == nil }
+        func fit(_ index: Int, _ most: Double) { if free(index) { out[index] = min(out[index], max(0.2, most)) } }
+        switch self {
+        case .rect: break
+        case .lShape: fit(2, (out[0] - 0.6) * 0.9); fit(3, (out[1] - 0.6) * 0.9)
+        case .uShape: fit(2, (out[0] - 0.6) * 0.9); fit(3, (out[1] - 0.6) * 0.9)
+        case .bevel: fit(2, (min(out[0], out[1]) - 0.4) * 0.9)
+        }
+        return out
+    }
+
     /// Контур пола по часовой стрелке (y — вниз), nil — размеры не складываются в комнату.
     func polygon(_ v: [Double]) -> [PlanPoint]? {
         guard v.count >= parameters.count else { return nil }
@@ -85,6 +100,9 @@ struct MaketOpeningDraft: Identifiable, Equatable {
     var width: Double
     var height: Double
     var sill: Double
+    /// Выбранный вид с ценой; nil — ещё не выбран.
+    var window: WindowSpec? = nil
+    var door: DoorSpec? = nil
 
     static func window(wall: Int, length: Double) -> MaketOpeningDraft {
         let width = min(1.45, max(0.4, length - 0.4))
@@ -139,6 +157,8 @@ enum MaketPlanBuilder {
         var segment = PlanSegment(kind: draft.kind, start: a + direction * offset, end: a + direction * (offset + width),
                                   height: min(max(0.3, draft.height), ceiling - sill - 0.02))
         segment.elevation = sill
+        segment.window = draft.kind == .window ? draft.window : nil
+        segment.door = draft.kind == .door ? draft.door : nil
         return segment
     }
 
@@ -156,7 +176,8 @@ enum MaketPlanBuilder {
             let direction = (side.b - side.a) * (1 / length)
             let t1 = (segment.start - side.a).dot(direction), t2 = (segment.end - side.a).dot(direction)
             return MaketOpeningDraft(id: segment.id, kind: segment.kind, wall: wall, offset: max(0, min(t1, t2)),
-                                     width: segment.length, height: segment.height, sill: segment.elevation ?? (segment.kind == .window ? 0.85 : 0))
+                                     width: segment.length, height: segment.height, sill: segment.elevation ?? (segment.kind == .window ? 0.85 : 0),
+                                     window: segment.window, door: segment.door)
         }
     }
 
@@ -167,18 +188,22 @@ enum MaketPlanBuilder {
         return outline.indices.map { (outline[$0], outline[($0 + 1) % outline.count]) }
     }
 
-    /// Заменить проёмы плана: прежние двери и окна уходят, новые встают на свои стены (тип окна или двери сохраняется).
+    /// Заменить проёмы плана: кого в списке нет — убрать, новые и поправленные поставить на свои стены. Остальные не трогаем:
+    /// у двери со скана — сторона открывания, а проём в перегородке не должен перескочить на наружную стену.
     static func replacingOpenings(_ plan: FloorPlan, with drafts: [MaketOpeningDraft]) -> FloorPlan {
         let polygon = plan.outline
         var updated = plan
         let old = Dictionary(plan.segments.filter { $0.kind != .wall }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var segments = plan.segments.filter { $0.kind == .wall }
+        let before = Dictionary(Self.drafts(plan).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for draft in drafts {
+            if let previous = old[draft.id], before[draft.id] == draft { segments.append(previous); continue }
             guard var segment = segment(draft, polygon: polygon, ceiling: plan.ceilingHeight) else { continue }
             segment.id = draft.id
             if let previous = old[draft.id], previous.kind == draft.kind {
-                segment.window = previous.window
-                segment.door = previous.door
+                segment.scanOpensOut = previous.scanOpensOut
+                // Петли — у начала проёма: направление остаётся прежним.
+                if (previous.end - previous.start).dot(segment.end - segment.start) < 0 { swap(&segment.start, &segment.end) }
             }
             segments.append(segment)
         }

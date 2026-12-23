@@ -177,6 +177,7 @@ struct RoomScanView: View {
             .sheet(isPresented: $showFound) { foundSheet }
             // Что мешает снимать — ещё и толчком: человек смотрит на стены и под ноги, а не на экран.
             .onChange(of: coach) { _, text in if text != nil { Haptics.warning() } }
+            .onChange(of: capture3D.problem) { _, problem in if problem != nil, coach == nil { Haptics.warning() } }
             .confirmationDialog("Закрыть скан? Текущая комната не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
                 Button("Закрыть", role: .destructive) { closeNow() }
                 Button("Продолжить", role: .cancel) {}
@@ -368,7 +369,7 @@ struct RoomScanView: View {
 
     private func start() {
         // Камеру ещё не разрешили или запретили: сначала объяснение и «Открыть настройки», а не чёрный экран.
-        guard !MaketCamera.gate else { cameraBlocked = true; return }
+        guard !MaketCamera.gate else { MaketCamera.wish = .scanRoom; cameraBlocked = true; return }
         error = nil
         guideSeen = true
         closed = false
@@ -520,13 +521,18 @@ struct RoomScanView: View {
 
     private var scanStrip: some View {
         CameraStrip {
-            Text("«Готово» — закончить, «Следующая комната» — снять ещё").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            // Переснимаем одну комнату — следующей здесь быть не может.
+            if retakingName == nil {
+                Text("«Готово» — закончить, «Следующая комната» — снять ещё").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 8) {
-                Button { Haptics.tap(); finishRoom(next: true) } label: {
-                    MaketButtonFace(title: "Следующая комната", kind: .second)
+                if retakingName == nil {
+                    Button { Haptics.tap(); finishRoom(next: true) } label: {
+                        MaketButtonFace(title: "Следующая комната", kind: .second)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.97))
                 PrimaryButton(title: "Готово", icon: "checkmark") { finishRoom(next: false) }
             }
         }
@@ -1177,6 +1183,8 @@ struct RoomScanView: View {
 
     /// Сохранить комнату после проверки (выровненную или как есть) и идти дальше, как раньше.
     private func commit(_ reviewed: FloorPlan) {
+        // Проверка закрылась — второе касание «Сохранить» уже лишнее.
+        guard review != nil else { return }
         // Одна комната пересъёмки — сначала вопрос; квартира из нескольких комнат прежнюю комнату не трогает.
         if retakingName != nil, !continuing, saved.isEmpty { askReplace = reviewed } else { keepRoom(new: reviewed) }
     }

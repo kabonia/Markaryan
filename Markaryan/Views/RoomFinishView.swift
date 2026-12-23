@@ -8,7 +8,20 @@ import SwiftUI
 /// и в конце спрашивает, заменить размеры или это новая комната.
 @MainActor final class RoomRetaking {
     static let shared = RoomRetaking()
-    private var asked: (room: UUID, at: Date, model: Bool)?
+    private static let key = "room.retaking"
+    /// На диске: за доступом к камере уходят в «Настройки», и iOS закрывает приложение — просьба не должна забыться.
+    private var asked: (room: UUID, at: Date, model: Bool)? {
+        get {
+            guard let saved = UserDefaults.standard.dictionary(forKey: Self.key), let room = (saved["room"] as? String).flatMap(UUID.init(uuidString:)),
+                  let time = saved["time"] as? Double else { return nil }
+            return (room, Date(timeIntervalSince1970: time), saved["model"] as? Bool ?? false)
+        }
+        set {
+            guard let newValue else { UserDefaults.standard.removeObject(forKey: Self.key); return }
+            let saved: [String: Any] = ["room": newValue.room.uuidString, "time": newValue.at.timeIntervalSince1970, "model": newValue.model]
+            UserDefaults.standard.set(saved, forKey: Self.key)
+        }
+    }
 
     /// Открыть съёмку этой комнаты. `model` — сразу «План + 3D как есть» (3D‑модель не сохранилась).
     func start(_ room: UUID, model: Bool = false) {
@@ -30,15 +43,10 @@ import SwiftUI
     /// Размеры прежней комнаты — по новой съёмке. Имя, дизайн, фото и записи остаются; «Отменить» возвращает прежние размеры.
     static func replace(_ room: UUID, with scan: FloorPlan, in store: AppStore) -> Bool {
         guard let before = store.floorPlans.first(where: { $0.id == room }) else { return false }
-        let photos = store.projectPhotos.filter { $0.roomID == room }
         store.savePlan(scan)
         guard store.retakeRoom(room, with: scan.id) else { return false }
         UndoCenter.shared.offer(String(format: "Размеры «%@» обновлены".tr, before.name.tr)) { [weak store] in
-            guard let store else { return }
-            store.updatePlanInAnyObject(before)
-            for photo in photos {
-                if let index = store.projectPhotos.firstIndex(where: { $0.id == photo.id }) { store.projectPhotos[index].wall = photo.wall }
-            }
+            store?.undoRetake(room)
         }
         store.track("room_retaken")
         return true
@@ -93,6 +101,8 @@ struct RoomFinishView: View {
     @State private var askDoor = false
     @State private var asked: FloorPlan?
     @State private var note: String?
+    /// Комната уже сохранена, экран закрывается: второе касание кнопки второй комнаты не заведёт.
+    @State private var saved = false
 
     init(plan: FloorPlan, retaking: UUID?, back: @escaping () -> Void, done: @escaping (UUID) -> Void) {
         _plan = State(initialValue: plan)
@@ -139,6 +149,7 @@ struct RoomFinishView: View {
     }
 
     private func save() {
+        guard !saved else { return }
         if plan.doors.isEmpty { askDoor = true } else { commit() }
     }
 
@@ -157,11 +168,14 @@ struct RoomFinishView: View {
 
     private func replace(_ ready: FloorPlan) {
         guard let retaking, RoomRetaking.replace(retaking, with: ready, in: store) else { keep(ready); return }
+        saved = true
         Haptics.success()
         done(retaking)
     }
 
     private func keep(_ ready: FloorPlan) {
+        guard !saved else { return }
+        saved = true
         store.savePlan(ready)
         Haptics.success()
         done(ready.id)
@@ -190,7 +204,8 @@ struct RoomSizesCard: View {
     var body: some View {
         let report = MeasureReport(plan)
         VStack(alignment: .leading, spacing: 12) {
-            MaketPlanDrawing(polygon: plan.outline, openings: plan.segments.filter { $0.kind != .wall }, highlight: wall?.id, checked: report.checked,
+            MaketPlanDrawing(polygon: plan.outline, openings: plan.segments.filter { $0.kind != .wall }, highlight: wall?.id,
+                             partitions: plan.partitions, columns: plan.columns, checked: report.checked,
                              title: Units.area(plan.area, digits: 1)) { wall = Wall(id: $0) }
                 .frame(height: 300)
                 .softCard()
@@ -327,7 +342,8 @@ struct RoomOpeningsCard: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Окна и двери")
             if drafts.isEmpty {
-                Text("Камера отметила только пол. Добавьте дверь и окна — от них зависят дизайн и материалы.").captionStyle()
+                Text(MaketMeasureLog.recorded(plan) == .camera ? "Камера отметила только пол. Добавьте дверь и окна — от них зависят дизайн и материалы."
+                                                                : "Добавьте дверь и окна — от них зависят дизайн и материалы.").captionStyle()
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(drafts) { draft in
@@ -335,6 +351,7 @@ struct RoomOpeningsCard: View {
                     .buttonStyle(PremiumPressStyle())
             }
             OpeningAddRow { kind in add(kind) }
+            if !drafts.isEmpty { Text(MeasureWords.orderNote.tr).captionStyle().fixedSize(horizontal: false, vertical: true) }
         }
         .sheet(item: $editing) { draft in
             MaketOpeningEditor(draft: draft, sides: MaketPlanBuilder.sides(plan), ceiling: plan.ceilingHeight, isNew: isNew,

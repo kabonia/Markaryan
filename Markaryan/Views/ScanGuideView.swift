@@ -669,7 +669,7 @@ struct CameraStrip<Content: View>: View {
     }
 }
 
-/// Кнопка‑значок в полосе камеры: 60 на 60, рядом с главной кнопкой.
+/// Кнопка‑значок в полосе камеры: 76 на 60, рядом с главной кнопкой.
 struct CameraStripButton: View {
     let symbol: String
     /// Русский ключ — подпись для VoiceOver и под значком.
@@ -684,7 +684,7 @@ struct CameraStripButton: View {
                 Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(enabled ? Theme.onScene : Theme.onScene.opacity(0.45))
-            .frame(width: 84, height: 60)
+            .frame(width: 76, height: 60)
             .background(Color.white.opacity(enabled ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .contentShape(Rectangle())
         }

@@ -146,21 +146,28 @@ enum MaketTape {
 
 /// Стены замкнулись, пол и потолок сняты — комната снята. Число стен тут ни при чём: в Г‑образной их шесть, в ванной нет окна.
 enum ScanReadiness {
-    /// Стены сходятся углами в кольцо: у каждого конца есть конец другой стены не дальше `gap` м, и внутри — комната, а не щель.
+    /// Стены сходятся в кольцо, и внутри — комната, а не щель. Стена со свободным концом (выступ, перегородка душа) кольцу не
+    /// мешает, пока стоит внутри него; торчит наружу — там ещё что‑то не снято.
     static func closed(_ walls: [(start: PlanPoint, end: PlanPoint)], gap: Double = 0.35) -> Bool {
-        let long = walls.filter { $0.start.distance(to: $0.end) >= 0.3 }
-        guard long.count >= 3 else { return false }
-        for (index, wall) in long.enumerated() {
-            for end in [wall.start, wall.end] {
-                let meets = long.enumerated().contains { other, next in
-                    other != index && min(end.distance(to: next.start), end.distance(to: next.end)) <= gap
+        var ring = walls.filter { $0.start.distance(to: $0.end) >= 0.3 }
+        var loose: [(start: PlanPoint, end: PlanPoint)] = []
+        while true {
+            let kept = ring.indices.filter { index in
+                [ring[index].start, ring[index].end].allSatisfy { end in
+                    ring.indices.contains { $0 != index && PlanMath.distance(end, toSegment: ring[$0].start, ring[$0].end) <= gap }
                 }
-                if !meets { return false }
             }
+            if kept.count == ring.count { break }
+            loose += ring.indices.filter { !kept.contains($0) }.map { ring[$0] }
+            ring = kept.map { ring[$0] }
         }
-        let xs = long.flatMap { [$0.start.x, $0.end.x] }, ys = long.flatMap { [$0.start.y, $0.end.y] }
-        let width = (xs.max() ?? 0) - (xs.min() ?? 0), depth = (ys.max() ?? 0) - (ys.min() ?? 0)
-        return min(width, depth) >= 0.7
+        guard ring.count >= 3 else { return false }
+        let xs = ring.flatMap { [$0.start.x, $0.end.x] }, ys = ring.flatMap { [$0.start.y, $0.end.y] }
+        guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { return false }
+        guard min(right - left, bottom - top) >= 0.7 else { return false }
+        return loose.flatMap { [$0.start, $0.end] }.allSatisfy {
+            $0.x >= left - gap && $0.x <= right + gap && $0.y >= top - gap && $0.y <= bottom + gap
+        }
     }
 
     static func ready(_ walls: [(start: PlanPoint, end: PlanPoint)], floor: Bool, ceiling: Bool) -> Bool {

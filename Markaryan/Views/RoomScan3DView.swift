@@ -481,15 +481,28 @@ struct RoomScan3DViewer: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: model.picked)
     }
 
-    private var topBar: some View {
-        MaketTopBar(title: "Как снято, в 3D".tr, subtitle: subtitle, trailingCaption: model.exporting ? "Готовим" : "Отправить",
-                    trailingAction: { send() }, back: { dismiss() }) { EmptyView() }
+    @ViewBuilder private var topBar: some View {
+        if model.state == .ready {
+            MaketTopBar(title: "Как снято, в 3D".tr, subtitle: subtitle, trailingCaption: model.exporting ? "Готовим" : "Отправить",
+                        trailingAction: { send() }, back: { dismiss() }) { EmptyView() }
+        } else {
+            // Модели ещё нет — отправлять нечего.
+            HStack(spacing: 10) {
+                CircleGlassButton("chevron.left", label: "Назад", size: 52) { dismiss() }
+                Text("Как снято, в 3D").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+        }
     }
 
     /// Файл USDZ — дизайнеру и в 3D‑программы; скрытые предметы в него не попадут.
     private func send() {
         guard model.state == .ready, !model.exporting else { return }
-        Task { if let url = await model.export(name: plan.name) { shareFile = SharedFile(url: url) } }
+        Task {
+            if let url = await model.export(name: plan.name) { shareFile = SharedFile(url: url) } else {
+                store.storageError = "Файл не записался — проверьте, есть ли место на iPhone.".tr
+            }
+        }
     }
 
     private var subtitle: String {

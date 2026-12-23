@@ -95,6 +95,34 @@ do {
     check(MaketWallEdit.setCeiling(guessed, to: 2.55)?.measure?.ceilingGuessed == nil, "высоту вписали — уже не примерная")
 }
 
+// MARK: Окна и двери после проверки комнаты
+do {
+    var plan = room(6, 4)
+    plan.segments.append(PlanSegment(kind: .wall, start: p(3, 0), end: p(3, 4), height: 2.7))
+    var inner = PlanSegment(kind: .door, start: p(3, 2.4), end: p(3, 1.6), height: 2.05)
+    inner.scanOpensOut = true
+    plan.segments.append(inner)
+    var list = MaketPlanBuilder.drafts(plan)
+    list.append(.window(wall: 1, length: 4))
+    let more = MaketPlanBuilder.replacingOpenings(plan, with: list)
+    let kept = more.segments.first { $0.id == inner.id }
+    check(kept?.start.x == 3 && kept?.start.y == 2.4 && kept?.scanOpensOut == true, "добавили окно — дверь в перегородке не сдвинулась")
+    check(more.windows.count == 2, "окно добавилось")
+    // Дверь со скана поправили: сторона открывания и петли остаются.
+    var scan = room(4, 3)
+    let at = scan.segments.firstIndex { $0.kind == .door }!
+    swap(&scan.segments[at].start, &scan.segments[at].end)
+    scan.segments[at].scanOpensOut = false
+    var drafts = MaketPlanBuilder.drafts(scan)
+    let one = drafts.firstIndex { $0.kind == .door }!
+    drafts[one].width += 0.1
+    drafts[one].door = DoorSpec()
+    let wider = MaketPlanBuilder.replacingOpenings(scan, with: drafts).segments.first { $0.id == scan.segments[at].id }!
+    let was = scan.segments[at].end - scan.segments[at].start
+    check(wider.scanOpensOut == false && (wider.end - wider.start).dot(was) > 0, "петли на своей стороне")
+    check(near(wider.length, scan.segments[at].length + 0.1) && wider.door != nil, "ширина и вид двери записаны")
+}
+
 // MARK: Хранение
 do {
     let plan = MaketTape.check(room(4, 3, .photo), wall: 0, length: 4.1)!.plan
@@ -123,6 +151,18 @@ check(!ScanReadiness.closed(ring([p(0, 0), p(3, 0), p(3, 0.3), p(0, 0.3)])), "д
 check(ScanReadiness.ready(square, floor: true, ceiling: true) && !ScanReadiness.ready(square, floor: true, ceiling: false), "нужен и потолок")
 let gappy = square.map { (start: p($0.start.x + 0.1, $0.start.y), end: p($0.end.x - 0.1, $0.end.y)) }
 check(ScanReadiness.closed(gappy), "щели в углах скана — не помеха")
+
+// Полуостров кухни и перегородка душа со свободным концом скану не мешают; кусок соседней комнаты — ещё не всё.
+check(ScanReadiness.closed(square + [(start: p(2, 0), end: p(2, 1.5))]), "перегородка внутри комнаты")
+check(!ScanReadiness.closed(square + [(start: p(4, 3), end: p(7, 3))]), "стена уходит наружу — комната снята не вся")
+
+// MARK: «По размерам»: пример помещается в введённое
+for shape in MaketRoomShape.allCases {
+    check(shape.polygon(shape.filled([])) != nil, "пример \(shape) складывается")
+    check(shape.polygon(shape.filled([1.6])) != nil, "узкая комната, введена одна стена: \(shape)")
+    check(shape.polygon(shape.filled([1.6, 1.4])) != nil, "маленькая комната: \(shape)")
+}
+check(MaketRoomShape.lShape.filled([4, 3.5, 1.1])[2] == 1.1, "своё число не меняем")
 
 // MARK: Стена камерой
 do {

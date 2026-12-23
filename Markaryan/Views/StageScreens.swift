@@ -945,7 +945,7 @@ struct MaketCameraScreen: View {
     @State private var manual = false
 
     var body: some View {
-        MaketCameraView(close: { RoomRetaking.shared.stop(); dismiss() }, manual: { manual = true }, granted: {
+        MaketCameraView(close: { RoomRetaking.shared.stop(); dismiss() }, manual: { RoomRetaking.shared.stop(); ReturnPlace.forget(); manual = true }, granted: {
             dismiss()
             ReturnPlace.forget()
             let place = MaketCamera.wish
