@@ -73,8 +73,13 @@ struct PDFPage {
 // MARK: Приложение
 
 enum ClaudeError: LocalizedError {
-    case api(String), credits(String)
-    var errorDescription: String? { switch self { case .api(let text), .credits(let text): return text } }
+    case api(String), credits(String), badResponse, unread(String, refunded: Bool)
+    var errorDescription: String? {
+        switch self {
+        case .api(let text), .credits(let text), .unread(let text, _): return text
+        case .badResponse: return "Неожиданный ответ"
+        }
+    }
     var needsTopUp: Bool { if case .credits = self { return true } else { return false } }
 }
 struct FloorPlan { var id: UUID; var name: String }
@@ -127,9 +132,10 @@ struct ServerAIClient {
 
 @MainActor final class FakeServer {
     static let shared = FakeServer()
-    enum Line { case works, breaksBefore, breaksAfter, noCredits }
+    enum Line { case works, breaksBefore, breaksAfter, noCredits, empty }
 
-    /// Что со связью: обрывается до списания или уже после него — ответ готов, а до iPhone не дошёл.
+    /// Что со связью: обрывается до списания или уже после него — ответ готов, а до iPhone не дошёл. `empty` — связь есть, но ИИ
+    /// ничего не прочитал, и сервер вернул кредиты.
     var line = Line.works
     /// true — ответы ждут `release()`: можно закрыть экран, пока ИИ считает.
     var holds = false
@@ -150,6 +156,7 @@ struct ServerAIClient {
         let key = key ?? UUID().uuidString, line = line
         if line == .breaksBefore { throw URLError(.networkConnectionLost) }
         if line == .noCredits { throw ClaudeError.credits("Не хватает кредитов") }
+        if line == .empty { throw ClaudeError.unread("", refunded: true) }
         if answers[key] == nil {
             answers[key] = await make()
             paid.append(key)
@@ -159,8 +166,9 @@ struct ServerAIClient {
         return answers[key] ?? Data()
     }
 
-    /// Снимок «3 трубы» → три метки.
+    /// Снимок «3 трубы» → три метки; «каша» — ответ, который не читается.
     static func points(_ photo: String) -> Data {
+        if photo == "каша" { return Data("{}".utf8) }
         let count = Int(photo.prefix { $0.isNumber }) ?? 0
         let points = (0..<count).map { "{\"x\":\(100 * ($0 + 1)),\"y\":500}" }.joined(separator: ",")
         return Data("{\"points\":[\(points)],\"kind\":\"pipe\",\"objectName\":\"Трубы\",\"note\":\"видно не всё\"}".utf8)

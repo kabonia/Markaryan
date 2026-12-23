@@ -77,13 +77,14 @@ enum AIPreference: String, CaseIterable, Identifiable {
 }
 
 enum ClaudeError: LocalizedError {
-    /// `credits` — не хватает кредитов: в сообщении об ошибке появляется кнопка «Пополнить».
-    case noKey, badResponse, api(String), emptyAnswer, credits(String)
+    /// `credits` — не хватает кредитов: в сообщении об ошибке появляется кнопка «Пополнить». `unread` — ИИ ответил, но на фото
+    /// нечего читать: смета без строк, чек без суммы; `refunded` — сервер уже вернул кредиты.
+    case noKey, badResponse, api(String), emptyAnswer, credits(String), unread(String, refunded: Bool)
     var errorDescription: String? {
         switch self {
         case .noKey: return "ИИ сейчас недоступен. Обновите приложение из App Store или попробуйте позже.".tr
         case .badResponse: return "ИИ вернул неожиданный ответ. Попробуйте ещё раз.".tr
-        case .api(let message), .credits(let message): return message.tr
+        case .api(let message), .credits(let message), .unread(let message, _): return message.tr
         case .emptyAnswer: return "ИИ не прислал ответ. Попробуйте переформулировать вопрос.".tr
         }
     }
@@ -93,6 +94,7 @@ enum ClaudeError: LocalizedError {
     /// Ответ сервера с ошибкой → понятный текст (402 — «не хватает кредитов», с кнопкой «Пополнить»).
     static func from(_ data: Data, status: Int, fallback: String? = nil) -> ClaudeError {
         let text = AIErrorText.server(data, status: status, fallback: fallback)
+        if let refunded = AIErrorText.unread(data) { return .unread(text, refunded: refunded) }
         return status == 402 ? .credits(text) : .api(text)
     }
 }
@@ -105,6 +107,12 @@ enum AIErrorText {
         // Функцию выключили на сервере: кнопка прячется сразу.
         if let kind = json?["disabled"] as? String { Task { @MainActor in AIFeatures.shared.markOff(kind) } }
         return make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
+    }
+
+    /// ИИ ответил, а читать на фото нечего (`code: empty`): вернул ли сервер кредиты. nil — ошибка другая.
+    static func unread(_ data: Data) -> Bool? {
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], json["code"] as? String == "empty" else { return nil }
+        return json["refunded"] as? Bool == true
     }
 
     static func make(_ message: String?, status: Int, refunded: Bool = false) -> String {

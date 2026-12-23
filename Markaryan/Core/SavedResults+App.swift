@@ -13,12 +13,27 @@ extension ResultText {
     }
 }
 
+/// Что читаем по фото — чтобы подсказать, как снять иначе. Слова те же, что у сервера.
+enum PhotoReading {
+    case quote, receipt, sizes, plan
+
+    var advice: String {
+        switch self {
+        case .quote: return "Не нашли строк сметы на фото — снимите ровнее и ближе."
+        case .receipt: return "Не нашли итог на чеке — снимите ровнее, чтобы была видна сумма."
+        case .sizes: return "Не получилось оценить размеры комнаты. Снимите её из угла, чтобы были видны пол, потолок и дверь."
+        case .plan: return "На картинке не удалось найти комнаты. Снимите план ровнее и крупнее."
+        }
+    }
+}
+
 /// Что не получилось — для показа рядом с делом: текст уже переведён.
 struct SavedFailure: Equatable {
     var text: String
     /// Не хватает кредитов: вместо «Повторить» — «Пополнить».
     var needsTopUp = false
-    /// Снимок не читается: повтор не поможет, нужны другие фото.
+    /// Прочитать нечего: главная кнопка — «Другие фото». Запись со снимками осталась — рядом «Попробовать ещё раз» с ценой:
+    /// это уже новый запрос. О возврате кредитов сказано в тексте — если сервер их вернул.
     var needsNewPhotos = false
 
     init(_ text: String, needsNewPhotos: Bool = false) {
@@ -26,9 +41,27 @@ struct SavedFailure: Equatable {
         self.needsNewPhotos = needsNewPhotos
     }
 
-    init(_ error: Error) {
-        text = error.localizedDescription
+    /// `reading` — что читали по фото: пустой или испорченный ответ — не поломка, а повод снять иначе.
+    init(_ error: Error, reading: PhotoReading? = nil) {
+        if let reading, let refunded = Self.unread(error) {
+            text = reading.advice.tr + (refunded ? " " + "Кредиты вернули.".tr : "")
+            needsNewPhotos = true
+            return
+        }
+        text = (error is DecodingError ? ClaudeError.badResponse : error).localizedDescription
         needsTopUp = (error as? ClaudeError)?.needsTopUp ?? false
+    }
+
+    /// То же — для общего сообщения: пустой ответ словами, а не кодом ошибки.
+    func told(_ error: Error) -> Error {
+        if needsNewPhotos { return ClaudeError.unread(text, refunded: false) }
+        return error is DecodingError ? ClaudeError.badResponse : error
+    }
+
+    /// Ответ пришёл, но в нём ничего нет: вернул ли сервер кредиты. nil — ответа не было, повтор с тем же ключом бесплатен.
+    static func unread(_ error: Error) -> Bool? {
+        if case ClaudeError.unread(_, let refunded) = error { return refunded }
+        return error is DecodingError ? false : nil
     }
 
     static let noServer = SavedFailure("ИИ сейчас недоступен — обновите приложение или попробуйте позже.")
@@ -164,8 +197,9 @@ extension SavedResults {
     }
 
     /// Новая проверка: страницы — на диск, и сразу номер записи; чтение и сверка идут дальше сами. `city` nil — город не
-    /// выбран: смету прочитаем, а поиск цен подождёт. nil — проверка уже начинается или страниц нет.
-    func start(_ pages: [UIImage], object: UUID?, city: String?, store: AppStore) async -> UUID? {
+    /// выбран: смету прочитаем, а поиск цен подождёт. `instead` — проверка, чьи фото не прочитались: новые страницы её
+    /// заменяют. nil — проверка уже начинается или страниц нет.
+    func start(_ pages: [UIImage], object: UUID?, city: String?, store: AppStore, instead: UUID? = nil) async -> UUID? {
         guard !starting, !pages.isEmpty else { return nil }
         starting = true
         defer { starting = false }
@@ -179,6 +213,10 @@ extension SavedResults {
             return record.id
         }
         keep(record)
+        if let instead, let old = self.record(instead), old.isDraft, stages[instead] == nil {
+            SavedResults.erase(.quote, instead)
+            forget(instead)
+        }
         resume(record.id, city: city, store: store)
         return record.id
     }
@@ -212,6 +250,10 @@ extension SavedResults {
     func delete(_ id: UUID) {
         guard let record = record(id) else { return }
         SavedResults.remove(.quote, id, title: SavedResultKind.quote.title.tr + " · " + record.title(.app))
+        forget(id)
+    }
+
+    private func forget(_ id: UUID) {
         records.removeAll { $0.id == id }
         unsaved.remove(id)
         failures[id] = nil
@@ -230,17 +272,13 @@ extension SavedResults {
             let data = try await client.structured(system: QuoteReading.system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика",
                                                    schema: QuoteReading.schema, maxTokens: 8000)
             let reading = try JSONDecoder().decode(QuoteReading.self, from: data)
-            guard !reading.lines.isEmpty else {
-                // Строк нет — хранить нечего: экран остаётся с выбранными страницами и просит снять ровнее.
-                SavedResults.erase(.quote, id)
-                records.removeAll { $0.id == id }
-                failures[id] = SavedFailure("Не нашли строк сметы на фото — снимите ровнее и ближе.", needsNewPhotos: true)
-                return
-            }
+            guard !reading.lines.isEmpty else { throw ClaudeError.unread("", refunded: false) }
             update(id) { $0.reading = reading }
             store.track("quote_check")
         } catch {
-            fail(id, error)
+            // Строк нет — страницы остаются, а следующая попытка идёт новым ключом: прежний вернул бы то же самое.
+            if SavedFailure.unread(error) != nil { update(id) { $0.attempt += 1 } }
+            fail(id, error, reading: .quote)
         }
     }
 
@@ -265,10 +303,11 @@ extension SavedResults {
     }
 
     /// Проверку успели удалить — и сообщать не о чем.
-    private func fail(_ id: UUID, _ error: Error) {
+    private func fail(_ id: UUID, _ error: Error, reading: PhotoReading? = nil) {
         guard record(id) != nil else { return }
-        failures[id] = SavedFailure(error)
-        HelperCenter.shared.failed(error, action: SavedResultKind.quote.title)
+        let failure = SavedFailure(error, reading: reading)
+        failures[id] = failure
+        HelperCenter.shared.failed(failure.told(error), action: SavedResultKind.quote.title)
     }
 
     /// Новая попытка — прежняя ошибка уходит. «Мало места» остаётся, пока запись действительно не ляжет на диск.
@@ -422,20 +461,25 @@ extension PriceAsk {
 
     func record(_ id: UUID) -> RoomSizesRecord? { records.first { $0.id == id } }
 
-    /// Снимки (до 3) — на диск, и сразу номер записи; оценка идёт дальше сама. nil — уже начинается или снимков нет.
-    func start(_ photos: [UIImage], object: UUID?) async -> UUID? {
+    /// Снимки (до 3) — на диск, и сразу номер записи; оценка идёт дальше сама. Пришли из «Дизайна по фото» или «Примерки
+    /// отделки» — `wish` и картинка `after`: комната получит тот же вид. `instead` — запись, чьи фото не прочитались: новые
+    /// её заменяют. nil — уже начинается или снимков нет.
+    func start(_ photos: [UIImage], object: UUID?, wish: RoomWish? = nil, after: UIImage? = nil, instead: UUID? = nil) async -> UUID? {
         guard !starting, !photos.isEmpty else { return nil }
         starting = true
         defer { starting = false }
-        var record = RoomSizesRecord(object: object)
-        let chosen = Array(photos.prefix(3))
-        record.photos = await SavedResults.keep(chosen, .sizes, record.id)
-        guard record.photos.count == chosen.count else {
+        var record = RoomSizesRecord(object: object, wish: wish)
+        let chosen = Array(photos.prefix(3)), all = chosen + [after].compactMap { $0 }
+        let names = await SavedResults.keep(all, .sizes, record.id)
+        guard names.count == all.count else {
             SavedResults.erase(.sizes, record.id)
             failures[record.id] = .noSpaceForPhotos
             return record.id
         }
+        record.photos = Array(names.prefix(chosen.count))
+        record.after = after == nil ? nil : names.last
         keep(record)
+        if let instead, let old = self.record(instead), old.isDraft, !reading.contains(instead) { finish(instead) }
         read(record.id)
         return record.id
     }
@@ -468,8 +512,10 @@ extension PriceAsk {
             Haptics.success()
         } catch {
             guard self.record(id) != nil else { return }
-            failures[id] = SavedFailure(error)
-            HelperCenter.shared.failed(error, action: SavedResultKind.sizes.title)
+            if SavedFailure.unread(error) != nil { update(id) { $0.attempt += 1 } }
+            let failure = SavedFailure(error, reading: .sizes)
+            failures[id] = failure
+            HelperCenter.shared.failed(failure.told(error), action: SavedResultKind.sizes.title)
         }
     }
 

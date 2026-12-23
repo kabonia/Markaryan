@@ -179,25 +179,29 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
     var prices: FoundPrices?
     /// Снимки страниц в папке проверки.
     var pages: [String]
+    /// Который раз читаем: см. `SavedResults.request`.
+    var attempt: Int
 
     init(id: UUID = UUID(), createdAt: Date = Date(), object: UUID? = nil, reading: QuoteReading? = nil, prices: FoundPrices? = nil,
-         pages: [String] = []) {
+         pages: [String] = [], attempt: Int = 0) {
         self.id = id
         self.createdAt = createdAt
         self.object = object
         self.reading = reading
         self.prices = prices
         self.pages = pages
+        self.attempt = attempt
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, id, createdAt, object, reading, prices, pages }
+    private enum CodingKeys: String, CodingKey { case kind, id, createdAt, object, reading, prices, pages, attempt }
 
     /// Обязателен только номер: запись прежней или будущей версии открывается с тем, что в ней есть.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(UUID.self, forKey: .id), createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? .distantPast,
                   object: try? c.decode(UUID.self, forKey: .object), reading: try? c.decode(QuoteReading.self, forKey: .reading),
-                  prices: try? c.decode(FoundPrices.self, forKey: .prices), pages: (try? c.decode([String].self, forKey: .pages)) ?? [])
+                  prices: try? c.decode(FoundPrices.self, forKey: .prices), pages: (try? c.decode([String].self, forKey: .pages)) ?? [],
+                  attempt: (try? c.decode(Int.self, forKey: .attempt)) ?? 0)
     }
 
     var isDraft: Bool { reading == nil }
@@ -359,7 +363,7 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
     }
 
     /// Ключ чтения: повтор после обрыва связи или закрытия приложения сервер отдаёт без второй оплаты.
-    var readKey: String { SavedResults.request(.quote, id) }
+    var readKey: String { SavedResults.request(.quote, id, attempt: attempt) }
 
     /// Все проверки, свежие первыми.
     static func all() -> [QuoteCheckRecord] { SavedResults.list(QuoteCheckRecord.self).sorted { $0.createdAt > $1.createdAt } }

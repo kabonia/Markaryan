@@ -101,6 +101,17 @@ struct NoSpace {
     await settle { session.countingCount == 0 }
     check(session.parts[2].run == oldRun + 1 && !session.needsTopUp && server.asked.last?.contains("досок") == true, "count: another object — another request")
 
+    // Ответ пришёл, но не читается: повтор с тем же ключом вернул бы его же — следующий запрос новый.
+    let before = server.paid.count
+    session.add(UIImage("каша"), store: store)
+    await settle { session.countingCount == 0 }
+    let mush = session.parts[3]
+    check(mush.status == .failed("Неожиданный ответ") && server.paid.count == before + 1, "count: an unreadable answer is said in words")
+    session.retry(mush.id, store: store)
+    await settle { session.countingCount == 0 }
+    check(session.parts[3].run == mush.run + 1 && server.paid.count == before + 2, "count: an unreadable answer is not asked for again with the same key")
+    session.remove(mush.id)
+
     // Тот же счёт открыли из списка, пока он на экране, — это та же сессия, а не вторая со старыми метками.
     check(id.flatMap(CountSession.open) === session, "count: an open count opens as the same session")
 }
@@ -249,12 +260,30 @@ struct NoSpace {
     await quiet()
     check(checks.record(dead) == nil && !SavedResults.exists(.quote, dead) && HelperCenter.shared.told == told, "deleted while reading: stays deleted, no message")
 
-    // Строк не нашли: записи нет, просим другие фото.
+    // Строк не нашли (прежний сервер списал): страницы остаются, просим другие фото, о возврате молчим; повтор — новым ключом.
     server.quote = #"{"lines":[],"possiblyMissing":[]}"#
     guard let empty = await checks.start(pages, object: nil, city: "Сочи", store: store) else { return check(false, "quote: an unreadable one starts") }
     await settle { idle(empty) && checks.failures[empty] != nil }
-    check(checks.record(empty) == nil && checks.failures[empty]?.needsNewPhotos == true && !SavedResults.exists(.quote, empty), "no lines: asks for other photos")
+    check(checks.record(empty)?.pages.count == 2 && checks.failures[empty]?.needsNewPhotos == true && checks.failures[empty]?.text.contains("вернули") == false, "no lines: pages stay, asks for other photos")
     server.quote = usual
+    paid = server.paid.count
+    checks.resume(empty, city: nil, store: store)
+    await settle { idle(empty) && checks.record(empty)?.isDraft == false }
+    check(server.paid.count == paid + 1 && checks.record(empty)?.lines.count == 1, "no lines: another try is a new request")
+
+    // Новый сервер вернул кредиты — так и пишем. Новые страницы заменяют те, что не прочитались.
+    server.line = .empty
+    paid = server.paid.count
+    guard let back = await checks.start(pages, object: nil, city: "Сочи", store: store) else { return check(false, "quote: a refunded one starts") }
+    await settle { idle(back) && checks.failures[back] != nil }
+    check(checks.failures[back]?.text.hasSuffix("Кредиты вернули.") == true && server.paid.count == paid && checks.record(back)?.isDraft == true, "refunded: says so, nothing is charged")
+    server.line = .works
+    guard let better = await checks.start(pages, object: nil, city: "Сочи", store: store, instead: back) else { return check(false, "quote: other photos start") }
+    await settle { idle(better) && checks.record(better)?.isDraft == false }
+    check(checks.record(back) == nil && !SavedResults.exists(.quote, back) && checks.failures[back] == nil && checks.record(better) != nil, "other photos replace the unread ones")
+    _ = await checks.start(pages, object: nil, city: "Сочи", store: store, instead: better)
+    await settle { checks.stages.isEmpty }
+    check(checks.record(better) != nil, "a check that was read is never replaced")
 
     // Страницы не поместились: ни записи, ни списания.
     paid = server.paid.count
@@ -264,7 +293,9 @@ struct NoSpace {
     full.free()
     await quiet()
     check(server.paid.count == paid, "no space for pages: nothing is charged")
-    check(checks.record(id) != nil, "no space, freed: old checks are back in the list")
+    // Папку «уносил» сам тест: приложению — перечитать её.
+    NotificationCenter.default.post(name: SavedResults.changed, object: nil)
+    await settle { checks.record(id) != nil }
 
     // Место кончилось к ответу: проверка остаётся на экране, и обрыв связи её не теряет; освободили — записалась.
     server.quote = "{\"lines\":[" + lines.joined(separator: ",") + "],\"possiblyMissing\":[]}"
@@ -345,7 +376,7 @@ struct NoSpace {
 
 @MainActor func sizes(_ server: FakeServer, _ store: AppStore) async {
     let sizes = PhotoSizes.shared, photos = [UIImage("кухня 1"), UIImage("кухня 2"), UIImage("кухня 3"), UIImage("кухня 4")]
-    let paid = server.paid.count
+    var paid = server.paid.count
     server.line = .breaksAfter
     guard let id = await sizes.start(photos, object: nil) else { return check(false, "sizes: starts") }
     await settle { !sizes.reading.contains(id) }
@@ -363,6 +394,20 @@ struct NoSpace {
     await settle { sizes.record(second)?.isDraft == false }
     sizes.delete(second)
     check(sizes.record(second) == nil && PaidArchive.list().count == archive + 1, "sizes: deleted — to the archive")
+
+    // Из «Дизайна по фото»: вид и картинка «после» ждут вместе со снимками; не прочиталось — другие фото заменяют эти.
+    server.line = .empty
+    paid = server.paid.count
+    let wish = RoomWish(style: "Лофт", wishes: "кирпич")
+    guard let dressed = await sizes.start([photos[0]], object: nil, wish: wish, after: UIImage("после")) else { return check(false, "sizes: starts from a design") }
+    await settle { !sizes.reading.contains(dressed) }
+    let kept = sizes.record(dressed)
+    check(kept?.wish == wish && kept?.photos == ["0.jpg"] && kept?.after.flatMap { SavedResults.image($0, .sizes, dressed) }?.text == "после", "sizes: the chosen look is kept")
+    check(sizes.failures[dressed].map { $0.needsNewPhotos && $0.text.hasSuffix("Кредиты вернули.") } == true && server.paid.count == paid, "sizes: refunded — says so")
+    server.line = .works
+    guard let again = await sizes.start([photos[1]], object: nil, wish: wish, after: UIImage("после"), instead: dressed) else { return check(false, "sizes: other photos start") }
+    await settle { sizes.record(again)?.isDraft == false }
+    check(sizes.record(dressed) == nil && !SavedResults.exists(.sizes, dressed) && server.paid.count == paid + 1 && sizes.record(again)?.wish == wish, "sizes: other photos replace the unread ones")
 }
 
 /// Ответ пришёл без экрана (приложение закрывали): он ложится туда же, а открытому счёту — прямо в руки.

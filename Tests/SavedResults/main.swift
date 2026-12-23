@@ -395,6 +395,76 @@ do {
     check(deliver(paint, "walk:1", goods) == nil && deliver(paint, UUID().uuidString, goods) == nil, "other requests are not ours")
 }
 
+// MARK: Прочитать не вышло: следующая попытка — новым ключом, а найти запись по нему всё равно можно
+
+var blurry = QuoteCheckRecord(pages: ["0.jpg"])
+let firstKey = blurry.readKey
+blurry.attempt += 1
+check(firstKey == "quote:" + blurry.id.uuidString && blurry.readKey == firstKey + ":r1" && SavedResults.owner(ofRequest: blurry.readKey)?.id == blurry.id, "a new attempt has its own key")
+SavedResults.save(blurry)
+check(SavedResults.load(QuoteCheckRecord.self, blurry.id)?.readKey == blurry.readKey, "the attempt survives a restart")
+let clean = try! JSONEncoder().encode(QuoteReading(lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 1, price: 5)]))
+check(SavedResults.deliver(clean, request: firstKey) == nil && SavedResults.deliver(clean, request: blurry.readKey)?.id == blurry.id
+      && SavedResults.load(QuoteCheckRecord.self, blurry.id)?.lines.count == 1, "the late answer of the new attempt is delivered")
+SavedResults.erase(.quote, blurry.id)
+let lookAfter = RoomSizesRecord(photos: ["0.jpg"], wish: RoomWish(style: "Лофт", wishes: "кирпич"), after: "1.jpg", attempt: 2)
+SavedResults.save(lookAfter)
+check(SavedResults.load(RoomSizesRecord.self, lookAfter.id) == lookAfter && lookAfter.requestKey.hasSuffix(":r2"), "the chosen look waits with the photos")
+SavedResults.erase(.sizes, lookAfter.id)
+check(RoomWish(wishes: "светлее").isEmpty && !RoomWish(floor: "Дуб").isEmpty, "wishes alone are not a look")
+
+// MARK: Смета мастера против своей: одно дело, названное по‑разному, сходится; разные — нет
+
+func theirs(_ name: String, _ unit: String, _ quantity: Double, _ price: Double, _ kind: String = "work") -> QuoteLine { QuoteLine(name: name, kind: kind, unit: unit, quantity: quantity, price: price) }
+func mine(_ name: String, _ unit: String, _ quantity: Double, _ price: Double, _ kind: String = "work") -> OwnLine { OwnLine(name: name, kind: kind, unit: unit, quantity: quantity, price: price) }
+let masters = [theirs("Демонтаж старой плитки", "м²", 20, 300), theirs("Оштукатуривание стен по маякам", "м²", 80, 650), theirs("Шпатлёвка стен под покраску", "кв. м", 80, 400),
+               theirs("Грунтование стен", "м²", 80, 60), theirs("Облицовка пола керамогранитом 600×600", "м2", 18, 2_400), theirs("Укладка кафеля на стены, санузел", "м2", 24, 2_300),
+               theirs("Затирка швов", "м²", 42, 250), theirs("Установка розеток и выключателей", "точка", 14, 450), theirs("Натяжной потолок (кухня)", "м²", 12, 900),
+               theirs("Натяжной потолок (спальня)", "м²", 15, 900), theirs("Вывоз мусора", "усл.", 1, 15_000), theirs("Скидка", "", 1, -5_000)]
+let ownWorks = [mine("Штукатурка стен", "м²", 62, 600), mine("Шпаклёвка стен", "м²", 62, 380), mine("Покраска стен", "м²", 62, 350), mine("Грунтовка стен", "м²", 62, 60),
+                mine("Укладка плитки на пол", "м²", 18, 1_800), mine("Плитка на стены в санузле", "м²", 24, 1_900), mine("Монтаж розеток", "шт", 10, 450),
+                mine("Монтаж выключателей", "шт", 4, 450), mine("Монтаж натяжных потолков", "м²", 27, 850), mine("Снятие старой плитки", "м²", 20, 280),
+                mine("Гидроизоляция пола санузла", "м²", 4, 700), mine("Установка межкомнатной двери", "шт", 3, 4_500)]
+let ownGoods = [mine("Керамогранит", "м²", 46, 1_500, "material"), mine("Штукатурка гипсовая", "меш", 30, 450, "material")]
+let versus = QuoteComparison(quote: masters, mine: ownWorks + ownGoods)
+func pair(_ title: String) -> QuoteComparison.Row? { versus.rows.first { $0.title == title } }
+let pairs = ["Демонтаж старой плитки": "Снятие старой плитки", "Оштукатуривание стен по маякам": "Штукатурка стен", "Шпатлёвка стен под покраску": "Шпаклёвка стен", "Грунтование стен": "Грунтовка стен",
+             "Облицовка пола керамогранитом 600×600": "Укладка плитки на пол", "Укладка кафеля на стены, санузел": "Плитка на стены в санузле", "Натяжной потолок (кухня)": "Монтаж натяжных потолков"]
+for (title, own) in pairs { check(pair(title)?.ownTitle == own, "«\(title)» meets «\(own)», not «\(pair(title)?.ownTitle ?? "—")»") }
+check(versus.rows.count == 8, "eight things are in both quotes: \(versus.rows.map(\.title))")
+check(pair("Натяжной потолок (кухня)")?.theirs.quantity == 27 && pair("Натяжной потолок (кухня)")?.theirs.total == 24_300, "one thing split by rooms is summed")
+check(pair("Установка розеток и выключателей").map { $0.mine.quantity == 14 && $0.mine.total == 6_300 && $0.unit == "точка" } == true, "and the other way round")
+check(pair("Оштукатуривание стен по маякам")?.morePercent == 29 && pair("Облицовка пола керамогранитом 600×600")?.dearerPercent == 33 && pair("Грунтование стен")?.dearerPercent == 0, "how much more and dearer")
+check(Set(versus.missing.map(\.name)) == ["Покраска стен", "Гидроизоляция пола санузла", "Установка межкомнатной двери"], "what the master left out: \(versus.missing.map(\.name))")
+check(versus.extra.map(\.name) == ["Вывоз мусора", "Затирка швов"] && versus.discount == -5_000, "what only the master has: \(versus.extra.map(\.name))")
+check(versus.ownMaterials == 82_500, "materials are said in one line, not listed")
+let own8 = versus.rows.reduce(0) { $0 + $1.mine.total }, their8 = versus.rows.reduce(0) { $0 + $1.theirs.total }
+check(near(versus.difference, their8 - own8) && versus.difference > 0 && versus.headline(text) == "Дороже вашей сметы на " + text.money(their8 - own8), "the difference is over common lines only")
+let asked = versus.questions(text) ?? ""
+for line in ["• Покраска стен, 62 м²", "Материалов в вашей смете нет. Кто их покупает?", "• Оштукатуривание стен по маякам: 80 м², по моим размерам 62 м²",
+             "• Облицовка пола керамогранитом 600×600: 2400 ₽/м2, в моей смете 1800 ₽/м2", "• Вывоз мусора, 15000 ₽"] { check(asked.contains(line), "questions say «\(line)»: \(asked)") }
+check(!asked.contains("Грунтование стен: 60"), "the same price is not a question")
+
+func together(_ a: String, _ b: String) -> Bool { QuoteComparison(quote: [theirs(a, "м²", 1, 1)], mine: [mine(b, "м²", 1, 1)]).rows.count == 1 }
+for (a, b) in [("Штукатурка откосов", "Штукатурка стен"), ("Тёплый пол", "Наливной пол"), ("Теплоизоляция пола", "Тёплый пол электрический"), ("Плитка в ванной", "Установка ванны"), ("Монтаж плитки", "Демонтаж плитки"),
+               ("Грунтовка под плитку", "Укладка плитки"), ("Покраска потолка", "Покраска стен"), ("Монтаж плинтуса", "Укладка ламината"), ("Уборка", "Вывоз мусора"), ("Подготовка стен", "Поклейка обоев на стены"),
+               ("Монтаж оборудования", "Поклейка обоев"), ("Установка автоматических выключателей", "Монтаж выключателей"), ("Установка входной двери", "Установка межкомнатной двери"),
+               ("Окончательная уборка", "Установка окна")] {
+    check(!together(a, b), "«\(a)» is not «\(b)»")
+}
+for (a, b) in [("Монтаж ГКЛ на стены", "Обшивка стен гипсокартоном"), ("Тёплый пол электрический", "Монтаж тёплого пола"), ("Установка инсталляции", "Инсталляция для унитаза"), ("Поклейка обоев", "Оклейка стен обоями"),
+               ("Сборка кухонного гарнитура", "Сборка гарнитура"), ("Прокладка кабеля", "Электропроводка: кабель"), ("Устройство стяжки", "Стяжка пола 50 мм")] {
+    check(together(a, b), "«\(a)» is «\(b)»")
+}
+let packs = QuoteComparison(quote: [theirs("Плиточный клей", "меш", 10, 500, "material")], mine: [mine("Клей плиточный", "кг", 250, 18, "material"), mine("Затирка", "кг", 5, 200, "material")])
+check(packs.rows.count == 1 && packs.rows[0].unit.isEmpty && packs.rows[0].morePercent == nil && packs.rows[0].dearerPercent == nil && packs.rows[0].theirs.total == 5_000, "different units — only sums are compared")
+check(packs.ownMaterials == nil && packs.missing.map(\.name) == ["Затирка"], "the master has materials — the missing one is listed")
+let nothing = QuoteComparison(quote: [], mine: ownWorks)
+check(nothing.rows.isEmpty && nothing.missing.count == ownWorks.count && QuoteComparison(quote: [], mine: []).questions(text) == nil && nothing.headline(text) == "Общих строк со своей сметой не нашли", "nothing in common")
+check(QuoteComparison(quote: [theirs("Стяжка", "м²", 10, 500)], mine: [mine("Стяжка", "м²", 10, 0)]).headline(text) == "В вашей смете нет цен — сравнить можно только объёмы", "own quote without prices")
+check(QuoteComparison(quote: [theirs("Стяжка", "м²", 10, 500)], mine: [mine("Стяжка", "м²", 10, 495)]).headline(text) == "Почти как в вашей смете", "a 1 % gap is not a gap")
+check(["м2", "кв.м", "КВ. М", "м²"].allSatisfy { QuoteComparison.unit($0) == "м²" } && QuoteComparison.unit("пог. м") == "м" && QuoteComparison.unit("") == "", "units by any spelling")
+
 // MARK: Удаление: оплаченное — в архив целиком, вместе со снимками; черновик — нет
 
 SavedResults.remove(.quote, checked.id, title: "Проверка сметы · ООО Ремонт")

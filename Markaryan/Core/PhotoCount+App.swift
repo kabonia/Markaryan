@@ -325,16 +325,18 @@ struct CountPart: Identifiable {
     private func fail(_ id: UUID, _ error: Error) {
         guard let index = parts.firstIndex(where: { $0.id == id }) else { return }
         var part = parts[index]
-        part.unanswered = true
+        // Ответ пришёл, но не читается: с тем же ключом сервер вернул бы его же.
+        part.unanswered = SavedFailure.unread(error) == nil
+        let why = SavedFailure(error).text
         if let before = part.before {
             part.points = before.points
             part.history = before.history
             part.aiNote = before.note
             part.before = nil
-            part.note = error.localizedDescription
+            part.note = why
             part.status = .done
         } else {
-            part.status = .failed(error.localizedDescription)
+            part.status = .failed(why)
         }
         parts[index] = part
         needsTopUp = (error as? ClaudeError)?.needsTopUp ?? false

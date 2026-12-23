@@ -163,11 +163,11 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"
-# Готовое ИИ на диске: проверка сметы мастера (по 40 строк, самые дорогие первыми), счёт по фото, размеры, цены материалов
+# Готовое ИИ на диске: проверка сметы мастера (по 40 строк, самые дорогие первыми; против своей сметы), счёт по фото, размеры, цены материалов
 # комнаты; старые записи, черновики, повтор с тем же ключом, архив. Строки рынка (название, вилка цен, ссылки) описаны рядом
 # с экраном сметы — берём только их, без самого экрана.
 sed -n '/^struct MarketEstimateSource/,/^\/\/\/ What goes to the price search/p' Markaryan/Views/MarketEstimateView.swift > "$OUT/MarketEstimateRows.swift"
-SAVED_FILES="$CORE/Calculator.swift $CORE/AIActionLog.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/PhotoCount.swift"
+SAVED_FILES="$CORE/Calculator.swift $CORE/AIActionLog.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/QuoteCompare.swift $CORE/PhotoCount.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $SAVED_FILES "$OUT/MarketEstimateRows.swift" Tests/SavedResults/main.swift -o "$OUT/markaryan-saved-results-tests"
 "$OUT/markaryan-saved-results-tests"
@@ -175,6 +175,19 @@ swiftc -swift-version 5 -O $SAVED_FILES "$OUT/MarketEstimateRows.swift" Tests/Sa
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $SAVED_FILES "$CORE/FilesLibrary.swift" "$OUT/MarketEstimateRows.swift" Tests/FilesLibrary/main.swift -o "$OUT/markaryan-files-library-tests"
 "$OUT/markaryan-files-library-tests"
+# То же от нажатия до записи на диске: счёт по фото, проверка сметы, цены и размеры против сервера, который считает списания и
+# обрывает связь, — второй раз за то же не платят, удалённое не возвращается. Экран — заглушки: из копий файлов убираем import.
+for name in "PhotoCount+App" "SavedResults+App"; do
+  sed -e 's/^import SwiftUI$/import Foundation/' -e '/^import UIKit$/d' -e '/^import PDFKit$/d' "$CORE/$name.swift" > "$OUT/Paid$name.swift"
+done
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $SAVED_FILES "$CORE/FilesLibrary.swift" "$OUT/MarketEstimateRows.swift" "$OUT/PaidPhotoCount+App.swift" "$OUT/PaidSavedResults+App.swift" Tests/PaidWork/Stubs.swift Tests/PaidWork/main.swift -o "$OUT/markaryan-paid-work-tests"
+"$OUT/markaryan-paid-work-tests"
+# Комната по фото: окна и двери от ИИ — на своих стенах, стены считаются без них, стиль из «Дизайна по фото» — вариантом комнаты.
+# Calculator.swift есть в обоих списках: из второго берём всё после него.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES ${SAVED_FILES#* } "$CORE/DesignStyles.swift" "$CORE/MaketMeasureCore.swift" "$CORE/PhotoRoom.swift" "$OUT/MarketEstimateRows.swift" Tests/PhotoRoom/main.swift -o "$OUT/markaryan-photo-room-tests"
+"$OUT/markaryan-photo-room-tests"
 # Управление видом студии: орбита, щипок к точке, «резинка», пол и стены, инерция, кадр, 2D‑холст (CameraRigMath).
 swiftc -swift-version 5 -O "$CORE/CameraRigMath.swift" Tests/CameraRig/main.swift -o "$OUT/markaryan-camerarig-tests"
 "$OUT/markaryan-camerarig-tests"

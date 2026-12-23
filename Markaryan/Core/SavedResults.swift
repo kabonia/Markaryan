@@ -27,7 +27,11 @@ enum SavedResults {
 
     /// Начало ключа платных запросов этой записи: «quote:<id>». Сервер пишет ключ в историю кредитов — по нему строка
     /// истории находит и саму запись (`owner(ofRequest:)`), и её архив (`PaidArchive.find`).
-    static func request(_ kind: SavedResultKind, _ id: UUID) -> String { kind.rawValue + ":" + id.uuidString }
+    /// ИИ ответил, но прочитать ничего не смог (`attempt`) — следующая попытка идёт с новым ключом: прежний вернул бы тот же
+    /// пустой ответ.
+    static func request(_ kind: SavedResultKind, _ id: UUID, attempt: Int = 0) -> String {
+        kind.rawValue + ":" + id.uuidString + (attempt == 0 ? "" : ":r" + String(attempt))
+    }
 
     /// Чей это платный запрос: «quote:<id>:1x2y» → проверка сметы <id>. nil — не наш.
     static func owner(ofRequest ref: String) -> (kind: SavedResultKind, id: UUID)? {
@@ -277,6 +281,40 @@ enum LooseNumber {
 
 // MARK: - Размеры комнаты по фото
 
+/// Окно, дверь или проём, как их увидел ИИ. Стены — от входа: как если стоять в дверях лицом в комнату.
+struct SeenOpening: Codable, Hashable {
+    enum Kind: String, Codable { case window, door, opening }
+    enum Wall: String, Codable { case entrance, opposite, left, right }
+    var kind: Kind
+    var wall: Wall
+    /// От левого угла стены, если стоять к ней лицом, м. Чего ИИ не назвал — nil.
+    var offset: Double?
+    var width: Double?
+    var height: Double?
+    /// Низ от пола: подоконник.
+    var sill: Double?
+
+    init(_ kind: Kind, _ wall: Wall, offset: Double? = nil, width: Double? = nil, height: Double? = nil, sill: Double? = nil) {
+        self.kind = kind
+        self.wall = wall
+        self.offset = offset
+        self.width = width
+        self.height = height
+        self.sill = sill
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, wall, offset, width, height, sill }
+
+    /// Без вида проёма строка не годится; стену не назвал — окно напротив входа, остальное — у входа.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try c.decode(Kind.self, forKey: .kind)
+        func size(_ key: CodingKeys, _ range: ClosedRange<Double>) -> Double? { LooseNumber.read(c, key).flatMap { range.contains($0) ? $0 : nil } }
+        self.init(kind, (try? c.decode(Wall.self, forKey: .wall)) ?? (kind == .window ? .opposite : .entrance), offset: size(.offset, 0...50),
+                  width: size(.width, 0.2...12), height: size(.height, 0.2...6), sill: size(.sill, 0...4))
+    }
+}
+
 /// Что ИИ прочитал по фото комнаты.
 struct PhotoRoomReading: Codable, Hashable {
     var room: String?
@@ -287,9 +325,13 @@ struct PhotoRoomReading: Codable, Hashable {
     var doors: Int?
     var confidence: String?
     var notes: String?
+    /// Вход — на длинной стене; false — на короткой, nil — ИИ не сказал.
+    var entranceOnLong: Bool?
+    /// Каждый проём отдельно; nil — ответ прежней версии: только числа `windows` и `doors`.
+    var openings: [SeenOpening]?
 
     init(room: String? = nil, length: Double, width: Double, height: Double, windows: Int? = nil, doors: Int? = nil,
-         confidence: String? = nil, notes: String? = nil) {
+         confidence: String? = nil, notes: String? = nil, entranceOnLong: Bool? = nil, openings: [SeenOpening]? = nil) {
         self.room = room
         self.length = length
         self.width = width
@@ -298,9 +340,15 @@ struct PhotoRoomReading: Codable, Hashable {
         self.doors = doors
         self.confidence = confidence
         self.notes = notes
+        self.entranceOnLong = entranceOnLong
+        self.openings = openings
     }
 
-    private enum CodingKeys: String, CodingKey { case room, length, width, height, windows, doors, confidence, notes }
+    private enum CodingKeys: String, CodingKey { case room, length, width, height, windows, doors, confidence, notes, entranceOnLong, openings }
+    private struct Soft: Decodable {
+        let opening: SeenOpening?
+        init(from decoder: Decoder) throws { opening = try? SeenOpening(from: decoder) }
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -311,7 +359,9 @@ struct PhotoRoomReading: Codable, Hashable {
         func whole(_ key: CodingKeys) -> Int? { LooseNumber.read(c, key).flatMap { $0 < 100 ? Int($0) : nil } }
         self.init(room: try? c.decode(String.self, forKey: .room), length: length, width: width, height: height,
                   windows: whole(.windows), doors: whole(.doors),
-                  confidence: try? c.decode(String.self, forKey: .confidence), notes: try? c.decode(String.self, forKey: .notes))
+                  confidence: try? c.decode(String.self, forKey: .confidence), notes: try? c.decode(String.self, forKey: .notes),
+                  entranceOnLong: try? c.decode(Bool.self, forKey: .entranceOnLong),
+                  openings: (try? c.decode([Soft].self, forKey: .openings))?.compactMap(\.opening))
     }
 
     // MARK: Запрос
@@ -320,20 +370,70 @@ struct PhotoRoomReading: Codable, Hashable {
     Ты — замерщик. По фото комнаты оцени её размеры в метрах: длину (большая сторона), ширину и высоту потолка.
     Опоры масштаба: межкомнатная дверь 2,0–2,1 м высотой и 0,8 м шириной, розетка 0,3 м от пола, подоконник 0,8–0,9 м,
     плитка 60×60 или 30×30 см, ламинат — доска 19–20 см шириной, типовой потолок 2,5–2,8 м. Сосчитай окна и двери.
+    openings — каждое окно, дверь и проём, которые видно: kind — window, door или opening (проём без двери); wall — на какой стене:
+    entrance — где вход в комнату, opposite — напротив входа, left и right — слева и справа, если стоять в дверях лицом в комнату;
+    offset — от левого угла этой стены, если стоять к ней лицом, до проёма; width, height; sill — низ окна от пола. Всё в метрах,
+    чего не видно — не пиши. Вход часто за спиной у того, кто снимал. entranceOnLong — true, если вход на длинной стене.
     room — тип помещения по‑русски (кухня, санузел, спальня…). confidence — «высокая», «средняя» или «низкая». notes — что мешало, одним предложением.
     """
 
     static var schema: [String: Any] {
         (try? JSONSerialization.jsonObject(with: Data(#"""
         {"type":"object","properties":{"room":{"type":"string"},"length":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},
-          "windows":{"type":"integer"},"doors":{"type":"integer"},"confidence":{"type":"string"},"notes":{"type":"string"}},
+          "windows":{"type":"integer"},"doors":{"type":"integer"},"entranceOnLong":{"type":"boolean"},
+          "openings":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","enum":["window","door","opening"]},
+            "wall":{"type":"string","enum":["entrance","opposite","left","right"]},"offset":{"type":"number"},"width":{"type":"number"},
+            "height":{"type":"number"},"sill":{"type":"number"}},"required":["kind","wall"]}},
+          "confidence":{"type":"string"},"notes":{"type":"string"}},
           "required":["length","width","height"]}
         """#.utf8))) as? [String: Any] ?? [:]
     }
 }
 
+/// Проём на стене комнаты, как его оставил человек. Стены — по кругу: 0 — «Стена А» (длина), 1 — «Стена Б» (ширина)…
+struct PlacedOpening: Codable, Hashable {
+    var id: UUID
+    var kind: SeenOpening.Kind
+    var wall: Int
+    var offset: Double
+    var width: Double
+    var height: Double
+    var sill: Double
+}
+
+/// Что человек уже выбрал в «Дизайне по фото» или в «Примерке отделки»: комната по размерам сразу получает этот вид и его смету.
+struct RoomWish: Codable, Hashable {
+    /// Название стиля (`DesignStyle.title`); пусто — без стиля, только отделка.
+    var style = ""
+    var wishes = ""
+    /// Цвет стен из примерки: название и #RRGGBB.
+    var wall = ""
+    var wallColor = ""
+    /// Пол из примерки: «Дуб натуральный».
+    var floor = ""
+
+    /// Без стиля и отделки одни пожелания вид не задают.
+    var isEmpty: Bool { style.isEmpty && wall.isEmpty && floor.isEmpty }
+
+    init(style: String = "", wishes: String = "", wall: String = "", wallColor: String = "", floor: String = "") {
+        self.style = style
+        self.wishes = wishes
+        self.wall = wall
+        self.wallColor = wallColor
+        self.floor = floor
+    }
+
+    private enum CodingKeys: String, CodingKey { case style, wishes, wall, wallColor, floor }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String { (try? c.decode(String.self, forKey: key)) ?? "" }
+        self.init(style: text(.style), wishes: text(.wishes), wall: text(.wall), wallColor: text(.wallColor), floor: text(.floor))
+    }
+}
+
 /// Размеры по фото до «Создать комнату»: снимки, ответ ИИ и цифры, которые поправил человек. Создали комнату — запись
-/// больше не нужна (`SavedResults.erase`).
+/// больше не нужна (`SavedResults.erase`). Стены, окна и двери комнаты — PhotoRoom.swift.
 struct RoomSizesRecord: SavedRecord, Hashable {
     static let savedKind = SavedResultKind.sizes
     var kind = SavedResultKind.sizes
@@ -349,9 +449,18 @@ struct RoomSizesRecord: SavedRecord, Hashable {
     var height: String
     /// Снимки в папке записи.
     var photos: [String]
+    /// Окна и двери, когда их поправил человек; nil — как увидел ИИ.
+    var openings: [PlacedOpening]?
+    /// Пришли из «Дизайна по фото» или «Примерки отделки» — с их стилем и отделкой.
+    var wish: RoomWish?
+    /// Картинка «после» оттуда же — в папке записи.
+    var after: String?
+    /// Который раз читаем: см. `SavedResults.request`.
+    var attempt: Int
 
     init(id: UUID = UUID(), createdAt: Date = Date(), object: UUID? = nil, reading: PhotoRoomReading? = nil, name: String = "",
-         length: String = "", width: String = "", height: String = "", photos: [String] = []) {
+         length: String = "", width: String = "", height: String = "", photos: [String] = [], openings: [PlacedOpening]? = nil,
+         wish: RoomWish? = nil, after: String? = nil, attempt: Int = 0) {
         self.id = id
         self.createdAt = createdAt
         self.object = object
@@ -361,9 +470,15 @@ struct RoomSizesRecord: SavedRecord, Hashable {
         self.width = width
         self.height = height
         self.photos = photos
+        self.openings = openings
+        self.wish = wish
+        self.after = after
+        self.attempt = attempt
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, id, createdAt, object, reading, name, length, width, height, photos }
+    private enum CodingKeys: String, CodingKey {
+        case kind, id, createdAt, object, reading, name, length, width, height, photos, openings, wish, after, attempt
+    }
 
     /// Обязателен только номер: запись прежней или будущей версии открывается с тем, что в ней есть.
     init(from decoder: Decoder) throws {
@@ -372,12 +487,14 @@ struct RoomSizesRecord: SavedRecord, Hashable {
         self.init(id: try c.decode(UUID.self, forKey: .id), createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? .distantPast,
                   object: try? c.decode(UUID.self, forKey: .object), reading: try? c.decode(PhotoRoomReading.self, forKey: .reading),
                   name: text(.name), length: text(.length), width: text(.width), height: text(.height),
-                  photos: (try? c.decode([String].self, forKey: .photos)) ?? [])
+                  photos: (try? c.decode([String].self, forKey: .photos)) ?? [], openings: try? c.decode([PlacedOpening].self, forKey: .openings),
+                  wish: try? c.decode(RoomWish.self, forKey: .wish), after: try? c.decode(String.self, forKey: .after),
+                  attempt: (try? c.decode(Int.self, forKey: .attempt)) ?? 0)
     }
 
     var isDraft: Bool { reading == nil }
     /// Ключ платного запроса: повтор после обрыва связи сервер отдаёт без второй оплаты.
-    var requestKey: String { SavedResults.request(.sizes, id) }
+    var requestKey: String { SavedResults.request(.sizes, id, attempt: attempt) }
 
     /// Ответ ИИ — в поля: дальше их правит человек.
     mutating func fill(_ answer: PhotoRoomReading) {
