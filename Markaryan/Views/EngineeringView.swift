@@ -94,9 +94,10 @@ enum EngineeringSettings {
             let items = furniture.reduce(0.0) { $0 + $1.x * 3.1 + $1.y * 1.7 + $1.width + $1.depth + $1.rotation * 0.01 }
             let walls = plan.segments.reduce(0.0) { $0 + $1.start.x * 1.3 + $1.start.y + $1.end.x * 0.7 + $1.end.y * 2.1 + $1.height }
             let features = plan.features.reduce(0.0) { $0 + ($1.center?.x ?? 0) + ($1.center?.y ?? 0) * 1.9 }
-            parts.append([plan.id.uuidString, plan.name, String(plan.level ?? 0), String(plan.ceilingHeight), plan.apartmentID?.uuidString ?? "-",
-                          String(plan.editedAt?.timeIntervalSince1970 ?? 0), String(plan.segments.count), String(furniture.count),
-                          String(format: "%.4f|%.4f|%.4f", items, walls, features)].joined(separator: "|"))
+            let edited: Double = plan.editedAt?.timeIntervalSince1970 ?? 0
+            let about: [String] = [plan.id.uuidString, plan.name, String(plan.level ?? 0), String(plan.ceilingHeight), plan.apartmentID?.uuidString ?? "-"]
+            let sums: [String] = [String(edited), String(plan.segments.count), String(furniture.count), String(format: "%.4f|%.4f|%.4f", items, walls, features)]
+            parts.append((about + sums).joined(separator: "|"))
         }
         return parts.joined(separator: ";")
     }
