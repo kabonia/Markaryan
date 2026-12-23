@@ -384721,13 +384721,105 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ahora %@"
+            "value": "Ahora: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "现在 %@"
+          }
+        }
+      }
+    },
+    "Снять лист": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shoot a page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografiar hoja"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄图纸"
+          }
+        }
+      }
+    },
+    "Больше %lld листов за раз не прочитать — уберите лишние.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No more than %lld pages can be read at once — remove the extra ones."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden leer más de %lld hojas a la vez: quite las que sobren."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次最多读取 %lld 张图纸，请删除多余的。"
+          }
+        }
+      }
+    },
+    "Камера выключена. Разрешите её в «Настройках» iPhone или возьмите фото из галереи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera is off. Allow it in iPhone Settings or choose a photo from the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara está desactivada. Permítala en Ajustes del iPhone o elija una foto de la galería."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机已关闭。请在 iPhone“设置”中允许使用，或从相册选择照片。"
+          }
+        }
+      }
+    },
+    "Фото не открылось. Снимите лист ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo didn’t open. Shoot the page again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto no se abrió. Vuelva a fotografiar la hoja."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片无法打开。请重新拍摄。"
           }
         }
       }

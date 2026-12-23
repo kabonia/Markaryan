@@ -77,6 +77,8 @@ struct DocEstimateNewView: View {
     @State private var deliveryPercent = false
     @State private var contingency = 5.0
     @State private var importing = false
+    @State private var camera = false
+    @State private var shot: UIImage?
     @State private var photos: [PhotosPickerItem] = []
     @State private var busy = false
     @State private var error: String?
@@ -125,6 +127,8 @@ struct DocEstimateNewView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.fileTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await add(urls) } }
         }
+        .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
+        .onChange(of: shot) { _, image in if let image { shot = nil; Task { await addShot(image) } } }
         .onChange(of: photos) { _, items in Task { await addPhotos(items) } }
         // Цена — для этих документов и настроек: что‑то поменяли — посчитать заново.
         .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil; needsTopUp = false }
@@ -228,7 +232,8 @@ struct DocEstimateNewView: View {
             ForEach(rows: $docs) { $doc in documentRow($doc) }
             MaketButtonRow {
                 MaketButton(title: "Файл", icon: "doc.badge.plus", primary: false) { importing = true }
-                PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { MaketButtonFace(title: "Фото листов", icon: "photo.on.rectangle", kind: .second, wide: false) }
+                if Self.hasCamera { MaketButton(title: "Снять лист", icon: "camera", primary: false) { shoot() } }
+                PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { MaketButtonFace(title: "Из галереи", icon: "photo.on.rectangle", kind: .second, wide: false) }
                     .buttonStyle(PressScaleStyle(scale: 0.97))
             }
             if busy, launched == nil, quote == nil { HStack(spacing: 10) { ProgressView(); Text("Читаем файлы…").font(.subheadline).foregroundStyle(Theme.muted) } }
@@ -416,19 +421,44 @@ struct DocEstimateNewView: View {
         }
     }
 
+    private static let hasCamera = UIImagePickerController.isSourceTypeAvailable(.camera)
+
+    private static var tooMany: String { String(format: "Больше %lld листов за раз не прочитать — уберите лишние.".tr, DocAttachment.maxPages) }
+
+    /// Бумажный чертёж — прямо с объекта, лист за листом.
+    private func shoot() {
+        if pages >= DocAttachment.maxPages {
+            error = Self.tooMany
+        } else if MaketCamera.blocked {
+            error = "Камера выключена. Разрешите её в «Настройках» iPhone или возьмите фото из галереи."
+        } else {
+            error = nil
+            camera = true
+        }
+    }
+
+    private func addShot(_ image: UIImage) async {
+        busy = true; defer { busy = false }
+        await addSheet(image, kind: docs.last?.kind ?? .ar)
+    }
+
+    /// Уменьшение фото — вне главного потока.
+    private func addSheet(_ image: UIImage, kind: DocKind) async {
+        let name = String(format: "Фото листа %lld".tr, docs.count + 1)
+        let parsed = await Task.detached(priority: .userInitiated) { DocAttachment.fromImage(image, name: name, kind: kind) }.value
+        if let parsed { docs.append(parsed) } else { error = "Фото не открылось. Снимите лист ещё раз." }
+    }
+
     private func addPhotos(_ items: [PhotosPickerItem]) async {
         guard !items.isEmpty else { return }
         busy = true; defer { busy = false; photos = [] }
-        for (index, item) in items.enumerated() where pages < DocAttachment.maxPages {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-            let name = String(format: "Фото листа %lld".tr, docs.count + 1)
-            let kind: DocKind = index == 0 ? .ar : (docs.last?.kind ?? .ar)
-            // Уменьшение фото — вне главного потока.
-            let parsed = await Task.detached(priority: .userInitiated) { () -> DocAttachment? in
-                guard let image = UIImage(data: data) else { return nil }
-                return DocAttachment.fromImage(image, name: name, kind: kind)
-            }.value
-            if let doc = parsed { docs.append(doc) }
+        for (index, item) in items.enumerated() {
+            guard pages < DocAttachment.maxPages else { error = Self.tooMany; return }
+            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                error = "Фото не открылось. Снимите лист ещё раз."
+                continue
+            }
+            await addSheet(image, kind: index == 0 ? .ar : (docs.last?.kind ?? .ar))
         }
     }
 
