@@ -718,7 +718,7 @@ struct CalculationHistoryView: View {
         let removedLinks = ObjectLinks.shared.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue && keys.contains($0.itemID) }
         for key in keys { ObjectLinks.shared.unlink(.calculation, id: key) }
         withAnimation(.snappy) { store.calculations.removeAll { ids.contains($0.id) } }
-        UndoCenter.shared.offer((removed.count == 1 ? "Расчёт удалён" : "Расчёты удалены").tr) {
+        UndoCenter.shared.deleted((removed.count == 1 ? "Расчёт удалён" : "Расчёты удалены").tr) {
             var list = store.calculations
             for entry in removed where !list.contains(where: { $0.id == entry.item.id }) {
                 list.insert(entry.item, at: min(entry.index, list.count))

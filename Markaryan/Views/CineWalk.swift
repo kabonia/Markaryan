@@ -194,7 +194,6 @@ struct CineWalkScreen: View {
     @State private var shareImages: [URL]?
     @State private var note: String?
     /// «Видео сохранено в „Фото“» после кнопки «В „Фото“».
-    @State private var saved: SavedNotice?
     /// Видео и кадры после перерисовки (nil — как пришли).
     @State private var current: Shown?
     /// Сколько опорных кадров нарисует перерисовка (0 — нечего или нет открытой прогулки этого проекта).
@@ -460,7 +459,7 @@ struct CineWalkScreen: View {
         if await MediaSaver.save(videos: [file]) {
             Haptics.success()
             note = nil
-            withAnimation { saved = SavedNotice(text: "Сохранено в «Фото».".tr) }
+            UndoCenter.shared.saved("Сохранено в «Фото».")
         } else {
             Haptics.warning()
             note = "Нет доступа к «Фото». Разрешите в Настройках iPhone или отправьте видео себе.".tr
@@ -554,9 +553,6 @@ struct CineWalkScreen: View {
             .padding(.top, 8)
             .padding(.leading, map == nil ? 0 : 120)
             Spacer()
-            if let saved {
-                SavedNoticeBar(notice: saved, onClose: { withAnimation { self.saved = nil } }).padding(.horizontal, -16)
-            }
             if let note {
                 HStack(alignment: .top, spacing: 8) {
                     Text(note.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).fixedSize(horizontal: false, vertical: true)

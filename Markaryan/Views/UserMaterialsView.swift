@@ -373,7 +373,7 @@ struct UserMaterialsView: View {
         .sheet(item: $placing) { item in RoomForPieceSheet(piece: item.piece) { plan in open(.studioRoom(plan)) } }
         .confirmationDialog("Удалить модель? В комнатах на её месте будет обычный предмет.", isPresented: Binding(get: { confirmModel != nil }, set: { if !$0 { confirmModel = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
-                if let meta = confirmModel { ImportedModels.remove(meta.key); models = ImportedModels.all() }
+                if let meta = confirmModel { UndoCenter.shared.deleteOwnModel(meta) { withAnimation(.snappy) { models = ImportedModels.all() } } }
                 confirmModel = nil
             }
         }

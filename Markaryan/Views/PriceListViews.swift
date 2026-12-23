@@ -199,6 +199,7 @@ struct WorksPriceListView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in importCSV(result) }
         .confirmationDialog("Сбросить все ваши цены?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Сбросить все", role: .destructive) {
+                let mine = WorkPriceOverrides.all, before = store.objectPriceSettings
                 WorkPriceOverrides.removeAll()
                 // Цены строк полной сметы («Своя цена» в смете дома) остаются: их сбрасывают в самой смете.
                 var settings = store.objectPriceSettings
@@ -208,6 +209,14 @@ struct WorksPriceListView: View {
                 store.objectWillChange.send()
                 reload()
                 Haptics.success()
+                let store = store, object = store.activeProjectID
+                UndoCenter.shared.offer("Свои цены сброшены") {
+                    WorkPriceOverrides.all = mine
+                    // Объект успели сменить — его цены не трогаем: у них свои настройки.
+                    if store.activeProjectID == object { store.objectPriceSettings = before }
+                    store.objectWillChange.send()
+                    reload()
+                }
             }
             Button("Отмена", role: .cancel) {}
         } message: {
@@ -234,7 +243,7 @@ struct WorksPriceListView: View {
         Haptics.success()
         let percent = Int(((k - 1) * 100).rounded())
         let text = percent > 0 ? String(format: "Цены подняты на %lld %%".tr, percent) : "Цены работ изменены".tr
-        UndoCenter.shared.deleted(text) {
+        UndoCenter.shared.offer(text) {
             WorkPriceOverrides.all = old
             store.objectWillChange.send()
             reload()
@@ -397,6 +406,7 @@ struct WorkRateEditor: View {
                         }
                         if rate.custom == true {
                             Button("Удалить свою работу", role: .destructive) {
+                                keepForUndo(rate)
                                 WorksPriceBook.customRates = WorksPriceBook.customRates.filter { $0.id != rate.id }
                                 store.setWorkPrice(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil), objectOnly: true)
                                 store.setWorkPrice(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil))
@@ -415,6 +425,19 @@ struct WorkRateEditor: View {
             .onAppear { load(); focused = true }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// До удаления своей работы: «Отменить» вернёт её вместе с ценами — общей и этого объекта.
+    private func keepForUndo(_ rate: WorkRate) {
+        let store = store, changed = changed, object = store.activeProjectID
+        let common = WorkPriceOverrides.all[rate.id], local = store.objectPriceSettings.overrideMap[rate.id]
+        UndoCenter.shared.deleted("Своя работа удалена".tr) {
+            if !WorksPriceBook.customRates.contains(where: { $0.id == rate.id }) { WorksPriceBook.customRates += [rate] }
+            if let common { store.setWorkPrice(common) }
+            if let local, store.activeProjectID == object { store.setWorkPrice(local, objectOnly: true) }
+            store.objectWillChange.send()
+            changed()
+        }
     }
 
     private func save() {

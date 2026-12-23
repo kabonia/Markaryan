@@ -3623,8 +3623,8 @@ extension ProStudioView {
         undoTick = tick
         undoShownAt = Date()
         withAnimation(reduceMotion ? nil : .snappy) { undoNote = text }
-        // «Отменить» успеть нажать: плашка держится дольше обычного ответа, с VoiceOver — вдвое.
-        let seconds = max(6, StudioMessageTime.seconds(text, voiceOver: UIAccessibility.isVoiceOverRunning))
+        // «Отменить» успеть нажать: 10 секунд, как у общей плашки, с VoiceOver — вдвое.
+        let seconds = max(UIAccessibility.isVoiceOverRunning ? 20 : 10, StudioMessageTime.seconds(text, voiceOver: UIAccessibility.isVoiceOverRunning))
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             if undoTick == tick { withAnimation(.easeOut(duration: 0.25)) { undoNote = nil } }

@@ -2292,7 +2292,6 @@ struct WalkthroughView: View {
     @State private var showHelp = false
     @State private var exporting: Double?
     @State private var video: SharedFile?
-    @State private var saved: SavedNotice?
     @State private var aiShot: UIImage?
     /// «Готово за 41 с» на экране ИИ‑кадра.
     @State private var aiShotTime: String?
@@ -2801,10 +2800,6 @@ struct WalkthroughView: View {
             }
             Spacer()
             if let note { noteBar(note) }
-            if let saved {
-                SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
-                    .padding(.bottom, 8)
-            }
             if let id = running360ID {
                 // Ход рендера — крупно внизу: проценты, сколько идёт и сколько осталось; гулять можно, пока рисуется
                 // (и когда рендер запущен в прошлом открытии экрана).
@@ -3494,7 +3489,7 @@ struct WalkthroughView: View {
         MyFiles.add(image, to: .photos, title: title)
         Task {
             if await MediaSaver.save(images: [image]) {
-                withAnimation { saved = SavedNotice(text: "Сохранено в «Фото» и в «Фото и файлы».".tr, files: [url]) }
+                UndoCenter.shared.saved("Сохранено в «Фото» и в «Фото и файлы».") { video = SharedFile(url: url) }
             } else {
                 note = "Нет доступа к «Фото». Снимок сохранён в «Фото и файлы».".tr
                 video = SharedFile(url: url)
@@ -3526,7 +3521,7 @@ struct WalkthroughView: View {
             // Видео — в «Мои файлы» и сразу в «Фото»; отправить — кнопкой рядом с подтверждением.
             MyFiles.add(file: url, to: .videos, title: title)
             if await MediaSaver.save(videos: [url]) {
-                withAnimation { saved = SavedNotice(text: "Сохранено в «Фото» и в «Фото и файлы».".tr, files: [url]) }
+                UndoCenter.shared.saved("Сохранено в «Фото» и в «Фото и файлы».") { video = SharedFile(url: url) }
             } else {
                 note = "Нет доступа к «Фото». Видео сохранено в «Фото и файлы».".tr
                 video = SharedFile(url: url)

@@ -161,7 +161,6 @@ struct PhotoTourScreen: View {
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
-    @State private var saved: SavedNotice?
 
     var body: some View {
         GeometryReader { geo in
@@ -291,10 +290,6 @@ struct PhotoTourScreen: View {
             }
             Spacer()
             if let note { sceneNote(note) }
-            if let saved {
-                SavedNoticeBar(notice: saved, onShare: { share = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
-                    .padding(.horizontal, -16)
-            }
             if frames.count > 1 { walker }
             HStack(spacing: 10) {
                 Menu { sendItems } label: { MaketButtonFace(title: "Отправить", icon: "square.and.arrow.up") }
@@ -369,7 +364,7 @@ struct PhotoTourScreen: View {
             store.registerMeaningfulAction()
             MyFiles.add(file: url, to: .videos, title: title)
             if await MediaSaver.save(videos: [url]) {
-                withAnimation { saved = SavedNotice(text: "Сохранено в «Фото» и в «Фото и файлы».".tr, files: [url]) }
+                UndoCenter.shared.saved("Сохранено в «Фото» и в «Фото и файлы».") { share = SharedFile(url: url) }
             } else {
                 note = "Нет доступа к «Фото». Видео сохранено в «Фото и файлы»."
                 share = SharedFile(url: url)
@@ -384,7 +379,7 @@ struct PhotoTourScreen: View {
     private func saveFrames() async {
         if await MediaSaver.save(images: frames.map(\.image)) {
             Haptics.success()
-            withAnimation { saved = SavedNotice(text: String(format: "Кадров сохранено в «Фото»: %lld.".tr, frames.count)) }
+            UndoCenter.shared.saved(String(format: "Кадров сохранено в «Фото»: %lld.".tr, frames.count))
         } else {
             note = "Нет доступа к «Фото». Разрешите в Настройках iPhone или отправьте кадры себе."
         }
@@ -779,9 +774,6 @@ struct MyFilesView: View {
     @State private var openWalk: OpenWalk?
     @State private var renaming: PhotoTourStore.SavedWalk?
     @State private var newTitle = ""
-    /// «Удалено · Вернуть»: файл или прогулка пропадает сразу, удаляется через 4 с (оплаченное — в «Оплаченные»).
-    @StateObject private var undo = UndoDeleteQueue()
-    private var visibleWalks: [PhotoTourStore.SavedWalk] { walks.filter { !undo.hidden.contains($0.key) } }
 
     struct OpenWalk: Identifiable {
         let id = UUID()
@@ -797,17 +789,17 @@ struct MyFilesView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Всё оплаченное и снятое — кадры, рендеры, видео и фото 4K — сохраняется здесь само, даже если вы не нажали «Сохранить». Отсюда можно сохранить в «Фото», отправить или удалить — удалённое оплаченное остаётся в «Профиль → История кредитов → Оплаченные».")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if !visibleWalks.isEmpty {
+                if !walks.isEmpty {
                     HStack(spacing: 10) {
                         GradientIconTile("figure.walk", palette: .green, size: 34)
-                        Text("Прогулки".tr + " · \(visibleWalks.count)").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+                        Text("Прогулки".tr + " · \(walks.count)").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
                             .contentTransition(.numericText())
                     }
                     Text("Оплачены один раз — смотреть, выгружать видео 4K и кадры можно бесплатно.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
-                            ForEach(visibleWalks) { walk in
+                            ForEach(walks) { walk in
                                 Button { openSaved(walk) } label: { SavedWalkCard(walk: walk) }
                                     .buttonStyle(PremiumCardPressStyle())
                                     // Видимое «Ещё» поверх обложки (не внутри кнопки «Смотреть»): переименовать и удалить.
@@ -815,7 +807,7 @@ struct MyFilesView: View {
                                     .contextMenu {
                                         Button { newTitle = walk.title; renaming = walk } label: { Label("Переименовать", systemImage: "pencil") }
                                         Button(role: .destructive) {
-                                            undo.delete(id: walk.key, title: walk.title) { PhotoTourStore.delete(walk) }
+                                            remove(walk)
                                         } label: { Label("Удалить", systemImage: "trash") }
                                     }
                             }
@@ -824,7 +816,7 @@ struct MyFilesView: View {
                     }
                     .scrollClipDisabled()
                 }
-                if items.isEmpty && visibleWalks.isEmpty {
+                if items.isEmpty && walks.isEmpty {
                     MaketEmptyState(clip: "docs", title: "Пока пусто",
                                     text: "Здесь появятся ваши рендеры, видеоролики прогулок, записи и фото 4K. Начните в «Студии»: откройте комнату и выберите дизайн — рендеры и прогулка делаются там же.",
                                     button: "Открыть Студию") {
@@ -832,7 +824,7 @@ struct MyFilesView: View {
                     }
                 }
                 ForEach(MyFiles.Section.allCases) { section in
-                    let list = items.filter { $0.section == section && !undo.hidden.contains($0.url.path) }
+                    let list = items.filter { $0.section == section }
                     if !list.isEmpty {
                         Text(section.title + " · \(list.count)").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
                             .padding(.top, 6)
@@ -843,7 +835,7 @@ struct MyFilesView: View {
                                     .contextMenu {
                                         ShareLink(item: item.url) { Label("Отправить", systemImage: "square.and.arrow.up") }
                                         Button(role: .destructive) {
-                                            undo.delete(id: item.url.path, title: item.section.title) { MyFiles.delete(item) }
+                                            UndoCenter.shared.delete(.myFile(item.url), title: item.section.title, store: store) { reload() }
                                         } label: { Label("Удалить", systemImage: "trash") }
                                     }
                             }
@@ -857,7 +849,6 @@ struct MyFilesView: View {
         .navigationTitle("Мои файлы")
         .onAppear { reload() }
         .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reload() }
-        .undoDeleteToast(undo)
         .fullScreenCover(item: $open) { item in MyFileViewer(item: item) }
         .fullScreenCover(item: $openWalk) { item in
             savedWalkScreen(item).environmentObject(store)
@@ -874,7 +865,7 @@ struct MyFilesView: View {
         Menu {
             Button { newTitle = walk.title; renaming = walk } label: { Label("Переименовать", systemImage: "pencil") }
             Button(role: .destructive) {
-                undo.delete(id: walk.key, title: walk.title) { PhotoTourStore.delete(walk) }
+                remove(walk)
             } label: { Label("Удалить", systemImage: "trash") }
         } label: {
             HStack(spacing: 4) {
@@ -889,6 +880,10 @@ struct MyFilesView: View {
         }
         .padding(8)
         .accessibilityLabel("Переименовать или удалить прогулку")
+    }
+
+    private func remove(_ walk: PhotoTourStore.SavedWalk) {
+        UndoCenter.shared.delete(.walk(key: walk.key, title: walk.title), title: walk.title, store: store) { reload() }
     }
 
     private func reload() {
@@ -954,9 +949,7 @@ struct MyFileViewer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var share: SharedFile?
-    @State private var saved: SavedNotice?
     @State private var note: String?
-    @State private var confirmDelete = false
 
     var body: some View {
         ZStack {
@@ -974,23 +967,21 @@ struct MyFileViewer: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {
-                if let saved { SavedNoticeBar(notice: saved, onClose: { withAnimation { self.saved = nil } }) }
                 if let note { Text(note).font(.footnote).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
                 HStack(spacing: 10) {
                     action("В «Фото»", icon: "square.and.arrow.down") { Task { await saveToPhotos() } }
                     action("Отправить", icon: "square.and.arrow.up") { share = SharedFile(url: item.url) }
-                    action("Удалить", icon: "trash") { confirmDelete = true }
+                    action("Удалить", icon: "trash") {
+                        // Вопроса нет: на плашке «Удалено» 10 секунд стоит «Отменить».
+                        UndoCenter.shared.delete(.myFile(item.url), title: item.section.title, store: .main())
+                        dismiss()
+                    }
                 }
                 .padding(.horizontal, 16)
             }
             .padding(.bottom, 20)
         }
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
-        .confirmationDialog("Удалить файл из «Мои файлы»?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { MyFiles.delete(item); dismiss() }
-        } message: {
-            if item.section != .photos { Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».") }
-        }
     }
 
     private func action(_ title: String, icon: String, _ run: @escaping () -> Void) -> some View {
@@ -1006,7 +997,7 @@ struct MyFileViewer: View {
             : await MediaSaver.save(images: UIImage(contentsOfFile: item.url.path).map { [$0] } ?? [])
         if ok {
             Haptics.success()
-            withAnimation { saved = SavedNotice(text: "Сохранено в «Фото» → «Недавние».".tr) }
+            UndoCenter.shared.saved("Сохранено в «Фото».")
         } else {
             note = "Нет доступа к «Фото» — разрешите в Настройках или отправьте файл себе.".tr
         }

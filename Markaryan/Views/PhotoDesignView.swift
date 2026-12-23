@@ -532,11 +532,12 @@ struct PhotoDesignView: View {
     }
 
     private func remove(_ item: PhotoDesignRecord) {
-        PhotoDesignLibrary.delete(item.id)
+        UndoCenter.shared.delete(.photoDesign(item.id), title: "Дизайн по фото".tr, store: store) {
+            withAnimation(.snappy) { library = PhotoDesignLibrary.all() }
+        }
         if record?.id == item.id {
             record = nil; results = []; source = nil; made = nil; problem = nil
         }
-        withAnimation(.snappy) { library = PhotoDesignLibrary.all() }
     }
 
     private func load(_ item: PhotosPickerItem?) async {
