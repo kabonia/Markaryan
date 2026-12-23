@@ -51,6 +51,7 @@ struct HelperMessage: Identifiable {
         didSet {
             guard store != nil else { return }
             AssistantDataUndo.installJournalUndo()
+            NikaDesk.installJournalUndo()
             AssistantMemory.excludeStoredFileFromBackup()
         }
     }
@@ -111,20 +112,21 @@ struct HelperMessage: Identifiable {
         return last
     }
 
-    /// Вопросы‑подсказки поддержки (уже переведены): сначала про свежий сбой и баланс.
+    /// Готовые вопросы чата (уже переведены): про свежий сбой и баланс, дальше — по тому, что у человека есть.
     var suggestions: [String] {
-        var list: [String] = []
-        if let failure = freshFailure {
-            if let action = failure.action, !action.isEmpty {
-                list.append(String(format: "Почему не получилось «%@»?".tr, action.tr))
-            } else {
-                list.append("Что‑то не работает — что делать?".tr)
-            }
+        var facts = SupportGuide.Facts()
+        facts.failure = freshFailure.map { failure in failure.action.map { $0.isEmpty ? "" : $0.tr } ?? "" }
+        let me = BillingCenter.shared.me
+        facts.paid = me?.enabled ?? true
+        facts.needsCredits = me.map { $0.enabled && (needsTopUp || $0.credits <= 0) } ?? false
+        if let store {
+            facts.rooms = store.floorPlans.count
+            facts.designed = store.floorPlans.contains { !$0.proposals.isEmpty }
+            facts.estimated = !store.calculations.isEmpty || store.budgetPlanned > 0
+            facts.files = !store.projectPhotos.isEmpty || facts.designed || facts.estimated
+            facts.team = !store.projectTeam.isEmpty
         }
-        if let me = BillingCenter.shared.me, me.enabled, needsTopUp || me.credits <= 0 { list.append("Как пополнить баланс?".tr) }
-        list += ["Списались кредиты, а результата нет?".tr, "Как сделать смету по чертежам?".tr,
-                 "Как отсканировать комнату?".tr, "Где мои файлы и PDF?".tr]
-        return Array(list.prefix(4))
+        return SupportGuide.questions(facts).map { $0.title { $0.tr } }
     }
 
     /// Открыть «Помощника поддержки» (лист поверх приложения) и, если нужно, сразу задать вопрос.
@@ -144,41 +146,23 @@ struct HelperMessage: Identifiable {
 
     // MARK: Questions
 
+    /// Правила ответа и карта приложения — в `SupportGuide`; здесь — кто спрашивает и что у него сейчас.
     private var systemPrompt: String {
-        """
-        Ты — помощник поддержки приложения «\(Brand.name)» для тех, кто строит и ремонтирует: сметы, скан помещений, дизайн, 3D и прогулки, объекты и бюджет.
-        Главная идея приложения — путь от плана к стройке: план (скан, чертёж или 3D‑планировка) → дизайн и смета по этому плану → работы, бюджет и траты. Если человек не знает, с чего начать или что делать дальше, — подскажи следующий шаг на этом пути.
-        Ты отвечаешь в разделе «Профиль → Поддержка». Твоя задача — чтобы у человека всё получилось в приложении:
-        объяснить, как сделать нужное и где это находится; помочь, если что‑то не работает; объяснить баланс, кредиты, списания, пакеты и подписку.
-        Отвечай на языке вопроса, коротко и по‑человечески: сначала прямой ответ, потом 2–5 шагов вида «Вкладка → кнопка → что нажать». Без воды, таблиц и сложной разметки.
-        ГДЕ ЧТО. Внизу — четыре вкладки: «Дом» (мой проект и всё, чтобы начать новый, все функции, поиск), «Студия» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка), «Работы» (объекты, этапы, задачи, фото, журнал, совместный доступ по коду),
-        «Деньги» (сметы: калькуляторы, смета по документам — АР, КР, ТЗ, Excel или список работ, смета по рыночным ценам; бюджет план/факт и траты).
-        «Профиль» — не вкладка, а аватар слева вверху на «Доме», в «Работах» и «Деньгах»; красная цифра на нём — новые ответы поддержки (в профиле: тарифы и баланс, оформление «Авто», «День» или «Вечер», «Что делал ИИ», память помощника, единицы, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, голосовой помощник, Siri, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия, знакомство и «Показать подсказки заново»). Баланс кредитов — плашка справа вверху; на «Доме» там же чип «День / Вечер» со временем — переключает тёмную тему.
-        Синий шар над вкладками справа (без подписи; его можно перетащить к любому краю, место запоминается) — голосовой помощник: одно нажатие открывает лист «Чем помочь?» с подсказками и полем; фиолетовый микрофон в нём — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
-        Ты — текстовый помощник поддержки: записывать траты и менять проект сам не можешь — для этого подскажи голосового помощника или нужный экран.
-        Все функции приложения (id — название: зачем):
-        \(Self.catalog)
-        ЕСЛИ ЧТО‑ТО НЕ РАБОТАЕТ. Если непонятно, что именно, — уточни одним коротким вопросом. Дай простые шаги по порядку: проверить интернет;
-        разрешения (Настройки iPhone → \(Brand.name) → камера, микрофон, фото); скан лидаром — только на iPhone и iPad Pro с LiDAR, без него есть скан по фото;
-        закрыть приложение и открыть снова; обновить приложение. Учитывай недавние сбои ниже — это то, что видел человек. Можно попросить прислать снимок экрана.
-        ОПЛАТА И КРЕДИТЫ. Объясняй по данным ниже: баланс, тариф, пакеты, цены функций. Цены и суммы не выдумывай: если цены нет в данных,
-        скажи, что она видна в «Профиль → Тарифы и баланс». Историю списаний человек видит в «Профиль → Тарифы и баланс → На что ушли кредиты».
-        Возврат кредитов за сбой по нашей вине делает оператор.
-        ОПЕРАТОР. Если ты не можешь решить вопрос, нужен возврат или проверка списаний и аккаунта, человек недоволен, жалуется второй раз или просит живого человека —
-        честно скажи, что подключишь оператора, и в КОНЦЕ ответа отдельной строкой добавь ⟦operator⟧. Оператор видит аккаунт и списания, ответ придёт сюда же, в «Поддержку».
-        ОТКРЫТЬ ФУНКЦИЮ. Если человек хочет сразу перейти к функции («открой смету по чертежам», «где скан?» — «открой»), коротко скажи, что открываешь,
-        и в КОНЦЕ ответа отдельной строкой добавь ⟦open:<id функции из списка>⟧ — поддержка закроется и откроется функция.
-        Вопросы по ремонту и расчётам — отвечай коротко и подскажи функцию, которая посчитает точно. Цены — только как ориентир 2026 года, со словом «ориентир».
-        Не выдумывай функций, кнопок, телефонов, компаний и цен, которых нет в списке и в данных. Если просьба непонятна — переспроси одним вопросом.
-        Тип объекта: \(store?.objectKind.title ?? "не задан")\(store?.passport.floor.map { ", \($0) этаж" } ?? ""). Город пользователя: \(store?.projectCity ?? Brand.city).
-        Версия приложения: \(Brand.appVersion), устройство: \(UIDevice.current.model).
-        Недавние экраны: \(recentScreens.joined(separator: " → ")). До поддержки человек был на экране «\(workScreen)». \(screenDetails.isEmpty ? "" : "Данные экрана «\(screen)»: \(screenDetails.prefix(1200))")
-        Состояние: \(globalState())
-        """
+        var person = SupportGuide.Person()
+        person.app = Brand.name
+        person.name = AssistantMemory.shared.name
+        person.male = HumanVoice.voiceSetting == "male"
+        person.object = (store?.objectKind.title ?? "") + (store?.passport.floor.map { ", \($0) этаж" } ?? "")
+        person.city = store?.projectCity ?? Brand.city
+        person.version = Brand.appVersion
+        person.device = UIDevice.current.model
+        person.screens = recentScreens
+        person.workScreen = workScreen
+        // Скрытое в «Что видит» не уходит и отсюда: в смете помощь открывают с суммами на экране.
+        person.details = AssistantMemory.shared.access.screenDetails(id: nil, details: screenDetails)
+        person.state = globalState()
+        return SupportGuide.prompt(person) { $0.tr }
     }
-
-    /// Каталог функций для помощника: из той же витрины, что видит человек (29 функций по 4 шагам).
-    private static let catalog: String = ShowcaseItem.all.map { "\($0.id) — \($0.name): \($0.why)" }.joined(separator: "\n")
 
     /// Метки ⟦…⟧ в ответе: выполнить и убрать из текста. ⟦operator⟧ — кнопка «Позвать оператора», ⟦open:id⟧ — открыть функцию.
     private func perform(in index: Int) {
@@ -203,12 +187,12 @@ struct HelperMessage: Identifiable {
         }
     }
 
-    /// Открыть функцию витрины: чат поддержки закрывается, экран открывает навигатор.
+    /// Открыть место приложения (`AppGuide`): чат поддержки закрывается, экран открывает навигатор.
     func openFeature(_ id: String) {
-        guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
+        guard let store, AppGuide.id(named: id) != nil else { return }
         isOpen = false
         closeRequest &+= 1
-        AppNavigator.shared.go(.feature(id))
+        AppGuide.open(id, in: store)
     }
 
     /// Текст ответа без меток ⟦…⟧ (и без недописанной метки в конце, пока ответ стримится).
@@ -284,13 +268,13 @@ struct HelperMessage: Identifiable {
         messages.append(HelperMessage(role: .user, text: clean, image: image))
         // «Позови оператора», «хочу живого человека» — сразу обращение с перепиской, без вопроса модели.
         if image == nil, SupportCenter.isOperatorRequest(clean) {
-            messages.append(HelperMessage(role: .helper, text: "Зову оператора: проверьте обращение и нажмите «Отправить». Ответ придёт сюда, в «Поддержку».".tr,
+            messages.append(HelperMessage(role: .helper, text: "Зову оператора: проверьте обращение и нажмите «Отправить». Ответ придёт сюда, в «Написать нам».".tr,
                                           offersOperator: true))
             SupportCenter.shared.callOperator()
             return
         }
         guard let engine = store?.helperEngine else {
-            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Позовите оператора — он ответит здесь, в «Поддержке».".tr,
+            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Позовите оператора — он ответит здесь, в «Написать нам».".tr,
                                           offersOperator: true))
             return
         }
@@ -704,7 +688,7 @@ struct HelperChatContent: View {
         VStack(alignment: .leading, spacing: 10) {
             GradientIconTile("lifepreserver.fill", palette: .green, size: 56)
             Text("Чем помочь?").maketFont(30, .heavy, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
-            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Поддержке».")
+            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Написать нам».")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             // Пустой чат: что можно спросить — примеры ниже отправляются касанием, как набранный вопрос.
             if !helper.isThinking && !helper.suggestions.isEmpty {
