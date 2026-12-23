@@ -112,7 +112,7 @@ enum ScreenshotRoute {
         } else if route == "projects" {
             ProjectsTabView()
         } else if route == "profile" {
-            ProfileTabView()
+            MaketProfileView()
         } else if route.hasPrefix("calc:"), let kind = CalculationKind(rawValue: String(route.dropFirst(5))) {
             CalculatorView(kind: kind)
         } else if route == "estimate" {
@@ -191,7 +191,7 @@ enum ScreenshotRoute {
             let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
             WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("onboarding") {
-            OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             RenderWalkView(frames: demo.frames, map: demo.map, title: "Демо")
         } else if route.hasPrefix("liveactivity") {

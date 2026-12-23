@@ -205,7 +205,7 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showVariants) { MaketObjectVariantsView() }
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
         // Шапка главной: кредиты, история, оплата, настройки, поддержка.
-        .navigationDestination(isPresented: $showCredits) { MaketCreditsView() }
+        .navigationDestination(isPresented: $showCredits) { BillingView() }
         .navigationDestination(isPresented: $showCreditsHistory) { CreditsHistoryView(filter: .all) }
         .navigationDestination(isPresented: $showBilling) { BillingView() }
         .navigationDestination(isPresented: $showSettings) { MaketSettingsView() }

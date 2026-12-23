@@ -20,8 +20,6 @@ struct FloorPlanDetailView: View {
     @State private var presentation: PresentationResult?
     /// The client's own tile, facade, sanitary ware… for the photoreal renders.
     @State private var materials: [MaterialReference] = []
-    @State private var isComparing = false
-    @State private var comparison: EngineComparison?
 
     struct PresentationResult {
         let proposalID: UUID
@@ -29,20 +27,6 @@ struct FloorPlanDetailView: View {
         let images: [(title: String, image: UIImage)]
     }
 
-    /// Owner only: the same exact render through every picture engine.
-    struct EngineComparison: Identifiable {
-        struct Result: Identifiable {
-            let id: String
-            let title: String
-            let image: UIImage?
-            let score: Double?
-            let seconds: Double
-            let error: String?
-        }
-        let id = UUID()
-        let reference: UIImage
-        let results: [Result]
-    }
     @State private var openedPhoto: PhotoSheetItem?
 
     struct PhotoSheetItem: Identifiable { let id = UUID(); let image: UIImage }
@@ -153,7 +137,6 @@ struct FloorPlanDetailView: View {
                     }
             }
         }
-        .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
         .sheet(isPresented: $showOpenings) { if let plan { OpeningsListView(plans: [plan]) } }
         .navigationDestination(isPresented: $showFinish) { FinishTryOnView(title: plan?.name ?? "Примерка отделки") }
         .fullScreenCover(isPresented: $show3D) {
@@ -223,9 +206,6 @@ struct FloorPlanDetailView: View {
                                openWalk: { showWalk = true })
                 PlanStepBar(step: $step, done: flow.done)
                 stepHintCard(stepHint(step, hasConcept: !plan.proposals.isEmpty))
-                if isComparing {
-                    Label("Сравниваем движки рендера… 1–3 мин", systemImage: "hourglass").font(.footnote).foregroundStyle(Theme.muted)
-                }
                 Group {
                     switch step {
                     case .measure: measureStep(plan, flow: flow)
@@ -666,7 +646,7 @@ struct FloorPlanDetailView: View {
         let busy: Bool = isRendering && isRender
         // Нераспознанный образец в кадры не попадёт — не даём заплатить за презентацию без него.
         let waitsMaterial: Bool = isRender && !busy && materials.contains { $0.recognizing || $0.failure != nil }
-        let blocked: Bool = waitsMaterial || (isRender && (isRendering || isComparing)) || (button.action == .createDesign && isGenerating)
+        let blocked: Bool = waitsMaterial || (isRender && isRendering) || (button.action == .createDesign && isGenerating)
         let paid: Bool = isRender && !busy && canRender
         let title: String = busy ? (progressText ?? "Готовим презентацию…").tr : button.title.tr
         return VStack(spacing: 10) {
@@ -1104,71 +1084,6 @@ struct FloorPlanDetailView: View {
             return (title: picture.title, image: image)
         }
         presentation = PresentationResult(proposalID: proposal.id, pdf: pdf, images: images)
-    }
-
-    /// Owner only: the same exact render through every picture engine, with the geometry score and the time —
-    /// to choose the engine on real scans.
-    private func compareEngines(_ original: DesignProposal, plan: FloorPlan) async {
-        isComparing = true
-        error = nil
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { isComparing = false; UIApplication.shared.isIdleTimerDisabled = false }
-        await store.refreshAICapabilities()
-        let proposal = original.placed(in: plan)
-        guard let shot = Room3DBuilder.interiorShots(plan: plan, proposal: proposal).first,
-              let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: shot) else {
-            error = "Не удалось построить кадр 3D‑модели для сравнения."
-            return
-        }
-        // The same recipe as the presentation; each engine answers alone (no hedge, no retries) and is scored by the
-        // same on-device verifier: line recall, invented structure and glare against the exact sketch.
-        let recipe: RenderRecipe = {
-            var own = RenderRecipe(feature: .design, view: .interior, fov: sketch.fov, aspect: "4:3")
-            own.light = .day
-            own.outside = .plain
-            own.style = LockedShots.style(proposal)
-            return own
-        }()
-        let facts = Room3DBuilder.facts(plan: plan, proposal: proposal)
-        let engines = store.imageEngines
-        let results = await withTaskGroup(of: EngineComparison.Result.self) { group -> [EngineComparison.Result] in
-            for engine in engines {
-                group.addTask { await renderForComparison(engine, sketch: sketch, recipe: recipe, facts: facts) }
-            }
-            var collected: [EngineComparison.Result] = []
-            for await result in group { collected.append(result) }
-            return collected
-        }
-        store.track("engine_comparison")
-        comparison = EngineComparison(reference: sketch.beauty, results: engines.compactMap { engine in results.first { $0.id == engine.id } })
-    }
-
-    /// One engine on the exact sketch. `score` is the share of the sketch's lines found in the answer (as a percentage
-    /// in the comparison sheet); below the presentation threshold when the verifier rejects the frame for any reason.
-    private func renderForComparison(_ engine: ImageEngine, sketch: SketchPasses, recipe: RenderRecipe, facts: String) async -> EngineComparison.Result {
-        let started = Date()
-        do {
-            let lines: [(role: RenderRole, image: UIImage)] = sketch.lines.map { [(role: RenderRole.lines, image: $0)] } ?? []
-            let rendered = try await store.recipeRender(sketch.beauty, recipe: recipe, facts: facts, references: lines, engine: engine.id)
-            let size = CGSize(width: sketch.beauty.size.width * sketch.beauty.scale, height: sketch.beauty.size.height * sketch.beauty.scale)
-            var title = engine.title
-            var score: Double?
-            // Перерисовка ответа в размер эскиза, серая карта и проверка — вне главного потока (по кадру на каждый движок).
-            let reference = sketch.reference, sketchGray = sketch.sketchGray, classes = sketch.classes, image = rendered.image
-            let measured = await Task.detached(priority: .userInitiated) { () -> RenderScore? in
-                RenderSketch.gray(LockedShots.filled(image, size: size)).map {
-                    RenderVerifier.score(reference: reference, sketch: sketchGray, candidate: $0, classes: classes, checkOutside: false)
-                }
-            }.value
-            if let check = measured {
-                let passed = RenderVerifier.passes(check)
-                score = passed ? max(check.recall, GeometryCheck.threshold) : min(check.recall, GeometryCheck.threshold - 0.01)
-                title += String(format: " · recall %.0f%% · invented %.1f%% · glare %.2f%%", check.recall * 100, check.invented * 100, check.glare * 100)
-            }
-            return EngineComparison.Result(id: engine.id, title: title, image: rendered.image, score: score, seconds: Date().timeIntervalSince(started), error: nil)
-        } catch {
-            return EngineComparison.Result(id: engine.id, title: engine.title, image: nil, score: nil, seconds: Date().timeIntervalSince(started), error: error.localizedDescription)
-        }
     }
 
     /// Чертежи собираются вне главного потока (8–10 листов A3): экран не замирает.
