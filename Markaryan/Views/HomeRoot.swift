@@ -81,8 +81,9 @@ private struct HomeStart: View {
     @Environment(\.openPlace) private var open
     @ObservedObject private var billing = BillingCenter.shared
 
+    /// Дом назвали домом — съёмка снаружи и фасад; тип пока только угадан — обычные четыре способа для комнаты.
     private var ways: [FirstRun.Way] {
-        FirstRun.ways(store.objectKind == .house ? .house : .apartment, phone: .this)
+        FirstRun.ways(store.objectKind == .house && !store.isKindGuess ? .house : .apartment, phone: .this)
     }
 
     var body: some View {
@@ -218,7 +219,7 @@ private struct HomeHero: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: store.objectKind.futureTitle.tr).font(.headline.weight(.heavy))
+                    if !store.isKindGuess { Text(verbatim: store.objectKind.futureTitle.tr).font(.headline.weight(.heavy)) }
                     Text("Здесь появится ваш макет").font(.subheadline.weight(.semibold))
                 }
                 .foregroundStyle(Theme.onScene)
