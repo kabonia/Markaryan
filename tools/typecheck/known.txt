@@ -11,7 +11,6 @@
 1	Markaryan	Markaryan/Core/BackgroundAI.swift	value of type 'Any' has no member 'largeTitleTextAttributes'
 1	Markaryan	Markaryan/Core/BackgroundAI.swift	value of type 'Any' has no member 'titleTextAttributes'
 1	Markaryan	Markaryan/Core/BackgroundAI.swift	value of type 'UISceneSession' has no member 'configuration'
-1	Markaryan	Markaryan/Core/BackgroundAI.swift	value of type 'URLSessionConfiguration' has no member 'sessionSendsLaunchEvents'
 1	Markaryan	Markaryan/Core/Billing.swift	module 'StoreKit' has no member named 'AppStore'
 1	Markaryan	Markaryan/Core/Brand.swift	type 'CIFilter' has no member 'qrCodeGenerator'
 1	Markaryan	Markaryan/Core/BudgetActivityCenter.swift	type 'Publishers' has no member 'MergeMany'
