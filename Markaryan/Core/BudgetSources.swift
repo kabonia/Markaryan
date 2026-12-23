@@ -195,6 +195,12 @@ extension MoneyLedger {
         (item.map { [$0] } ?? items).contains { $0.planShares.contains { $0.source == source && $0.amount > 0 } }
     }
 
+    /// Сколько уже перенесли из этого источника; nil — ещё не переносили.
+    func planned(from source: String) -> Double? {
+        let shares = items.flatMap(\.planShares).filter { $0.source == source && $0.amount > 0 }
+        return shares.isEmpty ? nil : shares.reduce(0) { $0 + $1.amount }
+    }
+
     /// О чём спросить перед переносом; nil — молча можно.
     func question(_ transfer: BudgetTransfer) -> BudgetQuestion? {
         guard transfer.total >= SpendBook.noise else { return nil }

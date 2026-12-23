@@ -241,6 +241,7 @@ struct ProjectBudgetItem: Codable, Identifiable, Equatable {
         kind.budgetTitles.enumerated().map { ProjectBudgetItem(id: "budget-\($0.offset)", title: $0.element) }
     }
 }
+
 /// Доля плана статьи от одного источника. Повторный перенос того же источника заменяет его долю, а не прибавляет ещё одну.
 struct BudgetShare: Codable, Equatable {
     /// Что за сумма: работы, материалы (стены — отдельно: одну из них могли заменить плиткой), мебель или всё вместе.
@@ -279,6 +280,7 @@ struct BudgetShare: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case source, room, part, amount, covers, at }
 }
+
 struct ProjectPhoto: Codable, Identifiable {
     let id: UUID
     let createdAt: Date

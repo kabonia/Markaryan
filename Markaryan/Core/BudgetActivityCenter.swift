@@ -74,14 +74,16 @@ final class BudgetActivityCenter: ObservableObject {
     func refresh() {
         guard let store else { return }
         if let startedID, !activities.contains(where: { $0.id == startedID }), isOn {
-            let hasEnded = Activity<BudgetActivityAttributes>.activities.first { $0.id == startedID }?.activityState == .ended
+            let ended = Activity<BudgetActivityAttributes>.activities.first { $0.id == startedID && $0.activityState == .ended }
             self.startedID = nil
-            if BudgetActivityPlan.isSwiped(hasEnded: hasEnded, startedAt: startedAt) {
+            if BudgetActivityPlan.isSwiped(hasEnded: ended != nil, startedAt: startedAt) {
                 // Смахнули с экрана блокировки — не навязываем снова.
                 isOn = false
                 UserDefaults.standard.set(false, forKey: Self.onKey)
                 return
             }
+            // Закончившаяся ещё лежит на экране блокировки со старыми цифрами: убираем, ниже встанет свежая.
+            if let ended { Task { await ended.end(nil, dismissalPolicy: .immediate) } }
         }
         guard isOn, systemAllows, let project = store.activeProjectID else {
             if !isOn, !activities.isEmpty { endAll() }

@@ -369,6 +369,7 @@ do {
     check(ledger.question(roomsEstimate) == nil, "план пуст — спрашивать не о чем")
     same(ledger.put(roomsEstimate, now: t0), 4, "статей со сметой")
     check(plan(ledger) == 495_000 && planned(ledger, "Отделка") == 250_000 && ledger.items.count == 8, "смета по комнатам")
+    check(ledger.planned(from: BudgetTransfer.rooms) == 495_000 && ledger.planned(from: kitchenGoods.source) == nil, "сколько перенесено из каждого источника")
     let once = ledger
     ledger.put(roomsEstimate, now: t0 + 1)
     check(plan(ledger) == 495_000 && ledger.question(roomsEstimate) == nil, "второй раз не прибавляется")
@@ -867,8 +868,9 @@ do {
     var ledger = MoneyLedger(items: [ProjectBudgetItem(id: "tile", title: "Плитка", planned: 0, actual: 0)])
     var plain = receipt
     plain.items = []
-    ledger.save(plain, to: .article("Плитка"), what: { $0.joined() })
-    same(ledger.save(receipt, to: .article("Плитка"), what: { $0.joined() }), ledger.money.spends.first?.purchaseID, "тот же чек ещё раз — та же покупка")
+    ledger.save(plain, to: .item("tile"), what: { $0.joined() })
+    let again = ledger.save(receipt, to: .item("tile"), what: { $0.joined() })
+    same(again, ledger.money.spends.first?.purchaseID, "тот же чек ещё раз — та же покупка")
     same(ledger.receipt(receipt.id)?.items, lines, "строки дополнили чек")
     near(ledger.item("tile")!.actual, 2440, "сумма — один раз")
     let key = "receipt:" + receipt.id.uuidString
@@ -885,10 +887,10 @@ do {
 }
 
 do {
-    var list = ShoppingList(projectKey: "receipt-lines")
+    var list = ShoppingList(projectKey: "receipt-lines", title: "")
     func add(_ name: String, _ count: Double, _ price: Double) -> UUID {
         let id = UUID()
-        list.items.append(ShoppingItem(id: id, key: name, name: name, unit: "шт", quantity: count, plannedPrice: price, stage: .rough, section: .other))
+        list.items.append(ShoppingItem(id: id, key: name, name: name, unit: "шт", quantity: count, stage: .rough, section: .other, plannedPrice: price))
         return id
     }
     let glue = add("Плиточный клей", 4, 500), tile = add("Плитка настенная", 10, 900), wall = add("Краска для стен", 2, 1500), roof = add("Краска для потолка", 1, 1400)
@@ -904,9 +906,9 @@ do {
     check(list.matches(bought).isEmpty, "второй раз отмечать нечего")
 
     // Сумма чека уже в «Потрачено»: список — той же покупкой, второй раз её не предлагаем и не прибавляем.
-    var ledger = MoneyLedger(items: [])
+    var ledger = MoneyLedger(items: [ProjectBudgetItem(id: "stuff", title: "Материалы", planned: 0, actual: 0)])
     let receipt = ReceiptRecord(photoID: nil, total: 4715, date: t0, items: bought)
-    let purchase = ledger.save(receipt, to: .article("Материалы"), what: { $0.joined() })
+    let purchase = ledger.save(receipt, to: .item("stuff"), what: { $0.joined() })
     ledger.claim(purchase!)
     list.markSpendRecorded([glue, wall], purchase: purchase, now: t0)
     check(list.purchase(article: { _ in "Материалы" }) == nil, "записывать больше нечего")

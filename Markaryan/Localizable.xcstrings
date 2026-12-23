@@ -313674,7 +313674,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recibo eliminado"
+            "value": "Ticket eliminado"
           }
         },
         "zh-Hans": {
@@ -313697,7 +313697,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recibo del %@"
+            "value": "Ticket del %@"
           }
         },
         "zh-Hans": {
@@ -313881,7 +313881,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compra con recibo"
+            "value": "Compra con ticket"
           }
         },
         "zh-Hans": {
@@ -313904,7 +313904,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "recibo"
+            "value": "ticket"
           }
         },
         "zh-Hans": {
@@ -314226,7 +314226,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reunir los esquemas de cableado y tuberías, los recibos y las garantías"
+            "value": "Reunir los esquemas de cableado y tuberías, los tickets y las garantías"
           }
         },
         "zh-Hans": {
@@ -314364,7 +314364,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con código QR es gratis: tomamos el importe y la fecha del código. Sin él, la IA lee el recibo."
+            "value": "Con código QR es gratis: tomamos el importe y la fecha del código. Sin él, la IA lee el ticket."
           }
         },
         "zh-Hans": {
@@ -314703,7 +314703,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prices for your city, materials and labour"
+            "value": "Prices for your city, materials and labor"
           }
         },
         "es": {
@@ -314887,13 +314887,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What the renovation costs"
+            "value": "What the remodel costs"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuánto cuesta la reforma"
+            "value": "Cuánto cuesta la remodelación"
           }
         },
         "zh-Hans": {
@@ -314910,7 +314910,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "flat, house, carport, or from documents"
+            "value": "apartment, house, carport, or from documents"
           }
         },
         "es": {
@@ -314933,7 +314933,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check the contractor’s estimate"
+            "value": "Check a tradesman's quote"
           }
         },
         "es": {
@@ -314956,19 +314956,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "where it’s overpriced and what’s missing"
+            "value": "what's overpriced and what's missing"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "dónde está inflado y qué falta"
+            "value": "qué está inflado y qué falta"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "哪里偏贵、漏了什么"
+            "value": "哪里报高了、漏了什么"
           }
         }
       }
@@ -314979,7 +314979,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compare contractors’ prices"
+            "value": "Compare tradesmen's prices"
           }
         },
         "es": {
@@ -314991,7 +314991,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "比较师傅报价"
+            "value": "比较师傅的报价"
           }
         }
       }
@@ -315002,19 +315002,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "we’ll send it out and put the replies in a table"
+            "value": "we send it out and put the answers in one table"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "lo enviamos y reunimos las respuestas en una tabla"
+            "value": "lo enviamos y reunimos todo en una tabla"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "帮您群发并汇总成表"
+            "value": "代发询价并汇总成表"
           }
         }
       }
@@ -315025,19 +315025,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "tiles, paint, concrete"
+            "value": "tile, paint, concrete"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "azulejos, pintura, hormigón"
+            "value": "azulejo, pintura, hormigón"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "瓷砖、油漆、混凝土"
+            "value": "瓷砖、涂料、混凝土"
           }
         }
       }
@@ -315117,19 +315117,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quote for a client"
+            "value": "Client proposal"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oferta para el cliente"
+            "value": "Propuesta para el cliente"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "给客户的报价"
+            "value": "给客户的报价书"
           }
         }
       }
@@ -315221,7 +315221,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "钱花在哪里"
+            "value": "钱花在哪了"
           }
         }
       }
@@ -315790,7 +315790,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escanear el recibo: importe exacto"
+            "value": "Escanear el ticket: importe exacto"
           }
         },
         "zh-Hans": {
@@ -315813,7 +315813,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anotar sin recibo"
+            "value": "Anotar sin ticket"
           }
         },
         "zh-Hans": {
@@ -315836,7 +315836,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anotar sin recibo · %@"
+            "value": "Anotar sin ticket · %@"
           }
         },
         "zh-Hans": {
@@ -315882,7 +315882,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin precio: %lld; no entran en la suma, el recibo dará el importe exacto."
+            "value": "Sin precio: %lld; no entran en la suma, el ticket dará el importe exacto."
           }
         },
         "zh-Hans": {
@@ -315905,7 +315905,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿El recibo de esta compra ya está anotado?"
+            "value": "¿El ticket de esta compra ya está anotado?"
           }
         },
         "zh-Hans": {
@@ -316037,13 +316037,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The list is shared with everyone who opened this property by code."
+            "value": "The list is shared with everyone who opened this project by code."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La lista es común para todos los que abrieron el objeto con el código."
+            "value": "La lista es común para todos los que abrieron el proyecto con el código."
           }
         },
         "zh-Hans": {
@@ -316158,7 +316158,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adjuntarle el recibo"
+            "value": "Adjuntarle el ticket"
           }
         },
         "zh-Hans": {
@@ -316204,7 +316204,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parece que este recibo ya está"
+            "value": "Parece que este ticket ya está"
           }
         },
         "zh-Hans": {
@@ -316273,7 +316273,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar recibo e importe"
+            "value": "Quitar ticket e importe"
           }
         },
         "zh-Hans": {
@@ -316296,7 +316296,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar solo el recibo"
+            "value": "Quitar solo el ticket"
           }
         },
         "zh-Hans": {
@@ -316664,7 +316664,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aún no hay recibos"
+            "value": "Aún no hay tickets"
           }
         },
         "zh-Hans": {
@@ -316733,7 +316733,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotografíe el recibo y el importe pasará solo a «Gastado»."
+            "value": "Fotografíe el ticket y el importe pasará solo a «Gastado»."
           }
         },
         "zh-Hans": {
@@ -316786,6 +316786,696 @@
           "stringUnit": {
             "state": "translated",
             "value": "已付款 · %@"
+          }
+        }
+      }
+    },
+    "Покупка не записана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchase not recorded"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra no anotada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这笔采购未记账"
+          }
+        }
+      }
+    },
+    "Поправка суммы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amount correction"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrección del importe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金额更正"
+          }
+        }
+      }
+    },
+    "Остаток — после исправления замечаний": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rest — once the issues are fixed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resto, cuando se corrijan las observaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余款 — 问题整改后支付"
+          }
+        }
+      }
+    },
+    "оплачено %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "paid %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pagado %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付 %lld/%lld"
+          }
+        }
+      }
+    },
+    "Купили материалы?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bought materials?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Compraste materiales?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "买材料了吗？"
+          }
+        }
+      }
+    },
+    "Снимите чек — сумма запишется сама": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photograph the receipt and the amount is recorded for you"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografía el ticket y el importe se anotará solo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下小票，金额自动记账"
+          }
+        }
+      }
+    },
+    "По видам работ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By type of work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por tipo de trabajo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按工种"
+          }
+        }
+      }
+    },
+    "План обновлён": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan updated"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan actualizado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划已更新"
+          }
+        }
+      }
+    },
+    "Заменить %@ на %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace %@ with %@?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Reemplazar %@ por %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 %@ 替换为 %@？"
+          }
+        }
+      }
+    },
+    "В плане уже %@. Прибавить %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan already has %@. Add %@?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El plan ya tiene %@. ¿Sumar %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划中已有 %@。再加 %@？"
+          }
+        }
+      }
+    },
+    "В плане уже %@ — по другой смете или цене мастера. Заменить?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan already has %@ from another estimate or a tradesman’s price. Replace it?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El plan ya tiene %@ de otro presupuesto o del precio de un profesional. ¿Reemplazar?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划中已有 %@，来自另一份预算或师傅报价。要替换吗？"
+          }
+        }
+      }
+    },
+    "Прибавить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sumar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加上"
+          }
+        }
+      }
+    },
+    "если вы мастер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "if you're a contractor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "si eres profesional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果你是师傅"
+          }
+        }
+      }
+    },
+    "Посчитать штуки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contar piezas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数数量"
+          }
+        }
+      }
+    },
+    "Ремонт обойдётся": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The renovation will cost"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reforma costará"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修预计花费"
+          }
+        }
+      }
+    },
+    "Отмечено в закупке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked in Procurement"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcado en Compras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在采购中标记"
+          }
+        }
+      }
+    },
+    "Отметить купленным: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as bought: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como comprado: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记为已买：%lld"
+          }
+        }
+      }
+    },
+    "Укажите дату — напомним накануне и в день оплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a date and we’ll remind you the day before and on the day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indica la fecha y te avisaremos el día antes y el mismo día"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写日期，我们会在前一天和当天提醒"
+          }
+        }
+      }
+    },
+    "Срок сегодня — напоминания не будет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due today — no reminder will come"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vence hoy: no habrá recordatorio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天到期 — 不会再提醒"
+          }
+        }
+      }
+    },
+    "Срок прошёл — напоминания не будет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The due date has passed — no reminder will come"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El plazo ya pasó: no habrá recordatorio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已过期 — 不会再提醒"
+          }
+        }
+      }
+    },
+    "Разрешите уведомления — иначе напоминание не придёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow notifications, or the reminder won’t come"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite las notificaciones o el recordatorio no llegará"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请允许通知，否则收不到提醒"
+          }
+        }
+      }
+    },
+    "Напоминания о платежах выключены — включить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment reminders are off — turn on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los recordatorios de pagos están desactivados: activar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款提醒已关闭 — 去开启"
+          }
+        }
+      }
+    },
+    "Напоминания о закупке выключены — включить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurement reminders are off — turn on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los recordatorios de compras están desactivados: activar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采购提醒已关闭 — 去开启"
+          }
+        }
+      }
+    },
+    "Напомним %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordatorio: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间：%@"
+          }
+        }
+      }
+    },
+    "Напомним %@ и %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminders: %@ and %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordatorios: %@ y %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间：%@ 和 %@"
+          }
+        }
+      }
+    },
+    "Всё куплено — напоминание не придёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is bought — no reminder will come"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo está comprado: no habrá recordatorio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已全部买齐 — 不会再提醒"
+          }
+        }
+      }
+    },
+    "Траты, этап и задачи. Держится до 8 часов, обновляется, когда открываете приложение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spending, stage and tasks. Stays up to 8 hours and updates when you open the app"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gastos, etapa y tareas. Se mantiene hasta 8 horas y se actualiza al abrir la app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出、阶段和任务。最长保留 8 小时，打开应用时更新"
+          }
+        }
+      }
+    },
+    "Поиск по чекам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search receipts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en los tickets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索收据"
+          }
+        }
+      }
+    },
+    "В бюджете %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the budget: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el presupuesto: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已计入预算 %@"
+          }
+        }
+      }
+    },
+    "В бюджете %@ · обновить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the budget: %@ · update"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el presupuesto: %@ · actualizar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已计入预算 %@ · 更新"
           }
         }
       }

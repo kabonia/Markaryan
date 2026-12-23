@@ -34,8 +34,9 @@ struct MoneyUndo {
         return result
     }
 
-    private func offerMoneyUndo(_ message: String, _ undo: MoneyUndo, also: @escaping () -> Void = {}) {
-        guard undo.before != undo.after else { return }
+    /// `always` — суммы могли не измениться, но вместе с ними изменилось что‑то ещё (`also` вернёт и это).
+    private func offerMoneyUndo(_ message: String, _ undo: MoneyUndo, always: Bool = false, also: @escaping () -> Void = {}) {
+        guard always || undo.before != undo.after else { return }
         UndoCenter.shared.offer(message.tr) { [weak self] in
             guard let self, self.undoMoney(undo) else { return }
             also()
@@ -139,6 +140,13 @@ struct MoneyUndo {
         // Прежняя версия помнила сумму материала стены в настройках — теперь она в самой статье.
         if count > 0, transfer.known > 0 { UserDefaults.standard.removeObject(forKey: Self.oldWallSum + transfer.source) }
         return count
+    }
+
+    /// Кнопка переноса: «В бюджет объекта»; уже перенесли — «В бюджете 84 300 ₽», а посчитали заново — «… · обновить».
+    func budgetButton(_ transfer: BudgetTransfer) -> (text: String, isDone: Bool) {
+        guard let old = ledger.planned(from: transfer.source) else { return ("В бюджет объекта".tr, false) }
+        let isDone = abs(old - transfer.total) < 1
+        return (String(format: (isDone ? "В бюджете %@" : "В бюджете %@ · обновить").tr, CalculationEngine.money(old)), isDone)
     }
 
     private static let oldWallSum = "maket.wallMaterial.budget."
@@ -350,7 +358,7 @@ struct MoneyUndo {
             next.markSpendRecorded(ids)
         }
         withAnimation(.snappy) { list.wrappedValue = next }
-        offerMoneyUndo("Отмечено в закупке", MoneyUndo(object: activeProjectID, before: before, after: ledger)) {
+        offerMoneyUndo("Отмечено в закупке", MoneyUndo(object: activeProjectID, before: before, after: ledger), always: true) {
             Self.restoreMarks(ids, from: old, list: list, bought: true)
         }
     }

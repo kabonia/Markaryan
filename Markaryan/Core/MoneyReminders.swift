@@ -41,9 +41,10 @@ enum MoneyReminders {
                                                                                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
     }
 
-    private static func remove(_ prefix: String) async {
+    /// Снять стоящие напоминания с этими приставками, кроме `kept`.
+    private static func remove(_ prefixes: [String], except kept: Set<String> = []) async {
         let center = UNUserNotificationCenter.current()
-        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { id in !kept.contains(id) && prefixes.contains { id.hasPrefix($0) } }
         if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
     }
 
@@ -80,34 +81,44 @@ enum MoneyReminders {
     /// прежней версии: её напоминания заменяются, а не приходят вторыми. `asks` — человек только что включил напоминание.
     static func syncPayments(_ objects: [Payments], all: Bool = false, asks: Bool = false) {
         _ = inTurn {
-            if all { await remove("payment-") } else { for object in objects { await remove("payment-\(object.object.uuidString)-") } }
-            guard objects.contains(where: { !$0.stages.isEmpty }) else { return }
-            if asks { await ask() }
-            guard await allowed() == true else { return }
-            for object in objects {
-                for stage in object.stages {
-                    for moment in PaymentMoments.moments(due: stage.due) {
-                        let content = UNMutableNotificationContent()
-                        content.title = String(format: "Оплата: %@".tr, stage.title.tr)
-                        content.body = object.name + (stage.payee.isEmpty ? "" : " · " + stage.payee)
-                            + (stage.sum > 0 ? " — " + CalculationEngine.money(stage.sum) : "")
-                        guard NotifyPrefs.configure(content, .payments, at: moment.date) else { return }
-                        await add("payment-\(object.object.uuidString)-\(stage.id.uuidString)-" + moment.mark, content, at: moment.date)
-                    }
+            // Сначала новые, потом лишние: приложение могут закрыть на полпути, и напоминаний не осталось бы совсем.
+            var fresh = Set<String>()
+            if objects.contains(where: { !$0.stages.isEmpty }) {
+                if asks { await ask() }
+                if await allowed() == true { fresh = await put(objects) }
+            }
+            await remove(all ? ["payment-"] : objects.map { "payment-\($0.object.uuidString)-" }, except: fresh)
+        }
+    }
+
+    private static func put(_ objects: [Payments]) async -> Set<String> {
+        var ids = Set<String>()
+        for object in objects {
+            for stage in object.stages {
+                for moment in PaymentMoments.moments(due: stage.due) {
+                    let content = UNMutableNotificationContent()
+                    content.title = String(format: "Оплата: %@".tr, stage.title.tr)
+                    content.body = object.name + (stage.payee.isEmpty ? "" : " · " + stage.payee)
+                        + (stage.sum > 0 ? " — " + CalculationEngine.money(stage.sum) : "")
+                    guard NotifyPrefs.configure(content, .payments, at: moment.date) else { return [] }
+                    let id = "payment-\(object.object.uuidString)-\(stage.id.uuidString)-" + moment.mark
+                    await add(id, content, at: moment.date)
+                    ids.insert(id)
                 }
             }
         }
+        return ids
     }
 
     /// «Платежи» выключили в «Уведомлениях»: снять то, что уже поставлено.
     static func cancelPayments() {
-        _ = inTurn { await remove("payment-") }
+        _ = inTurn { await remove(["payment-"]) }
     }
 
     /// Объект удалили.
     static func forget(_ object: UUID) {
         _ = inTurn {
-            await remove("payment-\(object.uuidString)-")
+            await remove(["payment-\(object.uuidString)-"])
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [purchaseID(object.uuidString)])
         }
     }
@@ -127,11 +138,12 @@ enum MoneyReminders {
     static func syncPurchase(_ list: ShoppingList, asks: Bool = false) async -> PurchaseMoment.State {
         await inTurn { () -> PurchaseMoment.State in
             let id = purchaseID(list.projectKey)
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
-            guard list.reminder != nil else { return .none }
-            if asks { await ask() }
+            if asks, list.reminder != nil { await ask() }
             let state = purchaseState(list, allowed: await allowed())
-            guard case .on(let date) = state else { return state }
+            guard case .on(let date) = state else {
+                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+                return state
+            }
             ShoppingText.localize = { $0.tr }
             ShoppingText.isRussian = AppLanguage.isRussian
             let content = UNMutableNotificationContent()
@@ -156,7 +168,7 @@ extension PaymentMoments.State {
         case .noDate: return "Укажите дату — напомним накануне и в день оплаты".tr
         case .tooLate(let isToday): return (isToday ? "Срок сегодня — напоминания не будет" : "Срок прошёл — напоминания не будет").tr
         case .unasked: return "Разрешите уведомления — иначе напоминание не придёт".tr
-        case .blocked: return "Уведомления выключены — включить".tr
+        case .blocked: return "Уведомления выключены в настройках iPhone — включить".tr
         case .kindOff: return "Напоминания о платежах выключены — включить".tr
         case .on(let dates):
             guard dates.count > 1 else { return String(format: "Напомним %@".tr, dates.first.map(Self.day) ?? "") }
@@ -172,7 +184,7 @@ extension PurchaseMoment.State {
         case .none: return nil
         case .done: return "Всё куплено — напоминание не придёт".tr
         case .unasked: return "Разрешите уведомления — иначе напоминание не придёт".tr
-        case .blocked: return "Уведомления выключены — включить".tr
+        case .blocked: return "Уведомления выключены в настройках iPhone — включить".tr
         case .kindOff: return "Напоминания о закупке выключены — включить".tr
         case .on(let date): return String(format: "Напомню %@".tr, date.formatted(.dateTime.day().month().hour().minute()))
         }
