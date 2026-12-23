@@ -37,7 +37,7 @@ enum AsBuiltActPDF {
 
             newPage()
             // Шапка.
-            y += draw("Акт приёмки помещения по лазерному обмеру".tr, at: CGPoint(x: margin, y: y), width: width,
+            y += draw("Отчёт о замерах помещения".tr, at: CGPoint(x: margin, y: y), width: width,
                       font: .systemFont(ofSize: 17, weight: .bold), color: .black) + 6
             let df = DateFormatter()
             df.locale = Locale.current
@@ -151,7 +151,7 @@ enum AsBuiltActPDF {
             }
         }
         let safeName = design.name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(String(format: "Акт приёмки — %@.pdf".tr, safeName))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(String(format: "Отчёт о замерах — %@.pdf".tr, safeName))
         do {
             try data.write(to: url, options: .atomic)
             return url

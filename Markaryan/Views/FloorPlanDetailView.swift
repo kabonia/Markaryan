@@ -750,7 +750,7 @@ struct FloorPlanDetailView: View {
             Button { show3D = true } label: { Label("3D‑просмотр комнаты", systemImage: "rotate.3d") }
             Button { showWalk = true } label: { Label("Прогулка", systemImage: "figure.walk") }
             Button { showFinish = true } label: { Label("Примерить отделку на фото комнаты", systemImage: "paintbrush.pointed") }
-            Button { showAsBuilt = true } label: { Label("Приёмка по LiDAR", systemImage: "checkmark.seal") }
+            Button { showAsBuilt = true } label: { Label("Сравнить с планом", systemImage: "checkmark.seal") }
             if let plan {
                 Button { sharePlan(plan) } label: { Label("Поделиться планом", systemImage: "square.and.arrow.up") }
             }

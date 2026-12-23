@@ -1,0 +1,748 @@
+import SwiftUI
+import UIKit
+import PhotosUI
+
+// MARK: - «Приёмка»: один экран — «1. Проверьте» → «2. Подпишите акт»
+//
+// Раньше приёмок было три: чек‑лист с актами, проверка по нормам и сравнение с планом, и каждая о других не знала. Теперь
+// сверху — что принимаем, посередине — чем проверить, внизу — одна жёлтая кнопка со следующим делом (`RoomAcceptance.action`).
+// Правила и записи — Core/RoomAcceptance.swift.
+
+struct AcceptanceScreen: View {
+    /// Комната, с которой пришли; nil — откроем ту, где пора.
+    var room: UUID? = nil
+
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+    @ObservedObject private var search = DefectSearch.shared
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
+    @State private var placeID: UUID?
+    @State private var ready = false
+    @State private var step: Step?
+    @State private var photoSheet = false
+    @State private var newRemark = false
+    /// Принятые места, где начали новую приёмку: `AcceptancePlace.id` через запятую. Помним, пока не подпишут новый акт.
+    @AppStorage("acceptance.renewed") private var renewedRaw = ""
+
+    /// Шаги внутри приёмки — той же комнаты.
+    enum Step: Hashable, Identifiable {
+        case list, checks, level, compare
+        case act(sign: Bool)
+        case old(UUID)
+        var id: Self { self }
+    }
+
+    private var place: AcceptancePlace { store.acceptancePlace(placeID) }
+    private var renewed: Bool { RenewedAcceptance.has(place.id, in: renewedRaw) }
+
+    var body: some View {
+        let state = store.roomAcceptance(placeID, renewed: renewed)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    MaketTopBar(title: "Приёмка".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu(state) }
+                    PlaceStrip(selection: $placeID, renewed: renewedRaw)
+                    title(state)
+                    if store.floorPlans.isEmpty { noRooms }
+                    MaketStep(1, title: "Проверьте", text: String(format: "Проверок: %lld. Готово: %lld.".tr, state.points.count, state.pointsDone)) { EmptyView() }
+                    DefectSearchCard(place: place) { photoSheet = true }
+                    tools(state)
+                    remarks(state)
+                    MaketStep(2, title: "Подпишите акт", text: "Замечаний нет — примите работу. Есть — отправьте мастеру.") { EmptyView() }
+                        .id("sign")
+                    acts(state)
+                    MaketActionGroup {
+                        PlaceRow(.checklists, "checklist", "Что проверять по ходу ремонта", "списки по этапам, до приёмки", last: true)
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+                .readableWidth()
+            }
+            .onAppear { start(proxy) }
+        }
+        .screenBackground()
+        .maketPinned { PrimaryButton(title: state.action.title, icon: icon(state.action)) { run(state.action, state) } }
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesFloatingTabBar()
+        .helperScreen("Приёмка")
+        .navigationDestination(item: $step) { screen($0) }
+        .sheet(isPresented: $photoSheet) { DefectPhotoSheet(place: place) }
+        .sheet(isPresented: $newRemark) { RemarkEditor(roomID: placeID, collects: true) }
+        .task { if billing.me == nil { await billing.refresh() } }
+    }
+
+    private func start(_ proxy: ScrollViewProxy) {
+        guard !ready else { return }
+        ready = true
+        placeID = room ?? store.acceptanceToOpen.roomID
+        // Акт уже начат или список пройден — человек пришёл за подписью.
+        let state = store.roomAcceptance(placeID)
+        guard room != nil, state.opensAtSign, state.act != nil || state.isListDone else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            withAnimation(.snappy) { proxy.scrollTo("sign", anchor: .top) }
+        }
+    }
+
+    @ViewBuilder private func screen(_ step: Step) -> some View {
+        switch step {
+        case .list: AcceptanceChecklist(placeID: placeID, renewed: renewed) { action, state in self.step = nil; run(action, state) }
+        case .checks: AcceptanceChecks(placeID: placeID)
+        case .level: WallFlatnessScreen(room: placeID)
+        case .compare: PlanCompareScreen(room: placeID)
+        case .act(let sign): AcceptanceActView(room: placeID, renewed: renewed, signsAtOnce: sign) { self.step = .list }
+        case .old(let id): AcceptanceActView(actID: id)
+        }
+    }
+
+    // MARK: Шапка места
+
+    private func title(_ state: RoomAcceptance) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(state.place.name).screenTitleStyle().accessibilityAddTraits(.isHeader)
+            Text(state.line()).font(.subheadline.weight(.semibold)).foregroundStyle(AcceptanceLook.ink(state))
+        }
+    }
+
+    private var noRooms: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Комнат пока нет: можно принять всё сразу или сначала добавить комнаты — тогда у каждой будет свой акт.").captionStyle()
+            MaketButton(title: "Добавить комнату", icon: "plus", primary: false, fill: true) { open(.addRoom) }
+        }
+        .padding(16).softCard()
+    }
+
+    @ViewBuilder private func menu(_ state: RoomAcceptance) -> some View {
+        Button { newRemark = true } label: { Label("Новое замечание", systemImage: "exclamationmark.bubble") }
+        Button { open(.remarks) } label: { Label("Все замечания", systemImage: "list.bullet") }
+        Button { DefectListPDF.share(checks: store.objectWorks.checks(in: state.place), remarks: store.objectWorks.remarks(in: state.place), store: store) } label: {
+            Label("Список дефектов (PDF)", systemImage: "doc.richtext")
+        }
+        .disabled(!state.isChecked && state.open.isEmpty && state.toCheck.isEmpty)
+        if state.state == .accepted {
+            Button { renewedRaw = RenewedAcceptance.adding(state.place.id, to: renewedRaw) } label: { Label("Новая приёмка", systemImage: "arrow.clockwise") }
+        }
+    }
+
+    // MARK: 1. Проверьте
+
+    @ViewBuilder private func tools(_ state: RoomAcceptance) -> some View {
+        let checks = store.objectWorks.checks(in: state.place).filter { $0.kind != .point }
+        let scans = store.objectWorks.scans.filter { $0.roomID == placeID && placeID != nil }
+        MaketActionGroup {
+            MaketActionRow(symbol: "checklist", title: "Чек‑лист", detail: "что посмотреть и как", value: value(state), valueKind: state.isListDone ? .success : .neutral,
+                           separator: true, clip: "shield") { step = .list }
+            MaketActionRow(symbol: "camera.fill", title: "Проверить по фото", detail: "ИИ найдёт сколы и щели", priceKind: "vision", separator: true, clip: "photo") { photoSheet = true }
+            MaketActionRow(symbol: "ruler.fill", title: "Ровность стен", detail: HouseScanRecorder.hasLiDAR ? "камерой или рейкой, бесплатно" : "рейкой и уровнем, бесплатно",
+                           separator: placeID != nil || !checks.isEmpty, clip: "ruler") { step = .level }
+            if placeID != nil {
+                MaketActionRow(symbol: "square.dashed", title: "Сравнить с планом", detail: compareLine(scans.count),
+                               disabledReason: HouseScanRecorder.hasLiDAR || !scans.isEmpty ? nil : "Нужен iPhone Pro", separator: !checks.isEmpty, clip: "scan") { step = .compare }
+            }
+            if !checks.isEmpty {
+                MaketActionRow(symbol: "clock.arrow.circlepath", title: String(format: "Проверки: %lld".tr, checks.count), detail: "замеры и фото: исправлено, удалить") { step = .checks }
+            }
+        }
+    }
+
+    private func value(_ state: RoomAcceptance) -> String {
+        state.looked && state.pointsDone < state.points.count ? "осмотрено".tr : String(format: "%lld из %lld".tr, state.pointsDone, state.points.count)
+    }
+
+    private func compareLine(_ scans: Int) -> String {
+        scans > 0 ? String(format: "Сканы после ремонта: %lld".tr, scans) : "камерой, бесплатно"
+    }
+
+    @ViewBuilder private func remarks(_ state: RoomAcceptance) -> some View {
+        if !state.toCheck.isEmpty {
+            SectionHeader("Мастер исправил — проверьте", note: "\(state.toCheck.count)")
+            RemarkRows(remarks: state.toCheck)
+        }
+        if !state.open.isEmpty {
+            SectionHeader("Замечания", note: "\(state.open.count)")
+            RemarkRows(remarks: state.open)
+        }
+        MaketButton(title: "Новое замечание", icon: "camera", primary: false, fill: true) { newRemark = true }
+    }
+
+    // MARK: 2. Подпишите акт
+
+    private func acts(_ state: RoomAcceptance) -> some View {
+        let old = store.objectWorks.acts(of: state.place).filter { $0.id != state.act?.id && $0.isSigned }
+        return MaketActionGroup {
+            MaketActionRow(symbol: "signature", title: "Акт приёмки", detail: state.act?.executor ?? "вы и мастер распишетесь пальцем",
+                           value: (state.act?.stateTitle ?? "не подписан").tr, valueKind: state.state == .accepted ? .success : .neutral,
+                           separator: !old.isEmpty, clip: "docs") { step = .act(sign: false) }
+            ForEach(old) { act in
+                MaketActionRow(symbol: "doc.text", title: act.signedAt.map { String(format: "Акт от %@".tr, WorksWaiting.day($0)) } ?? "Акт приёмки", detail: act.stateTitle,
+                               separator: act.id != old.last?.id) { step = .old(act.id) }
+            }
+        }
+    }
+
+    // MARK: Жёлтая кнопка
+
+    private func icon(_ action: RoomAcceptance.Action) -> String {
+        switch action {
+        case .check: return "checklist"
+        case .verify: return "eye"
+        case .sendRemarks, .sendAct: return "paperplane.fill"
+        case .sign, .askSign: return "signature"
+        }
+    }
+
+    private func run(_ action: RoomAcceptance.Action, _ state: RoomAcceptance) {
+        switch action {
+        case .check: step = .list
+        case .verify: if let first = state.toCheck.first { open(.remark(first.id)) }
+        case .sendRemarks: send(state)
+        case .sign, .askSign: step = .act(sign: action == .askSign)
+        case .sendAct:
+            guard let act = state.act else { step = .act(sign: false); return }
+            AcceptanceActPDF.share(act, store: store)
+        }
+    }
+
+    /// Замечания уходят каждому мастеру одним сообщением: первый — сейчас, кнопка останется для следующего.
+    private func send(_ state: RoomAcceptance) {
+        let unsent = state.open.filter(\.needsSending)
+        guard let first = unsent.first else { return }
+        let same = unsent.filter { $0.assigneeID == first.assigneeID && $0.assignee == first.assignee }
+        RemarkSender.send(same.map(\.id), store: store)
+    }
+}
+
+enum AcceptanceLook {
+    static func ink(_ state: RoomAcceptance) -> Color {
+        switch state.state {
+        case .accepted: return Theme.success
+        case .notChecked where state.toCheck.isEmpty: return Theme.muted
+        case .remarks where state.toCheck.isEmpty: return Theme.danger
+        case .clean: return Theme.success
+        default: return Theme.warning
+        }
+    }
+}
+
+/// Где начали новую приёмку после подписанного акта.
+enum RenewedAcceptance {
+    static func has(_ id: String, in raw: String) -> Bool { raw.split(separator: ",").contains { $0 == id } }
+    static func adding(_ id: String, to raw: String) -> String { has(id, in: raw) ? raw : (raw.isEmpty ? id : raw + "," + id) }
+    static func removing(_ id: String, from raw: String) -> String { raw.split(separator: ",").filter { $0 != id }.joined(separator: ",") }
+}
+
+/// «Что принимаем?» — комнаты и объект целиком; точка — где комната на пути приёмки.
+struct PlaceStrip: View {
+    @EnvironmentObject private var store: AppStore
+    @Binding var selection: UUID?
+    var renewed = ""
+    /// Объект целиком — не всегда место: ровность и сравнение с планом бывают только у комнаты.
+    var whole = true
+
+    var body: some View {
+        let places = store.acceptancePlaces.filter { whole || $0.roomID != nil }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) { ForEach(places) { chip($0) } }.padding(.vertical, 2)
+            }
+            .scrollClipDisabled()
+            .onAppear { proxy.scrollTo(selection?.uuidString ?? "whole", anchor: .center) }
+            .onChange(of: selection) { _, id in withAnimation(.snappy) { proxy.scrollTo(id?.uuidString ?? "whole", anchor: .center) } }
+        }
+    }
+
+    private func chip(_ place: AcceptancePlace) -> some View {
+        let on = place.roomID == selection
+        let state = store.roomAcceptance(place.roomID, renewed: RenewedAcceptance.has(place.id, in: renewed))
+        return Button { Haptics.selection(); selection = place.roomID } label: {
+            HStack(spacing: 7) {
+                if state.state == .accepted {
+                    Image(systemName: "checkmark").font(.footnote.weight(.heavy))
+                } else if state.state != .notChecked || !state.toCheck.isEmpty {
+                    Circle().fill(on ? Theme.onAccent : AcceptanceLook.ink(state)).frame(width: 8, height: 8)
+                }
+                Text(place.name).font(.subheadline.weight(.bold)).lineLimit(1)
+            }
+            .padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityLabel(Text(verbatim: place.name + ", " + state.line()))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .id(place.id)
+    }
+}
+
+// MARK: - Чек‑лист
+
+/// Пункты комнаты: что посмотреть и как. У каждого — «В порядке» и «Есть проблема»; проблема сразу становится замечанием.
+struct AcceptanceChecklist: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let placeID: UUID?
+    var renewed = false
+    let next: (RoomAcceptance.Action, RoomAcceptance) -> Void
+    @State private var problem: AcceptancePoint?
+
+    private var place: AcceptancePlace { store.acceptancePlace(placeID) }
+
+    var body: some View {
+        let state = store.roomAcceptance(placeID, renewed: renewed)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    MaketTopBar(title: "Чек‑лист".tr, subtitle: place.name, back: { dismiss() }) {
+                        Button { looked() } label: { Label("Осмотрел сам, замечаний нет", systemImage: "eye") }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(String(format: "Готово: %lld из %lld".tr, state.pointsDone, state.points.count)).font(.cardTitle).foregroundStyle(Theme.ink)
+                        MaketRuler(progress: Double(state.pointsDone) / Double(max(1, state.points.count)))
+                    }
+                    .padding(16).softCard()
+                    ForEach(state.points) { point in
+                        row(point) { mark(point, proxy: proxy, state: state) }.id(point.id)
+                    }
+                    if !state.isListDone {
+                        MaketButton(title: "Осмотрел сам, замечаний нет", icon: "eye", primary: false, fill: true) { looked() }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+                .readableWidth()
+            }
+        }
+        .screenBackground()
+        .modifier(PinnedWhen(on: state.isListDone) { PrimaryButton(title: state.action.title, icon: "arrow.right") { next(state.action, state) } })
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesFloatingTabBar()
+        .helperScreen("Чек‑лист")
+        .sheet(item: $problem) { point in RemarkEditor(roomID: placeID, point: point, collects: true) }
+    }
+
+    private func row(_ item: RoomAcceptance.Point, ok: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.point.title.tr).font(.cardTitle).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(item.point.how.tr).captionStyle().fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                switch item.state {
+                case .ok: Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Theme.success).accessibilityLabel("В порядке")
+                case .problem: Image(systemName: "exclamationmark.circle.fill").font(.title2).foregroundStyle(Theme.danger).accessibilityLabel("Есть проблема")
+                case .empty: EmptyView()
+                }
+            }
+            buttons(item, ok: ok)
+        }
+        .padding(16).softCard()
+    }
+
+    @ViewBuilder private func buttons(_ item: RoomAcceptance.Point, ok: @escaping () -> Void) -> some View {
+        switch item.state {
+        case .empty:
+            MaketButtonRow {
+                MaketButton(title: "В порядке", icon: "checkmark", primary: false, action: ok)
+                MaketButton(title: "Есть проблема", icon: "camera", primary: false) { problem = item.point }
+            }
+        case .problem:
+            if let id = item.remarkID {
+                PlaceLink(place: .remark(id)) { MaketButtonFace(title: "Открыть замечание", icon: "exclamationmark.bubble", kind: .second) }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+            MaketLink("Исправлено, в порядке", chevron: false, action: ok)
+        case .ok:
+            HStack(spacing: 16) {
+                if item.marked { MaketLink("Снять отметку", chevron: false) { store.uncheckPoint(item.point, in: place); Haptics.tap() } }
+                MaketLink("Есть проблема", chevron: false) { problem = item.point }
+            }
+        }
+    }
+
+    private func mark(_ item: RoomAcceptance.Point, proxy: ScrollViewProxy, state: RoomAcceptance) {
+        withAnimation(.snappy) { _ = store.checkPoint(item.point, ok: true, in: place) }
+        Haptics.success()
+        // Следующий неотвеченный пункт сам подъезжает под палец.
+        let rest = state.points.drop { $0.id != item.id }.dropFirst()
+        guard let next = rest.first(where: { $0.state == .empty }) else { return }
+        withAnimation(.snappy) { proxy.scrollTo(next.id, anchor: .center) }
+    }
+
+    private func looked() {
+        store.lookedAround(place)
+        Haptics.success()
+    }
+}
+
+/// Закреплённый низ — только когда есть что нажать.
+private struct PinnedWhen<Bar: View>: ViewModifier {
+    let on: Bool
+    @ViewBuilder let bar: () -> Bar
+
+    func body(content: Content) -> some View {
+        if on { content.maketPinned { bar() } } else { content }
+    }
+}
+
+// MARK: - Сделанные проверки
+
+/// Замеры, фото и сравнения этой комнаты: что вышло, «Исправлено» и «Удалить».
+struct AcceptanceChecks: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let placeID: UUID?
+
+    var body: some View {
+        let place = store.acceptancePlace(placeID)
+        let checks = store.objectWorks.checks(in: place).filter { $0.kind != .point }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                MaketTopBar(title: "Проверки".tr, subtitle: place.name, trailingCaption: "Отправить",
+                            trailingAction: { DefectListPDF.share(checks: checks, remarks: [], store: store) }, back: { dismiss() }) { EmptyView() }
+                if checks.isEmpty { MaketEmptyState(clip: "shield", title: "Проверок пока нет", text: "Замеры и проверки по фото появятся здесь.") }
+                ForEach(checks) { check in card(check) }
+            }
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+            .readableWidth()
+        }
+        .screenBackground()
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesFloatingTabBar()
+        .helperScreen("Проверки")
+    }
+
+    private func card(_ check: AcceptanceCheck) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: check.ok ? "checkmark.circle.fill" : check.fixed ? "checkmark.circle" : "exclamationmark.circle.fill")
+                    .font(.title3).foregroundStyle(check.isOpen ? Theme.danger : Theme.success).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(check.title.tr).font(.headline).foregroundStyle(Theme.ink)
+                    if let measure = check.measureText { Text(measure).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink) }
+                    Text(line(check)).captionStyle()
+                    if !check.norm.isEmpty { Text(check.norm.tr).font(.footnote).foregroundStyle(Theme.muted) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if let photo = check.photoID { WorksPhotos(ids: [photo], columns: 1, height: 170, about: check.title.tr) }
+            if let id = check.remarkID, store.objectWorks.remark(id) != nil {
+                PlaceLink(place: .remark(id)) { MaketButtonFace(title: "Открыть замечание", icon: "exclamationmark.bubble", kind: .second) }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+            HStack(spacing: 16) {
+                if !check.ok {
+                    MaketLink(check.fixed ? "Не исправлено" : "Исправлено", chevron: false) {
+                        store.updateWorks { $0.setFixed(check: check.id, !check.fixed) }
+                        Haptics.success()
+                    }
+                }
+                MaketLink("Удалить", chevron: false) { store.deleteCheck(check.id) }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    private func line(_ check: AcceptanceCheck) -> String {
+        [WorksWaiting.day(check.date), check.fixed ? "исправлено".tr : "", check.detail.tr].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+// MARK: - «Проверить по фото»
+
+/// Поиск дефектов на снимке идёт сам по себе: ушли с экрана — результат всё равно запишется в замечания этой комнаты.
+@MainActor final class DefectSearch: ObservableObject {
+    static let shared = DefectSearch()
+
+    enum Phase: Equatable { case finding, found(Int), clean, failed(String) }
+    struct Job: Equatable {
+        var place: String
+        var photo: UIImage
+        var launch: AILaunch
+        var phase: Phase
+        static func == (a: Job, b: Job) -> Bool { a.place == b.place && a.phase == b.phase && a.photo === b.photo }
+    }
+
+    @Published private(set) var job: Job?
+
+    var busy: Bool { job?.phase == .finding }
+    func clear() { if !busy { job = nil } }
+
+    func start(_ photo: UIImage, in place: AcceptancePlace, price: AIPrice, store: AppStore) {
+        guard !busy else { return }
+        let title = store.inObject ? place.name : ""
+        run(Job(place: place.id, photo: photo, launch: AILaunch(.defects, price: price, place: AIPlace(title: title, planID: place.roomID, objectID: store.activeProjectID)),
+                phase: .finding), place, store)
+    }
+
+    /// Тот же снимок и тот же запуск: если ответ уже оплачен, второй раз кредиты не спишутся.
+    func again(in place: AcceptancePlace, store: AppStore) {
+        guard var job, !busy else { return }
+        job.phase = .finding
+        run(job, place, store)
+    }
+
+    private func run(_ next: Job, _ place: AcceptancePlace, _ store: AppStore) {
+        job = next
+        let object = store.activeProjectID
+        Task {
+            do {
+                let reading = try await next.launch.run { try await DefectFinder.find(next.photo, room: place.name) }
+                // Пока искали, открыли другой объект — в чужой не пишем, снимок остаётся: повторить бесплатно.
+                guard store.activeProjectID == object else { job?.phase = .failed("Открыт другой объект. Вернитесь в прежний и повторите."); return }
+                let shot = reading.defects.isEmpty ? next.photo : DefectFinder.marked(next.photo, reading.defects)
+                let added = store.addDefects(reading, photo: shot, in: place)
+                job?.phase = added.isEmpty ? .clean : .found(added.count)
+                Haptics.success()
+            } catch {
+                job?.phase = .failed(error.localizedDescription)
+                Haptics.warning()
+            }
+        }
+    }
+}
+
+/// Ход и итог поиска по фото — под «1. Проверьте».
+private struct DefectSearchCard: View {
+    let place: AcceptancePlace
+    let another: () -> Void
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var search = DefectSearch.shared
+
+    var body: some View {
+        if let job = search.job, job.place == place.id { card(job) }
+    }
+
+    private func card(_ job: DefectSearch.Job) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(uiImage: job.photo).resizable().scaledToFill().frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(head(job.phase)).font(.headline).foregroundStyle(Theme.ink)
+                    if !text(job.phase).isEmpty { Text(text(job.phase)).captionStyle() }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if job.phase == .finding { ProgressView() }
+            }
+            switch job.phase {
+            case .finding: EmptyView()
+            case .failed:
+                MaketButtonRow {
+                    MaketButton(title: "Повторить", icon: "arrow.clockwise", primary: false) { search.again(in: place, store: store) }
+                    MaketButton(title: "Другое фото", primary: false, action: another)
+                }
+            case .found, .clean:
+                HStack(spacing: 16) {
+                    MaketLink("Ещё фото", chevron: false, action: another)
+                    MaketLink("Скрыть", chevron: false) { withAnimation(.snappy) { search.clear() } }
+                }
+            }
+        }
+        .padding(16).softCard()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func head(_ phase: DefectSearch.Phase) -> String {
+        switch phase {
+        case .finding: return "Ищем дефекты…".tr
+        case .found(let count): return String(format: "Записали в замечания: %lld".tr, count)
+        case .clean: return "Дефектов на фото не видно".tr
+        case .failed: return "Не получилось".tr
+        }
+    }
+
+    private func text(_ phase: DefectSearch.Phase) -> String {
+        switch phase {
+        case .finding: return "Меньше минуты. Можно уйти с экрана — найденное запишется в замечания.".tr
+        case .found: return "Проверьте их ниже: ошибку ИИ можно удалить.".tr
+        case .clean: return "Снимите ближе и при хорошем свете, если сомневаетесь.".tr
+        case .failed(let reason): return reason.tr
+        }
+    }
+}
+
+/// Что будет и сколько стоит — до камеры.
+private struct DefectPhotoSheet: View {
+    let place: AcceptancePlace
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
+    @State private var camera = false
+    @State private var library = false
+    @State private var item: PhotosPickerItem?
+    @State private var shot: UIImage?
+
+    var body: some View {
+        let gate = billing.gate(.defects, online: network.online)
+        MaketFitSheet {
+            VStack(alignment: .leading, spacing: 14) {
+                WindowHeader(title: "Проверить по фото")
+                Text("ИИ отметит трещины, сколы, щели и кривые швы. Найденное сразу станет замечаниями.").captionStyle()
+                HStack(spacing: 8) {
+                    HubPriceCaption(kind: "vision")
+                    if let note = gate.note { Text(note).font(.subheadline).foregroundStyle(Theme.muted) }
+                }
+                buttons(gate)
+            }
+            .padding(.horizontal, 20).padding(.bottom, 20)
+        }
+        .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
+        .photosPicker(isPresented: $library, selection: $item, matching: .images)
+        .onChange(of: item) { _, picked in
+            guard let picked else { return }
+            Task { shot = await PickedPhoto.image(picked); item = nil }
+        }
+        .onChange(of: shot) { _, image in
+            guard let image else { return }
+            DefectSearch.shared.start(image, in: place, price: gate.price, store: store)
+            dismiss()
+        }
+    }
+
+    @ViewBuilder private func buttons(_ gate: AIGate) -> some View {
+        switch gate.action {
+        case .topUp:
+            PrimaryButton(title: "Пополнить", icon: "plus") { dismiss(); AppNavigator.shared.open(.credits) }
+        case .retry:
+            PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { Task { await billing.refresh() } }
+        case .run, .wait:
+            if CameraAccess.ready { PrimaryButton(title: "Сфотографировать дефект", icon: "camera.fill") { camera = true }.disabled(!gate.enabled) }
+            if CameraAccess.ready {
+                MaketButton(title: "Фото из галереи", icon: "photo", primary: false, fill: true) { library = true }.disabled(!gate.enabled)
+            } else {
+                PrimaryButton(title: "Фото из галереи", icon: "photo") { library = true }.disabled(!gate.enabled)
+            }
+        }
+    }
+}
+
+// MARK: - «Ровность стен»
+
+/// Свой экран: с датчиком — камерой, рядом и без него — рейкой и уровнем. Итог сразу в приёмке этой комнаты.
+struct WallFlatnessScreen: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+    @State private var room: UUID?
+    @State private var scanning = false
+    @State private var manual = false
+    @State private var last: [AcceptanceCheck] = []
+
+    init(room: UUID? = nil) { _room = State(initialValue: room) }
+
+    private var lidar: Bool { HouseScanRecorder.hasLiDAR }
+
+    var body: some View {
+        let place = store.acceptancePlace(room)
+        let checks = store.objectWorks.checks(in: place).filter { $0.kind == .flatness }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                MaketTopBar(title: "Ровность стен".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu }
+                if !store.floorPlans.isEmpty { PlaceStrip(selection: $room) }
+                if !last.isEmpty { result(place) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(lidar ? "Наведите iPhone на стену, пол или потолок" : "Приложите к стене ровную рейку 2 метра").font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(lidar ? "Покажем горбы и ямы цветом и сравним с нормой. Точность — около 2 мм, спорное место проверьте рейкой."
+                               : "Померьте самую большую щель под рейкой и впишите её — скажем, в норме ли она.").captionStyle()
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+                MaketActionGroup {
+                    if lidar {
+                        MaketActionRow(symbol: "level.fill", title: "Рейкой или уровнем", detail: "впишите щель — сравним с нормой", separator: true) { manual = true }
+                    }
+                    MaketActionRow(symbol: "level", title: "Уровень", detail: "горизонт и вертикаль телефоном", separator: !lidar) { open(.bubbleLevel) }
+                    if !lidar {
+                        MaketActionRow(symbol: "camera.viewfinder", title: "Измерить камерой", detail: "карта горбов и ям", disabledReason: "Нужен iPhone Pro") {}
+                    }
+                }
+                if !checks.isEmpty {
+                    SectionHeader("Замеры", note: "\(checks.count)")
+                    MWListCard { ForEach(checks) { check in row(check, last: check.id == checks.last?.id) } }
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+            .readableWidth()
+        }
+        .screenBackground()
+        .maketPinned {
+            if lidar { PrimaryButton(title: "Измерить", icon: "camera.viewfinder") { scanning = true } }
+            else { PrimaryButton(title: "Вписать замер", icon: "ruler") { manual = true } }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesFloatingTabBar()
+        .helperScreen("Ровность стен")
+        .onChange(of: room) { last = [] }
+        .fullScreenCover(isPresented: $scanning) {
+            FlatnessScanView(room: place.name) { checks, image in save(checks, image, place) }.holdsScreen()
+        }
+        .sheet(isPresented: $manual) {
+            NavigationStack { ManualMeasureSheet(room: place.name) { save([$0], nil, place) } }.presentationDetents([.large])
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { open(room.map { .acceptRoom($0) } ?? .acceptance) } label: { Label("Приёмка", systemImage: "checkmark.shield") }
+        Button { open(.ruler) } label: { Label("Рулетка", systemImage: "ruler") }
+    }
+
+    private func save(_ checks: [AcceptanceCheck], _ image: UIImage?, _ place: AcceptancePlace) {
+        store.addChecks(checks, photo: image, in: place)
+        withAnimation(.snappy) { last = checks }
+        Haptics.success()
+    }
+
+    /// Итог замера словами: в норме или уже в замечаниях.
+    private func result(_ place: AcceptancePlace) -> some View {
+        let bad = last.filter { !$0.ok }
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(bad.isEmpty ? "В норме" : "Больше нормы", systemImage: bad.isEmpty ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                .font(.cardTitle).foregroundStyle(bad.isEmpty ? Theme.success : Theme.danger)
+            ForEach(last) { check in if let text = check.measureText { Text((check.measureKind?.title.tr ?? "") + ": " + text).font(.subheadline).foregroundStyle(Theme.ink) } }
+            if !bad.isEmpty {
+                Text(String(format: "Записали в замечания: %lld".tr, bad.count)).captionStyle()
+                MaketLink("Открыть замечания") { open(.remarks) }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    @ViewBuilder private func row(_ check: AcceptanceCheck, last: Bool) -> some View {
+        MWRow(title: check.measureKind?.title.tr ?? check.title.tr, subtitle: [check.measureText ?? "", WorksWaiting.day(check.date)].filter { !$0.isEmpty }.joined(separator: " · ")) {
+            Image(systemName: check.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").font(.title3).foregroundStyle(check.ok ? Theme.success : Theme.danger)
+        } trailing: {
+            Menu {
+                if let id = check.remarkID { Button { open(.remark(id)) } label: { Label("Открыть замечание", systemImage: "exclamationmark.bubble") } }
+                Button(role: .destructive) { store.deleteCheck(check.id) } label: { Label("Удалить", systemImage: "trash") }
+            } label: { Image(systemName: "ellipsis").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44) }
+                .accessibilityLabel("Ещё")
+        }
+        if !last { MWDivider() }
+    }
+}
+
+// MARK: - «Сравнить с планом»
+
+/// Комната полоской, под ней — сравнение скана готовой комнаты с её планом. Комнат нет — пример.
+struct PlanCompareScreen: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var room: UUID?
+    @State private var example = false
+
+    init(room: UUID? = nil) { _room = State(initialValue: room) }
+
+    private var plan: FloorPlan? { store.floorPlans.first { $0.id == room } ?? store.floorPlans.first }
+
+    var body: some View {
+        Group {
+            if let plan, !example {
+                AsBuiltCheckView(design: plan, asBuilt: nil, room: Binding(get: { plan.id }, set: { room = $0 })) { example = true }.id(plan.id)
+            } else {
+                AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true, back: plan == nil ? nil : { example = false })
+            }
+        }
+        .helperScreen("Сравнить с планом")
+    }
+}
