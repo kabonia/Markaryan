@@ -171,7 +171,7 @@ struct PlaceScreen: View {
             let one = ExportSendSheet.Format(rawValue: name).map { Set([$0]) }
             return AnyView(ExportSendSheet(planID: nil, formats: one, embedded: true))
         case .profile: return AnyView(MaketProfileView())
-        case .credits: return AnyView(MaketCreditsView())
+        case .credits: return AnyView(BillingView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
         case .requisites: return AnyView(ProposalProfileView())
         case .settings: return AnyView(MaketSettingsView())
