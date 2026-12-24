@@ -11,12 +11,13 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = fileURLToPath(new URL('../deploy/login-setup.sh', import.meta.url));
 
 /** `answers` — что человек вводит по порядку. */
-async function run(t, answers, { env = 'PORT=PORT\nAPP_TOKEN=tok\nMAIL_PROVIDER=none\nSMS_PROVIDER=none\nLAST=1\n', reply = { id: 'x' }, login = true } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'login-setup-')), asked = [];
+async function run(t, answers, { env = 'PORT=PORT\nAPP_TOKEN=tok\nMAIL_PROVIDER=none\nSMS_PROVIDER=none\nLAST=1\n', reply = { id: 'x' }, login = true, senders = [200, { data: [{ id: '1', name: 'Dexatel', channel: 'SMS' }, { id: '2', name: 'StroyPlan', channel: 'EMAIL_OTP' }] }] } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'login-setup-')), asked = [], keys = [];
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const server = http.createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
+    if (req.url === '/v1/senders') { keys.push(req.headers['x-dexatel-key']); res.writeHead(senders[0], { 'Content-Type': 'application/json' }); res.end(JSON.stringify(senders[1])); return; }
     if (req.url !== '/health') asked.push({ url: req.url, token: req.headers['x-app-token'], body: JSON.parse(body) });
     res.writeHead(reply.error && req.url !== '/health' ? 503 : 200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(req.url === '/health' ? { ok: true } : reply));
@@ -33,11 +34,11 @@ async function run(t, answers, { env = 'PORT=PORT\nAPP_TOKEN=tok\nMAIL_PROVIDER=
   tool('docker', 'exit 1');
   tool('systemctl', `case "$1" in cat) echo "EnvironmentFile=${envFile}";; show) echo "${dir}";; restart) echo "$2" >> "${dir}/restarted";; esac`);
   tool('journalctl', 'echo "[mail] поставщик не принял письмо (403)"');
-  const child = spawn('bash', [SCRIPT], { env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, LOGIN_SETUP_TTY: path.join(dir, 'tty'), LOGIN_SETUP_PAUSE: '0.1' } });
+  const child = spawn('bash', [SCRIPT], { env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, LOGIN_SETUP_TTY: path.join(dir, 'tty'), LOGIN_SETUP_PAUSE: '0.1', DEXATEL_BASE: `http://127.0.0.1:${server.address().port}` } });
   let out = '';
   child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
   const code = await new Promise((resolve) => { child.once('exit', resolve); });
-  return { code, out, asked, env: fs.readFileSync(envFile, 'utf8').replace(/^PORT=.*\n/, ''), mode: fs.statSync(envFile).mode & 0o777,
+  return { code, out, asked, keys, env: fs.readFileSync(envFile, 'utf8').replace(/^PORT=.*\n/, ''), mode: fs.statSync(envFile).mode & 0o777,
     restarted: fs.existsSync(path.join(dir, 'restarted')), copies: fs.readdirSync(dir).filter((n) => n.startsWith('.env.bak-login-')) };
 }
 
@@ -50,7 +51,7 @@ test('login-setup.sh: синтаксис и shellcheck', (t) => {
 });
 
 test('почта и СМС: ключи с любыми знаками — в настройках, остальное цело, на экране ключей нет, пробы ушли', async (t) => {
-  const r = await run(t, ['re_a|b&c/d', ' code@x.test ', '', 'https://sms.test/v1/messages?a=1&b=2', '{"to":"{phone}","text":"{text}"}', 'X-Api-Key', 'k&|"1', 'me@x.test', '+374 91 234-567']);
+  const r = await run(t, ['', 're_a|b&c/d', ' code@x.test ', '', 'https://sms.test/v1/messages?a=1&b=2', '{"to":"{phone}","text":"{text}"}', 'X-Api-Key', 'k&|"1', 'me@x.test', '+374 91 234-567']);
   assert.equal(r.code, 0, r.out);
   assert.equal(r.env, 'APP_TOKEN=tok\nLAST=1\nMAIL_PROVIDER=resend\nRESEND_API_KEY=re_a|b&c/d\nMAIL_FROM=СтройПлан 3D <code@x.test>\nSMS_PROVIDER=http\nSMS_URL=https://sms.test/v1/messages?a=1&b=2\n'
     + 'SMS_BODY={"to":"{phone}","text":"{text}"}\nSMS_CONTENT_TYPE=application/json\nSMS_HEADER=X-Api-Key: k&|"1\n');
@@ -61,16 +62,30 @@ test('почта и СМС: ключи с любыми знаками — в н�
 });
 
 test('BulkGate: номер и ключ приложения, проба на номер', async (t) => {
-  const r = await run(t, ['', '12 345', 'tk&|1', '+7 900 123-45-67']);
+  const r = await run(t, ['', '', '12 345', 'tk&|1', '+7 900 123-45-67']);
   assert.equal(r.env, 'APP_TOKEN=tok\nMAIL_PROVIDER=none\nLAST=1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=12345\nBULKGATE_TOKEN=tk&|1\n');
   assert.ok(!r.out.includes('tk&|1'));
   assert.deepEqual(r.asked.map((a) => a.body), [{ phone: '+79001234567' }]);
 });
 
+test('Dexatel: один ключ на почту и СМС — остальных сервисов не спрашиваем; чужой ключ не записан; можно взять только почту', async (t) => {
+  const both = await run(t, ['dx&|1', 'Dexatel', 'StroyPlan', 'me@x.test', '+374 91 234-567']);
+  assert.equal(both.code, 0, both.out);
+  assert.equal(both.env, 'APP_TOKEN=tok\nLAST=1\nSMS_PROVIDER=dexatel\nDEXATEL_SENDER=Dexatel\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_KEY=dx&|1\n');
+  assert.deepEqual([both.keys, both.asked.map((a) => a.body)], [['dx&|1'], [{ email: 'me@x.test' }, { phone: '+37491234567' }]]);
+  assert.match(both.out, /Отправители в вашем кабинете: Dexatel, StroyPlan/);
+  assert.ok(!both.out.includes('dx&|1') && !/Resend|BulkGate/.test(both.out), both.out);
+  const mail = await run(t, ['dx1', '', 'StroyPlan', '77', 'tk', '', '']);
+  assert.equal(mail.env, 'APP_TOKEN=tok\nLAST=1\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_KEY=dx1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=77\nBULKGATE_TOKEN=tk\n');
+  const wrong = await run(t, ['bad', '', '', ''], { senders: [401, { errors: [{ code: 1001 }] }] });
+  assert.match(wrong.out, /Ключ Dexatel не подошёл/);
+  assert.deepEqual([wrong.env.includes('DEXATEL'), wrong.restarted], [false, false]);
+});
+
 test('сервис отказал — причина человеку; всё пропустили — ничего не изменилось; прежний сервер — сначала обновить', async (t) => {
-  const refused = await run(t, ['re_1', 'code@x.test', '', '', 'me@x.test'], { reply: { error: 'Письмо сейчас не отправляется. Попробуйте позже.' } });
+  const refused = await run(t, ['', 're_1', 'code@x.test', '', '', 'me@x.test'], { reply: { error: 'Письмо сейчас не отправляется. Попробуйте позже.' } });
   assert.match(refused.out, /НЕ ОТПРАВИЛОСЬ: Письмо сейчас не отправляется[^\n]*\nЧто ответил сервис:\n\[mail\] поставщик не принял письмо \(403\)/);
-  const skipped = await run(t, ['', '', '']);
+  const skipped = await run(t, ['', '', '', '']);
   assert.deepEqual([skipped.env, skipped.restarted], ['APP_TOKEN=tok\nMAIL_PROVIDER=none\nSMS_PROVIDER=none\nLAST=1\n', false]);
   const old = await run(t, ['re_1'], { login: false });
   assert.deepEqual([old.code, old.restarted, old.copies.length], [1, false, 0]);

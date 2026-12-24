@@ -109,6 +109,39 @@ test('СМС через BulkGate: русские буквы, свой отпра
   assert.equal((await ok(half, A, 'GET', '/v1/login')).ways.phone, false, 'без ключа — не подключено');
 });
 
+test('Dexatel: письмо и СМС одним ключом, код наш, причина отказа — в журнале без номера и ключа', async (t) => {
+  const port = await freePort(), sent = [];
+  let answer = [201, { data: { message_id: 'm' } }];
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    sent.push({ url: req.url, key: req.headers['x-dexatel-key'], ...JSON.parse(body).data });
+    res.writeHead(answer[0], { 'Content-Type': 'application/json' }); res.end(JSON.stringify(answer[1]));
+  }).listen(port, '127.0.0.1');
+  t.after(() => fake.close());
+  const dexatel = { ...env, SMS_PROVIDER: 'dexatel', MAIL_PROVIDER: 'dexatel', DEXATEL_KEY: 'secret-key', DEXATEL_SENDER: 'StroyPlan', DEXATEL_MAIL_SENDER: 'Stroy Plan', DEXATEL_BASE: `http://127.0.0.1:${port}/` };
+  const server = await startServer(t, { env: dexatel });
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true });
+  const byPhone = await ok(server, A, 'POST', '/v1/login/code', { phone: '+37491234567' });
+  const [{ text, ...sms }] = sent;
+  assert.deepEqual(sms, { url: '/v1/messages', key: 'secret-key', channel: 'SMS', from: 'StroyPlan', to: ['37491234567'] });
+  assert.match(text, /^Код СтройПлан 3D: \d{6}$/);
+  assert.equal((await ok(server, A, 'POST', '/v1/login/enter', { id: byPhone.id, code: text.slice(-6) })).status, 'new');
+  const byMail = await ok(server, B, 'POST', '/v1/login/code', { email: 'anna@x.test' });
+  const { code, ...mail } = sent.at(-1);
+  assert.deepEqual(mail, { url: '/v1/verifications', key: 'secret-key', channel: 'EMAIL_OTP', email: 'anna@x.test', sender: 'Stroy Plan', ttl_in_seconds: 300 });
+  assert.equal((await ok(server, B, 'POST', '/v1/login/enter', { id: byMail.id, code })).status, 'new');
+  for (const [reply, line] of [[[400, { errors: [{ code: 1505, message: 'Message sender is not found' }] }], '(400, такого отправителя нет в кабинете)'],
+    [[400, { errors: [{ code: '1523', message: 'Invalid 37491234599' }] }], '(400, ошибка 1523)'], [[401, {}], '(401, ключ не подошёл)']]) {
+    answer = reply;
+    assert.equal((await server.api(C, 'POST', '/v1/login/code', { phone: '+37491234599' })).status, 503);
+    assert.ok(server.log.includes(line), server.log);
+  }
+  assert.ok(!/secret-key|37491234|anna@/.test(server.log), server.log);
+  const half = await startServer(t, { env: { ...env, SMS_PROVIDER: 'dexatel', MAIL_PROVIDER: 'dexatel', DEXATEL_KEY: 'k', DEXATEL_MAIL_SENDER: 'Stroy Plan' } });
+  assert.deepEqual((await ok(half, A, 'GET', '/v1/login')).ways, { phone: false, email: true }, 'без отправителя СМС — только почта');
+});
+
 test('новый человек: сделанное гостем остаётся; второй телефон — тот же баланс; выход и повторный вход', async (t) => {
   const server = await startServer(t, { env, files: { 'billing.json': { accounts: { [A]: account('SP-AAAA-0001', 130, { netRub: 900 }) }, refs: {}, welcome: {} } } });
   const first = await signIn(server, A, { email: 'Anna@Mail.ru' }, { name: '  Анна  Иванова ' });

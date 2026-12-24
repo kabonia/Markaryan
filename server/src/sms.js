@@ -1,6 +1,7 @@
 // Код на номер телефона. Поставщик подключается настройками, без правок кода:
 //   SMS_PROVIDER=none — поставщика нет: коды не отправляются, заявки мастеров подтверждает менеджер звонком, входа по номеру нет;
 //   SMS_PROVIDER=log  — код пишется в журнал сервера (только для проверки);
+//   SMS_PROVIDER=dexatel — dexatel.com, тот же ключ, что у писем: DEXATEL_KEY и DEXATEL_SENDER (dexatel.js);
 //   SMS_PROVIDER=bulkgate — bulkgate.com, больше двухсот стран: BULKGATE_ID и BULKGATE_TOKEN — номер и ключ приложения из его кабинета,
 //     BULKGATE_SENDER — своё имя отправителя, если оно там зарегистрировано (без него — номер сервиса);
 //   SMS_PROVIDER=http — запрос к другому поставщику SMS. SMS_URL — адрес, в нём {phone} (79001234567), {code} и {text} (готовая фраза);
@@ -9,10 +10,11 @@
 import { ApiError, request } from './util.js';
 import { limiter } from './guard.js';
 import { post } from './outbox.js';
+import * as dexatel from './dexatel.js';
 
 export const provider = () => {
   const name = String(process.env.SMS_PROVIDER || 'none').trim().toLowerCase();
-  const ready = { log: true, http: Boolean(process.env.SMS_URL), bulkgate: Boolean(process.env.BULKGATE_ID && process.env.BULKGATE_TOKEN) };
+  const ready = { log: true, http: Boolean(process.env.SMS_URL), bulkgate: Boolean(process.env.BULKGATE_ID && process.env.BULKGATE_TOKEN), dexatel: dexatel.smsReady() };
   return ready[name] ? name : 'none';
 };
 export const available = () => provider() !== 'none';
@@ -42,9 +44,9 @@ export async function sendCode(phone, code, lang = 'ru') {
   if (provider() === 'none') throw new ApiError(503, 'Подтверждение по SMS пока не подключено.');
   if (!daily.take('all')) { console.warn('[sms] предел сообщений за сутки (SMS_PER_DAY)'); throw failed(); }
   const text = (TEXT[lang] || TEXT.en)(code);
-  const { ok, status } = provider() === 'bulkgate' ? await bulkgate(phone, text) : await post('SMS', { phone, code, text });
+  const { ok, status, why } = provider() === 'dexatel' ? await dexatel.sms(phone, text) : provider() === 'bulkgate' ? await bulkgate(phone, text) : await post('SMS', { phone, code, text });
   if (ok) return;
-  console.warn(`[sms] поставщик не принял сообщение (${status || 'нет связи'})`);
+  console.warn(`[sms] поставщик не принял сообщение (${status || 'нет связи'}${why ? `, ${why}` : ''})`);
   throw failed();
 }
 /** Для тестов. */
