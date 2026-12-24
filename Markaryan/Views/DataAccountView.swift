@@ -230,7 +230,7 @@ struct ServerEraseView: View {
         }
         .screenBackground()
         .navigationTitle(Text("Удалить с сервера"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Удалить с сервера")
         .task { await server.look() }
         .onDisappear { server.reset() }
@@ -335,7 +335,7 @@ struct DataFactsView: View {
         }
         .screenBackground()
         .navigationTitle(Text("Как хранятся данные"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Как хранятся данные")
     }
 

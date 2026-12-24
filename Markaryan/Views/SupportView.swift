@@ -337,7 +337,7 @@ struct SupportTicketsView: View {
         }
         .screenBackground()
         .navigationTitle(Text("Мои обращения"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .refreshable { await support.refresh() }
         .task { await support.refresh() }
     }

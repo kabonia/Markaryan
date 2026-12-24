@@ -583,3 +583,62 @@ extension WallNames {
     /// Метка в кружке на плане: буква стены, у перегородки — первая буква слова.
     func mark(_ number: Int) -> String { side(number).map(MaketWalls.letter) ?? String("Перегородка".tr.prefix(1)) }
 }
+
+// MARK: - Квадратные кнопки со значком и кредиты точками
+
+/// Квадратная кнопка раздела: жёлтый значок и слово под ним. Ставят по четыре в ряд — `MaketIconTiles`.
+struct MaketIconTile: View {
+    let symbol: String
+    /// Русский ключ.
+    let title: String
+
+    var body: some View {
+        VStack(spacing: 7) {
+            Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent).frame(height: 26)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, minHeight: 78)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Ряд квадратных кнопок; на крупном шрифте — по две.
+struct MaketIconTiles<Content: View>: View {
+    let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize > .xxLarge ? 2 : 4), spacing: 8) { content }
+            .buttonStyle(PressScaleStyle(scale: 0.96))
+    }
+}
+
+/// Кредиты точками: одна точка — один кредит, через цвет — порции по одному дизайну. Кредитов больше, чем места, — точка стоит дороже.
+struct CreditDots: View {
+    let count: Int
+    /// Сколько кредитов в порции: цена дизайна комнаты.
+    var portion = 7
+    var columns = 24
+    var rows = 5
+
+    private var worth: Int { max(1, Int((Double(count) / Double(columns * rows)).rounded(.up))) }
+
+    var body: some View {
+        let dots = min(columns * rows, Int((Double(count) / Double(worth)).rounded(.up))), lines = max(1, Int((Double(dots) / Double(columns)).rounded(.up)))
+        Canvas { context, size in
+            let step = size.width / CGFloat(columns), side = step * 0.68
+            for index in 0..<dots {
+                let box = CGRect(x: CGFloat(index % columns) * step + (step - side) / 2, y: CGFloat(index / columns) * step + (step - side) / 2, width: side, height: side)
+                let pale = portion > 0 && (index * worth / portion) % 2 == 1
+                context.fill(Path(ellipseIn: box), with: .color(pale ? Theme.fill.opacity(0.45) : Theme.fill))
+            }
+        }
+        .aspectRatio(CGFloat(columns) / CGFloat(lines), contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}

@@ -135,7 +135,7 @@ enum Theme {
         static let ink = UIColor.white
         static let accent = hex(0xFFC400)
         static let accentDeep = hex(0xFFC400)
-        static let accentTint = hex(0x2D250A)        // жёлтый 14 % на странице
+        static let accentTint = hex(0x26241C)        // подсказка: графит с каплей жёлтого
         static let muted = hex(0xA6A6A8)
         static let success = hex(0x7DDC9A)
         static let danger = hex(0xFF8A78)
@@ -143,9 +143,9 @@ enum Theme {
         static let sky = hex(0x8FC4EE)
         static let sage = hex(0xA3C27C)
         static let inkSecondary = hex(0xDCDCDE)
-        static let faint = hex(0x8C8C90)
+        static let faint = hex(0x919195)
         static let segmentTrack = hex(0x1F1F21)
-        static let heroPanel = hex(0x2A2616)         // главная карточка: тёплый графит
+        static let heroPanel = hex(0x202023)         // главная карточка: графит, чуть светлее обычной
         static let bar = hex(0x232326)
         static let cardShadowTight = UIColor.clear   // на чёрном тени не видно — карточка держится заливкой
         static let cardShadow = UIColor.clear

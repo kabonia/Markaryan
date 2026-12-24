@@ -240,6 +240,41 @@ extension BillingMe {
     }
 }
 
+// MARK: - «Сколько мне нужно»
+
+/// Человек отмечает, что хочет сделать, — выходит, сколько нужно кредитов и хватит ли своих.
+struct CreditPlan: Equatable {
+    struct Line: Equatable, Identifiable {
+        let work: AIWork
+        let price: Int
+        var count = 0
+        var id: AIWork { work }
+    }
+
+    /// Дела, с которыми сталкиваются чаще всего; у каких цены нет или она нулевая — в список не попадают.
+    static let works: [AIWork] = [.photoDesign, .roomDesign, .render, .planPhoto, .scanDetails, .smeta, .houseOutside, .facade]
+    static let limit = 20
+
+    var lines: [Line]
+
+    init(price: (AIWork) -> Int?) {
+        lines = Self.works.compactMap { work in price(work).flatMap { $0 > 0 ? Line(work: work, price: $0) : nil } }
+    }
+
+    var total: Int { lines.reduce(0) { $0 + $1.price * $1.count } }
+
+    /// Сколько не хватит; хватает — ноль.
+    func missing(_ have: Int) -> Int { max(0, total - have) }
+
+    /// Какая часть своих кредитов уйдёт, 0…1.
+    func share(_ have: Int) -> Double { total == 0 ? 0 : (have > 0 ? min(1, Double(total) / Double(have)) : 1) }
+
+    mutating func add(_ by: Int, to work: AIWork) {
+        guard let index = lines.firstIndex(where: { $0.work == work }) else { return }
+        lines[index].count = min(max(lines[index].count + by, 0), Self.limit)
+    }
+}
+
 // MARK: - Подарок новичку и слово «кредит»
 
 enum CreditGift {

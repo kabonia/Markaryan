@@ -146,7 +146,7 @@ struct HomeNextCard: View {
         if let stage = step.stage {
             MaketLink("Уже сделано или не нужно", chevron: false) { open(.stage(stage.number)) }.padding(.top, 4)
         } else if choice.more > 0 {
-            MaketLink(String(format: "ещё срочного: %lld".tr, choice.more)) { open(.tab(.works)) }.padding(.top, 4)
+            MaketLink(String(format: "ещё срочного: %lld".tr, choice.more)) { open(.inbox) }.padding(.top, 4)
         }
     }
 }

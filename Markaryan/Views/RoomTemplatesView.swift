@@ -45,7 +45,7 @@ struct RoomTemplatesView: View {
         }
         .screenBackground()
         .navigationTitle("Готовая комната").helperScreen("Готовая комната")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
     }
 
     private func card(_ template: RoomTemplate) -> some View {

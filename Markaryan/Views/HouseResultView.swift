@@ -52,7 +52,7 @@ struct HousePage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .screenBackground()
             .navigationTitle("Дом снаружи")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitleMode()
             .hidesFloatingTabBar()
     }
 
@@ -126,7 +126,7 @@ struct HouseBareView: View {
         }
         .screenBackground()
         .navigationTitle("Дом снаружи")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .hidesFloatingTabBar()
         .navigationDestination(isPresented: $estimating) { HouseEstimateDoor(result: result, page: page) }
         .sheet(isPresented: $asScanned) { if let page { HouseAsScanned(id: page.scan.id) } }

@@ -74,6 +74,6 @@ struct AIEngineSettingsView: View {
         }
         .tint(Theme.accent)
         .navigationTitle("ИИ‑движок").helperScreen("ИИ‑движок")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
     }
 }

@@ -160,7 +160,7 @@ struct PerfTimingsView: View {
         }
         .screenBackground()
         .navigationTitle("Скорость рендеров").helperScreen("Скорость рендеров")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar {
             if !entries.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {

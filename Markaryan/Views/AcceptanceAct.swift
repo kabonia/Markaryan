@@ -379,7 +379,7 @@ struct SignatureSheet: View {
             .padding(20)
             .screenBackground()
             .navigationTitle(Text(title))
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitleMode()
             .holdsScreen(!strokes.isEmpty)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }

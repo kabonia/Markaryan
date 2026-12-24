@@ -150,6 +150,7 @@ struct PlaceScreen: View {
         case .invite: return AnyView(InviteScreen())
         case .crewLink(let id): return AnyView(CrewLinkPlace(member: id))
         case .whoSees: return AnyView(WhoSeesView())
+        case .inbox: return AnyView(InboxView())
         case .tasks: return AnyView(ProjectTasksView())
         case .task(let id): return AnyView(TaskPage(taskID: id).id(id))
         case .findMaster: return AnyView(FindMasterView())
@@ -421,7 +422,7 @@ private struct NextStepModifier<Screen: View>: ViewModifier {
     }
 }
 
-/// Шапка окна: название 27 одной строкой и «Закрыть» справа. Системной полосы над ней нет. Длинное название сжимается само
+/// Шапка окна: «Закрыть» слева, рядом название. Системной полосы над ней нет. Длинное название сжимается само
 /// (`windowTitleStyle`). У окон с системной полосой тот же вид даёт `windowBar`.
 struct WindowHeader: View {
     /// Русский ключ.
@@ -437,10 +438,10 @@ struct WindowHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
-                Text(title.tr).windowTitleStyle(lines: lines).frame(maxWidth: .infinity, alignment: .leading)
                 CircleGlassButton("xmark", label: "Закрыть") { if let close { close() } else { dismiss() } }
+                Text(title.tr).windowTitleStyle(lines: lines).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !note.isEmpty { Text(note.tr).captionStyle().fixedSize(horizontal: false, vertical: true) }
+            if !note.isEmpty { Text(note.tr).captionStyle().fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
         }
         .padding(.top, 16)
     }
@@ -449,7 +450,7 @@ struct WindowHeader: View {
 private struct WindowTopKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
-    /// Первый экран окна: название крупно слева. У следующих страниц оно по центру, рядом с «Назад».
+    /// Первый экран окна: слева крестик. У следующих страниц на его месте «Назад».
     var windowTop: Bool {
         get { self[WindowTopKey.self] }
         set { self[WindowTopKey.self] = newValue }
@@ -457,15 +458,15 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Шапка окна системной полосой — тот же вид, что у `WindowHeader`: название крупно слева, крестик справа.
+    /// Шапка окна системной полосой — тот же вид, что у `WindowHeader`: слева крестик, рядом название.
     /// `label` — что скажет VoiceOver («Отмена» у анкеты); `shown: false` — экран стоит страницей, у него обычная шапка.
     /// `navigationBarTitleDisplayMode` рядом не ставить: вид названия выбирается здесь.
     func windowBar(_ label: String = "Закрыть", shown: Bool = true, disabled: Bool = false, close: @escaping () -> Void) -> some View {
         modifier(WindowBar(label: label, shown: shown, disabled: disabled, close: close))
     }
 
-    /// Название экрана, который бывает и первым в окне, и обычной страницей.
-    func pageTitleMode() -> some View { modifier(PageTitleMode()) }
+    /// Название страницы в системной полосе: слева, рядом с «Назад» или крестиком, как в своих шапках.
+    func pageTitleMode() -> some View { toolbarTitleDisplayMode(.inlineLarge) }
 }
 
 private struct WindowBar: ViewModifier {
@@ -479,10 +480,10 @@ private struct WindowBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.windowTop, shown || top)
-            .toolbarTitleDisplayMode(shown || top ? .inlineLarge : .inline)
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 if shown {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .topBarLeading) {
                         Button { Haptics.tap(); close() } label: { WindowCloseFace() }
                             .disabled(disabled)
                             .accessibilityLabel(Text(label.tr))
@@ -490,11 +491,6 @@ private struct WindowBar: ViewModifier {
                 }
             }
     }
-}
-
-private struct PageTitleMode: ViewModifier {
-    @Environment(\.windowTop) private var top
-    func body(content: Content) -> some View { content.toolbarTitleDisplayMode(top ? .inlineLarge : .inline) }
 }
 
 /// Крестик в системной полосе: на iOS 26 круг под ним рисует сама система, раньше — мы.

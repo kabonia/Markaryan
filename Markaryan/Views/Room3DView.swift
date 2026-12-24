@@ -2269,7 +2269,7 @@ struct Room3DView: View {
         .background(Theme.background)
         .hidesFloatingTabBar()
         .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .modelLink($linkGoods) { store.track("room_link_shared") }
         .task {

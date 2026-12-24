@@ -51,7 +51,7 @@ struct ObjectChoiceList: View {
 
     private func row(_ object: ProjectWorkspace) -> some View {
         HStack(spacing: 10) {
-            ObjectRowFace(object: object, full: false)
+            ObjectRowFace(object: object)
             if object.id == current {
                 MaketCheckMark(on: true)
             } else {
@@ -257,7 +257,7 @@ private struct LooseMoveObjectStep: View {
         }
         .screenBackground()
         .navigationTitle("В какой объект")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .navigationDestination(isPresented: $next) {
             if let target { LooseMovePartsStep(contents: contents, target: target) }
         }
@@ -304,7 +304,7 @@ private struct LooseMovePartsStep: View {
         }
         .screenBackground()
         .navigationTitle("Что перенести?")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .maketPinned {
             VStack(alignment: .leading, spacing: 8) {
                 if chosen.isEmpty {

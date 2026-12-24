@@ -46,7 +46,7 @@ struct EngineComparisonView: View {
         }
         .screenBackground()
         .navigationTitle(Text("Сравнение движков"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Сравнение движков")
         .holdsScreen(running)
         .task { await store.refreshAICapabilities() }

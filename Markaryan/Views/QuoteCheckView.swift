@@ -36,7 +36,7 @@ struct QuoteCheckView: View {
         }
         .screenBackground()
         .modifier(PinnedBar(shown: hasBar) { bar })
-        .navigationTitle("Проверить смету мастера").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Проверить смету мастера").pageTitleMode()
         .toolbar { if let record { ToolbarItem(placement: .topBarTrailing) { menu(record) } } }
         .helperScreen("Проверить смету мастера")
         .hidesFloatingTabBar()

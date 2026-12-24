@@ -57,7 +57,7 @@ struct PriceSourcesView: View {
         .refreshable { await update() }
         .maketPinned { PrimaryButton(title: updating ? "Обновляем…" : "Обновить цены", icon: "arrow.clockwise") { Task { await update() } }.disabled(updating) }
         .screenBackground()
-        .navigationTitle("Откуда цены").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Откуда цены").pageTitleMode()
         .helperScreen("Откуда цены", details: store.priceCity.note)
         .onChange(of: own) { _, on in store.setRegionPriceOverride(on ? value : nil) }
         .onChange(of: value) { _, v in if own { store.setRegionPriceOverride(v) } }
@@ -175,7 +175,7 @@ struct WorksPriceListView: View {
             }
         }
         .searchable(text: $search, prompt: Text("Штукатурка, плитка, розетка…"))
-        .navigationTitle("Прайс работ").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Прайс работ").pageTitleMode()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -412,7 +412,7 @@ struct WorkRateEditor: View {
                     }
                 }
             }
-            .navigationTitle("Своя цена").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Своя цена").pageTitleMode()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Сохранить") { save() } }
@@ -485,7 +485,7 @@ struct CrewFactorSheet: View {
                     Text("Все цены работ станут вашими — с этой поправкой. Например, ваши мастера берут на 15 % дороже обычного.")
                 }
             }
-            .navigationTitle("Мастера дороже или дешевле").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Мастера дороже или дешевле").pageTitleMode()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Применить") { apply(value); dismiss() }.disabled(abs(value - 1) < 0.001) }

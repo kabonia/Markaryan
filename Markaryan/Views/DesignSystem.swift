@@ -72,7 +72,7 @@ private struct MaketWindowTitle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .maketFont(27, .semibold, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
+            .maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
             .lineLimit(typeSize.isAccessibilitySize ? max(lines, 2) : lines)
             .minimumScaleFactor(typeSize >= .xxxLarge ? 0.7 : 0.8)
             .accessibilityAddTraits(.isHeader)
@@ -1258,7 +1258,11 @@ private struct MaketPinnedModifier<Bar: View>: ViewModifier {
                 .frame(maxWidth: .infinity)
                 .readableWidth()
                 .background { Theme.background.ignoresSafeArea(edges: .bottom) }
-                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                // Без жёсткой черты: содержимое тает, подходя к кнопке.
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 22).offset(y: -22).allowsHitTesting(false).accessibilityHidden(true)
+                }
         }
     }
 }

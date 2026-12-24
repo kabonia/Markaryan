@@ -64,7 +64,7 @@ struct PlanEditorView: View {
         .navigationTitle("Изменить размеры").helperScreen("Изменить размеры")
         .assistantScreen("planEditor", title: "Изменить размеры".tr, tools: Self.assistantTools,
                          details: { assistantDetails }, handle: { action in voiceHandle(action) })
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(history.isEmpty ? "Закрыть" : "Отменить") { if history.isEmpty { dismiss() } else { confirmDiscard = true } }
@@ -596,7 +596,7 @@ struct OpeningFormView: View {
         }
         .tint(Theme.accent)
         .navigationTitle(title.tr)
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() } }

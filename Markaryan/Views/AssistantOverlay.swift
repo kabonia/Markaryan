@@ -869,7 +869,7 @@ private struct AssistantConversationDetail: View {
         }
         .background(Theme.background)
         .navigationTitle(item?.updated.formatted(date: .abbreviated, time: .shortened) ?? "")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .safeAreaInset(edge: .bottom) {
             Button {
                 close()

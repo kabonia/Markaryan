@@ -83,7 +83,7 @@ struct FacadeView: View {
         .screenBackground()
         .maketPinned { bar }
         .navigationTitle("Фасад дома").helperScreen("Фасад дома")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .onAppear(perform: restore)
         .onAppear { center.watching += 1 }
         .onDisappear { center.watching -= 1 }

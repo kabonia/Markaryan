@@ -37,6 +37,8 @@ struct MaketOnboardingView: View {
             if page != .hello { top }
         }
         .environment(\.colorScheme, .dark)
+        // Часы и заряд — белые и на светлой теме: под ними всегда тёмный снимок.
+        .preferredColorScheme(.dark)
         .holdsScreen(true)
         .sheet(isPresented: $otherCity) { RegionPickerView().environmentObject(store) }
         .task { if billing.me == nil { await billing.refreshBalance() } }

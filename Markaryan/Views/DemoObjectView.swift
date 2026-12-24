@@ -1,7 +1,8 @@
 import SwiftUI
 
 // MARK: - Пример «Дом в соснах»: готовый объект, в котором можно всё нажимать
-// Тот же вид, что у своего «Дома»: макет, этажи, комнаты, смета. Своё не меняется; «Сделать своим» заводит отдельный объект.
+// Дом во всю ширину с ползунком «ночь — день», комнаты снимками, прогулка, 3D, смета и план по этажам. Своё не меняется; «Сделать своим»
+// заводит отдельный объект.
 
 struct DemoObjectView: View {
     @EnvironmentObject private var store: AppStore
@@ -9,6 +10,8 @@ struct DemoObjectView: View {
     @Environment(\.openPlace) private var open
     @State private var level = 0
     @State private var threeD = true
+    /// Ползунок света: 0 — ночь, 1 — день.
+    @State private var daylight = 0.35
     @State private var room: FloorPlan?
     @State private var estimate = false
     /// «Сделать своим» уже нажали: вторая такая же копия не нужна.
@@ -25,24 +28,37 @@ struct DemoObjectView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                band
+            VStack(spacing: 0) {
                 hero
-                actions
-                SectionHeader("Комнаты", note: Units.area(house.area, digits: 0)).padding(.top, 8)
-                TilePairs(items: rooms) { plan in tile(plan) }
-                adopt.padding(.top, 8)
+                VStack(alignment: .leading, spacing: 14) {
+                    lamp
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 10) { ForEach(rooms) { plan in tile(plan) } }.padding(.horizontal, 20)
+                    }
+                    .frame(height: 176)
+                    .padding(.horizontal, -20)
+                    MaketClipShelf(items: doors, columns: 4)
+                    SectionHeader("План по этажам", note: Units.area(house.area, digits: 0)).padding(.top, 8)
+                    model
+                }
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
+                .readableWidth()
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
-            .readableWidth()
         }
         .scrollIndicators(.hidden)
+        .ignoresSafeArea(.container, edges: .top)
         .screenBackground()
+        .overlay(alignment: .top) { band }
         .navigationTitle(DemoVilla.name.tr)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Пример «Дом в соснах»")
-        .maketPinned { PrimaryButton(title: "Создать свой объект", icon: "plus") { open(.newObject) } }
+        .maketPinned {
+            MaketButtonRow {
+                MaketButton(title: "Сделать своим", fill: true) { adopt() }
+                MaketButton(title: "Свой объект", primary: false, fill: true) { open(.newObject) }
+            }
+        }
         .sheet(item: $room) { plan in DemoRoomSheet(plan: plan) }
         .sheet(isPresented: $estimate) { PinesEstimateSheet() }
     }
@@ -50,20 +66,56 @@ struct DemoObjectView: View {
     /// Всегда на виду: это не ваш объект и как выйти.
     private var band: some View {
         HStack(spacing: 10) {
-            Text("Это пример").font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+            Text("Это пример").font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene)
             Spacer(minLength: 4)
             Button { Haptics.tap(); dismiss() } label: {
-                Text("Выйти").font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
-                    .overlay(MaketPlate().strokeBorder(Theme.onAccent, lineWidth: 1.5))
+                Text("Выйти").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 18).frame(minHeight: 44).background(Theme.sceneAccent, in: Capsule())
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
         }
-        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
-        .background(Theme.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .padding(.leading, 18).padding(.trailing, 5).padding(.vertical, 5)
+        .background(Theme.photoTag.opacity(0.82), in: Capsule())
+        .padding(.horizontal, 16).padding(.top, 4)
+        .readableWidth(720)
     }
 
+    /// Дом ночью и днём: свет меняет ползунок под ним.
     private var hero: some View {
+        Color.clear.aspectRatio(390 / 396, contentMode: .fit)
+            .overlay(alignment: .top) {
+                ZStack {
+                    Image("house-evening").resizable().scaledToFill()
+                    Image("house-lit").resizable().scaledToFill().opacity(1 - abs(daylight - 0.35) / 0.35)
+                    Image("house-day").resizable().scaledToFill().opacity(min(max((daylight - 0.35) / 0.65, 0), 1))
+                }
+            }
+            .clipped()
+            .overlay {
+                LinearGradient(stops: [.init(color: Color.black.opacity(0.45), location: 0), .init(color: Color.black.opacity(0), location: 0.3),
+                                       .init(color: Theme.background.opacity(0), location: 0.5), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 3) {
+                    Text(DemoVilla.name.tr).maketFont(32, .semibold, relativeTo: .largeTitle).tracking(-1).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: Units.area(house.area, digits: 0) + " · " + String(format: "комнат: %lld".tr, house.rooms.count)).font(.body).foregroundStyle(Theme.inkSecondary)
+                }
+                .padding(.horizontal, 20).padding(.bottom, 6)
+            }
+            .accessibilityElement(children: .combine)
+    }
+
+    private var lamp: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "moon.fill")
+            Slider(value: $daylight, in: 0...1).tint(Theme.fill).accessibilityLabel(Text("Ночь и день"))
+            Image(systemName: "sun.max.fill")
+        }
+        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+    }
+
+    /// Макет по этажам: коснулись комнаты — её готовый дизайн.
+    private var model: some View {
         let layout = MaketLayout.cached(house.rooms, level: level)
         return VStack(spacing: 0) {
             MaketModelView(layout: layout, threeD: threeD, selected: picked, showChips: false,
@@ -82,56 +134,43 @@ struct DemoObjectView: View {
         .maketHero(padding: 0)
     }
 
-    /// Коснулись комнаты на макете — её готовый дизайн.
     private var picked: Binding<UUID?> {
         Binding(get: { room?.id }, set: { id in room = id.flatMap { id in house.rooms.first { $0.id == id } } })
     }
 
-    private var actions: some View {
-        MaketActionGroup {
-            MaketActionRow(symbol: "figure.walk", title: "Прогулка по дому", detail: "2 минуты, управляете сами", separator: true, clip: "tour") {
-                AppNavigator.shared.watchDemo(.demoWalk)
-            }
-            MaketActionRow(symbol: "cube", title: "Открыть в 3D", detail: "двигайте мебель, меняйте отделку", separator: true, clip: "studio") {
-                AppNavigator.shared.watchDemo(.demoStudio)
-            }
-            MaketActionRow(symbol: "doc.text", title: "Смета", detail: String(format: "под ключ — %@".tr, MoneyText.short(sum)), clip: "smeta") { estimate = true }
-        }
+    private var doors: [MaketGlassFunction] {
+        [MaketGlassFunction(id: "walk", icon: "tour", title: "Прогулка", note: "") { AppNavigator.shared.watchDemo(.demoWalk) },
+         MaketGlassFunction(id: "studio", icon: "studio", title: "В 3D", note: "") { AppNavigator.shared.watchDemo(.demoStudio) },
+         MaketGlassFunction(id: "estimate", icon: "smeta", title: "Смета", note: MoneyText.short(sum)) { estimate = true },
+         MaketGlassFunction(id: "clips", icon: "reel", title: "Ролики", note: "") { open(.clips()) }]
+    }
+
+    private func adopt() {
+        guard !adopted else { return }
+        adopted = true
+        // Отдельным объектом: девятнадцать чужих комнат в своей квартире ни к чему.
+        store.startObject(name: DemoVilla.name.tr, kind: .house)
+        store.adoptExample()
+        Haptics.success()
+        AppNavigator.shared.go(.objectMap)
     }
 
     private func tile(_ plan: FloorPlan) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return Button { Haptics.tap(); room = plan } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                DemoRoomPicture(plan: plan).frame(height: 104).frame(maxWidth: .infinity).clipped()
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(plan.name.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                    Text(verbatim: Units.area(plan.area, digits: 1)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
+            DemoRoomPicture(plan: plan).frame(width: 138, height: 176)
+                .overlay { LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.75)], startPoint: .center, endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(plan.name.tr).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Text(verbatim: Units.area(plan.area, digits: 1)).font(.footnote).opacity(0.8)
+                    }
+                    .foregroundStyle(Theme.onScene).multilineTextAlignment(.leading).padding(13)
                 }
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .clipShape(shape)
-            .softCard(radius: 16)
-            .contentShape(shape)
-            .accessibilityElement(children: .combine)
+                .clipShape(shape).contentShape(shape)
+                .accessibilityElement(children: .combine)
         }
         .buttonStyle(PressScaleStyle())
-    }
-
-    private var adopt: some View {
-        MaketActionGroup {
-            MaketActionRow(symbol: "square.and.arrow.down", title: "Сделать своим", detail: "копия дома отдельным объектом: меняйте как угодно", clip: "house") {
-                guard !adopted else { return }
-                adopted = true
-                // Отдельным объектом: девятнадцать чужих комнат в своей квартире ни к чему.
-                store.startObject(name: DemoVilla.name.tr, kind: .house)
-                store.adoptExample()
-                Haptics.success()
-                AppNavigator.shared.go(.objectMap)
-            }
-        }
     }
 }
 

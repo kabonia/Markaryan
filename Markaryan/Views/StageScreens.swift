@@ -106,7 +106,7 @@ struct RepairPathView: View {
         }
         .screenBackground()
         .navigationTitle("Путь ремонта")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .task { await PurchaseFacts.shared.refresh(store) }
         .helperScreen("Путь ремонта")
     }

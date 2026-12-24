@@ -61,6 +61,8 @@ enum AppPlace: Hashable, Sendable {
     // Окна и их шаги. `sendTo` — «Отправить» человеку из команды, `sendFile` — один файл: «smeta», «act», «drawings», «report».
     case objects, object(UUID), library(UUID), archive, newObject, joinByCode
     case addRoom, send, sendRoom(UUID), sendTo(UUID), sendFile(String), cad
+    /// `inbox` — «Сообщения»: что ждёт решения и что просто знать.
+    case inbox
     case profile, credits, creditsHistory, requisites, settings, city, notifications, nikaSettings, help, support, ticket(String)
     case myFiles, siri, privacy, aiConsent, about
     // Ника и ход задачи — поверх всего, прежними способами
@@ -81,7 +83,7 @@ extension AppPlace {
         case .scanRoom, .outlineFloor, .houseOutside, .ruler, .area, .process: return (.home, .cover)
         case .studio, .studioRoom, .walk, .walkRoom: return (.design, .cover)
         // Окна
-        case .objects, .library, .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
+        case .inbox, .objects, .library, .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)
         case .profile, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
              .myFiles, .siri, .privacy, .aiConsent, .about: return (.home, .window)

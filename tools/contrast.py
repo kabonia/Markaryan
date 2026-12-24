@@ -19,6 +19,8 @@ def parse(value):
     value = value.strip()
     if value.startswith("UIColor.white"):
         return (1, 1, 1, 1)
+    if value.startswith("UIColor.clear"):
+        return (0, 0, 0, 0)
     m = re.match(r"hex\(0x([0-9A-Fa-f]{6})(?:, alpha: ([\d.]+))?\)", value)
     if m:
         n = int(m.group(1), 16)

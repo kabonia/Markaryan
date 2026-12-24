@@ -351,7 +351,7 @@ struct ShoppingItemEditor: View {
             .padding(20).readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Где купить").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Где купить").pageTitleMode()
     }
 
     @ViewBuilder private var codes: some View {

@@ -1060,7 +1060,7 @@ struct EngineeringSettingsSheet: View {
                 }
             }
             .navigationTitle(Text("Настройки схемы"))
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitleMode()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

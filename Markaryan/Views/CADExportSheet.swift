@@ -43,7 +43,7 @@ struct CADExportSheet: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .navigationTitle(Text("Файл для программ"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar(.visible, for: .navigationBar)
         .task {
             guard !opened else { return }

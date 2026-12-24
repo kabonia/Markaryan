@@ -346,7 +346,7 @@ struct UserMaterialsView: View {
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Добавить материал", icon: "plus") { adding = true } }
         .navigationTitle("Материалы").helperScreen("Материалы")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .onAppear { store.adoptWallPhotos(); models = ImportedModels.all() }
         .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) }
         .sheet(item: $editing) { item in UserMaterialEditor(use: item.uses.first ?? .wall, editing: item) }

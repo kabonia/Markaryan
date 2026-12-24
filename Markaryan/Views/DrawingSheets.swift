@@ -42,7 +42,7 @@ struct DrawingsPage: View {
                 Color.clear.screenBackground()
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .hidesFloatingTabBar(shown != nil)
         .helperScreen("Чертежи")
         .onAppear { if shown == nil { load() } }

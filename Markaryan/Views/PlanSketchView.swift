@@ -165,7 +165,7 @@ struct PlanSketchView: View {
         .background { MeshBackground() }
         .navigationTitle("Нарисовать комнату")
         .helperScreen("Нарисовать комнату")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

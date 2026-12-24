@@ -51,7 +51,7 @@ struct WorkScheduleView: View {
         }
         .screenBackground(mesh: false)
         .navigationTitle("График работ")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar { if showsClose { Button("Готово") { dismiss() } } }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .onAppear(perform: load)

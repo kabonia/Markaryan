@@ -105,7 +105,7 @@ struct HelpGuideView: View {
             }
         }
         .navigationTitle(Text("Инструкция"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen(guide.title)
         .modifier(HelpLessonCover(lesson: $lesson))
     }

@@ -248,7 +248,7 @@ private struct ImportedModelView: View {
         }
         .screenBackground()
         .navigationTitle(meta.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .hidesFloatingTabBar()
         .quickLookPreview($arURL)
         .task {
@@ -301,7 +301,7 @@ struct PhotoScanHubView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .navigationTitle("Предмет в 3D").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Предмет в 3D").pageTitleMode()
         .featureIntro(.photoScan, auto: false)
         .hidesFloatingTabBar()
         .modifier(HubCovers(resuming: $resuming, capture: $capture, lidar: $lidar, reload: reload, done: done))
@@ -1339,7 +1339,7 @@ struct PhotoModelView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .hidesFloatingTabBar()
-        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(title).pageTitleMode()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

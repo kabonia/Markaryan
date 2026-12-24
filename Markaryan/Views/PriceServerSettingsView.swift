@@ -63,7 +63,7 @@ struct PriceServerSettingsView: View {
         }
         .tint(Theme.accent)
         .navigationTitle("Цены и сервер").helperScreen("Цены и сервер")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .onAppear { address = store.priceServerURL }
         .alert("Прайс", isPresented: Binding(get: { store.priceSyncMessage != nil }, set: { if !$0 { store.priceSyncMessage = nil } })) {
             Button("Понятно") { store.priceSyncMessage = nil }

@@ -118,7 +118,7 @@ struct PhotoDesignView: View {
         .screenBackground()
         .maketPinned { bar }
         .navigationTitle("Дизайн по фото").helperScreen("Дизайн по фото")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
         .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)

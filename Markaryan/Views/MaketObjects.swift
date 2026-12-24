@@ -22,7 +22,7 @@ import SwiftUI
     private func save() { UserDefaults.standard.set(ids.map(\.uuidString).sorted(), forKey: Self.key) }
 }
 
-/// Шаг «Моих объектов»: убранные объекты. «Вернуть» на виду, «Удалить» — в «Ещё».
+/// Шаг «Моих объектов»: убранные объекты большими карточками. «Вернуть» на виду, «Удалить» — в «Ещё».
 struct MaketObjectArchiveView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var archive = MaketObjectArchive.shared
@@ -38,9 +38,13 @@ struct MaketObjectArchiveView: View {
                     MaketEmptyState(clip: "archive", title: "В архиве пусто",
                                     text: "Закончили ремонт — уберите объект сюда: он не мешает в списке, и ничего не удаляется.")
                 } else {
-                    MaketActionGroup {
-                        ForEach(archived) { object in row(object, last: object.id == archived.last?.id) }
+                    ForEach(archived) { card($0) }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Ничего не пропадает").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("Чеки, гарантии и фото проводов под рукой").captionStyle()
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16).softCard()
                 }
             }
             .padding(20)
@@ -57,22 +61,22 @@ struct MaketObjectArchiveView: View {
         }
     }
 
-    private func row(_ object: ProjectWorkspace, last: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                ObjectRowFace(object: object, full: false)
+    private func card(_ object: ProjectWorkspace) -> some View {
+        ObjectCard(object: object, full: false)
+            .overlay(alignment: .topLeading) {
+                Button { Haptics.tap(); restore(object) } label: {
+                    Text("Вернуть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 18).frame(minHeight: 44).background(Theme.sceneAccent, in: Capsule())
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                .padding(12)
+            }
+            .overlay(alignment: .topTrailing) {
                 Menu {
                     Button(role: .destructive) { deleting = object } label: { Label("Удалить", systemImage: "trash") }
-                } label: {
-                    Image(systemName: "ellipsis").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .frame(width: 44, height: 56).contentShape(Rectangle())
-                }
-                .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + object.displayName))
+                } label: { ObjectCardMore() }
+                    .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + object.displayName))
             }
-            MaketButton(title: "Вернуть", icon: "arrow.uturn.backward", primary: false, fill: true) { restore(object) }
-                .padding(.bottom, 14)
-        }
-        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
     }
 
     private func restore(_ object: ProjectWorkspace) {

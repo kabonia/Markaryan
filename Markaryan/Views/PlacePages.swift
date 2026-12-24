@@ -45,7 +45,7 @@ struct RoomPricePage: View {
             } else {
                 MaketEmptyState(clip: "dphoto", title: "Сначала сделайте дизайн этой комнаты", text: "Цена считается по его материалам и мебели.",
                                 button: "Сделать дизайн", icon: "wand.and.stars", page: true) { open(.room(id, .design)) }
-                    .navigationBarTitleDisplayMode(.inline)
+                    .pageTitleMode()
             }
         }
         .toolbar { ToolbarItem(placement: .principal) { title(plan) } }

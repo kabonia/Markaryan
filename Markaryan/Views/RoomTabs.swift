@@ -289,7 +289,7 @@ struct RoomItemsPage: View {
         }
         .screenBackground()
         .navigationTitle("Все позиции").helperScreen("Все позиции")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .task(id: store.quoteKey) { quote = store.roomQuote(planID) }
     }
 }

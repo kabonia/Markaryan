@@ -246,7 +246,7 @@ struct MaketPermissionsView: View {
         }
         .screenBackground()
         .navigationTitle(Text("Разрешения"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Разрешения")
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in Task { await reload() } }

@@ -40,7 +40,7 @@ struct PlanFromImageView: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .modifier(PinnedBar(shown: hasBar) { bar })
-        .navigationTitle(fromFile ? "План из файла" : "План по фото").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(fromFile ? "План из файла" : "План по фото").pageTitleMode()
         .toolbar {
             if !plans.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Другой план") { restart() } } }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { typing = false } }

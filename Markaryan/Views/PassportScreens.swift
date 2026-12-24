@@ -63,7 +63,7 @@ struct ObjectPassportView: View {
             }
         }
         .navigationTitle("Паспорт объекта")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -340,7 +340,7 @@ struct ChecklistView: View {
             }
         }
         .navigationTitle("Что проверять")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Что проверять по ходу ремонта")
     }
 
@@ -390,7 +390,7 @@ struct ConstructionDiaryView: View {
             }
         }
         .navigationTitle("Дневник")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar {
             if !store.diary.isEmpty {
                 ShareLink(item: text) { Label("Отправить", systemImage: "square.and.arrow.up") }

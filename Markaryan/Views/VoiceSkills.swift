@@ -45,7 +45,7 @@ struct VoiceSkillsView: View {
         }
         .screenBackground()
         .navigationTitle("Что можно сказать")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar(.visible, for: .navigationBar)
     }
 

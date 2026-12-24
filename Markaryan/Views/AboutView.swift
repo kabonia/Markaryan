@@ -11,17 +11,12 @@ struct AboutAppView: View {
     @AppStorage("developerTools") private var developerTools = false
     @State private var taps = 0
 
-    private var invite: String {
-        guard let link = AppLink.store else { return Brand.inviteText.tr }
-        return Brand.inviteText.tr + "\n" + link.absoluteString
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 head
                 MaketActionGroup {
-                    ShareLink(item: invite) {
+                    ShareLink(item: AppLink.invite) {
                         MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить другу", detail: AppLink.store == nil ? "короткое сообщение о приложении" : "короткое сообщение со ссылкой", separator: true, clip: "send")
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -102,7 +97,15 @@ struct AnswerSpeedView: View {
     var body: some View {
         MaketList { AssistantLatencySection() }
             .navigationTitle(Text("Скорость ответа"))
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitleMode()
             .helperScreen("Скорость ответа")
+    }
+}
+
+extension AppLink {
+    /// Приглашение другу: два слова о приложении и ссылка, если оно уже в App Store.
+    static var invite: String {
+        guard let link = store else { return Brand.inviteText.tr }
+        return Brand.inviteText.tr + "\n" + link.absoluteString
     }
 }

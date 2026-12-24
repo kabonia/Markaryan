@@ -388,7 +388,7 @@ struct ProjectKindDemoRoute: View {
             ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
         }
         .navigationTitle("Добавить объект")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
     }
 
     private func setUp() {

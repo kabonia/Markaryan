@@ -257,7 +257,7 @@ struct NearbyStoresView: View {
         }
         .screenBackground(mesh: false)
         .navigationTitle((isCompanies ? "Компании рядом" : "Магазины рядом").tr)
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .task {
             await model.resolve(store: store)
             model.search(category)

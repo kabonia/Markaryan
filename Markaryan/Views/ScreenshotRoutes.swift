@@ -1058,6 +1058,9 @@ struct HomeLookRoute: View {
         switch state {
         case "room": HomeDemo.open = rooms.first.map { .room($0.id) }
         case "story", "picks": HomeDemo.sheet = state
+        case "inbox", "deck":
+            if state == "deck" { HomeDemo.sheet = state }
+            Task { try? await Task.sleep(for: .seconds(1)); AppNavigator.shared.open(.inbox) }
         default: break
         }
     }

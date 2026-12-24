@@ -1,27 +1,30 @@
 import SwiftUI
 
 // MARK: - «Профиль»: одно окно из плитки с буквой
-// Кто вы, кредиты и восемь строк. Настройки, уведомления и разрешения — SettingsViews.swift, данные и удаление — DataAccountView.swift,
-// версия и служебное — AboutView.swift. Имя — одно на приложение (`UserName`), меняют его в «Имя и реквизиты».
+// Кто вы, кредиты точками, четыре частых раздела, «Простой вид» и остальное строками. Настройки, уведомления и разрешения —
+// SettingsViews.swift, данные и удаление — DataAccountView.swift, версия и служебное — AboutView.swift. Имя — одно на приложение
+// (`UserName`), меняют его в «Имя и реквизиты».
 
 struct MaketProfileView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var support = SupportCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
-    @StateObject private var files = FilesCenter()
     @AppStorage(MaketUserName.key) private var ownName = ""
+    @AppStorage(HomeSimple.key) private var simple = false
 
     private var name: String? { UserName.shown(own: ownName, signer: company.profile.signerName) }
     private var letter: String { UserName.letter(own: ownName, signer: company.profile.signerName) ?? "" }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 person
-                ProfileCreditsCard().maketAppear(1)
-                rows.maketAppear(2)
+                ProfileCreditsCard().padding(.top, 4)
+                tiles
+                simpleRow
+                rows
             }
-            .padding(.horizontal, 20).padding(.vertical, 16)
+            .padding(.horizontal, 20).padding(.vertical, 12)
             .readableWidth(720)
         }
         .scrollIndicators(.hidden)
@@ -30,23 +33,23 @@ struct MaketProfileView: View {
         .pageTitleMode()
         .helperScreen("Профиль")
         .task { await support.refresh() }
-        .task { files.load(store) }
     }
 
-    /// Плитка с буквой и имя; имени ещё нет — тем же касанием спрашиваем его.
+    /// Буква и имя; имени ещё нет — тем же касанием спрашиваем его.
     private var person: some View {
         PlaceLink(place: .requisites) {
             HStack(spacing: 14) {
-                MaketAvatarTile(letter: letter, size: 64)
+                MaketAvatarTile(letter: letter, size: 72)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: name ?? "Как к вам обращаться?".tr).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink)
+                    Text(verbatim: name ?? "Как к вам обращаться?".tr).maketFont(27, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.7)
                     Text(verbatim: second).font(.subheadline).foregroundStyle(Theme.muted)
                         .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                Image(systemName: "pencil").font(.headline).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                Image(systemName: "pencil").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44).background(Theme.panel, in: Circle()).accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
@@ -62,14 +65,34 @@ struct MaketProfileView: View {
         return name == nil ? "имя — для приветствия и ваших документов".tr : String(format: "Объектов: %lld".tr, store.objects.count)
     }
 
+    private var tiles: some View {
+        MaketIconTiles {
+            PlaceLink(place: .settings) { MaketIconTile(symbol: "gearshape", title: "Настройки") }
+            PlaceLink(place: .help) { MaketIconTile(symbol: "questionmark.circle", title: "Помощь") }
+            PlaceLink(place: .myFiles) { MaketIconTile(symbol: "folder", title: "Файлы") }
+            ShareLink(item: AppLink.invite) { MaketIconTile(symbol: "paperplane", title: "Другу") }
+                .accessibilityLabel(Text("Отправить другу"))
+        }
+    }
+
+    /// «Простой вид»: на «Доме» остаётся одно дело и крупные кнопки.
+    private var simpleRow: some View {
+        Toggle(isOn: $simple.animation(.snappy)) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Простой вид").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("крупные кнопки на главном").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(minHeight: 68)
+        .softCard(radius: 22)
+        .onChange(of: simple) { _, _ in Haptics.selection() }
+    }
+
     private var rows: some View {
         MaketActionGroup {
-            PlaceRow(.requisites, "person.text.rectangle", "Имя и реквизиты", "для предложений, договоров и актов", clip: "passport")
-            PlaceRow(.settings, "gearshape", "Настройки", "город, единицы, оформление, уведомления")
-            PlaceRow(.help, "questionmark.circle", "Помощь и видеоуроки", "ролики, инструкции и частые вопросы", clip: "reel")
             contact
-            PlaceRow(.myFiles, "folder", "Мои файлы", "рендеры, прогулки, ролики, проверки", clip: "photo",
-                     value: files.loaded && !files.entries.isEmpty ? String(files.entries.count) : nil)
+            PlaceRow(.requisites, "person.text.rectangle", "Имя и реквизиты", "для предложений, договоров и актов", clip: "passport")
             PlaceRow(.siri, "mic", "Siri и виджеты", "записать трату, не открывая приложение", clip: "voice")
             PlaceRow(.privacy, "lock", "Данные и аккаунт", "согласие на ИИ, выгрузить, удалить", clip: "shield")
             PlaceRow(.about, "info.circle", "О приложении", "версия, отправить другу, оценить", last: true)
@@ -90,39 +113,45 @@ struct MaketProfileView: View {
     }
 }
 
-/// Остаток и «Пополнить»: на что хватит — словами, загрузка — без «0» и прочерка.
+/// Остаток точками и словами, на что хватит; касание — «Кредиты». Загрузка — без «0» и прочерка.
 private struct ProfileCreditsCard: View {
     @ObservedObject private var billing = BillingCenter.shared
-    @Environment(\.openPlace) private var open
+
+    private var off: Bool { billing.me?.enabled == false }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: billing.balance.text).maketFont(30, .semibold, relativeTo: .largeTitle, digits: true).tracking(-0.9)
-                    .foregroundStyle(Theme.onHero).contentTransition(.numericText())
-                if let line { Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.onHeroMuted) }
+        PlaceLink(place: off ? .creditsHistory : .credits) {
+            VStack(alignment: .leading, spacing: 12) {
+                if !off, let credits = billing.shownCredits, credits > 0 { CreditDots(count: credits) }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: billing.balance.text).maketFont(24, .semibold, relativeTo: .title2, digits: true).tracking(-0.7)
+                        .foregroundStyle(Theme.ink).contentTransition(.numericText()).lineLimit(2).minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                }
+                if let line { Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.muted) }
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
-            if billing.me?.enabled == false {
-                MaketButton(title: "На что ушли", icon: nil, primary: false, fill: true) { open(.creditsHistory) }
-            } else {
-                MaketButton(title: "Пополнить", icon: "plus", fill: true) { open(.credits) }
-            }
         }
-        .maketHero(padding: 18)
+        .buttonStyle(PressScaleStyle(scale: 0.98))
         .task { if billing.me == nil { await billing.refreshBalance() } }
     }
 
     private var line: String? {
-        guard billing.me?.enabled != false, let credits = billing.shownCredits else { return nil }
+        guard !off else { return "На что ушли".tr }
+        guard let credits = billing.shownCredits else { return nil }
         return CreditGift.line(billing.me) ?? CreditBuys.line(credits, me: billing.me)
     }
 }
 
 // MARK: Выбор темы
 
-/// Выбор темы — три карточки с видом экрана: «День» (светлый бетон), «Вечер» (графит) и «Авто» (по солнцу).
+/// Выбор темы — три карточки с видом экрана: «Чёрный», «Светлый» и «Авто» (по солнцу).
 /// Цвета карточек постоянные — каждая показывает свою тему, какая бы ни стояла сейчас.
 struct MaketThemeChooser: View {
     @Binding var mode: AppearanceMode
@@ -148,7 +177,7 @@ struct MaketThemeChooser: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 76)
                     .clipShape(shape)
-                    .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 2.5 : 1))
+                    .overlay(shape.strokeBorder(selected ? Theme.fill : Theme.stroke, lineWidth: selected ? 2.5 : 1))
                     .overlay(alignment: .topTrailing) {
                         if selected {
                             Image(systemName: "checkmark.circle.fill")
@@ -213,7 +242,7 @@ private struct ThemeSwatchFace: View {
         .accessibilityHidden(true)
     }
 
-    private var page: Color { Theme.rgb(day ? 0xECECE9 : 0x17181A) }
-    private var card: Color { Theme.rgb(day ? 0xFFFFFF : 0x26282B) }
+    private var page: Color { Theme.rgb(day ? 0xECECE9 : 0x0B0B0C) }
+    private var card: Color { Theme.rgb(day ? 0xFFFFFF : 0x1A1A1C) }
     private var ink: Color { Theme.rgb(day ? 0x17181A : 0xF5F5F2) }
 }

@@ -27,7 +27,7 @@ struct AllFunctionsView: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .navigationTitle("Все функции")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Все функции")
     }
 

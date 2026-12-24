@@ -52,6 +52,8 @@ private struct CreditsScreen: View {
     @State private var showPrices = false
     @State private var showPacks = false
     @State private var autopayOff = false
+    /// Посчитали в «Сколько мне нужно» и своих не хватило.
+    @State private var planned: Int?
 
     /// Оплата включена или сервер ещё не ответил: предложения App Store показываем и тогда — купленное засчитается, когда
     /// вернётся связь.
@@ -61,7 +63,7 @@ private struct CreditsScreen: View {
 
     private var selected: CreditOffer? {
         let shelf = billing.shelf
-        return shelf.all.first { $0.id == selectedID } ?? shelf.suggested(missing: missing)
+        return shelf.all.first { $0.id == selectedID } ?? shelf.suggested(missing: planned ?? missing)
     }
 
     var body: some View {
@@ -99,9 +101,10 @@ private struct CreditsScreen: View {
                 if billing.me?.enabled == false {
                     InfoNote(text: "Сейчас все функции бесплатны. Когда включится оплата, баланс и цены появятся здесь.")
                 } else {
+                    if billing.me != nil, !settled { planner }
+                    if !settled { offers }
                     Text(verbatim: CreditGift.meaning(rate: billing.rate)).font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
-                    if !settled { offers }
                 }
                 rows
                 footer
@@ -114,6 +117,25 @@ private struct CreditsScreen: View {
         // «Восстановить покупки» — внизу, а итог — сверху: показываем его, а не оставляем искать.
         .onChange(of: billing.outcome) { _, now in if now != nil { withAnimation { reader.scrollTo("top", anchor: .top) } } }
         }
+    }
+
+    /// «Сколько мне нужно?» — посчитать до покупки, а не после.
+    private var planner: some View {
+        NavigationLink { CreditsPlanner { planned = $0; selectedID = nil } } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Сколько мне нужно?").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Отметьте, что хотите сделать, — скажем, хватит ли").font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+            }
+            .padding(16)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
     // MARK: Что купить
@@ -248,39 +270,41 @@ private struct CreditsScreen: View {
 
 // MARK: - Остаток
 
-/// Тёмная карточка: число и на что его хватит. Нет связи — прежний остаток с пометкой и одно «Повторить» на весь экран.
+/// Число по центру, на что его хватит, и сами кредиты точками. Нет связи — прежний остаток с пометкой и одно «Повторить» на весь экран.
 struct CreditsBalanceCard: View {
     var missing: Int? = nil
     @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("На балансе").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
+        VStack(spacing: 6) {
             number
             ForEach(lines, id: \.self) { line in
-                Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: line).font(.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
+            if billing.me?.enabled != false, let credits = billing.shownCredits, credits > 0 { CreditDots(count: credits).padding(.top, 10) }
             if billing.serverFailed { offline }
         }
-        .maketHero(padding: 18)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var number: some View {
         if billing.me?.enabled == false {
-            Text(verbatim: billing.balance.text).font(.title2.weight(.semibold)).foregroundStyle(Theme.onHero)
+            Text(verbatim: billing.balance.text).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
         } else if let credits = billing.shownCredits {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(spacing: 0) {
                 MaketCountUp(value: Double(credits)) { "\(Int($0.rounded()))" }
-                    .maketFont(54, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.6)
+                    .maketFont(76, .thin, relativeTo: .largeTitle, digits: true).tracking(-3)
                     .lineLimit(1).minimumScaleFactor(0.5)
-                Text(verbatim: CreditsText.word(credits)).font(.title3.weight(.semibold))
+                Text(verbatim: CreditsText.word(credits)).font(.headline.weight(.semibold))
             }
-            .foregroundStyle(Theme.onHero)
+            .foregroundStyle(Theme.ink)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: CreditsText.count(credits)))
         } else if billing.serverFailed {
-            Text(verbatim: billing.balance.text).font(.title2.weight(.semibold)).foregroundStyle(Theme.onHero)
+            Text(verbatim: billing.balance.text).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
         } else {
             SkeletonBlock(height: 48, radius: 12).frame(width: 150).accessibilityLabel(Text(verbatim: billing.balance.text))
         }
@@ -301,7 +325,7 @@ struct CreditsBalanceCard: View {
     }
 
     private var offline: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 10) {
             Label { Text(verbatim: note).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "wifi.exclamationmark") }
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
             MaketButton(title: "Повторить", icon: "arrow.clockwise", primary: false) { Task { await billing.retryOffers() } }

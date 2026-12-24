@@ -497,7 +497,7 @@ struct HouseFromRoomsView: View {
         .safeAreaInset(edge: .bottom) { bottomBar }
         .screenBackground(mesh: false)
         .navigationTitle("Дом из комнат")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .hidesFloatingTabBar()
         .helperScreen("Дом из комнат", details: "Комнаты → дом: сборка по стенам и дверям, этажи, фасад, крыша и 3D.")
         .toolbar {

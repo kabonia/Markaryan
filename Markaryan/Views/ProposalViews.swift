@@ -503,7 +503,7 @@ struct ProposalItemsEditor: View {
         .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("Позиции и цены")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar {
             if !edits.items.isEmpty {
                 Button("Сбросить") {
@@ -619,7 +619,7 @@ struct ProposalHistoryView: View {
         }
         .screenBackground()
         .navigationTitle("Выданные")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
         .sheet(item: $editing) { ProposalExportSheet(form: $0.form) }
     }
@@ -719,7 +719,7 @@ struct ProposalPage: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Предложение заказчику").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Предложение заказчику").pageTitleMode()
         .helperScreen("Предложение заказчику")
         .task(id: store.quoteKey) { quote = store.objectQuote() }
         .sheet(item: $making) { ProposalExportSheet(result: $0.result, key: $0.id) }

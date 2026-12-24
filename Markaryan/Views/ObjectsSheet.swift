@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // MARK: - «Мои объекты»: окно из шапки любой вкладки
-// Каждый объект — макет, площадь, этап и сколько дел ждёт; касание открывает его и закрывает окно. Остальное — в «Ещё» у
-// каждого, и у открытого тоже. Шаги окна («Новый объект», «Открыть по коду», «Архив», «Без объекта») идут внутри него.
+// Каждый объект — большая карточка: снимок, площадь, этап и сколько дел ждёт; касание открывает его и закрывает окно. Остальное —
+// в «Ещё» у каждого, и у открытого тоже. Шаги окна («Новый объект», «Открыть по коду», «Архив», «Без объекта») идут внутри него.
 
 struct ObjectsSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -28,6 +28,12 @@ struct ObjectsSheet: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
+        .maketPinned {
+            MaketButtonRow {
+                MaketButton(title: "Новый", icon: "plus", fill: true) { open(.newObject) }
+                MaketButton(title: "По коду", icon: "qrcode", primary: false, fill: true) { open(.joinByCode) }
+            }
+        }
         .helperScreen("Мои объекты")
         // Этап «Закупка» и «ждут вас» знают о покупках только отсюда.
         .task { await PurchaseFacts.shared.refresh(store) }
@@ -52,25 +58,18 @@ struct ObjectsSheet: View {
     // MARK: Объекты
 
     private var list: some View {
-        let objects = store.listedObjects
-        return MaketActionGroup {
-            ForEach(objects) { object in row(object, last: object.id == objects.last?.id) }
-        }
+        VStack(spacing: 12) { ForEach(store.listedObjects) { card($0) } }
     }
 
-    private func row(_ object: ProjectWorkspace, last: Bool) -> some View {
+    private func card(_ object: ProjectWorkspace) -> some View {
         let isOpen = object.id == store.activeProjectID
-        return HStack(spacing: 2) {
-            Button { choose(object.id) } label: { ObjectRowFace(object: object, isOpen: isOpen) }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                .accessibilityAddTraits(isOpen ? .isSelected : [])
-            Menu { menu(object) } label: {
-                Image(systemName: "ellipsis").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 56).contentShape(Rectangle())
+        return Button { choose(object.id) } label: { ObjectCard(object: object, isOpen: isOpen) }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .accessibilityAddTraits(isOpen ? .isSelected : [])
+            .overlay(alignment: .topTrailing) {
+                Menu { menu(object) } label: { ObjectCardMore() }
+                    .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + object.displayName))
             }
-            .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + object.displayName))
-        }
-        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
     }
 
     @ViewBuilder private func menu(_ object: ProjectWorkspace) -> some View {
@@ -93,13 +92,12 @@ struct ObjectsSheet: View {
     private var actions: some View {
         let archived = archivedCount
         return MaketActionGroup {
-            MaketActionRow(symbol: "plus", title: "Новый объект", detail: "квартира, дом или помещение", separator: true) { open(.newObject) }
-            MaketActionRow(symbol: "key", title: "Открыть по коду", detail: "объект, которым поделились, или файл копии", separator: true) { open(.joinByCode) }
             MaketActionRow(symbol: "tray", title: "Без объекта", detail: looseLine, value: store.inObject ? nil : "Сейчас", valueKind: .accent,
-                           separator: archived > 0) { workLoose() }
+                           separator: true) { workLoose() }
             if archived > 0 {
-                MaketActionRow(symbol: "archivebox", title: "Архив", detail: String(format: "объектов: %lld".tr, archived)) { open(.archive) }
+                MaketActionRow(symbol: "archivebox", title: "Архив", detail: String(format: "объектов: %lld".tr, archived), separator: true) { open(.archive) }
             }
+            MaketActionRow(symbol: "eye", title: "Пример: Дом в соснах", detail: "посмотреть готовое", clip: "house") { open(.example) }
         }
     }
 
@@ -149,23 +147,37 @@ struct ObjectsSheet: View {
     }
 }
 
-/// Строка объекта: макет 58, название, «72 м² · этап 3 из 6», «ждут вас: 2», метка «открыт».
-struct ObjectRowFace: View {
-    let object: ProjectWorkspace
-    var isOpen = false
-    /// «Ждут вас» и метка — только в «Моих объектах»; в списках выбора они ни к чему.
-    var full = true
-    @EnvironmentObject private var store: AppStore
+/// Что с объектом одной строкой: «72 м² · этап 3 из 6».
+private struct ObjectLine {
+    let text: String
+    /// Сколько пройдено, 0…1.
+    let share: Double
 
-    private var line: String {
-        let path = MaketPath.of(object, store: store)
+    @MainActor init(_ object: ProjectWorkspace, _ store: AppStore) {
+        let path = MaketPath.of(object, store: store), all = MaketStage.allCases.count
         var parts: [String] = []
         if path.area >= 0.5 { parts.append(Units.area(path.area, digits: 0)) }
-        if object.isBlank, path.isEmpty { parts.append("пока пусто".tr) }
-        else if let stage = path.current { parts.append(String(format: "этап %lld из %lld".tr, stage.number, MaketStage.allCases.count)) }
-        else { parts.append("все этапы пройдены".tr) }
-        return parts.joined(separator: " · ")
+        if object.isBlank, path.isEmpty {
+            parts.append("пока пусто".tr)
+            share = 0
+        } else if let stage = path.current {
+            parts.append(String(format: "этап %lld из %lld".tr, stage.number, all))
+            share = Double(stage.number - 1) / Double(all)
+        } else {
+            parts.append("все этапы пройдены".tr)
+            share = 1
+        }
+        text = parts.joined(separator: " · ")
     }
+}
+
+/// Большая карточка объекта: снимок, имя, что с ним и полоса пройденного. Открытый — в жёлтой рамке.
+struct ObjectCard: View {
+    let object: ProjectWorkspace
+    var isOpen = false
+    /// «Ждут вас» — только в «Моих объектах»; в архиве они ни к чему.
+    var full = true
+    @EnvironmentObject private var store: AppStore
 
     private var waiting: Int {
         guard full else { return 0 }
@@ -173,20 +185,95 @@ struct ObjectRowFace: View {
     }
 
     var body: some View {
-        let waiting = self.waiting
+        let line = ObjectLine(object, store), waiting = self.waiting
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        Color.clear.frame(height: 172)
+            .overlay { ObjectCover(object: object) }
+            .overlay {
+                LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.3), .init(color: Color.black.opacity(0.78), location: 1)], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: object.displayName).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(verbatim: line.text).font(.subheadline).opacity(0.85).lineLimit(1).minimumScaleFactor(0.8)
+                    if full {
+                        GeometryReader { box in
+                            Capsule().fill(Theme.onScene.opacity(0.3))
+                                .overlay(alignment: .leading) { Capsule().fill(Theme.sceneAccent).frame(width: box.size.width * line.share) }
+                        }
+                        .frame(height: 4).padding(.top, 7)
+                    }
+                }
+                .foregroundStyle(Theme.onScene)
+                .padding(18)
+            }
+            .overlay(alignment: .topLeading) {
+                if waiting > 0 {
+                    Text(verbatim: String(format: "ждут вас: %lld".tr, waiting)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.sceneAccent, in: Capsule()).padding(14)
+                }
+            }
+            .clipShape(shape)
+            .overlay { if isOpen { shape.strokeBorder(Theme.fill, lineWidth: 2.5) } }
+            .contentShape(shape)
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// Круглая «…» на карточке объекта.
+struct ObjectCardMore: View {
+    var body: some View {
+        Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Theme.onScene)
+            .frame(width: 44, height: 44).background(Theme.photoTag.opacity(0.7), in: Circle())
+            .padding(12).contentShape(Rectangle())
+    }
+}
+
+/// Чем показать объект: последний свой снимок, макет своих комнат, а пока ничего нет — дом или голые стены.
+struct ObjectCover: View {
+    let object: ProjectWorkspace
+    @EnvironmentObject private var store: AppStore
+
+    private var photo: URL? {
+        object.projectPhotos.sorted { $0.date > $1.date }.lazy.compactMap { store.projectPhotoURL($0) }.first
+    }
+
+    var body: some View {
+        let layout = MaketLayout.cached(object.floorPlans)
+        Color.clear.overlay {
+            if let photo {
+                LocalThumbnail(url: photo, maxPixel: 1000)
+            } else if object.kind == .house {
+                Image("house-day").resizable().scaledToFill()
+            } else if !layout.isEmpty {
+                MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false, showsSizes: false,
+                               insets: EdgeInsets(top: 10, leading: 60, bottom: 34, trailing: 24))
+                    .background(Theme.heroPanel).environment(\.colorScheme, .dark)
+            } else {
+                Image("room-before").resizable().scaledToFill()
+            }
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Строка объекта: макет 58, название, «72 м² · этап 3 из 6» — в списках выбора.
+struct ObjectRowFace: View {
+    let object: ProjectWorkspace
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
         HStack(spacing: 12) {
             ObjectThumb(object: object).frame(width: 58, height: 58)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(object.displayName).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-                if waiting > 0 {
-                    Text(verbatim: String(format: "ждут вас: %lld".tr, waiting)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                }
+                Text(verbatim: ObjectLine(object, store).text).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if full, isOpen { MaketTag("открыт", kind: .action) }
         }
         .padding(.vertical, 10)
         .contentShape(Rectangle())

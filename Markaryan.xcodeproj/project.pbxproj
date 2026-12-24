@@ -583,6 +583,8 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C145695DFFD73738F9E37FAE /* Markaryan/Views/InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C245695DFFD73738F9E37FAE /* Markaryan/Views/InboxView.swift */; };
+		C18F1ACB9C279FFBC0082B7D /* Markaryan/Views/CreditsPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28F1ACB9C279FFBC0082B7D /* Markaryan/Views/CreditsPlanner.swift */; };
 		C1064ADFEC6FB815A09E3771 /* Markaryan/Views/PhotoTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2064ADFEC6FB815A09E3771 /* Markaryan/Views/PhotoTab.swift */; };
 		C19A1A5E876AD0858BB416FD /* Markaryan/Views/RoomHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29A1A5E876AD0858BB416FD /* Markaryan/Views/RoomHub.swift */; };
 		C19B50DC3DDBC123271C89BC /* Markaryan/Views/HomeCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29B50DC3DDBC123271C89BC /* Markaryan/Views/HomeCards.swift */; };
@@ -1244,6 +1246,8 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C245695DFFD73738F9E37FAE /* Markaryan/Views/InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/InboxView.swift; sourceTree = "<group>"; };
+		C28F1ACB9C279FFBC0082B7D /* Markaryan/Views/CreditsPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CreditsPlanner.swift; sourceTree = "<group>"; };
 		C2064ADFEC6FB815A09E3771 /* Markaryan/Views/PhotoTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoTab.swift; sourceTree = "<group>"; };
 		C29A1A5E876AD0858BB416FD /* Markaryan/Views/RoomHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RoomHub.swift; sourceTree = "<group>"; };
 		C29B50DC3DDBC123271C89BC /* Markaryan/Views/HomeCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeCards.swift; sourceTree = "<group>"; };
@@ -2008,6 +2012,8 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C245695DFFD73738F9E37FAE /* Markaryan/Views/InboxView.swift */,
+				C28F1ACB9C279FFBC0082B7D /* Markaryan/Views/CreditsPlanner.swift */,
 				C2064ADFEC6FB815A09E3771 /* Markaryan/Views/PhotoTab.swift */,
 				C29A1A5E876AD0858BB416FD /* Markaryan/Views/RoomHub.swift */,
 				C29B50DC3DDBC123271C89BC /* Markaryan/Views/HomeCards.swift */,
@@ -3175,6 +3181,8 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C145695DFFD73738F9E37FAE /* Markaryan/Views/InboxView.swift in Sources */,
+				C18F1ACB9C279FFBC0082B7D /* Markaryan/Views/CreditsPlanner.swift in Sources */,
 				C1064ADFEC6FB815A09E3771 /* Markaryan/Views/PhotoTab.swift in Sources */,
 				C19A1A5E876AD0858BB416FD /* Markaryan/Views/RoomHub.swift in Sources */,
 				C19B50DC3DDBC123271C89BC /* Markaryan/Views/HomeCards.swift in Sources */,

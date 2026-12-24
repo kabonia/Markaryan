@@ -39,7 +39,7 @@ struct CalculatorsView: View {
         .scrollDismissesKeyboard(.immediately)
         .screenBackground()
         .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
-        .navigationTitle("Калькуляторы").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Калькуляторы").pageTitleMode()
         .helperScreen("Калькуляторы").featureIntro(.calculators)
     }
 
@@ -790,7 +790,7 @@ struct SavedCalculationView: View {
             ShareLink(item: item.reportText { $0.tr }) { MaketButtonFace(title: "Отправить", icon: "paperplane.fill") }.buttonStyle(PressScaleStyle(scale: 0.98))
         }
         .screenBackground()
-        .navigationTitle(item.kind.title.tr).helperScreen(item.object).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(item.kind.title.tr).helperScreen(item.object).pageTitleMode()
     }
 
     /// Цены, которые уже искали для этого калькулятора, — по размерам этого расчёта.

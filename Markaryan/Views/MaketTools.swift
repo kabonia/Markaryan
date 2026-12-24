@@ -50,7 +50,7 @@ struct MaketMaterialEntry: View {
         .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
         .hidesFloatingTabBar(!embedded)
         .navigationTitle("Примерить отделку")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .navigationDestination(item: $choice) { item in PlaceStep { WallMaterialView(planID: item.planID, wall: item.wall) } }
     }
 }

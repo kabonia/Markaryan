@@ -46,7 +46,7 @@ struct PhotoRoomView: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .modifier(PinnedBar(shown: hasBar) { bar })
-        .navigationTitle("Размеры по фото").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Размеры по фото").pageTitleMode()
         .toolbar {
             if let record, !busy { ToolbarItem(placement: .topBarTrailing) { menu(record) } }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { typing = false } }

@@ -502,7 +502,8 @@ private struct StoryPicture: View {
         if let photo = story.photo {
             Color.clear.overlay { ProjectPhotoByID(id: photo, maxPixel: pixels) }.clipped()
         } else {
-            MaketClipPicture(clip: playing && story.clip == "crew" ? "home-crew" : "shelf-" + story.clip, playing: playing)
+            // На весь экран — большой ролик: маленький от плитки расплывётся.
+            MaketClipPicture(clip: playing ? "home-crew" : "shelf-" + story.clip, playing: playing)
         }
     }
 }
@@ -541,6 +542,7 @@ struct HomeStoryView: View {
         }
         .overlay(alignment: .top) { top }
         .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
         .task(id: index) {
             onSeen(story.id)
             guard !reduceMotion, !voiceOver else { return }

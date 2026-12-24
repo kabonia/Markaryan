@@ -822,7 +822,7 @@ struct FurniturePage: View {
         content
             .maketPinned { PrimaryButton(title: "Каталог в 3D", icon: "sofa") { open(.studio) } }
             .navigationTitle("Мебель")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitleMode()
     }
 
     @ViewBuilder private var content: some View {

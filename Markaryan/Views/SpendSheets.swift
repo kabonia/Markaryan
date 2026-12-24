@@ -344,7 +344,7 @@ struct ArticleForm: View {
                 Text("Статья удалится, а её траты перейдут в выбранную.")
             }
         }
-        .navigationTitle("Куда перенести").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Куда перенести").pageTitleMode()
     }
 
     private func load(_ item: ProjectBudgetItem) {

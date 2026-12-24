@@ -192,7 +192,7 @@ private struct ScheduleDurationPage: View {
                 open(store.floorPlans.isEmpty ? .addRoom : .roomDesign)
             }
             .navigationTitle("Сколько займёт")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitleMode()
         }
     }
 }
@@ -776,7 +776,7 @@ struct ContractRiskPickerView: View {
         }
         .screenBackground()
         .navigationTitle("Успеем ли к сроку")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Успеем ли к сроку")
         .navigationDestination(item: $chosen) { ContractRiskLoader(id: $0) }
     }

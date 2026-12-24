@@ -886,7 +886,7 @@ struct TradePickerView: View {
             }
         }
         .navigationTitle("Специальность")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
     }
 }
 

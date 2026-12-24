@@ -30,7 +30,7 @@ struct MoviePage: View {
         }
         .screenBackground()
         .navigationTitle("Видеоролик")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Видеоролик")
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reload() }

@@ -31,16 +31,16 @@ import Combine
         Self.applyAppearance()
         QAPerf.mark("app_init_done")
     }
-    /// Системные части в тон вида: названия в системной полосе — тем же шрифтом, что в своих шапках (страница — 21, как
-    /// `MaketTopBar`; окно — 27, как `WindowHeader`), точки страниц — цвета
+    /// Системные части в тон вида: названия в системной полосе — тем же шрифтом, что в своих шапках (`MaketTopBar`,
+    /// `WindowHeader`): 21, слева, рядом с круглой кнопкой; точки страниц — цвета
     /// действия, выбранный системный сегмент — жёлтый с чёрным. Цвет заголовков не задаём: его берёт система (на тёмных
     /// экранах камеры они остаются светлыми).
     private static func applyAppearance() {
         let nav = UINavigationBar.appearance()
-        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont.systemFont(ofSize: 27, weight: .black), maximumPointSize: 34)
-        nav.largeTitleTextAttributes = [.font: large, .kern: -0.9]
-        let small = UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont.systemFont(ofSize: 21, weight: .black), maximumPointSize: 25)
-        nav.titleTextAttributes = [.font: small, .kern: -0.6]
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont.systemFont(ofSize: 21, weight: .semibold), maximumPointSize: 27)
+        nav.largeTitleTextAttributes = [.font: large, .kern: -0.5]
+        let small = UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont.systemFont(ofSize: 20, weight: .semibold), maximumPointSize: 25)
+        nav.titleTextAttributes = [.font: small, .kern: -0.5]
         // Длинное название сжимается, как в своих шапках, а не обрывается многоточием.
         let label = UILabel.appearance(whenContainedInInstancesOf: [UINavigationBar.self])
         label.adjustsFontSizeToFitWidth = true

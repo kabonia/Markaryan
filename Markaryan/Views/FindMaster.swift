@@ -48,7 +48,7 @@ struct FindMasterView: View {
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Отправить задание", icon: "paperplane.fill") { task = MasterTask(trade: chosen == .own ? .general : trade) } }
         .navigationTitle("Найти мастера")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Найти мастера")
         .sheet(item: $task) { CallMasterSheet(scope: WorkScope(trade: $0.trade, title: "", lines: []), recipient: $0.contact) }
         .sheet(item: $adding) { ContactEditorView(contact: $0.contact, isNew: $0.isNew) }

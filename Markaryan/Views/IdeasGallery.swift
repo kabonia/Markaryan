@@ -51,7 +51,7 @@ struct IdeasGalleryView: View {
         }
         .screenBackground()
         .navigationTitle("Идеи").helperScreen("Идеи")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .fullScreenCover(item: $opened) { item in
             RenderResultView(image: item.image, title: item.title, origin: .example, onTryOn: { item.inside ? tryOn(item.style) : open(.facade) })
         }

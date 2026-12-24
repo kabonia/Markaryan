@@ -18,6 +18,17 @@ enum CreditHistoryDate { static func at(_ s: String) -> Date { ISO8601DateFormat
 
 let new = me("billing-me"), old = me("billing-me-284")
 
+// MARK: «Сколько мне нужно»
+
+var wish = CreditPlan { [.photoDesign: 7, .render: 4, .smeta: 12, .facade: 0][$0] }
+same(wish.lines.map(\.work), [.photoDesign, .render, .smeta], "в списке только дела с ценой")
+same(wish.total, 0, "пока ничего не отметили"); same(wish.share(0), 0, "и полоса пустая")
+wish.add(3, to: .photoDesign); wish.add(1, to: .render); wish.add(1, to: .facade); wish.add(-1, to: .smeta)
+same(wish.total, 25, "три дизайна и рендер")
+same(wish.missing(120), 0, "хватает"); same(wish.missing(10), 15, "не хватает пятнадцати")
+same(wish.share(100), 0.25, "четверть своих"); same(wish.share(10), 1, "больше своих — полоса полная")
+wish.add(100, to: .smeta); same(wish.lines.last?.count, CreditPlan.limit, "не больше двадцати")
+
 // MARK: Ответ сервера — нынешний, прежний и самый старый
 
 same(new.question, NikaQuestions(free: 20, used: 0, left: 20, price: 1, voice: true, balance: 10), "вопросы нового сервера")
