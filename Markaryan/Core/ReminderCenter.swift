@@ -83,6 +83,7 @@ import UserNotifications
         }
         let places = canPlace && NotifyPrefs.isOn(.nika) ? tipPlaces(objects, store: store) : []
         out += news.ledger.tips.plan(places, opened: news.ledger.opened ?? now, now: now)
+        if canPlace, NotifyPrefs.isOn(.morning) { out += MorningCall.plan(now: now) }
         return out
     }
 

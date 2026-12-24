@@ -31,7 +31,7 @@ struct MaketSettingsView: View {
                 }
                 look
                 MaketActionGroup {
-                    PlaceRow(.nikaSettings, "waveform", "Голос Ники", "голос, память, ответы вслух", clip: "nika")
+                    PlaceRow(.nikaHome, "waveform", "Ника", "утро, голос, память и что сделала", clip: "nika")
                     PlaceRow(.notifications, "bell", "Уведомления", "что присылать и когда молчать")
                     NavigationLink { MaketPermissionsView() } label: {
                         MaketActionRowLabel(symbol: "hand.raised", title: "Разрешения", detail: "камера, фото, микрофон")

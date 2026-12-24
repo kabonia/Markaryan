@@ -945,7 +945,7 @@ struct MaketA2Route: View {
     fileprivate static let places: [String: AppPlace] = [
         "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
-        "features": .allFunctions, "advice": .allFunctions, "example": .example, "archive": .archive, "trash": .trash, "object": .objects, "offline": .offline, "space": .space, "join": .joinByCode, "loose": .library(AppStore.looseWorkID),
+        "features": .allFunctions, "advice": .allFunctions, "example": .example, "archive": .archive, "trash": .trash, "object": .objects, "offline": .offline, "nika": .nikaHome, "nika-log": .nikaLog, "morning": .morning, "hands": .handsFree, "hands-step": .handsFree, "space": .space, "join": .joinByCode, "loose": .library(AppStore.looseWorkID),
         "found": .tab(.search), "nothing": .tab(.search), "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
         "inbox": .inbox, "carry": .carry, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
         "team": .team, "remarks": .remarks, "reports": .reports, "schedule": .schedule, "tasks": .tasks, "acceptance": .acceptance, "find-master": .findMaster,
@@ -989,6 +989,10 @@ struct MaketA2Route: View {
                 MaketObjectArchive.shared.trash(store.addObject(name: name, kind: kind), at: Date().addingTimeInterval(-days * 86_400))
             }
         case "advice": AllFunctionsView.startsAdvising = true
+        case "hands-step": HomeDemo.sheet = "hands"
+        case "nika-log":
+            AIActionLog.shared.record(source: .voice, tool: "spend", title: "Трата 5 400 ₽ — краска", said: "запиши краску, пять четыреста", project: store.activeProjectID)
+            AIActionLog.shared.record(source: .text, tool: "task", title: "Задача: купить затирку", said: "напомни завтра про затирку", project: store.activeProjectID)
         case "loose":
             let home = store.activeProjectID, rooms = store.floorPlans.prefix(2)
             store.workWithoutObject()

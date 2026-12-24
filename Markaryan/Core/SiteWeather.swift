@@ -115,16 +115,8 @@ struct SiteWeatherCard: View {
     /// Ищем на карте город, вписанный вручную.
     @State private var locating = false
 
-    /// Точка объекта (адрес выбран из подсказок) → город, который выбрал человек. Раньше без них показывали погоду в Сочи.
-    private var point: SiteWeatherPlace? {
-        if let latitude = store.passport.latitude, let longitude = store.passport.longitude {
-            return SiteWeatherPlace(latitude: latitude, longitude: longitude, name: store.projectDisplayName)
-        }
-        if let region = store.userRegion, let latitude = region.latitude, let longitude = region.longitude {
-            return SiteWeatherPlace(latitude: latitude, longitude: longitude, name: region.city.tr)
-        }
-        return nil
-    }
+    /// Точка объекта (адрес выбран из подсказок) → город, который выбрал человек.
+    private var point: SiteWeatherPlace? { store.weatherPlace }
 
     /// Для заголовка и повтора: точки нет — только имя города.
     private var place: SiteWeatherPlace { point ?? SiteWeatherPlace(latitude: 0, longitude: 0, name: (store.projectCityOrNil ?? "город не выбран").tr) }

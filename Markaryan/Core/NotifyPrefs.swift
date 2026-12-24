@@ -11,10 +11,10 @@ import UserNotifications
 
 /// Вид уведомления, в порядке списка. `rawValue` — ключ сохранённого переключателя: имена не менять.
 enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
-    case payments, tasks, deliveries, acceptance, photoOfDay, crew, ready, nika
+    case payments, tasks, deliveries, acceptance, photoOfDay, crew, ready, nika, morning
 
     /// Что приложение присылает — весь список экрана «Уведомления». Источник пропал — уберите вид отсюда.
-    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .crew, .ready, .nika]
+    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .crew, .ready, .nika, .morning]
 
     var id: String { rawValue }
 
@@ -29,6 +29,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .crew: return "Сообщения мастеров"
         case .ready: return "Готово у ИИ"
         case .nika: return "Советы Ники"
+        case .morning: return "Утро за 30 секунд"
         }
     }
 
@@ -42,6 +43,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .crew: return "что написали по вашей ссылке и какую цену назвали"
         case .ready: return "рендер, смета, макет — когда приложение свёрнуто"
         case .nika: return "одно дело, не чаще раза в день, в 11:00"
+        case .morning: return "в 8:00: что сегодня, сколько платить, что решить вам"
         }
     }
 
@@ -55,6 +57,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .crew: return "bubble.left"
         case .ready: return "checkmark.circle"
         case .nika: return "sparkles"
+        case .morning: return "sun.max"
         }
     }
 
@@ -67,8 +70,8 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
     /// Для сведения: приходит без звука в любое время.
     var silent: Bool { self == .photoOfDay || self == .nika }
 
-    /// Переключатель не трогали. Советы — только если человек включил их сам.
-    var onAtFirst: Bool { self != .nika }
+    /// Переключатель не трогали. Советы и утро — только если человек включил их сам.
+    var onAtFirst: Bool { self != .nika && self != .morning }
 }
 
 enum NotifyPrefs {

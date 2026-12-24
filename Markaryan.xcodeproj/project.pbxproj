@@ -583,6 +583,11 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1FE2666A9524D7F95A970AF /* Markaryan/Views/NikaHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FE2666A9524D7F95A970AF /* Markaryan/Views/NikaHomeView.swift */; };
+		C10FDDB270C95DF5A526E76A /* Markaryan/Views/HandsFreeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FDDB270C95DF5A526E76A /* Markaryan/Views/HandsFreeView.swift */; };
+		C16B44C0AF36A8A6AFE1D1C2 /* Markaryan/Views/MorningBriefView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26B44C0AF36A8A6AFE1D1C2 /* Markaryan/Views/MorningBriefView.swift */; };
+		C16BB3094E9CF370C1A510FB /* Markaryan/Core/HandsFree.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26BB3094E9CF370C1A510FB /* Markaryan/Core/HandsFree.swift */; };
+		C152D34C299331346BFF39E1 /* Markaryan/Core/MorningBrief.swift in Sources */ = {isa = PBXBuildFile; fileRef = C252D34C299331346BFF39E1 /* Markaryan/Core/MorningBrief.swift */; };
 		C103A4F5300BB4FCB129C64B /* Markaryan/Views/PhoneStateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C203A4F5300BB4FCB129C64B /* Markaryan/Views/PhoneStateViews.swift */; };
 		C1D8CF6D8A123D890FF48EA2 /* Markaryan/Core/PhoneSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D8CF6D8A123D890FF48EA2 /* Markaryan/Core/PhoneSpace.swift */; };
 		C180B491C871B684EF1E9372 /* Markaryan/Views/RoomWallLens.swift in Sources */ = {isa = PBXBuildFile; fileRef = C280B491C871B684EF1E9372 /* Markaryan/Views/RoomWallLens.swift */; };
@@ -1262,6 +1267,11 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2FE2666A9524D7F95A970AF /* Markaryan/Views/NikaHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NikaHomeView.swift; sourceTree = "<group>"; };
+		C20FDDB270C95DF5A526E76A /* Markaryan/Views/HandsFreeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HandsFreeView.swift; sourceTree = "<group>"; };
+		C26B44C0AF36A8A6AFE1D1C2 /* Markaryan/Views/MorningBriefView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MorningBriefView.swift; sourceTree = "<group>"; };
+		C26BB3094E9CF370C1A510FB /* Markaryan/Core/HandsFree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/HandsFree.swift; sourceTree = "<group>"; };
+		C252D34C299331346BFF39E1 /* Markaryan/Core/MorningBrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MorningBrief.swift; sourceTree = "<group>"; };
 		C203A4F5300BB4FCB129C64B /* Markaryan/Views/PhoneStateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhoneStateViews.swift; sourceTree = "<group>"; };
 		C2D8CF6D8A123D890FF48EA2 /* Markaryan/Core/PhoneSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhoneSpace.swift; sourceTree = "<group>"; };
 		C280B491C871B684EF1E9372 /* Markaryan/Views/RoomWallLens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RoomWallLens.swift; sourceTree = "<group>"; };
@@ -2044,6 +2054,11 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2FE2666A9524D7F95A970AF /* Markaryan/Views/NikaHomeView.swift */,
+				C20FDDB270C95DF5A526E76A /* Markaryan/Views/HandsFreeView.swift */,
+				C26B44C0AF36A8A6AFE1D1C2 /* Markaryan/Views/MorningBriefView.swift */,
+				C26BB3094E9CF370C1A510FB /* Markaryan/Core/HandsFree.swift */,
+				C252D34C299331346BFF39E1 /* Markaryan/Core/MorningBrief.swift */,
 				C203A4F5300BB4FCB129C64B /* Markaryan/Views/PhoneStateViews.swift */,
 				C2D8CF6D8A123D890FF48EA2 /* Markaryan/Core/PhoneSpace.swift */,
 				C280B491C871B684EF1E9372 /* Markaryan/Views/RoomWallLens.swift */,
@@ -3229,6 +3244,11 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1FE2666A9524D7F95A970AF /* Markaryan/Views/NikaHomeView.swift in Sources */,
+				C10FDDB270C95DF5A526E76A /* Markaryan/Views/HandsFreeView.swift in Sources */,
+				C16B44C0AF36A8A6AFE1D1C2 /* Markaryan/Views/MorningBriefView.swift in Sources */,
+				C16BB3094E9CF370C1A510FB /* Markaryan/Core/HandsFree.swift in Sources */,
+				C152D34C299331346BFF39E1 /* Markaryan/Core/MorningBrief.swift in Sources */,
 				C103A4F5300BB4FCB129C64B /* Markaryan/Views/PhoneStateViews.swift in Sources */,
 				C1D8CF6D8A123D890FF48EA2 /* Markaryan/Core/PhoneSpace.swift in Sources */,
 				C180B491C871B684EF1E9372 /* Markaryan/Views/RoomWallLens.swift in Sources */,

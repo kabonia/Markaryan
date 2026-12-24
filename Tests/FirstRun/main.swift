@@ -69,10 +69,10 @@ let defaults = UserDefaults(suiteName: "first-run-tests")!
 defaults.removePersistentDomain(forName: "first-run-tests")
 defaults.set(false, forKey: "notify.payments"); defaults.set(false, forKey: "notify.crew"); defaults.set(true, forKey: "notify.photoOfDay")
 check(!NotifyPrefs.isOn(.payments, defaults: defaults) && !NotifyPrefs.isOn(.crew, defaults: defaults) && NotifyPrefs.isOn(.photoOfDay, defaults: defaults), "прежние переключатели читаются")
-same(NotifyKind.allCases.filter { ![.payments, .crew, .photoOfDay].contains($0) && !NotifyPrefs.isOn($0, defaults: defaults) }, [.nika], "остальное включено, советы — только по желанию")
+same(NotifyKind.allCases.filter { ![.payments, .crew, .photoOfDay].contains($0) && !NotifyPrefs.isOn($0, defaults: defaults) }, [.nika, .morning], "остальное включено, советы и утро — только по желанию")
 NotifyPrefs.set(.ready, false, defaults: defaults)
 check(!NotifyPrefs.isOn(.ready, defaults: defaults), "выключили")
-same(NotifyKind.allCases.map(\.title), ["Платежи", "Сроки задач", "Закупка", "Приёмка", "Фото дня", "Сообщения мастеров", "Готово у ИИ", "Советы Ники"], "имена и порядок списка")
+same(NotifyKind.allCases.map(\.title), ["Платежи", "Сроки задач", "Закупка", "Приёмка", "Фото дня", "Сообщения мастеров", "Готово у ИИ", "Советы Ники", "Утро за 30 секунд"], "имена и порядок списка")
 same(NotifyKind.allCases.filter(NotifyKind.shown.contains), NotifyKind.shown, "показываем в том же порядке")
 let night = at("2026-12-22T23:30:00Z"), morning = at("2026-12-22T07:59:00Z"), day = at("2026-12-22T09:00:00Z")
 for kind in NotifyKind.allCases where kind != .deliveries {

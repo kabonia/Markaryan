@@ -361,6 +361,8 @@ enum RoomTriangles {
     private var nodes: [UUID: (building: ParcelBuilding, node: SCNNode)] = [:]
     private var border: ParcelPlan?
     private var size = CGSize.zero
+    /// Откуда смотрит камера и её оси.
+    private var eyes: (at: SIMD3<Float>, back: SIMD3<Float>, right: SIMD3<Float>, up: SIMD3<Float>)?
     private var yaw = Float(0.5), pitch = Float(0.78), zoom = Float(1)
 
     /// Камера или постройки сдвинулись: подписи поверх пересчитывают место.
@@ -621,6 +623,7 @@ enum RoomTriangles {
             target += right * (span.right - span.left) / 2 * wide + up * (span.top - span.bottom) / 2 * tall
         }
         let eye = target + back * far / zoom
+        eyes = (eye, back, right, up)
         camera.position = SCNVector3(eye.x, eye.y, eye.z)
         camera.look(at: SCNVector3(target.x, target.y, target.z), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
         turn &+= 1
@@ -630,10 +633,13 @@ enum RoomTriangles {
 
     /// Где на экране точка участка на высоте `height`.
     func point(_ p: SIMD2<Double>, height: Double = 0) -> CGPoint? {
-        guard let view, view.bounds.width > 0 else { return nil }
-        let at = view.projectPoint(SCNVector3(Float(p.x), Float(height), Float(-p.y)))
-        guard at.z > 0, at.z < 1, at.x.isFinite, at.y.isFinite else { return nil }
-        return CGPoint(x: CGFloat(at.x), y: CGFloat(at.y))
+        // Считаем сами, а не `projectPoint`: до первого кадра сцена ещё не знает своего размера, и подписей не было бы.
+        guard let eyes, size.width > 0, size.height > 0 else { return nil }
+        let d = SIMD3(Float(p.x), Float(height), Float(-p.y)) - eyes.at, depth = -simd_dot(d, eyes.back)
+        guard depth > 0.1 else { return nil }
+        let half = depth * tan(Float(15) * .pi / 180)
+        let x = simd_dot(d, eyes.right) / (half * Float(size.width / size.height)), y = simd_dot(d, eyes.up) / half
+        return CGPoint(x: size.width / 2 * CGFloat(1 + x), y: size.height / 2 * CGFloat(1 - y))
     }
 
     /// Точка земли под пальцем.
@@ -808,11 +814,17 @@ struct ParcelStage: View {
             _ = turn
             guard mode == .move else { return }
             if let building = plan.buildings.first(where: { $0.id == selected }) { gaps(building, plan, context) }
-            for building in plan.buildings {
+            // Подписи не налезают друг на друга: первой — выбранная, потом те, что стоят не там, дальше крупные. Дерево узнают и так.
+            var taken: [CGRect] = []
+            let marked = plan.buildings.map { building in (building, on: building.id == selected, bad: !ParcelRules.fits(building, in: plan) || clashes(building, plan)) }
+                .filter { $0.0.kind != .tree || $0.on || $0.bad }
+                .sorted { a, b in (a.on ? 2 : a.bad ? 1 : 0, a.0.width * a.0.length) > (b.on ? 2 : b.bad ? 1 : 0, b.0.width * b.0.length) }
+            for (building, on, bad) in marked {
                 let height = ParcelModelsHeight.top(building.kind)
                 guard let at = model.point(building.center, height: height) else { continue }
-                let bad = !ParcelRules.fits(building, in: plan) || clashes(building, plan)
-                let on = building.id == selected
+                let place = plateFrame(words.tr(building.kind.title), at, context)
+                guard on || !taken.contains(where: { $0.intersects(place) }) else { continue }
+                taken.append(place)
                 plate(words.tr(building.kind.title), at, context, fill: bad ? Theme.sceneDanger : on ? Theme.sceneAccent : Theme.photoTag.opacity(0.82),
                       ink: bad ? Theme.onScene : on ? Theme.onAccent : Theme.onScene)
             }
@@ -845,10 +857,14 @@ struct ParcelStage: View {
         }
     }
 
+    private func plateFrame(_ text: String, _ at: CGPoint, _ context: GraphicsContext) -> CGRect {
+        let box = context.resolve(Text(verbatim: text).font(.system(size: 14, weight: .semibold))).measure(in: CGSize(width: 260, height: 60))
+        return CGRect(x: at.x - box.width / 2 - 11, y: at.y - box.height / 2 - 6, width: box.width + 22, height: box.height + 12)
+    }
+
     private func plate(_ text: String, _ at: CGPoint, _ context: GraphicsContext, fill: Color, ink: Color) {
         let label = context.resolve(Text(verbatim: text).font(.system(size: 14, weight: .semibold)).foregroundStyle(ink))
-        let box = label.measure(in: CGSize(width: 260, height: 60))
-        let back = CGRect(x: at.x - box.width / 2 - 11, y: at.y - box.height / 2 - 6, width: box.width + 22, height: box.height + 12)
+        let back = plateFrame(text, at, context)
         context.fill(Path(roundedRect: back, cornerRadius: back.height / 2), with: .color(fill))
         context.draw(label, at: at, anchor: .center)
     }

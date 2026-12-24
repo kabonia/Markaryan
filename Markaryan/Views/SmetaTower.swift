@@ -34,9 +34,15 @@ struct SmetaTower: View {
                     context.fill(path(block.roof), with: .color(roof(on)))
                     context.stroke(path(block.roof), with: .color(edge(on)), lineWidth: 1)
                 }
-                for block in tower.blocks where block.sum >= 500 {
-                    let text = Text(verbatim: Int((block.sum / 1_000).rounded()).formatted()).font(.system(size: 14, weight: .semibold)).foregroundStyle(block.id == selected ? Theme.onAccent : Theme.ink)
-                    context.draw(text, at: CGPoint(x: block.label.x * k + shift.width, y: block.label.y * k + shift.height))
+                // Цифры не налезают: сначала выбранная, потом дорогие; мелкой комнате места не хватило — её сумма в списке.
+                var taken: [CGRect] = []
+                for block in tower.blocks.filter({ $0.sum >= 500 }).sorted(by: { ($0.id == selected ? 1 : 0, $0.sum) > ($1.id == selected ? 1 : 0, $1.sum) }) {
+                    let text = context.resolve(Text(verbatim: Int((block.sum / 1_000).rounded()).formatted()).font(.system(size: 14, weight: .semibold)).foregroundStyle(block.id == selected ? Theme.onAccent : Theme.ink))
+                    let box = text.measure(in: CGSize(width: 90, height: 30)), at = CGPoint(x: block.label.x * k + shift.width, y: block.label.y * k + shift.height)
+                    let place = CGRect(x: at.x - box.width / 2 - 3, y: at.y - box.height / 2 - 1, width: box.width + 6, height: box.height + 2)
+                    guard !taken.contains(where: { $0.intersects(place) }) else { continue }
+                    taken.append(place)
+                    context.draw(text, at: at)
                 }
             }
             .contentShape(Rectangle())

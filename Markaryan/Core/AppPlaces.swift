@@ -69,6 +69,8 @@ enum AppPlace: Hashable, Sendable {
     case myFiles, siri, privacy, aiConsent, about, offline, space
     // Ника и ход задачи — поверх всего, прежними способами
     case nika, process(String)
+    /// «Ника» — её страница, «Утро за 30 секунд», «Руки заняты», «Что сделала Ника».
+    case nikaHome, morning, handsFree, nikaLog
     // Без названной вещи: её выберет навигатор (последняя комната, вся квартира)
     case roomDesign, designPrice, roomMaterials, wholeFlat
     /// Функция витрины по прежнему id: ссылки feature/<id>, голос, инструкции.
@@ -88,7 +90,7 @@ extension AppPlace {
         case .inbox, .offline, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)
         case .profile, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
-             .myFiles, .siri, .privacy, .aiConsent, .about, .space: return (.home, .window)
+             .myFiles, .siri, .privacy, .aiConsent, .about, .space, .nikaHome, .nikaLog: return (.home, .window)
         case .newRemark: return (.works, .window)
         // Страницы
         case .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .openings, .variants, .ideas, .movie, .clientVideo,
@@ -101,7 +103,7 @@ extension AppPlace {
         case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom: return (.home, .page)
         case .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage, .files, .file, .documents, .contracts,
              .contract, .passport, .diary, .parcel, .houseYard, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
-             .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .carry, .item3D, .cameraAccess, .object, .nika, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
+             .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .carry, .item3D, .cameraAccess, .object, .nika, .morning, .handsFree, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
         }
     }
     /// Родная вкладка: сюда приводят ссылка, Siri, голос и уведомление.
@@ -114,7 +116,7 @@ extension AppPlace {
         case .objectCard, .library, .archive, .trash, .newObject, .joinByCode: return .objects
         case .cad: return .send
         case .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket, .myFiles,
-             .siri, .privacy, .aiConsent, .about, .space: return .profile
+             .siri, .privacy, .aiConsent, .about, .space, .nikaHome, .nikaLog: return .profile
         default: return nil
         }
     }

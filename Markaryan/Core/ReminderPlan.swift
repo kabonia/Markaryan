@@ -150,7 +150,7 @@ enum ReminderPlan {
 
     /// Приставки номеров, которые ставит пересборка: стоящее с ними и не вошедшее в новый список — лишнее. «maket.nikaHint.» ставила
     /// подсказка прежней версии — вторым уведомлением о той же задаче.
-    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, "maket.nikaHint."]
+    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, "maket.nikaHint."]
     static func isOurs(_ id: String) -> Bool { prefixes.contains(where: id.hasPrefix) }
 
     /// Уведомление уже пришло, а дела больше нет: сделали, оплатили, купили — на этом телефоне или на другом. Его убираем.
@@ -242,5 +242,26 @@ struct PhotoDay: Codable, Equatable {
 
     static func next(after now: Date, calendar: Calendar) -> Date? {
         calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime)
+    }
+}
+
+// MARK: - «Утро за 30 секунд»
+
+/// Каждое утро в 8:00. Ставим на неделю вперёд: приложением пользуются — неделя сдвигается, забыли о нём — замолчит само.
+enum MorningCall {
+    static let prefix = "morning-"
+    static let hour = 8
+    static let days = 7
+
+    static func plan(now: Date, calendar: Calendar = .current) -> [Reminder] {
+        var out: [Reminder] = [], from = now
+        for _ in 0..<days {
+            guard let date = calendar.nextDate(after: from, matching: DateComponents(hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime) else { break }
+            let day = calendar.dateComponents([.year, .month, .day], from: date)
+            let id = prefix + [day.year, day.month, day.day].compactMap { $0.map(String.init) }.joined(separator: "-")
+            out.append(Reminder(id: id, kind: .morning, date: date, title: "Утро за 30 секунд".tr, body: "Что сегодня, сколько платить и что решить вам.".tr, link: ResultAddress(.screen, id: "morning")))
+            from = date
+        }
+        return out
     }
 }

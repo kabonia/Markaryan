@@ -915,4 +915,80 @@ do {
     check(!WallLens.remember(.init(), for: "20", in: kept).contains { $0.key == "20" }, "сбросили — забыли")
 }
 
+// «Утро за 30 секунд».
+do {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 8))!
+    func at(_ days: Int) -> Date { calendar.date(byAdding: .day, value: days, to: now)! }
+    func pages(_ brief: MorningBrief) -> [String: String] {
+        let slides = brief.slides(tr: { $0 }, money: { "\(Int($0)) ₽" }, date: { _ in "четверг, 24 декабря" }, day: { "\(calendar.component(.day, from: $0)) дек." })
+        same(slides.map(\.kind), [.day, .works, .money, .waiting], "четыре страницы по порядку")
+        check(slides.allSatisfy { !$0.text.isEmpty && !$0.text.contains("%") }, "слова подставлены")
+        return Dictionary(uniqueKeysWithValues: slides.map { ($0.id, $0.text) })
+    }
+    var brief = MorningBrief(now: now, calendar: calendar)
+    var text = pages(brief)
+    same(text["day"], "Четверг, 24 декабря.", "без погоды — только дата")
+    same(text["works"], "Работ по графику сегодня нет.", "пустой график")
+    same(text["money"], "Платежей в ближайшие дни нет.", "пустые деньги")
+    same(text["waiting"], "Вас никто не ждёт. Хорошего дня!", "нечего решать")
+    same(brief.greeting, "Доброе утро", "утро")
+
+    brief.weather = .init(low: -6, high: 1, advice: "Мороз ночью: бетону нужен прогрев и укрытие.")
+    brief.works = [.init(title: "Паркет", place: "Гостиная", start: at(-3), end: at(0)), .init(title: "Плитка", start: at(-1), end: at(2)), .init(title: "Краска", start: at(0), end: at(5)),
+                   .init(title: "Стяжка", start: at(-9), end: at(1), done: true)]
+    brief.payments = [.init(title: "Второй этап", amount: 26_100, due: at(0)), .init(title: "Третий", amount: 10_000, due: at(3)), .init(title: "Потом", amount: 5, due: at(9)), .init(title: "Без срока", amount: 7)]
+    brief.left = 1_660_000
+    brief.waiting = ["Просит 26 100 ₽", "Какой цвет стен?"]
+    text = pages(brief)
+    same(text["day"], "Четверг, 24 декабря. От −6° до +1°. Мороз ночью: бетону нужен прогрев и укрытие.", "погода")
+    same(text["works"], "Паркет — Гостиная; Плитка. И ещё работ: 1. Сегодня заканчиваем: Паркет.", "готовое не называем")
+    same(text["money"], "Сегодня платить: Второй этап, 26100 ₽. Всего за три дня — 36100 ₽. Осталось 1660000 ₽.", "ближайшие платежи")
+    same(text["waiting"], "Дел: 2. Первое — Просит 26 100 ₽.", "что решить")
+
+    brief.works = [.init(title: "Обои", start: at(3), end: at(6))]
+    brief.payments = [.init(title: "Аванс", amount: 100, due: at(-2))]
+    brief.left = -500
+    brief.waiting = ["Подпишите акт"]
+    text = pages(brief)
+    same(text["works"], "Работ по графику сегодня нет. Следующая — 27 дек.: Обои.", "ближайшая работа")
+    same(text["money"], "Срок прошёл: Аванс, 100 ₽. Потратили сверх бюджета 500 ₽.", "просрочено")
+    same(text["waiting"], "Подпишите акт.", "одно дело — без счёта")
+}
+
+// «Руки заняты».
+do {
+    same(HandsFree.command("ну всё готово"), .next, "готово — дальше")
+    same(HandsFree.command("дальше нет стой назад"), .back, "важна последняя команда")
+    same(HandsFree.command("повтори пожалуйста"), .again, "повтори")
+    same(HandsFree.command("Засеки время"), .timer, "таймер")
+    same(HandsFree.command("Next step"), .next, "по‑английски")
+    same(HandsFree.command("siguiente"), .next, "по‑испански")
+    same(HandsFree.command("上一步"), .back, "по‑китайски")
+    check(HandsFree.command("принеси ведро с водой") == nil, "разговор рядом шагов не листает")
+    same(HandsFree.clock(180), "3:00", "часы")
+    same(HandsFree.clock(7), "0:07", "часы с нулём")
+    check(Set(HandsFree.all.map(\.id)).count == HandsFree.all.count && HandsFree.all.allSatisfy { $0.steps.count >= 5 }, "дела разные и с шагами")
+
+    let now = day(1)
+    var run = HandsFreeRun(HandsFree.guide("tiles")!)
+    check(!run.apply(.back, now: now), "с первого назад некуда")
+    same(run.left(now: now), 180, "часы ещё стоят")
+    run.apply(.timer, now: now)
+    same(run.left(now: now.addingTimeInterval(60.4)), 120, "прошла минута")
+    check(!run.rings(now: now.addingTimeInterval(179)), "рано")
+    check(run.rings(now: now.addingTimeInterval(180)) && !run.rings(now: now.addingTimeInterval(181)), "звенит один раз")
+    run.apply(.next, now: now)
+    same(run.index, 1, "следующий шаг")
+    run.apply(.timer, now: now)
+    run.apply(.next, now: now)
+    check(run.left(now: now) == nil && run.ends == nil, "ушли с шага — часы сброшены")
+    check(!run.apply(.timer, now: now), "на шаге без времени часов нет")
+    run.apply(.next, now: now); run.apply(.next, now: now)
+    check(run.isLast && !run.finished, "последний")
+    run.apply(.next, now: now)
+    check(run.finished, "закончили")
+}
+
 print("Room tests passed: \(passed)")

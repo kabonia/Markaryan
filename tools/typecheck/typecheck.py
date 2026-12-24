@@ -10,7 +10,7 @@ KNOWN = os.path.join(HERE, 'known.txt')
 BASE_IMPORTS = 'Swift _Concurrency _StringProcessing Foundation FoundationNetworking Dispatch'.split()
 # Все они — пустые оболочки над одним модулем AppleKit.
 FRAMEWORKS = '''SwiftUI UIKit SceneKit PhotosUI Combine AVFoundation CoreImage Photos ImageIO ARKit UniformTypeIdentifiers Metal
-UserNotifications RealityKit QuickLook PDFKit ActivityKit StoreKit CryptoKit CoreLocation ModelIO WidgetKit MapKit AVKit os Speech
+UserNotifications RealityKit QuickLook PDFKit ActivityKit StoreKit CryptoKit CoreLocation ModelIO WidgetKit MapKit AVKit AudioToolbox os Speech
 Security RoomPlan Network ContactsUI Contacts AppIntents Accelerate VisionKit Vision QuickLookThumbnailing QuartzCore MessageUI
 ImagePlayground DeviceCheck CoreText CoreMotion CoreML CoreGraphics simd MetalKit CoreVideo CoreMedia SafariServices MediaPlayer BackgroundTasks'''.split()
 SLOW = 'unable to type-check this expression in reasonable time'

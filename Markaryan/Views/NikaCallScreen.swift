@@ -67,6 +67,7 @@ struct NikaCallScreen: View {
                 Button { model.newConversation() } label: { Label("Новый разговор", systemImage: "plus.bubble") }
                 Button { model.openConversations() } label: { Label("Разговоры", systemImage: "clock.arrow.circlepath") }
                 Button { model.openMemory() } label: { Label("Память", systemImage: "brain") }
+                Button { model.send(.fold); AppNavigator.shared.go(.nikaHome) } label: { Label("Что умеет Ника", systemImage: "sparkles") }
             } label: { face("ellipsis", 48) }
             .accessibilityLabel(Text("Ещё"))
         }

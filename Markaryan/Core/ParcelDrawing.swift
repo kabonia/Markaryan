@@ -106,9 +106,14 @@ enum ParcelDrawing {
         var labels: [Item] = []
         /// Где чертёж уже занят: постройки, имена под маленькими и поставленные расстояния.
         var taken = order.map { (id: $0.id, box: box($0.footprint.map(frame.screen))) }
-        for building in order where isSmall(building, frame, words, options) {
-            let name = nameSpot(building, plan, frame, words, options)
-            taken.append((building.id, plate(words.tr(building.kind.title), name.at, options)))
+        // Имена раскладываем по очереди: следующее не ложится на уже поставленные. Дерево узнают по кружку — его имя только у выбранного.
+        var spots: [UUID: (at: CGPoint, small: Bool)] = [:], names: [CGRect] = []
+        for building in order where building.kind != .tree || building.id == options.selected {
+            let spot = nameSpot(building, plan, frame, words, options, names)
+            spots[building.id] = spot
+            let place = plate(words.tr(building.kind.title), spot.at, options)
+            names.append(place)
+            if spot.small { taken.append((building.id, place)) }
         }
         for building in order {
             let inside = ParcelRules.isInside(building, plan), gaps = ParcelRules.gaps(building, in: plan)
@@ -146,8 +151,8 @@ enum ParcelDrawing {
                 taken.append((UUID(), plate(label, at, options)))
                 labels.append(.text(label, at, angle: 0, .gap(bad: !gap.ok)))
             }
-            let name = words.tr(building.kind.title), spot = nameSpot(building, plan, frame, words, options)
-            let at = spot.at, small = spot.small
+            guard let spot = spots[building.id] else { continue }
+            let name = words.tr(building.kind.title), at = spot.at, small = spot.small
             let style = TextStyle.building(bad: bad, onFill: selected && !bad && !small)
             labels.append(.text(name, at, angle: 0, style))
             if !small, building.kind == .house, box(footprint.map(frame.screen)).height > options.line * 2.6 {
@@ -177,11 +182,12 @@ enum ParcelDrawing {
     }
 
     /// Под постройкой, а если там стоит другая — над ней или сбоку: имя колодца не должно лежать на доме.
-    private static func nameSpot(_ building: ParcelBuilding, _ plan: ParcelPlan, _ frame: ParcelFrame, _ words: ParcelWords, _ options: Options) -> (at: CGPoint, small: Bool) {
+    private static func nameSpot(_ building: ParcelBuilding, _ plan: ParcelPlan, _ frame: ParcelFrame, _ words: ParcelWords, _ options: Options,
+                                 _ names: [CGRect] = []) -> (at: CGPoint, small: Bool) {
         let center = frame.screen(building.center)
         guard isSmall(building, frame, words, options) else { return (center, false) }
         let own = box(building.footprint.map(frame.screen)), name = words.tr(building.kind.title)
-        let others = plan.buildings.filter { $0.id != building.id }.map { box($0.footprint.map(frame.screen)) }
+        let others = plan.buildings.filter { $0.id != building.id }.map { box($0.footprint.map(frame.screen)) } + names
         let aside = Double(name.count) * options.line * 0.28 + 8, high = options.line * 0.7
         let spots = [CGPoint(x: center.x, y: own.maxY + high), CGPoint(x: center.x, y: own.minY - high),
                      CGPoint(x: own.maxX + aside, y: center.y), CGPoint(x: own.minX - aside, y: center.y)]

@@ -102,6 +102,10 @@ enum AppGuide {
         p("project", .home, "Путь ремонта", "Renovation path", "", "полоса под макетом: шесть этапов, где вы сейчас",
           "этап, этапы, этапы ремонта, этап ремонта, этапы работ, что дальше, что делать дальше, stages, renovation stages, whats next, what's next"),
         p("example", .home, "Пример: Дом в соснах", "Example: House in the Pines", "", "готовый объект, бесплатно", "дом в соснах, house in the pines"),
+        p("morning", .home, "Утро за 30 секунд", "Morning in 30 seconds", "", "сводка дня",
+          "утро, сводка дня, план на день, daily summary, plan for today"),
+        p("handsFree", .works, "Руки заняты", "Hands busy", "", "шаги вслух: плитка, краска, обои",
+          "без рук, hands free, пошагово, шаги вслух, потекла вода, step by step"),
         p("allFunctions", .home, "Все функции", "All features", "", "каталог с ценами и роликами",
           "функции, что умеет приложение, возможности приложения, каталог функций, список функций, features, all functions, what can the app do"),
 
@@ -170,10 +174,6 @@ enum AppGuide {
             + "открыть копию, join by code, enter code, invite code, restore a backup"),
         p("archive", .home, "Архив", "Archive", "Мои объекты", "убранные объекты: вернуть или удалить",
           "архив объектов, архивные объекты, старые объекты, archive, archived projects, old projects"),
-        p("space", .home, "Место на iPhone", "Storage", "Данные и аккаунт", "чем занято место и что можно убрать",
-          "память телефона, мало места, освободить место, очистить кэш, кэш, storage, free up space, clear cache"),
-        p("trash", .home, "Удалённое", "Recently deleted", "Мои объекты", "удалённые объекты: 30 дней можно вернуть",
-          "корзина, удалённые объекты, вернуть удалённый объект, восстановить удалённый объект, trash, bin, deleted projects, restore a deleted project"),
 
         p("roomMaterials", .home, "Сколько купить", "How much to buy", "страница комнаты", "плитка, клей и краска",
           "материалы комнаты, сколько материалов, сколько купить материалов, сколько нужно материалов, расход материалов, room materials"),
@@ -647,7 +647,7 @@ extension AppGuide {
         // Объект и комнаты
         "allRooms": .allRooms, "addRoom": .addRoom, "planPhoto": .planPhoto, "roomBySize": .roomBySize, "drawRoom": .drawRoom, "outlineFloor": .outlineFloor, "readyRoom": .readyRoom,
         "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "carry": .carry, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
-        "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "trash": .trash, "space": .space, "example": .example, "allFunctions": .allFunctions,
+        "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "morning": .morning, "handsFree": .handsFree, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
         "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "panorama": .panorama, "drawings": .drawings,
         // Деньги

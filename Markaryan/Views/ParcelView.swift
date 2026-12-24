@@ -233,7 +233,7 @@ struct ParcelView: View {
         place.known = plan?.anchor != nil
         // Часы — как на телефоне, если он в том же поясе; участок за тысячи километров живёт по своим.
         let own = TimeZone.current, solar = place.longitude / 15
-        place.zone = abs(Double(own.secondsFromGMT()) / 3600 - solar) < 3 ? own : TimeZone(secondsFromGMT: Int(solar.rounded()) * 3600) ?? own
+        place.zone = abs(Double(own.secondsFromGMT()) / 3600 - solar) < 2.2 ? own : TimeZone(secondsFromGMT: Int(solar.rounded()) * 3600) ?? own
         return place
     }
 
