@@ -474,6 +474,10 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 HOME_FILES="$CORE/MoneyText.swift $CORE/RepairPath.swift $CORE/FurnitureShop.swift $CORE/RoomDesigns.swift $CORE/RoomSteps.swift $CORE/RoomWorkState.swift $CORE/NextStep.swift $CORE/NextStep+Works.swift $CORE/ObjectStart.swift $CORE/MaketLayout.swift $CORE/RoomWalls.swift $CORE/RoomMaketFaces.swift $CORE/MaketScene.swift $CORE/AppPlaces.swift $CORE/AppCatalog.swift Tests/HomePath/Stubs.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/main.swift -o "$OUT/markaryan-home-path-tests"
+# Дом с окнами на главном: чьи окна и какой в них свет, три первых дела, новости мастеров, «Часто берёте».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/HomeHouse.swift" Tests/HomeHouse/main.swift -o "$OUT/markaryan-home-house-tests"
+"$OUT/markaryan-home-house-tests"
 "$OUT/markaryan-home-path-tests"
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».

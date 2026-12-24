@@ -479,13 +479,15 @@ struct MaketTabHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarButton()
+            // Края одной ширины — имя объекта стоит ровно посередине.
+            AvatarButton().frame(minWidth: 60, alignment: .leading)
             Button { Haptics.tap(); AppNavigator.shared.open(.objects) } label: { object }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .tourSpot(.object)
             PlaceLink(place: .credits) { BalanceChip() }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
+                .frame(minWidth: 60, alignment: .trailing)
         }
         .frame(minHeight: 54)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -514,20 +516,20 @@ struct MaketTabHeader: View {
     }
 
     private var object: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: section).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+        VStack(spacing: 1) {
+            Text(verbatim: section).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                 .lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 5) {
                 // Длинное имя сначала чуть сжимается, потом обрезается; стрелка и кредиты видны всегда.
-                Text(verbatim: name).maketFont(21.5, .semibold, relativeTo: .title3).tracking(-0.7).foregroundStyle(Theme.ink)
+                Text(verbatim: name).maketFont(19.5, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.82).truncationMode(.tail)
                 if !store.isFreshStart {
-                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                         .layoutPriority(1)
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 48)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: name))
@@ -537,9 +539,16 @@ struct MaketTabHeader: View {
     }
 }
 
+/// Под шапкой вкладки снимок («Дом»): своего фона у неё нет, слова белые. Ставит страница, читает `.tabRoot`.
+struct HeaderOverPhotoKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// Корень вкладки: шапка закреплена над прокруткой, системной полосы нет, под шапкой и часами — цвет страницы.
 private struct TabRootChrome: ViewModifier {
     let tab: AppTab
+    @State private var overPhoto = false
 
     func body(content: Content) -> some View {
         content
@@ -549,7 +558,10 @@ private struct TabRootChrome: ViewModifier {
                     .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 8)
                     .readableWidth()
                     .frame(maxWidth: .infinity)
-                    .background { Theme.background.ignoresSafeArea(edges: .top) }
+                    .background { Theme.background.opacity(overPhoto ? 0 : 1).ignoresSafeArea(edges: .top) }
+            }
+            .onPreferenceChange(HeaderOverPhotoKey.self) { over in
+                withAnimation(.easeInOut(duration: 0.18)) { overPhoto = over }
             }
     }
 }

@@ -398,18 +398,13 @@ struct MaketRuler: View {
         return min(max(progress, 0), 1)
     }
 
-    private var bar: CGFloat { (height / 3).rounded() }
-
     var body: some View {
         GeometryReader { box in
-            ZStack(alignment: .bottomLeading) {
-                MaketRulerTicks(marks: max(marks, 1), minor: max(minor, 1), wide: height >= 20)
-                    .fill(tint ?? Theme.ink)
-                    .padding(.bottom, bar)
-                Rectangle().fill(Theme.track)
-                    .frame(height: bar)
-                Rectangle().fill(over ? Theme.danger : Theme.fill)
-                    .frame(width: box.size.width * CGFloat(value), height: bar)
+            let ticks = MaketRulerTicks(marks: max(marks, 1), minor: max(minor, 1), wide: height >= 20)
+            ZStack(alignment: .leading) {
+                ticks.fill((tint ?? Theme.ink).opacity(0.3))
+                ticks.fill(over ? Theme.danger : Theme.accent)
+                    .mask(alignment: .leading) { Rectangle().frame(width: box.size.width * CGFloat(value)) }
             }
         }
         .frame(height: height)

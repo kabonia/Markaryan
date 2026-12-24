@@ -1,29 +1,56 @@
 import SwiftUI
 
 // MARK: - Вкладка «Дом»: мой объект
-// Пусто — с чего начать; есть хоть что‑то — макет и ход ремонта, одно дело, комнаты и две полки.
+// Сверху дом с окнами (у квартиры — её макет), под ним одно дело. Пусто — «Три дела на вечер»; есть хоть что‑то — новости мастеров,
+// «Часто берёте», этап, комнаты и две полки. Сам снимок и «окно крупно» — HomeHouseScene.swift, карточки — HomeCards.swift.
 // Что показать, считают Core/RepairPath (этап и срок), Core/NextStep («Дальше»), Core/RoomWorkState и Core/AppCatalog (полки).
 
 struct HomeRootView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var network = AppNetwork.shared
     @Environment(\.openPlace) private var open
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.horizontalSizeClass) private var width
     @State private var unsentScans = 0
     /// «Ваши объекты теперь здесь» — один раз и только тем, у кого объекты уже были: вкладки «Объекты» больше нет.
     @AppStorage("hint.objectsInHeader") private var hintSeen = false
     @State private var showsHint = false
+    /// «Простой вид»: одно дело, четыре большие кнопки и ничего больше.
+    @AppStorage(HomeSimple.key) private var simple = false
+    /// Объект, с которого новичок начал: в нём идут «Три дела на вечер».
+    @AppStorage(FirstEvening.objectKey) private var beganIn = ""
+    @AppStorage(HomeWindow.seenKey) private var seenWindows = ""
+    @State private var peek: HomePeek?
+    /// Окно, к которому подъезжает снимок, пока открывается «крупно».
+    @State private var zoom: Int?
+    /// Снимок ушёл вверх из‑под шапки — у неё снова свой фон.
+    @State private var passed = false
+
+    /// Снимок уходит под часы: чёрная тема на iPhone. На светлой и на iPad — карточкой.
+    private var bleeds: Bool { scheme == .dark && width != .regular && !simple }
 
     var body: some View {
+        let path = MaketPath.active(store)
+        let states = RoomWorkState.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks)
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if showsHint { MovedObjectsHint { withAnimation(.snappy) { showsHint = false } } }
-                alerts
-                if store.isActiveObjectBlank { HomeStart() } else { HomeObject() }
-                links
+            VStack(spacing: 0) {
+                if bleeds { hero(states).background(ScreenFrameReader { look($0) }) }
+                VStack(alignment: .leading, spacing: 14) {
+                    if !bleeds, !simple { hero(states) }
+                    if showsHint { MovedObjectsHint { withAnimation(.snappy) { showsHint = false } } }
+                    if simple {
+                        HomeSimple(choice: NextStep.active(store)) { withAnimation(.snappy) { simple = false } }
+                    } else {
+                        content(path, states)
+                        links
+                    }
+                }
+                .tabRootColumn()
             }
-            .tabRootColumn()
         }
         .scrollIndicators(.hidden)
+        .ignoresSafeArea(.container, edges: bleeds ? .top : [])
+        .preference(key: HeaderOverPhotoKey.self, value: bleeds && !passed)
         .screenBackground()
         .helperScreen("Дом")
         // Потянули вниз — цены, возможности ИИ и остаток кредитов сразу; что обновилось, говорит плашка.
@@ -31,7 +58,12 @@ struct HomeRootView: View {
         .task { await countScans() }
         // Этап «Закупка», «Дальше» и «пуст ли объект» знают о покупках только отсюда: список лежит файлом.
         .task(id: store.activeProjectID) { await PurchaseFacts.shared.refresh(store) }
+        .fullScreenCover(item: $peek) { item in
+            HomePeekView(start: item, rooms: windowRooms.map(\.id), states: states) { place in leavePeek(to: place) }
+                .presentationBackground(.clear)
+        }
         .onAppear {
+            if store.isActiveObjectBlank, beganIn.isEmpty { beganIn = began }
             guard !hintSeen else { return }
             hintSeen = true
             showsHint = !store.isFreshStart
@@ -41,10 +73,156 @@ struct HomeRootView: View {
         }
     }
 
-    // MARK: Что случилось: нет сети, скан не ушёл, цены выросли
+    private var began: String { (store.activeProjectID ?? AppStore.looseWorkID).uuidString }
+
+    // MARK: Верх: дом с окнами или макет квартиры
+
+    /// Комнаты, у которых есть своё окно.
+    private var windowRooms: [FloorPlan] { Array(store.floorPlans.prefix(HomePanes.panes.count)) }
+
+    /// Квартиру или помещение назвали сами — вместо дома стоит их макет.
+    private var isFlat: Bool { store.objectKind != .house && !store.isKindGuess }
+
+    @ViewBuilder private func hero(_ states: [UUID: RoomWorkState]) -> some View {
+        let objects = store.listedObjects
+        let page = objects.firstIndex { $0.id == store.activeProjectID } ?? 0
+        let groups = HomePanes.groups(windowRooms.count)
+        let lights = lit(states, groups)
+        let waits = windowRooms.indices.first { states[windowRooms[$0].id] == .done }
+        let ready = !states.isEmpty && states.values.allSatisfy { $0 == .accepted }
+        HomeHero(bleeds: bleeds, chip: chip(rooms: !groups.isEmpty),
+                 tag: isFlat || ready ? nil : waits.map { HomeHeroTag(text: String(format: "%@ — примите".tr, windowRooms[$0].name.tr), pane: groups[$0][groups[$0].count / 2]) },
+                 pages: objects.count <= 6 ? objects.count : 0, page: page, turn: { turn(objects, from: page, by: $0) }) {
+            if isFlat { flat } else {
+                HouseScene(time: HouseTime(hour: Calendar.current.component(.hour, from: .now)), lights: lights, allLit: ready,
+                           dots: groups.isEmpty ? HomeWindow.all.indices.filter { !HomeWindow.seen(seenWindows).contains($0) } : [],
+                           zoom: zoom, lift: bleeds ? 0 : HomeHeroTag.lift) { pane in look(into: pane, groups) }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: heroLabel(states)))
+        .accessibilityHint(Text(verbatim: isFlat ? "" : "Открыть окно крупно".tr))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { isFlat ? openFlat() : look(into: groups.first?.first ?? 0, groups) }
+    }
+
+    /// Макет квартиры; комнат ещё нет — комната, какой она может стать.
+    @ViewBuilder private var flat: some View {
+        let layout = MaketLayout.cached(store.floorPlans)
+        Button { Haptics.tap(); openFlat() } label: {
+            if layout.isEmpty {
+                MaketClipPicture(clip: "home-living")
+            } else {
+                MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
+                               insets: EdgeInsets(top: bleeds ? 112 : 12, leading: 14, bottom: bleeds ? 30 : 12, trailing: 14))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(bleeds ? Theme.background : Theme.heroPanel)
+                    .environment(\.colorScheme, .dark)
+                    .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func openFlat() {
+        if store.floorPlans.isEmpty { show(.feature(0)) } else { open(.objectMap) }
+    }
+
+    private func heroLabel(_ states: [UUID: RoomWorkState]) -> String {
+        HomeSummary.line(Array(states.values), area: area) ?? "Дом с окнами: что умеет приложение".tr
+    }
+
+    private var area: String { Units.area(store.floorPlans.reduce(0) { $0 + $1.area }, digits: 1) }
+
+    private func lit(_ states: [UUID: RoomWorkState], _ groups: [[Int]]) -> [Int: HouseLight] {
+        var out: [Int: HouseLight] = [:]
+        if groups.isEmpty {
+            for pane in HomeWindow.seen(seenWindows) { out[pane] = .on }
+        }
+        for (index, panes) in groups.enumerated() {
+            // Одна‑единственная комната и работ ещё нет: свет зажёгся по‑настоящему, а не вполсилы.
+            let light = HouseLight(states[windowRooms[index].id] ?? .notStarted)
+            for pane in panes { out[pane] = light == .dim && groups.count == 1 ? .on : light }
+        }
+        return out
+    }
+
+    private func chip(rooms: Bool) -> HomeHeroChip? {
+        if !network.online { return HomeHeroChip(symbol: "wifi.slash", text: "Нет сети, всё сохранится".tr) }
+        guard !rooms else { return nil }
+        let left = HomeWindow.all.count - HomeWindow.seen(seenWindows).count
+        if isFlat { return left == 0 ? nil : HomeHeroChip(symbol: "eye", text: "Что умеет приложение".tr) }
+        if left == HomeWindow.all.count { return HomeHeroChip(symbol: "eye", text: "Нажмите на окно".tr) }
+        return left == 0 ? nil : HomeHeroChip(symbol: "eye", text: String(format: "Впереди ещё %lld".tr, left))
+    }
+
+    /// Под шапкой уже не снимок, а строки — шапке нужен свой фон.
+    private func look(_ frame: CGRect) {
+        let now = frame.maxY < 190
+        if now != passed { withAnimation(.easeInOut(duration: 0.18)) { passed = now } }
+    }
+
+    private func turn(_ objects: [ProjectWorkspace], from page: Int, by step: Int) {
+        guard objects.indices.contains(page + step) else { return }
+        Haptics.selection()
+        withAnimation(.easeInOut(duration: 0.3)) { store.selectProject(objects[page + step].id) }
+    }
+
+    /// Подъехали к окну и открыли крупно: своя комната, а пока их нет — возможность приложения.
+    private func look(into pane: Int, _ groups: [[Int]]) {
+        Haptics.tap()
+        if let room = groups.firstIndex(where: { $0.contains(pane) }) {
+            show(.room(windowRooms[room].id), pane)
+        } else if groups.isEmpty {
+            show(.feature(min(pane, HomeWindow.all.count - 1)), pane)
+        } else {
+            open(.addRoom)
+        }
+    }
+
+    private func show(_ page: HomePeek.Page, _ pane: Int? = nil) {
+        guard peek == nil, zoom == nil else { return }
+        guard let pane, !UIAccessibility.isReduceMotionEnabled else { return present(HomePeek(page: page)) }
+        withAnimation(.easeInOut(duration: 0.5)) { zoom = pane }
+        Task {
+            try? await Task.sleep(for: .milliseconds(380))
+            present(HomePeek(page: page))
+        }
+    }
+
+    /// Окно проявляется само, без выезда снизу.
+    private func present(_ next: HomePeek?) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { peek = next }
+    }
+
+    private func leavePeek(to place: AppPlace?) {
+        present(nil)
+        withAnimation(.easeInOut(duration: 0.45)) { zoom = nil }
+        guard let place else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            open(place)
+        }
+    }
+
+    // MARK: Под снимком
+
+    @ViewBuilder private func content(_ path: MaketPath, _ states: [UUID: RoomWorkState]) -> some View {
+        alerts
+        let evening = FirstEvening(rooms: store.floorPlans.count, styled: path.designs > 0, priced: path.isDone(.smeta),
+                                   working: path.underway || path.worksStarted, mine: beganIn == began)
+        if store.isActiveObjectBlank {
+            HomeStart(evening: evening ?? FirstEvening(rooms: 0, styled: false, priced: false, working: false, mine: true)!, flat: isFlat)
+        } else {
+            HomeObject(path: path, states: states, area: area, evening: evening) { beganIn = "done" }
+        }
+    }
+
+    // MARK: Что случилось: скан не ушёл, цены выросли (про сеть говорит плашка на снимке)
 
     @ViewBuilder private var alerts: some View {
-        if !network.online { MaketOfflineBanner() }
         if unsentScans > 0 {
             MaketActionGroup {
                 MaketActionRow(symbol: "icloud.and.arrow.up", title: "Скан дома не отправлен", detail: "Продолжить загрузку", clip: "housescan") {
@@ -68,7 +246,8 @@ struct HomeRootView: View {
         MaketActionGroup {
             MaketActionRow(symbol: "house.and.flag", title: "Пример: Дом в соснах", detail: "готовый объект, можно всё нажимать",
                            separator: true, clip: "facadesite") { open(.example) }
-            MaketActionRow(symbol: "square.grid.2x2", title: "Все функции", detail: "с ценами и роликами", clip: "magic") { open(.allFunctions) }
+            MaketActionRow(symbol: "square.grid.2x2", title: "Все функции", detail: "с ценами и роликами", separator: true, clip: "magic") { open(.allFunctions) }
+            MaketActionRow(symbol: "textformat.size", title: "Простой вид", detail: "крупно: одно дело и четыре кнопки") { withAnimation(.snappy) { simple = true } }
         }
         .padding(.top, 8)
     }
@@ -77,26 +256,30 @@ struct HomeRootView: View {
 // MARK: - Пусто: с чего начать
 
 private struct HomeStart: View {
+    let evening: FirstEvening
+    /// Квартира: снимок не «тёмный дом», а комната.
+    let flat: Bool
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
     @ObservedObject private var billing = BillingCenter.shared
 
-    /// Дом назвали домом — съёмка снаружи и фасад; тип пока только угадан — обычные четыре способа для комнаты.
+    /// Дом назвали домом — съёмка снаружи и фасад; тип пока только угадан — обычные способы для комнаты. Скан — жёлтой кнопкой выше.
     private var ways: [FirstRun.Way] {
         FirstRun.ways(store.objectKind == .house && !store.isKindGuess ? .house : .apartment, phone: .this)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TabWords(tab: .home)
-            TilePairs(items: ways) { way in tile(way) }
+            HomeWords(title: flat ? "Начнём с одной комнаты" : evening.title, note: evening.note)
+            HomeSteps(evening: evening) { _ in open(AppPlace(ways[0])) }
             if let gift = CreditGift.line(billing.me) {
-                Label { Text(verbatim: gift) } icon: { Image(systemName: "gift.fill") }
+                Label { Text(verbatim: gift) } icon: { Image(systemName: "gift.fill").foregroundStyle(Theme.accent) }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                    .padding(.horizontal, 2)
+                    .frame(maxWidth: .infinity)
             }
+            MaketGlassShelf(title: "Или начните иначе", items: others).padding(.top, 8)
             MaketActionGroup {
-                MaketActionRow(symbol: "square.dashed", title: "Другие способы", detail: others,
+                MaketActionRow(symbol: "square.dashed", title: "Другие способы", detail: "размеры, готовая комната, из файла",
                                separator: true, clip: "template") { open(.addRoom) }
                 MaketActionRow(symbol: "checkmark.shield", title: "Проверить смету мастера", detail: "где завышено и что забыли",
                                value: checkPrice, valueKind: .assistant, separator: true, clip: "quotecheck") { open(.quoteCheck) }
@@ -107,34 +290,10 @@ private struct HomeStart: View {
         }
     }
 
-    /// Только то, чего нет на плитках выше.
-    private var others: String {
-        ways.contains(.roomBySize) ? "готовая комната, размеры по фото, из файла" : "по размерам, готовая комната"
-    }
-
-    private func tile(_ way: FirstRun.Way) -> some View {
-        let price = way.work.map { billing.price($0) } ?? .free
-        return MaketTile(clip: Self.clip(way), title: way.title, note: way.note(.this), credits: price == .free ? 0 : price.credits,
-                         tag: Self.tag(price), fills: true) { open(AppPlace(way)) }
-    }
-
-    /// Цена не круглая («от 18 кредитов») или из пакета — своими словами.
-    private static func tag(_ price: AIPrice) -> String? {
-        switch price {
-        case .pack, .credits(_, .from), .credits(_, .upTo): return price.text
-        default: return nil
-        }
-    }
-
-    /// Большой ролик плитки, а у кого его нет — ролик полки из каталога.
-    private static func clip(_ way: FirstRun.Way) -> String {
-        switch way {
-        case .scanRoom: return "tile-scan"
-        case .planPhoto: return "tile-plan"
-        case .drawRoom: return "tile-draw"
-        case .designPhoto: return "tile-design"
-        case .houseOutside, .facade, .roomBySize: return "shelf-" + (AppCatalog.function(AppPlace(way))?.clip ?? "scan")
-        }
+    /// Способы, кроме того, что на жёлтой кнопке, и четвёртым — готовый дом.
+    private var others: [MaketGlassFunction] {
+        .shelf(ways.dropFirst().map { AppPlace($0) }, open: open)
+            + [MaketGlassFunction(id: "spot-example", icon: "facadesite", title: "Готовый дом", note: "") { open(.example) }]
     }
 
     private var checkPrice: String? {
@@ -149,6 +308,11 @@ private struct HomeStart: View {
 // MARK: - Объект, в котором что‑то есть
 
 private struct HomeObject: View {
+    let path: MaketPath
+    let states: [UUID: RoomWorkState]
+    let area: String
+    let evening: FirstEvening?
+    let closeEvening: () -> Void
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var links = ObjectLinks.shared
     @ObservedObject private var smeta = DocEstimateCenter.shared
@@ -157,161 +321,44 @@ private struct HomeObject: View {
     @Environment(\.openPlace) private var open
 
     var body: some View {
-        let path = MaketPath.active(store)
-        let states = RoomWorkState.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks)
+        let choice = NextStep.active(store)
         VStack(alignment: .leading, spacing: 14) {
-            HomeHero(readiness: path.readiness)
-            HomeNextCard(choice: NextStep.active(store),
-                         pipes: HiddenWorksHint.shows(path: path, plans: store.floorPlans, photos: store.projectPhotos, states: states))
+            top(choice)
+            HomeStories(object: store.activeProjectID)
+            HomePicksRow().padding(.top, 8)
+            HomeStage(readiness: path.readiness).padding(.top, 8)
             HomeRooms(states: states).padding(.top, 8)
             MaketGlassShelf(title: "Всё об объекте", items: .shelf(AppCatalog.objectShelf, open: open)).padding(.top, 8)
             MaketGlassShelf(title: "Измерить", items: .shelf(measure, open: open)).padding(.top, 8)
         }
     }
 
+    /// Новичку — его три дела, остальным — строка про комнаты и одно «Дальше»; всё сделано — «Дом готов».
+    @ViewBuilder private func top(_ choice: NextStep.Choice) -> some View {
+        if let evening, !choice.step.isLate {
+            HomeWords(title: evening.title, note: evening.note)
+            HomeSteps(evening: evening, finish: closeEvening) { step in open(place(step)) }
+        } else if choice.step.kind == .finished {
+            HomeWords(title: "Готово, можно жить", note: HomeSummary.line(Array(states.values), area: area) ?? "Все этапы пройдены".tr)
+            HomeFinished()
+        } else {
+            if let line = HomeSummary.line(Array(states.values), area: area) {
+                Text(verbatim: line).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
+                    .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            }
+            HomeNextCard(choice: choice, pipes: HiddenWorksHint.shows(path: path, plans: store.floorPlans, photos: store.projectPhotos, states: states))
+        }
+    }
+
+    private func place(_ step: FirstEvening.Step) -> AppPlace {
+        switch step {
+        case .room: return .addRoom
+        case .style: return store.floorPlans.first.map { .room($0.id, .design) } ?? .addRoom
+        case .price: return store.floorPlans.first.map { .room($0.id, .estimate) } ?? .estimate
+        }
+    }
+
     private var measure: [AppPlace] { AppCatalog.measureShelf(store.objectKind, pro: RoomScanView.lidarAvailable) }
-}
-
-/// Тёмная карточка: макет — «Вся квартира», под ним этап и линейка — «Путь ремонта».
-private struct HomeHero: View {
-    let readiness: ObjectReadiness
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.openPlace) private var open
-
-    var body: some View {
-        let empty = store.floorPlans.isEmpty
-        VStack(spacing: 0) {
-            Button { Haptics.tap(); open(empty ? .addRoom : .objectMap) } label: { model }
-                .buttonStyle(PressScaleStyle(scale: 0.99))
-                .accessibilityLabel(Text(verbatim: (empty ? "Добавить комнату" : store.wholeTitle).tr))
-            Button { Haptics.tap(); open(.repairPath) } label: { stage }
-                .buttonStyle(PressScaleStyle(scale: 0.99))
-                .accessibilityHint(Text("Путь ремонта"))
-        }
-        .maketHero(padding: 0)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-    }
-
-    @ViewBuilder private var model: some View {
-        let layout = MaketLayout.cached(store.floorPlans)
-        if layout.isEmpty { future } else { rooms(layout) }
-    }
-
-    private func rooms(_ layout: MaketLayout) -> some View {
-        MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
-                       insets: EdgeInsets(top: 12, leading: 10, bottom: 12, trailing: 10))
-            .frame(height: 206)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .overlay(alignment: .topTrailing) { MaketTag(store.wholeTitle, kind: .photo).padding(12) }
-            .contentShape(Rectangle())
-    }
-
-    /// Комнат нет, а смета или дом уже есть: картинка заставки и что здесь будет.
-    private var future: some View {
-        Color.clear
-            .frame(height: 190)
-            .frame(maxWidth: .infinity)
-            .overlay { Image("SiteApartment").resizable().scaledToFill() }
-            .clipped()
-            .overlay(alignment: .bottom) {
-                LinearGradient(colors: [Color.clear, Theme.photoTag], startPoint: .top, endPoint: .bottom).frame(height: 90)
-            }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if !store.isKindGuess { Text(verbatim: store.objectKind.futureTitle.tr).font(.headline.weight(.semibold)) }
-                    Text("Здесь появится ваш макет").font(.subheadline.weight(.semibold))
-                }
-                .foregroundStyle(Theme.onScene)
-                .padding(14)
-            }
-            .overlay(alignment: .topTrailing) { MaketTag("Добавить комнату", kind: .photo, icon: "plus").padding(12) }
-            .contentShape(Rectangle())
-    }
-
-    private var stage: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { title; Spacer(minLength: 0); note }
-                VStack(alignment: .leading, spacing: 2) { title; note }
-            }
-            MaketRuler(progress: readiness.ruler).accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-
-    private var title: some View {
-        Text(verbatim: readiness.title).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
-            .lineLimit(2).multilineTextAlignment(.leading)
-    }
-
-    /// Срок или «работ сделано 40 %»; сказать нечего — ничего.
-    @ViewBuilder private var note: some View {
-        if let note = readiness.note() {
-            Text(verbatim: note).font(.subheadline.weight(.semibold))
-                .foregroundStyle(readiness.isLate() ? Theme.sceneDanger : Theme.onHeroMuted)
-                .lineLimit(1)
-        }
-    }
-}
-
-// MARK: - «Дальше»: одно дело
-
-private struct HomeNextCard: View {
-    let choice: NextStep.Choice
-    /// Стены ещё открыты, а труб и проводов на снимках нет.
-    let pipes: Bool
-    @Environment(\.openPlace) private var open
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var step: NextStep { choice.step }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                Button { Haptics.tap(); open(step.open) } label: { deal }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                    .accessibilityElement(children: .combine)
-                links
-            }
-            .padding(16)
-            .softCard()
-            if pipes {
-                MaketActionGroup {
-                    MaketActionRow(symbol: "camera", title: HiddenWorksHint.text, detail: "Скрытые работы", clip: "photo") { open(.files) }
-                }
-            }
-        }
-    }
-
-    /// Карточка целиком ведёт туда же, куда жёлтая кнопка: в перчатке по кнопке можно и не попасть.
-    private var deal: some View {
-        let layout = typeSize > .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: step.kicker).font(.footnote.weight(.semibold)).foregroundStyle(step.isLate ? Theme.danger : Theme.muted)
-                Text(verbatim: step.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                if !step.detail.isEmpty {
-                    Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            MaketButtonFace(title: step.button, kind: .primary, wide: false).fixedSize()
-        }
-        .contentShape(Rectangle())
-    }
-
-    @ViewBuilder private var links: some View {
-        if let stage = step.stage {
-            MaketLink("Уже сделано или не нужно", chevron: false) { open(.stage(stage.number)) }
-        } else if choice.more > 0 {
-            MaketLink(String(format: "ещё срочного: %lld".tr, choice.more)) { open(.tab(.works)) }
-        }
-    }
 }
 
 // MARK: - Комнаты
@@ -321,8 +368,10 @@ private struct HomeRooms: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var links = ObjectLinks.shared
     @Environment(\.openPlace) private var open
+    /// Ширина плитки растёт вместе со шрифтом.
+    @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 150
 
-    /// Комната, снятый снаружи дом или «Добавить комнату» — всё одной сеткой.
+    /// Комната, снятый снаружи дом или «Добавить комнату» — всё одним рядом.
     private enum Tile: Identifiable {
         case room(FloorPlan), house(ObjectLinks.Link), add
         var id: String {
@@ -338,10 +387,10 @@ private struct HomeRooms: View {
         store.activeProjectID.map { links.items(in: $0, kind: .houseScan) } ?? []
     }
 
-    /// Не больше пяти: первыми — где идёт работа; снятый дом виден всегда. Последняя — «Добавить комнату».
+    /// Не больше восьми: первыми — где идёт работа; снятый дом виден всегда. Последняя — «Добавить комнату».
     private var tiles: [Tile] {
         let house = houses.prefix(1).map { Tile.house($0) }
-        let rooms = RoomWorkState.ordered(store.floorPlans, states: states).prefix(5 - house.count).map { Tile.room($0) }
+        let rooms = RoomWorkState.ordered(store.floorPlans, states: states).prefix(8 - house.count).map { Tile.room($0) }
         return rooms + house + [.add]
     }
 
@@ -360,7 +409,13 @@ private struct HomeRooms: View {
 
     private var rooms: some View {
         let steps = store.roomSteps()
-        return TilePairs(items: tiles) { tile in face(tile, steps: steps) }
+        return ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(tiles) { tile in face(tile, steps: steps).frame(width: side) }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
     }
 
     @ViewBuilder private func face(_ tile: Tile, steps: [UUID: RoomStep]) -> some View {
@@ -374,7 +429,7 @@ private struct HomeRooms: View {
                 MaketClipPicture(clip: "shelf-housescan")
             } action: { open(.house(link.itemID)) }
         case .add:
-            MaketAddTile(title: "Добавить комнату", fills: true) { open(.addRoom) }
+            HomeAddRoomTile { open(.addRoom) }
         }
     }
 
@@ -402,15 +457,13 @@ private struct HomeRoomTile<Picture: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         Button { Haptics.tap(); action() } label: {
             VStack(alignment: .leading, spacing: 0) {
-                picture.frame(height: 104).frame(maxWidth: .infinity).clipped()
+                picture.frame(height: 164).frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
                 words
             }
-            .clipShape(shape)
-            .softCard(radius: 16)
-            .contentShape(shape)
+            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(PressScaleStyle())
@@ -425,8 +478,8 @@ private struct HomeRoomTile<Picture: View>: View {
             }
         }
         .multilineTextAlignment(.leading)
-        .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 2).padding(.top, 9)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private var dot: Color? {
