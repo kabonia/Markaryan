@@ -971,6 +971,7 @@ extension Tender {
 /// Пример для снимков зоны A2: дом с планом первого этажа из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
 struct MaketA2Route: View {
     fileprivate static let places: [String: AppPlace] = [
+        "spent": .tab(.money), "spent-low": .tab(.money), "works-low": .tab(.works), "home-low": .tab(.home),
         "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
         "features": .allFunctions, "advice": .allFunctions, "example": .example, "archive": .archive, "trash": .trash, "object": .objects, "offline": .offline, "nika": .nikaHome, "nika-log": .nikaLog, "morning": .morning, "hands": .handsFree, "hands-step": .handsFree, "space": .space, "join": .joinByCode, "loose": .library(AppStore.looseWorkID),
@@ -1018,6 +1019,7 @@ struct MaketA2Route: View {
                 case "member": if let member = store.projectTeam.first { NavigationStack { TeamMemberPage(memberID: member.id) } }
                 case "pay-plan": PaymentPlanSheet(current: [], contractSum: 0, estimate: 1_200_000)
                 case "flat": PlaceRoute(place: .objectMap)
+                case "orb": ZStack { PlaceRoute(place: .tab(.home)); NikaFloatingOrb(defaultBottom: FloatingTabBar.nikaOrbBottom) {} }
                 case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
                 case "object": PlaceRoute(place: store.activeProjectID.map { .objectCard($0) } ?? .objects)
                 default: PlaceRoute(place: Self.places[route] ?? .tab(.money))
@@ -1076,6 +1078,15 @@ struct MaketA2Route: View {
                 book.remarks = [scratch]
             }
             store.updateMoney { $0.spends = [SpendRecord(itemID: store.budgetItems.first?.id ?? "works", amount: 212_000, what: "Аванс", payee: name)] }
+        // Траты и предел — бак «Осталось»; готовые и просроченные работы — внизу «Работ».
+        case "spent", "spent-low":
+            store.updateMoney { $0.spends = [("Кухня", 412_000.0), ("Паркет", 266_000)].map { what, sum in SpendRecord(itemID: store.budgetItems.first?.id ?? "works", amount: sum, what: what) } }
+        case "works-low":
+            fillSchedule()
+            store.updateWorks { book in
+                for index in book.schedule.indices.prefix(3) { book.schedule[index].status = .done }
+                if let index = book.schedule.indices.dropFirst(3).first { book.schedule[index].start = Date().addingTimeInterval(-8 * 86_400); book.schedule[index].end = Date().addingTimeInterval(-3 * 86_400) }
+            }
         case "together":
             let shares: [(String, Double, String)] = [("", 412_000, "Кухня"), ("Андрей", 268_000, "Плитка и работа"), ("Мама", 120_000, "Паркет")]
             let spends = shares.map { name, sum, what in

@@ -61,7 +61,7 @@ check(AppLink.url(id: "") == nil && AppLink.url(id: nil) == nil && AppLink.url(i
 
 same(AppTour.steps.map(\.tab), [0, 2, 1, 3, nil, nil], "вкладки слева направо, потом верх экрана и лупа")
 check(Set(AppTour.steps.map(\.place)).count == AppTour.steps.count && AppTour.steps.allSatisfy { $0.text.count <= 120 }, "шесть мест, коротко")
-same(AppTour.steps[3].line, "Работы — кто и когда: график, замечания, приёмка, отчёты и команда.", "строка памятки")
+same(AppTour.steps[3].line, "Работы — кто и когда: график, приёмка, отчёты и команда. Здесь же незаконченное и готовое.", "строка памятки")
 
 // MARK: Уведомления
 

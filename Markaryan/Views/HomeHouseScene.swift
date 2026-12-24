@@ -103,15 +103,18 @@ struct HouseScene: View {
 struct SceneDot: View {
     let own: Bool
     let calm: Bool
+    /// Снимок светлый: вокруг белой точки — тёмный круг, иначе её не разглядеть.
+    var onLight = false
     @State private var small = false
 
     var body: some View {
         let tint = own ? Theme.sceneAccent : Theme.onScene
         Circle().fill(tint.opacity(own ? 1 : 0.95))
             .frame(width: 17, height: 17)
-            .background { Circle().fill(tint.opacity(0.28)).frame(width: 31, height: 31) }
-            .scaleEffect(small ? 0.68 : 1)
-            .opacity(small ? 0.7 : 1)
+            .background { Circle().fill(onLight ? Color.black.opacity(0.42) : tint.opacity(0.28)).frame(width: 33, height: 33) }
+            .overlay { if onLight { Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1.5).frame(width: 33, height: 33) } }
+            .scaleEffect(small ? (onLight ? 0.8 : 0.68) : 1)
+            .opacity(small ? (onLight ? 0.9 : 0.7) : 1)
             .animation(calm || own ? nil : .easeInOut(duration: 1.15).repeatForever(autoreverses: true), value: small)
             .onAppear { if !calm, !own { small = true } }
     }
@@ -137,7 +140,7 @@ struct FlatScene: View {
                 }
                 .clipped()
                 ForEach(dots, id: \.self) { spot in
-                    SceneDot(own: false, calm: reduceMotion)
+                    SceneDot(own: false, calm: reduceMotion, onLight: true)
                         .position(x: HomeFlatSpots.points[spot].x * k, y: HomeFlatSpots.points[spot].y * k - up)
                 }
             }
@@ -195,6 +198,8 @@ struct HomeHeroTag: Equatable {
 struct HomeHero<Scene: View>: View {
     /// Снимок уходит под часы и шапку.
     let bleeds: Bool
+    /// Светлый снимок (квартира): шапке нужна тень погуще.
+    var bright = false
     var chip: HomeHeroChip?
     var tag: HomeHeroTag?
     /// Сколько объектов и какой открыт: точки внизу, смахивание меняет объект.
@@ -203,9 +208,10 @@ struct HomeHero<Scene: View>: View {
     var turn: (Int) -> Void = { _ in }
     let scene: Scene
 
-    init(bleeds: Bool, chip: HomeHeroChip? = nil, tag: HomeHeroTag? = nil, pages: Int = 0, page: Int = 0, turn: @escaping (Int) -> Void = { _ in },
+    init(bleeds: Bool, bright: Bool = false, chip: HomeHeroChip? = nil, tag: HomeHeroTag? = nil, pages: Int = 0, page: Int = 0, turn: @escaping (Int) -> Void = { _ in },
          @ViewBuilder scene: () -> Scene) {
         self.bleeds = bleeds
+        self.bright = bright
         self.chip = chip
         self.tag = tag
         self.pages = pages
@@ -231,7 +237,7 @@ struct HomeHero<Scene: View>: View {
     @ViewBuilder private var shade: some View {
         if bleeds {
             ZStack {
-                LinearGradient(stops: [.init(color: Color.black.opacity(0.62), location: 0), .init(color: Color.black.opacity(0.4), location: 0.2), .init(color: Color.black.opacity(0), location: 0.42)],
+                LinearGradient(stops: [.init(color: Color.black.opacity(bright ? 0.78 : 0.62), location: 0), .init(color: Color.black.opacity(bright ? 0.62 : 0.4), location: bright ? 0.3 : 0.2), .init(color: Color.black.opacity(0), location: bright ? 0.55 : 0.42)],
                                startPoint: .top, endPoint: .bottom)
                 LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.68), .init(color: Theme.background, location: 1)],
                                startPoint: .top, endPoint: .bottom)

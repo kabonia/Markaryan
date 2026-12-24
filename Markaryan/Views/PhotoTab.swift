@@ -59,6 +59,10 @@ struct PhotoTabPage<Hero: View, Column: View>: View {
             }
         }
         .scrollIndicators(.hidden)
+        #if DEBUG
+        // Снимок низа вкладки: маршруты «…-low».
+        .defaultScrollAnchor(ScreenshotRoute.current?.hasSuffix("-low") == true ? .bottom : .top)
+        #endif
         .ignoresSafeArea(.container, edges: bleeds ? .top : [])
         .onChange(of: bleeds && !passed, initial: true) { _, over in HeaderPhoto.shared.set(tab, over) }
         .screenBackground()

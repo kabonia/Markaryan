@@ -222,6 +222,7 @@ struct SiteTodayCard: View {
     let tag: String
     /// На объекте кто‑то есть: у метки зелёная точка.
     let live: Bool
+    /// Назначенный на этот день; nil — никого: на картинке пустая комната, а не чужой мастер.
     let person: String?
     let title: String
     let note: String
@@ -231,7 +232,7 @@ struct SiteTodayCard: View {
         Button { Haptics.tap(); action() } label: {
             Color.clear.aspectRatio(354 / 232, contentMode: .fit)
                 .overlay {
-                    if let photo { ProjectPhotoByID(id: photo, maxPixel: 1200) } else { MaketClipPicture(clip: "home-crew") }
+                    if let photo { ProjectPhotoByID(id: photo, maxPixel: 1200) } else { MaketClipPicture(clip: person == nil ? "home-bare" : "site-today", playing: person == nil) }
                 }
                 .clipped()
                 .overlay { LinearGradient(stops: [.init(color: Color.black.opacity(0.12), location: 0), .init(color: Color.black.opacity(0), location: 0.4), .init(color: Color.black.opacity(0.82), location: 1)], startPoint: .top, endPoint: .bottom) }

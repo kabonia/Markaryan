@@ -75,7 +75,7 @@ struct HomeRootView: View {
         let windows = HomeWindows(rooms: windowRooms.count, seen: seen)
         let waits = windowRooms.indices.first { states[windowRooms[$0].id] == .done }
         let ready = !states.isEmpty && states.values.allSatisfy { $0 == .accepted }
-        HomeHero(bleeds: bleeds, chip: chip(windows),
+        HomeHero(bleeds: bleeds, bright: isFlat, chip: chip(windows),
                  tag: isFlat || ready ? nil : waits.map { HomeHeroTag(text: String(format: "%@ — примите".tr, windowRooms[$0].name.tr), pane: windows.middle($0)) },
                  pages: objects.count <= 6 ? objects.count : 0, page: page, turn: { turn(objects, from: page, by: $0) }) {
             if isFlat { flat(seen, styled: styled) } else {
