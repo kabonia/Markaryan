@@ -41,6 +41,10 @@ extension AppPlace {
         case .houseOutside: self = .houseOutside
         case .facade: self = .facade
         case .roomBySize: self = .roomBySize
+        case .scanReceipt: self = .scanReceipt
+        case .schedule: self = .schedule
+        case .acceptance: self = .acceptance
+        case .newRemark: self = .newRemark()
         }
     }
 }

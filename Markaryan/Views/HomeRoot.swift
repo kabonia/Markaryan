@@ -266,15 +266,18 @@ private struct HomeStart: View {
     @Environment(\.openPlace) private var open
     @ObservedObject private var billing = BillingCenter.shared
 
-    /// Дом назвали домом — съёмка снаружи и фасад; тип пока только угадан — обычные способы для комнаты. Скан — жёлтой кнопкой выше.
+    /// Стоит на жёлтой кнопке.
+    private var advised: FirstRun.Way { FirstRun.advised(.this) }
+
+    /// Дом назвали домом — съёмка снаружи и фасад; тип пока только угадан — обычные способы для комнаты. Ремонт уже идёт — чеки и сроки.
     private var ways: [FirstRun.Way] {
-        FirstRun.ways(store.objectKind == .house && !store.isKindGuess ? .house : .apartment, phone: .this)
+        FirstRun.ways(store.objectKind == .house && !store.isKindGuess ? .house : .apartment, FirstRun.Stage.saved, phone: .this)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HomeWords(title: flat ? "Начнём с одной комнаты" : evening.title, note: evening.note)
-            HomeSteps(evening: evening) { _ in open(AppPlace(ways[0])) }
+            HomeSteps(evening: evening) { _ in open(AppPlace(advised)) }
             if let gift = CreditGift.line(billing.me) {
                 Label { Text(verbatim: gift) } icon: { Image(systemName: "gift.fill").foregroundStyle(Theme.accent) }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
@@ -295,7 +298,7 @@ private struct HomeStart: View {
 
     /// Способы, кроме того, что на жёлтой кнопке, и четвёртым — готовый дом.
     private var others: [MaketGlassFunction] {
-        .shelf(ways.dropFirst().map { AppPlace($0) }, open: open)
+        .shelf(ways.filter { $0 != advised }.map { AppPlace($0) }, open: open)
             + [MaketGlassFunction(id: "spot-example", icon: "facadesite", title: "Готовый дом", note: "") { open(.example) }]
     }
 

@@ -417,26 +417,39 @@ struct FlowChips: View {
 
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Ряды по центру, а не от левого края.
+    var centered = false
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? 360
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x + size.width > maxWidth && x > 0 { x = 0; y += rowHeight + spacing; rowHeight = 0 }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-            widest = max(widest, x - spacing)
-        }
-        return CGSize(width: min(maxWidth, widest), height: y + rowHeight)
+        let maxWidth = proposal.width ?? 360, rows = rows(subviews, maxWidth)
+        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: centered ? maxWidth : min(maxWidth, rows.map(\.width).max() ?? 0), height: height)
     }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x + size.width > bounds.maxX && x > bounds.minX { x = bounds.minX; y += rowHeight + spacing; rowHeight = 0 }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
+        var y = bounds.minY
+        for row in rows(subviews, bounds.width) {
+            var x = bounds.minX + (centered ? max(0, (bounds.width - row.width) / 2) : 0)
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
         }
+    }
+
+    private struct Row { var items: [Int] = [], width: CGFloat = 0, height: CGFloat = 0 }
+
+    private func rows(_ subviews: Subviews, _ maxWidth: CGFloat) -> [Row] {
+        var out = [Row()]
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            if !out[out.count - 1].items.isEmpty, out[out.count - 1].width + spacing + size.width > maxWidth { out.append(Row()) }
+            out[out.count - 1].width += (out[out.count - 1].items.isEmpty ? 0 : spacing) + size.width
+            out[out.count - 1].height = max(out[out.count - 1].height, size.height)
+            out[out.count - 1].items.append(index)
+        }
+        return out
     }
 }

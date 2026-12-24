@@ -191,6 +191,13 @@
 		4E5331DC60F4FA60D4A2B984 /* Markaryan/DemoRenders/shelf-bag.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = AC16A6DAD1050D07A11B721B /* Markaryan/DemoRenders/shelf-bag.mp4 */; };
 		08AAC96D0A6EBB01E7B12795 /* Markaryan/DemoRenders/shelf-apartment.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C496E3D697F7C0E20C2ED9CD /* Markaryan/DemoRenders/shelf-apartment.mp4 */; };
 		5233508E528A162FFDDDE654 /* Markaryan/DemoRenders/shelf-ai.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 823C67DADA61348429953E00 /* Markaryan/DemoRenders/shelf-ai.mp4 */; };
+		C190C8B36DCC6DA95E353B14 /* Markaryan/DemoRenders/home-kitchen.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C290C8B36DCC6DA95E353B14 /* Markaryan/DemoRenders/home-kitchen.mp4 */; };
+		C128811D5AEFD9A0B6EB305D /* Markaryan/DemoRenders/home-shop.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C228811D5AEFD9A0B6EB305D /* Markaryan/DemoRenders/home-shop.mp4 */; };
+		C178901803BB42AB81C9E5C9 /* Markaryan/DemoRenders/home-draw.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C278901803BB42AB81C9E5C9 /* Markaryan/DemoRenders/home-draw.mp4 */; };
+		C1E80AF9F5AE7225CD4B0EE2 /* Markaryan/DemoRenders/home-tape.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C2E80AF9F5AE7225CD4B0EE2 /* Markaryan/DemoRenders/home-tape.mp4 */; };
+		C19BEDAB9E922C39B16E9370 /* Markaryan/DemoRenders/home-plan.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C29BEDAB9E922C39B16E9370 /* Markaryan/DemoRenders/home-plan.mp4 */; };
+		C19561E70553A3D55D5469C3 /* Markaryan/DemoRenders/home-bare.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C29561E70553A3D55D5469C3 /* Markaryan/DemoRenders/home-bare.mp4 */; };
+		C1D738427212AA935B8D8E2B /* Markaryan/DemoRenders/home-login.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C2D738427212AA935B8D8E2B /* Markaryan/DemoRenders/home-login.mp4 */; };
 		C1FEE890ED713F481C31F7C4 /* Markaryan/DemoRenders/home-nika.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C2FEE890ED713F481C31F7C4 /* Markaryan/DemoRenders/home-nika.mp4 */; };
 		C154F1A2826FDB09327FF258 /* Markaryan/DemoRenders/home-cart.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C254F1A2826FDB09327FF258 /* Markaryan/DemoRenders/home-cart.mp4 */; };
 		C1CE6498EDAB4A373675FA09 /* Markaryan/DemoRenders/home-crew.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C2CE6498EDAB4A373675FA09 /* Markaryan/DemoRenders/home-crew.mp4 */; };
@@ -1548,6 +1555,13 @@
 		AC16A6DAD1050D07A11B721B /* Markaryan/DemoRenders/shelf-bag.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/shelf-bag.mp4; sourceTree = "<group>"; };
 		C496E3D697F7C0E20C2ED9CD /* Markaryan/DemoRenders/shelf-apartment.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/shelf-apartment.mp4; sourceTree = "<group>"; };
 		823C67DADA61348429953E00 /* Markaryan/DemoRenders/shelf-ai.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/shelf-ai.mp4; sourceTree = "<group>"; };
+		C290C8B36DCC6DA95E353B14 /* Markaryan/DemoRenders/home-kitchen.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-kitchen.mp4; sourceTree = "<group>"; };
+		C228811D5AEFD9A0B6EB305D /* Markaryan/DemoRenders/home-shop.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-shop.mp4; sourceTree = "<group>"; };
+		C278901803BB42AB81C9E5C9 /* Markaryan/DemoRenders/home-draw.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-draw.mp4; sourceTree = "<group>"; };
+		C2E80AF9F5AE7225CD4B0EE2 /* Markaryan/DemoRenders/home-tape.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-tape.mp4; sourceTree = "<group>"; };
+		C29BEDAB9E922C39B16E9370 /* Markaryan/DemoRenders/home-plan.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-plan.mp4; sourceTree = "<group>"; };
+		C29561E70553A3D55D5469C3 /* Markaryan/DemoRenders/home-bare.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-bare.mp4; sourceTree = "<group>"; };
+		C2D738427212AA935B8D8E2B /* Markaryan/DemoRenders/home-login.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-login.mp4; sourceTree = "<group>"; };
 		C2FEE890ED713F481C31F7C4 /* Markaryan/DemoRenders/home-nika.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-nika.mp4; sourceTree = "<group>"; };
 		C254F1A2826FDB09327FF258 /* Markaryan/DemoRenders/home-cart.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-cart.mp4; sourceTree = "<group>"; };
 		C2CE6498EDAB4A373675FA09 /* Markaryan/DemoRenders/home-crew.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/home-crew.mp4; sourceTree = "<group>"; };
@@ -2365,6 +2379,13 @@
 				AC16A6DAD1050D07A11B721B /* Markaryan/DemoRenders/shelf-bag.mp4 */,
 				C496E3D697F7C0E20C2ED9CD /* Markaryan/DemoRenders/shelf-apartment.mp4 */,
 				823C67DADA61348429953E00 /* Markaryan/DemoRenders/shelf-ai.mp4 */,
+				C290C8B36DCC6DA95E353B14 /* Markaryan/DemoRenders/home-kitchen.mp4 */,
+				C228811D5AEFD9A0B6EB305D /* Markaryan/DemoRenders/home-shop.mp4 */,
+				C278901803BB42AB81C9E5C9 /* Markaryan/DemoRenders/home-draw.mp4 */,
+				C2E80AF9F5AE7225CD4B0EE2 /* Markaryan/DemoRenders/home-tape.mp4 */,
+				C29BEDAB9E922C39B16E9370 /* Markaryan/DemoRenders/home-plan.mp4 */,
+				C29561E70553A3D55D5469C3 /* Markaryan/DemoRenders/home-bare.mp4 */,
+				C2D738427212AA935B8D8E2B /* Markaryan/DemoRenders/home-login.mp4 */,
 				C2FEE890ED713F481C31F7C4 /* Markaryan/DemoRenders/home-nika.mp4 */,
 				C254F1A2826FDB09327FF258 /* Markaryan/DemoRenders/home-cart.mp4 */,
 				C2CE6498EDAB4A373675FA09 /* Markaryan/DemoRenders/home-crew.mp4 */,
@@ -2630,6 +2651,13 @@
 				4E5331DC60F4FA60D4A2B984 /* Markaryan/DemoRenders/shelf-bag.mp4 in Resources */,
 				08AAC96D0A6EBB01E7B12795 /* Markaryan/DemoRenders/shelf-apartment.mp4 in Resources */,
 				5233508E528A162FFDDDE654 /* Markaryan/DemoRenders/shelf-ai.mp4 in Resources */,
+				C190C8B36DCC6DA95E353B14 /* Markaryan/DemoRenders/home-kitchen.mp4 in Resources */,
+				C128811D5AEFD9A0B6EB305D /* Markaryan/DemoRenders/home-shop.mp4 in Resources */,
+				C178901803BB42AB81C9E5C9 /* Markaryan/DemoRenders/home-draw.mp4 in Resources */,
+				C1E80AF9F5AE7225CD4B0EE2 /* Markaryan/DemoRenders/home-tape.mp4 in Resources */,
+				C19BEDAB9E922C39B16E9370 /* Markaryan/DemoRenders/home-plan.mp4 in Resources */,
+				C19561E70553A3D55D5469C3 /* Markaryan/DemoRenders/home-bare.mp4 in Resources */,
+				C1D738427212AA935B8D8E2B /* Markaryan/DemoRenders/home-login.mp4 in Resources */,
 				C1FEE890ED713F481C31F7C4 /* Markaryan/DemoRenders/home-nika.mp4 in Resources */,
 				C154F1A2826FDB09327FF258 /* Markaryan/DemoRenders/home-cart.mp4 in Resources */,
 				C1CE6498EDAB4A373675FA09 /* Markaryan/DemoRenders/home-crew.mp4 in Resources */,
