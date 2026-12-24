@@ -890,6 +890,7 @@ struct SmetaSiriGuideView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.")
                 .font(.body).foregroundStyle(Theme.onHeroMuted)
+                .wholeWords("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.".tr)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

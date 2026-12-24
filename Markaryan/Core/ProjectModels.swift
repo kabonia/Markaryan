@@ -206,10 +206,10 @@ struct ProjectWorkspace: Codable, Identifiable {
         deletedIDs = (try? values.decodeIfPresent([String: Date].self, forKey: .deletedIDs)) ?? nil
         paymentStages = LossyDecoding.list(values, .paymentStages)
         paymentContractSum = (try? values.decodeIfPresent(Double.self, forKey: .paymentContractSum)) ?? nil
-        works = LossyDecoding.book(values, .works, lists: ["schedule", "remarks", "reports", "acts", "checks", "scans", "links", "handovers", "contracts"]) {
+        works = LossyDecoding.book(values, .works, lists: ["schedule", "remarks", "reports", "acts", "checks", "scans", "links", "handovers", "contracts", "warranties"]) {
             (book: ObjectWorks) in
             let plans = book.schedule.count + book.remarks.count + book.reports.count + book.acts.count
-            return plans + book.checks.count + book.scans.count + book.links.count + book.handovers.count + book.contracts.count
+            return plans + book.checks.count + book.scans.count + book.links.count + book.handovers.count + book.contracts.count + book.warranties.count
         }
         money = LossyDecoding.book(values, .money, lists: ["receipts", "spends"]) { (book: ObjectMoney) in book.receipts.count + book.spends.count }
         shopping = (try? values.decodeIfPresent(ShoppingList.self, forKey: .shopping)) ?? nil
@@ -853,6 +853,7 @@ extension ProjectWorkspace {
         recordList(WorksKey.link, from: old.links, to: new.links, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.handover, from: old.handovers, to: new.handovers, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.contract, from: old.contracts, to: new.contracts, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.warranty, from: old.warranties, to: new.warranties, key: { $0.id.uuidString }, at: now)
     }
 
     /// Паспорт без полей типа (имя, адрес, этап, площадь, заметки, точка на карте).

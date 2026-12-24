@@ -218,6 +218,8 @@ struct MoneyHubView: View {
         return VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Справочно")
             MaketActionGroup {
+                PlaceRow(.warranties, "checkmark.seal", "Гарантии", "сроки и чеки на технику и работы", clip: "archive")
+                PlaceRow(.contributions, "person.2", "Кто сколько внёс", "если платите вдвоём", clip: "crew")
                 PlaceRow(.priceSources, "building.columns", "Откуда цены", "город, источники и дата", clip: "docs")
                 PlaceRow(.myCalculations, "clock.arrow.circlepath", "Мои расчёты", "всё, что вы посчитали", clip: "archive", value: saved > 0 ? "\(saved)" : nil)
                 PlaceRow(.priceList, "list.bullet.rectangle", "Прайс работ", "расценки и ваши цены", clip: "roller")

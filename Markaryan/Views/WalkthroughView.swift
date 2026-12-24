@@ -3434,9 +3434,9 @@ struct WalkthroughView: View {
             }
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? Theme.onAccent : model.hudInk)
+                .foregroundStyle(on ? Theme.onChosen : model.hudInk)
                 .padding(.horizontal, 11).frame(minHeight: 38)   // + 3 + 3 рамки = 44 pt
-                .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+                .background(on ? Theme.chosen : Color.clear, in: MaketPlate())
                 .contentShape(MaketPlate())
         }
         .buttonStyle(.plain)

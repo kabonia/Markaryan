@@ -25,6 +25,8 @@ struct ObjectWorks: Codable, Equatable {
     var handovers: [Handover] = []
     /// Договоры с мастерами: черновики, отправленные и подписанные (WorkContract.swift). Паспортов в них нет.
     var contracts: [WorkContract] = []
+    /// Гарантии на вещи и работы (`Warranty` внизу файла).
+    var warranties: [Warranty] = []
     /// Самый большой выданный номер замечания: удалили последнее — его номер другому уже не достанется.
     var lastNumber = 0
 
@@ -44,17 +46,18 @@ struct ObjectWorks: Codable, Equatable {
         links = c.kept(.links)
         handovers = c.kept(.handovers)
         contracts = c.kept(.contracts)
+        warranties = c.kept(.warranties)
         lastNumber = (try? c.decodeIfPresent(Int.self, forKey: .lastNumber)) ?? 0
     }
 
     private enum CodingKeys: String, CodingKey {
         case schedule, remarks, reports, acts, checks, scans, stages, lastNumber
-        case links, handovers, contracts
+        case links, handovers, contracts, warranties
     }
 
     var isEmpty: Bool {
         schedule.isEmpty && remarks.isEmpty && reports.isEmpty && acts.isEmpty && checks.isEmpty && scans.isEmpty && stages.isEmpty
-            && links.isEmpty && handovers.isEmpty && contracts.isEmpty
+            && links.isEmpty && handovers.isEmpty && contracts.isEmpty && warranties.isEmpty
     }
 
     /// Следующий номер замечания (номера не переиспользуются: старый номер мог уже уйти мастеру).
@@ -568,5 +571,78 @@ struct RoomAfterScan: Codable, Identifiable, Equatable {
     static func == (a: RoomAfterScan, b: RoomAfterScan) -> Bool {
         a.id == b.id && a.roomID == b.roomID && a.date == b.date && a.issues == b.issues && a.plan?.id == b.plan?.id
             && a.plan?.modelFilename == b.plan?.modelFilename && a.plan?.segments.count == b.plan?.segments.count
+    }
+}
+
+// MARK: - Гарантии: до какого дня можно вернуться в магазин или к мастеру
+// Лежат в «Работах» объекта: уходят соавторам и в резервную копию. Чек остаётся чеком — гарантия на него только ссылается.
+
+struct Warranty: Codable, Identifiable, Equatable {
+    var id = UUID()
+    /// На что: «Смеситель», «Плитка в ванной».
+    var title: String
+    /// Магазин или мастер.
+    var seller = ""
+    /// С какого дня.
+    var start: Date
+    var months: Int
+    var receiptID: UUID?
+    var createdAt = Date()
+
+    init(id: UUID = UUID(), title: String, seller: String = "", start: Date, months: Int, receiptID: UUID? = nil, createdAt: Date = Date()) {
+        self.id = id; self.title = title; self.seller = seller; self.start = start
+        self.months = max(1, months); self.receiptID = receiptID; self.createdAt = createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        seller = (try? c.decodeIfPresent(String.self, forKey: .seller)) ?? ""
+        start = (try? c.decode(Date.self, forKey: .start)) ?? Date()
+        months = max(1, (try? c.decode(Int.self, forKey: .months)) ?? 12)
+        receiptID = (try? c.decodeIfPresent(UUID.self, forKey: .receiptID)) ?? nil
+        createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? start
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, title, seller, start, months, receiptID, createdAt }
+
+    /// Последний день гарантии.
+    func end(_ calendar: Calendar = .current) -> Date { calendar.date(byAdding: .month, value: months, to: calendar.startOfDay(for: start)) ?? start }
+
+    /// Сколько осталось; меньше нуля — кончилась.
+    func daysLeft(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: end(calendar)).day ?? 0
+    }
+
+    /// Доля оставшегося срока — для кольца.
+    func share(now: Date = Date(), calendar: Calendar = .current) -> Double {
+        let all = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: end(calendar)).day ?? 0
+        guard all > 0 else { return 0 }
+        return min(1, max(0, Double(daysLeft(now: now, calendar: calendar)) / Double(all)))
+    }
+
+    enum Left: Equatable { case years(Int), months(Int), days(Int), over }
+
+    /// Как сказать, сколько осталось: годами, потом месяцами, потом днями.
+    func left(now: Date = Date(), calendar: Calendar = .current) -> Left {
+        let days = daysLeft(now: now, calendar: calendar)
+        guard days >= 0 else { return .over }
+        let parts = calendar.dateComponents([.year, .month], from: calendar.startOfDay(for: now), to: end(calendar))
+        let years = parts.year ?? 0, months = parts.month ?? 0
+        if years >= 2 { return .years(years) }
+        let all = years * 12 + months
+        return all >= 2 ? .months(all) : .days(days)
+    }
+
+    /// Скоро кончится: два месяца — время проверить вещь и вернуться с чеком.
+    func isSoon(now: Date = Date(), calendar: Calendar = .current) -> Bool { (0..<60).contains(daysLeft(now: now, calendar: calendar)) }
+
+    /// Что кончится раньше — первым; кончившиеся — в конце.
+    static func sorted(_ list: [Warranty], now: Date = Date(), calendar: Calendar = .current) -> [Warranty] {
+        list.sorted { a, b in
+            let x = a.daysLeft(now: now, calendar: calendar), y = b.daysLeft(now: now, calendar: calendar)
+            return (x < 0) == (y < 0) ? (x, a.title) < (y, b.title) : x >= 0
+        }
     }
 }

@@ -443,6 +443,25 @@ check(pinned.remark(markID)?.wall == nil && pinned.remark(markID)?.roomID == id(
 var loose = RemarkDraft(title: "Мусор"); loose.wall = 1
 check(pinned.remark(pinned.add(loose, at: t0).id)?.wall == nil, "у замечания без комнаты стены нет")
 
+// Гарантии: сколько осталось словами, порядок и хранение.
+let tap = Warranty(id: id(701), title: "Смеситель", seller: "Петрович", start: t0, months: 24)
+check(tap.left(now: t0, calendar: utc) == .years(2) && tap.left(now: t0 + 40 * day, calendar: utc) == .months(22), "годы, потом месяцы")
+check(tap.left(now: tap.end(utc) - 10 * day, calendar: utc) == .days(10) && tap.left(now: tap.end(utc), calendar: utc) == .days(0)
+      && tap.left(now: tap.end(utc) + day, calendar: utc) == .over, "дни, последний день и кончилась")
+check(tap.share(now: t0, calendar: utc) == 1 && tap.share(now: tap.end(utc) + day, calendar: utc) == 0 && !tap.isSoon(now: t0, calendar: utc)
+      && tap.isSoon(now: tap.end(utc) - 30 * day, calendar: utc) && !tap.isSoon(now: tap.end(utc) + day, calendar: utc), "кольцо и «скоро»")
+let lamp = Warranty(id: id(702), title: "Лампа", start: t0, months: 6), old3 = Warranty(id: id(703), title: "Чайник", start: t0 - 800 * day, months: 12)
+check(Warranty.sorted([old3, tap, lamp], now: t0, calendar: utc).map(\.title) == ["Лампа", "Смеситель", "Чайник"], "раньше кончится — выше, кончившаяся — внизу")
+var safe = ObjectWorks()
+safe.warranties = [tap, lamp]
+let safeBack = try! JSONDecoder().decode(ObjectWorks.self, from: JSONEncoder().encode(safe))
+check(safeBack.warranties == [tap, lamp] && !safe.isEmpty && safe.template.warranties.isEmpty, "хранятся; в шаблон не идут")
+let guards = WorksMerge(localStamps: [WorksKey.warranty + id(701).uuidString: t0], remoteStamps: [WorksKey.warranty + id(702).uuidString: t0],
+                        deleted: [WorksKey.warranty + id(703).uuidString: t0 + day])
+var hers = ObjectWorks(), mine2 = ObjectWorks()
+mine2.warranties = [tap, old3]; hers.warranties = [lamp]
+check(Set(guards.merge(mine2, hers).works?.warranties.map(\.title) ?? []) == ["Смеситель", "Лампа"], "двое добавили — остались обе, удалённая не вернулась")
+
 // Перенести работу: остальные едут за ней, сделанное и доставки — на месте.
 
 var route: [WorkItem] = [WorkItem(id: id(501), title: "Электрика", start: t0 - 9 * day, end: t0 - 5 * day, status: .done),

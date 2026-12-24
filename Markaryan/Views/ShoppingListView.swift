@@ -268,6 +268,7 @@ struct ShoppingListView: View {
 
     @ViewBuilder private var content: some View {
         summary
+        leftoverCard
         tripCard
         missed
         reminderLine
@@ -299,6 +300,32 @@ struct ShoppingListView: View {
     @ViewBuilder private var tripCard: some View {
         let trip = CarTrip(cargo: cargo, car: TripCar(rawValue: carName) ?? .sedan)
         if trip.weight >= 60 { CarTripCard(trip: trip) { sheet = .trip } }
+    }
+
+    private var leftovers: [Leftover] { Leftover.list(list.items, reserve: list.reservePercent / 100) }
+
+    /// Купили больше, чем нужно, и срок возврата ещё идёт.
+    @ViewBuilder private var leftoverCard: some View {
+        let extra = leftovers
+        if let first = extra.first {
+            let total = Leftover.total(extra)
+            Button { Haptics.tap(); sheet = .leftovers } label: {
+                HStack(spacing: 12) {
+                    if total > 0 {
+                        Text(verbatim: CalculationEngine.money(total)).maketFont(20, .semibold, relativeTo: .title3, digits: true).foregroundStyle(Theme.success).lineLimit(1)
+                    }
+                    Text(verbatim: "можно вернуть за лишнее".tr + (first.until.map { ", " + String(format: "до %@".tr, $0.moneyDay) } ?? ""))
+                        .font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                }
+                .padding(14)
+                .background(Theme.successTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .accessibilityElement(children: .combine)
+        }
     }
 
     /// Купили, а в «Потрачено» не записали: закрыли окно или отмечали кружком.
@@ -641,6 +668,7 @@ struct ShoppingListView: View {
         case .record(let draft): PurchaseSheet(draft: draft, list: $list, isDemo: demo != nil)
         case .whereToBuy(let id):
             if let item = list.item(id) { ShoppingWhereToBuySheet(item: item) { list.update($0, was: item) } }
+        case .leftovers: LeftoversSheet(list: leftovers)
         case .trip:
             CarTripSheet(title: list.title, cargo: cargo) {
                 Task { @MainActor in
@@ -756,6 +784,7 @@ private enum ShoppingSheet: Identifiable {
     case storeRequest
     /// «Одна поездка»: вес и что взять сейчас.
     case trip
+    case leftovers
 
     var id: String {
         switch self {
@@ -766,6 +795,7 @@ private enum ShoppingSheet: Identifiable {
         case .whereToBuy(let id): return "where-" + id.uuidString
         case .storeRequest: return "storeRequest"
         case .trip: return "trip"
+        case .leftovers: return "leftovers"
         }
     }
 }
@@ -800,7 +830,7 @@ private struct ShoppingItemRow: View {
 
     private var circle: some View {
         ZStack {
-            Circle().strokeBorder(item.isBought ? Theme.fill : Theme.outline, lineWidth: 2)
+            Circle().strokeBorder(item.isBought ? Theme.fill : Theme.faint, lineWidth: 2)
             if item.isBought {
                 Circle().fill(Theme.fill)
                 Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)

@@ -1833,6 +1833,33 @@ do {
     same(book.shares(limit: 5).count, 5, "ровно поместились — без «Остального»")
 }
 
+// Кто сколько внёс и кто кому переводит, чтобы стало поровну.
+func paid(_ who: String, _ sum: Double) -> SpendRecord { var one = SpendRecord(itemID: "x", amount: sum); one.payer = who; return one }
+let both = Contributions.list([paid("", 400_000), paid("Алина", 250_000), paid(" Алина ", 16_000), paid("", 12_000)])
+check(both.map(\.name) == ["", "Алина"] && both.map(\.sum) == [412_000, 266_000] && abs(both.reduce(0) { $0 + $1.share } - 1) < 1e-9, "вклад каждого")
+check(Contributions.even(both) == [.init(from: "Алина", to: "", sum: 73_000)], "поровну — один перевод")
+let three = Contributions.list([paid("", 90), paid("Алина", 30), paid("Мама", 0), paid("Папа", 60)])
+check(three.count == 3 && Contributions.even(three) == [.init(from: "Алина", to: "", sum: 30)], "у кого ровно — не переводит")
+check(Contributions.list([paid("", 100), paid("", -100)]).isEmpty && Contributions.even([]).isEmpty, "вернули всё — вклада нет")
+let kept2 = try! JSONDecoder().decode(SpendRecord.self, from: JSONEncoder().encode(paid("Алина", 5)))
+check(kept2.payer == "Алина", "кто платил — хранится")
+
+// Вернуть лишнее: целые упаковки сверх расчёта, пока идёт срок.
+let shopDay = Date(timeIntervalSince1970: 1_797_000_000)
+func bought(_ name: String, _ unit: String, need: Double, got: Double, price: Double, at when: Date, pack: ShoppingPackage? = nil) -> ShoppingItem {
+    ShoppingItem(key: name, name: name, unit: unit, quantity: need, package: pack, stage: .rough, section: ShoppingClassifier.section(for: name),
+                 status: .bought, boughtCount: got, actualPrice: price, boughtAt: when)
+}
+let shelf = [bought("Плитка серая", "м²", need: 12, got: 11, price: 2_100, at: shopDay, pack: ShoppingPackage(kind: .box, size: 1.44, unit: "м²")),
+             bought("Кабель", "м", need: 40, got: 60, price: 50, at: shopDay), bought("Смесь", "шт", need: 5, got: 5, price: 640, at: shopDay),
+             bought("Выключатель", "шт", need: 6, got: 8, price: 390, at: shopDay - 20 * 86_400)]
+let extra = Leftover.list(shelf, reserve: 0, now: shopDay + 86_400)
+check(extra.map(\.name) == ["Плитка серая"] && extra[0].count == 2 && Leftover.total(extra) == 4_200, "две коробки; отрезной кабель и просроченное — нет: \(extra)")
+check(Leftover.list(shelf, reserve: 0, now: shopDay + 20 * 86_400).isEmpty, "срок вышел")
+var byHand = shelf[0]
+byHand.manualCount = 11
+check(Leftover.list([byHand], reserve: 0, now: shopDay).isEmpty, "сами решили взять больше — это не лишнее")
+
 // Как платим: границы долей тянут пальцем.
 let split = [30.0, 25, 25, 15].map { PaymentStage(title: "Этап", percent: $0) } + [PaymentStage(title: "Удержание", percent: 5, isRetention: true)]
 func shares(_ stages: [PaymentStage]) -> [Double] { stages.map(\.percent) }

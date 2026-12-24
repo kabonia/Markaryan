@@ -258,6 +258,7 @@ struct ObjectThumb: View {
 /// объект получает имя, второй не заводится; дальше — «Дом», «С чего начнём?».
 struct NewObjectPage: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.windowTop) private var windowTop
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var name = ""
@@ -308,10 +309,12 @@ struct NewObjectPage: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Создать", icon: "plus") { create() } }
-        .overlay(alignment: .topTrailing) {
-            CircleGlassButton("xmark", label: "Закрыть", tone: .photo) { dismiss() }.padding(.trailing, 16).padding(.top, 14)
+        .overlay(alignment: .topLeading) {
+            // В окне крестик уже стоит в полосе сверху: второй не нужен.
+            if !windowTop { CircleGlassButton("xmark", label: "Закрыть", tone: .photo) { dismiss() }.padding(.leading, 16).padding(.top, 14) }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(windowTop ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .helperScreen("Новый объект")
         .onAppear { if let saved = ProjectKind(rawValue: lastKind), !chosen { kind = saved } }
         // Название или адрес уже введены — ссылка или голос окно не закроют.

@@ -446,13 +446,14 @@ struct MaketManualRoomView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize > .xLarge ? 1 : 2), spacing: 10) {
                     ForEach(MaketRoomShape.allCases) { item in
                         Button { pick(item) } label: {
-                            HStack(spacing: 10) {
+                            // Значок над словом: «Прямоугольная» встаёт тем же кеглем, что и остальные.
+                            VStack(alignment: .leading, spacing: 8) {
                                 Image(systemName: item.symbol).font(.title3.weight(.semibold))
                                 Text(item.title.tr).font(.headline).multilineTextAlignment(.leading)
-                                    .lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.7)
-                                Spacer(minLength: 0)
+                                    .lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.8)
                             }
-                            .padding(.horizontal, 14).frame(minHeight: 60)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
                             .maketChoice(item == shape, limit: 14)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.97))

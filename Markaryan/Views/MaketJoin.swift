@@ -58,7 +58,7 @@ struct MaketJoinByCodeSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
                 cells.accessibilityHidden(true)
-                TextField("Код объекта", text: $code)
+                TextField(text: $code, prompt: Text(verbatim: " ")) { Text("Код объекта") }
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)

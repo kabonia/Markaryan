@@ -12,7 +12,7 @@ enum WorksKey {
     static let book = "worksBook"
     static let remark = "remark:", report = "report:", act = "act:", work = "job:", check = "inspect:", scan = "after:", stage = "stage:"
     static let link = "crew:", handover = "handed:"
-    static let contract = "contract:"
+    static let contract = "contract:", warranty = "warranty:"
 }
 
 /// Слияние «Работ» с этого iPhone (`local`) и с сервера (`remote`).
@@ -46,6 +46,7 @@ struct WorksMerge {
         out.links = links(local.links, remote.links)
         out.handovers = list(WorksKey.handover, local.handovers, remote.handovers, key: { $0.id.uuidString }) { _, _ in }
         out.contracts = contracts(local.contracts, remote.contracts)
+        out.warranties = list(WorksKey.warranty, local.warranties, remote.warranties, key: { $0.id.uuidString }) { _, _ in }
         out.lastNumber = max(local.lastNumber, remote.lastNumber)
         let renumbered = out.renumber()
         out.tidy()
@@ -160,6 +161,7 @@ struct WorksMerge {
         out.links.removeAll { !alive(WorksKey.link + $0.id.uuidString) }
         out.handovers.removeAll { !alive(WorksKey.handover + $0.id.uuidString) }
         out.contracts.removeAll { !alive(WorksKey.contract + $0.id.uuidString) }
+        out.warranties.removeAll { !alive(WorksKey.warranty + $0.id.uuidString) }
         out.tidy()
         return out
     }

@@ -953,6 +953,7 @@ struct MaketA2Route: View {
         "team": .team, "remarks": .remarks, "reports": .reports, "schedule": .schedule, "tasks": .tasks, "acceptance": .acceptance, "find-master": .findMaster,
         "profile": .profile, "credits": .credits, "settings": .settings, "help": .help, "about": .about, "checklists": .checklists, "diary": .diary, "contracts": .contracts,
         "house-yard": .houseYard, "facade": .facade, "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
+        "warranties": .warranties, "together": .contributions,
     ]
     let route: String
     @EnvironmentObject private var store: AppStore
@@ -968,6 +969,8 @@ struct MaketA2Route: View {
                 case "plan": PlaceRoute(place: .schedule)
                 case "plan-work": PlaceRoute(place: store.objectWorks.schedule.first { $0.status == .waiting }.map { .work($0.id) } ?? .schedule)
                 case "renders": NavigationStack { FilesView(.pictures) }
+                case "leftovers": LeftoversSheet(list: Self.leftovers)
+                case "pay-plan": PaymentPlanSheet(current: [], contractSum: 0, estimate: 1_200_000)
                 case "flat": PlaceRoute(place: .objectMap)
                 case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
                 case "object": PlaceRoute(place: store.activeProjectID.map { .objectCard($0) } ?? .objects)
@@ -994,6 +997,15 @@ struct MaketA2Route: View {
             }
         case "advice": AllFunctionsView.startsAdvising = true
         case "plan", "plan-work": fillSchedule()
+        case "warranties": fillWarranties()
+        case "together":
+            let shares: [(String, Double, String)] = [("", 412_000, "Кухня"), ("Андрей", 268_000, "Плитка и работа"), ("Мама", 120_000, "Паркет")]
+            let spends = shares.map { name, sum, what in
+                var record = SpendRecord(itemID: store.budgetItems.first?.id ?? "works", amount: sum, what: what)
+                record.payer = name
+                return record
+            }
+            store.updateMoney { $0.spends = spends }
         case "hands-step": HomeDemo.sheet = "hands"
         case "nika-log":
             AIActionLog.shared.record(source: .voice, tool: "spend", title: "Трата 5 400 ₽ — краска", said: "запиши краску, пять четыреста", project: store.activeProjectID)
@@ -1007,6 +1019,27 @@ struct MaketA2Route: View {
         case "found": AppSearchView.startQuery = "плитка"
         case "nothing": AppSearchView.startQuery = "ъъъ"
         default: break
+        }
+    }
+
+    /// Лишнее после закупки: что ещё примут обратно.
+    private static var leftovers: [Leftover] {
+        func day(_ shift: Int) -> Date? { Calendar.current.date(byAdding: .day, value: shift, to: Date()) }
+        return [Leftover(id: UUID(), name: "Плитка для стен", count: 3, text: "3 уп.", money: 5_970, store: "Строймаркет", until: day(4)),
+                Leftover(id: UUID(), name: "Грунтовка", count: 1, text: "1 канистра", money: 890, store: "Строймаркет", until: day(9)),
+                Leftover(id: UUID(), name: "Ламинат", count: 2, text: "2 уп.", money: 3_840, store: "", until: day(11))]
+    }
+
+    /// Гарантии: одна кончается скоро, одна — на полпути, одна — на работу мастера.
+    private func fillWarranties() {
+        func ago(_ months: Int, _ days: Int = 0) -> Date {
+            let calendar = Calendar.current
+            return calendar.date(byAdding: .day, value: -days, to: calendar.date(byAdding: .month, value: -months, to: Date()) ?? Date()) ?? Date()
+        }
+        store.updateWorks { book in
+            book.warranties = [Warranty(title: "Смеситель на кухне", seller: "Строймаркет", start: ago(23, 12), months: 24),
+                               Warranty(title: "Стиральная машина", seller: "Техно", start: ago(5), months: 36),
+                               Warranty(title: "Плитка в санузле", seller: "Олег", start: ago(3), months: 24)]
         }
     }
 

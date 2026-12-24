@@ -173,7 +173,7 @@ struct DocEstimateResultView: View {
         [SmetaSlice(title: "Работы", value: t.works, color: StudioSplitBar.worksColor),
          SmetaSlice(title: "Материалы", value: t.materials, color: StudioSplitBar.materialsColor),
          SmetaSlice(title: "Техника и доставка", value: t.machines + t.delivery, color: StudioSplitBar.furnitureColor),
-         SmetaSlice(title: "Резерв и НДС", value: t.contingency + result.vatOnTop, color: Theme.outline)].filter { $0.value > 0 }
+         SmetaSlice(title: "Резерв и НДС", value: t.contingency + result.vatOnTop, color: Theme.faint)].filter { $0.value > 0 }
     }
 
     private var sumCard: some View {

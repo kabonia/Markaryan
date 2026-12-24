@@ -369,11 +369,11 @@ struct StudioRenderCard: View {
                     Text(option.title)
                         .maketFont(15, on ? .bold : .semibold, relativeTo: .subheadline)
                         .monospacedDigit()
-                        .foregroundStyle(on ? Theme.onAccent : Theme.segmentLabel)
+                        .foregroundStyle(on ? Theme.onChosen : Theme.segmentLabel)
                         .frame(minWidth: 56, minHeight: 38)
                         .background {
                             if on {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.fill)
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.chosen)
                             }
                         }
                         .tapArea(3, .vertical)
@@ -799,10 +799,10 @@ struct StudioRenderResult: View {
                 Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(enabled ? Theme.paperInk : Theme.faint)
+            .foregroundStyle(enabled ? Theme.ink : Theme.faint)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Theme.paper, in: MaketPlate())
+            .background(Theme.panelRaised, in: MaketPlate())
             .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)

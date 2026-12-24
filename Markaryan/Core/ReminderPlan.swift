@@ -46,6 +46,7 @@ enum ReminderPlan {
             let name = named && !object.isLoose ? object.workspace.displayName : nil
             all += tasks(object.workspace, name: name, now: now, calendar: calendar)
             if !object.isLoose { all += payments(object.workspace, now: now, calendar: calendar) }
+            all += warranties(object.workspace, calendar: calendar)
             if let list = object.shopping { all += purchase(list, now: now) }
         }
         var taken = Set<String>()
@@ -98,6 +99,19 @@ enum ReminderPlan {
             // Слова общие: в общем объекте напоминание приходит и второму участнику, который его не ставил.
             if task.remindAt == nil || task.remindAt == task.dueDate, let clock { return String(format: "Сегодня в %@".tr, clock) }
             return "Напоминание".tr
+        }
+    }
+
+    // MARK: Гарантии
+
+    /// За месяц до конца гарантии, в 11:00: вещь ещё чинят бесплатно. Коротким гарантиям (до двух месяцев) — за неделю.
+    static func warranties(_ workspace: ProjectWorkspace, calendar: Calendar = .current) -> [Reminder] {
+        (workspace.works?.warranties ?? []).compactMap { item in
+            let ahead = item.months <= 2 ? 7 : 30
+            guard let day = calendar.date(byAdding: .day, value: -ahead, to: item.end(calendar)),
+                  let moment = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: day) else { return nil }
+            return Reminder(id: "warranty-" + item.id.uuidString, kind: .tasks, date: moment, title: String(format: "Гарантия кончается: %@".tr, item.title),
+                            body: "Проверьте вещь, пока ремонт бесплатный".tr, link: ResultAddress(.screen, id: "warranties", object: workspace.id))
         }
     }
 

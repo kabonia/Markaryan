@@ -236,7 +236,9 @@ struct MaketPermissionsView: View {
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
                 Text("Спрашиваем один раз — когда функция понадобилась. Передумали — измените в «Настройках» iPhone.")
-                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .wholeWords("Спрашиваем один раз — когда функция понадобилась. Передумали — измените в «Настройках» iPhone.".tr)
+                    .fixedSize(horizontal: false, vertical: true)
                 MaketButton(title: "Открыть Настройки", icon: "gearshape", primary: false, fill: true) { openPhoneSettings() }
             }
             .padding(.horizontal, 20).padding(.vertical, 16)
@@ -258,7 +260,7 @@ struct MaketPermissionsView: View {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(access.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(access.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(access.note.tr).font(.subheadline).foregroundStyle(Theme.muted).wholeWords(access.note.tr)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)

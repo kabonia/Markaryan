@@ -55,6 +55,7 @@ struct SpendForm: View {
     @State private var sum: String
     @State private var what: String
     @State private var payee: String
+    @State private var payer: String
     @State private var date: Date?
     @State private var article: String?
     @State private var asksDelete = false
@@ -70,6 +71,7 @@ struct SpendForm: View {
         _sum = State(initialValue: isRest ? "" : MoneyText.field(abs(record?.amount ?? 0)))
         _what = State(initialValue: record?.what ?? "")
         _payee = State(initialValue: record?.payee ?? "")
+        _payer = State(initialValue: record?.payer ?? "")
         _date = State(initialValue: line == nil || isRest ? Date() : record?.date)
         _article = State(initialValue: article)
     }
@@ -140,7 +142,8 @@ struct SpendForm: View {
         VStack(alignment: .leading, spacing: 0) {
             textRow("На что", "Например, плитка в ванную", $what, .what)
             textRow("Кому или магазин", "Например, Леруа Мерлен", $payee, .payee)
-            dayRow
+            dayRow.overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            PayerRow(payer: $payer)
         }
         .padding(.horizontal, 16).softCard()
         VStack(alignment: .leading, spacing: 10) {
@@ -240,12 +243,14 @@ struct SpendForm: View {
             record.amount = isRefund ? -amount : amount
             record.what = text
             record.payee = who
+            record.payer = payer
             record.date = date
             // Сумму вписали руками: цены в списке закупки её больше не двигают.
             if abs(record.amount - line.record.amount) >= 0.01, record.source == .shopping { record.source = .manual }
             store.changeMoney(undo: "Трата изменена") { $0.save(line, as: record) }
         } else {
-            let record = SpendRecord(itemID: article, amount: amount, date: date, what: text, payee: who)
+            var record = SpendRecord(itemID: article, amount: amount, date: date, what: text, payee: who)
+            record.payer = payer
             store.changeMoney(undo: "Трата записана") { book in
                 if isRest { _ = book.carve(record) } else { _ = book.add(record) }
             }

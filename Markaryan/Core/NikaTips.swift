@@ -175,7 +175,7 @@ extension ResultAddress {
     /// Экраны без своей вещи, на которые ведут советы: имя в адресе → место.
     static let screens: [String: AppPlace] = [
         "home": .tab(.home), "works": .tab(.works), "remarks": .remarks, "schedule": .schedule, "acceptance": .acceptance, "tasks": .tasks,
-        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send, "parcel": .parcel, "contract": .contracts, "morning": .morning,
+        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send, "parcel": .parcel, "contract": .contracts, "morning": .morning, "warranties": .warranties,
     ]
 
     /// Место адреса `.screen`; nil — это другой адрес.

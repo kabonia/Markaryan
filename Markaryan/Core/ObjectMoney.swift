@@ -68,6 +68,8 @@ struct SpendRecord: Codable, Identifiable, Equatable {
     /// Сколько из суммы взято из внесённого раньше: эти деньги в статье уже были, второй раз их не прибавляем. Двое могут
     /// разобрать одну старую сумму одновременно — итог всё равно сойдётся (SpendMerge).
     var carried: Double
+    /// Кто заплатил: имя; пусто — «вы». По нему — «Кто сколько внёс».
+    var payer = ""
 
     init(id: UUID = UUID(), itemID: String, amount: Double, date: Date? = Date(), what: String = "", payee: String = "",
          receiptID: UUID? = nil, stageID: UUID? = nil, groupID: UUID? = nil, source: Source = .manual, createdAt: Date = Date(),
@@ -107,10 +109,11 @@ struct SpendRecord: Codable, Identifiable, Equatable {
         source = (try? c.decodeIfPresent(Source.self, forKey: .source)) ?? .manual
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? date ?? Date()
         carried = (try? c.decodeIfPresent(Double.self, forKey: .carried)) ?? 0
+        payer = (try? c.decodeIfPresent(String.self, forKey: .payer)) ?? ""
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, itemID, amount, date, what, payee, receiptID, stageID, groupID, source, createdAt, carried
+        case id, itemID, amount, date, what, payee, receiptID, stageID, groupID, source, createdAt, carried, payer
     }
 
     /// Номер покупки: общий у разложенной по статьям, свой у одиночной записи.

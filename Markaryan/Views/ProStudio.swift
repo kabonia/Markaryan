@@ -1312,8 +1312,12 @@ extension ProStudioView {
     private var placeMenu: some View {
         Menu { placeItems } label: {
             HStack(spacing: 6) {
-                Text(placeTitle).maketFont(wideLayout ? 15 : 16, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                    .lineLimit(1).truncationMode(.middle)
+                // Не влезло — сначала без «Пример», потом без этажа: комната видна всегда целиком.
+                ViewThatFits(in: .horizontal) {
+                    placeName(placeParts.joined(separator: " · "))
+                    if placeParts.count > 2 { placeName(placeParts.dropFirst().joined(separator: " · ")) }
+                    placeName(placeParts.last ?? "").truncationMode(.middle)
+                }
                 if !wideLayout, studio.mode != .outside, !studio.wholeHouse || studio.mode == .plan, let area = focusRoom?.plan.area {
                     Text(verbatim: Units.area(area, digits: 1)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
                 }
@@ -1327,22 +1331,28 @@ extension ProStudioView {
         .accessibilityHint(Text("Этаж, комната или весь дом"))
     }
 
-    private var placeTitle: String {
+    private func placeName(_ text: String) -> some View {
+        Text(verbatim: text).maketFont(wideLayout ? 15 : 16, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
+    }
+
+    private var placeTitle: String { placeParts.joined(separator: " · ") }
+
+    private var placeParts: [String] {
         var parts: [String] = isDemo ? ["Пример".tr] : []
         if studio.mode == .outside {
             parts.append(isDemo ? "Дом в соснах".tr : headerTitle.tr)
-            return parts.joined(separator: " · ")
+            return parts
         }
         if studio.mode == .inside, studio.wholeHouse, studio.housePreset == .outside || studio.housePreset == .cutaway {
             parts.append(studio.housePreset.title(exterior: studio.setting.kind.hasExterior).tr)
-            return parts.joined(separator: " · ")
+            return parts
         }
         if studio.levels.count > 1 {
             parts.append(String(format: "Этаж %lld".tr, (studio.levels.firstIndex(of: studio.level) ?? 0) + 1))
         }
         if studio.rooms.count > 1, let room = focusRoom { parts.append(room.plan.name.tr) }
         if parts.isEmpty || (!isDemo && studio.levels.count < 2 && studio.rooms.count < 2) { parts = [studio.title.tr] }
-        return parts.joined(separator: " · ")
+        return parts
     }
 
     @ViewBuilder private var placeItems: some View {

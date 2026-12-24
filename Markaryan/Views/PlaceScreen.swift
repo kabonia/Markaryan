@@ -111,6 +111,8 @@ struct PlaceScreen: View {
         case .receipts: return AnyView(ReceiptsView())
         case .scanReceipt: return AnyView(ReceiptScreen())
         case .payments: return AnyView(PaymentsView())
+        case .warranties: return AnyView(WarrantiesView())
+        case .contributions: return AnyView(ContributionsView())
         case .payment(let id): return AnyView(PaymentView(id: id).id(id))
         case .calculators: return AnyView(CalculatorsView())
         case .calculator(let kind): return calculator(kind)
@@ -506,7 +508,8 @@ private struct PageTitle: ViewModifier {
             .toolbar {
                 if !taken, width != .regular {
                     ToolbarItem(placement: .principal) {
-                        title.windowTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
+                        // Желаемая ширина больше полосы: система отдаёт всё место между кнопками, и название стоит у левой, а не по центру.
+                        title.windowTitleStyle().lineLimit(1).minimumScaleFactor(0.8).frame(idealWidth: 900, maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

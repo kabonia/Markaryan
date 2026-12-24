@@ -58,7 +58,7 @@ MainActor.assumeIsolated {
         .ruler, .area, .bubbleLevel, .carry, .inbox, .level, .parcel, .houseYard, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
         .studioRoom(a), .walk, .walkRoom(a), .movie, .clientVideo, .panorama, .item3D, .drawings, .networks, .openings, .cad, .spending,
         .estimate, .estimateNetworks, .savedEstimate("1"), .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest("1"), .quoteCheck, .shopping, .compareShops, .barcode,
-        .stores, .receipts, .scanReceipt, .payments, .payment(a), .calculators, .calculator("tiles"), .myCalculations, .calculation(a),
+        .stores, .receipts, .scanReceipt, .payments, .payment(a), .warranties, .contributions, .calculators, .calculator("tiles"), .myCalculations, .calculation(a),
         .countPhoto, .priceSources, .priceList, .proposal, .schedule, .work(a), .remarks, .remark(a), .newRemark(), .acceptance, .acceptRoom(a), .act(a),
         .comparePlan, .reports, .report(a), .team, .invite, .crewLink(a), .whoSees, .tasks, .task(a), .findMaster, .contact(a), .diary, .passport, .checklists, .objects, .object(a),
         .library(a), .objectCard(a), .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .credits, .creditsHistory, .requisites,

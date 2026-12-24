@@ -54,6 +54,8 @@ enum AppPlace: Hashable, Sendable {
     // Деньги. `estimateNetworks` — «Что вошло» сметы, сразу «Электрика» и «Сантехника»: сюда ведёт «В смету» со схемы.
     case spending, estimate, estimateNetworks, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
     case shopping, compareShops, barcode, stores, receipts, scanReceipt, payments, payment(UUID)
+    /// `warranties` — «Гарантии», `contributions` — «Кто сколько внёс».
+    case warranties, contributions
     case calculators, calculator(String), myCalculations, calculation(UUID), countPhoto, priceSources, priceList, proposal
     // Работы. `newRemark` — «Снять замечание»: комната, если её уже знаем; `contact` — карточка из книги мастеров.
     case schedule, work(UUID), remarks, remark(UUID), newRemark(UUID? = nil), acceptance, acceptRoom(UUID), act(UUID), comparePlan, level
@@ -96,7 +98,7 @@ extension AppPlace {
         case .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .openings, .variants, .ideas, .movie, .clientVideo,
              .panorama, .drawings, .networks: return (.design, .page)
         case .spending, .estimate, .estimateNetworks, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
-             .shopping, .compareShops, .barcode, .stores, .receipts, .scanReceipt, .payments, .payment, .calculators, .calculator, .myCalculations,
+             .shopping, .compareShops, .barcode, .stores, .receipts, .scanReceipt, .payments, .payment, .warranties, .contributions, .calculators, .calculator, .myCalculations,
              .calculation, .countPhoto, .priceSources, .priceList, .proposal: return (.money, .page)
         case .schedule, .work, .remarks, .remark, .acceptance, .acceptRoom, .act, .comparePlan, .level, .reports, .report, .team, .invite,
              .crewLink, .whoSees, .tasks, .task, .findMaster, .contact, .checklists: return (.works, .page)

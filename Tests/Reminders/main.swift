@@ -206,6 +206,17 @@ var none = NikaTips()
 check(none.plan([tip], opened: now, now: now, calendar: moscow).isEmpty, "полезного нет — молчим")
 check(NikaTips.isDelivery("Приедет плитка") && NikaTips.isDelivery("Llega el azulejo") && NikaTips.isDelivery("瓷砖送货") && !NikaTips.isDelivery("Приёмка"), "доставка на всех языках")
 
+// Гарантия: за месяц до конца, короткая — за неделю; удалили — не напоминаем.
+var guarded = space(9, "Дом")
+guarded.works = ObjectWorks()
+guarded.works?.warranties = [Warranty(id: id(71), title: "Смеситель", start: at(10), months: 24), Warranty(id: id(72), title: "Лампа", start: at(10), months: 1)]
+let ends = ReminderPlan.warranties(guarded, calendar: moscow)
+same(ends.map(\.id), ["warranty-" + id(71).uuidString, "warranty-" + id(72).uuidString], "по одному на вещь")
+same(ends[1].date, moscow.date(from: DateComponents(year: moscow.component(.year, from: at(10)) + 1, month: 1, day: 3, hour: 11))!, "короткая — за неделю, в 11:00")
+check(ends[0].title.contains("Смеситель") && ends[0].link?.screen == .warranties && ends[0].kind == .tasks, "что кончается и куда вести")
+guarded.works?.warranties = []
+check(ReminderPlan.warranties(guarded, calendar: moscow).isEmpty, "нет гарантий — не о чем")
+
 // MARK: 9. Адреса советов
 
 for (name, screen) in ResultAddress.screens { same(ResultAddress(.screen, id: name).screen, screen, "экран \(name)") }
