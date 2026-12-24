@@ -295,6 +295,15 @@ export async function publishOrder(installId, order) {
 }
 
 /** «Удалить данные» установки (erase.js): её заявок здесь больше нет. Сами вакансии — на hh.ru, снимает их владелец кабинета. */
+/** Гость вошёл в аккаунт: его заявки — аккаунта. */
+export function moveInstall(from, to) {
+  const mine = Object.values(db.orders).filter((order) => order.installId === from);
+  if (!mine.length && !Object.hasOwn(db.perInstall, from)) return;
+  for (const order of mine) order.installId = to;
+  if (db.perInstall[from]) db.perInstall[to] = (db.perInstall[to] || 0) + db.perInstall[from];
+  delete db.perInstall[from];
+  save();
+}
 export function forgetInstall(installId, { dry = false } = {}) {
   const mine = Object.keys(db.orders).filter((id) => db.orders[id].installId === installId);
   if (dry || (!mine.length && !Object.hasOwn(db.perInstall, installId))) return mine.length;

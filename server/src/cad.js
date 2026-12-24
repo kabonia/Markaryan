@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import * as aliases from './aliases.js';
 import { ApiError } from './util.js';
 import { unavailable } from './ai-switch.js';
 import * as billing from './billing.js';
@@ -39,7 +40,7 @@ const LIMITS = { bytes: 2 * 1024 * 1024, levels: 10, rooms: 200, walls: 2000, op
 const root = () => path.join(config.dataDir, 'cad-jobs');
 const dir = (id) => path.join(root(), id);
 const metaPath = (id) => path.join(dir(id), 'job.json');
-const tryLoad = (id) => { try { return JSON.parse(fs.readFileSync(metaPath(id), 'utf8')); } catch { return null; } };
+const tryLoad = (id) => { try { const meta = JSON.parse(fs.readFileSync(metaPath(id), 'utf8')); return { ...meta, installId: aliases.resolve(meta.installId) }; } catch { return null; } };
 const save = (meta) => { fs.writeFileSync(`${metaPath(meta.id)}.tmp`, JSON.stringify(meta, null, 1)); fs.renameSync(`${metaPath(meta.id)}.tmp`, metaPath(meta.id)); ended.note(meta); };
 const ids = () => { try { return fs.readdirSync(root()).filter((id) => ID.test(id)); } catch { return []; } };
 

@@ -653,6 +653,14 @@ export function contractorPage(cid, lang = 'ru') {
 // ---------- удаление и уборка ----------
 
 /** «Удалить данные» заказчика: его тендеры с предложениями. Приёмки остаются в рейтинге мастеров — без следа заказчика. */
+/** Гость вошёл в аккаунт: его запросы цен и отзывы — аккаунта. */
+export function moveInstall(from, to) {
+  for (const id of mineOf(from)) writeTender({ ...readTender(id), owner: to });
+  const was = customerMark(from), by = customerMark(to), all = contractors({ change: true });
+  const mine = Object.values(all).flatMap((c) => c?.reviews || []).filter((r) => r.by === was);
+  for (const r of mine) r.by = by;
+  if (mine.length) saveContractors(all);
+}
 export function forgetInstall(installId, { dry = false } = {}) {
   const mine = mineOf(installId);
   if (dry) return mine.length;

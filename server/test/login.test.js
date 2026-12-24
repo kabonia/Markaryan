@@ -1,0 +1,206 @@
+// Вход по номеру и почте: код, пределы, один аккаунт на нескольких телефонах, перенос сделанного гостем, выход и удаление.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { startServer, install, freePort } from './with-server.js';
+import { config } from '../src/config.js';
+
+process.env.BILLING_ENABLED = '1';
+const A = install(71), B = install(72), C = install(73), OTHER = install(74);
+const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+const uuid = (n) => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
+const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
+const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]);
+const env = { BILLING_ENABLED: '1', ATTEST_MODE: 'off', SMS_PROVIDER: 'log', MAIL_PROVIDER: 'log', PUBLIC_URL: 'https://x.test', DISK_MIN_FREE_MB: '0', HOUSE_SCANS_WITHOUT_WORKER: '1', CAD_JOBS_WITHOUT_WORKER: '1', SMS_PER_NUMBER: '50', LOGIN_PER_IP: '100', MAIL_PER_ADDRESS: '50' };
+const account = (code, credits, more) => ({ code, credits, createdAt: ago(40), welcomePending: false, netRub: 0, costRub: 0, freeRub: 65, ...more });
+
+/** Все файлы папки данных, где есть `needle`. */
+const holding = (dir, needle) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name))
+  .filter((file) => fs.readFileSync(file, 'latin1').includes(needle)).map((file) => path.relative(dir, file));
+/** Код из журнала сервера — последний. */
+const lastCode = (server) => server.log.match(/код для [^\n]*: (\d{6})/g).at(-1).slice(-6);
+async function ok(server, who, method, url, body) {
+  const r = await server.api(who, method, url, body);
+  assert.equal(r.status, 200, `${method} ${url}: ${JSON.stringify(r.body)}`);
+  return r.body;
+}
+/** Войти: код на номер или почту и его ввод. */
+async function signIn(server, who, to, more = {}) {
+  const { id } = await ok(server, who, 'POST', '/v1/login/code', to);
+  return ok(server, who, 'POST', '/v1/login/enter', { id, code: lastCode(server), ...more });
+}
+const credits = async (server, who) => (await ok(server, who, 'GET', '/v1/billing/me')).credits;
+
+test('способы входа — только подключённые; без поставщика код не просят', async (t) => {
+  const off = await startServer(t, { env: { ATTEST_MODE: 'off' } });
+  assert.deepEqual(await ok(off, A, 'GET', '/v1/login'), { ways: { phone: false, email: false }, me: null });
+  const refused = await off.api(A, 'POST', '/v1/login/code', { phone: '+79001234567' });
+  assert.deepEqual([refused.status, refused.body.code], [503, 'off']);
+  // Почта без ключа или без адреса отправителя — не подключена.
+  const half = await startServer(t, { env: { ATTEST_MODE: 'off', MAIL_PROVIDER: 'resend', RESEND_API_KEY: 'k' } });
+  assert.equal((await ok(half, A, 'GET', '/v1/login')).ways.email, false);
+});
+
+test('код: неверный — сколько осталось, пять ошибок — новый код, чужой телефон чужим кодом не войдёт', async (t) => {
+  const server = await startServer(t, { env });
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true, countries: ['7', '374', '375', '998'] });
+  for (const [body, code] of [[{ phone: '+7 900 12' }, 'phone'], [{ phone: '+44 7700 900123' }, 'country'], [{ email: 'anna@' }, 'email'], [{}, 'email']]) {
+    const r = await server.api(A, 'POST', '/v1/login/code', body);
+    assert.deepEqual([r.status, r.body.code], [400, code], JSON.stringify(body));
+  }
+  const sent = await ok(server, A, 'POST', '/v1/login/code', { phone: '8 (900) 123-45-67' });
+  assert.deepEqual([sent.shown, sent.wait, sent.minutes], ['+7 900 ••• •• 67', 45, 10]);
+  assert.match(server.log, /\[sms\] код для \+79001234567: \d{6}/);
+  const again = await server.api(A, 'POST', '/v1/login/code', { phone: '+7 900 123 45 67' });
+  assert.deepEqual([again.status, again.body.code], [429, 'wait']);
+
+  const right = lastCode(server), wrong = right === '000000' ? '111111' : '000000';
+  assert.equal((await server.api(B, 'POST', '/v1/login/enter', { id: sent.id, code: right })).body.code, 'old', 'код просил другой телефон');
+  for (const left of [4, 3, 2, 1]) {
+    const r = await server.api(A, 'POST', '/v1/login/enter', { id: sent.id, code: wrong });
+    assert.deepEqual([r.status, r.body.code, r.body.left], [400, 'wrong', left]);
+  }
+  assert.deepEqual((({ status, body }) => [status, body.code, body.left])(await server.api(A, 'POST', '/v1/login/enter', { id: sent.id, code: wrong })), [429, 'tries', 0]);
+  assert.equal((await server.api(A, 'POST', '/v1/login/enter', { id: sent.id, code: right })).body.code, 'tries', 'после пяти ошибок и верный не подходит');
+  assert.equal((await ok(server, A, 'GET', '/v1/login')).me, null);
+});
+
+test('новый человек: сделанное гостем остаётся; второй телефон — тот же баланс; выход и повторный вход', async (t) => {
+  const server = await startServer(t, { env, files: { 'billing.json': { accounts: { [A]: account('SP-AAAA-0001', 130, { netRub: 900 }) }, refs: {}, welcome: {} } } });
+  const first = await signIn(server, A, { email: 'Anna@Mail.ru' }, { name: '  Анна  Иванова ' });
+  assert.deepEqual([first.status, first.me.name, first.me.ways.map((w) => [w.kind, w.shown])], ['new', 'Анна Иванова', [['email', 'an•••@mail.ru']]]);
+  assert.equal(await credits(server, A), 130);
+  assert.deepEqual(holding(server.dir, 'anna@mail.ru'), [], 'почта целиком не хранится');
+
+  const second = await signIn(server, B, { email: 'anna@mail.ru' });
+  assert.deepEqual([second.status, second.me.name, second.me.phones], ['known', 'Анна Иванова', 2]);
+  assert.equal(await credits(server, B), 130, 'подарок новичку второй раз не складывается');
+
+  // Добавить номер; занятый чужой — нельзя.
+  assert.equal((await signIn(server, B, { phone: '+37491234567' }, { link: true })).status, 'linked');
+  await signIn(server, OTHER, { phone: '+79005550011' });
+  const { id } = await ok(server, A, 'POST', '/v1/login/code', { phone: '+375291234567' });
+  await ok(server, A, 'POST', '/v1/login/enter', { id, code: lastCode(server), link: true });
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).me.ways.map((w) => w.shown).sort(), ['+375 29 ••• •• 67', 'an•••@mail.ru'], 'новый номер вместо прежнего');
+  await server.restart();
+  assert.equal((await ok(server, B, 'GET', '/v1/login')).me.name, 'Анна Иванова', 'после перезапуска — вошёл');
+
+  await ok(server, A, 'POST', '/v1/login/leave', {});
+  assert.equal((await ok(server, A, 'GET', '/v1/login')).me, null);
+  assert.equal(await credits(server, A), 0, 'баланс остался в аккаунте');
+  assert.equal(await credits(server, B), 130);
+  assert.equal((await signIn(server, A, { phone: '+375291234567' })).status, 'known');
+  assert.equal(await credits(server, A), 130);
+  await ok(server, B, 'POST', '/v1/login/leave', { everywhere: true });
+  assert.deepEqual([(await ok(server, A, 'GET', '/v1/login')).me, await credits(server, A), await credits(server, B)], [null, 0, 0]);
+});
+
+/** Сделанное гостем B: счёт с покупкой, подпиской и пакетом, задания и заявки, которые без ИИ и видеокарты не создать. */
+const work = {
+  'billing.json': {
+    accounts: {
+      [A]: account('SP-AAAA-0001', 100, { welcomeAt: ago(40), netRub: 1000 }),
+      [B]: account('SP-BBBB-0002', 57, { netRub: 500, costRub: 40, packs: { imageEdit: 3 }, plan: { id: 'pro', product: 'pro_month', until: ago(-20), source: 'appstore', ref: 'as:1', chain: 'as:7' },
+        packUses: [{ kind: 'smeta', used: {}, op: 'op-1', ref: 'x', charged: 12, at: Date.now() }] }),
+      [OTHER]: account('SP-CCCC-0003', 5),
+    },
+    refs: { 'as:1': { installId: B, product: 'pro_month', source: 'appstore', at: ago(5), credits: 50, net: 500, chain: 'as:7' } }, chains: { 'as:7': { installId: B, installs: { [B]: 1 } } }, welcome: {},
+  },
+  'billing-ledger.log': `${JSON.stringify({ at: ago(5), installId: B, type: 'grant', product: 'pro_month', source: 'appstore', ref: 'as:1', credits: 50, net: 500, balance: 69 })}\n${JSON.stringify({ at: ago(0), installId: B, type: 'charge', kind: 'smeta', credits: -12, balance: 57, op: 'op-1', ref: 'x', title: 'Дом' })}\n`,
+  [`smeta-jobs/${uuid(1)}.json`]: { id: uuid(1), installId: B, createdAt: ago(0), status: 'done', title: 'Дом', credits: 12, result: {} },
+  [`photo3d/${uuid(3)}/job.json`]: { id: uuid(3), installId: B, createdAt: ago(0), status: 'done', images: 20 },
+  [`media/${uuid(5)}/job.json`]: { id: uuid(5), installId: B, createdAt: ago(0), status: 'done', kind: 'walk', frames: 2, files: ['walk.mp4'] },
+  'hh.json': { orders: { 'order-1': { vacancyId: '5', token: 't', installId: B, title: 'Плиточник' } }, perInstall: { [B]: 1 } },
+  'avito.json': { orders: { 'order-3': { vacancyId: '7', token: 't', installId: B, title: 'Маляр' } }, perInstall: { [B]: 1 } },
+  'crew/AAAAAAAAAAAAAAAAAAAAAA/link.json': { id: 'AAAAAAAAAAAAAAAAAAAAAA', owner: sha(`model-owner:${B}`).slice(0, 32), object: 'O', master: 'M', createdAt: ago(1), touchedAt: ago(1), content: { title: 'Дом', name: 'Иван' }, events: [], photos: {}, pictures: {}, last: 0, acked: 0, day: {} },
+};
+
+test('гость вошёл в прежний аккаунт: всё его — в аккаунте, и начатое тоже; удаление стирает оба номера', async (t) => {
+  const server = await startServer(t, { env, files: work });
+  await signIn(server, A, { phone: '+79001112233' }, { name: 'Анна' });
+  const mine = await ok(server, B, 'POST', '/v1/objects', { workspace: { id: 'W1', name: 'Дом на Лесной' } });
+  await ok(server, OTHER, 'GET', `/v1/objects/${mine.code}`);
+  const theirs = await ok(server, OTHER, 'POST', '/v1/objects', { workspace: { id: 'W2', name: 'Квартира' } });
+  await ok(server, B, 'GET', `/v1/objects/${theirs.code}`);
+  await ok(server, A, 'GET', `/v1/objects/${theirs.code}`);
+  const share = await ok(server, B, 'POST', '/v1/share', { title: 'Дом', text: 'Комнаты', images: [jpeg().toString('base64')] });
+  await ok(server, B, 'POST', '/v1/share/walk', { title: 'Дом', frames: [1, 2].map(() => ({ image: jpeg().toString('base64'), room: 'Кухня' })) });
+  const tender = await ok(server, B, 'POST', '/v1/tenders', { title: 'Дом', city: 'Сочи', lines: [{ name: 'Стяжка', unit: 'м²', quantity: 10 }] });
+  await ok(server, B, 'POST', '/v1/support/tickets', { text: 'Не открывается план' });
+  await ok(server, B, 'POST', '/v1/ai/house/scans', { bytes: 1000, manifest: { frames: 5, lidar: true } });
+  const before = await ok(server, B, 'GET', '/v1/account/data');
+  const had = await credits(server, B);
+
+  const answer = await signIn(server, B, { phone: '+79001112233' });
+  assert.deepEqual([answer.status, answer.joinedCredits], ['known', had]);
+  assert.deepEqual([await credits(server, A), await credits(server, B)], [100 + had, 100 + had]);
+  const me = await ok(server, A, 'GET', '/v1/billing/me');
+  assert.deepEqual([me.code, me.plan.id, me.packs.imageEdit], ['SP-AAAA-0001', 'pro', 3]);
+  // С любого из телефонов видно и открывается всё.
+  const after = await ok(server, A, 'GET', '/v1/account/data'), count = (list) => Object.fromEntries(list.map((i) => [i.key, i.count]));
+  assert.deepEqual(count(after.items), { ...count(before.items), account: 1 });
+  assert.deepEqual((await ok(server, B, 'GET', '/v1/login/objects')).objects.map((o) => [o.name, o.owner, o.code]), [['Дом на Лесной', true, mine.code], ['Квартира', false, theirs.code]]);
+  await ok(server, A, 'GET', `/v1/ai/smeta/${uuid(1)}`);
+  await ok(server, A, 'GET', `/v1/tenders/${tender.id}`);
+  const people = (await ok(server, OTHER, 'GET', `/v1/objects/${theirs.code}/people`)).people;
+  assert.equal(people.length, 2, 'гость и аккаунт в одном объекте — один человек');
+  const history = (await ok(server, A, 'GET', '/v1/billing/history')).operations;
+  assert.ok(history.some((o) => o.title === 'Дом') && history.some((o) => o.kind === 'joined' && o.credits === had));
+  assert.equal((await fetch(`${server.base}/s/${share.id}`)).status, 200);
+
+  // Прежний номер счёта работает: по нему могли платить на сайте.
+  await server.stop();
+  config.dataDir = server.dir;
+  const billing = await import('../src/billing.js');
+  billing.reload();
+  assert.equal(billing.findByCode('SP-BBBB-0002').installId, A);
+  // Смету, начатую гостем, сервер возвращает уже аккаунту.
+  const was = billing.account(A).credits;
+  billing.refund(B, 'smeta', 12, { op: 'op-1' });
+  assert.equal(billing.account(A).credits, was + 12);
+  billing.flush();
+  await server.restart();
+  assert.equal(await credits(server, B), was + 12);
+
+  await ok(server, B, 'POST', '/v1/account/delete', { confirm: true });
+  await server.stop();
+  for (const needle of [A, B, sha(`model-owner:${A}`).slice(0, 32), sha(`model-owner:${B}`).slice(0, 32), sha(`tender-owner:${B}`).slice(0, 16), 'Дом на Лесной', 'Анна', 'SP-BBBB-0002', '•• 33']) assert.deepEqual(holding(server.dir, needle), [], needle);
+  await server.restart();
+  assert.deepEqual([await credits(server, A), await credits(server, B), (await ok(server, A, 'GET', '/v1/login')).me], [0, 0, null], 'и подарка второй раз нет');
+});
+
+test('сервер упал посреди переноса: счёт гостя сливается при запуске', async (t) => {
+  const server = await startServer(t, { env, files: { ...work, 'aliases.json': { [B]: A } } });
+  assert.deepEqual([await credits(server, A), await credits(server, B)], [157, 157]);
+  await server.restart();
+  assert.equal(await credits(server, A), 157, 'второй раз не складывается');
+});
+
+test('письмо через Resend: тема с кодом, четыре языка; не принял — код можно просить сразу', async (t) => {
+  const port = await freePort(), letters = [];
+  let status = 200;
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    letters.push({ auth: req.headers.authorization, ...JSON.parse(body) });
+    res.writeHead(status, { 'Content-Type': 'application/json' }); res.end('{"id":"1"}');
+  }).listen(port, '127.0.0.1');
+  t.after(() => fake.close());
+  const server = await startServer(t, { env: { ...env, MAIL_PROVIDER: 'resend', RESEND_API_KEY: 'key', MAIL_FROM: 'СтройПлан 3D <code@x.test>', RESEND_BASE: `http://127.0.0.1:${port}` } });
+  const sent = await ok(server, C, 'POST', '/v1/login/code', { email: 'c@x.test' });
+  const [letter] = letters, code = letter.subject.slice(0, 6);
+  assert.match(letter.subject, /^\d{6} — код для входа$/);
+  assert.deepEqual([letter.auth, letter.from, letter.to], ['Bearer key', 'СтройПлан 3D <code@x.test>', ['c@x.test']]);
+  assert.ok(letter.text.includes(code) && letter.html.includes(`>${code}<`));
+  assert.ok(!server.log.includes(code), 'кода в журнале нет');
+  assert.equal((await ok(server, C, 'POST', '/v1/login/enter', { id: sent.id, code })).status, 'new');
+  assert.equal((await ok(server, C, 'POST', '/v1/login/enter', { id: sent.id, code })).status, 'new', 'ответ потерялся — повтор отвечает то же');
+  status = 422;
+  for (let i = 0; i < 2; i += 1) {
+    const r = await server.api(A, 'POST', '/v1/login/code', { email: 'bad@x.test' });
+    assert.deepEqual([r.status, r.body.retryable], [503, true]);
+  }
+});

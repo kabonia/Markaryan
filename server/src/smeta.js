@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import * as aliases from './aliases.js';
 import { ApiError, mapLimit, newMeter, withCost, isOutOfFunds, publicMessage } from './util.js';
 import * as ai from './ai.js';
 import { priceEstimate } from './estimate.js';
@@ -1148,10 +1149,12 @@ const ready = bell();
 /** Still working: a quote being counted or an estimate being made. */
 const busy = (status) => status === 'running' || status === 'quote';
 
+/** Гость вошёл в аккаунт — его сметы теперь аккаунта (aliases.js). */
+const claimed = (job) => { if (job?.installId) job.installId = aliases.resolve(job.installId); return job; };
 function load(id) {
-  if (jobs.has(id)) return jobs.get(id);
+  if (jobs.has(id)) return claimed(jobs.get(id));
   try {
-    const job = JSON.parse(fs.readFileSync(jobFile(id), 'utf8'));
+    const job = claimed(JSON.parse(fs.readFileSync(jobFile(id), 'utf8')));
     // A job that was running when the server restarted cannot continue.
     // (Оплаченные — возобновляет resume() при запуске сервера; сюда попадает только то, что возобновить нельзя.)
     if (job.status === 'running') Object.assign(job, { status: 'failed', error: 'Сервер перезапускался во время расчёта. Кредиты за смету возвращены — запустите её ещё раз.' });
@@ -1526,13 +1529,14 @@ export async function wait(id, installId, ms = 240_000, signal) {
 
 /** «Удалить данные» установки (erase.js): её сметы, документы и промежуточный разбор. Идущая останавливается. */
 export async function forgetInstall(installId, { dry = false } = {}) {
-  const mine = new Map([...jobs.values()].filter((job) => job.installId === installId).map((job) => [job.id, job]));
+  const numbers = [installId, ...aliases.of(installId)];
+  const mine = new Map([...jobs.values()].filter((job) => numbers.includes(job.installId)).map((job) => [job.id, job]));
   for (const name of namesIn(jobDir())) {
     const id = name.replace(/\.json$/, '');
     if (mine.has(id)) continue;
     const text = await fs.promises.readFile(path.join(jobDir(), name), 'utf8').catch(() => '');
-    if (!text.includes(installId)) continue;
-    try { const job = JSON.parse(text); if (job.installId === installId) mine.set(id, job); } catch { mine.set(id, {}); } // оборванная запись
+    if (!numbers.some((number) => text.includes(number))) continue;
+    try { const job = JSON.parse(text); if (numbers.includes(job.installId)) mine.set(id, job); } catch { mine.set(id, {}); } // оборванная запись
   }
   if (dry) return mine.size;
   if (erased.size > 10_000) erased.clear();

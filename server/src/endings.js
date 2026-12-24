@@ -1,6 +1,8 @@
 // Чьи задания и когда закончились — в памяти, чтобы «Что нового» (news.js) не читало папки с диска. С диска собирается один
 // раз, дальше меняется вместе с записями заданий.
 
+import * as aliases from './aliases.js';
+
 /** `dir()` — папка данных, `all()` — сохранённые задания, `end(job)` — { kind, title, status, at }; null — задание ещё идёт. */
 export function endings(dir, all, end) {
   let known = null, at = null;
@@ -13,7 +15,7 @@ export function endings(dir, all, end) {
     drop(id) { known?.delete(id); },
     since(installId, time) {
       if (!ready()) build(all());
-      return [...known.values()].filter((e) => e.installId === installId && Date.parse(e.at) > time).map(({ installId: _, ...e }) => e);
+      return [...known.values()].filter((e) => aliases.resolve(e.installId) === installId && Date.parse(e.at) > time).map(({ installId: _, ...e }) => e);
     },
   };
 }

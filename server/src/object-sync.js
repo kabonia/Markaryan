@@ -380,6 +380,46 @@ export function leaveAll(installId, codes = []) {
   return done;
 }
 
+/**
+ * Гость вошёл в аккаунт: он хозяин и участник тех же объектов, но под номером аккаунта. Был в объекте и гость, и аккаунт —
+ * остаётся один человек.
+ */
+export function moveInstall(from, to) {
+  const map = loadIndex(), mine = Object.keys(map).filter((key) => key.startsWith(`${from}:`) || key.startsWith(`~${from}:`));
+  for (const code of new Set(mine.map((key) => map[key]))) {
+    let entry;
+    try { ({ entry } = open(code)); } catch { continue; } // уже закрыт
+    const now = entry.people[to], was = entry.people[from];
+    if (entry.owner === from) entry.owner = to;
+    if (entry.updatedBy === from) entry.updatedBy = to;
+    entry.members = [...new Set(entry.members.map((m) => (m === from ? to : m)))];
+    delete entry.people[from];
+    if (entry.members.includes(to)) entry.people[to] = { ...was, ...now, name: now?.name || was?.name || '' };
+    if (entry.former?.[from]) { entry.former[to] ??= entry.former[from]; delete entry.former[from]; }
+    save(entry.code, entry);
+  }
+  for (const key of mine) {
+    const code = map[key], object = key.slice(key.indexOf(':') + 1), entry = stored(code);
+    delete map[key];
+    if (entry?.members) map[indexKey(entry, to)] = code; else map[`${key.startsWith('~') ? '~' : ''}${to}:${object}`] = code;
+  }
+  if (mine.length) saveIndex();
+}
+
+/** Объекты этого человека на сервере: новый телефон открывает их после входа. Свои — первыми, свежие — выше. */
+export function listOf(installId) {
+  const map = loadIndex(), found = [];
+  for (const code of new Set(Object.keys(map).filter((key) => key.startsWith(`${installId}:`) || key.startsWith(`~${installId}:`)).map((key) => map[key]))) {
+    try {
+      const { entry } = open(code);
+      if (!entry.members.includes(installId)) continue;
+      const { id, name, passport } = entry.workspace;
+      found.push({ code: entry.code, id, name: cleanName(passport?.name || name), owner: entry.owner === installId, updatedAt: entry.updatedAt });
+    } catch { /* уже закрыт */ }
+  }
+  return found.sort((a, b) => Number(b.owner) - Number(a.owner) || String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 60);
+}
+
 /** Установка удалила свои данные: в указателе её больше нет. */
 export function forgetKeys(installId) {
   const map = loadIndex(), mine = Object.keys(map).filter((key) => key.startsWith(`${installId}:`) || key.startsWith(`~${installId}:`));
