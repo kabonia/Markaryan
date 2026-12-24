@@ -58,19 +58,28 @@ struct ShoppingImportPayload {
 
 /// В каком порядке показывать список; запоминается между открытиями.
 enum ShoppingOrder: String, CaseIterable, Identifiable {
-    case queue, stage, section
+    case queue, shop, room, stage, section
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .queue: return "По очереди"
+        case .shop: return ShoppingGrouping.shop.title
+        case .room: return ShoppingGrouping.room.title
         case .stage: return ShoppingGrouping.stage.title
         case .section: return ShoppingGrouping.section.title
         }
     }
 
     /// Для «Отправить список»: очереди в тексте нет, там — виды работ.
-    var grouping: ShoppingGrouping { self == .section ? .section : .stage }
+    var grouping: ShoppingGrouping {
+        switch self {
+        case .queue, .stage: return .stage
+        case .section: return .section
+        case .shop: return .shop
+        case .room: return .room
+        }
+    }
 }
 
 struct ShoppingListView: View {
@@ -268,11 +277,12 @@ struct ShoppingListView: View {
 
     @ViewBuilder private var content: some View {
         summary
+        MaketSegments(selection: $order.animation(.snappy), items: [ShoppingOrder.queue, .shop, .room].map { ($0, $0.title, nil) }, fill: true)
         leftoverCard
         tripCard
         missed
         reminderLine
-        stageChips
+        if order != .shop, order != .room { stageChips }
         groupsList
         suggestions
         numbers
@@ -282,13 +292,15 @@ struct ShoppingListView: View {
         }
     }
 
-    /// «Куплено 4 из 15 · осталось ≈ 78 708 ₽» — одна строка, и сразу товары.
+    /// «78 708 ₽ — осталось купить, куплено 4 из 15»: сколько ещё везти денег в магазин.
     private var summary: some View {
         let t = totals
-        var text = String(format: "Куплено %lld из %lld".tr, t.bought, t.items)
-        if t.remaining > 0 { text += " · " + String(format: "осталось ≈ %@".tr, CalculationEngine.money(t.remaining)) }
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: text).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 10) {
+            if t.remaining > 0 {
+                MoneyBigSum(sum: CalculationEngine.money(t.remaining), note: String(format: "осталось купить · куплено %lld из %lld".tr, t.bought, t.items))
+            } else {
+                Text(verbatim: String(format: "Куплено %lld из %lld".tr, t.bought, t.items)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+            }
             MaketRuler(progress: t.progress, height: 14).accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -378,7 +390,8 @@ struct ShoppingListView: View {
     // MARK: Список
 
     private var groups: [ShoppingGroup] {
-        order == .queue ? list.queue(stage: stageFilter, hideBought: hideBought) : list.groups(by: order.grouping, stage: stageFilter, hideBought: hideBought)
+        order == .queue ? list.queue(stage: stageFilter, hideBought: hideBought)
+            : list.groups(by: order.grouping, stage: order == .shop || order == .room ? nil : stageFilter, hideBought: hideBought)
     }
 
     @ViewBuilder private var groupsList: some View {

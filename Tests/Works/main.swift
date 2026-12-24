@@ -1041,4 +1041,22 @@ let pairOnSite = [OnSitePerson(memberID: nil, name: "Марат", phone: "", wor
 check(calmBook.headline(pairOnSite, day: t0, isToday: true, calendar: utc, date: dayName) == SiteHeadline(title: "Розетки — кухня", note: "Марат · ещё работ: 2"), "идёт работа — её имя, мастер и сколько ещё")
 check(calmBook.headline([pairOnSite[1]], day: t0, isToday: true, calendar: utc, date: dayName).note == "мастер не указан", "без мастера")
 
+// Мастер одним взглядом и вопросы к звонку: только его дела, просроченное — первым, не больше четырёх.
+var askBook = ObjectWorks()
+askBook.schedule = [WorkItem(title: "Паркет", place: "гостиная", start: t0 - 6 * day, end: t0 - 2 * day, status: .inProgress, progress: 0.6, assignee: "Ильдар"),
+                    WorkItem(title: "Плинтус", start: t0 + 3 * day, end: t0 + 5 * day, assignee: "ильдар "),
+                    WorkItem(title: "Плитка", start: t0 - 5 * day, end: t0 - 4 * day, status: .inProgress, assignee: "Николай"),
+                    WorkItem(title: "Привезут плитку", start: t0 + 1 * day, end: t0 + 1 * day, kind: .event)]
+var askScratch = Remark(number: 1, title: "Скол плитки"); askScratch.assignee = "Ильдар"; askScratch.status = .returned
+var askDone = Remark(number: 2, title: "Щель"); askDone.assignee = "Ильдар"; askDone.status = .accepted
+var askOther = Remark(number: 3, title: "Пятно"); askOther.assignee = "Николай"
+askBook.remarks = [askScratch, askDone, askOther]
+let ildar = MasterFacts.make(id: nil, name: "Ильдар", works: askBook, spends: [("ильдар", 100), ("Леруа", 50), ("Ильдар ", 20)], now: t0, calendar: utc)
+check(ildar == MasterFacts(paid: 120, open: 1, total: 2, late: 2), "мастер: деньги, замечания, отставание: \(ildar)")
+check(MasterFacts.make(id: nil, name: "Лена", works: askBook, spends: [], now: t0, calendar: utc) == MasterFacts(paid: 0, open: 0, total: 0, late: nil), "без дел — пусто")
+let asked = CallTopic.list(id: nil, name: "Ильдар", works: askBook, now: t0, calendar: utc)
+check(asked.map(\.kind) == [.late, .remark, .ready, .meet], "вопросы по важности: \(asked.map(\.kind))")
+check(asked.first?.subject == "Паркет, гостиная" && asked.count <= 4 && Set(asked.map(\.id)).count == asked.count, "о чём вопрос")
+check(CallTopic.list(id: nil, name: "Лена", works: askBook, now: t0, calendar: utc).isEmpty, "нет дел — не спрашиваем")
+
 print("Works tests passed: \(passed)")

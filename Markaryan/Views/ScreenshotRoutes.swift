@@ -970,6 +970,7 @@ struct MaketA2Route: View {
                 case "plan-work": PlaceRoute(place: store.objectWorks.schedule.first { $0.status == .waiting }.map { .work($0.id) } ?? .schedule)
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "leftovers": LeftoversSheet(list: Self.leftovers)
+                case "member": if let member = store.projectTeam.first { NavigationStack { TeamMemberPage(memberID: member.id) } }
                 case "pay-plan": PaymentPlanSheet(current: [], contractSum: 0, estimate: 1_200_000)
                 case "flat": PlaceRoute(place: .objectMap)
                 case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
@@ -998,6 +999,16 @@ struct MaketA2Route: View {
         case "advice": AllFunctionsView.startsAdvising = true
         case "plan", "plan-work": fillSchedule()
         case "warranties": fillWarranties()
+        case "member":
+            fillSchedule()
+            let name = store.projectTeam.first?.name ?? "Олег"
+            store.updateWorks { book in
+                for index in book.schedule.indices where ["Паркет", "Плитка"].contains(book.schedule[index].title) { book.schedule[index].assignee = name }
+                if let index = book.schedule.firstIndex(where: { $0.title == "Паркет" }) { book.schedule[index].end = Date().addingTimeInterval(-2 * 86_400); book.schedule[index].start = Date().addingTimeInterval(-7 * 86_400) }
+                var scratch = Remark(number: 1, title: "Скол плитки у ванны"); scratch.assignee = name; scratch.status = .returned
+                book.remarks = [scratch]
+            }
+            store.updateMoney { $0.spends = [SpendRecord(itemID: store.budgetItems.first?.id ?? "works", amount: 212_000, what: "Аванс", payee: name)] }
         case "together":
             let shares: [(String, Double, String)] = [("", 412_000, "Кухня"), ("Андрей", 268_000, "Плитка и работа"), ("Мама", 120_000, "Паркет")]
             let spends = shares.map { name, sum, what in

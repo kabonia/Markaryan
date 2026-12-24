@@ -173,6 +173,8 @@ struct TeamMemberPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 head(member)
+                facts(member)
+                topics(member)
                 deals(member)
                 duties(member)
                 if let note = member.note, !note.isEmpty {
@@ -215,6 +217,37 @@ struct TeamMemberPage: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
+    }
+
+    /// Заплатили, замечания, отставание — только то, что уже есть в объекте.
+    @ViewBuilder private func facts(_ member: ObjectTeamMember) -> some View {
+        let facts = MasterFacts.make(id: member.id, name: member.name, works: store.objectWorks, spends: store.objectMoney.spends.map { ($0.payee, $0.amount) })
+        let items: [(value: String, label: String)] = [
+            facts.paid > 0 ? (MoneyText.short(facts.paid), "заплатили".tr) : nil,
+            facts.total > 0 ? (String(format: "%lld из %lld".tr, facts.open, facts.total), "замечаний открыто".tr) : nil,
+            facts.late.map { $0 > 0 ? (String(format: "+%lld дн.".tr, $0), "от графика".tr) : ("0", "дней опоздания".tr) }
+        ].compactMap { $0 }
+        if !items.isEmpty { MaketNumbers(items: items) }
+    }
+
+    /// «О чём спросить»: собрано из графика, замечаний и доставок — читается одним взглядом перед звонком.
+    @ViewBuilder private func topics(_ member: ObjectTeamMember) -> some View {
+        let list = CallTopic.list(id: member.id, name: member.name, works: store.objectWorks)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 9) {
+                Text("О чём спросить").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                ForEach(list) { topic in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Circle().fill(topic.kind == .late ? Theme.danger : Theme.accent).frame(width: 6, height: 6).offset(y: -3).accessibilityHidden(true)
+                        Text(verbatim: String(format: topic.text.tr, topic.subject, topic.date.map(WorksWaiting.day) ?? "")).font(.body).foregroundStyle(Theme.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
     }
 
     private func deals(_ member: ObjectTeamMember) -> some View {

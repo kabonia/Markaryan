@@ -377,7 +377,7 @@ private struct WindowRoot: View {
 
     private var ownHeader: Bool {
         switch page.place {
-        case .objects, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad: return true
+        case .objects, .addRoom, .newObject, .offline, .send, .sendRoom, .sendTo, .sendFile, .cad: return true
         case .myFiles, .nikaSettings: return true // шапка страницы: «Назад» закрывает окно
         default: return false
         }

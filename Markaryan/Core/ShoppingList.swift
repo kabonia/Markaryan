@@ -937,10 +937,17 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
 // MARK: - Группы и итоги
 
 enum ShoppingGrouping: String, CaseIterable, Identifiable, Sendable {
-    case stage, section
+    case stage, section, shop, room
     var id: String { rawValue }
     /// «Этап» — только у пути ремонта; здесь — черновые, электрика, чистовые…
-    var title: String { self == .stage ? "По видам работ" : "По отделам" }
+    var title: String {
+        switch self {
+        case .stage: return "По видам работ"
+        case .section: return "По отделам"
+        case .shop: return "По магазинам"
+        case .room: return "По комнатам"
+        }
+    }
 }
 
 struct ShoppingGroup: Identifiable, Equatable, Sendable {
@@ -1384,6 +1391,30 @@ struct ShoppingList: Codable, Equatable, Sendable {
                 let list = visible.filter { $0.section == section }
                 return list.isEmpty ? nil : group(section.rawValue, section.title, section.symbol, list)
             }
+        case .shop:
+            return named(visible, rest: "Магазин не выбран", symbol: "bag") { $0.storeName.map { [$0] } ?? [] }.map { group($0, $1, $2, $3) }
+        case .room:
+            // Нужен в двух комнатах — отдельной группой: делить упаковку между ними нельзя.
+            return named(visible, rest: "Без комнаты", symbol: "square.split.bottomrightquarter") { origins(of: $0) }.map { group($0, $1, $2, $3) }
+        }
+    }
+
+    /// Группы по названию: у кого больше сумма, та выше; без названия — последней.
+    private func named(_ visible: [ShoppingItem], rest: String, symbol: String, _ names: (ShoppingItem) -> [String]) -> [(String, String, String, [ShoppingItem])] {
+        var order: [String] = [], lists: [String: [ShoppingItem]] = [:]
+        for item in visible {
+            let own = names(item).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let title = own.count > 2 ? "На несколько комнат" : own.joined(separator: ", ")
+            if lists[title] == nil { order.append(title) }
+            lists[title, default: []].append(item)
+        }
+        func sum(_ title: String) -> Double { (lists[title] ?? []).compactMap { $0.plannedTotal(reserve: reserve) }.reduce(0, +) }
+        let sorted = order.enumerated().filter { !$0.element.isEmpty }.sorted { a, b in
+            let one = sum(a.element), two = sum(b.element)
+            return one == two ? a.offset < b.offset : one > two
+        }.map(\.element)
+        return (sorted + (lists[""] == nil ? [] : [""])).map { title in
+            (title.isEmpty ? "rest" : "name-" + title, title.isEmpty ? rest : title, symbol, lists[title] ?? [])
         }
     }
 

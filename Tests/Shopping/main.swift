@@ -163,6 +163,20 @@ let groups = list.groups(by: .stage)
 check(groups.map(\.id) == ["finish", "tools"], "группы по этапам: \(groups.map(\.id))")
 check(list.groups(by: .section).map(\.id).contains("dryMixes"), "отделы: клей в сухих смесях")
 check(list.groups(by: .stage, stage: .tools).count == 1, "фильтр по этапу")
+// По магазинам и по комнатам: всё на месте, без магазина — последними, что нужно в двух комнатах — отдельно.
+var shops = ShoppingList(projectKey: "shops", title: "Дом", reservePercent: 0, now: t0)
+let bathRoom = ShoppingImportSource(key: "room-a", title: "Ванная"), hallRoom = ShoppingImportSource(key: "room-b", title: "Холл")
+shops.merge([ShoppingSourceLine(name: "Плитка", quantity: 10, unit: "м²", unitPrice: 2000), ShoppingSourceLine(name: "Клей", quantity: 2, unit: "шт", unitPrice: 600)], from: bathRoom, now: t0)
+shops.merge([ShoppingSourceLine(name: "Краска", quantity: 3, unit: "л", unitPrice: 700), ShoppingSourceLine(name: "Клей", quantity: 1, unit: "шт", unitPrice: 600)], from: hallRoom, now: t0)
+_ = shops.addCustom(name: "Перчатки", unit: "пара", count: 1, now: t0)
+for (name, shop) in [("Плитка", "Петрович"), ("Краска", "Строймаркет"), ("Клей", "Петрович")] {
+    if var item = shops.items.first(where: { $0.name == name }) { item.storeName = shop; shops.update(item, now: t0) }
+}
+let byShop = shops.groups(by: .shop), byRoom = shops.groups(by: .room)
+check(byShop.map(\.title) == ["Петрович", "Строймаркет", "Магазин не выбран"], "магазины по сумме, без магазина — последними: \(byShop.map(\.title))")
+check(byShop.map(\.items.count) == [2, 1, 1] && byShop.flatMap(\.items).count == shops.items.count, "ничего не потеряли и не задвоили")
+check(Set(byRoom.map(\.title)) == ["Ванная", "Холл", "Ванная, Холл", "Без комнаты"] && byRoom.last?.title == "Без комнаты", "комнаты: \(byRoom.map(\.title))")
+check(Set(byRoom.map(\.id)).count == byRoom.count, "номера групп разные")
 
 // 7. Штрихкоды.
 check(ShoppingBarcode.isValidGTIN("4006381333931"), "EAN‑13 с верной контрольной")

@@ -6,6 +6,7 @@ import SwiftUI
 struct ReceiptsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var query = ""
 
     /// Меньше восьми чеков видно и так.
@@ -22,9 +23,13 @@ struct ReceiptsView: View {
                 if found.isEmpty {
                     MaketEmptyState.nothingFound(query)
                 } else {
-                    VStack(spacing: 0) { ForEach(found) { row($0, last: $0.id == found.last?.id) } }
-                        .padding(.horizontal, 12).softCard()
+                    LazyVGrid(columns: columns, spacing: 14) { ForEach(found) { paper($0) } }
+                    if found.contains(where: { $0.recorded == 0 && $0.receipt.stageID == nil }) {
+                        Label { Text("С точкой — ещё не записан в «Потрачено»") } icon: { Circle().fill(Theme.fill).frame(width: 7, height: 7) }
+                            .font(.footnote).foregroundStyle(Theme.muted)
+                    }
                 }
+                MaketActionGroup { PlaceRow(.warranties, "checkmark.shield", "Гарантии", "чек не потеряется", last: true) }
             }
         }
         .maketPinned {
@@ -49,26 +54,55 @@ struct ReceiptsView: View {
         .fieldSurface(14)
     }
 
-    private func row(_ row: ReceiptRow, last: Bool) -> some View {
-        NavigationLink { ReceiptPage(id: row.id) } label: {
-            HStack(spacing: 12) {
-                ProjectPhotoByID(id: row.receipt.photoID, maxPixel: 300)
-                    .frame(width: 56, height: 68).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: row.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                    Text(verbatim: row.subtitle).font(.subheadline).foregroundStyle(row.recorded == 0 && row.receipt.stageID == nil ? Theme.warning : Theme.muted).lineLimit(3)
-                    Text(verbatim: CalculationEngine.money(row.receipt.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+    /// На телефоне три бумажки в ряд, с крупным шрифтом — две.
+    private var columns: [GridItem] { [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 150 : 100), spacing: 10, alignment: .top)] }
+
+    /// Чек — бумажкой: снимок, под ним сумма. Не записан в «Потрачено» — с жёлтой точкой.
+    private func paper(_ row: ReceiptRow) -> some View {
+        let loose = row.recorded == 0 && row.receipt.stageID == nil
+        return NavigationLink { ReceiptPage(id: row.id) } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                VStack(spacing: 0) {
+                    Color.clear.aspectRatio(0.98, contentMode: .fit)
+                        .overlay {
+                            if row.receipt.photoID != nil { ProjectPhotoByID(id: row.receipt.photoID, maxPixel: 420) } else { ReceiptLines() }
+                        }
+                        .clipped()
+                    Text(verbatim: CalculationEngine.money(row.receipt.total)).maketFont(16, .bold, relativeTo: .callout, digits: true).foregroundStyle(Theme.rgb(0x1B1C1F))
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 9).padding(.vertical, 8)
                 }
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                .background(Theme.rgb(0xF7F3E9))
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        if loose { Circle().fill(Theme.fill).frame(width: 7, height: 7).accessibilityLabel(Text("не записан в «Потрачено»")) }
+                        Text(verbatim: row.title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    }
+                    Text(verbatim: row.date.formatted(.dateTime.day().month(.abbreviated))).font(.footnote).foregroundStyle(Theme.muted)
+                }
+                .multilineTextAlignment(.leading)
             }
-            .padding(.vertical, 10)
-            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .buttonStyle(PressScaleStyle(scale: 0.97))
         .accessibilityElement(children: .combine)
+        .accessibilityHint(Text(verbatim: row.subtitle))
+    }
+}
+
+/// Чек без снимка — строчками, как настоящий.
+private struct ReceiptLines: View {
+    var body: some View {
+        GeometryReader { box in
+            VStack(alignment: .leading, spacing: box.size.height * 0.075) {
+                ForEach(Array([0.82, 0.6, 0.74, 0.48, 0.66].enumerated()), id: \.offset) { _, share in
+                    Capsule().fill(Theme.rgb(0xD8D2C4)).frame(width: box.size.width * share * 0.86, height: 5)
+                }
+            }
+            .padding(.leading, 10).padding(.top, 14)
+        }
+        .background(Theme.rgb(0xF7F3E9))
+        .accessibilityHidden(true)
     }
 }
 

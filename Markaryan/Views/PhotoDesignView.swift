@@ -103,14 +103,14 @@ struct PhotoDesignView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                if source == nil { hero }
+                if let source { if run == nil { stage(source) } } else { hero }
                 VStack(alignment: .leading, spacing: 14) {
                     if let source { work(source) } else { start }
                 }
                 .padding(.horizontal, 20).padding(.top, source == nil ? 0 : 12).padding(.bottom, 20)
                 .readableWidth()
             }
-            .ignoresSafeArea(.container, edges: source == nil ? .top : [])
+            .ignoresSafeArea(.container, edges: run == nil ? .top : [])
             .scrollDismissesKeyboard(.interactively)
             // Кнопка внизу, а ход, картинка и ошибка — вверху: экран сам едет к ним.
             .onChange(of: run == nil) { _, _ in toTop(proxy) }
@@ -119,9 +119,9 @@ struct PhotoDesignView: View {
         }
         .screenBackground()
         .maketPinned { bar }
-        // Пока фото нет, под шапкой снимок во всю ширину: название — крупно на нём.
-        .pageTitle(source == nil ? "" : "Дизайн по фото".tr).helperScreen("Дизайн по фото")
-        .toolbarBackground(source == nil ? .hidden : .automatic, for: .navigationBar)
+        // Снимок — во всю ширину под шапкой; название нужно, только пока ИИ рисует.
+        .pageTitle(run == nil ? "" : "Дизайн по фото".tr).helperScreen("Дизайн по фото")
+        .toolbarBackground(run == nil ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
         .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
@@ -218,6 +218,28 @@ struct PhotoDesignView: View {
 
     // MARK: Фото есть
 
+    /// Ваш снимок, а после рисования — шторка «сейчас и как станет»: во всю ширину, до самого верха.
+    @ViewBuilder private func stage(_ source: UIImage) -> some View {
+        if let current {
+            BeforeAfterSlider(before: source, after: current, opensItself: fresh, tagTop: 112) { viewing = PhotoSheetItem(image: current) }
+                .overlay(alignment: .top) { shade }
+                .id(shown)
+        } else {
+            Color.clear.frame(height: 430)
+                .overlay { Image(uiImage: source).resizable().scaledToFill() }
+                .clipped()
+                .overlay(alignment: .top) { shade }
+                .overlay { LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: UnitPoint(x: 0.5, y: 0.72), endPoint: .bottom).allowsHitTesting(false) }
+                .overlay(alignment: .bottomTrailing) { AnotherPhotoMenu(camera: { showCamera = true }, gallery: { showGallery = true }).padding(.trailing, 20).padding(.bottom, 18) }
+                .accessibilityElement(children: .contain)
+        }
+    }
+
+    /// Часы и «Назад» читаются на любом снимке.
+    private var shade: some View {
+        LinearGradient(colors: [Color.black.opacity(0.5), Color.black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 130).allowsHitTesting(false)
+    }
+
     @ViewBuilder private func work(_ source: UIImage) -> some View {
         Group {
             if let run {
@@ -225,13 +247,10 @@ struct PhotoDesignView: View {
             } else if let failure, current == nil {
                 DesignFailureCard(text: failure) { generate() }
             } else if let current {
-                result(before: source, after: current)
+                result(after: current)
             }
         }
         .id(Self.top)
-        if current == nil, run == nil {
-            SourcePhotoCard(image: source, camera: { showCamera = true }, gallery: { showGallery = true })
-        }
         if let problem { DesignFailureCard(text: problem) }
         if run == nil, current == nil { qualityBanner }
         if let current, run == nil {
@@ -261,19 +280,19 @@ struct PhotoDesignView: View {
         DesignBlock(title: "Стиль", asks: choice.mode == .redesign && choice.style == nil) {
             StyleStrip(selection: styleBinding, none: choice.mode == .refine ? "Как сейчас" : nil)
         }
+        if choice.mode == .redesign { keepBlock }
         DesignBlock(title: "Пожелания", value: choice.mode == .refine ? nil : "по желанию") {
             TextField(wishesExample.tr, text: $choice.wishes, axis: .vertical).lineLimit(2...5).padding(14).fieldSurface()
         }
         DisclosureGroup(isExpanded: $moreSettings) {
             VStack(alignment: .leading, spacing: 14) {
-                keepBlock
                 MaterialReferencesSection(items: $materials, screen: "Дизайн по фото / Live", room: choice.room?.title ?? "не выбрано")
             }
             .padding(.top, 12)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Ещё настройки").font(.cardTitle).foregroundStyle(Theme.ink)
-                Text("что оставить как есть, своя плитка и мебель").captionStyle().multilineTextAlignment(.leading)
+                Text("своя плитка и мебель").captionStyle().multilineTextAlignment(.leading)
             }
             .frame(minHeight: 48)
         }
@@ -292,12 +311,11 @@ struct PhotoDesignView: View {
     }
 
     private var keepBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Оставить как есть").font(.headline).foregroundStyle(Theme.ink)
+        DesignBlock(title: "Что оставить?", value: "что трогать нельзя") {
             FlowLayout(spacing: 8) {
                 ForEach(PhotoDesignKeep.allCases) { item in
                     let on = choice.keep.contains(item.rawValue)
-                    GlassChip(item.title, icon: on ? "checkmark" : nil, selected: on) {
+                    GlassChip(item.title, icon: on ? "lock.fill" : "lock.open", selected: on) {
                         if on { choice.keep.remove(item.rawValue) } else { choice.keep.insert(item.rawValue) }
                     }
                 }
@@ -315,12 +333,9 @@ struct PhotoDesignView: View {
 
     // MARK: Результат
 
-    private func result(before: UIImage, after: UIImage) -> some View {
+    private func result(after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .id(shown)
-            Text(verbatim: variantTitle).font(.cardTitle).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: variantTitle).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button("Приблизить") { Haptics.tap(); viewing = PhotoSheetItem(image: after) }
                     .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
@@ -1096,12 +1111,15 @@ struct BeforeAfterSlider: View {
     var madeByAI = true
     /// Только что готово: шторка один раз сама открывается от «Сейчас» к «Как станет».
     var opensItself = false
+    /// Отступ меток сверху: снимок под шапкой — метки ниже неё.
+    var tagTop: CGFloat = 10
     /// Касание — во весь экран.
     var onOpen: (() -> Void)? = nil
     @State private var split: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(before: UIImage, after: UIImage, madeByAI: Bool = true, opensItself: Bool = false, onOpen: (() -> Void)? = nil) {
+    init(before: UIImage, after: UIImage, madeByAI: Bool = true, opensItself: Bool = false, tagTop: CGFloat = 10, onOpen: (() -> Void)? = nil) {
+        self.tagTop = tagTop
         self.before = before
         self.after = after
         self.madeByAI = madeByAI
@@ -1128,9 +1146,9 @@ struct BeforeAfterSlider: View {
                     .frame(width: 44, height: 44).background(Theme.fill, in: MaketPlate())
                     .offset(x: min(width - 44, max(0, width * split - 22)))
                 MaketTag("Сейчас", kind: .photo).opacity(split > 0.18 ? 1 : 0)
-                    .frame(maxHeight: .infinity, alignment: .top).padding(10)
+                    .frame(maxHeight: .infinity, alignment: .top).padding(.horizontal, 10).padding(.top, tagTop)
                 MaketTag("Как станет", kind: .photo).opacity(split < 0.78 ? 1 : 0)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.horizontal, 10).padding(.top, tagTop)
                 if madeByAI {
                     MadeByAIBadge()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(10)
@@ -1174,7 +1192,7 @@ struct MadeByAIBadge: View {
 
 /// «Оставить как есть» в дизайне по фото: что ИИ не трогает.
 enum PhotoDesignKeep: String, CaseIterable, Identifiable {
-    case openings, pipes, floor
+    case openings, floor, ceiling, pipes
     var id: String { rawValue }
 
     /// Русский ключ.
@@ -1183,12 +1201,14 @@ enum PhotoDesignKeep: String, CaseIterable, Identifiable {
         case .openings: "Окно и дверь"
         case .pipes: "Трубы и розетки"
         case .floor: "Пол"
+        case .ceiling: "Потолок"
         }
     }
 
     var english: String {
         switch self {
         case .openings: "windows and doors (position, size, frames)"
+        case .ceiling: "the ceiling"
         case .pipes: "pipes, risers, sockets and switches"
         case .floor: "the floor covering"
         }
