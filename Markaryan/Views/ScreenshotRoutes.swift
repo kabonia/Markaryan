@@ -35,7 +35,7 @@ enum ScreenshotRoute {
     /// ещё одного NavigationStack: страницы уходили в наружный стек и накрывали вкладки, а `AppNavigator` сбрасывал
     /// внутренний — и на экране оставалась пустая белая страница со стрелкой.
     static func isWholeApp(_ route: String) -> Bool {
-        if ["root", "tour", "nav-selftest"].contains(route) || frame[route] != nil { return true }
+        if ["root", "tour", "nav-selftest"].contains(route) || frame[route] != nil || route.hasPrefix("look-") { return true }
         // «Деньги» на примере: страницы — поверх настоящих вкладок, у окон стек свой.
         if route.hasPrefix("money-") { return true }
         let sample = "maket-a2-"
@@ -114,6 +114,9 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("money-") {
             // «Деньги» на заполненном примере: корень, траты, чеки, платежи, закупка и их окна — Views/MoneyDemo.swift.
             MoneyDemoRoute(route: String(route.dropFirst("money-".count)))
+        } else if route.hasPrefix("look-") {
+            // «Дом» во всех состояниях: новичок, первые дела, работы идут, «окно крупно», новости, «Простой вид».
+            HomeLookRoute(state: String(route.dropFirst("look-".count)))
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
@@ -1012,6 +1015,81 @@ struct MaketA2Route: View {
             UserDefaults.standard.set("Елена", forKey: MaketUserName.key)
         }
     }
+}
+
+/// «Дом» для снимков: `look-first1`…`3` — три дела новичка, `look-house` — дом, где идут работы, `look-flat` — квартира, `look-done` —
+/// всё принято, `look-peek`, `look-room` — окно крупно, `look-story`, `look-picks`, `look-simple`.
+struct HomeLookRoute: View {
+    let state: String
+    @EnvironmentObject private var store: AppStore
+    @State private var ready = false
+
+    var body: some View {
+        Group {
+            if ready { RootView() } else { Theme.background.ignoresSafeArea() }
+        }
+        .onAppear {
+            guard !ready else { return }
+            seed()
+            ready = true
+        }
+    }
+
+    private func seed() {
+        let defaults = UserDefaults.standard
+        defaults.set("Анна", forKey: MaketUserName.key)
+        defaults.set(true, forKey: "hint.objectsInHeader")
+        defaults.set(state == "simple", forKey: HomeSimple.key)
+        if state == "peek" { HomeDemo.open = .feature(3); return }
+        let first = state.hasPrefix("first")
+        let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом на Лесной", address: "")) : store.createProject(name: "Дом на Лесной", address: "")
+        guard var workspace = store.workspaceSnapshot(id) else { return }
+        workspace.passport.name = state == "flat" ? "Квартира на Лесной" : "Дом на Лесной"
+        var rooms = ScreenshotRoute.sampleApartment().rooms
+        if first {
+            rooms = Array(rooms.filter { !$0.proposals.isEmpty }.prefix(1))
+            if state == "first1" { rooms = rooms.map { var room = $0; room.proposals = []; return room } }
+            defaults.set(id.uuidString, forKey: FirstEvening.objectKey)
+        }
+        workspace.floorPlans = rooms
+        if !first { works(&workspace, rooms) }
+        store.replaceWorkspace(workspace)
+        store.setObjectKind(state == "flat" ? .apartment : .house)
+        switch state {
+        case "room": HomeDemo.open = rooms.first.map { .room($0.id) }
+        case "story", "picks": HomeDemo.sheet = state
+        default: break
+        }
+    }
+
+    private func works(_ workspace: inout ProjectWorkspace, _ rooms: [FloorPlan]) {
+        let day: TimeInterval = 86_400, now = Date()
+        let oleg = ObjectTeamMember(name: "Олег", role: "master", phone: "+79990000000")
+        workspace.team = [oleg]
+        func task(_ title: String, _ room: Int, _ status: ProjectTaskStatus) -> ProjectTask {
+            var task = ProjectTask(title: title, assignee: "Олег", status: status)
+            task.roomID = rooms.indices.contains(room) ? rooms[room].id : nil
+            return task
+        }
+        workspace.tasks = [task("Штукатурка", 0, .done), task("Плитка", 1, .inProgress), task("Покраска", 2, .done), task("Розетки", 2, .planned)]
+        var book = ObjectWorks()
+        let plaster = WorkItem(title: "Штукатурка стен", place: "гостиная", start: now - 4 * day, end: now, status: .inProgress, progress: 1, assigneeID: oleg.id, assignee: oleg.name)
+        let paint = WorkItem(title: "Покраска стен", place: "спальня", start: now + 3 * day, end: now + 5 * day, assigneeID: oleg.id, assignee: oleg.name)
+        book.schedule = [plaster, paint]
+        book.handovers = [Handover(id: plaster.id, workerID: oleg.id, worker: oleg.name, at: now - 3_600)]
+        var report = DailyReport(date: now, author: "Олег", authorID: oleg.id)
+        report.crew = UUID()
+        report.needs = "Куда выводим розетки у кровати?"
+        report.createdAt = now - 7_200
+        book.reports = [report]
+        workspace.works = book
+    }
+}
+
+/// Что открыть на «Доме» сразу — только для снимков.
+@MainActor enum HomeDemo {
+    static var open: HomePeek.Page?
+    static var sheet: String?
 }
 
 /// Снимок одного маршрута: приложение целиком — как есть, отдельный экран — в своём стеке.

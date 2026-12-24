@@ -64,6 +64,9 @@ struct HomeRootView: View {
         }
         .onAppear {
             if store.isActiveObjectBlank, beganIn.isEmpty { beganIn = began }
+            #if DEBUG
+            if let page = HomeDemo.open { HomeDemo.open = nil; present(HomePeek(page: page)) }
+            #endif
             guard !hintSeen else { return }
             hintSeen = true
             showsHint = !store.isFreshStart

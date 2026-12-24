@@ -3,7 +3,11 @@
 #   bash tools/mac-shots.sh                     — все экраны из tools/mac-shots.routes, день и вечер
 #   bash tools/mac-shots.sh maket-home calcs    — только названные
 #   PUSH=ui-shots-mac bash tools/mac-shots.sh   — ещё и положить снимки в ветку ui-shots-mac
-#   SMALL=1 …                                    — на самом маленьком iPhone, что есть в симуляторе
+#   SMALL=1 …                                    — на самом маленьком iPhone, что есть в симуляторе; PAD=1 — на iPad
+#   LOOKS=evening …                              — только вечер (или только day)
+#   TEXT=accessibility-medium …                  — с крупным шрифтом (размеры — xcrun simctl ui help content_size)
+#   APP=путь.app …                               — взять готовую сборку для симулятора, не собирать
+#   SHEETS=1 …                                   — в ветку уходят листы по три экрана, а не отдельные снимки
 # Снимки — build/mac/shots/<день|вечер>/<маршрут>.jpg. В них только примеры из приложения, личных данных нет.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,11 +30,18 @@ cp Markaryan/AIServer.example.plist "$PLIST"
 routes="$*"
 [ -n "$routes" ] || routes=$(grep -v '^#' tools/mac-shots.routes | tr '\n' ' ')
 
-device=$(xcrun simctl list devices available -j | SMALL="${SMALL:-}" python3 -c "
+# На чужой машине маленького iPhone может не быть — заводим свой.
+if [ -n "${SMALL:-}" ] && ! xcrun simctl list devices available | grep -qE 'iPhone (SE|[0-9]+ mini|[0-9]+e )'; then
+  runtime=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and 'iOS' in x['name']]; print(r[-1] if r else '')")
+  xcrun simctl create 'iPhone SE (3rd generation)' com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime" >/dev/null 2>&1 || true
+fi
+device=$(xcrun simctl list devices available -j | SMALL="${SMALL:-}" PAD="${PAD:-}" python3 -c "
 import json,os,sys
 d=json.load(sys.stdin)['devices']
-phones=[x for r in sorted(d) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')]
-if os.environ['SMALL']:
+phones=[x for r in sorted(d) if 'iOS' in r for x in d[r] if x['name'].startswith('iPad' if os.environ['PAD'] else 'iPhone')]
+if os.environ['PAD']:
+    phones=[x for x in phones if '13' in x['name']] or phones
+elif os.environ['SMALL']:
     small=[x for x in phones if 'SE' in x['name'] or 'mini' in x['name'] or x['name'].endswith('e')]
     phones=small or phones
 else:
@@ -43,21 +54,26 @@ echo "Симулятор: ${device#* } · ветка $(git branch --show-current
 # Версия нужна тому, кто чинит: старый компилятор не осиливает длинные строки, которые новый принимает.
 echo "$(xcodebuild -version | tr '\n' ' ')· $(xcrun swift --version 2>/dev/null | grep -oE 'Swift version [0-9.]+' | head -1)"
 
-echo "$(date +%H:%M) сборка для симулятора…"
-# Собирать дальше после первой ошибки: одним запуском видны все, а не по одной за раз.
-if ! caffeinate -i xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug -destination "id=$udid" \
-    -derivedDataPath "$OUT/DerivedData" -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build \
-    > "$OUT/shots-build.log" 2>&1; then
-  grep -E "error:" "$OUT/shots-build.log" | sort -u | head -60 >&2
-  stop "приложение не собралось. Весь журнал: $OUT/shots-build.log"
+if [ -n "${APP:-}" ]; then
+  app="$APP"
+else
+  echo "$(date +%H:%M) сборка для симулятора…"
+  # Собирать дальше после первой ошибки: одним запуском видны все, а не по одной за раз.
+  if ! caffeinate -i xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug -destination "id=$udid" \
+      -derivedDataPath "$OUT/DerivedData" -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build \
+      > "$OUT/shots-build.log" 2>&1; then
+    grep -E "error:" "$OUT/shots-build.log" | sort -u | head -60 >&2
+    stop "приложение не собралось. Весь журнал: $OUT/shots-build.log"
+  fi
+  app=$(ls -d "$OUT"/DerivedData/Build/Products/Debug-iphonesimulator/*.app | head -1)
 fi
-app=$(ls -d "$OUT"/DerivedData/Build/Products/Debug-iphonesimulator/*.app | head -1)
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 
 xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl bootstatus "$udid" -b >/dev/null
 xcrun simctl install "$udid" "$app"
 xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+[ -z "${TEXT:-}" ] || xcrun simctl ui "$udid" content_size "$TEXT" || true
 for right in location camera photos microphone; do xcrun simctl privacy "$udid" grant "$right" "$bundle" 2>/dev/null || true; done
 
 shoot() {  # папка, приставка маршрута
@@ -85,8 +101,8 @@ shoot() {  # папка, приставка маршрута
     xcrun simctl io "$udid" screenshot --type=png "$SHOTS/$folder/$name.png" >/dev/null 2>&1 || echo "не снялся: $name"
   done
 }
-echo "$(date +%H:%M) снимаю день…"; shoot day ""
-echo "$(date +%H:%M) снимаю вечер…"; shoot evening "evening:"
+case "${LOOKS:-day evening}" in *day*) echo "$(date +%H:%M) снимаю день…"; shoot day "" ;; esac
+case "${LOOKS:-day evening}" in *evening*) echo "$(date +%H:%M) снимаю вечер…"; shoot evening "evening:" ;; esac
 xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
 
 for file in "$SHOTS"/*/*.png; do
@@ -98,10 +114,15 @@ echo "Снимков: $(ls "$SHOTS"/*/*.jpg 2>/dev/null | wc -l | tr -d ' '). П
 if [ -n "${PUSH:-}" ]; then
   # Отдельная ветка без истории кода: только картинки.
   case "$PUSH" in ui-shots*) ;; *) stop "ветка для снимков должна начинаться с ui-shots" ;; esac
-  remote=$(git remote get-url origin)
+  remote="${PUSH_URL:-$(git remote get-url origin)}"
   from=$(git rev-parse --short HEAD)
   tmp=$(mktemp -d)
-  cp -R "$SHOTS"/. "$tmp"/
+  if [ -n "${SHEETS:-}" ]; then
+    xcrun swift tools/mac-sheets.swift "$tmp" "$SHOTS"/*/*.jpg
+    cp "$SHOTS"/*.txt "$tmp"/ 2>/dev/null || true
+  else
+    cp -R "$SHOTS"/. "$tmp"/
+  fi
   ( cd "$tmp" && git init -q && git checkout -q -b "$PUSH" && git add . \
     && git -c user.name=ui-shots -c user.email=ui-shots@users.noreply.github.com commit -q -m "Снимки экранов: $from" \
     && git push -q -f "$remote" "$PUSH" )

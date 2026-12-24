@@ -233,7 +233,12 @@ struct HomeStories: View {
         Group {
             if !list.isEmpty { HomeStoriesRow(stories: list, seen: seen) { opened = Opened(id: $0) }.padding(.top, 6) }
         }
-        .onAppear { if before == nil { before = seen } }
+        .onAppear {
+            if before == nil { before = seen }
+            #if DEBUG
+            if HomeDemo.sheet == "story", !list.isEmpty { HomeDemo.sheet = nil; opened = Opened(id: 0) }
+            #endif
+        }
         .onChange(of: phase) { _, now in if now == .background { before = seen } }
         .fullScreenCover(item: $opened) { item in
             HomeStoryView(stories: list, start: item.id, onSeen: mark) { place in
@@ -267,7 +272,7 @@ struct HomePicksRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Часто берёте").font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Button("Настроить") { Haptics.tap(); choosing = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                Button("Изменить") { Haptics.tap(); choosing = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: perRow), spacing: 12) {
                 ForEach(HomePicks.read(saved), id: \.key) { spot in
@@ -277,6 +282,9 @@ struct HomePicksRow: View {
         }
         .padding(.horizontal, 2)
         .sheet(isPresented: $choosing) { HomePicksSheet(saved: $saved) }
+        #if DEBUG
+        .onAppear { if HomeDemo.sheet == "picks" { HomeDemo.sheet = nil; choosing = true } }
+        #endif
     }
 }
 
