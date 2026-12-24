@@ -211,25 +211,19 @@ struct MaketModelView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 chipMark(room.id, status)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(captions[room.id] ?? info?.name ?? room.name.tr)
-                        .font((compactChips ? Font.footnote : Font.subheadline).weight(.semibold))
-                        .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
-                        .lineLimit(1)
-                    // На плане (2D) — площадь под названием, как на макете.
-                    if !threeD && captions[room.id] == nil {
-                        Text(Units.area(MaketLayout.area(room.outline), digits: 1))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.muted)
-                            .lineLimit(1)
-                    }
+                let words = compactChips ? Font.footnote : Font.subheadline
+                Text(captions[room.id] ?? info?.name ?? room.name.tr).font(words.weight(.semibold)).foregroundStyle(on ? Theme.onSelectedChip : Theme.onScene)
+                // Площадь рядом с именем: «Гостиная 18,0».
+                if captions[room.id] == nil {
+                    Text(verbatim: Units.area(MaketLayout.area(room.outline), digits: 1)).font(words.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(on ? Theme.onSelectedChip : Theme.sceneAccent)
                 }
             }
+            .lineLimit(1)
             .padding(.leading, hasMark(room.id, status) ? 5 : 12).padding(.trailing, 12)
             .frame(minHeight: compactChips ? 28 : 34)
-            .background(on ? Theme.selectedChip : Color.white, in: MaketPlate(limit: 10))
-            .shadow(color: Theme.Model.shadow, radius: 6, x: 0, y: 3)
-            Rectangle().fill(Color.white).frame(width: 2, height: compactChips ? 10 : 16)
+            .background(on ? Theme.selectedChip : Theme.photoTag, in: Capsule())
+            Rectangle().fill(on ? Theme.selectedChip : Theme.photoTag).frame(width: 2, height: compactChips ? 10 : 16)
             Circle().fill(status.fill).frame(width: 10, height: 10)
                 .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
         }

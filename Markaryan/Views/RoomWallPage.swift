@@ -23,6 +23,7 @@ struct RoomWallPage: View {
     @State private var tagging: PhotoSheetItem?
     @State private var viewing: ProjectPhoto?
     @State private var file: SharedFile?
+    @State private var lens = false
 
     enum Side: Hashable { case wall, inside }
 
@@ -77,6 +78,9 @@ struct RoomWallPage: View {
         .sheet(item: $tagging) { MaketPhotoTagSheet(image: $0.image, room: planID, wall: wall, hidden: side == .inside).presentationDetents([.medium, .large]) }
         .fullScreenCover(item: $viewing) { MaketPhotoViewer(photoID: $0.id, among: photos.map(\.id)) }
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
+        .fullScreenCover(isPresented: $lens) {
+            if let pair = store.wallLens(planID, wall: wall) { RoomWallLens(room: plan.name.tr, opened: pair.open, now: pair.now) }
+        }
     }
 
     // MARK: Развёртка
@@ -173,6 +177,11 @@ struct RoomWallPage: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        if store.wallLens(planID, wall: wall) != nil {
+            MaketActionGroup {
+                MaketActionRow(symbol: "magnifyingglass", title: "Заглянуть в стену", detail: "лупой по вашему фото до отделки") { lens = true }
+            }
+        }
     }
 
     /// Что каким цветом: только то, что есть на этой стене.

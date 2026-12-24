@@ -1134,8 +1134,23 @@ private struct RoomShot: View {
             case "variant": if let design = room.chosenProposal { NavigationStack { RoomVariantPage(planID: room.id, proposalID: design.id) } }
             case "compare": NavigationStack { RoomComparePage(planID: room.id) }.onAppear { second(room) }
             case "room-hub": PlaceRoute(place: .room(room.id))
+            case "room-time": RoomTimeView(plan: room) {}.onAppear { photos(room) }
+            case "room-lens":
+                if let pair = store.wallLens(room.id) {
+                    RoomWallLens(room: room.name.tr, opened: pair.open, now: pair.now)
+                } else {
+                    Color.clear.screenBackground().onAppear { photos(room) }
+                }
             default: PlaceRoute(place: .room(room.id, Self.tabs[route] ?? .design))
             }
+        }
+    }
+
+    /// Снимки одного места в разные дни: голые стены, до закрытия стены и готово.
+    private func photos(_ room: FloorPlan) {
+        for (name, hidden, days) in [("room-before", true, 40.0), ("room-clean", false, 12.0), ("room-after", false, 1.0)] {
+            guard let image = UIImage(named: name) else { continue }
+            _ = try? store.addProjectPhoto(image, caption: "", roomID: room.id, wall: nil, hidden: hidden, takenAt: Date().addingTimeInterval(-days * 86_400))
         }
     }
 

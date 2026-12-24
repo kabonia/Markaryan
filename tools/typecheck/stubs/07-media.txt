@@ -164,6 +164,9 @@ class VNBarcodeObservation: VNRectangleObservation { var symbology: VNBarcodeSym
 class VNRequest: NSObject { init(); init(completionHandler: VNRequestCompletionHandler? = nil); var completionHandler: VNRequestCompletionHandler? { get }; func cancel() }
 class VNImageBasedRequest: VNRequest { var regionOfInterest: CGRect }
 class VNDetectBarcodesRequest: VNImageBasedRequest { var symbologies: [VNBarcodeSymbology]; func supportedSymbologies() throws -> [VNBarcodeSymbology]; var results: [VNBarcodeObservation]? { get } }
+class VNImageAlignmentObservation: VNObservation {}
+class VNImageHomographicAlignmentObservation: VNImageAlignmentObservation { var warpTransform: simd_float3x3 { get } }
+class VNHomographicImageRegistrationRequest: VNImageBasedRequest { init(targetedCGImage: CGImage, options: [VNImageOption: Any] = [:]); init(targetedCGImage: CGImage, options: [VNImageOption: Any], completionHandler: VNRequestCompletionHandler? = nil); var results: [VNImageHomographicAlignmentObservation]? { get } }
 class VNImageRequestHandler: NSObject { init(cgImage: CGImage, options: [VNImageOption: Any] = [:]); init(cgImage: CGImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(ciImage: CIImage, options: [VNImageOption: Any] = [:]); init(ciImage: CIImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(cvPixelBuffer: CVPixelBuffer, options: [VNImageOption: Any] = [:]); init(cvPixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(data: Data, options: [VNImageOption: Any] = [:]); init(url: URL, options: [VNImageOption: Any] = [:]); func perform(_ r: [VNRequest]) throws }
 
 // CoreML

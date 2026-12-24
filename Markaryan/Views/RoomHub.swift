@@ -191,6 +191,11 @@ struct RoomTimeView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var index: Int?
+    /// Ролик: снимки сменяются сами от первого до последнего.
+    @State private var playing = false
+    @State private var lens = false
+    /// Весь ролик — секунд десять, но не дольше трёх на снимок.
+    private static let film = 10.0
 
     private enum Shot: Identifiable {
         case photo(ProjectPhoto), future
@@ -231,6 +236,21 @@ struct RoomTimeView: View {
         }
         .overlay(alignment: .top) { top(shots, now) }
         .background { Theme.background.ignoresSafeArea() }
+        .task(id: playing) { await play(shots.count) }
+        .fullScreenCover(isPresented: $lens) {
+            if let pair = store.wallLens(plan.id) { RoomWallLens(room: plan.name.tr, opened: pair.open, now: pair.now) }
+        }
+    }
+
+    private func play(_ count: Int) async {
+        guard playing, count > 1 else { return }
+        index = 0
+        for next in 1..<count {
+            try? await Task.sleep(for: .seconds(min(3, Self.film / Double(count))))
+            guard !Task.isCancelled, playing else { return }
+            withAnimation(.easeInOut(duration: 0.6)) { index = next }
+        }
+        playing = false
     }
 
     private func top(_ shots: [Shot], _ now: Int) -> some View {
@@ -266,7 +286,7 @@ struct RoomTimeView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(Array(shots.enumerated()), id: \.element.id) { number, shot in
-                            Button { Haptics.selection(); withAnimation(.easeInOut(duration: 0.3)) { index = number } } label: {
+                            Button { Haptics.selection(); playing = false; withAnimation(.easeInOut(duration: 0.3)) { index = number } } label: {
                                 picture(shot).frame(width: 66, height: 66)
                                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                     .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(number == now ? Theme.fill : Color.clear, lineWidth: 3) }
@@ -282,6 +302,14 @@ struct RoomTimeView: View {
             }
             Text(shots.count < 3 ? "Снимайте с одной точки — будет видно, как комната меняется." : "Листайте снимки пальцем. Последний — ваш дизайн.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if shots.count > 1 {
+                MaketButtonRow {
+                    if store.wallLens(plan.id) != nil {
+                        MaketButton(title: "Заглянуть в стену", icon: "magnifyingglass", primary: false, fill: true) { playing = false; lens = true }
+                    }
+                    MaketButton(title: playing ? "Стоп" : "Ролик", icon: playing ? "stop.fill" : "play.fill", primary: false, fill: true) { playing.toggle() }
+                }
+            }
             Button { Haptics.tap(); leave() } label: { MaketButtonFace(title: "Снять комнату сегодня", icon: "camera", kind: .primary) }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         }
@@ -293,6 +321,7 @@ struct RoomTimeView: View {
     }
 
     private func step(_ by: Int, from now: Int, of count: Int) {
+        playing = false
         guard (0..<count).contains(now + by) else { return }
         Haptics.selection()
         withAnimation(.easeInOut(duration: 0.3)) { index = now + by }

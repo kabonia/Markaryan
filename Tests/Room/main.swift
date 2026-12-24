@@ -882,4 +882,37 @@ var detailed = living
 detailed.features = [PlanFeature(kind: .socket)]
 check(PlanChange.differs(living, detailed), "Найденные детали уходят соавторам")
 
+// «Заглянуть в стену»: какие снимки сложить.
+do {
+    let bare = UUID(), wires = UUID(), plaster = UUID(), done = UUID(), other = UUID()
+    typealias Shot = WallLens.Shot
+    let photos = [Shot(id: bare, date: day(0), wall: nil, hidden: false), Shot(id: wires, date: day(5), wall: 0, hidden: true),
+                  Shot(id: plaster, date: day(20), wall: nil, hidden: false), Shot(id: other, date: day(40), wall: 2, hidden: false), Shot(id: done, date: day(30), wall: 0, hidden: false)]
+    var pair = WallLens.pair(photos)
+    check(pair?.open == wires && pair?.now == done, "та же стена важнее более свежего снимка чужой")
+    pair = WallLens.pair(photos.filter { $0.id != done })
+    check(pair?.open == wires && pair?.now == plaster, "нет той же стены — снимок комнаты целиком")
+    check(WallLens.pair(photos.filter { $0.id == bare || $0.id == wires }) == nil, "после открытой стены ничего не сняли — складывать нечего")
+    check(WallLens.pair(photos.filter { !$0.hidden }) == nil, "открытую стену не снимали")
+    check(WallLens.pair([Shot(id: wires, date: day(5), wall: 0, hidden: true), Shot(id: other, date: day(9), wall: 2, hidden: false)]) == nil, "две разные стены не складываем")
+
+    let home = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+    check(WallLens.isSane(home), "кадр на месте")
+    check(WallLens.isSane([CGPoint(x: 0.1, y: -0.05), CGPoint(x: 1.08, y: 0.03), CGPoint(x: 1.02, y: 1.1), CGPoint(x: 0.06, y: 0.95)]), "сняли чуть с другой точки")
+    check(!WallLens.isSane(Array(home.reversed())), "вывернутый кадр")
+    check(!WallLens.isSane(home.map { CGPoint(x: 0.4 + $0.x * 0.1, y: 0.4 + $0.y * 0.1) }), "крошечный кадр")
+    check(!WallLens.isSane(home.map { CGPoint(x: $0.x + 0.7, y: $0.y) }), "уехавший кадр")
+    check(!WallLens.isSane([home[0], home[1], home[2], CGPoint(x: CGFloat.nan, y: 1)]), "не число")
+    check(!WallLens.isSane([]), "пусто")
+
+    let far = WallLens.Fit(scale: 9, x: -4, y: .nan).clamped()
+    check(far.scale == 3 && far.x == -0.6 && far.y == 0, "дальше полукадра не двигаем")
+    var kept: [WallLens.Kept] = []
+    for i in 0..<40 { kept = WallLens.remember(.init(scale: 1.1), for: "\(i)", in: kept) }
+    check(kept.count == 30 && kept.first?.key == "39", "помним последние тридцать")
+    kept = WallLens.remember(.init(scale: 1.4), for: "20", in: kept)
+    check(kept.count == 30 && kept.first?.fit.scale == 1.4, "та же пара — обновили")
+    check(!WallLens.remember(.init(), for: "20", in: kept).contains { $0.key == "20" }, "сбросили — забыли")
+}
+
 print("Room tests passed: \(passed)")

@@ -173,6 +173,7 @@ struct RoomChoiceSheet: View {
         MaketFitSheet(guess: 520) {
             VStack(alignment: .leading, spacing: 12) {
                 WindowHeader(title: title)
+                map
                 MaketActionGroup {
                     if whole {
                         row(.whole, title: store.wholeTitle.tr, note: PlanCounts.rooms(store.floorPlans.count) + " · " + area(store.floorPlans)) {
@@ -194,6 +195,29 @@ struct RoomChoiceSheet: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }
+    }
+
+    /// Комнаты на плане: где она, видно быстрее, чем в списке. Комнат меньше трёх — хватает строк.
+    @ViewBuilder private var map: some View {
+        let layout = MaketLayout.cached(store.floorPlans)
+        if whole, store.floorPlans.count > 2, !layout.isEmpty {
+            MaketModelView(layout: layout, rooms: MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks), threeD: false, selected: touched,
+                           compactChips: true, showsSizes: false,
+                           insets: EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+                .frame(height: 230)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                // Те же комнаты — строками ниже.
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var touched: Binding<UUID?> {
+        Binding(get: { if case .room(let id) = current { return id } else { return nil } }, set: { id in
+            guard let id else { return }
+            Haptics.selection()
+            pick(.room(id))
+        })
     }
 
     private func area(_ plans: [FloorPlan]) -> String { Units.area(plans.reduce(0) { $0 + $1.area }) }
