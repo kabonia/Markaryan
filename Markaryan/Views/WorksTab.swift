@@ -207,9 +207,9 @@ private struct WeekStrip: View {
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 74)
-            .background(on ? Theme.fill : Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .background(on ? Theme.fill : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             // Сегодня видно и когда выбран другой день: жёлтая рамка.
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(isToday && !on ? Theme.fill : Theme.hairline, lineWidth: isToday && !on ? 2.5 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(isToday && !on ? Theme.fill : Theme.outline, lineWidth: isToday && !on ? 2.5 : 1))
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .accessibilityLabel(Text(spoken(date, isToday: isToday, mark: mark)))

@@ -776,10 +776,10 @@ private struct StudioCatalogChip: View {
                 if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
                 Text(title.tr).font(.system(size: 13, weight: selected ? .bold : .semibold)).lineLimit(1)
             }
-            .foregroundStyle(selected ? Theme.onAccent : Theme.inkSecondary)
+            .foregroundStyle(selected ? Theme.onChosen : Theme.inkSecondary)
             .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(selected ? Theme.fill : Theme.panel, in: MaketPlate())
+            .background(selected ? Theme.chosen : Theme.secondPlate, in: MaketPlate())
             .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Self.border, lineWidth: 1))
             .tapArea(4, .vertical)
         }

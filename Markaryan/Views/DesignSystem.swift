@@ -961,7 +961,7 @@ struct GlassChip: View {
                 Text(title.tr).lineLimit(1)
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
+            .foregroundStyle(selected ? Theme.onChosen : Theme.ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .background { MaketChoicePlate(selected: selected) }
@@ -973,8 +973,8 @@ struct GlassChip: View {
     }
 }
 
-/// Подложка выбора — одна на чипы, вкладки и дни недели: выбрано — жёлтая, нет — карточка с тонкой линией.
-/// Текст поверх: выбрано — `Theme.onAccent`, нет — `Theme.ink`.
+/// Подложка выбора — одна на чипы и вкладки: выбрано — светлая плашка (в светлом виде — графит), нет — тихая заливка.
+/// Текст поверх: выбрано — `Theme.onChosen`, нет — `Theme.ink`.
 struct MaketChoicePlate: View {
     let selected: Bool
     var limit: CGFloat = 12

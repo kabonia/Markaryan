@@ -581,10 +581,10 @@ private struct StudioObjectChipLabel: View {
             Image(systemName: icon).font(.system(size: 14, weight: .semibold))
             Text(title.tr).maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.85)
             if menu {
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(on ? Theme.onAccent : Theme.muted)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(on ? Theme.onChosen : Theme.muted)
             }
         }
-        .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+        .foregroundStyle(on ? Theme.onChosen : Theme.ink)
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
         .background { MaketChoicePlate(selected: on) }
@@ -827,10 +827,10 @@ private struct StudioObjectLook: View {
         return Button { Haptics.selection(); studio.materialSelected(on ? nil : material.id) } label: {
             HStack(spacing: 6) {
                 Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 16, height: 16)
-                    .overlay(Circle().strokeBorder(on ? Theme.onAccent.opacity(0.5) : Theme.hairline, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(on ? Theme.onChosen.opacity(0.5) : Theme.hairline, lineWidth: 1))
                 Text(material.name.tr).maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.85)
             }
-            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+            .foregroundStyle(on ? Theme.onChosen : Theme.ink)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background { MaketChoicePlate(selected: on) }
@@ -855,7 +855,7 @@ private struct StudioObjectLook: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 Text(material.name).maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.85)
             }
-            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+            .foregroundStyle(on ? Theme.onChosen : Theme.ink)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background { MaketChoicePlate(selected: on) }

@@ -372,7 +372,7 @@ struct MeshEditorView: View {
                             Text(item.title.tr).font(.footnote.weight(.semibold))
                                 .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                         }
-                        .foregroundStyle(tool == item ? Theme.onAccent : Theme.ink)
+                        .foregroundStyle(tool == item ? Theme.onChosen : Theme.ink)
                         .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity, minHeight: 62)
                         .background { MaketChoicePlate(selected: tool == item) }

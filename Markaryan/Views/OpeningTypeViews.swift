@@ -911,7 +911,7 @@ private struct WindowColorCard: View {
                 Text(title.tr).lineLimit(1)
             }
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
+            .foregroundStyle(selected ? Theme.onChosen : Theme.ink)
             .padding(.leading, 8).padding(.trailing, 13)
             .frame(minHeight: 44)
             .background {
