@@ -142,6 +142,53 @@ test('Dexatel: письмо и СМС одним ключом, код наш, п
   assert.deepEqual((await ok(half, A, 'GET', '/v1/login')).ways, { phone: false, email: true }, 'без отправителя СМС — только почта');
 });
 
+test('WhatsApp и Telegram: только подключённые, код один на всех, WhatsApp — когда утвердили текст', async (t) => {
+  const port = await freePort(), sent = [];
+  let templates = [{ id: 'sms-1', channel: 'SMS', status: 'COMPLETED', text: 'Code {code}' }], refuse = null;
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const reply = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (req.method === 'GET' && req.url.startsWith('/v1/senders')) return reply(200, { data: [{ name: 'BuildPlan', code: '37400000000', channel: 'WHATSAPP', status: 'Available' }] });
+    if (req.method === 'GET' && req.url.startsWith('/v1/templates')) return reply(200, { data: templates });
+    const { data } = JSON.parse(body);
+    sent.push({ url: req.url, ...data });
+    if (req.url === '/v1/templates') templates = [...templates, { id: 'wa-1', channel: 'WHATSAPP', status: 'IN_PROCESS', text: data.text }];
+    return refuse && req.url === '/v1/verifications' ? reply(400, refuse) : reply(201, { data: {} });
+  }).listen(port, '127.0.0.1');
+  t.after(() => fake.close());
+  const base = { ...env, SMS_PROVIDER: 'none', MAIL_PROVIDER: 'none', DEXATEL_KEY: 'secret-key', DEXATEL_BASE: `http://127.0.0.1:${port}`, DEXATEL_TELEGRAM: '1', DEXATEL_WHATSAPP_SENDER: 'BuildPlan' };
+  const server = await startServer(t, { env: base });
+  const seen = async (text) => { for (let i = 0; i < 50 && !server.log.includes(text); i += 1) await new Promise((r) => { setTimeout(r, 40); }); assert.ok(server.log.includes(text), server.log); };
+  await seen('[whatsapp] текст сообщения отправлен на проверку');
+  assert.deepEqual([sent[0].url, sent[0].wa_sender_code, sent[0].wa_category], ['/v1/templates', '37400000000', 'AUTHENTICATION']);
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: false, channels: ['telegram'] }, 'СМС нет, текст WhatsApp ещё не утверждён');
+  templates = templates.map((one) => ({ ...one, status: 'COMPLETED' }));
+  await server.restart({ SMS_PROVIDER: 'log' });
+  await seen('[whatsapp] подключён');
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: false, channels: ['telegram', 'whatsapp', 'sms'] });
+
+  sent.length = 0;
+  const first = await ok(server, A, 'POST', '/v1/login/code', { phone: '+37491234567', via: 'telegram' });
+  assert.equal(first.via, 'telegram');
+  const { code, ...telegram } = sent[0];
+  assert.deepEqual(telegram, { url: '/v1/verifications', channel: 'TELEGRAM', phone: '37491234567', ttl_in_seconds: 300 });
+  // Не дошло — другой способ сразу, без паузы: код тот же.
+  const second = await ok(server, A, 'POST', '/v1/login/code', { phone: '+37491234567', via: 'whatsapp' });
+  assert.deepEqual(sent[1], { url: '/v1/verifications', channel: 'WHATSAPP', sender: 'BuildPlan', phone: '37491234567', template: 'wa-1', code });
+  const third = await ok(server, A, 'POST', '/v1/login/code', { phone: '+37491234567', via: 'sms' });
+  assert.deepEqual([second.id, third.id, third.via, lastCode(server)], [first.id, first.id, 'sms', code]);
+  assert.equal((await server.api(A, 'POST', '/v1/login/code', { phone: '+37491234567', via: 'telegram' })).body.code, 'wait', 'тем же способом — через паузу');
+  assert.equal((await ok(server, A, 'POST', '/v1/login/enter', { id: first.id, code })).status, 'new');
+
+  refuse = { errors: [{ code: '1523' }] };
+  const no = await server.api(B, 'POST', '/v1/login/code', { phone: '+37491234568', via: 'telegram' });
+  assert.deepEqual([no.status, no.body.code, no.body.error], [503, 'channel', 'Код в Telegram не отправился. Выберите другой способ.']);
+  assert.ok(server.log.includes('[telegram] поставщик не принял сообщение (400, ошибка 1523)') && !/secret-key|37491234568/.test(server.log), server.log);
+  refuse = null;
+  assert.equal((await ok(server, B, 'POST', '/v1/login/code', { phone: '+37491234568', via: 'viber' })).via, 'telegram', 'незнакомый способ — первый из подключённых');
+});
+
 test('новый человек: сделанное гостем остаётся; второй телефон — тот же баланс; выход и повторный вход', async (t) => {
   const server = await startServer(t, { env, files: { 'billing.json': { accounts: { [A]: account('SP-AAAA-0001', 130, { netRub: 900 }) }, refs: {}, welcome: {} } } });
   const first = await signIn(server, A, { email: 'Anna@Mail.ru' }, { name: '  Анна  Иванова ' });

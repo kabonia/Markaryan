@@ -36,6 +36,7 @@ import * as media from './media.js';
 import * as attest from './attest.js';
 import * as people from './people.js';
 import * as login from './login.js';
+import * as dexatel from './dexatel.js';
 import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
@@ -1822,6 +1823,7 @@ server.headersTimeout = 60_000;
 // Свободное соединение держим дольше, чем прокси перед сервером (Caddy — 2 минуты, nginx — минуту): иначе он изредка отправил
 // бы запрос в соединение, которое сервер в ту же секунду закрыл, и человек увидел бы ошибку связи.
 server.keepAliveTimeout = 130_000;
+dexatel.look(); // WhatsApp: утверждён ли текст сообщения
 server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();

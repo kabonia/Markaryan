@@ -170,13 +170,14 @@ struct AccountView: View {
 #if DEBUG
 // MARK: - Снимки экрана
 
-/// «sign-in-phone», «-mail», «-code», «-wrong», «-tries», «-name», «-welcome», «-guest» — шаги входа; «account», «account-guest»,
+/// «sign-in-phone», «-via» (куда прислать код), «-telegram», «-mail», «-code», «-wrong», «-tries», «-name», «-welcome», «-guest» — шаги входа; «account», «account-guest»,
 /// «account-off» — страница. Данные вымышленные, сервер не спрашиваем.
 struct SignInRoute: View {
     struct Sample {
         var step = SignInFlow.Step.contact
         var phone = "", mail = "", code = "", name = ""
         var trouble: LoginRefusal?
+        var via: LoginChannel?
 
         func fill(_ phone: inout State<PhoneInput>, _ mail: inout State<String>, _ code: inout State<String>, _ trouble: inout State<LoginRefusal?>, _ name: inout State<String>) {
             phone = State(initialValue: PhoneInput(country: PhoneCountry.all[0], digits: self.phone))
@@ -188,7 +189,8 @@ struct SignInRoute: View {
     }
     nonisolated(unsafe) static var sample: Sample?
 
-    static let ways = LoginState.Ways(phone: true, email: true, countries: nil)
+    static let ways = LoginState.Ways(phone: true, email: true)
+    static let manyWays = LoginState.Ways(phone: true, email: true, channels: ["telegram", "whatsapp", "sms"])
     static let anna = LoginPerson(name: "Анна", phones: 2, ways: [.init(kind: "phone", shown: "+7 900 ••• •• 67")])
 
     let route: String
@@ -200,6 +202,8 @@ struct SignInRoute: View {
         switch route {
         case "sign-in-phone": sample.phone = "900123"
         case "sign-in-code": sample.step = .code; sample.code = "27"
+        case "sign-in-via": sample.via = .whatsapp
+        case "sign-in-telegram": sample.step = .code; sample.via = .telegram
         case "sign-in-wrong": sample.step = .code; sample.trouble = LoginRefusal(code: "wrong", text: "Код не подошёл.".tr + " " + String(format: "Осталось попыток: %lld".tr, 4), left: 4)
         case "sign-in-tries": sample.step = .code; sample.trouble = LoginRefusal(code: "tries", text: "Пять ошибок подряд. Запросите новый код.".tr, left: 0)
         case "sign-in-name": sample.step = .name; sample.name = "Анна"
@@ -208,7 +212,7 @@ struct SignInRoute: View {
         }
         Self.sample = sample
         let person = ["account", "account-profile", "sign-in-welcome"].contains(route) ? Self.anna : nil
-        LoginCenter.shared.show(LoginState(ways: route == "account-off" ? nil : Self.ways, me: person))
+        LoginCenter.shared.show(LoginState(ways: route == "account-off" ? nil : ["sign-in-via", "sign-in-telegram"].contains(route) ? Self.manyWays : Self.ways, me: person))
     }
 
     var body: some View {

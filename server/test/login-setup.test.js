@@ -57,7 +57,7 @@ test('почта и СМС: ключи с любыми знаками — в н�
     + 'SMS_BODY={"to":"{phone}","text":"{text}"}\nSMS_CONTENT_TYPE=application/json\nSMS_HEADER=X-Api-Key: k&|"1\n');
   assert.deepEqual([r.mode, r.restarted, r.copies.length], [0o600, true, 1]);
   assert.ok(!r.out.includes('re_a') && !r.out.includes('k&|'), r.out);
-  assert.deepEqual(r.asked, [{ email: 'me@x.test' }, { phone: '+37491234567' }].map((body) => ({ url: '/v1/login/code', token: 'tok', body })));
+  assert.deepEqual(r.asked, [{ email: 'me@x.test' }, { phone: '+37491234567' }].map((body) => ({ url: '/v1/login/code', token: 'tok', body: body.phone ? { ...body, via: 'sms' } : body })));
   assert.match(r.out, /OK: код отправлен\. Проверьте почту/);
 });
 
@@ -65,21 +65,25 @@ test('BulkGate: номер и ключ приложения, проба на н�
   const r = await run(t, ['', '', '12 345', 'tk&|1', '+7 900 123-45-67']);
   assert.equal(r.env, 'APP_TOKEN=tok\nMAIL_PROVIDER=none\nLAST=1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=12345\nBULKGATE_TOKEN=tk&|1\n');
   assert.ok(!r.out.includes('tk&|1'));
-  assert.deepEqual(r.asked.map((a) => a.body), [{ phone: '+79001234567' }]);
+  assert.deepEqual(r.asked.map((a) => a.body), [{ phone: '+79001234567', via: 'sms' }]);
 });
 
 test('Dexatel: один ключ на почту и СМС — остальных сервисов не спрашиваем; чужой ключ не записан; можно взять только почту', async (t) => {
-  const both = await run(t, ['dx&|1', 'Dexatel', 'StroyPlan', 'me@x.test', '+374 91 234-567']);
+  const both = await run(t, ['dx&|1', 'Dexatel', 'StroyPlan', '', 'BuildPlan WA', 'me@x.test', '+374 91 234-567', '+374 91 234-568']);
   assert.equal(both.code, 0, both.out);
-  assert.equal(both.env, 'APP_TOKEN=tok\nLAST=1\nSMS_PROVIDER=dexatel\nDEXATEL_SENDER=Dexatel\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_KEY=dx&|1\n');
-  assert.deepEqual([both.keys, both.asked.map((a) => a.body)], [['dx&|1'], [{ email: 'me@x.test' }, { phone: '+37491234567' }]]);
+  assert.equal(both.env, 'APP_TOKEN=tok\nLAST=1\nSMS_PROVIDER=dexatel\nDEXATEL_SENDER=Dexatel\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_TELEGRAM=1\nDEXATEL_WHATSAPP_SENDER=BuildPlan WA\nDEXATEL_KEY=dx&|1\n');
+  assert.deepEqual([both.keys, both.asked.map((a) => a.body)], [['dx&|1'], [{ email: 'me@x.test' }, { phone: '+37491234567', via: 'sms' }, { phone: '+37491234568', via: 'telegram' }]]);
   assert.match(both.out, /Отправители в вашем кабинете: Dexatel, StroyPlan/);
   assert.ok(!both.out.includes('dx&|1') && !/Resend|BulkGate/.test(both.out), both.out);
-  const fresh = await run(t, ['dx1', 'Dexatel', '', '', ''], { senders: [200, { pagination: { total: 0 } }] });
-  assert.match(fresh.out, /отправителей в кабинете пока нет\. Для пробы СМС введите Dexatel/);
-  assert.match(fresh.env, /SMS_PROVIDER=dexatel\nDEXATEL_SENDER=Dexatel\nDEXATEL_KEY=dx1\n$/);
-  const mail = await run(t, ['dx1', '', 'StroyPlan', '77', 'tk', '', '']);
-  assert.equal(mail.env, 'APP_TOKEN=tok\nLAST=1\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_KEY=dx1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=77\nBULKGATE_TOKEN=tk\n');
+  const fresh = await run(t, ['dx1', '', '', 'нет', '', '', '', ''], { senders: [200, { pagination: { total: 0 } }] });
+  assert.match(fresh.out, /Отправителей в кабинете пока нет[^\n]*Telegram работает и без них/);
+  assert.deepEqual([fresh.restarted, fresh.env.includes('DEXATEL_KEY')], [false, false], 'ничего не выбрали — ключ не записан');
+  const mail = await run(t, ['dx1', '', 'StroyPlan', 'н', '', '77', 'tk', '', '']);
+  assert.equal(mail.env, 'APP_TOKEN=tok\nLAST=1\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_TELEGRAM=0\nDEXATEL_KEY=dx1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=77\nBULKGATE_TOKEN=tk\n');
+  // Второй раз — дописать одобренного отправителя: ключ прежний, остальное не тронуто, про другие сервисы не спрашиваем.
+  const again = await run(t, ['', 'StroyPlan', '', '', '', '', ''], { env: 'PORT=PORT\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=M\nDEXATEL_TELEGRAM=1\nDEXATEL_WHATSAPP_SENDER=W\nDEXATEL_KEY=dx1\nSMS_PROVIDER=none\n' });
+  assert.equal(again.env, 'MAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=M\nDEXATEL_WHATSAPP_SENDER=W\nSMS_PROVIDER=dexatel\nDEXATEL_SENDER=StroyPlan\nDEXATEL_TELEGRAM=1\nDEXATEL_KEY=dx1\n');
+  assert.ok(!/Resend|BulkGate|dx1/.test(again.out), again.out);
   const wrong = await run(t, ['bad', '', '', ''], { senders: [401, { errors: [{ code: 1001 }] }] });
   assert.match(wrong.out, /Ключ Dexatel не подошёл/);
   assert.deepEqual([wrong.env.includes('DEXATEL'), wrong.restarted], [false, false]);

@@ -1,7 +1,7 @@
 // Вход в приложение: код на номер телефона или на почту. Паролей нет; номер и почта новые — аккаунт заводится сам, знакомые —
 // открывается прежний (people.js). Приложение показывает только те способы, что здесь подключены (GET /v1/login).
 //   GET  /v1/login            — способы входа и кто вошёл на этом телефоне
-//   POST /v1/login/code       — {phone} или {email}: отправить код → {id, wait, shown}
+//   POST /v1/login/code       — {phone, via?} или {email}: отправить код → {id, wait, shown, via}; via — sms, whatsapp или telegram
 //   POST /v1/login/enter      — {id, code, name?, link?}: войти или (`link`) добавить способ к своему аккаунту
 //   POST /v1/login/name       — {name}
 //   POST /v1/login/leave      — {everywhere?}: выйти на этом телефоне или на всех
@@ -12,6 +12,7 @@ import { limiter } from './guard.js';
 import { PHONE_CODES } from './phone-codes.js';
 import * as sms from './sms.js';
 import * as mail from './mail.js';
+import * as dexatel from './dexatel.js';
 import * as people from './people.js';
 import * as objectSync from './object-sync.js';
 
@@ -24,7 +25,17 @@ const countries = () => {
   const only = String(process.env.SMS_COUNTRIES || '').split(',').map((c) => c.replace(/\D/g, '')).filter((c) => PHONE_CODES[c]);
   return only.length ? only : null;
 };
-export const ways = () => ({ phone: sms.available(), email: mail.available(), ...(sms.available() && countries() ? { countries: countries() } : {}) });
+/** Куда прислать код на номер: первый — тот, что приложение предложит само. Сообщение в мессенджере в разы дешевле СМС. */
+const channels = () => [dexatel.telegramReady() && 'telegram', dexatel.whatsappReady() && 'whatsapp', sms.available() && 'sms'].filter(Boolean);
+export const ways = () => { const by = channels(); return { phone: by.length > 0, email: mail.available(), ...(by.length && countries() ? { countries: countries() } : {}), ...(by.length && by.join() !== 'sms' ? { channels: by } : {}) }; };
+const NAMES = { telegram: 'Telegram', whatsapp: 'WhatsApp' };
+async function sendTo(via, phone, code, lang) {
+  if (via === 'sms') return sms.sendCode(phone, code, lang);
+  const { ok, status, why } = await dexatel.messenger(via, phone, code);
+  if (ok) return undefined;
+  console.warn(`[${via}] поставщик не принял сообщение (${status || 'нет связи'}${why ? `, ${why}` : ''})`);
+  throw new ApiError(503, `Код в ${NAMES[via]} не отправился. Выберите другой способ.`, { code: 'channel', retryable: true });
+}
 
 /** Номер с кодом страны, цифрами; привычное «8 900…» — это +7. */
 export function phoneOf(value) {
@@ -59,10 +70,12 @@ const strangers = limiter({ max: setting('SMS_UNVERIFIED_PER_DAY', 60), ms: DAY 
 const tooMany = () => new ApiError(429, 'Кодов на сегодня достаточно. Попробуйте завтра или войдите другим способом.', { code: 'limit' });
 
 export async function start(phone, body, { ip = '', genuine = false, lang = 'ru', now = Date.now() } = {}) {
-  const kind = body?.phone !== undefined ? 'phone' : 'email', sender = kind === 'phone' ? sms : mail;
-  if (!sender.available()) throw new ApiError(503, kind === 'phone' ? 'Вход по номеру пока не подключён.' : 'Вход по почте пока не подключён.', { code: 'off' });
+  const kind = body?.phone !== undefined ? 'phone' : 'email', by = channels();
+  if (kind === 'phone' ? !by.length : !mail.available()) throw new ApiError(503, kind === 'phone' ? 'Вход по номеру пока не подключён.' : 'Вход по почте пока не подключён.', { code: 'off' });
   const { value, shown } = kind === 'phone' ? phoneOf(body.phone) : emailOf(body?.email);
-  const target = `${kind}:${value}`, place = genuine ? perPlaceGenuine : perPlace, own = kind === 'phone' ? perNumber : perMail;
+  // Прежнее приложение о способе не говорит — ему СМС; выбранный способ успели выключить — первый из оставшихся.
+  const asked = body?.via === undefined ? 'sms' : String(body.via), via = kind === 'phone' ? (by.includes(asked) ? asked : by[0]) : 'email';
+  const target = `${kind}:${value}:${via}`, place = genuine ? perPlaceGenuine : perPlace, own = kind === 'phone' ? perNumber : perMail;
   if (resent.full(target, now)) throw new ApiError(429, 'Код уже отправлен. Новый можно запросить через минуту.', { code: 'wait', retryable: true });
   if (own.full(target, now) || perPhone.full(phone, now) || (ip && place.full(ip, now)) || (kind === 'phone' && !genuine && strangers.full('all', now))) throw tooMany();
   for (const [id, entry] of codes) if (now - entry.at > CODE_MS) codes.delete(id);
@@ -73,12 +86,12 @@ export async function start(phone, body, { ip = '', genuine = false, lang = 'ru'
     id = crypto.randomBytes(12).toString('base64url');
     entry = { kind, value, shown, code: String(crypto.randomInt(0, 1_000_000)).padStart(6, '0'), at: now, tries: 0, phone, status: null };
   }
-  try { await sender.sendCode(value, entry.code, lang); } catch (error) { resent.forget(target); throw error; }
+  try { await (kind === 'phone' ? sendTo(via, value, entry.code, lang) : mail.sendCode(value, entry.code, lang)); } catch (error) { resent.forget(target); throw error; }
   own.add(target, now); perPhone.add(phone, now); if (ip) place.add(ip, now);
   if (kind === 'phone' && !genuine) strangers.add('all', now);
   entry.at = now;
   codes.set(id, entry);
-  return { id, shown, wait: PAUSE_MS / 1000, minutes: CODE_MS / 60_000 };
+  return { id, shown, wait: PAUSE_MS / 1000, minutes: CODE_MS / 60_000, ...(kind === 'phone' ? { via } : {}) };
 }
 
 const same = (a, b) => { const x = crypto.createHash('sha256').update(a).digest(), y = crypto.createHash('sha256').update(b).digest(); return crypto.timingSafeEqual(x, y); };
@@ -95,7 +108,7 @@ export function enter(phone, body, now = Date.now()) {
   // Ответ мог не дойти: тот же верный код на том же телефоне отвечает то же самое.
   const result = entry.status || people.enter(phone, entry, { link: body?.link === true, name: body?.name });
   // Код использован: войти на другом телефоне можно сразу, не выжидая паузы.
-  if (!entry.status) resent.forget(`${entry.kind}:${entry.value}`);
+  if (!entry.status) for (const via of ['email', 'sms', 'whatsapp', 'telegram']) resent.forget(`${entry.kind}:${entry.value}:${via}`);
   entry.status = result;
   return { status: result.status, joinedCredits: result.joined?.credits || 0, me: people.look(phone) };
 }
@@ -104,7 +117,7 @@ export function enter(phone, body, now = Date.now()) {
 
 export async function route(req, res, url, { phone, installId, ip, genuine, lang, send, readBody }) {
   const at = `${req.method} ${url.pathname}`;
-  if (at === 'GET /v1/login') return send(res, 200, { ways: ways(), me: people.look(phone) });
+  if (at === 'GET /v1/login') { dexatel.look(); return send(res, 200, { ways: ways(), me: people.look(phone) }); }
   if (at === 'GET /v1/login/objects') return send(res, 200, { objects: people.look(phone) ? objectSync.listOf(installId) : [] });
   if (at === 'POST /v1/login/code') return send(res, 200, await start(phone, await readBody(req, 4096), { ip, genuine, lang }));
   if (at === 'POST /v1/login/enter') {
@@ -119,4 +132,4 @@ export async function route(req, res, url, { phone, installId, ip, genuine, lang
 }
 
 /** Для тестов. */
-export function reset() { codes.clear(); for (const one of [resent, perNumber, perMail, perPhone, perPlace, perPlaceGenuine, strangers]) one.reset(); sms.reset(); mail.reset(); }
+export function reset() { codes.clear(); for (const one of [resent, perNumber, perMail, perPhone, perPlace, perPlaceGenuine, strangers]) one.reset(); sms.reset(); mail.reset(); dexatel.reset(); }

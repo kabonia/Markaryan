@@ -79,6 +79,10 @@ let me = state(#"{"ways":{"phone":true,"email":true,"countries":["7"]},"me":{"na
 equal(me.me?.shown(.phone), "+7\u{00A0}900\u{00A0}•••\u{00A0}••\u{00A0}67", "чем вошли")
 equal(me.me?.shown(.email), nil, "почты нет")
 equal(try! JSONDecoder().decode(LoginState.self, from: JSONEncoder().encode(me)), me, "ответ лежит в телефоне")
+equal(me.channels, [.sms], "о способах сервер не сказал — SMS")
+equal(state(#"{"ways":{"phone":true,"channels":["telegram","viber","sms"]}}"#).channels, [.telegram, .sms], "незнакомый способ не показываем")
+equal(state(#"{"ways":{"phone":true,"channels":["viber"]}}"#).channels, [.sms], "пустого выбора не бывает")
+equal([LoginChannel.sms.codeTitle, LoginChannel.telegram.codeTitle], ["Код из сообщения", "Код в Telegram"], "где искать код")
 
 func refusal(_ json: String) -> LoginRefusal { LoginRefusal.read(Data(json.utf8), fallback: "слова сервера") }
 equal(refusal(#"{"error":"x","code":"wrong","left":4}"#).text, "Код не подошёл. Осталось попыток: 4", "сколько попыток")

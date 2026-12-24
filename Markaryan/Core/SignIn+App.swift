@@ -33,8 +33,10 @@ final class LoginCenter: ObservableObject {
         }
     }
 
-    func send(_ kind: LoginKind, to value: String) async throws -> LoginSent {
-        try JSONDecoder().decode(LoginSent.self, from: await ask("v1/login/code", body: [kind.rawValue: value]))
+    /// `via` — куда прислать код на номер.
+    func send(_ kind: LoginKind, to value: String, via: LoginChannel) async throws -> LoginSent {
+        let body = kind == .phone ? [kind.rawValue: value, "via": via.rawValue] : [kind.rawValue: value]
+        return try JSONDecoder().decode(LoginSent.self, from: await ask("v1/login/code", body: body))
     }
 
     /// `link` — добавить способ к своему аккаунту, а не войти.

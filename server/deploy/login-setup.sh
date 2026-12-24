@@ -32,27 +32,34 @@ put() {
   local rest; rest=$(grep -v "^$1=" "$ENVF" || true)
   { [ -z "$rest" ] || printf '%s\n' "$rest"; printf '%s=%s\n' "$1" "$2"; } > "$ENVF.new" && cat "$ENVF.new" > "$ENVF"; rm -f "$ENVF.new"
 }
+# Что записано сейчас: команду запускают и второй раз — дописать отправителя, когда его одобрят.
+now() { grep "^$1=" "$ENVF" | tail -1 | cut -d= -f2-; }
 CHANGED=0
-FROM=""; URL=""; MAIL=0; SMS=0
+FROM=""; URL=""; MAIL=0; SMS=0; TG=0
 echo; echo "1. Dexatel — почта и СМС одним ключом. Ключ — на dashboard.dexatel.com, раздел APIs. Нажмите Enter, чтобы пропустить."
-DX=$(secret "Ключ Dexatel (на экране не виден):")
+OLD=$(now DEXATEL_KEY)
+DX=$(secret "Ключ Dexatel (на экране не виден${OLD:+; Enter — оставить прежний}):"); DX=${DX:-$OLD}
 if [ -n "$DX" ]; then
   # Ключ — через ввод, а не в строке команды: её видно в списке процессов.
   LIST=$(curl -sS -m 20 -w '\n%{http_code}' -H @- "${DEXATEL_BASE:-https://api.dexatel.com}/v1/senders" <<<"X-Dexatel-Key: $DX" 2>/dev/null)
   case ${LIST##*$'\n'} in
     401|403) echo "Ключ Dexatel не подошёл — проверьте, что скопировали его целиком. Dexatel пропускаю."; DX="" ;;
-    *) NAMES=$(grep -o '"name" *: *"[^"]*"' <<<"$LIST" | cut -d'"' -f4 | sort -u | paste -sd, - | sed 's/,/, /g'); if [ -n "$NAMES" ]; then echo "Отправители в вашем кабинете: $NAMES"; else echo "Своих отправителей в кабинете пока нет. Для пробы СМС введите Dexatel — это общий отправитель; для писем нужен свой."; fi ;;
+    *) NAMES=$(grep -o '"name" *: *"[^"]*"' <<<"$LIST" | cut -d'"' -f4 | sort -u | paste -sd, - | sed 's/,/, /g'); if [ -n "$NAMES" ]; then echo "Отправители в вашем кабинете: $NAMES"; else echo "Отправителей в кабинете пока нет: для СМС и писем добавьте их в разделе Senders. Telegram работает и без них."; fi ;;
   esac
 fi
 if [ -n "$DX" ]; then
-  WHO=$(ask "Имя отправителя СМС из раздела Senders (Enter — без СМС):")
+  WHO=$(ask "Имя отправителя СМС из раздела Senders (Enter — пропустить):")
   if [ -n "$WHO" ]; then put SMS_PROVIDER dexatel; put DEXATEL_SENDER "$WHO"; SMS=1; echo "СМС: записано."; fi
-  WHOM=$(ask "Имя отправителя писем оттуда же (Enter — без почты):")
+  WHOM=$(ask "Имя отправителя писем оттуда же (Enter — пропустить):")
   if [ -n "$WHOM" ]; then put MAIL_PROVIDER dexatel; put DEXATEL_MAIL_SENDER "$WHOM"; MAIL=1; echo "Почта: записано."; fi
-  if [ $SMS = 1 ] || [ $MAIL = 1 ]; then put DEXATEL_KEY "$DX"; CHANGED=1; fi
+  TG=$(ask "Код в Telegram — отправитель не нужен, в разы дешевле СМС. Включить? (Enter — да, н — нет):")
+  case $TG in н*|Н*|n*|N*) put DEXATEL_TELEGRAM 0; TG=0 ;; *) put DEXATEL_TELEGRAM 1; TG=1; echo "Telegram: записано." ;; esac
+  WA=$(ask "Имя отправителя WhatsApp оттуда же (Enter — пропустить):")
+  [ -n "$WA" ] && put DEXATEL_WHATSAPP_SENDER "$WA" && echo "WhatsApp: записано. Кнопка появится, когда WhatsApp утвердит текст сообщения."
+  if [ $SMS = 1 ] || [ $MAIL = 1 ] || [ $TG = 1 ] || [ -n "$WA" ]; then put DEXATEL_KEY "$DX"; CHANGED=1; fi
 fi
 KEY=""
-if [ $MAIL = 0 ]; then
+if [ $MAIL = 0 ] && [ "$(now MAIL_PROVIDER)" != dexatel ]; then
   echo; echo "2. Почта через Resend. Ключ — на resend.com, раздел API Keys. Нажмите Enter, чтобы пропустить."
   KEY=$(secret "Ключ Resend (на экране не виден):")
 fi
@@ -64,11 +71,12 @@ if [ -n "$KEY" ]; then
   else echo "Это не адрес почты — почту пропускаю."; fi
 fi
 BG=""
-if [ $SMS = 0 ]; then
+ASK=1; if [ $SMS = 1 ] || [ "$(now SMS_PROVIDER)" = dexatel ]; then ASK=0; fi
+if [ $ASK = 1 ]; then
   echo; echo "3. СМС через BulkGate. Номер и ключ приложения — на bulkgate.com, раздел Modules & APIs. Нажмите Enter, чтобы пропустить."
   BG=$(ask "Номер приложения BulkGate (Application ID):" | tr -cd '0-9')
 fi
-if [ $SMS = 1 ]; then :
+if [ $ASK = 0 ]; then :
 elif [ -n "$BG" ]; then
   TK=$(secret "Ключ приложения BulkGate (на экране не виден):")
   if [ -n "$TK" ]; then put SMS_PROVIDER bulkgate; put BULKGATE_ID "$BG"; put BULKGATE_TOKEN "$TK"; CHANGED=1; SMS=1; echo "СМС: записано."; else echo "Без ключа не заработает — СМС пропускаю."; fi
@@ -98,9 +106,10 @@ ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo 00000000-0000-4000-800
 try() {
   local answer; answer=$(curl -sS -m 30 "http://127.0.0.1:$PORT/v1/login/code" -H "X-Install-ID: $ID" ${TOKEN:+-H "X-App-Token: $TOKEN"} -H 'Content-Type: application/json' --data-raw "$1" 2>&1)
   if grep -q '"id"' <<<"$answer"; then echo "OK: код отправлен. Проверьте $2."; else echo "НЕ ОТПРАВИЛОСЬ: $(sed -n 's/.*"error":"\([^"]*\)".*/\1/p' <<<"$answer")"
-    echo "Что ответил сервис:"; if [ $MODE = docker ]; then (cd "$S" && docker compose logs --tail 20 ai 2>&1); else journalctl -u "$UNIT" -n 20 --no-pager; fi | grep -E '\[(mail|sms)\]' | tail -2; fi
+    echo "Что ответил сервис:"; if [ $MODE = docker ]; then (cd "$S" && docker compose logs --tail 20 ai 2>&1); else journalctl -u "$UNIT" -n 20 --no-pager; fi | grep -E '\[(mail|sms|telegram|whatsapp)\]' | tail -2; fi
 }
 echo
 if [ $MAIL = 1 ]; then TO=$(ask "Ваша почта для пробы (Enter — без пробы):"); [[ $TO == *@* && $TO != *\"* ]] && try "{\"email\":\"$TO\"}" "почту, и папку «Спам» тоже"; fi
-if [ $SMS = 1 ]; then TO=$(ask "Ваш номер для пробы, с + и кодом страны (Enter — без пробы):" | tr -cd '+0-9'); [ -n "$TO" ] && try "{\"phone\":\"$TO\"}" "сообщения"; fi
+if [ $SMS = 1 ]; then TO=$(ask "Ваш номер для пробы, с + и кодом страны (Enter — без пробы):" | tr -cd '+0-9'); [ -n "$TO" ] && try "{\"phone\":\"$TO\",\"via\":\"sms\"}" "сообщения"; fi
+if [ $TG = 1 ]; then TO=$(ask "Номер, на котором у вас Telegram, для пробы (Enter — без пробы):" | tr -cd '+0-9'); [ -n "$TO" ] && try "{\"phone\":\"$TO\",\"via\":\"telegram\"}" "Telegram: чат «Verification Codes»"; fi
 echo "Готово. Кнопки входа в приложении появятся сами при следующем открытии."

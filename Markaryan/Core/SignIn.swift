@@ -127,6 +127,24 @@ enum LoginCode {
 
 enum LoginKind: String, Codable, Sendable { case phone, email }
 
+/// Куда приходит код на номер: сообщение или мессенджер. Что подключено, говорит сервер.
+enum LoginChannel: String, Sendable {
+    case sms, whatsapp, telegram
+
+    /// Русский ключ.
+    var title: String {
+        switch self {
+        case .sms: "SMS"
+        case .whatsapp: "WhatsApp"
+        case .telegram: "Telegram"
+        }
+    }
+    /// Заголовок над клетками кода — уже переведён.
+    var codeTitle: String { self == .sms ? "Код из сообщения".tr : String(format: "Код в %@".tr, title.tr) }
+    /// Кто пишет: в Telegram код приходит не от приложения, а из общего чата.
+    var hint: String? { self == .telegram ? "Напишет чат «Verification Codes».".tr : nil }
+}
+
 /// Кто вошёл на этом iPhone.
 struct LoginPerson: Codable, Equatable, Sendable {
     struct Way: Codable, Equatable, Sendable {
@@ -148,6 +166,8 @@ struct LoginState: Codable, Equatable, Sendable {
         var phone: Bool?
         var email: Bool?
         var countries: [String]?
+        /// Способы доставки кода на номер, первый — предложить сразу; нет — только SMS.
+        var channels: [String]?
     }
 
     var ways: Ways?
@@ -158,12 +178,19 @@ struct LoginState: Codable, Equatable, Sendable {
     /// Вход вообще работает: иначе о нём в приложении ни слова.
     var works: Bool { hasPhone || hasMail }
     func has(_ kind: LoginKind) -> Bool { kind == .phone ? hasPhone : hasMail }
+    /// Способы, которые знает эта сборка; пусто не бывает.
+    var channels: [LoginChannel] {
+        let known = (ways?.channels ?? []).compactMap(LoginChannel.init(rawValue:))
+        return known.isEmpty ? [.sms] : known
+    }
 }
 
 struct LoginSent: Decodable, Equatable, Sendable {
     var id: String
     /// Секунд до «Отправить ещё раз».
     var wait: Int?
+    /// Как ушёл код на номер.
+    var via: String?
 }
 
 struct LoginDone: Decodable, Equatable, Sendable {

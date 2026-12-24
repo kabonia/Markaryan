@@ -33,6 +33,8 @@ struct SignInFlow: View {
     @State private var agreed = false
     @State private var joined = 0
     @State private var pickingCountry = false
+    /// Куда прислать код; не выбирали — первый из подключённых.
+    @State private var chosen: LoginChannel?
     @FocusState private var focused: Bool
 
     init(_ kind: LoginKind, link: Bool = false, back: @escaping () -> Void, done: @escaping (SignInResult) -> Void) {
@@ -43,11 +45,13 @@ struct SignInFlow: View {
         let countries = PhoneCountry.offered(LoginCenter.shared.state.ways?.countries)
         _phone = State(initialValue: PhoneInput(country: .start(region: Locale.current.region?.identifier, among: countries)))
         #if DEBUG
-        if let sample = SignInRoute.sample { _step = State(initialValue: sample.step); sample.fill(&_phone, &_mail, &_code, &_trouble, &_name) }
+        if let sample = SignInRoute.sample { _step = State(initialValue: sample.step); sample.fill(&_phone, &_mail, &_code, &_trouble, &_name); _chosen = State(initialValue: sample.via) }
         #endif
     }
 
     private var countries: [PhoneCountry] { PhoneCountry.offered(login.state.ways?.countries) }
+    private var channels: [LoginChannel] { login.state.channels }
+    private var via: LoginChannel { chosen.flatMap { channels.contains($0) ? $0 : nil } ?? channels[0] }
     private var whole: Bool { kind == .phone ? phone.isWhole : MailInput.isWhole(mail) }
     private var contact: String { kind == .phone ? phone.shown : mail }
 
@@ -128,6 +132,11 @@ struct SignInFlow: View {
     @ViewBuilder private var contactStep: some View {
         heading((kind == .phone ? "Ваш номер" : "Ваша почта").tr, (kind == .phone ? "Пришлём код из шести цифр" : "Пришлём код в письме").tr)
         if kind == .phone { phoneField } else { mailField }
+        if kind == .phone, channels.count > 1 {
+            MaketSegments(selection: Binding { via } set: { chosen = $0; trouble = nil }, items: channels.map { ($0, $0.title, nil) }, fill: true)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Куда прислать код"))
+        }
         problem
     }
 
@@ -174,7 +183,7 @@ struct SignInFlow: View {
     // MARK: Код
 
     @ViewBuilder private var codeStep: some View {
-        heading((kind == .phone ? "Код из сообщения" : "Код из письма").tr, contact)
+        heading(kind == .phone ? via.codeTitle : "Код из письма".tr, contact)
         cells
         problem
         if trouble?.needsNewCode != true {
@@ -187,6 +196,12 @@ struct SignInFlow: View {
                 } else {
                     MaketLink("Отправить ещё раз", chevron: false) { send() }.disabled(busy)
                 }
+            }
+        }
+        if kind == .phone, channels.count > 1 {
+            VStack(spacing: 4) {
+                if let hint = via.hint { Text(verbatim: hint).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
+                MaketLink("Прислать по-другому", chevron: false) { turn(to: .contact) }.disabled(busy)
             }
         }
         if kind == .email {
@@ -340,8 +355,9 @@ struct SignInFlow: View {
         Task {
             defer { busy = false }
             do {
-                let answer = try await login.send(kind, to: kind == .phone ? phone.full : mail)
+                let answer = try await login.send(kind, to: kind == .phone ? phone.full : mail, via: via)
                 sent = answer
+                if let real = answer.via.flatMap(LoginChannel.init(rawValue:)) { chosen = real }
                 again = Date().addingTimeInterval(TimeInterval(answer.wait ?? 45))
                 if step == .code { trouble = nil; code = ""; focused = true } else { turn(to: .code) }
                 Haptics.success()
