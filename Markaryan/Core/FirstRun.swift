@@ -275,3 +275,26 @@ enum ObjectCode {
                 String(format: "2. Нажмите название объекта вверху → «Открыть по коду» → введите код %@".tr, code)].joined(separator: "\n")
     }
 }
+
+// MARK: - Переносы в заголовках
+
+extension String {
+    /// Предлог, союз и число не остаются в конце строки одни: после них неразрывный пробел.
+    var held: String {
+        let words = components(separatedBy: " ")
+        guard words.count > 2 else { return self }
+        var out = ""
+        for (index, word) in words.enumerated() {
+            out += word
+            guard index < words.count - 1 else { break }
+            let bare = word.trimmingCharacters(in: .punctuationCharacters)
+            let ends = word.last.map { ",.:;!?—–".contains($0) } ?? false
+            // Последнее короткое слово тоже не висит одно: «минут пять» держатся вместе.
+            let last = index == words.count - 2 && words[index + 1].count <= 5 && word.count <= 8
+            let next = words[index + 1]
+            let small = !ends && !bare.isEmpty && (bare.count <= 2 || bare.allSatisfy(\.isNumber))
+            out += small || last || next == "—" ? "\u{00A0}" : " "
+        }
+        return out
+    }
+}

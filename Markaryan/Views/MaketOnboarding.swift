@@ -56,6 +56,7 @@ struct MaketOnboardingView: View {
             }
             Button { finish(nil) } label: {
                 Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                    .lineLimit(1).fixedSize()
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .background(Theme.photoTag.opacity(0.7), in: Capsule())
             }
@@ -319,9 +320,9 @@ private struct EntryPage<Options: View, Actions: View>: View {
                     VStack(spacing: 18) {
                         Spacer(minLength: 120)
                         VStack(spacing: 8) {
-                            Text(title.tr).maketFont(34, .semibold, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
+                            Text(verbatim: title.tr.held).maketFont(34, .semibold, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
                                 .accessibilityAddTraits(.isHeader)
-                            Text(note.tr).font(.body).foregroundStyle(Theme.inkSecondary)
+                            Text(verbatim: note.tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
                         }
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         options
@@ -444,7 +445,7 @@ private struct EntryStory: View {
                     VStack(spacing: 6) {
                         Text(stop.title.tr).maketFont(32, .semibold, relativeTo: .largeTitle).tracking(-1).foregroundStyle(Theme.ink)
                             .accessibilityAddTraits(.isHeader)
-                        Text(stop.note.tr).font(.body).foregroundStyle(Theme.inkSecondary)
+                        Text(verbatim: stop.note.tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
                     }
                     .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -562,7 +563,11 @@ private struct EntryScrubber: View {
                     Capsule().fill(Theme.panel).frame(height: 36)
                     ruler(way).frame(height: 36)
                     Circle().fill(Theme.onScene)
-                        .overlay { Image(systemName: "chevron.left.forwardslash.chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.photoTag) }
+                        .overlay { HStack(spacing: 5) {
+                                Image(systemName: "chevron.left")
+                                Image(systemName: "chevron.right")
+                            }
+                            .font(.caption.weight(.bold)).foregroundStyle(Theme.photoTag) }
                         .frame(width: Self.knob, height: Self.knob)
                         .shadow(color: Color.black.opacity(0.4), radius: 8, y: 2)
                         .position(x: x, y: Self.knob / 2)

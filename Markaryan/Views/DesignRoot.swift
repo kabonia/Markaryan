@@ -1,59 +1,90 @@
 import SwiftUI
 
 // MARK: - Вкладка «Дизайн»: как будет
-// Полоска комнат и карточка выбранной; ниже три полки: «Увидеть», «Подобрать», «Показать». Комнат нет — «до и после» и фото.
+// Сверху выбранная комната во всю ширину, на ней полоска комнат; ниже кнопки и три полки: «Увидеть», «Подобрать», «Показать». Комнат нет — «до и после» и фото.
 // Какую комнату показать и какой вариант выбран — Core (`DesignTab`, `FloorPlan.chosenVariant`).
 
 struct DesignRootView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                TabWords(tab: .design)
-                if store.floorPlans.isEmpty { DesignStart() } else { DesignRooms() }
-                MaketGlassShelf(title: "Увидеть", items: .shelf([.designPhoto, .tryFinish, .facade, .pictures], open: open)).padding(.top, 8)
-                MaketGlassShelf(title: "Подобрать", items: .shelf([.materials, .furniture, .openings, .ideas], open: open)).padding(.top, 8)
-                // Чертежи, проводка, ролик и панорама — уже по готовой комнате.
-                if !store.floorPlans.isEmpty {
-                    MaketGlassShelf(title: "Показать", items: .shelf([.drawings, .networks, .movie, .panorama], open: open)).padding(.top, 8)
-                }
-            }
-            .tabRootColumn()
-        }
-        .scrollIndicators(.hidden)
-        .screenBackground()
-        .helperScreen("Дизайн").featureIntro(.design)
-    }
-}
-
-// MARK: - Комнаты есть
-
-private struct DesignRooms: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.openPlace) private var open
-    @ObservedObject private var designs = RoomDesignJobs.shared
-    @ObservedObject private var renders = RoomRenderJobs.shared
     /// Что смотрели в прошлый раз: комната или вся квартира.
     @AppStorage("design.tab.room") private var saved = ""
 
     var body: some View {
-        let plans = store.floorPlans
-        let choice = DesignTab.chosen(saved: saved, plans: plans)
-        VStack(alignment: .leading, spacing: 14) {
-            if plans.count > 1 { strip(plans, choice) }
-            switch choice {
-            case .room(let id): if let plan = plans.first(where: { $0.id == id }) { room(plan) }
-            case .whole: whole
-            case nil: EmptyView()
+        let choice = DesignTab.chosen(saved: saved, plans: store.floorPlans)
+        PhotoTabPage(tab: .design, shows: choice != nil) {
+            if let choice { DesignHero(choice: choice, saved: $saved) }
+        } column: {
+            TabWords(tab: .design)
+            if let choice { DesignActions(choice: choice) } else { DesignStart() }
+            MaketGlassShelf(title: "Увидеть", items: .shelf([.designPhoto, .tryFinish, .facade, .pictures], open: open)).padding(.top, 8)
+            MaketGlassShelf(title: "Подобрать", items: .shelf([.materials, .furniture, .openings, .ideas], open: open)).padding(.top, 8)
+            // Чертежи, проводка, ролик и панорама — уже по готовой комнате.
+            if choice != nil {
+                MaketGlassShelf(title: "Показать", items: .shelf([.drawings, .networks, .movie, .panorama], open: open)).padding(.top, 8)
             }
+        }
+        .helperScreen("Дизайн").featureIntro(.design)
+    }
+}
+
+// MARK: - Комнаты есть: какой станет выбранная
+
+/// Снимок комнаты, полоска комнат и её имя с вариантом. Касание снимка — все варианты.
+private struct DesignHero: View {
+    let choice: DesignTab.Choice
+    @Binding var saved: String
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
+    @Environment(\.heroBleeds) private var bleeds
+
+    var body: some View {
+        let plans = store.floorPlans
+        TabHero(tall: 392) {
+            Button { Haptics.tap(); open(place) } label: { picture.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: words.title))
+        } words: {
+            VStack(spacing: 14) {
+                if plans.count > 1 { strip(plans) }
+                TabHeroWords(title: words.title, note: words.note)
+            }
+            .padding(.bottom, bleeds ? 2 : 18)
         }
     }
 
-    // MARK: Полоска комнат
+    private var place: AppPlace {
+        if case .room(let id) = choice { return .room(id, .design) }
+        return .objectMap
+    }
 
-    private func strip(_ plans: [FloorPlan], _ choice: DesignTab.Choice?) -> some View {
+    @ViewBuilder private var picture: some View {
+        switch choice {
+        case .room(let id): MaketRoomPicture(planID: id, whole: true).id(id).transition(.opacity)
+        case .whole:
+            MaketModelView(layout: MaketLayout.cached(store.floorPlans), threeD: true, selected: .constant(nil), showChips: false, interactive: false,
+                           insets: EdgeInsets(top: bleeds ? 120 : 20, leading: 14, bottom: 150, trailing: 14))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(bleeds ? Theme.background : Theme.heroPanel)
+                .environment(\.colorScheme, .dark)
+        }
+    }
+
+    /// «Гостиная, скандинавский» · «Вариант 2 из 3»; дизайна нет — площадь.
+    private var words: (title: String, note: String) {
+        switch choice {
+        case .whole:
+            return (store.wholeTitle.tr, Units.area(store.floorPlans.reduce(0) { $0 + $1.area }, digits: 0))
+        case .room(let id):
+            guard let plan = store.floorPlans.first(where: { $0.id == id }) else { return ("", "") }
+            guard let variant = plan.chosenVariant else { return (plan.name.tr, Units.area(plan.area, digits: 1) + " · " + "дизайна пока нет".tr) }
+            let style = variant.proposal.style.trimmingCharacters(in: .whitespaces)
+            let note = plan.proposals.count > 1 ? String(format: "Вариант %1$lld из %2$lld".tr, variant.number, plan.proposals.count) : Units.area(plan.area, digits: 1)
+            return (style.isEmpty ? plan.name.tr : plan.name.tr + ", " + style.tr.lowercased(), note)
+        }
+    }
+
+    private func strip(_ plans: [FloorPlan]) -> some View {
         ScrollViewReader { line in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -61,8 +92,7 @@ private struct DesignRooms: View {
                 }
                 .padding(.horizontal, 20)
             }
-            .padding(.horizontal, -20)
-            .onAppear { if let choice { line.scrollTo(choice, anchor: .center) } }
+            .onAppear { line.scrollTo(choice, anchor: .center) }
         }
     }
 
@@ -74,89 +104,57 @@ private struct DesignRooms: View {
     }
 
     private func chip(_ title: String, _ choice: DesignTab.Choice, on: Bool) -> some View {
-        Button { Haptics.selection(); withAnimation(.snappy) { saved = choice.key } } label: {
+        Button { Haptics.selection(); withAnimation(.easeInOut(duration: 0.3)) { saved = choice.key } } label: {
             Text(verbatim: title).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
+}
 
-    // MARK: Комната
+/// Под снимком: жёлтая — открыть в 3D (дизайна нет — сделать его), вторая — прогулка, строка — все варианты.
+private struct DesignActions: View {
+    let choice: DesignTab.Choice
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
+    @ObservedObject private var designs = RoomDesignJobs.shared
+    @ObservedObject private var renders = RoomRenderJobs.shared
 
-    private func room(_ plan: FloorPlan) -> some View {
+    var body: some View {
+        VStack(spacing: 10) {
+            switch choice {
+            case .room(let id): if let plan = store.floorPlans.first(where: { $0.id == id }) { room(plan) }
+            case .whole:
+                WholeViewButtons(rooms: store.floorPlans, gold: true)
+                MaketLink("Все комнаты вместе") { open(.objectMap) }
+            }
+        }
+    }
+
+    @ViewBuilder private func room(_ plan: FloorPlan) -> some View {
         let variant = plan.chosenVariant
         let designing = designs.job(plan.id).flatMap { $0.isRunning ? $0 : nil }
         let rendering = variant.flatMap { renders.job($0.id) }.flatMap { $0.isRunning ? $0 : nil }
-        return card(place: .room(plan.id, .design), tag: caption(plan, variant), more: "Все варианты и правки") {
-            MaketRoomPicture(planID: plan.id)
-        } actions: {
-            // Дизайн или рендеры делаются — ход вместо платной кнопки.
-            if let designing {
-                RoomWaitBar(title: "Делаем дизайн…", work: .roomDesign, startedAt: designing.startedAt) { open(.room(plan.id, .design)) }
-            } else if let rendering {
-                RoomWaitBar(title: "Делаем рендеры…", work: .render, startedAt: rendering.startedAt) { open(.room(plan.id, .design)) }
-            } else if variant == nil {
-                RoomPriceButton(button: RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design), icon: "wand.and.stars") { open(.room(plan.id, .design)) }
-            }
-            views(gold: variant != nil && designing == nil && rendering == nil, .studioRoom(plan.id), .walkRoom(plan.id))
+        // Дизайн или рендеры делаются — ход вместо платной кнопки.
+        if let designing {
+            wait("Делаем дизайн…", .roomDesign, designing.startedAt, plan)
+        } else if let rendering {
+            wait("Делаем рендеры…", .render, rendering.startedAt, plan)
+        } else if variant == nil {
+            RoomPriceButton(button: RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design), icon: "wand.and.stars") { open(.room(plan.id, .design)) }
         }
+        big("Открыть в 3D", "cube", gold: variant != nil && designing == nil && rendering == nil, .studioRoom(plan.id))
+        big("Прогулка", "figure.walk", gold: false, .walkRoom(plan.id))
+        MaketLink("Все варианты и правки") { open(.room(plan.id, .design)) }
     }
 
-    /// «Гостиная, вариант 2» — номер выбранного варианта; дизайна нет — площадь.
-    private func caption(_ plan: FloorPlan, _ variant: DesignVariant?) -> String {
-        guard let variant else { return plan.name.tr + " · " + Units.area(plan.area) }
-        return String(format: "%@, вариант %lld".tr, plan.name.tr, variant.number)
+    private func wait(_ title: String, _ work: AIWait, _ start: Date?, _ plan: FloorPlan) -> some View {
+        RoomWaitBar(title: title, work: work, startedAt: start) { open(.room(plan.id, .design)) }.padding(16).softCard()
     }
 
-    // MARK: Вся квартира
-
-    private var whole: some View {
-        let area = store.floorPlans.reduce(0) { $0 + $1.area }
-        return card(place: .objectMap, tag: store.wholeTitle.tr + " · " + Units.area(area, digits: 0), more: "Все комнаты вместе") {
-            MaketModelView(layout: MaketLayout.cached(store.floorPlans), threeD: true, selected: .constant(nil), showChips: false, interactive: false,
-                           insets: EdgeInsets(top: 48, leading: 14, bottom: 14, trailing: 14))
-                .frame(maxWidth: .infinity).background(Theme.panelRaised)
-        } actions: {
-            WholeViewButtons(rooms: store.floorPlans, gold: true)
-        }
-    }
-
-    // MARK: Карточка
-
-    private func card(place: AppPlace, tag: String, more: String, @ViewBuilder picture: () -> some View, @ViewBuilder actions: () -> some View) -> some View {
-        let face = picture()
-        return VStack(spacing: 0) {
-            Button { Haptics.tap(); open(place) } label: {
-                face.frame(height: 234).clipped()
-                    .overlay(alignment: .topLeading) { MaketTag(tag, kind: .photo, large: true).padding(12) }
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.99))
-            .accessibilityLabel(Text(verbatim: tag))
-            VStack(spacing: 12) {
-                actions()
-                PlaceLink(place: place) { row(more) }.buttonStyle(PressScaleStyle(scale: 0.98))
-            }
-            .padding(12)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .softCard()
-    }
-
-    private func views(gold: Bool, _ studio: AppPlace, _ walk: AppPlace) -> some View {
-        MaketButtonRow {
-            MaketButton(title: "Открыть в 3D", icon: "cube", primary: gold, fill: true) { open(studio) }
-            MaketButton(title: "Прогулка", icon: "figure.walk", primary: false, fill: true) { open(walk) }
-        }
-    }
-
-    private func row(_ title: String) -> some View {
-        HStack {
-            Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityHidden(true)
-        }
-        .padding(.horizontal, 4).frame(minHeight: 48).contentShape(Rectangle())
+    private func big(_ title: String, _ icon: String, gold: Bool, _ place: AppPlace) -> some View {
+        Button { Haptics.tap(); open(place) } label: { MaketButtonFace(title: title, icon: icon, kind: gold ? .primary : .second) }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 }
 

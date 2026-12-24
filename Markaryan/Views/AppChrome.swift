@@ -476,6 +476,7 @@ struct MaketTabHeader: View {
     let tab: AppTab
     @EnvironmentObject private var store: AppStore
     @AppStorage(MaketUserName.key) private var userName = ""
+    @ObservedObject private var photo = HeaderPhoto.shared
 
     var body: some View {
         HStack(spacing: 12) {
@@ -517,7 +518,7 @@ struct MaketTabHeader: View {
 
     private var object: some View {
         VStack(spacing: 1) {
-            Text(verbatim: section).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+            Text(verbatim: section).font(.footnote.weight(.medium)).foregroundStyle(photo.tabs.contains(tab) ? Theme.onScene.opacity(0.85) : Theme.muted)
                 .lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 5) {
                 // Длинное имя сначала чуть сжимается, потом обрезается; стрелка и кредиты видны всегда.
@@ -539,12 +540,6 @@ struct MaketTabHeader: View {
     }
 }
 
-/// Под шапкой «Дома» сейчас снимок: своего фона у неё нет. Ставит `HomeRootView`, читает `.tabRoot(.home)`.
-@MainActor final class HeaderPhoto: ObservableObject {
-    static let shared = HeaderPhoto()
-    @Published var isOver = false
-}
-
 /// Корень вкладки: шапка закреплена над прокруткой, системной полосы нет, под шапкой и часами — цвет страницы.
 private struct TabRootChrome: ViewModifier {
     let tab: AppTab
@@ -552,7 +547,7 @@ private struct TabRootChrome: ViewModifier {
 
     init(tab: AppTab) { self.tab = tab }
 
-    private var overPhoto: Bool { tab == .home && photo.isOver }
+    private var overPhoto: Bool { photo.tabs.contains(tab) }
 
     func body(content: Content) -> some View {
         content

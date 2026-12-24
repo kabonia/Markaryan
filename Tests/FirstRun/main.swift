@@ -196,6 +196,11 @@ for language in ["en", "es", "zh-Hans"] {
     _ = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: photo)
     same(ObjectCode.find(in: letter), "AB2CD34F", "код из приглашения, \(language)")
 }
+same("Весь ремонт в вашем телефоне".held, "Весь ремонт в\u{00A0}вашем телефоне", "предлог не висит")
+same("Камера снимает комнату, план готов за 2 минуты".held, "Камера снимает комнату, план готов за\u{00A0}2\u{00A0}минуты", "число с единицей")
+same("Три дела на первый вечер, всего минут пять".held, "Три дела на\u{00A0}первый вечер, всего минут\u{00A0}пять", "последнее короткое слово не одно")
+same("Комната — план и 3D".held, "Комната\u{00A0}— план и\u{00A0}3D", "тире не начинает строку")
+same("Готово".held, "Готово", "одно слово")
 for line in badStrings.sorted() { check(false, line) }
 
 print(failures == 0 ? "first run tests OK" : "FAILED \(failures)"); exit(failures == 0 ? 0 : 1)

@@ -49,6 +49,11 @@ jobs:
           - { part: day, routes: tools/look.routes, from: 1, step: 1, looks: day }
           - { part: small, routes: tools/look.routes, from: 1, step: 1, looks: evening, small: '1', text: accessibility-medium }
           - { part: pad, routes: tools/look.routes, from: 1, step: 1, looks: evening, pad: '1' }
+          - { part: all-1, routes: tools/look-all.routes, from: 1, step: 5, looks: evening }
+          - { part: all-2, routes: tools/look-all.routes, from: 2, step: 5, looks: evening }
+          - { part: all-3, routes: tools/look-all.routes, from: 3, step: 5, looks: evening }
+          - { part: all-4, routes: tools/look-all.routes, from: 4, step: 5, looks: evening }
+          - { part: all-5, routes: tools/look-all.routes, from: 5, step: 5, looks: evening }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -106,7 +106,13 @@ struct MaketRoomPicture: View {
             .overlay {
                 if let image {
                     if whole, isModel {
-                        Image(uiImage: image).resizable().scaledToFit().padding(.vertical, 40).transition(.opacity)
+                        Image(uiImage: image).resizable().scaledToFit()
+                            .mask {
+                                // Края снимка уходят в страницу: рамки не видно.
+                                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
+                                                       .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                            }
+                            .padding(.top, 30).transition(.opacity)
                     } else {
                         Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
                     }
@@ -114,7 +120,7 @@ struct MaketRoomPicture: View {
                     RoomSketch(plan: plan)
                 }
             }
-            .background(Theme.panelRaised)
+            .background(whole ? Color.clear : Theme.panelRaised)
             .clipped()
             .accessibilityHidden(true)
             .task(id: stamp(plan)) { await load(plan) }

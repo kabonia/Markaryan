@@ -60,7 +60,7 @@ struct RoomHub<Bar: View>: View {
                     .transition(.opacity)
             } else {
                 RoomMaketView(plan: plan, pins: pins, detailed: true, openWall: openWall, openPin: openPin)
-                    .padding(.top, picture ? 44 : 0).padding(.bottom, 22)
+                    .padding(.top, picture ? 62 : 0).padding(.bottom, 22)
                     .transition(.opacity)
             }
             if picture {
@@ -132,12 +132,14 @@ struct RoomHub<Bar: View>: View {
     private func face(_ door: Door) -> some View {
         Button { Haptics.tap(); door.action() } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Image(systemName: door.symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent).frame(height: 26)
+                Image(systemName: door.symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent)
+                    .frame(width: 30, height: 26, alignment: .leading)
                 Spacer(minLength: 8)
-                Text(door.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(door.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).minimumScaleFactor(0.8)
+                // Пояснения одного размера на всех плитках: длинное обрезается, а не мельчает.
                 Text(verbatim: door.note).font(.footnote).foregroundStyle(Theme.muted)
             }
-            .lineLimit(1).minimumScaleFactor(0.75)
+            .lineLimit(1)
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))

@@ -121,7 +121,7 @@ struct MoneyHubView: View {
 
     @ViewBuilder private var spent: some View {
         let gauge = store.moneyGauge
-        Button { Haptics.tap(); open(.spending) } label: { MoneyGaugeCard(gauge: gauge, chevron: true) }
+        Button { Haptics.tap(); open(.spending) } label: { MoneyGaugeCard(gauge: gauge) }
             .buttonStyle(PressScaleStyle(scale: 0.99))
             .accessibilityHint(Text("На что ушло"))
         // Сравнить не с чем — предложить вписать бюджет.
@@ -130,19 +130,17 @@ struct MoneyHubView: View {
 
     private var estimated: some View {
         Button { Haptics.tap(); open(.estimate) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Ремонт обойдётся").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted).accessibilityHidden(true)
-                }
+            VStack(spacing: 8) {
+                Text("Ремонт обойдётся").font(.body).foregroundStyle(Theme.muted)
                 Text(verbatim: range.map { $0.high < 1 ? "У комнат нет размеров".tr : MoneyText.fromTo($0.low, $0.high) } ?? "Считаем…".tr)
-                    .maketFont(30, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.onHero)
-                    .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
-                Text("Начнёте тратить — здесь будет видно, сколько уже ушло").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    .maketFont(42, .light, relativeTo: .largeTitle, digits: true).tracking(-1.8).foregroundStyle(Theme.ink)
+                    .lineLimit(2).minimumScaleFactor(0.5)
+                Text("Начнёте тратить — здесь будет видно, сколько уже ушло").font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .maketHero()
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
@@ -154,12 +152,20 @@ struct MoneyHubView: View {
 
     private var deal: some View {
         let next = store.moneyNext
-        return MoneyDealCard(texts: next.texts, isLate: isLate(next)) {
+        return MoneyDealCard(texts: next.texts, clip: clip(next), isLate: isLate(next)) {
             switch next {
             case .payment(let line): open(.payment(line.id))
             case .recordPurchase(let draft): sheet = .record(draft)
             case .scanReceipt: open(.scanReceipt)
             }
+        }
+    }
+
+    private func clip(_ next: MoneyNext) -> String {
+        switch next {
+        case .payment: return "home-contract"
+        case .recordPurchase: return "home-cart"
+        case .scanReceipt: return "home-receipt"
         }
     }
 
@@ -222,34 +228,34 @@ struct MoneyHubView: View {
     }
 }
 
-/// Одно дело вкладки: мелко — когда или почему, крупно — кому и сколько, справа жёлтая кнопка; на крупном шрифте — под словами.
+/// Одно дело вкладки: ролик про него, жёлтым — когда или почему, крупно — кому и сколько, кнопка во всю ширину.
 private struct MoneyDealCard: View {
     let texts: (caption: String, title: String, button: String)
+    let clip: String
     let isLate: Bool
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
-            if typeSize > .xLarge {
-                VStack(alignment: .leading, spacing: 12) { words; button }
-            } else {
-                HStack(spacing: 12) { words; button }
+        Button { Haptics.tap(); action() } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                Color.clear.frame(height: 156)
+                    .overlay { MaketClipPicture(clip: clip) }
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card - 8, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: texts.caption).font(.subheadline.weight(.semibold)).foregroundStyle(isLate ? Theme.danger : Theme.accent)
+                    Text(verbatim: texts.title).maketFont(22, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10)
+                MaketButtonFace(title: texts.button, kind: .primary)
             }
+            .padding(8)
+            .softCard()
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
         }
-        .padding(16)
-        .softCard()
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: texts.caption).font(.subheadline.weight(.semibold)).foregroundStyle(isLate ? Theme.danger : Theme.muted)
-            Text(verbatim: texts.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var button: some View { MaketButton(title: texts.button, action: action) }
 }

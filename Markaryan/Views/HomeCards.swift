@@ -11,9 +11,9 @@ struct HomeWords: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(title.tr).maketFont(29, .semibold, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
+            Text(verbatim: title.tr.held).maketFont(29, .semibold, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(note.tr).font(.body).foregroundStyle(Theme.muted)
+            Text(verbatim: note.tr.held).font(.body).foregroundStyle(Theme.muted)
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

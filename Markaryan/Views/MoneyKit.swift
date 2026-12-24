@@ -42,11 +42,9 @@ extension MoneyPage where Menu == EmptyView {
 
 // MARK: - «Потрачено 412 000 ₽ из 1 200 000 ₽»
 
-/// Тёмная карточка: сумма целиком, линейка с отметкой «по графику к сегодняшнему дню», вывод слева и с чем сравниваем справа.
+/// Сумма крупно по центру, под ней с чем сравниваем, линейка с отметкой «по графику к сегодняшнему дню» и вывод.
 struct MoneyGaugeCard: View {
     let gauge: MoneyGauge
-    /// Карточка нажимается — видно по стрелке.
-    var chevron = false
 
     private var isBad: Bool {
         switch gauge.verdict {
@@ -56,23 +54,22 @@ struct MoneyGaugeCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Потрачено").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
-                Spacer(minLength: 8)
-                if chevron { Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted).accessibilityHidden(true) }
-            }
+        VStack(spacing: 6) {
+            Text("Потрачено").font(.body).foregroundStyle(Theme.muted)
             Text(verbatim: CalculationEngine.money(gauge.spent))
-                .maketFont(40, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.6).foregroundStyle(Theme.onHero)
-                .lineLimit(1).minimumScaleFactor(0.5)
+                .maketFont(58, .light, relativeTo: .largeTitle, digits: true).tracking(-2.6).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.4)
                 .contentTransition(.numericText(value: gauge.spent))
             if gauge.cap > 0 {
-                ruler
-                words
+                cap
+                ruler.padding(.vertical, 12)
+                verdict.font(.subheadline.weight(.semibold))
             }
-            if let text = gauge.scheduleText { Text(text).font(.subheadline).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true) }
+            if let text = gauge.scheduleText { Text(text).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
         }
-        .maketHero()
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -82,7 +79,7 @@ struct MoneyGaugeCard: View {
             .overlay {
                 if let mark = gauge.scheduleShare {
                     GeometryReader { box in
-                        Rectangle().fill(Theme.onHero).frame(width: 3, height: box.size.height + 8)
+                        Rectangle().fill(Theme.ink).frame(width: 3, height: box.size.height + 8)
                             .position(x: min(max(box.size.width * mark, 2), box.size.width - 2), y: box.size.height / 2)
                     }
                 }
@@ -90,20 +87,12 @@ struct MoneyGaugeCard: View {
             .accessibilityHidden(true)
     }
 
-    private var words: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { verdict; Spacer(minLength: 8); cap }
-            VStack(alignment: .leading, spacing: 2) { verdict; cap }
-        }
-        .font(.subheadline.weight(.semibold))
-    }
-
     @ViewBuilder private var verdict: some View {
-        if let text = gauge.verdictText { Text(text).foregroundStyle(isBad ? Theme.danger : Theme.accent).multilineTextAlignment(.leading) }
+        if let text = gauge.verdictText { Text(text).foregroundStyle(isBad ? Theme.danger : Theme.accent) }
     }
 
     @ViewBuilder private var cap: some View {
-        if let text = gauge.capText { Text(text).foregroundStyle(Theme.onHeroMuted) }
+        if let text = gauge.capText { Text(text).font(.body).foregroundStyle(Theme.muted) }
     }
 }
 

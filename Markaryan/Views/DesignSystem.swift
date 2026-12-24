@@ -1647,9 +1647,9 @@ struct MaketEmptyState: View {
         VStack(spacing: 14) {
             picture
             VStack(spacing: 6) {
-                Text(title.tr).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text(verbatim: title.tr.held).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
-                if !text.isEmpty { Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted) }
+                if !text.isEmpty { Text(verbatim: text.tr.held).font(.subheadline).foregroundStyle(Theme.muted) }
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

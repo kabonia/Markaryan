@@ -36,6 +36,13 @@ struct OnSitePerson: Equatable, Identifiable {
     var id: String { memberID?.uuidString ?? (name.isEmpty ? "nobody" : name) }
 }
 
+/// Слова на снимке вкладки «Работы»: что делают в этот день и кто.
+struct SiteHeadline: Equatable {
+    /// Уже переведены: там названия работ и имена.
+    let title: String
+    let note: String
+}
+
 /// Как собрать график из сметы, когда в нём уже что‑то есть.
 enum ScheduleFill: String, CaseIterable {
     /// «Заменить»: работы и отметки пропадут, события (доставки) останутся.
@@ -58,6 +65,21 @@ extension ObjectWorks {
     /// События этого дня: доставка, приёмка.
     func events(on day: Date, calendar: Calendar = .current) -> [WorkItem] {
         schedule.filter { $0.kind == .event && $0.status != .done && $0.covers(day, calendar: calendar) }.sorted { $0.start < $1.start }
+    }
+
+    /// День словами: идёт работа — её название и мастера; тихо — ближайшее по графику.
+    func headline(_ people: [OnSitePerson], day: Date, isToday: Bool, calendar: Calendar = .current, date: (Date) -> String) -> SiteHeadline {
+        let jobs = people.flatMap(\.works)
+        guard let first = jobs.first else {
+            let next = schedule.filter { $0.kind == .work && $0.status == .waiting && calendar.startOfDay(for: $0.start) > calendar.startOfDay(for: day) }
+                .min { $0.start < $1.start }
+            let note = next.map { String(format: "Ближайшее: %1$@, %2$@".tr, $0.titleWithPlace, date($0.start)) }
+            return SiteHeadline(title: (isToday ? "Сегодня тихо" : "Работ нет").tr, note: note ?? "По графику ничего не назначено".tr)
+        }
+        let names = people.map(\.name).filter { !$0.isEmpty }
+        var parts = [names.isEmpty ? "мастер не указан".tr : names.prefix(3).joined(separator: ", ")]
+        if jobs.count > 1 { parts.append(String(format: "ещё работ: %lld".tr, jobs.count - 1)) }
+        return SiteHeadline(title: first, note: parts.joined(separator: " · "))
     }
 
     /// Опаздывают: срок по графику прошёл, «Готово» нет. Самые недавние первыми. Сданная мастером работа не опаздывает:

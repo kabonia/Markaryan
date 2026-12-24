@@ -23,37 +23,22 @@ struct HomeRootView: View {
     @State private var peek: HomePeek?
     /// Окно, к которому подъезжает снимок, пока открывается «крупно».
     @State private var zoom: Int?
-    /// Снимок ушёл вверх из‑под шапки — у неё снова свой фон.
-    @State private var passed = false
 
-    /// Снимок уходит под часы: чёрная тема на iPhone. На светлой и на iPad — карточкой.
-    private var bleeds: Bool { scheme == .dark && width != .regular && !simple }
+    /// Снимок уходит под часы: чёрная тема на iPhone (`PhotoTabPage`).
+    private var bleeds: Bool { scheme == .dark && width != .regular }
 
     var body: some View {
         let path = MaketPath.active(store)
         let states = RoomWorkState.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks)
-        ScrollView {
-            VStack(spacing: 0) {
-                if bleeds { hero(states).background(ScreenFrameReader { look($0) }) }
-                VStack(alignment: .leading, spacing: 14) {
-                    if !bleeds, !simple { hero(states) }
-                    if showsHint { MovedObjectsHint { withAnimation(.snappy) { showsHint = false } } }
-                    if simple {
-                        HomeSimple(choice: NextStep.active(store)) { withAnimation(.snappy) { simple = false } }
-                    } else {
-                        content(path, states)
-                        links
-                    }
-                }
-                .tabRootColumn()
+        PhotoTabPage(tab: .home, shows: !simple) { hero(states) } column: {
+            if showsHint { MovedObjectsHint { withAnimation(.snappy) { showsHint = false } } }
+            if simple {
+                HomeSimple(choice: NextStep.active(store)) { withAnimation(.snappy) { simple = false } }
+            } else {
+                content(path, states)
+                links
             }
         }
-        .scrollIndicators(.hidden)
-        .ignoresSafeArea(.container, edges: bleeds ? .top : [])
-        .onChange(of: bleeds && !passed, initial: true) { _, over in
-            withAnimation(.easeInOut(duration: 0.18)) { HeaderPhoto.shared.isOver = over }
-        }
-        .screenBackground()
         .helperScreen("Дом")
         // Потянули вниз — цены, возможности ИИ и остаток кредитов сразу; что обновилось, говорит плашка.
         .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
@@ -159,14 +144,6 @@ struct HomeRootView: View {
         if isFlat { return left == 0 ? nil : HomeHeroChip(symbol: "eye", text: "Что умеет приложение".tr) }
         if left == HomeWindow.all.count { return HomeHeroChip(symbol: "eye", text: "Нажмите на окно".tr) }
         return left == 0 ? nil : HomeHeroChip(symbol: "eye", text: String(format: "Впереди ещё %lld".tr, left))
-    }
-
-    /// Под шапкой уже не снимок, а строки — шапке нужен свой фон.
-    private func look(_ frame: CGRect) {
-        // Пока страница не разложена, высоты ещё нет — это не «прокрутили».
-        guard frame.height > 40 else { return }
-        let now = frame.maxY < 190
-        if now != passed { passed = now }
     }
 
     private func turn(_ objects: [ProjectWorkspace], from page: Int, by step: Int) {

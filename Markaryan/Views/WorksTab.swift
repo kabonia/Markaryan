@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Вкладка «Работы»: неделя → кто на объекте → «Ждут вас» → шесть плиток → «Найти мастера»
+// MARK: - Вкладка «Работы»: день на снимке → «Ждут вас» → кто на объекте → шесть плиток → «Найти мастера»
 //
 // Данные и порядок дел — в ядре (`store.waiting()`, `onSite`, `worksDigest`): здесь ничего не считаем, только показываем.
 // Жёлтая кнопка одна — у первого дела, а на пустой вкладке — у того, с чего начать.
@@ -24,25 +24,20 @@ struct WorksTabView: View {
     private var items: [WaitingItem] { store.waiting(purchase: purchases.waiting(store.activeProjectID ?? AppStore.looseWorkID)) }
 
     var body: some View {
-        let items = self.items
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                TabWords(tab: .works)
-                if let start = store.worksStart, items.isEmpty {
-                    startCard(start).maketAppear(1)
-                } else {
-                    WeekStrip(day: $day).maketAppear(1)
-                    site.maketAppear(2)
-                    waiting(items).maketAppear(3)
-                    TaskReminderRow()
-                }
-                MaketClipShelf(items: tiles, columns: 3)
-                MaketActionGroup { PlaceRow(.findMaster, "phone", "Найти мастера", "контакты и вызов", clip: "crew", last: true) }
+        let items = self.items, start = items.isEmpty ? store.worksStart : nil
+        PhotoTabPage(tab: .works, shows: start == nil) { hero } column: {
+            TabWords(tab: .works)
+            if let start {
+                startCard(start).maketAppear(1)
+            } else {
+                dayActions
+                waiting(items).maketAppear(2)
+                site.maketAppear(3)
+                TaskReminderRow()
             }
-            .tabRootColumn()
+            MaketClipShelf(items: tiles, columns: 3).padding(.top, 8)
+            MaketActionGroup { PlaceRow(.findMaster, "phone", "Найти мастера", "контакты и вызов", clip: "crew", last: true) }
         }
-        .scrollIndicators(.hidden)
-        .screenBackground()
         .helperScreen("Работы")
         // Голосом — оплата этапов договора и задачи по названию.
         .assistantScreen("object", title: store.projectDisplayName, tools: ObjectDashboard.assistantTools,
@@ -97,32 +92,56 @@ struct WorksTabView: View {
         }
     }
 
+    // MARK: Верх: день на снимке
+
+    /// Снимок этого дня, а пока его нет — ролик; на нём неделя и что делают.
+    private var hero: some View {
+        let words = store.objectWorks.headline(store.onSite(day), day: day, isToday: isToday) { NextStep.day($0) }
+        return TabHero(tall: 372) {
+            if let photo = dayPhotos.first {
+                Color.clear.overlay { ProjectPhotoByID(id: photo, maxPixel: 1400) }.id(photo).transition(.opacity)
+            } else {
+                MaketClipPicture(clip: "home-crew")
+            }
+        } words: {
+            VStack(spacing: 16) {
+                WeekStrip(day: $day).padding(.horizontal, 20)
+                TabHeroWords(title: words.title, note: words.note)
+            }
+            .padding(.bottom, 16)
+        }
+    }
+
     // MARK: Кто на объекте
 
     private var dayPhotos: [UUID] {
         store.projectPhotos.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }.sorted { $0.date > $1.date }.map(\.id)
     }
 
-    private var site: some View {
+    private var dayReport: DailyReport? { store.objectWorks.reports.first { Calendar.current.isDate($0.date, inSameDayAs: day) } }
+
+    /// Снять и отчитаться — только за сегодня.
+    @ViewBuilder private var dayActions: some View {
+        if isToday {
+            MaketButtonRow {
+                PhotoPickMenu(pick: addPhoto) { MaketButtonFace(title: "Фото", icon: "camera", kind: .second, wide: false) }
+                if dayReport == nil { MaketButton(title: "Отчёт", icon: "square.and.pencil", primary: false) { newReport = true } }
+            }
+        }
+    }
+
+    @ViewBuilder private var site: some View {
         let people = store.onSite(day), photos = dayPhotos
-        let report = store.objectWorks.reports.first { Calendar.current.isDate($0.date, inSameDayAs: day) }
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(isToday ? "Сегодня на объекте" : String(format: "По графику на %@".tr, day.mwShort))
-            if people.isEmpty {
-                Text(isToday ? "Сегодня на объекте никого" : "На этот день работ нет").captionStyle()
-            } else {
-                OnSiteCard(people: people) { id in editing = store.objectWorks.schedule.first { $0.id == id } }
-            }
-            if !photos.isEmpty { WorksPhotos(ids: photos, columns: 4, height: 80, limit: 4) }
-            if let report {
-                MaketActionGroup { PlaceRow(.report(report.id), "doc.text", "Отчёт за день", [report.author, report.summary].filter { !$0.isEmpty }.joined(separator: " · "), last: true) }
-            }
-            if isToday {
-                MaketButtonRow {
-                    PhotoPickMenu(pick: addPhoto) { MaketButtonFace(title: "Фото", icon: "camera", kind: .second, wide: false) }
-                    if report == nil { MaketButton(title: "Отчёт", icon: "square.and.pencil", primary: false) { newReport = true } }
+        if !people.isEmpty || !photos.isEmpty || dayReport != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(isToday ? "Сегодня на объекте" : String(format: "По графику на %@".tr, day.mwShort))
+                if !people.isEmpty { OnSiteCard(people: people) { id in editing = store.objectWorks.schedule.first { $0.id == id } } }
+                if !photos.isEmpty { WorksPhotos(ids: photos, columns: 4, height: 80, limit: 4) }
+                if let report = dayReport {
+                    MaketActionGroup { PlaceRow(.report(report.id), "doc.text", "Отчёт за день", [report.author, report.summary].filter { !$0.isEmpty }.joined(separator: " · "), last: true) }
                 }
             }
+            .padding(.top, 8)
         }
     }
 
@@ -150,14 +169,15 @@ struct WorksTabView: View {
                 .accessibilityLabel("Новая задача")
             }
             if items.isEmpty { Text("Ничего не ждёт: замечания, отчёты, подписи и сроки появятся здесь.").captionStyle() }
-            if let first = shown.first { WaitingLead(item: first) { open(AppPlace(first.target)) } }
-            if shown.count > 1 {
-                MWListCard {
-                    ForEach(shown.dropFirst()) { item in
-                        PlaceLink(place: AppPlace(item.target)) { WaitingRow(item: item) }.buttonStyle(PressScaleStyle(scale: 0.98))
-                        if item.id != shown.last?.id { MWDivider() }
+            if !shown.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(shown) { item in
+                        PlaceLink(place: AppPlace(item.target)) { WaitingRow(item: item, first: item.id == shown.first?.id) }.buttonStyle(PressScaleStyle(scale: 0.98))
+                        if item.id != shown.last?.id { Divider().overlay(Theme.hairline).padding(.leading, 68) }
                     }
                 }
+                .padding(.horizontal, 14).padding(.vertical, 4)
+                .softCard()
             }
             if items.count > shown.count {
                 MaketLink(String(format: "Показать все: %lld".tr, items.count)) { withAnimation(.snappy) { showsAll = true } }
@@ -276,38 +296,26 @@ struct OnSiteCard: View {
 
 // MARK: - Строки «Ждут вас»
 
-/// Первое дело — карточкой с жёлтой кнопкой во всю ширину.
-private struct WaitingLead: View {
-    let item: WaitingItem
-    let action: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                GradientIconTile(item.kind.symbol, size: 56, clip: item.kind.clip).accessibilityHidden(true)
-                WaitingWords(item: item)
-            }
-            Button { Haptics.tap(); action() } label: { MaketButtonFace(title: item.button) }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                .nikaOrbAvoids()
-        }
-        .padding(16).softCard()
-    }
-}
-
+/// Дело строкой: значок, слова и кнопка; у первого дела кнопка и значок жёлтые. Не помещается — кнопка под словами.
 private struct WaitingRow: View {
     let item: WaitingItem
+    let first: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
-            GradientIconTile(item.kind.symbol, size: 48, clip: item.kind.clip).accessibilityHidden(true)
-            WaitingWords(item: item)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+        let layout = typeSize > .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(spacing: 14) {
+                Image(systemName: item.kind.symbol).font(.body.weight(.semibold)).foregroundStyle(first ? Theme.onAccent : Theme.accent)
+                    .frame(width: 42, height: 42).background(first ? Theme.fill : Theme.panelRaised, in: Circle())
+                    .accessibilityHidden(true)
+                WaitingWords(item: item)
+            }
+            MaketButtonFace(title: item.button, kind: first ? .primary : .second, wide: false).fixedSize()
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Text(item.button))
     }
 }
 

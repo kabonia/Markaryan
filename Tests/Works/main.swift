@@ -967,4 +967,15 @@ pair.mark("Плитка", now: t0 + 1)
 check(pair.accept("1111", now: t0 + 1.5) == nil && pair.accept("2222", now: t0 + 2) == nil && pair.marked.count == 2, "оба в кадре — по одному разу")
 check(!scale(365 * 30, 230).ticks.isEmpty && scale(365 * 30, 230).ticks.count <= 5, "очень длинный график — даты не налезают: \(scale(365 * 30, 230).ticks.count)")
 
+// Слова на снимке вкладки «Работы».
+let dayName: (Date) -> String = { "день \(utc.dateComponents([.day], from: t0, to: $0).day ?? -1)" }
+var calmBook = ObjectWorks()
+check(calmBook.headline([], day: t0, isToday: true, calendar: utc, date: dayName) == SiteHeadline(title: "Сегодня тихо", note: "По графику ничего не назначено"), "пустой график")
+calmBook.schedule = [WorkItem(title: "Плитка", start: t0 + 3 * day, end: t0 + 5 * day), WorkItem(title: "Краска", start: t0 + 9 * day, end: t0 + 9 * day)]
+let quiet = calmBook.headline([], day: t0, isToday: false, calendar: utc, date: dayName)
+check(quiet.title == "Работ нет" && quiet.note.hasPrefix("Ближайшее: Плитка") && quiet.note.hasSuffix("день 3"), "тихий день — ближайшая работа: \(quiet)")
+let pairOnSite = [OnSitePerson(memberID: nil, name: "Марат", phone: "", works: ["Розетки — кухня", "Щит"], workID: nil), OnSitePerson(memberID: nil, name: "", phone: "", works: ["Уборка"], workID: nil)]
+check(calmBook.headline(pairOnSite, day: t0, isToday: true, calendar: utc, date: dayName) == SiteHeadline(title: "Розетки — кухня", note: "Марат · ещё работ: 2"), "идёт работа — её имя, мастер и сколько ещё")
+check(calmBook.headline([pairOnSite[1]], day: t0, isToday: true, calendar: utc, date: dayName).note == "мастер не указан", "без мастера")
+
 print("Works tests passed: \(passed)")

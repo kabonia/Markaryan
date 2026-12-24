@@ -42,6 +42,7 @@ enum HomePanes {
     }
 
     static func top(_ pane: Int) -> Double { panes[pane].map(\.y).min()! }
+    static func bottom(_ pane: Int) -> Double { panes[pane].map(\.y).max()! }
 
     /// Какие окна чьи. До шести комнат — большие окна целиком, дальше они делятся; больше десяти на доме не видно — остальные
     /// в списке комнат ниже.

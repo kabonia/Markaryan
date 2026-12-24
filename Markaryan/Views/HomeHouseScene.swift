@@ -175,7 +175,7 @@ struct HomeHero<Scene: View>: View {
     @ViewBuilder private var shade: some View {
         if bleeds {
             ZStack {
-                LinearGradient(stops: [.init(color: Color.black.opacity(0.62), location: 0), .init(color: Color.black.opacity(0), location: 0.46)],
+                LinearGradient(stops: [.init(color: Color.black.opacity(0.72), location: 0), .init(color: Color.black.opacity(0.5), location: 0.22), .init(color: Color.black.opacity(0), location: 0.5)],
                                startPoint: .top, endPoint: .bottom)
                 LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.6), .init(color: Theme.background, location: 1)],
                                startPoint: .top, endPoint: .bottom)
@@ -189,12 +189,13 @@ struct HomeHero<Scene: View>: View {
         if let tag {
             let k = size.width / 390 * 0.37
             let x = HomePanes.center(tag.pane).x * k - size.width / 39
-            let y = (HomePanes.top(tag.pane) - (bleeds ? 0 : HomeHeroTag.lift)) * k
+            // У нижнего края окна: сверху метка легла бы на имя объекта в шапке.
+            let y = (HomePanes.bottom(tag.pane) - (bleeds ? 0 : HomeHeroTag.lift)) * k
             Text(verbatim: tag.text).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent).lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Theme.sceneAccent, in: Capsule())
                 .fixedSize()
-                .position(x: min(max(x, 90), size.width - 90), y: max(16, y - 18))
+                .position(x: min(max(x, 90), size.width - 90), y: min(max(16, y + 6), size.height - 60))
         }
     }
 
