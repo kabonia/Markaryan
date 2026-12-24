@@ -1,15 +1,12 @@
 import SwiftUI
 import UIKit
 
-// «Нереальные» значки функций: свой объёмный 3D‑набор (глянцевая «глина + стекло», изометрия 3/4, свет слева сверху)
-// вместо белого SF Symbol на градиентной плитке `GradientIconTile`. Картинки — `Assets.xcassets/Icon3D/<имя>.imageset`
-// (384×384, прозрачный фон). Нет картинки или плитка мельче `Icon3D.minSize` — остаётся SF Symbol, как раньше.
+// Значки функций: по SF Symbol находится функция, а по ней — её живой ролик (`MaketShelfClip`). У символов без ролика
+// и на плитках мельче `Icon3D.minSize` — один спокойный вид: чёрный значок на светлой плитке (`GradientIconTile`).
 
 enum Icon3D {
-    /// Мельче этого 3D‑детали «каши» — там остаётся SF Symbol (ячейки списков, чипы 26–32 pt).
+    /// Мельче этого в ролике ничего не разобрать — там остаётся SF Symbol (ячейки списков, чипы 26–32 pt).
     static let minSize: CGFloat = 34
-    /// Доля плитки под 3D‑объект: чуть больше SF Symbol (0,42), объём «выходит» к краям плитки.
-    static let scale: CGFloat = 0.80
     /// Общий выключатель (снимки экрана, A/B).
     nonisolated(unsafe) static var enabled = true
 
@@ -32,8 +29,8 @@ enum Icon3D {
         "checkmark.seal.fill": "i3d_acceptance",
         "checkmark.shield.fill": "i3d_quote_check",
         "checkmark.shield": "i3d_quote_check",
-        "receipt.fill": "i3d_receipt",
-        "receipt": "i3d_receipt",
+        // Свой символ «receipt» есть только в iOS 18.2: на прежних версиях место осталось бы пустым.
+        "doc.text.viewfinder": "i3d_receipt",
         "photo.on.rectangle.angled": "i3d_gallery",
         // Проект · быстрые плитки, результат дома
         "figure.walk": "i3d_walk",
@@ -57,7 +54,6 @@ enum Icon3D {
         "square.split.2x2": "i3d_apartment",
         "view.3d": "i3d_360",
         "film.stack.fill": "i3d_reel",
-        "paintroller.fill": "i3d_roller",
         "building.2.fill": "i3d_facade",
         "square.stack.3d.up.fill": "i3d_materials",
         "list.bullet.rectangle.fill": "i3d_full_estimate",
@@ -112,82 +108,63 @@ enum Icon3D {
     }
 }
 
-/// 3D‑объект внутри `GradientIconTile`: мягкая цветная тень палитры снизу и «вздох» — лёгкое покачивание
-/// с подскоком (замена `symbolEffect`, у картинки его нет). Касания не ловит, раскладку не двигает.
-struct Icon3DGlyph: View {
-    let asset: String
-    var palette: IconPalette
-    var size: CGFloat
-    /// Счётчик «вздоха» плитки (тот же, что у SF Symbol).
-    var breath: Int = 0
+// MARK: - Какая функция за каким значком
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// Таблица «значок → функция»: по картинке прежнего набора `i3d_…` и по частым SF Symbols находится имя функции
+/// `glass-<имя>`, а по нему — её ролик `shelf-<имя>` (`MaketShelfClip`). Сами зелёные стеклянные картинки не показываем.
+enum GlassIcon {
+    /// `i3d_…` → `glass-…`.
+    static let byAsset: [String: String] = [
+        "i3d_scan": "glass-scan", "i3d_house_scan": "glass-housescan", "i3d_photo_measure": "glass-photomeasure",
+        "i3d_tape": "glass-ruler", "i3d_dims": "glass-ruler", "i3d_plan": "glass-draw", "i3d_trace": "glass-draw",
+        "i3d_plan_image": "glass-planfoto", "i3d_photo_design": "glass-dphoto", "i3d_template": "glass-template",
+        "i3d_docs": "glass-docs", "i3d_photo3d": "glass-photo3d", "i3d_acceptance": "glass-shield",
+        "i3d_quote_check": "glass-quotecheck", "i3d_receipt": "glass-receipt", "i3d_gallery": "glass-photo",
+        "i3d_walk": "glass-tour", "i3d_360": "glass-tour", "i3d_ai": "glass-ai", "i3d_finish": "glass-finish",
+        "i3d_estimate": "glass-smeta", "i3d_full_estimate": "glass-fullestimate", "i3d_house": "glass-house",
+        "i3d_studio": "glass-studio", "i3d_facade_site": "glass-facadesite", "i3d_facade": "glass-facade",
+        "i3d_magic": "glass-magic", "i3d_parcel": "glass-parcel", "i3d_apartment": "glass-apartment",
+        "i3d_reel": "glass-reel", "i3d_roller": "glass-roller", "i3d_materials": "glass-mats", "i3d_slab": "glass-slab",
+        "i3d_cart": "glass-cart", "i3d_calculator": "glass-calc", "i3d_box": "glass-box", "i3d_count": "glass-count",
+        "i3d_bag": "glass-bag", "i3d_folder": "glass-folder", "i3d_voice": "glass-voice", "i3d_hammer": "glass-hammer",
+        "i3d_passport": "glass-passport", "i3d_photo_diary": "glass-photo", "i3d_journal": "glass-journal",
+        "i3d_piles": "glass-piles", "i3d_masonry": "glass-masonry", "i3d_screed": "glass-screed",
+        "i3d_plaster": "glass-plaster", "i3d_tiles": "glass-tiles", "i3d_rebar": "glass-rebar",
+        "i3d_concrete": "glass-concrete", "i3d_drywall": "glass-drywall", "i3d_insulation": "glass-insulation",
+        "i3d_fence": "glass-fence", "i3d_metal": "glass-metal",
+    ]
 
-    var body: some View {
-        let side = size * Icon3D.scale
-        Image(asset)
-            .resizable()
-            .interpolation(.high)
-            .antialiased(true)
-            .scaledToFit()
-            .frame(width: side, height: side)
-            .shadow(color: palette.deep.opacity(0.42), radius: size * 0.035, x: 0, y: size * 0.03)
-            .offset(y: -size * 0.02)
-            .modifier(Icon3DBreath(trigger: breath, enabled: !reduceMotion))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    /// Частые SF Symbols без 3D‑картинки, у которых есть понятная стеклянная.
+    static let bySymbol: [String: String] = [
+        "cart": "glass-cart", "doc.text": "glass-smeta", "doc.text.fill": "glass-smeta",
+        "calendar": "glass-cal", "calendar.badge.clock": "glass-cal",
+        "person.2": "glass-crew", "person.2.fill": "glass-crew", "person.3": "glass-team", "person.3.fill": "glass-team",
+        "creditcard": "glass-pay", "creditcard.fill": "glass-pay", "banknote": "glass-pay", "banknote.fill": "glass-pay",
+        "paperplane": "glass-send", "paperplane.fill": "glass-send", "square.and.arrow.up": "glass-send",
+        "camera": "glass-photo", "camera.fill": "glass-photo", "photo": "glass-photo", "photo.fill": "glass-photo",
+        "photo.on.rectangle": "glass-photo", "archivebox": "glass-archive", "archivebox.fill": "glass-archive",
+        "checkmark.shield": "glass-shield", "cube": "glass-studio", "sofa": "glass-finish", "sofa.fill": "glass-finish",
+        "mic": "glass-voice", "mic.fill": "glass-voice", "doc.on.doc": "glass-docs", "doc.on.doc.fill": "glass-docs",
+        "square.on.square": "glass-variants", "rectangle.on.rectangle": "glass-variants",
+        "camera.viewfinder": "glass-photo", "list.bullet.rectangle": "glass-passport",
+        "clock.arrow.circlepath": "glass-journal", "chart.line.uptrend.xyaxis": "glass-pay",
+    ]
+
+    /// Имя функции `glass-…` по картинке прежнего набора `i3d_…` (или уже `glass-…`) — если у функции есть ролик.
+    static func name(forAsset asset: String) -> String? {
+        guard let name = byAsset[asset] ?? (asset.hasPrefix("glass-") ? asset : nil) else { return nil }
+        return MaketShelfClip.forGlass(name) == nil ? nil : name
     }
-}
 
-/// Покачивание 3D‑значка: −6° → +5° → 0 и подскок 1 → 1,08 → 1 за 0,6 с.
-private struct Icon3DBreath: ViewModifier {
-    let trigger: Int
-    let enabled: Bool
-
-    private struct Pose {
-        var angle: Double = 0
-        var scale: CGFloat = 1
+    /// Имя функции `glass-…` по SF Symbol; ролик проверяет `MaketShelfClip.forGlass`.
+    static func glass(forSymbol symbol: String) -> String? {
+        if let direct = bySymbol[symbol] { return direct }
+        return Icon3D.assets[symbol].flatMap { byAsset[$0] }
     }
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if enabled {
-            content.keyframeAnimator(initialValue: Pose(), trigger: trigger) { view, pose in
-                view.rotationEffect(.degrees(pose.angle)).scaleEffect(pose.scale)
-            } keyframes: { _ in
-                KeyframeTrack(\.angle) {
-                    CubicKeyframe(-6, duration: 0.15)
-                    CubicKeyframe(5, duration: 0.18)
-                    SpringKeyframe(0, duration: 0.27, spring: .bouncy)
-                }
-                KeyframeTrack(\.scale) {
-                    CubicKeyframe(1.08, duration: 0.2)
-                    SpringKeyframe(1, duration: 0.4, spring: .bouncy)
-                }
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// Самостоятельный 3D‑значок по SF Symbol (вне `GradientIconTile`): картинка набора с мягкой контактной тенью.
-/// Если картинки нет — пусто; вызывающий показывает свой SF Symbol (`Icon3DImage.has(symbol)`).
-struct Icon3DImage: View {
-    let symbol: String
-    var size: CGFloat = 52
-
-    static func has(_ symbol: String) -> Bool { Icon3D.asset(for: symbol) != nil }
-
-    var body: some View {
-        if let asset = Icon3D.asset(for: symbol) {
-            Image(asset)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: size, height: size)
-                .shadow(color: Color.black.opacity(0.18), radius: size * 0.04, x: 0, y: size * 0.035)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+    /// То же для плитки размера `size`; мельче `Icon3D.minSize` — nil (там символ).
+    static func name(forSymbol symbol: String, size: CGFloat) -> String? {
+        guard size >= Icon3D.minSize, let name = glass(forSymbol: symbol) else { return nil }
+        return MaketShelfClip.forGlass(name) == nil ? nil : name
     }
 }

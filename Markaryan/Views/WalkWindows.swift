@@ -11,8 +11,11 @@ struct WindowStopsBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Text("Окна:").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                // На подложке, как «Перейти:» у дома: белый текст с тенью терялся на светлом полу.
+                Text("Окна:").font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .glassSurface(in: MaketPlate(), tone: model.hudTone)
                 if let first = model.windowSpots.first {
                     chip(first.balcony ? "На балкон".tr : "Вид из окна".tr, icon: first.balcony ? "sun.horizon.fill" : "window.casement", primary: true) {
                         model.goToWindow(first)
@@ -27,6 +30,8 @@ struct WindowStopsBar: View {
             }
             .padding(.horizontal, 16)
         }
+        // Кнопки выезжают снизу — полоса их не срезает.
+        .scrollClipDisabled()
     }
 
     /// «Кухня · юг»; балкон — просто его имя.
@@ -36,12 +41,12 @@ struct WindowStopsBar: View {
 
     private func chip(_ text: String, icon: String, primary: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(text, systemImage: icon).font(.caption.weight(.bold))
+            Label(text, systemImage: icon).font(.subheadline.weight(.semibold))
                 .foregroundStyle(primary ? Theme.onAccent : model.hudInk)
                 .padding(.horizontal, 12).frame(minHeight: 44)
-                .background(primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-                .glassSurface(in: Capsule(), tone: model.hudTone)
-                .contentShape(Capsule())
+                .background(primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+                .glassSurface(in: MaketPlate(), tone: model.hudTone)
+                .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)
     }

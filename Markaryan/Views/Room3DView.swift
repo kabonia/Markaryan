@@ -256,6 +256,10 @@ enum Room3DBuilder {
     /// `rise` — подъём лестницы до пола этажа выше (м); `openLeft` / `openRight` — сторона марша не у стены: тетива и перила.
     static func furniture(kind: String, name: String, width w: CGFloat, depth d: CGFloat, color: UIColor, accent: UIColor, ceiling: CGFloat = 2.7, withMirror: Bool = true, height given: CGFloat? = nil,
                           rise: CGFloat? = nil, openLeft: Bool = true, openRight: Bool = true) -> SCNNode {
+        // Подробная модель (мягкая и корпусная мебель, столы, кухня, техника); нет её у вида — прежняя, ниже.
+        let spec = FurnitureSpec(kind: kind, name: name, width: w, depth: d, color: color, accent: accent, ceiling: ceiling,
+                                 withMirror: withMirror, height: given, rise: rise, openLeft: openLeft, openRight: openRight)
+        if let detailed = FurnitureModels.node(spec) { return detailed }
         let node = SCNNode()
         let fabric = Self.fabric(color)
         let wood = material(UIColor(red: 0.55, green: 0.40, blue: 0.27, alpha: 1), roughness: 0.6)
@@ -1175,6 +1179,7 @@ enum Room3DBuilder {
         /// на 90° или насколько пускает мебель. Петля — с той стороны, где полотно не упирается ни в угол комнаты,
         /// ни в мебель (тумба с раковиной, шкаф), ни в соседний проём; полотно поворачивается, не проходя сквозь
         /// предметы. Двустворчатая — каждая створка у своей петли. Наружу (`opensOut`) — на 90° в соседнюю комнату.
+        /// Лидар видел открытое полотно (`scanOpensOut`) — петли у начала двери и открывание, как на скане.
         func openLeaf(_ gap: WallBody.Gap, top: CGFloat, spec: DoorSpec?) {
             let width = gap.innerStart.distance(to: gap.innerEnd)
             guard width > 0.3 else { return }
@@ -1185,7 +1190,7 @@ enum Room3DBuilder {
             let pair = (spec?.leaves ?? 1) >= 2
             let leaf = pair ? (width - 0.03) / 2 - 0.0015 : width - 0.03
             // Наружу: от дальней грани перегородки (половина соседа — такая же) или наружной стены.
-            let outward = spec?.opensOut == true
+            let outward = spec?.opensOut ?? (gap.opening.scanOpensOut == true)
             let into = outward ? gap.outward : gap.outward * -1
             let face = outward ? gap.outward * (exterior(gap) ? gap.thickness : gap.thickness * 2) : PlanPoint(x: 0, y: 0)
             /// Полотно с петлёй у `jamb`, закрытое — вдоль `closed`; открыто на `angle` градусов.
@@ -1220,13 +1225,20 @@ enum Room3DBuilder {
                 leafPanel(p.a, p.a + p.d * leaf, thickness: p.t * 0.04, from: 0.01, to: top - 0.01, spec: spec)
             }
             let start = (jamb: gap.innerStart, closed: u), end = (jamb: gap.innerEnd, closed: u * -1)
+            // Петли со скана — у начала двери (`PlanSegment.start`): у того края проёма, что ближе к нему.
+            let seen = gap.opening.scanOpensOut != nil
+            let hinge = gap.innerStart.distance(to: gap.opening.start) <= gap.innerEnd.distance(to: gap.opening.start) ? start : end
             if outward {
                 // Соседняя комната не видна этой сцене: створки — на 90°.
-                for side in pair ? [start, end] : [start] { draw(side.jamb, side.closed, 90) }
+                for side in pair ? [start, end] : [seen ? hinge : start] { draw(side.jamb, side.closed, 90) }
                 return
             }
             if pair {
                 for side in [start, end] { draw(side.jamb, side.closed, swing(side.jamb, side.closed) ?? 90) }
+                return
+            }
+            if seen {
+                draw(hinge.jamb, hinge.closed, swing(hinge.jamb, hinge.closed) ?? 90)
                 return
             }
             /// Просторно ли у полотна: в 25–30 см вокруг него нет мебели (при равном угле — петля подальше от мебели).
@@ -1641,7 +1653,7 @@ enum Room3DBuilder {
                 // Старые проекты: «Проём лестницы» ковром — не рисуем, проём — настоящая дыра в перекрытии.
                 if item.name.hasPrefix("Проём лестниц") { continue }
                 let paletteColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
-                let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? paletteColor
+                let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? (item.model == "appliance" ? FurnitureCase.steel : paletteColor)
                 // Лестница: до пола этажа выше; тетива и перила — с открытой стороны (не у стены).
                 var rise: CGFloat?
                 var openLeft = true, openRight = true
@@ -1660,7 +1672,7 @@ enum Room3DBuilder {
                 let imported = item.asset.flatMap { ImportedModels.node($0, width: max(0.03, item.width), depth: max(0.03, item.depth), height: item.height) }
                 let node = imported ?? furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror && !windowBehind(item), height: item.height.map { CGFloat($0) },
                                                  rise: rise, openLeft: openLeft, openRight: openRight)
-                node.position = SCNVector3(Float(item.x), imported != nil ? Float(item.elevation ?? 0) + 0.005 : 0.02, Float(item.y))
+                node.position = SCNVector3(Float(item.x), Float(item.elevation ?? 0) + (imported != nil ? 0.005 : 0.02), Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
                 if let id = item.material {
                     FurnitureMaterialCatalog.apply(id, to: node, baseColor: baseColor, tint: item.color.flatMap { UIColor(hexString: $0) })
@@ -1849,8 +1861,9 @@ enum Room3DBuilder {
 extension Room3DBuilder {
     /// Off-screen render of any view (used as the base for FLUX and for the presentation).
     /// Auto-exposure: the frame is measured and re-exposed until it is neither burnt out nor too dark.
-    static func snapshot(plan: FloorPlan, proposal: DesignProposal?, mode: Room3DViewMode, viewpoint: Int = 0, shot: InteriorShot? = nil, size: CGSize = CGSize(width: 1536, height: 1152), autoExposure: Bool = true) -> UIImage? {
+    static func snapshot(plan: FloorPlan, proposal: DesignProposal?, mode: Room3DViewMode, viewpoint: Int = 0, shot: InteriorShot? = nil, size: CGSize = CGSize(width: 1536, height: 1152), autoExposure: Bool = true, background: UIColor? = nil) -> UIImage? {
         let built = Self.scene(plan: plan, proposal: proposal, mode: mode, viewpoint: viewpoint, shot: shot)
+        if let background { built.background.contents = background }
         let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         renderer.scene = built
         let cameraNode = built.rootNode.childNode(withName: "camera", recursively: false)
@@ -2211,8 +2224,7 @@ struct Room3DView: View {
     @State private var controller = Room3DController()
     @State private var shareFile: SharedFile?
     @State private var mode: Room3DViewMode = .interior
-    @State private var linkFile: LinkItem?
-    struct LinkItem: Identifiable { let id = UUID(); let url: URL }
+    @State private var linkGoods: ModelGoods?
     /// Подсказка о видах и жестах — один раз, при первом открытии 3D‑просмотра.
     @AppStorage("coach.room3d") private var coachSeen = false
     @State private var coachShown = false
@@ -2241,8 +2253,8 @@ struct Room3DView: View {
                 presetChips
                 Spacer()
                 Text(mode == .interior ? "Смотрите по сторонам пальцем, шагайте двумя пальцами" : "Вращайте одним пальцем, двигайте двумя, приближайте щипком")
-                    .font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: Capsule())
+                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: MaketPlate())
                     .id(mode)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 bottomBar
@@ -2256,10 +2268,9 @@ struct Room3DView: View {
         }
         .background(Theme.background)
         .hidesFloatingTabBar()
-        .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(item: $linkFile) { link in ActivityShareSheet(items: [link.url]) }
+        .modelLink($linkGoods) { store.track("room_link_shared") }
         .task {
             // Первая сцена — не на главном потоке: экран выезжает сразу (с заставкой), анимация перехода не замирает.
             guard scene == nil else { return }
@@ -2296,12 +2307,17 @@ struct Room3DView: View {
             glassButton("arrow.counterclockwise", "Сброс", hint: "Сбросить вид") { rebuildScene(mode) }
             glassButton("camera", "Кадр", hint: "Отправить этот вид картинкой") { share() }
             // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
+            // Варианты по разделам: «кому отправить» видно до выбора формата. Бесплатно.
             Menu {
-                Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
-                Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
-                Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
-                Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
-                Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
+                Section("Заказчику — без приложения") {
+                    Button { shareModelLink() } label: { Label("Ссылка: откроется в браузере", systemImage: "link") }
+                }
+                Section("Файл для программ · бесплатно") {
+                    Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
+                    Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
+                    Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
+                    Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
+                }
             } label: { SecondaryActionLabel(title: exporting ? "Готовим…" : "3D‑модель", icon: exporting ? "hourglass" : "square.and.arrow.up") }
             .disabled(exporting)
         }
@@ -2317,7 +2333,7 @@ struct Room3DView: View {
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.subheadline.weight(.semibold))
-                Text(title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(Theme.ink)
             .frame(width: 64, height: 54)
@@ -2340,19 +2356,9 @@ struct Room3DView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Ссылка на модель комнаты: заказчик откроет её в AR на своём iPhone.
-    private func shareModelLink() async {
-        guard !exporting else { return }
-        exporting = true
-        defer { exporting = false }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("room-\(UUID().uuidString).usdz")
-        guard await Self.writeModel(plan: plan, proposal: proposal, ext: "usdz", to: file) else { return }
-        defer { try? FileManager.default.removeItem(at: file) }
-        if let url = try? await ModelShare.upload(model: file, title: proposal?.title ?? plan.name, poster: controller.snapshot()) {
-            Haptics.success()
-            linkFile = LinkItem(url: url)
-            store.track("room_link_shared")
-        }
+    /// Ссылка на модель комнаты: заказчик покрутит её в браузере и поставит в комнату через камеру.
+    private func shareModelLink() {
+        linkGoods = ModelGoods(title: (proposal?.title ?? plan.name).tr, plan: plan, proposal: proposal)
     }
 
     /// Выгрузить модель комнаты с мебелью (вид «сверху», без потолка) в файл для других программ.
@@ -2458,59 +2464,6 @@ private struct PlaygroundButtonImpl: View {
     }
 }
 #endif
-
-/// Finished photorealistic render: view, share, keep in the project photo diary.
-struct RenderResultView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    let image: UIImage
-    let title: String
-    @State private var shareFile: SharedFile?
-    @State private var saved = false
-
-    private var shown: UIImage { image }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Image(uiImage: shown).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-                    .overlay(alignment: .topLeading) { HeroTag(title: "Фотореализм").padding(12) }
-                    .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
-                    .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
-                    .appearStagger(index: 0)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title.tr).screenTitleStyle().lineLimit(2).minimumScaleFactor(0.7)
-                    Text("Фото создано ИИ по 3D‑макету").captionStyle()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .appearStagger(index: 1)
-                PrimaryButton(title: "Поделиться", icon: "square.and.arrow.up") { share() }
-                    .appearStagger(index: 2)
-                Button {
-                    if (try? store.addProjectPhoto(shown, caption: "Визуализация: \(title)")) != nil { saved = true; Haptics.success() }
-                } label: { SecondaryActionLabel(title: saved ? "Сохранено в фото‑дневник" : "В фото‑дневник проекта", icon: saved ? "checkmark" : "folder.badge.plus") }
-                .buttonStyle(PremiumPressStyle()).disabled(saved)
-                .symbolEffect(.bounce, value: saved)
-                .appearStagger(index: 3)
-                InfoNote(text: "Фото создано ИИ по 3D‑макету. Материалы и детали — художественные; размеры и расстановка соответствуют плану.")
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Фотореализм").helperScreen("Фотореализм")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }
-        .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-    }
-
-    private func share() {
-        guard let data = BrandGraphics.watermarked(shown).jpegData(compressionQuality: 0.92) else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Визуализация-\(Brand.name)-\(Int(Date().timeIntervalSince1970)).jpg")
-        if (try? data.write(to: url, options: .atomic)) != nil { shareFile = SharedFile(url: url) }
-    }
-}
 
 // MARK: - Типы окон и дверей в 3D
 
@@ -3164,7 +3117,7 @@ extension Room3DBuilder {
     static func catalogNode(for item: DesignFurniture) -> SCNNode {
         // Цвета самого предмета (корпус, обивка, подушки) — материалы сцены, не интерфейс: тема на них не влияет.
         let tint = item.color.flatMap { UIColor(hexString: $0) }
-        let color = tint ?? UIColor(FurnitureStyle.color(item.model))
+        let color = tint ?? (item.model == "appliance" ? FurnitureCase.steel : UIColor(FurnitureStyle.color(item.model)))
         let accent = UIColor(red: 0.84, green: 0.64, blue: 0.42, alpha: 1)
         let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)),
                              color: color, accent: accent, height: item.height.map { CGFloat($0) })

@@ -16,13 +16,13 @@ struct PriceServerSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 HStack(spacing: 14) {
                     GradientIconTile("arrow.triangle.2.circlepath", palette: .teal, size: 44)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Цены и сервер").font(.cardTitle).foregroundStyle(Theme.ink)
-                        Text(String(format: "Позиций в прайсе: %lld".tr, store.priceBook.lines.count)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
+                        Text(String(format: "Позиций в прайсе: %lld".tr, store.priceBook.lines.count)).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
                             .contentTransition(.numericText())
                     }
                 }
@@ -61,11 +61,8 @@ struct PriceServerSettingsView: View {
             }
             Section { Button("Сохранить") { save() }.fontWeight(.semibold).disabled(!isValid) }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.background)
         .tint(Theme.accent)
-        .navigationTitle("Цены и сервер").helperScreen("Цены и сервер")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle("Цены и сервер").helperScreen("Цены и сервер")
         .onAppear { address = store.priceServerURL }
         .alert("Прайс", isPresented: Binding(get: { store.priceSyncMessage != nil }, set: { if !$0 { store.priceSyncMessage = nil } })) {
             Button("Понятно") { store.priceSyncMessage = nil }

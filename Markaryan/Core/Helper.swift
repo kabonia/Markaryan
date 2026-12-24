@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import PhotosUI
 import UIKit
 
@@ -30,12 +31,18 @@ struct HelperMessage: Identifiable {
     @Published private(set) var screenDetails = ""
     @Published var messages: [HelperMessage] = []
     @Published private(set) var isThinking = false
-    /// Short apology shown on top of any screen after an error.
-    @Published var notice: String?
-    /// Последняя ошибка — нехватка кредитов: в сообщении кнопка «Пополнить».
-    @Published var needsTopUp = false
-    /// Плашка — о согласии на обработку нейросетью, а не о сбое: без кнопки «Написать в поддержку».
-    @Published private(set) var consentNotice = false
+    /// Сообщения на экране (правила и слова — Core/AppNotice.swift): верхнее видно, прежние ждут под ним. Сами не исчезают.
+    @Published private(set) var notices = NoticeDeck()
+    /// Окно, которое открыла кнопка сообщения.
+    @Published var noticeSheet: NoticeSheet?
+    enum NoticeSheet: String, Identifiable { case billing, support; var id: String { rawValue } }
+    /// Чем повторить дело сообщения (по номеру сообщения).
+    private var retries: [UUID: @MainActor () -> Void] = [:]
+    /// Последняя ошибка — нехватка кредитов: помощник поддержки сразу предлагает вопрос о балансе.
+    private(set) var needsTopUp = false
+    private var creditsWatch: AnyCancellable?
+    /// Текст верхнего сообщения — для анимации смены.
+    var notice: String? { notices.current.map { $0.title + $0.text } }
     /// Tour: nil — off, -1 — the offer, 0… — steps.
     @Published var tourStep: Int?
     weak var store: AppStore? {
@@ -44,6 +51,7 @@ struct HelperMessage: Identifiable {
         didSet {
             guard store != nil else { return }
             AssistantDataUndo.installJournalUndo()
+            NikaDesk.installJournalUndo()
             AssistantMemory.excludeStoredFileFromBackup()
         }
     }
@@ -66,16 +74,34 @@ struct HelperMessage: Identifiable {
     private var speech: Task<Void, Never>?
 
     func setScreen(_ title: String, details: String = "") {
-        screen = title
-        screenDetails = details
-        if recentScreens.last != title {
+        // Без лишних публикаций: экран вызывает это в каждом onAppear, а за HelperCenter следит RootView со всеми вкладками.
+        if screen != title { screen = title }
+        if screenDetails != details { screenDetails = details }
+        if !title.isEmpty, recentScreens.last != title {
             recentScreens.append(title)
             if recentScreens.count > 6 { recentScreens.removeFirst(recentScreens.count - 6) }
         }
     }
 
+    /// Экраны, которые сейчас на экране (`helperScreen`), по порядку появления: закрыли лист или вернулись назад — помощник
+    /// снова смотрит на экран под ним, а не на ушедший («Смотрю на: Профиль» после закрытия профиля).
+    private var shownScreens = AssistantScreenStack()
+
+    /// Экран появился (`helperScreen`).
+    func showScreen(_ id: UUID, title: String, details: String) {
+        shownScreens.show(.init(id: id, title: title, details: details))
+        setScreen(title, details: details)
+    }
+
+    /// Экран ушёл: был верхним — помощник снова смотрит на тот, что под ним; под ним ничего — ни на какой (а не на ушедший).
+    func hideScreen(_ id: UUID) {
+        guard shownScreens.hide(id) else { return }
+        let below = shownScreens.current
+        setScreen(below?.title ?? "", details: below?.details ?? "")
+    }
+
     /// Экраны «вокруг» поддержки — не то, с чем был вопрос.
-    private static let serviceScreens: Set<String> = ["Профиль", "Поддержка", "Помощь", "Помощник поддержки"]
+    private static let serviceScreens: Set<String> = ["Профиль", "Поддержка", "Написать нам", "Помощь", "Помощь и видеоуроки", "Помощник поддержки", "Ника"]
 
     /// Экран, с которым человек работал до «Поддержки» (для ответа и обращения к оператору).
     var workScreen: String { recentScreens.last { !Self.serviceScreens.contains($0) } ?? screen }
@@ -86,20 +112,21 @@ struct HelperMessage: Identifiable {
         return last
     }
 
-    /// Вопросы‑подсказки поддержки (уже переведены): сначала про свежий сбой и баланс.
+    /// Готовые вопросы чата (уже переведены): про свежий сбой и баланс, дальше — по тому, что у человека есть.
     var suggestions: [String] {
-        var list: [String] = []
-        if let failure = freshFailure {
-            if let action = failure.action, !action.isEmpty {
-                list.append(String(format: "Почему не получилось «%@»?".tr, action.tr))
-            } else {
-                list.append("Что‑то не работает — что делать?".tr)
-            }
+        var facts = SupportGuide.Facts()
+        facts.failure = freshFailure.map { failure in failure.action.map { $0.isEmpty ? "" : $0.tr } ?? "" }
+        let me = BillingCenter.shared.me
+        facts.paid = me?.enabled ?? true
+        facts.needsCredits = me.map { $0.enabled && (needsTopUp || $0.credits <= 0) } ?? false
+        if let store {
+            facts.rooms = store.floorPlans.count
+            facts.designed = store.floorPlans.contains { !$0.proposals.isEmpty }
+            facts.estimated = !store.calculations.isEmpty || store.budgetPlanned > 0
+            facts.files = !store.projectPhotos.isEmpty || facts.designed || facts.estimated
+            facts.team = !store.projectTeam.isEmpty
         }
-        if let me = BillingCenter.shared.me, me.enabled, needsTopUp || me.credits <= 0 { list.append("Как пополнить баланс?".tr) }
-        list += ["Списались кредиты, а результата нет?".tr, "Как сделать смету по чертежам?".tr,
-                 "Как отсканировать комнату?".tr, "Где мои файлы и PDF?".tr]
-        return Array(list.prefix(4))
+        return SupportGuide.questions(facts).map { $0.title { $0.tr } }
     }
 
     /// Открыть «Помощника поддержки» (лист поверх приложения) и, если нужно, сразу задать вопрос.
@@ -108,43 +135,34 @@ struct HelperMessage: Identifiable {
         if let question { Task { await ask(question) } }
     }
 
-    // MARK: Questions
-
-    private var systemPrompt: String {
-        """
-        Ты — помощник поддержки приложения «\(Brand.name)» для тех, кто строит и ремонтирует: сметы, скан помещений, дизайн, 3D и прогулки, объекты и бюджет.
-        Главная идея приложения — путь от плана к стройке: план (скан, чертёж или 3D‑планировка) → дизайн и смета по этому плану → работы, бюджет и траты. Если человек не знает, с чего начать или что делать дальше, — подскажи следующий шаг на этом пути.
-        Ты отвечаешь в разделе «Профиль → Поддержка». Твоя задача — чтобы у человека всё получилось в приложении:
-        объяснить, как сделать нужное и где это находится; помочь, если что‑то не работает; объяснить баланс, кредиты, списания, пакеты и подписку.
-        Отвечай на языке вопроса, коротко и по‑человечески: сначала прямой ответ, потом 2–5 шагов вида «Вкладка → кнопка → что нажать». Без воды, таблиц и сложной разметки.
-        ГДЕ ЧТО. Внизу — строка голосового помощника «Скажите Нике, что сделать» (с именем помощника) и четыре вкладки: «Дом» (мой проект и всё, чтобы начать новый, все функции, поиск), «Студия» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка), «Работы» (объекты, этапы, задачи, фото, журнал, совместный доступ по коду),
-        «Деньги» (сметы: калькуляторы, смета по документам — АР, КР, ТЗ, Excel или список работ, смета по рыночным ценам; бюджет план/факт и траты).
-        «Профиль» — не вкладка, а аватар слева вверху на «Доме», в «Работах» и «Деньгах»; красная цифра на нём — новые ответы поддержки (в профиле: тарифы и баланс, оформление «Авто», «День» или «Вечер», «Что делал ИИ», память помощника, единицы, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, голосовой помощник, Siri, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия, знакомство и «Показать подсказки заново»). Баланс кредитов — плашка справа вверху; на «Доме» там же чип «День / Вечер» со временем — переключает тёмную тему.
-        Строка «Скажите…» над вкладками — голосовой помощник: одно нажатие — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
-        Ты — текстовый помощник поддержки: записывать траты и менять проект сам не можешь — для этого подскажи голосового помощника или нужный экран.
-        Все функции приложения (id — название: зачем):
-        \(Self.catalog)
-        ЕСЛИ ЧТО‑ТО НЕ РАБОТАЕТ. Если непонятно, что именно, — уточни одним коротким вопросом. Дай простые шаги по порядку: проверить интернет;
-        разрешения (Настройки iPhone → \(Brand.name) → камера, микрофон, фото); скан лидаром — только на iPhone и iPad Pro с LiDAR, без него есть скан по фото;
-        закрыть приложение и открыть снова; обновить приложение. Учитывай недавние сбои ниже — это то, что видел человек. Можно попросить прислать снимок экрана.
-        ОПЛАТА И КРЕДИТЫ. Объясняй по данным ниже: баланс, тариф, пакеты, цены функций. Цены и суммы не выдумывай: если цены нет в данных,
-        скажи, что она видна в «Профиль → Тарифы и баланс». Историю списаний человек видит в «Профиль → Тарифы и баланс → На что ушли кредиты».
-        Возврат кредитов за сбой по нашей вине делает оператор.
-        ОПЕРАТОР. Если ты не можешь решить вопрос, нужен возврат или проверка списаний и аккаунта, человек недоволен, жалуется второй раз или просит живого человека —
-        честно скажи, что подключишь оператора, и в КОНЦЕ ответа отдельной строкой добавь ⟦operator⟧. Оператор видит аккаунт и списания, ответ придёт сюда же, в «Поддержку».
-        ОТКРЫТЬ ФУНКЦИЮ. Если человек хочет сразу перейти к функции («открой смету по чертежам», «где скан?» — «открой»), коротко скажи, что открываешь,
-        и в КОНЦЕ ответа отдельной строкой добавь ⟦open:<id функции из списка>⟧ — поддержка закроется и откроется функция.
-        Вопросы по ремонту и расчётам — отвечай коротко и подскажи функцию, которая посчитает точно. Цены — только как ориентир 2026 года, со словом «ориентир».
-        Не выдумывай функций, кнопок, телефонов, компаний и цен, которых нет в списке и в данных. Если просьба непонятна — переспроси одним вопросом.
-        Тип объекта: \(store?.objectKind.title ?? "не задан")\(store?.passport.floor.map { ", \($0) этаж" } ?? ""). Город пользователя: \(store?.projectCity ?? Brand.city).
-        Версия приложения: \(Brand.appVersion), устройство: \(UIDevice.current.model).
-        Недавние экраны: \(recentScreens.joined(separator: " → ")). До поддержки человек был на экране «\(workScreen)». \(screenDetails.isEmpty ? "" : "Данные экрана «\(screen)»: \(screenDetails.prefix(1200))")
-        Состояние: \(globalState())
-        """
+    /// «Очистить переписку» с «Отменить»: написанное за это время остаётся после прежнего.
+    func clearMessages() {
+        guard !messages.isEmpty else { return }
+        stopSpeaking()
+        let old = messages
+        messages = []
+        UndoCenter.shared.deleted(.chat) { [self] in messages = old + messages }
     }
 
-    /// Каталог функций для помощника: из той же витрины, что видит человек (29 функций по 4 шагам).
-    private static let catalog: String = ShowcaseItem.all.map { "\($0.id) — \($0.name): \($0.why)" }.joined(separator: "\n")
+    // MARK: Questions
+
+    /// Правила ответа и карта приложения — в `SupportGuide`; здесь — кто спрашивает и что у него сейчас.
+    private var systemPrompt: String {
+        var person = SupportGuide.Person()
+        person.app = Brand.name
+        person.name = AssistantMemory.shared.name
+        person.male = HumanVoice.voiceSetting == "male"
+        person.object = (store?.objectKind.title ?? "") + (store?.passport.floor.map { ", \($0) этаж" } ?? "")
+        person.city = store?.projectCityOrNil ?? "не выбран"
+        person.version = Brand.appVersion
+        person.device = UIDevice.current.model
+        person.screens = recentScreens
+        person.workScreen = workScreen
+        // Скрытое в «Что видит» не уходит и отсюда: в смете помощь открывают с суммами на экране.
+        person.details = AssistantMemory.shared.access.screenDetails(id: nil, details: screenDetails)
+        person.state = globalState()
+        return SupportGuide.prompt(person) { $0.tr }
+    }
 
     /// Метки ⟦…⟧ в ответе: выполнить и убрать из текста. ⟦operator⟧ — кнопка «Позвать оператора», ⟦open:id⟧ — открыть функцию.
     private func perform(in index: Int) {
@@ -169,16 +187,12 @@ struct HelperMessage: Identifiable {
         }
     }
 
-    /// Открыть функцию витрины: чат поддержки закрывается, функцию открывает Главная своим пультом.
+    /// Открыть место приложения (`AppGuide`): чат поддержки закрывается, экран открывает навигатор.
     func openFeature(_ id: String) {
-        guard let store, ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
+        guard let store, AppGuide.id(named: id) != nil else { return }
         isOpen = false
         closeRequest &+= 1
-        store.tab = 0
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(500))
-            self.pendingFeature = id
-        }
+        AppGuide.open(id, in: store)
     }
 
     /// Текст ответа без меток ⟦…⟧ (и без недописанной метки в конце, пока ответ стримится).
@@ -188,24 +202,30 @@ struct HelperMessage: Identifiable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Прочитать ответ вслух живым голосом приложения (HumanVoice; без сети — голос iPhone).
+    /// Прочитать ответ вслух голосом Ники (`HumanVoice`); без связи — только текст: другого голоса в приложении нет.
     func speak(_ text: String) {
         let clean = Self.visible(text).replacingOccurrences(of: #"[*#_`>|✓]"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         speech?.cancel()
-        speech = Task { await HumanVoice.shared.say(clean) }
+        speech = Task { [weak self] in
+            await HumanVoice.shared.read(clean)
+            if !Task.isCancelled { self?.speech = nil }
+        }
     }
 
+    /// Замолчать, если вслух читают ответ поддержки: слов Ники в разговоре это не обрывает.
     func stopSpeaking() {
-        speech?.cancel()
-        speech = nil
+        guard let speech else { return }
+        speech.cancel()
+        self.speech = nil
         HumanVoice.shared.stop()
     }
 
     /// Состояние для ответа: оплата, баланс, тариф, пакеты, цены функций, сметы в работе, недавние сбои.
     private func globalState() -> String {
         var parts: [String] = []
+        if let off = AssistantKnowledge.offline { parts.append(off) }
         let billing = BillingCenter.shared
         if let me = billing.me {
             if !me.enabled {
@@ -215,12 +235,12 @@ struct HelperMessage: Identifiable {
                 if let plan = me.plan { parts.append("тариф «\(plan.id)» до \(plan.until.prefix(10))") } else { parts.append("подписки нет") }
                 let packs = (me.packs ?? [:]).filter { $0.value > 0 }.map { "\($0.key)×\($0.value)" }.sorted()
                 if !packs.isEmpty { parts.append("пакеты функций: " + packs.joined(separator: ", ")) }
-                if let free = me.helperFreePerDay { parts.append("вопросов помощнику бесплатно в день: \(free)") }
-                var seen = Set<String>()
-                let prices: [String] = BillingView.functions.compactMap { function in
-                    guard let credits = billing.credits(for: function.key), seen.insert(function.title).inserted else { return nil }
-                    return "\(function.title) — \(credits)"
+                if let q = me.questions {
+                    parts.append("вопросы тебе и голосовому помощнику (одна квота): \(q.free) в день бесплатно, сегодня осталось \(q.left), дальше "
+                                 + "\(CreditsText.count(q.price)) за ответ и только с согласия человека; голос ответа отдельно не считается")
                 }
+                // Те же слова и цены, что видит человек (AIWork, AIPrices).
+                let prices = AIWork.priceList.filter { $0 != .question }.map { "\($0.title) — \(billing.price($0).text)" }
                 if !prices.isEmpty {
                     let note = billing.sizeBased ? " (оценка для обычной задачи; итог по факту, разница возвращается сама)" : ""
                     parts.append("цены функций в кредитах\(note): " + prices.joined(separator: "; "))
@@ -254,13 +274,13 @@ struct HelperMessage: Identifiable {
         messages.append(HelperMessage(role: .user, text: clean, image: image))
         // «Позови оператора», «хочу живого человека» — сразу обращение с перепиской, без вопроса модели.
         if image == nil, SupportCenter.isOperatorRequest(clean) {
-            messages.append(HelperMessage(role: .helper, text: "Зову оператора: проверьте обращение и нажмите «Отправить». Ответ придёт сюда, в «Поддержку».".tr,
+            messages.append(HelperMessage(role: .helper, text: "Зову оператора: проверьте обращение и нажмите «Отправить». Ответ придёт сюда, в «Написать нам».".tr,
                                           offersOperator: true))
             SupportCenter.shared.callOperator()
             return
         }
         guard let engine = store?.helperEngine else {
-            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Позовите оператора — он ответит здесь, в «Поддержке».".tr,
+            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Позовите оператора — он ответит здесь, в «Написать нам».".tr,
                                           offersOperator: true))
             return
         }
@@ -269,12 +289,19 @@ struct HelperMessage: Identifiable {
         // The conversation must start with the user; the last 12 turns are enough for context and keep it cheap.
         var history = Array(messages.suffix(12))
         while history.first?.role == .helper { history.removeFirst() }
-        let turns = history.map { ClaudeTurn(role: $0.role == .user ? .user : .assistant, text: $0.text.isEmpty ? "Посмотри фото." : $0.text, image: $0.image) }
+        // Снимок уходит только со своим вопросом: иначе и следующие вопросы словами считались бы вопросами с фото — платными.
+        let asked = history.last?.id
+        let turns = history.map { ClaudeTurn(role: $0.role == .user ? .user : .assistant, text: $0.text.isEmpty ? "Посмотри фото." : $0.text, image: $0.id == asked ? $0.image : nil) }
         messages.append(HelperMessage(role: .helper, text: ""))
         let index = messages.count - 1
         do {
             for try await chunk in engine.stream(system: systemPrompt, turns: turns, maxTokens: 900) { messages[index].text += chunk }
             if messages[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.emptyAnswer }
+        } catch let error as NikaPayDeclined {
+            // Бесплатные вопросы кончились, а тратить кредиты человек не стал: не сбой — без повтора и отчёта. Оператор бесплатный.
+            messages[index].text = error.localizedDescription
+            messages[index].offersOperator = true
+            return
         } catch let error as AIConsentDeclined {
             // Нет согласия на обработку нейросетью: не сбой — без тихого повтора (он спросил бы снова), отчёта и извинений.
             // Оператору нейросеть не нужна: кнопка «Позвать оператора» остаётся.
@@ -298,70 +325,162 @@ struct HelperMessage: Identifiable {
         if speaks { speak(messages[index].text) }
     }
 
-    // MARK: Errors: apology for the user, report for the developers
+    // MARK: Ошибки: человеку — сообщение с кнопками, разработчикам — отчёт
 
-    /// Call from any `catch`: shows a short apology with what to do next and sends a report.
-    nonisolated func failed(_ error: Error, action: String? = nil) {
-        // Не дали согласия на обработку нейросетью — не сбой: без извинений и отчёта, только как дать согласие.
+    /// Экран показал ошибку рендера своим текстом: кончились кредиты — ещё и сообщение с кнопкой «Пополнить».
+    nonisolated func offerTopUp(_ error: Error) {
+        guard Self.isShortOfCredits(error) else { return }
+        failed(error)
+    }
+
+    /// Из любого `catch`: сообщение — что случилось и что нажать — и отчёт разработчикам. `action` — русский ключ действия
+    /// («Рендер HD»), `task` — номер задачи (её повтор сам уберёт сообщение), `retry` — чем повторить: кнопка «Повторить».
+    nonisolated func failed(_ error: Error, action: String? = nil, task: String? = nil, retry: (@MainActor () -> Void)? = nil) {
+        // Не дали согласия на обработку нейросетью — не сбой: без отчёта, с кнопкой «Разрешить».
         if error is AIConsentDeclined {
-            let text = error.localizedDescription
-            Task { @MainActor in self.showConsentNotice(text) }
+            Task { @MainActor in self.show(.consent(action: action, tr: { $0.tr }), retry: retry) }
             return
         }
-        let description = error.localizedDescription
-        // Ошибки сервера и ИИ уже говорят, что случилось и что делать; «не хватает кредитов» — с кнопкой «Пополнить».
-        let topUp = (error as? ClaudeError)?.needsTopUp ?? false
-        let explained = error is ClaudeError || error is DocEstimateError
-        Task { @MainActor in self.handleFailure(description: description, action: action, topUp: topUp, explained: explained) }
+        guard !Self.isStop(error) else { return }
+        // Цена вышла выше той, что на кнопке: ничего не списано и ничего не сломалось — сказать цену, без отчёта и «Написать нам».
+        if error is AIPayNeeded {
+            let text = error.localizedDescription
+            Task { @MainActor in
+                self.show(AppNotice(kind: .failure, scope: task ?? action ?? "price", title: "Цена изменилась".tr, text: text, buttons: [], at: Date()), retry: nil)
+            }
+            return
+        }
+        let failure = Self.failure(error, action: action, task: task, canRetry: retry != nil)
+        Task { @MainActor in self.handleFailure(failure, retry: retry) }
     }
 
-    private func showConsentNotice(_ text: String) {
-        needsTopUp = false
-        consentNotice = true
-        notice = text
+    /// Экран сам показал ошибку рядом с кнопкой: второе сообщение не нужно, но помощник о ней знает и отчёт уходит.
+    /// Кончились кредиты — сообщение всё же покажем: в нём «Пополнить».
+    nonisolated func noted(_ error: Error, action: String? = nil) {
+        if Self.isShortOfCredits(error) { failed(error, action: action); return }
+        guard !(error is AIConsentDeclined), !(error is AIPayNeeded), !Self.isStop(error) else { return }
+        let failure = Self.failure(error, action: action, task: nil, canRetry: false)
+        Task { @MainActor in self.remember(failure) }
     }
 
-    private func handleFailure(description: String, action: String?, topUp: Bool = false, explained: Bool = false) {
-        if description.lowercased().contains("отмен") || description.lowercased().contains("cancel") { return }
-        consentNotice = false
-        // Кончились кредиты — в сообщении сразу кнопка «Пополнить», а не только текст «зайдите в Профиль…».
-        let lower = description.lowercased()
-        needsTopUp = topUp || (lower.contains("кредит") && (lower.contains("недостаточно") || lower.contains("пополните")))
-        let text = apology(description: description, action: action, explained: explained || needsTopUp)
-        notice = text
-        messages.append(HelperMessage(role: .helper, text: text))
-        recentFailures.append(Failure(screen: workScreen, action: action, text: description, at: Date()))
+    /// Дело получилось или его запустили снова (`scope` — действие или номер задачи): прежняя ошибка о нём уходит.
+    func worked(_ scope: String) { change { $0.resolve(scope: scope) } }
+
+    /// Ответ сервера дошёл: сообщение «нет интернета» больше не правда.
+    func online() { change { $0.resolve(.offline) } }
+
+    func closeNotice(_ id: UUID) { change { $0.close(id) } }
+
+    /// Кнопка сообщения: сообщение уходит вместе с нажатием («Разрешить» — когда согласие дано).
+    func press(_ button: NoticeButton, on notice: AppNotice) {
+        let again = retries[notice.id]
+        if button != .allow { closeNotice(notice.id) }
+        switch button {
+        case .retry: again?()
+        case .topUp: noticeSheet = .billing
+        case .support: noticeSheet = .support
+        case .askNika: VoiceAssistantModel.shared.openSheet()
+        case .settings:
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        case .allow:
+            Task {
+                guard await AIConsent.require(AIConsent.shared.lastAsked ?? .text, askAgain: true) else { return }
+                self.change { $0.resolve(.consent) }
+                again?()
+            }
+        }
+    }
+
+    nonisolated private static func failure(_ error: Error, action: String?, task: String?, canRetry: Bool) -> AppNotice.Failure {
+        let words = words(error)
+        return AppNotice.Failure(description: words.text, action: action, explained: words.own, needsTopUp: isShortOfCredits(error),
+                                 offline: isOffline(error), canRetry: canRetry, task: task)
+    }
+
+    /// Свои ошибки приложения и сервера уже говорят, что случилось и что делать («Готово 5 из 8 кадров…»), — показываем их слова;
+    /// у системной ошибки — общий совет. На другом языке русские слова без перевода не показываем: тоже общий совет.
+    nonisolated private static func words(_ error: Error) -> (text: String, own: Bool) {
+        guard let own = (error as? LocalizedError)?.errorDescription, !own.isEmpty else { return (error.localizedDescription, false) }
+        let text = own.tr
+        return (text, AppLanguage.isRussian || !text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) })
+    }
+
+    nonisolated private static func isShortOfCredits(_ error: Error) -> Bool {
+        (error as? ClaudeError)?.needsTopUp == true || (error as? DocEstimateError)?.needsTopUp == true
+    }
+
+    /// Остановил сам человек или решил не тратить кредиты на вопрос: ни сообщения, ни отчёта.
+    nonisolated private static func isStop(_ error: Error) -> Bool {
+        if error is NikaPayDeclined || error is NikaPayNeeded { return true }
+        if error is CancellationError || (error as? RenderStop) == .cancelled { return true }
+        return (error as? URLError)?.code == .cancelled
+    }
+
+    nonisolated private static func isOffline(_ error: Error) -> Bool {
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .timedOut,
+                .dataNotAllowed, .internationalRoamingOff].contains(code)
+    }
+
+    private func change(_ edit: (inout NoticeDeck) -> Void) {
+        var next = notices
+        edit(&next)
+        guard next != notices else { return }
+        notices = next
+        retries = retries.filter { id, _ in next.items.contains { $0.id == id } }
+    }
+
+    /// Сообщение, которое собрали сами (ответ не дошёл), а не из ошибки. Тексты уже переведены.
+    func tell(_ notice: AppNotice, retry: (@MainActor () -> Void)? = nil) { show(notice, retry: retry) }
+
+    private func show(_ notice: AppNotice, retry: (@MainActor () -> Void)?) {
+        var shown = notice
+        change { shown = $0.show(notice) }
+        retries[shown.id] = retry
+        if notice.kind == .credits { watchCredits() }
+        // Та же беда ещё раз — сообщение уже на экране, второй раз не озвучиваем.
+        if shown.count == 1 { UIAccessibility.post(notification: .announcement, argument: shown.spoken) }
+    }
+
+    /// Баланс вырос (пополнили, вернулись кредиты) — «Не хватает кредитов» больше не правда.
+    private func watchCredits() {
+        guard creditsWatch == nil else { return }
+        var last = BillingCenter.shared.me?.credits
+        creditsWatch = BillingCenter.shared.$me.sink { [weak self] me in
+            defer { last = me?.credits ?? last }
+            guard let now = me?.credits, let before = last, now > before else { return }
+            Task { @MainActor in
+                self?.needsTopUp = false
+                self?.change { $0.resolve(.credits) }
+            }
+        }
+    }
+
+    private func handleFailure(_ failure: AppNotice.Failure, retry: (@MainActor () -> Void)?) {
+        guard let notice = AppNotice.make(failure, tr: { $0.tr }) else { return }
+        needsTopUp = notice.kind == .credits
+        let known = notices.items.contains { $0.kind == notice.kind && $0.scope == notice.scope && $0.text == notice.text }
+        show(notice, retry: retry)
+        // Одинаковые ошибки кадров одной задачи — одной строкой в переписке.
+        if !known { messages.append(HelperMessage(role: .helper, text: notice.spoken)) }
+        remember(failure)
+    }
+
+    /// Недавний сбой — помощнику и оператору; отчёт — разработчикам.
+    private func remember(_ failure: AppNotice.Failure) {
+        guard !AppNotice.isCancel(failure.description) else { return }
+        recentFailures.append(Failure(screen: workScreen, action: failure.action, text: failure.description, at: Date()))
         if recentFailures.count > 5 { recentFailures.removeFirst(recentFailures.count - 5) }
-        send(description: description, action: action, autoFixed: false)
+        send(description: failure.description, action: failure.action, autoFixed: false)
     }
 
     private func report(_ error: Error, action: String, autoFixed: Bool) {
         send(description: error.localizedDescription, action: action, autoFixed: autoFixed)
     }
 
+    /// Извинение в переписке с помощником — теми же словами, что и в сообщении.
     private func apology(for error: Error, action: String) -> String {
-        apology(description: error.localizedDescription, action: action, explained: error is ClaudeError)
-    }
-
-    /// Шаблон «что случилось → что сделать»; кнопку («Пополнить» или «Написать в поддержку») показывает плашка.
-    private func apology(description: String, action: String?, explained: Bool = false) -> String {
-        let what = action.map { String(format: "%@: не получилось.".tr, $0.tr) } ?? "Что‑то пошло не так.".tr
-        // Текст сервера или ИИ уже объясняет, что делать, — показываем его, а не общий совет.
-        if explained, !description.isEmpty { return what + " " + description }
-        let lower = description.lowercased()
-        let advice: String
-        // «Сеть», «сети», но не «нейросеть»: ошибка нейросети — не обрыв связи.
-        let network = lower.range(of: "(^|[^а-яё])сет(ь|и|ью)([^а-яё]|$)", options: .regularExpression) != nil
-        if lower.contains("интернет") || lower.contains("offline") || lower.contains("connection") || network || lower.contains("timed out") || lower.contains("время ожидания") {
-            advice = "Похоже, пропал интернет. Проверьте связь и нажмите ещё раз — всё, что вы ввели, сохранилось.".tr
-        } else if lower.contains("лимит") || lower.contains("429") {
-            advice = "Сегодняшний лимит ИИ закончился. Калькуляторы и сметы работают как обычно, а ИИ снова будет доступен завтра.".tr
-        } else if lower.contains("камер") || lower.contains("доступ") || lower.contains("разреш") {
-            advice = String(format: "Нужно разрешение. Откройте Настройки → %@ и включите доступ, затем вернитесь сюда.".tr, Brand.name)
-        } else {
-            advice = "Попробуйте ещё раз через минуту. Если повторится — мы уже получили отчёт и исправим это.".tr
-        }
-        return what + " " + advice
+        AppNotice.make(Self.failure(error, action: action, task: nil, canRetry: false), tr: { $0.tr })?.spoken ?? error.localizedDescription
     }
 
     private func send(description: String, action: String?, autoFixed: Bool) {
@@ -382,16 +501,10 @@ struct HelperMessage: Identifiable {
 
     // MARK: Tour
 
-    struct TourStep { let tab: Int?; let icon: String; let title: String; let text: String }
-    let tour: [TourStep] = [
-        // Порядок — как в нижней панели: Дом, Студия, Работы, Деньги; затем Профиль и строка помощника.
-        TourStep(tab: 0, icon: "house.fill", title: "Дом", text: "Ваш объект: рендер, цифры и одно дело «Сейчас» — и всё, чтобы начать новый: скан лидаром, размеры по фото, дизайн по фото, шаблон."),
-        TourStep(tab: 2, icon: "cube.transparent.fill", title: "Студия", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
-        TourStep(tab: 3, icon: "hammer.fill", title: "Работы", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
-        TourStep(tab: 1, icon: "rublesign.circle.fill", title: "Деньги", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
-        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Аватар слева вверху: город для цен, баланс, оформление и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
-        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Строка «Скажите…» над вкладками — голосовой помощник. Нажмите и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную»."),
-    ]
+    /// Шаги «Что где» — AppTour.swift. Сама экскурсия не открывается: «Помощь», просьба в чате или Нике.
+    let tour = AppTour.steps
+    /// Рамки мест на экране (`View.tourSpot`) — где вырез подсказки.
+    var tourFrames: [AppTour.Place: CGRect] = [:]
 
     func offerTour() { tourStep = -1 }
     /// Экскурсия из чата поддержки: чат закрывается (лист или переход), экскурсия показывает разделы.
@@ -401,87 +514,123 @@ struct HelperMessage: Identifiable {
         startTour()
     }
     func startTour() {
-        // Экскурсия начинается с «Дома» — его памятка после экскурсии уже не нужна.
-        FeatureIntro.home.markSeen()
         tourStep = 0
         applyTourTab()
     }
     func nextTourStep() {
         guard let step = tourStep else { return }
-        if step + 1 < tour.count { tourStep = step + 1; applyTourTab() } else { tourStep = nil }
+        if step + 1 < tour.count { tourStep = step + 1; applyTourTab() } else { endTour() }
     }
-    func endTour() { tourStep = nil }
+    /// Кончилась там же, где началась, — на «Доме»; отказались от экскурсии — остаёмся где были.
+    func endTour() {
+        let toured = (tourStep ?? -1) >= 0
+        tourStep = nil
+        if toured { AppNavigator.shared.go(.tab(.home)) }
+    }
     private func applyTourTab() {
-        if let step = tourStep, step >= 0, let tab = tour[step].tab { store?.tab = tab }
+        guard let step = tourStep, step >= 0, let tab = tour[step].tab.flatMap(AppTab.init(rawValue:)) else { return }
+        AppNavigator.shared.go(.tab(tab))
     }
 }
 
 extension View {
-    /// Tells the helper which screen is open (and its data), so answers are about it.
+    /// Tells the helper which screen is open (and its data), so answers are about it. Ушёл экран (закрыли лист, назад) —
+    /// помощник снова смотрит на экран под ним.
     func helperScreen(_ title: String, details: String = "") -> some View {
-        onAppear { HelperCenter.shared.setScreen(title, details: details) }
+        modifier(HelperScreenModifier(title: title, details: details))
+    }
+}
+
+private struct HelperScreenModifier: ViewModifier {
+    let title: String
+    let details: String
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { HelperCenter.shared.showScreen(id, title: title, details: details) }
+            .onDisappear { HelperCenter.shared.hideScreen(id) }
     }
 }
 
 // MARK: - Views
 
-/// Apology after an error; tap — «Помощник поддержки» разберёт, что случилось; «Написать в поддержку» — обращение оператору.
+/// Сообщение поверх экрана: что случилось, строка о кредитах и кнопки по делу. Само не исчезает и от касания текста ничего
+/// не запускает: закрывает крестик, кнопка или само дело, когда оно получилось. Правила и слова — Core/AppNotice.swift.
 struct HelperNoticeBanner: View {
     @ObservedObject var helper = HelperCenter.shared
-    @State private var showBilling = false
-    @State private var showSupport = false
+
     var body: some View {
         // Окна — снаружи плашки: она исчезает при нажатии, а окно должно остаться.
-        ZStack { banner }
-            .sheet(isPresented: $showBilling) { NavigationStack { BillingView() } }
-            .sheet(isPresented: $showSupport) { NavigationStack { SupportView(presetTopic: "broken", presetFeature: nil) } }
+        ZStack { if let notice = helper.notices.current { card(notice) } }
+            .sheet(item: $helper.noticeSheet) { sheet in
+                switch sheet {
+                case .billing: PlaceWindow(.credits)
+                case .support: NavigationStack { SupportComposeView(topic: "broken", feature: nil) }
+                }
+            }
     }
 
-    @ViewBuilder private var banner: some View {
-        if let notice = helper.notice {
+    private func card(_ notice: AppNotice) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(helper.needsTopUp ? "creditcard.fill" : helper.consentNotice ? "hand.raised.fill" : "sparkles",
-                                 palette: helper.needsTopUp ? .amber : .violet, size: 38)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(notice).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if helper.needsTopUp {
-                        Button { helper.notice = nil; showBilling = true } label: {
-                            Label("Пополнить баланс", systemImage: "plus.circle.fill").font(.footnote.weight(.bold))
-                                .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
-                                .background(Theme.accentGradient, in: Capsule())
-                        }
-                        .buttonStyle(.pressScale)
-                    } else if !helper.consentNotice {
-                        Button { helper.notice = nil; showSupport = true } label: {
-                            Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.bold))
-                                .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.accent)
-                                .background(Theme.accentTint, in: Capsule())
-                        }
-                        .buttonStyle(.pressScale)
-                    }
+                Image(systemName: notice.kind.symbol).font(.title3.weight(.bold)).foregroundStyle(tint(notice))
+                    .frame(width: 44, height: 44)
+                    .background(tint(notice, soft: true), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: notice.title).font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(verbatim: notice.text).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                    if let money = notice.money { Text(verbatim: money).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
-                Button { helper.notice = nil } label: {
-                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle()).tapArea(9)
-                }
-                .accessibilityLabel("Скрыть")
+                CircleGlassButton("xmark", label: "Закрыть") { helper.closeNotice(notice.id) }
             }
-            .padding(14)
-            .glassCard(radius: 22)
-            .padding(.horizontal, 14)
-            // Нажатие на плашку — голосовой помощник (текстовый — только в Профиле → Поддержка): спросите голосом, что случилось.
-            .onTapGesture { helper.notice = nil; if !helper.needsTopUp { VoiceAssistantModel.shared.listen() } }
-            .accessibilityAction(named: Text("Спросить помощника")) { helper.notice = nil; VoiceAssistantModel.shared.listen() }
-            .transition(.move(edge: .top).combined(with: .opacity))
-            .task(id: notice) { try? await Task.sleep(for: .seconds(9)); if helper.notice == notice { withAnimation { helper.notice = nil } } }
+            if !notice.buttons.isEmpty { buttons(notice) }
+            if helper.notices.more > 0 {
+                Text(String(format: "Ещё сообщений: %lld".tr, helper.notices.more)).font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(14)
+        .softCard()
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+        .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 6)
+        .padding(.horizontal, 14)
+        .accessibilityElement(children: .contain)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .id(notice.id)
+    }
+
+    /// Красное — сломалось; связь, лимит, разрешение, кредиты — просьба, а не беда.
+    private func tint(_ notice: AppNotice, soft: Bool = false) -> Color {
+        if notice.kind == .failure { return soft ? Theme.dangerTint : Theme.danger }
+        return soft ? Theme.warningTint : Theme.warning
+    }
+
+    /// Первая — жёлтая: что нажать, чтобы дело пошло дальше. Остальные — тихие. Ряд — во всю ширину карточки; три — столбиком
+    /// одной ширины, а не лесенкой.
+    @ViewBuilder private func buttons(_ notice: AppNotice) -> some View {
+        if notice.buttons.count > 2 {
+            VStack(spacing: 8) { faces(notice) }
+        } else {
+            MaketButtonRow { faces(notice) }
         }
     }
-}
 
-/// Старое имя чата помощника. Теперь это «Помощник поддержки» — лист с NavigationStack (SupportAssistantView).
-struct HelperChatView: View {
-    var body: some View { SupportAssistantView() }
+    private func faces(_ notice: AppNotice) -> some View {
+        ForEach(notice.buttons, id: \.self) { button in
+            Button { Haptics.tap(); helper.press(button, on: notice) } label: { face(button, main: button == notice.buttons.first) }
+                .buttonStyle(.pressScale)
+        }
+    }
+
+    @ViewBuilder private func face(_ button: NoticeButton, main: Bool) -> some View {
+        let label = Label(button.title.tr, systemImage: button.symbol).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 48)
+        if main { label.maketActionPlate() } else { label.foregroundStyle(Theme.ink).quietPlate() }
+    }
 }
 
 /// Переписка помощника поддержки без своего NavigationStack: подсказки, снимок экрана, диктовка, ответы потоком,
@@ -540,26 +689,32 @@ struct HelperChatContent: View {
     }
 
     private var chatBackground: some View {
-        LinearGradient(colors: [Theme.background, Theme.accentTint.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
+        Theme.background.ignoresSafeArea()
     }
 
     /// Значок помощника поддержки (не шар: шар — голосовой помощник).
     private func avatar(_ size: CGFloat) -> some View {
         Image(systemName: "lifepreserver.fill")
             .font(.system(size: size * 0.5, weight: .bold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Theme.onAccent)
             .frame(width: size, height: size)
-            .background(Theme.accentGradient, in: Circle())
+            .background(Theme.accentGradient, in: MaketPlate())
             .accessibilityHidden(true)
     }
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 10) {
             GradientIconTile("lifepreserver.fill", palette: .green, size: 56)
-            Text("Чем помочь?").font(.system(size: 30, weight: .heavy)).tracking(-0.9).foregroundStyle(Theme.ink)
-            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Поддержке».")
+            Text("Чем помочь?").maketFont(30, .heavy, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
+            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Написать нам».")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            // Пустой чат: что можно спросить — примеры ниже отправляются касанием, как набранный вопрос.
+            if !helper.isThinking && !helper.suggestions.isEmpty {
+                Text("Например, спросите — нажмите на вопрос:")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+            }
         }
         .padding(.bottom, 6)
         .appearStagger(index: 0)
@@ -579,16 +734,16 @@ struct HelperChatContent: View {
                 Button { Haptics.tap(); Task { await helper.ask(question) } } label: {
                     Text(question).font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Theme.accentTint, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.12), lineWidth: 1))
+                        .background(Theme.accentTint, in: MaketPlate())
+                        .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
                 }
                 .buttonStyle(.pressScale)
             }
             Button { helper.tourFromChat() } label: {
                 Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.panel, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                    .glassPanel(in: MaketPlate(), chip: true)
+                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(.pressScale)
         }
@@ -608,14 +763,14 @@ struct HelperChatContent: View {
                 }
                 if !shown.isEmpty {
                     Text(LocalizedStringKey(shown)).font(.subheadline)
-                        .foregroundStyle(message.role == .user ? Color.white : Theme.ink)
+                        .foregroundStyle(message.role == .user ? Theme.onAccent : Theme.ink)
                         .textSelection(.enabled)
                 }
                 if message.role == .helper && message.offersOperator {
                     Button { Haptics.tap(); onOperator() } label: {
                         Label("Позвать оператора", systemImage: "headphones").font(.footnote.weight(.bold))
                             .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
-                            .background(Theme.accentGradient, in: Capsule())
+                            .background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 }
@@ -624,7 +779,7 @@ struct HelperChatContent: View {
             .background(message.role == .user ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel),
                         in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: message.role == .user ? 20 : 6,
                                                    bottomTrailingRadius: message.role == .user ? 6 : 20, topTrailingRadius: 20, style: .continuous))
-            .shadow(color: message.role == .user ? Theme.accent.opacity(0.22) : Theme.cardShadow, radius: 10, y: 4)
+            .shadow(color: message.role == .user ? Theme.cardShadow : Theme.cardShadow, radius: 10, y: 4)
             if message.role == .helper { Spacer(minLength: 40) }
         }
     }
@@ -633,10 +788,11 @@ struct HelperChatContent: View {
     private var operatorStrip: some View {
         HStack {
             Button { Haptics.tap(); onOperator() } label: {
-                Label("Не помогло? Позвать оператора", systemImage: "headphones")
+                // В пустом чате «Не помогло?» ни к чему — просто «Позвать оператора».
+                Label(helper.messages.isEmpty ? "Позвать оператора".tr : "Не помогло? Позвать оператора".tr, systemImage: "headphones")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(.pressScale)
             .disabled(helper.isThinking)
@@ -658,9 +814,10 @@ struct HelperChatContent: View {
             HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Image(systemName: "photo").font(.headline).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 42, height: 42).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 42, height: 42).quietPlate()
                 }
                 .accessibilityLabel("Прикрепить фото")
+                .accessibilityHint(Text("Снимок экрана или ошибки — помощник посмотрит"))
                 TextField(listener.listening ? "Говорите…" : "Опишите вопрос или проблему…", text: $text, axis: .vertical)
                     .lineLimit(1...4).focused($focused)
                     .foregroundStyle(Theme.ink)
@@ -675,8 +832,8 @@ struct HelperChatContent: View {
                         Task { await helper.ask(question, image: picture) }
                     } label: {
                         Image(systemName: "arrow.up").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(width: 42, height: 42).background(Theme.accentGradient, in: Circle())
-                            .shadow(color: Theme.accent.opacity(0.3), radius: 8, y: 4)
+                            .frame(width: 42, height: 42).background(Theme.accentGradient, in: MaketPlate())
+                            .shadow(color: Theme.cardShadow, radius: 8, y: 4)
                     }
                     .disabled(helper.isThinking)
                     .accessibilityLabel("Отправить")
@@ -685,7 +842,7 @@ struct HelperChatContent: View {
         }
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
         .background {
-            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(Theme.panel)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                 .ignoresSafeArea()
         }
@@ -698,9 +855,9 @@ struct HelperChatContent: View {
             if listener.listening { finishListening() } else { helper.stopSpeaking(); Task { await listener.start() } }
         } label: {
             Image(systemName: listener.listening ? "stop.fill" : "mic.fill").font(.headline)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(listener.listening ? Theme.onStatus : Theme.onAccent)
                 .frame(width: 42, height: 42)
-                .background(listener.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+                .background(listener.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: MaketPlate())
                 .symbolEffect(.pulse, isActive: listener.listening)
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -708,8 +865,20 @@ struct HelperChatContent: View {
     }
 }
 
-/// Экскурсия — подсказки «коуч‑марки»: затемнение с вырезом над разделом в панели вкладок, белая подсказка со стрелкой,
-/// «1 из 6», «Пропустить» и «Далее».
+extension View {
+    /// Место экскурсии «Что где»: рамка этого элемента — вырез подсказки. Ставят шапка (`.object`) и лупа (`.search`); вкладкам
+    /// нужна только на iPad (на iPhone их место знает панель).
+    func tourSpot(_ place: AppTour.Place) -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear.onChange(of: geo.frame(in: .global), initial: true) { _, frame in HelperCenter.shared.tourFrames[place] = frame }
+            }
+        }
+    }
+}
+
+/// Экскурсия — подсказки «коуч‑марки»: затемнение с вырезом над местом, белая подсказка со стрелкой, «1 из 6», «Пропустить»
+/// и «Далее».
 struct HelperTourOverlay: View {
     @ObservedObject var helper = HelperCenter.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -746,15 +915,20 @@ struct HelperTourOverlay: View {
         }
     }
 
-    /// Где вырез: над вкладкой в плавающей панели (Дом, Работы, Деньги) или вокруг строки помощника над ними.
-    /// Студия и Профиль (их в панели нет) и iPad — без выреза.
+    /// Где вырез: рамка, которую сообщил сам элемент, иначе — вкладка в панели или шар Ники над ней. Места на экране нет —
+    /// подсказка без выреза.
     private func spotlight(step: Int, in size: CGSize) -> Spot? {
-        guard step >= 0, step < helper.tour.count, sizeClass != .regular else { return nil }
-        guard let tab = helper.tour[step].tab else {
-            return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
+        guard step >= 0, step < helper.tour.count else { return nil }
+        let place = helper.tour[step].place
+        if let frame = helper.tourFrames[place], frame.width > 1, CGRect(origin: .zero, size: size).contains(CGPoint(x: frame.midX, y: frame.midY)) {
+            return Spot(rect: frame.insetBy(dx: -8, dy: -6))
         }
-        guard let center = FloatingTabBar.tabCenter(tab, in: size) else { return nil }
-        return Spot(center: center, radius: 36)
+        guard sizeClass != .regular else { return nil }
+        switch place {
+        case .tab(let tab): return FloatingTabBar.tabCenter(tab, in: size).map { Spot(center: $0, radius: 36) }
+        case .search: return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
+        case .object: return nil
+        }
     }
 
     private func scrim(_ spot: Spot?) -> some View {
@@ -764,7 +938,7 @@ struct HelperTourOverlay: View {
                 ZStack {
                     Rectangle()
                     if let spot {
-                        Capsule()
+                        MaketPlate()
                             .frame(width: spot.rect.width, height: spot.rect.height)
                             .position(spot.center)
                             .blendMode(.destinationOut)
@@ -781,9 +955,9 @@ struct HelperTourOverlay: View {
         let width = max(spot.rect.width, 1), height = max(spot.rect.height, 1)
         let grow = min(width, height) * 0.35
         return ZStack {
-            Capsule().strokeBorder(Color.white, lineWidth: 3)
-                .shadow(color: Theme.mint.opacity(0.7), radius: 14)
-            Capsule().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
+            MaketPlate().strokeBorder(Color.white, lineWidth: 3)
+                .shadow(color: Theme.cardShadow, radius: 14)
+            MaketPlate().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
                 .scaleEffect(x: pulse ? 1 + grow / width : 1, y: pulse ? 1 + grow / height : 1)
         }
         .frame(width: spot.rect.width, height: spot.rect.height)
@@ -792,26 +966,29 @@ struct HelperTourOverlay: View {
     }
 
     private func tip(step: Int, spot: Spot?, size: CGSize) -> some View {
+        // Место в верхней половине экрана — подсказка под ним, стрелкой вверх.
+        let below = spot.map { $0.center.y < size.height / 2 } ?? false
         let bottom: CGFloat = spot.map { size.height - $0.rect.minY + 18 } ?? (FloatingTabBar.bottomPadding + FloatingTabBar.height + 40)
+        let top: CGFloat = (spot?.rect.maxY ?? 0) + 18
         let arrowX: CGFloat = spot.map { min(max($0.center.x - size.width / 2, -size.width / 2 + 56), size.width / 2 - 56) } ?? 0
         return tipCard(step: step)
             .padding(20)
             .frame(maxWidth: 520, alignment: .leading)
-            .background(alignment: .bottom) {
+            .background(alignment: below ? .top : .bottom) {
                 if spot != nil {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(Theme.panel)
                         .frame(width: 22, height: 22)
                         .rotationEffect(.degrees(45))
-                        .offset(x: arrowX, y: 9)
+                        .offset(x: arrowX, y: below ? -9 : 9)
                 }
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
             .padding(.horizontal, 16)
-            .padding(.bottom, bottom)
-            .frame(maxWidth: .infinity)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .padding(below ? .top : .bottom, below ? top : bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: below ? .top : .bottom)
+            .transition(.opacity)
     }
 
     @ViewBuilder private func tipCard(step: Int) -> some View {
@@ -821,7 +998,7 @@ struct HelperTourOverlay: View {
                     GradientIconTile("map.fill", palette: .green, size: 44)
                     Text("Показать, что где?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 }
-                Text("Короткая экскурсия по разделам — меньше минуты. Её можно включить позже в профиле или спросить у помощника.")
+                Text("Шесть коротких подсказок — меньше минуты. Включить позже — в «Помощи» или попросите Нику.")
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     Spacer()
@@ -838,7 +1015,7 @@ struct HelperTourOverlay: View {
                     Text("\(step + 1) из \(helper.tour.count)")
                         .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).monospacedDigit()
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Theme.panelRaised, in: Capsule())
+                        .background(Theme.panelRaised, in: MaketPlate())
                 }
                 Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
@@ -857,8 +1034,8 @@ struct HelperTourOverlay: View {
     private func dots(_ step: Int) -> some View {
         HStack(spacing: 5) {
             ForEach(0..<helper.tour.count, id: \.self) { index in
-                Capsule()
-                    .fill(index == step ? Theme.accent : Theme.faint.opacity(0.4))
+                MaketPlate()
+                    .fill(index == step ? Theme.fill : Theme.faint.opacity(0.4))
                     .frame(width: index == step ? 20 : 7, height: 7)
             }
         }
@@ -872,7 +1049,7 @@ struct HelperTourOverlay: View {
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 20)
             .frame(height: 44)
-            .background(Theme.accentGradient, in: Capsule())
-            .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 5)
+            .background(Theme.accentGradient, in: MaketPlate())
+            .shadow(color: Theme.cardShadow, radius: 10, y: 5)
     }
 }

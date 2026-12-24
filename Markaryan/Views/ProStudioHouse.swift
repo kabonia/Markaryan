@@ -20,9 +20,9 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .outside: return "Снаружи"
-        case .cutaway: return "В разрезе"
-        case .inside: return "Внутри"
+        case .outside: return "Дом с улицы"
+        case .cutaway: return "Дом в разрезе"
+        case .inside: return "Этаж"
         case .top: return "Сверху"
         }
     }
@@ -34,13 +34,13 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         case .top: return "square.dashed"
         }
     }
-    /// Квартира и помещение (без фасадов и кровли): «Снаружи» — это «Целиком».
+    /// Квартира и помещение (без фасадов и кровли): вместо «Дома с улицы» — все уровни целиком.
     func title(exterior: Bool) -> String { self == .outside && !exterior ? "Целиком" : title }
     func icon(exterior: Bool) -> String { self == .outside && !exterior ? "cube" : icon }
 
-    /// Ракурсы в колонке: у дома — «Снаружи», «В разрезе», «Сверху»; у квартиры и помещения — «Целиком», «Внутри»,
-    /// «Сверху» (разреза с фасадами и участком у них нет).
-    static func presets(exterior: Bool) -> [StudioHousePreset] { exterior ? [.outside, .cutaway, .top] : [.outside, .inside, .top] }
+    /// Виды дома целиком — одними словами всюду: «Дом с улицы» и «Дом в разрезе» (у квартиры в несколько уровней —
+    /// «Целиком»). Слово «Снаружи» — только у верхней кнопки, где меняют фасад и кровлю.
+    static func whole(exterior: Bool) -> [StudioHousePreset] { exterior ? [.outside, .cutaway] : [.outside] }
 }
 
 /// Узлы «Весь дом»: этажи (комнаты целиком + фасад этажа), участок; строятся один раз, правленый этаж — заново.
@@ -172,18 +172,12 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             facades[level] = facade
         }
         built.root.name = "hsite"
-        // Трава за участком — до горизонта (её край прячет дымка неба студии), дом не висит над пустотой.
-        let meadow = SCNFloor()
-        meadow.reflectivity = 0
-        let grass = SCNMaterial()
-        grass.lightingModel = .physicallyBased
-        grass.diffuse.contents = UIColor(red: 0.42, green: 0.56, blue: 0.31, alpha: 1)
-        grass.roughness.contents = 1
-        meadow.materials = [grass]
-        let meadowNode = SCNNode(geometry: meadow)
-        meadowNode.name = "meadow"
-        meadowNode.position.y = -0.09
-        built.root.addChildNode(meadowNode)
+        // Лес, соседи, улица и фонари закрывали дом и висели в пустоте: вокруг — ровная плита газона и несколько деревьев.
+        let extra = ["tree-forest", "terrain-neighbour", "fence-neighbours", "path-street", "path-lampposts", "lamp-street"]
+        for name in extra {
+            while let node = built.root.childNode(withName: name, recursively: true) { node.removeFromParentNode() }
+        }
+        keepFewTrees(built.root, plot: walkSite)
         root.addChildNode(built.root)
         site = built.root
         var trees: [(node: SCNNode, radius: Float, top: Float)] = []
@@ -194,6 +188,25 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             trees.append((node: node, radius: max(1.2, max(hi.x - lo.x, hi.z - lo.z) / 2 * scale), top: hi.y * scale))
         }
         plotTrees = trees
+    }
+
+    /// Сколько деревьев остаётся у дома.
+    private static let treeCount = 6
+
+    /// Деревья соседей убираются, на своём участке остаются те, что стоят за домом (если смотреть с улицы сверху).
+    private func keepFewTrees(_ root: SCNNode, plot site: WalkSite) {
+        var trees: [SCNNode] = []
+        root.enumerateHierarchy { node, _ in if node.name == "tree" { trees.append(node) } }
+        let plot = site.plot
+        let middle = SIMD2<Float>(Float(bounds.minX + bounds.maxX) / 2, Float(bounds.minY + bounds.maxY) / 2)
+        // Взгляд «Дома с улицы» идёт из этого угла (`frameWholeHouse`): чем дальше от него дерево, тем меньше мешает.
+        let toEye = SIMD2<Float>(sin(0.62), cos(0.62))
+        func ahead(_ node: SCNNode) -> Float { simd_dot(SIMD2<Float>(node.position.x, node.position.z) - middle, toEye) }
+        let own = trees.filter { node in
+            Double(node.position.x) > plot.minX && Double(node.position.x) < plot.maxX && Double(node.position.z) > plot.minY && Double(node.position.z) < plot.maxY
+        }
+        let kept = Set(own.sorted { ahead($0) < ahead($1) }.prefix(Self.treeCount).map(ObjectIdentifier.init))
+        for tree in trees where !kept.contains(ObjectIdentifier(tree)) { tree.removeFromParentNode() }
     }
 
     /// Рамка видимых этажей (с кровлей, если она видна) в координатах сцены — по ней камера облетает дом и считает
@@ -331,10 +344,10 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             let cut = preset == .cutaway && level == active
             for child in node.childNodes where child.name?.hasPrefix("hroom-") == true { child.isHidden = cut }
         }
-        // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
+        // Кровля (скаты, фронтоны, труба) — только у «Дома с улицы»; в разрезе и сверху видно, что внутри.
         site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
         applyCut(active: active, cutaway: preset == .cutaway)
-        if preset != .cutaway { clearTrees(in: nil) }
+        if preset != .cutaway, preset != .outside { clearTrees(in: nil) }
         setFurniture(furniture)
         SCNTransaction.commit()
     }
@@ -426,7 +439,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     func isGhost(_ level: Int) -> Bool { (floors[level]?.opacity ?? 1) < 0.5 }
 
     /// Касание: этаж, комната и предмет под пальцем (nil — не дом: активный этаж студии, участок или пусто).
-    func pick(_ hits: [SCNHitTestResult]) -> (level: Int, room: Int?, item: Int?)? {
+    /// `cut` — этаж «В разрезе»: его фасад и плита спрятаны только шейдером, касание проходит сквозь них к комнатам студии.
+    func pick(_ hits: [SCNHitTestResult], cut: Int? = nil) -> (level: Int, room: Int?, item: Int?)? {
         for hit in hits {
             var node: SCNNode? = hit.node
             var item: Int?, room: Int?, level: Int?
@@ -443,7 +457,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             }
             guard ours else { return nil }
             guard let level else { continue }
-            if isGhost(level) { continue }
+            if isGhost(level) || level == cut { continue }
             return (level, room, room == nil ? nil : item)
         }
         return nil
@@ -474,14 +488,17 @@ extension ProStudioController {
         if mode != .inside { mode = .inside }
         houseStage.exterior = setting.kind.hasExterior
         if !houseStage.isBuilt {
-            toast = setting.kind.hasExterior ? "Собираем весь дом…".tr : "Собираем всю квартиру…".tr
+            // Дом уже собирается (коснулись ещё раз или выбрали другой вид) — покажем последний выбранный.
+            housePending = preset
+            guard !houseBuilding else { return }
+            houseBuilding = true
             Task { @MainActor [weak self] in
                 // Кадр с подсказкой успевает показаться до сборки.
                 try? await Task.sleep(nanoseconds: 60_000_000)
                 guard let self else { return }
                 await self.houseStage.buildInBackground(plans: self.plans, chosen: self.chosenProposals)
-                self.toast = nil
-                self.showHouse(preset, animated: false)
+                self.houseBuilding = false
+                self.showHouse(self.housePending, animated: false)
             }
             return
         }
@@ -526,9 +543,10 @@ extension ProStudioController {
         roomsNode.isHidden = false
         marker.isHidden = false
         if wasDollhouse { dollhouseChanged() }
+        refreshGroundShadow()
         refreshBackdrop()
         applyLayers()
-        applyCamera(.corner)
+        applyCamera(.corner, cycle: false)
     }
 
     /// Ракурс «Весь дом»; «Снаружи» ещё раз — дом поворачивается.
@@ -543,7 +561,7 @@ extension ProStudioController {
     func houseLevel(_ newLevel: Int) {
         guard levels.contains(newLevel) else { return }
         if newLevel != level { setLevel(newLevel) }
-        if wholeHouse, housePreset == .outside { setHousePreset(houseCutPreset) }
+        if wholeHouse, housePreset == .outside { setHousePreset(.inside) }
     }
 
     /// После смены этажа: правленый прежний этаж — заново, раскладка и кадр — под новый.
@@ -567,6 +585,7 @@ extension ProStudioController {
         let outside = housePreset == .outside
         roomsNode.isHidden = outside
         marker.isHidden = outside
+        refreshGroundShadow()
         houseStage.layout(active: level, preset: housePreset, furniture: furnitureShown, animated: animated)   // и «Скрыть мебель»
     }
 
@@ -593,6 +612,7 @@ extension ProStudioController {
     /// Облёт снаружи: весь дом с кровлей в кадре, взгляд чуть сверху, из угла участка. `cut` — разрез: дом до
     /// активного этажа, взгляд круче сверху (видно комнаты и мебель), чуть ближе.
     private func frameWholeHouse(aspect: CGFloat, cut: Bool = false) {
+        setLens(StudioLens.overview, over: 0.6)
         // Разрез — по комнатам активного этажа (координаты сцены), снаружи — по рамке всех этажей.
         let b = cut ? bounds : houseStage.bounds
         let floor = Float(-houseStage.stack.elevation(level))
@@ -625,9 +645,9 @@ extension ProStudioController {
     func houseTap(_ point: CGPoint) -> Bool {
         guard wholeHouse, let view else { return false }
         let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
-        guard let picked = houseStage.pick(hits) else { return false }
+        guard let picked = houseStage.pick(hits, cut: housePreset == .cutaway ? level : nil) else { return false }
         Haptics.tap()
-        let preset: StudioHousePreset = housePreset == .outside ? houseCutPreset : housePreset
+        let preset: StudioHousePreset = housePreset == .outside ? .inside : housePreset
         if picked.level != level { setLevel(picked.level) }
         if preset != housePreset { showHouse(preset, animated: true) }
         if let room = picked.room, rooms.indices.contains(room) {
@@ -640,83 +660,6 @@ extension ProStudioController {
             }
         }
         return true
-    }
-}
-
-// MARK: - Колонка ракурсов «Весь дом»: Снаружи / Внутри / Сверху, этажи, рулетка
-
-struct StudioHouseColumn: View {
-    @ObservedObject var studio: ProStudioController
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(StudioHousePreset.presets(exterior: studio.setting.kind.hasExterior)) { preset in
-                chip(preset.title(exterior: studio.setting.kind.hasExterior), preset.icon(exterior: studio.setting.kind.hasExterior),
-                     on: studio.housePreset == preset && studio.tool != .measure) {
-                    if studio.tool == .measure { studio.tool = .select }
-                    studio.setHousePreset(preset)
-                }
-            }
-            if studio.levels.count > 1 { floorStack }
-            if studio.housePreset != .outside {
-                chip("Рулетка", "ruler", on: studio.tool == .measure) {
-                    studio.tool = studio.tool == .measure ? .select : .measure
-                }
-            }
-        }
-    }
-
-    /// Этажи столбиком, верхний — наверху: касание — разрез по этажу.
-    private var floorStack: some View {
-        VStack(spacing: 3) {
-            ForEach(Array(studio.levels.enumerated().reversed()), id: \.element) { index, level in
-                floorButton(index: index, level: level)
-            }
-        }
-        .padding(4)
-        .frame(width: 116)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Этажи"))
-    }
-
-    private func floorButton(index: Int, level: Int) -> some View {
-        let on = studio.level == level && studio.housePreset != .outside
-        return Button {
-            Haptics.selection()
-            withAnimation(.snappy) { studio.houseLevel(level) }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "square.stack.3d.up").font(.system(size: 11, weight: .bold))
-                Text(String(format: "Этаж %lld".tr, index + 1)).font(.system(size: 12, weight: .bold)).lineLimit(1)
-            }
-            .foregroundStyle(on ? Color.white : Theme.ink)
-            .padding(.horizontal, 9).frame(minHeight: 30)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                if on { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accentGradient) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func chip(_ title: String, _ icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12, weight: .bold))
-                Text(title.tr).font(.system(size: 12.5, weight: .bold)).lineLimit(1)
-            }
-            .foregroundStyle(on ? Color.white : Theme.ink)
-            .padding(.horizontal, 11).padding(.vertical, 8)
-            .background {
-                if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.ink) }
-            }
-            .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

@@ -31,9 +31,9 @@ struct TorchButton: View {
             Button { torch.toggle(); Haptics.tap() } label: {
                 Image(systemName: torch.isOn ? "flashlight.on.fill" : "flashlight.off.fill")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(torch.isOn ? Theme.orange : Theme.ink)
-                    .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .foregroundStyle(torch.isOn ? Theme.onAccent : Theme.onScene)
+                    .frame(width: 48, height: 48)
+                    .background(torch.isOn ? Theme.fill : Theme.darkGlass, in: MaketPlate())
             }
             .accessibilityLabel(torch.isOn ? "Выключить фонарик" : "Включить фонарик")
             .onDisappear { torch.set(false) }

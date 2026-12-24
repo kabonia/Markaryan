@@ -93,7 +93,7 @@ final class ProposalProfileStore: ObservableObject {
 }
 
 /// What is asked for one proposal right before it is made.
-struct ProposalDetails {
+struct ProposalDetails: Codable, Equatable {
     var number: String
     var client = ""
     var address = ""
@@ -120,6 +120,27 @@ struct ProposalDetails {
     var customer: ProposalCustomer {
         get { ProposalCustomer(name: client, phone: clientPhone, email: clientEmail, address: address) }
         set { client = newValue.name; clientPhone = newValue.phone; clientEmail = newValue.email; address = newValue.address }
+    }
+
+    /// Чистый лист: график платежей и налог — из реквизитов, заказчик — из прошлого предложения по этой смете.
+    static func clean(for r: DocEstimateResult, profile: ProposalProfile, customer: ProposalCustomer?) -> ProposalDetails {
+        var details = ProposalDetails(number: "")
+        details.paymentStages = profile.paymentStages
+        // Смета посчитана «без НДС» без уточнений — подпись налога из реквизитов («самозанятый», «в т.ч. НДС»), если она подходит к итогу.
+        if r.tax == .noVAT, profile.taxMode != .noVAT, TaxMode.printChoices(for: r).contains(profile.taxMode) { details.taxMode = profile.taxMode }
+        if let customer { details.customer = customer }
+        return details
+    }
+}
+
+extension ProposalDetails {
+    // Every field is optional when reading: a later version may add fields without losing what was saved.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        self.init(number: v(.number, ""), client: v(.client, ""), address: v(.address, ""), term: v(.term, ""), clientPhone: v(.clientPhone, ""),
+                  clientEmail: v(.clientEmail, ""), detailed: v(.detailed, true), includeNotes: v(.includeNotes, true), taxMode: v(.taxMode, nil),
+                  paymentStages: v(.paymentStages, []), schedule: v(.schedule, nil))
     }
 }
 
@@ -197,36 +218,88 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
     var total: Double = 0
     /// Копия выданного PDF (имя файла в Application Support/Proposals) — отправить ещё раз из «Выданных КП».
     var pdfFile: String? = nil
+    /// Рядом — таблица и то, чем предложение можно изменить (`ProposalDraft` вместе со сметой). У старых записей их нет.
+    var tableFile: String? = nil
+    var draftFile: String? = nil
+    /// Из какой сметы (`ProposalDraftStore`): по названию смету не отличить — у двух квартир оно одинаковое.
+    var source: String? = nil
+    /// Что ответил заказчик; nil — пока молчит.
+    var answer: Answer? = nil
+
+    enum Answer: String, Codable { case accepted, declined }
+
+    /// Чем кончилось: ответил, ждём или пора напомнить.
+    enum Stage: Equatable {
+        case accepted, declined
+        /// Отправлено только что: дней прошло 0…4.
+        case waiting(Int)
+        /// Молчит пять дней и больше.
+        case silent(Int)
+    }
+    static let patience = 5
+
+    func stage(now: Date = Date(), calendar: Calendar = .current) -> Stage {
+        switch answer {
+        case .accepted: return .accepted
+        case .declined: return .declined
+        case nil:
+            let days = max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0)
+            return days >= Self.patience ? .silent(days) : .waiting(days)
+        }
+    }
+
+    /// Кому напомнить первым: дольше всех молчит из тех, у кого есть имя или телефон; старше двух месяцев — уже не ждём.
+    static func toRemind(_ records: [ProposalRecord], now: Date = Date()) -> (record: ProposalRecord, days: Int)? {
+        records.compactMap { record -> (record: ProposalRecord, days: Int)? in
+            guard case .silent(let days) = record.stage(now: now), days <= 60, !record.customer.name.trimmed.isEmpty || !record.customer.phone.trimmed.isEmpty else { return nil }
+            return (record, days)
+        }
+        .max { $0.days < $1.days }
+    }
 
     init(number: String, date: Date = Date(), estimateTitle: String, customer: ProposalCustomer, total: Double, pdfFile: String? = nil) {
         self.number = number; self.date = date; self.estimateTitle = estimateTitle; self.customer = customer; self.total = total
         self.pdfFile = pdfFile
     }
 
+    /// Для тестов — своя папка.
+    nonisolated(unsafe) static var baseOverride: URL?
+
     static var folder: URL {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Proposals", isDirectory: true)
+        let base = baseOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let url = base.appendingPathComponent("Proposals", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
 
+    var fileNames: [String] { [pdfFile, tableFile, draftFile].compactMap { $0 } }
+    /// Всё, что лежит на диске у этого предложения.
+    var files: [URL] { fileNames.compactMap(Self.existing) }
     /// PDF этого КП, если копия на месте.
-    var pdfURL: URL? {
-        guard let pdfFile else { return nil }
-        let url = Self.folder.appendingPathComponent(pdfFile)
+    var pdfURL: URL? { pdfFile.flatMap(Self.existing) }
+    var tableURL: URL? { tableFile.flatMap(Self.existing) }
+    var draftURL: URL? { draftFile.flatMap(Self.existing) }
+
+    private static func existing(_ name: String) -> URL? {
+        let url = folder.appendingPathComponent(name)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     /// Сохранить копию PDF (из временной папки, которую iOS чистит); имя — номер КП.
     static func keepPDF(_ source: URL, number: String) -> String? {
+        let name = fileName(number, "pdf")
+        return (try? FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(name))) == nil ? nil : name
+    }
+
+    /// То же для таблицы и черновика.
+    static func keep(_ data: Data, number: String, ext: String) -> String? {
+        let name = fileName(number, ext)
+        return (try? data.write(to: folder.appendingPathComponent(name), options: .atomic)) == nil ? nil : name
+    }
+
+    private static func fileName(_ number: String, _ ext: String) -> String {
         let safe = String(number.map { "/\\:*?\"<>|".contains($0) ? "-" : $0 }.prefix(60))
-        let name = "\(safe.isEmpty ? "КП" : safe) \(UUID().uuidString.prefix(6)).pdf"
-        let target = folder.appendingPathComponent(name)
-        do {
-            try FileManager.default.copyItem(at: source, to: target)
-            return name
-        } catch {
-            return nil
-        }
+        return "\(safe.isEmpty ? "КП" : safe) \(UUID().uuidString.prefix(6)).\(ext)"
     }
 
     // Every field is optional when reading: a later version may add fields without losing what was saved.
@@ -239,6 +312,19 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
         customer = (try? c.decodeIfPresent(ProposalCustomer.self, forKey: .customer)) ?? ProposalCustomer()
         total = (try? c.decodeIfPresent(Double.self, forKey: .total)) ?? 0
         pdfFile = try? c.decodeIfPresent(String.self, forKey: .pdfFile)
+        tableFile = try? c.decodeIfPresent(String.self, forKey: .tableFile)
+        draftFile = try? c.decodeIfPresent(String.self, forKey: .draftFile)
+        source = try? c.decodeIfPresent(String.self, forKey: .source)
+        answer = try? c.decodeIfPresent(Answer.self, forKey: .answer)
+    }
+}
+
+extension ProposalRecord {
+    /// Заказчик последнего предложения по этой смете. Своя запись — по номеру сметы, старая — по названию.
+    static func customer(in records: [ProposalRecord], title: String, source: String?) -> ProposalCustomer? {
+        let filled = records.filter { !$0.customer.isEmpty }
+        if let source, let own = filled.first(where: { $0.source == source }) { return own.customer }
+        return filled.first { $0.estimateTitle == title && ($0.source == nil || source == nil) }?.customer
     }
 }
 
@@ -251,7 +337,7 @@ final class ProposalHistoryStore: ObservableObject {
     @Published private(set) var records: [ProposalRecord] { didSet { save() } }
 
     private init() {
-        records = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([ProposalRecord].self, from: $0) } ?? []
+        records = StoreFiles.list(ProposalRecord.self, defaultsKey: Self.key)
     }
 
     private func save() {
@@ -270,26 +356,53 @@ final class ProposalHistoryStore: ObservableObject {
         return out
     }
 
-    /// Заказчик последнего КП по этой смете — для повторного КП.
-    func customer(forEstimate title: String) -> ProposalCustomer? {
-        records.first(where: { $0.estimateTitle == title && !$0.customer.isEmpty })?.customer
+    /// Заказчик последнего КП по этой смете — для повторного КП. Старые записи помнят только её название.
+    func customer(forEstimate title: String, source: String? = nil) -> ProposalCustomer? {
+        ProposalRecord.customer(in: records, title: title, source: source)
+    }
+
+    /// Такой номер уже выдан: новое предложение под ним заменило бы прежнее.
+    func isIssued(_ number: String) -> Bool {
+        if records.contains(where: { $0.number == number }) { return true }
+        let year = ProposalNumbering.year(Date())
+        guard let sequence = ProposalNumbering.sequence(of: number, year: year) else { return false }
+        return sequence <= ProposalNumbering.last(year: year)
+    }
+
+    /// Заказчик ответил — или передумали отмечать.
+    func answered(_ id: UUID, _ answer: ProposalRecord.Answer?) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        records[index].answer = answer
+    }
+
+    /// Предложение выдано: номер занят, PDF, таблица и то, чем его можно изменить, — в «Выданных».
+    @discardableResult
+    func issue(_ form: inout ProposalForm, pdf: URL? = nil, table: URL? = nil, date: Date = Date()) -> ProposalRecord {
+        let record = ProposalRecord.issued(form, pdf: pdf, table: table, before: records, date: date)
+        ProposalNumbering.commit(record.number, date: date)
+        add(record)
+        form.issued()
+        return record
     }
 
     /// КП сформировано: запись с тем же номером заменяется, новая — первой.
     func add(_ record: ProposalRecord) {
-        // Тот же номер выдан заново — старая копия PDF больше не нужна.
-        for old in records where old.number == record.number { if let url = old.pdfURL { try? FileManager.default.removeItem(at: url) } }
-        var list = records.filter { $0.number != record.number }
-        list.insert(record, at: 0)
-        if list.count > Self.limit { list = Array(list.prefix(Self.limit)) }
+        let list = ProposalRecord.adding(record, to: records, limit: Self.limit)
+        ProposalRecord.sweep(records, kept: list)
         records = list
     }
 
-    func remove(atOffsets offsets: IndexSet) {
-        var list = records
-        for index in offsets where list.indices.contains(index) { if let url = list[index].pdfURL { try? FileManager.default.removeItem(at: url) } }
-        list.remove(atOffsets: offsets)
-        records = list
+    /// Убрать из журнала с «Отменить»: запись вернётся на место. PDF, таблица и черновик до срока лежат как лежали — у копии
+    /// предложения они общие с прежним; вышло время — стираем те, что больше никому не нужны.
+    @MainActor func remove(atOffsets offsets: IndexSet) {
+        let gone = offsets.filter(records.indices.contains).map { (index: $0, record: records[$0]) }
+        guard !gone.isEmpty else { return }
+        records = records.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        UndoCenter.shared.deleted(.proposal, gone: { [self] in ProposalRecord.sweep(gone.map(\.record), kept: records) }) { [self] in
+            var list = records
+            for item in gone { list.putBack(item.record, at: item.index) }
+            records = list
+        }
     }
 }
 
@@ -312,6 +425,10 @@ struct PaymentStage: Codable, Hashable, Identifiable {
     var remind: Bool = false
     /// Сколько процентов суммы этапа оставить до исправления замечаний (0 — платить целиком).
     var hold: Double = 0
+    /// Акты приёмки к этому платежу (`RoomAcceptanceAct.id`) — только те, что выбрал человек; nil — ещё не выбирали.
+    var actIDs: [UUID]? = nil
+    /// За какие статьи расходов платим (`ProjectBudgetItem.id`); nil — ещё не спрашивали, деньги идут своей статьёй.
+    var itemIDs: [String]? = nil
 
     init(id: UUID = UUID(), title: String, condition: String = "", percent: Double, isRetention: Bool = false) {
         self.id = id; self.title = title; self.condition = condition; self.percent = percent; self.isRetention = isRetention
@@ -330,6 +447,8 @@ struct PaymentStage: Codable, Hashable, Identifiable {
         payeeID = (try? c.decodeIfPresent(UUID.self, forKey: .payeeID)) ?? nil
         remind = (try? c.decodeIfPresent(Bool.self, forKey: .remind)) ?? false
         hold = (try? c.decodeIfPresent(Double.self, forKey: .hold)) ?? 0
+        actIDs = (try? c.decodeIfPresent([UUID].self, forKey: .actIDs)) ?? nil
+        itemIDs = (try? c.decodeIfPresent([String].self, forKey: .itemIDs)) ?? nil
     }
 
     static func sum(_ stages: [PaymentStage]) -> Double { stages.reduce(0) { $0 + $1.percent } }
@@ -445,8 +564,8 @@ enum PaymentPlan: String, CaseIterable, Identifiable {
 /// График работ для КП: этапы по разделам сметы один за другим, рабочие дни пн–пт (по желанию и суббота),
 /// без нерабочих праздничных дней (переносы выходных не учитываются). Дни — ориентир по стоимости работ раздела
 /// и дню мастера; человек правит их сам.
-struct ProposalSchedule: Hashable {
-    struct Stage: Hashable, Identifiable {
+struct ProposalSchedule: Codable, Hashable {
+    struct Stage: Codable, Hashable, Identifiable {
         var id = UUID()
         var title: String
         var days: Int
@@ -552,6 +671,23 @@ struct ProposalSchedule: Hashable {
     }
 }
 
+// Every field is optional when reading: a later version may add fields without losing what was saved.
+extension ProposalSchedule {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        self.init(start: v(.start, Date()), crew: v(.crew, 3), saturdays: v(.saturdays, false), stages: v(.stages, []), dayRate: v(.dayRate, Self.moscowDayRate))
+    }
+}
+
+extension ProposalSchedule.Stage {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        self.init(id: v(.id, UUID()), title: v(.title, ""), days: v(.days, 0), labor: v(.labor, 0))
+    }
+}
+
 // MARK: - Сумма прописью
 
 enum RussianAmount {
@@ -646,7 +782,7 @@ enum RussianAmount {
 /// Наценка — на все цены, кроме цен, которые человек ввёл сам (они уже окончательные).
 /// Режим с НДС сверху (22 %, УСН 5 % / 7 %) пересчитывает итог; «без НДС», «самозанятый», «в т.ч. НДС» — нет.
 struct ProposalEdits: Equatable {
-    struct Item: Equatable {
+    struct Item: Codable, Hashable {
         var name: String? = nil
         var quantity: Double? = nil
         /// Своя цена работы за единицу, ₽.
@@ -708,12 +844,15 @@ struct ProposalEdits: Equatable {
         func sum(_ list: [DocResource]) -> Double { list.reduce(0) { $0 + ($1.sum ?? 0) } }
 
         var r = base
-        var dW = 0.0, dM = 0.0, dK = 0.0
+        var dW = 0.0, dM = 0.0, dK = 0.0, dD = 0.0
+        // «Техника и доставка»: сумма строки лежит в `laborSum`, а в итогах аренда — «Машины», рейсы — «Доставка».
+        let kinds = Dictionary(base.scopeItems.map { ($0.key, $0.kind) }, uniquingKeysWith: { first, _ in first })
         for s in r.sections.indices {
             var section = r.sections[s]
-            var sW = 0.0, sM = 0.0, sK = 0.0
+            var sW = 0.0, sM = 0.0, sK = 0.0, sD = 0.0
             for i in section.items.indices {
                 var w = section.items[i]
+                let kind = kinds[DocEstimateResult.scopeKey(w)] ?? .work
                 let oldW = w.laborSum ?? 0, oldM = sum(w.materials), oldK = sum(w.machines)
                 let edit = items[Self.key(section: s, item: i)]
                 var ratio = 1.0
@@ -742,7 +881,12 @@ struct ProposalEdits: Equatable {
                 w.machines = scaledList(w.machines, quantity: ratio, money: k)
                 let newW = w.laborSum ?? 0, newM = sum(w.materials), newK = sum(w.machines)
                 w.sum = newW + newM + newK
-                sW += newW - oldW; sM += newM - oldM; sK += newK - oldK
+                switch kind {
+                case .work: sW += newW - oldW
+                case .rental: sK += newW - oldW
+                case .delivery: sD += newW - oldW
+                }
+                sM += newM - oldM; sK += newK - oldK
                 section.items[i] = w
             }
             func shifted(_ range: DocRange, _ d: Double) -> DocRange {
@@ -750,9 +894,9 @@ struct ProposalEdits: Equatable {
             }
             section.works = shifted(section.works, sW)
             section.materials = shifted(section.materials, sM)
-            section.machines = shifted(section.machines, sK)
+            section.machines = shifted(section.machines, sK + sD)
             r.sections[s] = section
-            dW += sW; dM += sM; dK += sK
+            dW += sW; dM += sM; dK += sK; dD += sD
         }
 
         // Итоги: исходные итоги + изменения разделов; доставка процентом и резерв — в той же доле; НДС — по режиму.
@@ -772,7 +916,7 @@ struct ProposalEdits: Equatable {
         }
         let works = max(t0.works + dW, 0)
         let machines = max(t0.machines + dK, 0)
-        let delivery = (base.options?.deliveryAsPercent ?? true) && grossM0 > 0.5 ? t0.delivery * grossM / grossM0 : t0.delivery
+        let delivery = max(((base.options?.deliveryAsPercent ?? true) && grossM0 > 0.5 ? t0.delivery * grossM / grossM0 : t0.delivery) + dD, 0)
         let parts0 = t0.works + t0.materials + t0.machines + t0.delivery
         let parts = works + materials + machines + delivery
         let contingency = parts0 > 0.5 ? t0.contingency * parts / parts0 : t0.contingency
@@ -798,7 +942,18 @@ struct ProposalEdits: Equatable {
             r.options = options
         }
         r.unpriced = nil
+        r.assumptions = base.assumptions?.compactMap { Self.optionNote($0, factor: changesTax(of: base) ? nil : k) }
         return r
+    }
+
+    /// Строка примечаний об опции («что надо, что не надо»): её цена — с той же наценкой, что и КП. Сменили налог
+    /// только в КП — цена опции по нему не пересчитана, старую не печатаем (`factor` nil).
+    static func optionNote(_ note: String, factor: Double?) -> String? {
+        let all = note.hasPrefix("Все опции вместе добавят к итогу ")
+        guard all || note.hasPrefix("Опция ("), let range = note.range(of: "добав(?:ит|ят) к итогу .*$", options: .regularExpression) else { return note }
+        let digits = note[range].filter { ("0"..."9").contains($0) }
+        guard let factor, let amount = Double(digits) else { return all ? nil : note.replacingCharacters(in: range, with: "цена — отдельно, по запросу.") }
+        return note.replacingCharacters(in: range, with: (all ? "добавят" : "добавит") + " к итогу " + CalculationEngine.money(amount * factor) + ".")
     }
 }
 
@@ -915,14 +1070,13 @@ private final class ProposalLayout {
     private var width: CGFloat { Self.page.width - margin * 2 }
     private var bottom: CGFloat { Self.page.height - margin - 22 }
 
-    // «Изумруд с золотом» — the app's palette on white paper.
-    private let ink = UIColor(red: 0.086, green: 0.141, blue: 0.122, alpha: 1)
-    private let emerald = Brand.markGreenText
-    private let gold = UIColor(red: 0.580, green: 0.435, blue: 0.157, alpha: 1)
-    private let muted = UIColor(red: 0.400, green: 0.392, blue: 0.361, alpha: 1)
-    private let goldTint = UIColor(red: 0.965, green: 0.925, blue: 0.835, alpha: 1)
-    private let emeraldTint = UIColor(red: 0.867, green: 0.929, blue: 0.898, alpha: 1)
-    private let ivory = UIColor(red: 0.972, green: 0.964, blue: 0.945, alpha: 1)
+    // «Площадка» на белой бумаге: графит, жёлтые линии и жёлтая подложка итога.
+    private let ink = Brand.markInk
+    private let muted = UIColor(red: 0.333, green: 0.345, blue: 0.365, alpha: 1)
+    private let signal = Brand.markFill
+    private let signalTint = UIColor(red: 1, green: 0.941, blue: 0.722, alpha: 1)
+    private let rowTint = UIColor(red: 0.937, green: 0.933, blue: 0.918, alpha: 1)
+    private let totalTint = UIColor(red: 0.965, green: 0.961, blue: 0.949, alpha: 1)
     private let hairline = UIColor(white: 0, alpha: 0.10)
 
     private let context: UIGraphicsPDFRendererContext
@@ -949,6 +1103,10 @@ private final class ProposalLayout {
     // MARK: Data
 
     private var companyName: String { profile.isFilled ? profile.company.trimmed : Brand.name }
+    /// Кто выполняет работы: компания из реквизитов; не заполнены — прочерк, а не имя приложения.
+    private var contractorName: String { profile.isFilled ? profile.company.trimmed : "—" }
+    /// «г. Воронеж»; город для цен не выбран — пусто.
+    private var cityName: String { r.city.trimmed.isEmpty ? "" : "г. \(r.city.trimmed)" }
     private var totals: DocTotals { r.totals.typical }
     /// НДС в итоге — сверху или «в том числе».
     private var vat: Bool { tax.hasVAT }
@@ -1007,11 +1165,8 @@ private final class ProposalLayout {
 
     // MARK: Text
 
-    private func serif(_ size: CGFloat, _ weight: UIFont.Weight = .bold) -> UIFont {
-        let base = UIFont.systemFont(ofSize: size, weight: weight)
-        guard let d = base.fontDescriptor.withDesign(.serif) else { return base }
-        return UIFont(descriptor: d, size: size)
-    }
+    /// Заголовки и итоги — самый плотный шрифт системы, как в приложении.
+    private func bold(_ size: CGFloat) -> UIFont { .systemFont(ofSize: size, weight: .heavy) }
     private func sans(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { .systemFont(ofSize: size, weight: weight) }
 
     private func attrs(_ font: UIFont, _ color: UIColor, _ align: NSTextAlignment = .left, kern: CGFloat = 0) -> [NSAttributedString.Key: Any] {
@@ -1032,10 +1187,10 @@ private final class ProposalLayout {
     private func line(_ x: CGFloat, _ yy: CGFloat, _ w: CGFloat, _ color: UIColor, _ thickness: CGFloat = 0.5) {
         color.setFill(); UIRectFill(CGRect(x: x, y: yy, width: w, height: thickness))
     }
-    /// A small gold heading; `keep` — room for what follows it, so the heading never stays alone at the bottom of a page.
+    /// A small quiet heading; `keep` — room for what follows it, so the heading never stays alone at the bottom of a page.
     private func eyebrow(_ s: String, keep: CGFloat = 60) {
         ensure(14 + keep)
-        text(s.uppercased(), x: margin, y: y, w: width, attrs(sans(8, .bold), gold, kern: 1.4))
+        text(s.uppercased(), x: margin, y: y, w: width, attrs(sans(8, .bold), muted, kern: 1.4))
         y += 14
     }
 
@@ -1079,7 +1234,7 @@ private final class ProposalLayout {
         let rightW = min(ceil((rightText as NSString).size(withAttributes: attrs(sans(7.5), muted)).width) + 4, width * 0.68)
         text(companyName, x: margin, y: margin, w: width - rightW - 12, attrs(sans(7.5, .semibold), muted))
         text(rightText, x: margin + width - rightW, y: margin, w: rightW, attrs(sans(7.5), muted, .right))
-        line(margin, margin + 14, width, gold, 0.6)
+        line(margin, margin + 14, width, signal, 0.6)
     }
 
     // MARK: Document
@@ -1115,7 +1270,7 @@ private final class ProposalLayout {
         }
         let w = margin + width - textX
         var ty = y + 2
-        ty += text(companyName, x: textX, y: ty, w: w, attrs(serif(17), ink)) + 3
+        ty += text(companyName, x: textX, y: ty, w: w, attrs(bold(17), ink)) + 3
         var lines: [String] = []
         if profile.isFilled {
             let legal = [profile.inn.trimmed.isEmpty ? "" : "ИНН \(profile.inn.trimmed)",
@@ -1129,13 +1284,13 @@ private final class ProposalLayout {
         }
         for l in lines where !l.isEmpty { ty += text(l, x: textX, y: ty, w: w, attrs(sans(8), muted)) + 1 }
         y = max(y + 58, ty) + 12
-        line(margin, y, width, gold, 1.2)
-        line(margin, y + 2.6, width, gold, 0.4)
+        line(margin, y, width, signal, 1.2)
+        line(margin, y + 2.6, width, signal, 0.4)
         y += 24
     }
 
     private func titleBlock() {
-        y += text("КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ", x: margin, y: y, w: width, attrs(serif(21), emerald, kern: 0.8)) + 4
+        y += text("КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ", x: margin, y: y, w: width, attrs(bold(21), ink, kern: 0.8)) + 4
         y += text("№ \(details.number) от \(dateText)", x: margin, y: y, w: width, attrs(sans(10), muted)) + 18
     }
 
@@ -1143,8 +1298,8 @@ private final class ProposalLayout {
         var rows: [(String, String)] = [
             ("Заказчик", customerLine),
             ("Объект", r.title),
-            ("Адрес объекта", details.address.trimmed.isEmpty ? "г. \(r.city)" : details.address.trimmed),
-            ("Исполнитель", companyName),
+            ("Адрес объекта", details.address.trimmed.isEmpty ? (cityName.isEmpty ? "—" : cityName) : details.address.trimmed),
+            ("Исполнитель", contractorName),
         ]
         if !details.term.trimmed.isEmpty {
             rows.append(("Срок выполнения работ", details.term.trimmed))
@@ -1166,7 +1321,7 @@ private final class ProposalLayout {
     private func intro() {
         let basis = guide
             ? "Стоимость рассчитана по ориентировочным ценам на работы и материалы и уточняется после замера; "
-            : "Стоимость рассчитана по рыночным ценам на работы, материалы и технику в г. \(r.city) на дату предложения; "
+            : "Стоимость рассчитана по рыночным ценам на работы, материалы и технику\(cityName.isEmpty ? "" : " в \(cityName)") на дату предложения; "
         let s = "Благодарим за интерес к сотрудничеству. Предлагаем выполнить работы по объекту «\(r.title)» на условиях, изложенных ниже. "
             + basis + "подробная смета с объёмами и ценами приведена в Приложении № 1."
         let a = attrs(sans(10), ink)
@@ -1199,25 +1354,25 @@ private final class ProposalLayout {
         ensure(h + 16)
         let rect = CGRect(x: margin, y: y, width: width, height: h)
         let path = UIBezierPath(roundedRect: rect, cornerRadius: 10)
-        goldTint.setFill(); path.fill()
-        gold.withAlphaComponent(0.55).setStroke(); path.lineWidth = 0.6; path.stroke()
+        signalTint.setFill(); path.fill()
+        signal.withAlphaComponent(0.55).setStroke(); path.lineWidth = 0.6; path.stroke()
         var yy = y + 14
-        text("СТОИМОСТЬ РАБОТ", x: margin + 18, y: yy, w: inner, attrs(sans(8, .bold), gold, kern: 1.4))
+        text("СТОИМОСТЬ РАБОТ", x: margin + 18, y: yy, w: inner, attrs(sans(8, .bold), muted, kern: 1.4))
         yy += 20
         for (label, value) in rows {
             text(label, x: margin + 18, y: yy, w: inner - 150, attrs(sans(9.5), ink))
             text(rub(value), x: margin + 18 + inner - 150, y: yy, w: 150, attrs(sans(9.5, .semibold), ink, .right))
             yy += 17
         }
-        line(margin + 18, yy + 3, inner, gold.withAlphaComponent(0.5), 0.6)
+        line(margin + 18, yy + 3, inner, signal.withAlphaComponent(0.5), 0.6)
         yy += 12
-        text(vat ? "ИТОГО, включая НДС" : "ИТОГО", x: margin + 18, y: yy + 4, w: inner - 200, attrs(serif(13), ink))
-        text(rub(totals.total), x: margin + 18 + inner - 220, y: yy, w: 220, attrs(serif(19), emerald, .right))
+        text(vat ? "ИТОГО, включая НДС" : "ИТОГО", x: margin + 18, y: yy + 4, w: inner - 200, attrs(bold(13), ink))
+        text(rub(totals.total), x: margin + 18 + inner - 220, y: yy, w: 220, attrs(bold(19), ink, .right))
         yy += 30
         text(words, x: margin + 18, y: yy, w: inner, attrs(sans(8.5), muted))
         y += h + 22
         if unpricedCount > 0 {
-            let a = attrs(sans(8.5, .semibold), gold)
+            let a = attrs(sans(8.5, .semibold), muted)
             let noteH = height(unpricedNote, a, width)
             ensure(noteH + 12)
             y += text(unpricedNote, x: margin, y: y, w: width, a) + 16
@@ -1234,7 +1389,7 @@ private final class ProposalLayout {
             tableRow(cols, ["\(i + 1)", s.title, money(s.works.typical), money(s.materials.typical), money(s.machines.typical), money(s.total)], font: sans(8.5), color: ink)
         }
         tableRow(cols, ["", "Итого по разделам", money(r.sections.reduce(0) { $0 + $1.works.typical }), money(r.sections.reduce(0) { $0 + $1.materials.typical }),
-                        money(r.sections.reduce(0) { $0 + $1.machines.typical }), money(r.sections.reduce(0) { $0 + $1.total })], font: sans(8.5, .bold), color: ink, fill: ivory)
+                        money(r.sections.reduce(0) { $0 + $1.machines.typical }), money(r.sections.reduce(0) { $0 + $1.total })], font: sans(8.5, .bold), color: ink, fill: totalTint)
         repeatHeader = nil
         y += 6
         // Что начисляется сверху разделов: доставка процентом (рейсами она уже в разделе «Техника и доставка»),
@@ -1266,7 +1421,7 @@ private final class ProposalLayout {
         }
         if !profile.warranty.trimmed.isEmpty { rows.append(("Гарантия", profile.warranty.trimmed)) }
         let vatText = vat ? ", включая НДС \(vatRate) %" : ", без НДС"
-        let source = guide ? "по ориентировочным ценам, уточняются после замера" : "по рыночным ценам г. \(r.city)"
+        let source = guide ? "по ориентировочным ценам, уточняются после замера" : "по рыночным ценам\(cityName.isEmpty ? "" : " \(cityName)")"
         rows.append(("Цены", "в рублях\(vatText); материалы — с учётом норм расхода и отходов, \(source). Окончательная стоимость фиксируется в договоре."))
         if profile.isFilled || tax != .noVAT {
             let note = profile.taxNote.trimmed
@@ -1303,7 +1458,7 @@ private final class ProposalLayout {
         for (i, span) in spans.enumerated() {
             tableRow(cols, ["\(i + 1)", span.title, "\(span.days)", Self.shortDate(span.from), Self.shortDate(span.to)], font: sans(8.5), color: ink)
         }
-        tableRow(cols, ["", "Всего", "\(schedule.workDays)", Self.shortDate(first.from), Self.shortDate(last.to)], font: sans(8.5, .bold), color: ink, fill: ivory)
+        tableRow(cols, ["", "Всего", "\(schedule.workDays)", Self.shortDate(first.from), Self.shortDate(last.to)], font: sans(8.5, .bold), color: ink, fill: totalTint)
         repeatHeader = nil
         y += 6
         let days = schedule.saturdays ? "пн–сб" : "пн–пт"
@@ -1343,7 +1498,7 @@ private final class ProposalLayout {
             line(margin, y, width, hairline)
             y += 0.5
         }
-        tableRow(cols, ["", "Итого", "\(CalculationEngine.format(PaymentStage.sum(stages))) %", money(amounts.reduce(0, +))], font: sans(8.5, .bold), color: ink, fill: ivory)
+        tableRow(cols, ["", "Итого", "\(CalculationEngine.format(PaymentStage.sum(stages))) %", money(amounts.reduce(0, +))], font: sans(8.5, .bold), color: ink, fill: totalTint)
         repeatHeader = nil
         y += 18
     }
@@ -1354,12 +1509,12 @@ private final class ProposalLayout {
         let top = y
         func block(_ x: CGFloat, _ title: String, _ lines: [String]) {
             var yy = top
-            yy += text(title.uppercased(), x: x, y: yy, w: colW, attrs(sans(8, .bold), gold, kern: 1.4)) + 6
+            yy += text(title.uppercased(), x: x, y: yy, w: colW, attrs(sans(8, .bold), muted, kern: 1.4)) + 6
             for l in lines { yy += text(l, x: x, y: yy, w: colW, attrs(sans(9), ink)) + 8 }
         }
         let signer = profile.signerName.trimmed.isEmpty ? "________________" : profile.signerName.trimmed
         let position = profile.isFilled ? (profile.signerPosition.trimmed.isEmpty ? "Руководитель" : profile.signerPosition.trimmed) : "Исполнитель"
-        block(margin, "Исполнитель", [companyName, position, "______________ / \(signer) /", "М.П."])
+        block(margin, "Исполнитель", [profile.isFilled ? contractorName : "________________", position, "______________ / \(signer) /", "М.П."])
         block(margin + colW + 30, "Заказчик", ["С предложением ознакомлен(а)", "", "______________ / ________________ /", "«____» ______________ 20___ г."])
         y = top + 118
     }
@@ -1368,12 +1523,12 @@ private final class ProposalLayout {
 
     private func appendix() {
         newPage()
-        text("ПРИЛОЖЕНИЕ № 1", x: margin, y: y, w: width, attrs(sans(8, .bold), gold, kern: 1.4))
+        text("ПРИЛОЖЕНИЕ № 1", x: margin, y: y, w: width, attrs(sans(8, .bold), muted, kern: 1.4))
         y += 13
         y += text("к коммерческому предложению № \(details.number) от \(dateText)", x: margin, y: y, w: width, attrs(sans(8.5), muted)) + 8
-        y += text("Смета: \(r.title)", x: margin, y: y, w: width, attrs(serif(16), ink)) + 4
-        var meta = "г. \(r.city)"
-        if let s = r.sources, !s.isEmpty { meta += " · по документам: " + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
+        y += text("Смета: \(r.title)", x: margin, y: y, w: width, attrs(bold(16), ink)) + 4
+        var meta = cityName
+        if let s = r.sources, !s.isEmpty { meta += (meta.isEmpty ? "По документам: " : " · по документам: ") + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
         y += text(meta, x: margin, y: y, w: width, attrs(sans(8), muted)) + 14
 
         let cols: [(String, CGFloat, NSTextAlignment)] = [("№", 30, .left), ("Наименование работ и материалов", width - 30 - 40 - 54 - 74 - 86, .left), ("Ед.", 40, .center), ("Кол-во", 54, .right), ("Цена, ₽", 74, .right), ("Сумма, ₽", 86, .right)]
@@ -1382,7 +1537,7 @@ private final class ProposalLayout {
         repeatHeader = head
         for (i, s) in r.sections.enumerated() {
             ensure(40)
-            tableRow(cols, ["\(i + 1)", s.title.uppercased(), "", "", "", ""], font: sans(8.5, .bold), color: emerald, fill: emeraldTint.withAlphaComponent(0.45))
+            tableRow(cols, ["\(i + 1)", s.title.uppercased(), "", "", "", ""], font: sans(8.5, .bold), color: ink, fill: rowTint)
             for w in s.items {
                 let star = w.price?.estimated == true ? "*" : ""
                 let price = w.price?.hasPrice == true ? money(w.price?.typical ?? 0) + star : "—"
@@ -1404,7 +1559,7 @@ private final class ProposalLayout {
             if !details.detailed && s.machines.typical > 0.5 && s.title != "Техника и доставка" {
                 tableRow(cols, ["", "Техника по разделу", "", "", "", money(s.machines.typical)], font: sans(8.5), color: ink)
             }
-            tableRow(cols, ["", "Итого по разделу «\(s.title)»", "", "", "", money(s.total)], font: sans(8.5, .bold), color: ink, fill: ivory)
+            tableRow(cols, ["", "Итого по разделу «\(s.title)»", "", "", "", money(s.total)], font: sans(8.5, .bold), color: ink, fill: totalTint)
         }
         repeatHeader = nil
         y += 14
@@ -1416,9 +1571,9 @@ private final class ProposalLayout {
         let x0 = margin + width - labelW - valueW
         for (i, row) in rows.enumerated() {
             let last = i == rows.count - 1
-            if last { line(x0, y + 1, labelW + valueW, gold, 0.8); y += 6 }
-            text(row.0, x: x0, y: y, w: labelW - 10, attrs(last ? serif(12) : sans(9), ink))
-            text(rub(row.1), x: x0 + labelW, y: y, w: valueW, attrs(last ? serif(13) : sans(9, .semibold), last ? emerald : ink, .right))
+            if last { line(x0, y + 1, labelW + valueW, signal, 0.8); y += 6 }
+            text(row.0, x: x0, y: y, w: labelW - 10, attrs(last ? bold(12) : sans(9), ink))
+            text(rub(row.1), x: x0 + labelW, y: y, w: valueW, attrs(last ? bold(13) : sans(9, .semibold), ink, .right))
             y += last ? 20 : 15
         }
         y += text("\(RussianAmount.words(totals.total))\(vatWords).", x: x0, y: y, w: labelW + valueW, attrs(sans(8), muted)) + 18
@@ -1426,7 +1581,7 @@ private final class ProposalLayout {
         // Notes.
         // The estimator's assumptions, without the inner kitchen of the AI («агент», «ВОР», «чтение»): the client reads this.
         var notes = details.includeNotes ? (r.assumptions ?? []).filter { n in
-            !n.trimmed.isEmpty && n.range(of: "агент|ВОР|чтени", options: [.regularExpression, .caseInsensitive]) == nil
+            !n.trimmed.isEmpty && n.range(of: "(?<![а-яё])(?:агент|вор(?![а-яё]))|чтени", options: [.regularExpression, .caseInsensitive]) == nil
         } : []
         if anyEstimated { notes.append("* — цена экспертной оценки: конкретное предложение со ссылкой на дату расчёта не найдено.") }
         if unpricedCount > 0 { notes.append(unpricedNote) }
@@ -1447,7 +1602,7 @@ private final class ProposalLayout {
 
     private func tableHeader(_ cols: [(String, CGFloat, NSTextAlignment)]) {
         ensure(22)
-        emeraldTint.setFill()
+        rowTint.setFill()
         UIRectFill(CGRect(x: margin, y: y, width: width, height: 20))
         var x = margin
         for c in cols {
@@ -1478,13 +1633,15 @@ extension StudioEstimate {
     /// Смета дизайна в виде «сметы»: коммерческое предложение с реквизитами, суммой прописью и Приложением № 1 прямо из студии.
     /// Раздел — вид работ (полы, стены, потолок, плинтус, окна, двери…), строка — комната; мебель — материалами раздела «Мебель».
     /// Цены — ориентир (`priceSource = "guide"`), диапазона нет: низ = обычная = верх; доставки, резерва и НДС нет.
-    func proposal(title: String, city: String, rooms: [(plan: FloorPlan, proposal: DesignProposal?)]) -> DocEstimateResult {
-        func price(_ total: Double, _ quantity: Double) -> DocPrice? {
-            guard total > 0.005, quantity > 0.0001 else { return nil }
-            let unit = total / quantity
-            return DocPrice(low: unit, typical: unit, high: unit)
+    /// `spread` — с «от и до» по каждой строке, как в «Сколько стоит ремонт» (заказчику в КП разброс не нужен).
+    func proposal(title: String, city: String, rooms: [(plan: FloorPlan, proposal: DesignProposal?)], spread: Bool = false) -> DocEstimateResult {
+        func labor(_ line: Line) -> MoneyRange { spread ? line.laborRange : MoneyRange(exact: line.labor) }
+        func stuff(_ line: Line) -> MoneyRange { MoneyRange(exact: line.furniture) + (spread ? line.materialRange : MoneyRange(exact: line.material)) }
+        func price(_ total: MoneyRange, _ quantity: Double) -> DocPrice? {
+            guard total.typical > 0.005, quantity > 0.0001 else { return nil }
+            return DocPrice(low: total.low / quantity, typical: total.typical / quantity, high: total.high / quantity)
         }
-        func range(_ x: Double) -> DocRange { DocRange(low: x, typical: x, high: x) }
+        func range(_ x: MoneyRange) -> DocRange { DocRange(low: x.low, typical: x.typical, high: x.high) }
         let verbs: [String: String] = ["Полы": "Устройство покрытия пола", "Стены": "Отделка стен", "Потолок": "Отделка потолка", "Плинтус": "Монтаж плинтуса"]
         var order: [String] = []
         var byGroup: [String: [Line]] = [:]
@@ -1493,37 +1650,40 @@ extension StudioEstimate {
             if byGroup[group] == nil { order.append(group) }
             byGroup[group, default: []].append(line)
         }
-        // Мебель — последним разделом.
-        if let index = order.firstIndex(of: "Мебель") { order.append(order.remove(at: index)) }
+        // По ходу ремонта, как в студии, а не по порядку комнат: иначе сантехника санузла встаёт после плинтуса спальни. Мебель — последним разделом.
+        let known = Self.groupOrder.filter { $0 != "Мебель" }
+        order = known.filter(order.contains) + order.filter { !known.contains($0) && $0 != "Мебель" } + order.filter { $0 == "Мебель" }
         var sections: [DocSection] = []
         for (sIndex, group) in order.enumerated() {
             let groupLines = byGroup[group] ?? []
-            let works = groupLines.reduce(0) { $0 + $1.labor }
-            let materials = groupLines.reduce(0) { $0 + $1.material + $1.furniture }
+            let works = groupLines.reduce(MoneyRange.zero) { $0 + labor($1) }
+            let materials = groupLines.reduce(MoneyRange.zero) { $0 + stuff($1) }
             var items: [DocWork] = []
             if group == "Мебель" {
                 let resources = groupLines.map { l in
                     DocResource(name: l.room.isEmpty ? l.title : "\(l.title) (\(l.room))", unit: l.unit, quantity: l.quantity,
-                                price: price(l.material + l.furniture, l.quantity), sum: l.material + l.furniture)
+                                price: price(stuff(l), l.quantity), sum: l.material + l.furniture)
                 }
                 items.append(DocWork(id: "\(sIndex + 1).1", section: group, name: "Мебель и предметы интерьера — поставка", unit: "компл.", quantity: 1,
-                                     price: price(works, 1), materials: resources, laborSum: works, sum: works + materials))
+                                     price: price(works, 1), materials: resources, laborSum: works.typical, sum: works.typical + materials.typical))
             } else {
                 for (wIndex, l) in groupLines.enumerated() {
                     let place = l.room.isEmpty ? "" : " (\(l.room))"
                     let name = verbs[group].map { "\($0)\(place): \(l.title)" } ?? "\(l.title)\(place)"
-                    let stuff = l.material + l.furniture
-                    let resources = stuff > 0.5 ? [DocResource(name: l.title, unit: l.unit, quantity: l.quantity, price: price(stuff, l.quantity), sum: stuff)] : []
+                    let goods = l.material + l.furniture
+                    let resources = goods > 0.5 ? [DocResource(name: l.title, unit: l.unit, quantity: l.quantity, price: price(stuff(l), l.quantity), sum: goods)] : []
                     items.append(DocWork(id: "\(sIndex + 1).\(wIndex + 1)", section: group, name: name, unit: l.unit, quantity: l.quantity,
-                                         price: price(l.labor, l.quantity), materials: resources, laborSum: l.labor, sum: l.total))
+                                         price: price(labor(l), l.quantity), materials: resources, laborSum: l.labor, sum: l.total))
                 }
             }
-            sections.append(DocSection(title: group, works: range(works), materials: range(materials), machines: range(0), items: items))
+            sections.append(DocSection(title: group, works: range(works), materials: range(materials), machines: DocRange(), items: items))
         }
-        let worksSum = sections.reduce(0) { $0 + $1.works.typical }
-        let materialsSum = sections.reduce(0) { $0 + $1.materials.typical }
-        let total = worksSum + materialsSum
-        let t = DocTotals(works: worksSum, materials: materialsSum, machines: 0, delivery: 0, contingency: 0, subtotal: total, vat: 0, total: total)
+        func totals(_ band: KeyPath<DocRange, Double>) -> DocTotals {
+            let worksSum = sections.reduce(0) { $0 + $1.works[keyPath: band] }
+            let materialsSum = sections.reduce(0) { $0 + $1.materials[keyPath: band] }
+            let total = worksSum + materialsSum
+            return DocTotals(works: worksSum, materials: materialsSum, machines: 0, delivery: 0, contingency: 0, subtotal: total, vat: 0, total: total)
+        }
         let priced = Set(lines.map(\.roomID))
         let used = rooms.filter { priced.contains($0.plan.id) }
         let area = used.reduce(0) { $0 + $1.plan.netFloorArea }
@@ -1539,7 +1699,7 @@ extension StudioEstimate {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         return DocEstimateResult(title: title, city: city, createdAt: f.string(from: Date()),
                                  object: .init(name: title, type: "Ремонт и отделка", area: area > 0 ? (area * 10).rounded() / 10 : nil, summary: nil),
-                                 sections: sections, totals: .init(typical: t, low: t, high: t),
+                                 sections: sections, totals: .init(typical: totals(\.typical), low: totals(\.low), high: totals(\.high)),
                                  options: .init(vat: false, vatPct: 22, deliveryPct: 0, contingencyPct: 0, deliveryMode: "lines"),
                                  assumptions: assumptions, priceSource: "guide")
     }

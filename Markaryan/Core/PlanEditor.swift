@@ -20,6 +20,9 @@ enum PlanEditor {
         }
     }
 
+    /// Перевод сообщений с размерами: приложение подставляет каталог строк при запуске (ядро собирается и без него).
+    static var translate: (String) -> String = { $0 }
+
     /// An opening as the editor shows it: on which numbered wall, where and how big.
     struct OpeningSpec: Equatable {
         var kind: PlanSegment.Kind
@@ -100,16 +103,19 @@ enum PlanEditor {
 
     // MARK: Ceiling
 
-    /// New ceiling height for the room and its walls; doors and windows that would reach it are made lower.
+    /// New ceiling height for the room and its full-height walls (a knee wall under an attic slope or a half wall stays
+    /// lower, a gable stays taller: `FloorPlan.wallHeight`); doors and windows that would reach it are made lower.
     static func setCeilingHeight(_ plan: FloorPlan, to height: Double) throws -> FloorPlan {
         guard height.isFinite, height >= 1.8, height <= 8 else { throw EditError.value("Высота потолка — от 1,8 до 8 м.") }
         var edited = plan
+        let full = plan.fullWallHeight
         edited.ceilingHeight = height
         edited.segments = plan.segments.map { segment in
             var s = segment
             switch s.kind {
             case .wall:
-                s.height = height
+                // Стены во всю высоту — до потолка; полустенка и стена под скатом мансарды остаются низкими, фронтон — высоким.
+                s.height = FloorPlan.wallHeight(s.height, full: full, ceiling: height)
             case .door, .opening:
                 s.height = min(s.height, height - 0.05)
             case .window:
@@ -158,6 +164,8 @@ enum PlanEditor {
         // Правка размеров или места не стирает тип: форма без типа оставляет тип прежнего окна или двери того же вида.
         if segment.kind == .window, segment.window == nil, old.kind == .window { segment.window = old.window }
         if segment.kind == .door, segment.door == nil, old.kind == .door { segment.door = old.door }
+        // Куда открывалась дверь на скане — тоже её свойство (петли «Створка ⇄» переносит, сторону — нет).
+        if segment.kind == .door, old.kind == .door { segment.scanOpensOut = old.scanOpensOut }
         var edited = plan
         edited.segments[index] = segment
         edited = renumbered(edited, from: plan)
@@ -254,19 +262,20 @@ enum PlanEditor {
         guard [spec.from, spec.width, spec.height, spec.sill].allSatisfy(\.isFinite) else { throw EditError.value("Введите размеры числами.") }
         guard spec.width >= 0.3, spec.width <= 6 else { throw EditError.opening("Ширина — от 0,3 до 6 м.") }
         guard spec.from >= -0.001, spec.from + spec.width <= wall.length + 0.001 else {
-            throw EditError.opening("\(name) выходит за стену \(wall.number): её длина \(meters(wall.length)) м.")
+            throw EditError.opening(String(format: translate("%@ выходит за стену %lld: её длина %@ м."), translate(name), wall.number, meters(wall.length)))
         }
         let top = spec.kind == .window ? spec.sill + spec.height : spec.height
         guard spec.height >= 0.3, top <= plan.ceilingHeight + 0.001, spec.sill >= 0 else {
             if spec.kind == .window, spec.sill > 0.001 {
-                throw EditError.opening("Окно не помещается: подоконник \(meters(spec.sill)) + высота \(meters(spec.height)) = \(meters(top)) м, а потолок \(meters(plan.ceilingHeight)) м. Уменьшите подоконник или включите «Окно в пол».")
+                throw EditError.opening(String(format: translate("Окно не помещается: подоконник %@ + высота %@ = %@ м, а потолок %@ м. Уменьшите подоконник или включите «Окно в пол»."),
+                                               meters(spec.sill), meters(spec.height), meters(top), meters(plan.ceilingHeight)))
             }
-            throw EditError.opening("\(name) не помещается по высоте: потолок \(meters(plan.ceilingHeight)) м.")
+            throw EditError.opening(String(format: translate("%@ не помещается по высоте: потолок %@ м."), translate(name), meters(plan.ceilingHeight)))
         }
         let from = max(0, spec.from), to = min(wall.length, spec.from + spec.width)
         for other in wall.doors + wall.windows where other.segment.id != ignoring {
             if min(to, other.to) - max(from, other.from) > 0.01 {
-                throw EditError.opening("\(name) заходит на другой проём этой стены (\(meters(other.from))–\(meters(other.to)) м от начала).")
+                throw EditError.opening(String(format: translate("%@ заходит на другой проём этой стены (%@–%@ м от начала)."), translate(name), meters(other.from), meters(other.to)))
             }
         }
         let a = wall.point(from), b = wall.point(to)
@@ -409,7 +418,7 @@ enum PlanEditor {
         }
         let low = min(a0, a1), high = max(a0, a1)
         guard high - low <= new.length + 1e-6 else {
-            throw EditError.opening("Проём шириной \(meters(high - low)) м не помещается на стене длиной \(meters(new.length)) м.")
+            throw EditError.opening(String(format: translate("Проём шириной %@ м не помещается на стене длиной %@ м."), meters(high - low), meters(new.length)))
         }
         let slide = low < 0 ? -low : (high > new.length ? new.length - high : 0)
         a0 += slide; a1 += slide
@@ -516,12 +525,13 @@ extension PlanEditor {
     /// мебель и зоны всех концепций; высоты не меняются; placement не трогать). Больше 5 % — EditError.value с советом
     /// «Похоже, скан ошибся именно на этой стене — поправьте её длину» (для этого есть setWallLength).
     /// Мебель меняет только место (размеры у неё каталожные); предмет у стены так и остаётся у неё вплотную.
-    static func calibrated(_ plan: FloorPlan, wall number: Int, measured: Double) throws -> (plan: FloorPlan, factor: Double) {
+    /// `limit` — сколько можно подогнать: у скана 5 %, у плана по фото или рисунку больше — там неточен сам масштаб.
+    static func calibrated(_ plan: FloorPlan, wall number: Int, measured: Double, limit: Double = 0.05) throws -> (plan: FloorPlan, factor: Double) {
         let numbered = PlanWalls.numbered(plan)
         guard let side = numbered.first(where: { $0.number == number }) else { throw EditError.noWall }
         guard measured.isFinite, measured >= 0.3, measured <= 50 else { throw EditError.value("Длина стены — от 0,3 до 50 м.") }
         let factor = measured / max(1e-9, side.length)
-        guard abs(factor - 1) <= 0.05 + 1e-9 else {
+        guard abs(factor - 1) <= limit + 1e-9 else {
             throw EditError.value("Рулетка и скан расходятся больше, чем на 5 %. Похоже, скан ошибся именно на этой стене — поправьте её длину.")
         }
         // Совпало до долей миллиметра — план и так точный.

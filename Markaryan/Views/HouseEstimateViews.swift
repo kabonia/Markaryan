@@ -2,151 +2,7 @@ import SwiftUI
 
 // MARK: - «Смета дома»: a few choices → a full estimate from the geometry and the city's weekly real prices
 
-struct HouseParams: Codable, Equatable {
-    var length = 12.0
-    var width = 10.0
-    var floors = 1
-    /// Высота каждого этажа (от пола до пола следующего), 2,2…8 м; используются первые `floors`.
-    var floorHeights: [Double] = [2.8, 2.8, 2.8]
-    var basement = false
-    var basementHeight = 2.7
-    var basementWalls = "monolith"
-    var basementInsulate = true
-    /// Фундамент — можно сочетать: «сваи + плита», «лента + плита», «УШП на сваях»…
-    var foundations: [String] = ["strip"]
-    var walls = "gasblock"
-    /// Толщина стены, мм; 0 — типовая для выбранного материала.
-    var wallThick = 0
-    var slabs = "monolith"
-    var roof = "gable"
-    var roofCover = "metaltile"
-    var pitch = 30.0
-    var roofInsulation = "attic"
-    var facade = "bark"
-    var facadeInsulation = "none"
-    var facadeInsulationThick = 100
-    var soundPartitions = false
-    var soundSlabs = false
-    var finish = "rough"
-    var electric = true
-    var water = true
-    var sewer = "septic"
-    var heating = "gas"
-    var well = false
-    /// 0 — counted from the area.
-    var bathrooms = 0
-    var vat = false
-    /// Налоговый режим исполнителя (`TaxMode.rawValue`); nil — сохранено раньше: по флагу `vat`.
-    var taxMode: String? = nil
-    var contingency = 5.0
-
-    init() {}
-
-    private enum Legacy: String, CodingKey { case floorHeight, foundation }
-
-    /// Сохранённые раньше параметры (одна высота этажа, один фундамент, «штукатурка») открываются без потерь.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let old = try decoder.container(keyedBy: Legacy.self)
-        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
-        length = v(.length, 12); width = v(.width, 10); floors = min(3, max(1, v(.floors, 1)))
-        let h = ((try? old.decodeIfPresent(Double.self, forKey: .floorHeight)) ?? nil) ?? 2.8
-        var heights: [Double] = v(.floorHeights, [h, h, h])
-        while heights.count < 3 { heights.append(heights.last ?? h) }
-        floorHeights = heights.map { min(8, max(2.2, $0)) }
-        basement = v(.basement, false); basementHeight = min(8, max(2.2, v(.basementHeight, 2.7)))
-        basementWalls = v(.basementWalls, "monolith"); basementInsulate = v(.basementInsulate, true)
-        let oneFoundation = ((try? old.decodeIfPresent(String.self, forKey: .foundation)) ?? nil) ?? "strip"
-        foundations = v(.foundations, [oneFoundation]).filter { HouseOptions.foundation.map(\.0).contains($0) }
-        if foundations.isEmpty { foundations = ["strip"] }
-        walls = v(.walls, "gasblock"); if !HouseOptions.walls.map(\.0).contains(walls) { walls = "gasblock" }
-        wallThick = v(.wallThick, 0)
-        slabs = v(.slabs, "monolith"); roof = v(.roof, "gable"); roofCover = v(.roofCover, "metaltile"); pitch = v(.pitch, 30)
-        roofInsulation = v(.roofInsulation, roof == "mansard" ? "roof" : "attic")
-        facade = v(.facade, "bark"); if facade == "plaster" { facade = "bark" }
-        facadeInsulation = v(.facadeInsulation, "none"); facadeInsulationThick = v(.facadeInsulationThick, 100)
-        soundPartitions = v(.soundPartitions, false); soundSlabs = v(.soundSlabs, false)
-        finish = v(.finish, "rough"); electric = v(.electric, true); water = v(.water, true)
-        sewer = v(.sewer, "septic"); heating = v(.heating, "gas"); well = v(.well, false)
-        bathrooms = v(.bathrooms, 0); vat = v(.vat, false); contingency = v(.contingency, 5)
-        taxMode = v(.taxMode, nil as String?)
-    }
-
-    /// Режим налогов сметы: выбранный, у старых параметров — «НДС 22 % сверху» по флагу `vat`.
-    var tax: TaxMode { TaxMode(parsing: taxMode) ?? (vat ? .vatOnTop : .noVAT) }
-
-    var heights: [Double] { Array(floorHeights.prefix(floors)) }
-    var area: Double { length * width * Double(floors) }
-    var basementArea: Double { basement ? length * width : 0 }
-    var heavyWalls: Bool { HouseOptions.heavyWalls.contains(walls) }
-    /// Тяжёлым стенам нужно жёсткое основание: лента, плита, УШП, буронабивные сваи с ростверком или цоколь.
-    var rigidBase: Bool { basement || foundations.contains { ["strip", "slab", "ushp", "bored"].contains($0) } }
-    var needsRigidBase: Bool { heavyWalls && !rigidBase }
-    var thickness: Int {
-        let list = HouseOptions.thickness[walls] ?? []
-        return list.contains(wallThick) ? wallThick : (HouseOptions.defaultThickness[walls] ?? 300)
-    }
-    var flatRoof: Bool { roof == "flat" }
-
-    /// Выбор фундамента с теми же правилами, что и в расчёте: УШП — сама плита, один вид свай, столбы — отдельно.
-    mutating func toggleFoundation(_ f: String) {
-        var set = foundations
-        if set.contains(f) {
-            set.removeAll { $0 == f }
-            if set.isEmpty { return }
-        } else {
-            set.append(f)
-            switch f {
-            case "ushp": set.removeAll { ["strip", "slab", "columns"].contains($0) }
-            case "strip", "slab": set.removeAll { ["ushp", "columns"].contains($0) }
-            case "piles": set.removeAll { ["bored", "columns"].contains($0) }
-            case "bored": set.removeAll { ["piles", "columns"].contains($0) }
-            case "columns": set = ["columns"]
-            default: break
-            }
-        }
-        foundations = HouseOptions.foundation.map(\.0).filter(set.contains)
-    }
-
-    /// Смена кровли: покрытие и утепление — подходящие этой форме.
-    mutating func setRoof(_ r: String) {
-        let wasFlat = flatRoof
-        roof = r
-        if flatRoof && !["pvc", "bitumen"].contains(roofCover) { roofCover = "pvc" }
-        if !flatRoof && (wasFlat || ["pvc", "bitumen"].contains(roofCover)) { roofCover = "metaltile" }
-        if r == "mansard" { roofInsulation = "roof" }
-        pitch = min(60, max(r == "shed" ? 5 : 10, pitch))
-    }
-
-    /// Фундамент словами — как его называют строители (так же, как в смете).
-    var foundationTitle: String {
-        let has = { (f: String) in foundations.contains(f) }
-        let pile = has("bored") ? "буронабивные сваи" : has("piles") ? "винтовые сваи" : ""
-        if basement { return "плита и стены цокольного этажа (\(basementWalls == "fbs" ? "блоки ФБС" : "монолит"))" + (pile.isEmpty ? "" : " на сваях (\(pile))") }
-        if has("ushp") { return pile.isEmpty ? "утеплённая шведская плита (УШП)" : "УШП на сваях (\(pile))" }
-        if has("slab") && has("strip") { return pile.isEmpty ? "лента с монолитной плитой" : "лента с плитой на сваях (\(pile))" }
-        if has("slab") { return pile.isEmpty ? "монолитная плита" : "свайно‑плитный (\(pile) + монолитная плита)" }
-        if has("strip") { return pile.isEmpty ? "ленточный" : "свайно‑ростверковый (\(pile) + лента)" }
-        if has("columns") { return "столбчатый" }
-        return has("bored") ? "буронабивные сваи с монолитным ростверком" : "винтовые сваи"
-    }
-
-    /// Что значит выбранное сочетание — одна понятная фраза для экрана.
-    var foundationHint: String {
-        let has = { (f: String) in foundations.contains(f) }
-        let pile = has("piles") || has("bored")
-        if basement { return "С цоколем фундамент — это плита и стены цокольного этажа." }
-        if has("ushp") { return pile ? "УШП на сваях: утеплённая плита опирается на сваи — для слабых грунтов." : "УШП — утеплённая плита с тёплым полом и коммуникациями внутри." }
-        if has("strip") && has("slab") { return "Лента по контуру и плита внутри, связаны монолитно." }
-        if pile && has("strip") { return "Свайно‑ростверковый: сваи до плотного грунта, сверху лента‑ростверк." }
-        if pile && has("slab") { return "Свайно‑плитный: сетка свай через 2 м, сверху монолитная плита." }
-        if has("strip") { return "Ленточный — классика под любые стены." }
-        if has("slab") { return "Монолитная плита — для слабых и пучинистых грунтов." }
-        if has("columns") { return "Столбчатый — для лёгких построек: каркас, брус, баня." }
-        if has("bored") { return "Буронабивные сваи с монолитным ростверком — держат и тяжёлые стены." }
-        return "Винтовые сваи — быстро и недорого, но только под лёгкие стены."
-    }
-
+extension HouseParams {
     /// What goes to the server (and, in words, to the AI estimator for a check by documents).
     func payload(city: String, region: UserRegion?) -> [String: Any] {
         var body: [String: Any] = [
@@ -170,88 +26,6 @@ struct HouseParams: Codable, Equatable {
         }
         return body
     }
-
-    var description: String {
-        func t(_ list: [(String, String)], _ v: String) -> String { list.first { $0.0 == v }?.1 ?? v }
-        let f = CalculationEngine.format
-        let hs = heights.map { f($0) }
-        let heightText = Set(hs).count == 1 ? "высота этажа \(hs[0]) м" : "высота этажей \(hs.joined(separator: " / ")) м"
-        var parts = [
-            "Жилой дом \(f(length))×\(f(width)) м, \(floors) эт.\(basement ? " + цокольный этаж" : ""), \(heightText), площадь \(f(area)) м²\(basement ? " + цоколь \(f(basementArea)) м²" : "").",
-            "Фундамент: \(foundationTitle). Стены: \(t(HouseOptions.walls, walls).lowercased()) \(thickness) мм.",
-        ]
-        if basement {
-            parts.append("Цокольный этаж высотой \(f(basementHeight)) м, стены — \(basementWalls == "fbs" ? "блоки ФБС" : "монолит")\(basementInsulate ? ", гидроизоляция, утепление и дренаж" : "").")
-        }
-        parts.append(flatRoof ? "Кровля плоская: \(t(HouseOptions.flatCover, roofCover).lowercased())."
-                              : "Кровля \(t(HouseOptions.roof, roof).lowercased()), \(t(HouseOptions.roofCover, roofCover).lowercased()), уклон \(Int(pitch))°, \(t(HouseOptions.roofInsulation, roofInsulation).lowercased()).")
-        let ins = facadeInsulation == "none" ? "без утепления" : "утепление — \(facadeInsulation == "wool" ? "минвата" : "пенопласт") \(facadeInsulationThick) мм"
-        parts.append("Фасад: \(t(HouseOptions.facade, facade).lowercased()), \(ins). Отделка: \(t(HouseOptions.finish, finish).lowercased()).")
-        if floors > 1 || basement { parts.append("Межэтажные перекрытия: \(t(HouseOptions.slabs, slabs).lowercased()).") }
-        if soundPartitions || soundSlabs {
-            parts.append("Шумоизоляция: " + [soundPartitions ? "перегородки" : nil, soundSlabs ? "перекрытия" : nil].compactMap { $0 }.joined(separator: " и ") + ".")
-        }
-        var eng: [String] = []
-        if electric { eng.append("электрика") }
-        if water { eng.append("водопровод") }
-        if sewer != "none" { eng.append(sewer == "septic" ? "септик" : "канализация в центральную сеть") }
-        if heating != "none" { eng.append(heating == "gas" ? "отопление газовым котлом" : "отопление электрокотлом") }
-        if well { eng.append("скважина") }
-        if !eng.isEmpty { parts.append("Инженерия: \(eng.joined(separator: ", ")).") }
-        return parts.joined(separator: " ")
-    }
-}
-
-enum HouseOptions {
-    static let foundation = [("strip", "Лента"), ("slab", "Плита"), ("ushp", "УШП"), ("piles", "Винтовые сваи"), ("bored", "Буронабивные сваи"), ("columns", "Столбы")]
-    static let walls = [("gasblock", "Газобетон"), ("foam", "Пеноблок"), ("polystyrene", "Полистиролбетон"), ("keramzit", "Керамзитоблок"),
-                        ("arbolit", "Арболит"), ("brick", "Кирпич"), ("ceramic", "Керамоблок"), ("icf", "Несъёмная опалубка"),
-                        ("sip", "СИП‑панели"), ("frame", "Каркас"), ("timber", "Брус"), ("log", "Бревно")]
-    static let heavyWalls: Set<String> = ["gasblock", "foam", "polystyrene", "keramzit", "arbolit", "brick", "ceramic", "icf"]
-    /// Толщины, мм — как в расчёте на сервере; первая по умолчанию — `defaultThickness`.
-    static let thickness: [String: [Int]] = [
-        "gasblock": [200, 250, 300, 375, 400, 500], "foam": [200, 300, 400], "polystyrene": [250, 300, 375], "keramzit": [190, 390],
-        "arbolit": [200, 300, 400], "brick": [250, 380, 510, 640], "ceramic": [250, 380, 440, 510], "icf": [250, 300],
-        "sip": [174, 224], "frame": [150, 200], "timber": [150, 200], "log": [200, 220, 240, 260],
-    ]
-    static let defaultThickness: [String: Int] = ["gasblock": 400, "foam": 300, "polystyrene": 300, "keramzit": 390, "arbolit": 300, "brick": 510,
-                                                  "ceramic": 380, "icf": 250, "sip": 174, "frame": 200, "timber": 150, "log": 220]
-    static let slabs = [("monolith", "Монолит"), ("hollow", "Пустотные плиты"), ("wood", "Дерево")]
-    static let roof = [("gable", "Двускатная"), ("hip", "Вальмовая"), ("half_hip", "Полувальмовая"), ("tent", "Шатровая"),
-                       ("shed", "Односкатная"), ("mansard", "Мансардная"), ("cross", "Многощипцовая"), ("flat", "Плоская")]
-    static let roofCover = [("metaltile", "Металлочерепица"), ("softroof", "Гибкая черепица"), ("profroof", "Профнастил"), ("seamroof", "Фальц"),
-                            ("ceramic", "Керамическая черепица"), ("cement", "Цементно‑песчаная черепица"), ("composite", "Композитная черепица"), ("ondulin", "Ондулин")]
-    static let flatCover = [("pvc", "ПВХ‑мембрана"), ("bitumen", "Наплавляемая кровля")]
-    static let roofInsulation = [("attic", "Холодный чердак"), ("roof", "Тёплые скаты"), ("none", "Без утепления")]
-    static let roofInsulationNote = ["attic": "Утепляем перекрытие последнего этажа, чердак холодный.",
-                                     "roof": "Утеплитель между стропилами, пароизоляция и подшивка — под жилую мансарду.",
-                                     "none": "Без утепления — только для неотапливаемых построек."]
-    static let facade = [("bark", "Короед"), ("stone", "Камешковая штукатурка"), ("paint", "Покраска"), ("facing", "Облицовочный кирпич"),
-                         ("clinker", "Клинкерная плитка"), ("siding", "Сайдинг"), ("metal_siding", "Металлосайдинг"), ("fibrocement", "Фиброцемент"),
-                         ("porcelain", "Керамогранит"), ("planken", "Планкен"), ("none", "Без отделки")]
-    static let facadeInsulation = [("none", "Без утепления"), ("wool", "Минвата"), ("eps", "Пенопласт")]
-    static let insulationThick = [50, 100, 150, 200]
-    static let ventFacades: Set<String> = ["siding", "metal_siding", "fibrocement", "porcelain", "planken"]
-    static let finish = [("shell", "Коробка"), ("rough", "Черновая"), ("turnkey", "Под ключ")]
-    static let sewer = [("septic", "Септик"), ("central", "Центральная"), ("none", "Нет")]
-    static let heating = [("gas", "Газ"), ("electric", "Электро"), ("none", "Нет")]
-    static let finishNote = ["shell": "Фундамент, стены, перекрытия, кровля, окна и входная дверь.",
-                             "rough": "Плюс штукатурка стен и стяжка — под чистовую отделку (white box).",
-                             "turnkey": "Плюс плитка, ламинат, покраска, потолки и межкомнатные двери."]
-
-    /// Как устроен выбранный фасад — одна фраза.
-    static func facadeNote(_ p: HouseParams) -> String {
-        let insulated = p.facadeInsulation != "none"
-        if ventFacades.contains(p.facade) {
-            if p.facadeInsulation == "eps" { return "Вентфасад: подсистема, утеплитель, ветрозащита, зазор. Пенопласт в вентфасад не ставят — посчитаем минвату той же толщины." }
-            return insulated ? "Вентфасад: подсистема, минвата, ветрозащита, вентзазор и облицовка." : "Вентфасад на подсистеме без утеплителя: ветрозащита, зазор и облицовка."
-        }
-        switch p.facade {
-        case "facing": return insulated ? "Облицовочный кирпич с зазором; утеплитель — плиты между стеной и кладкой, гибкие связи." : "Облицовочный кирпич с вентзазором на гибких связях."
-        case "none": return insulated ? "Утеплитель с базовым армирующим слоем, без декоративной отделки." : "Стены без отделки фасада."
-        default: return insulated ? "«Мокрый» фасад: утеплитель на клей и дюбели, армирующая сетка, грунт и финишный слой." : "Штукатурный фасад прямо по стене: грунт, армирование и финишный слой."
-        }
-    }
 }
 
 enum HouseEstimateAPI {
@@ -273,167 +47,226 @@ enum HouseEstimateAPI {
     }
 }
 
+/// «Смета дома»: на виду размеры, этажи, стены и отделка; фундамент, крыша, фасад и инженерия — обычные, свёрнуты одной строкой.
 struct HouseEstimateParamsView: View {
     @EnvironmentObject private var store: AppStore
-    @AppStorage("houseParams.v1") private var saved = ""
+    @AppStorage("houseParams.v1") private var remembered = ""
+    /// Размеры обмера «Дом снаружи»; nil — ответы сметы (`from`) или прошлой анкеты.
+    private let prefill: HouseParams?
+    /// Номер обмера: на его странице будет эта сумма.
+    private let house: String?
+    /// Когда обмеряли.
+    private let date: Date?
+    /// Смета, в которой нажали «Изменить»: её свои цены, строки и «не считаем» перейдут в новую.
+    private let from: String?
+
+    @StateObject private var live = LiveEstimate()
     @State private var p = HouseParams()
-    @State private var lengthText = "12"
-    @State private var widthText = "10"
+    @State private var lengthText = ""
+    @State private var widthText = ""
+    @State private var loaded = false
+    @State private var moreOpen = false
     @State private var busy = false
     @State private var error: String?
-    @State private var result: DocEstimateResult?
+    @State private var kept: KeptEstimate?
     /// Последний расчёт: после возврата со сметы — «Кого позвать» и «Вызвать мастера» здесь же.
-    @State private var lastResult: DocEstimateResult?
+    @State private var last: KeptEstimate?
+    @State private var facts: DocEstimateResult.PriceFacts?
+    /// Без города спрашиваем один раз: дальше человек уже знает, что цены средние.
+    @AppStorage("price.noCityAsked") private var cityAsked = false
+    @State private var askCity = false
     @State private var aiSent = false
     @State private var sendingAI = false
     /// Оценка ИИ‑сметчика (ничего не списано): показываем цену и ждём «Запустить».
     @State private var aiQuote: (id: String, quote: DocEstimateQuote)?
     @State private var showQuote = false
+    /// На точный расчёт не хватает кредитов: рядом с ошибкой — «Пополнить».
+    @State private var needsTopUp = false
     @FocusState private var focused: String?
+
+    init(prefill: HouseParams? = nil, house: String? = nil, date: Date? = nil, from saveID: String? = nil) {
+        self.prefill = prefill
+        self.house = house
+        self.date = date
+        from = saveID
+    }
+
+    private var problem: String? { p.problem(length: CalculationEngine.parse(lengthText), width: CalculationEngine.parse(widthText)) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HeroImageCard(image: Image("DemoPinesHero"), title: "Опишите дом — посчитаем всё",
-                              subtitle: "Фундамент, стены, кровля, фасад и инженерия — по ценам вашего города",
-                              tag: "Смета дома", height: 230)
-                StepsBar(steps: ["Опишите дом", "Смета"], current: busy || result != nil ? 1 : 0,
-                         hint: busy ? "считаем смету…" : "впишите размеры и выберите фундамент, стены и крышу — внизу «Рассчитать смету»")
-                FeatureGuideCard(.houseEstimate)
-                RegionChip()
-                Text("Объёмы считаются по размерам дома: периметр, стены за вычетом окон, кровля по скатам, фундамент. Цены — реальные предложения вашего города, обновляются раз в неделю.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-
-                ParamCard("Размеры и этажи", icon: "ruler.fill", palette: .blue) {
-                    HStack(spacing: 12) {
-                        numberField("Длина, м", text: $lengthText, id: "length")
-                        numberField("Ширина, м", text: $widthText, id: "width")
-                    }
-                    if let note = sizeLimitNote {
-                        Label(note, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
-                    }
-                    Stepper("Этажей: \(p.floors)", value: $p.floors, in: 1...3)
-                    ForEach(0..<p.floors, id: \.self) { i in
-                        HeightRow(title: String(format: "%lld этаж".tr, i + 1), value: $p.floorHeights[i])
-                    }
-                    Toggle("Цокольный этаж", isOn: $p.basement.animation(.snappy))
-                    if p.basement {
-                        HeightRow(title: "Цоколь".tr, value: $p.basementHeight)
-                        OptionChips([("monolith", "Монолит"), ("fbs", "Блоки ФБС")], selection: $p.basementWalls, title: "Стены цоколя")
-                        Text("ФБС — готовые бетонные блоки с завода: быстрее монолита, но нужен кран.").font(.caption).foregroundStyle(Theme.muted)
-                        Toggle("Гидроизоляция, утепление и дренаж", isOn: $p.basementInsulate)
-                    }
-                    Text("Высота этажа — от пола до пола следующего, до 8 м: второй свет, гараж, мастерская.")
-                        .font(.caption).foregroundStyle(Theme.muted)
-                    Text(areaLine).font(.caption).foregroundStyle(Theme.muted)
-                }
-                ParamCard("Фундамент", icon: "square.stack.3d.down.right.fill", palette: .slate) {
-                    MultiOptionChips(HouseOptions.foundation, selected: p.foundations) { p.toggleFoundation($0) }
-                    Text("Можно сочетать: «сваи + плита», «сваи + лента», «лента + плита», «УШП на сваях».").font(.caption).foregroundStyle(Theme.muted)
-                    Label(p.foundationHint.tr, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.ink)
-                    Text("УШП — утеплённая плита с тёплым полом внутри. Буронабивные сваи — бетон, залитый в пробуренные скважины. Ростверк — балка, которая связывает сваи поверху.")
-                        .font(.caption).foregroundStyle(Theme.muted)
-                    if p.needsRigidBase {
-                        Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(Theme.danger)
-                    }
-                }
-                ParamCard("Стены", icon: "square.grid.3x3.fill", palette: .orange) {
+            VStack(alignment: .leading, spacing: 14) {
+                LiveSum(live: live, area: p.area + p.basementArea, note: String(format: "%@ внутри".tr, Units.area(p.area + p.basementArea, digits: 0)))
+                BuildSketchView(sketch: p.sketch, wall: p.wallTint, roof: p.roofTint, height: 244)
+                if let date { measuredNote(date) }
+                sizeRulers
+                LiveSections(live: live)
+                PriceCityRow()
+                heightsCard
+                ParamCard("Стены", icon: "square.grid.3x3.fill") {
                     OptionChips(HouseOptions.walls, selection: Binding(get: { p.walls }, set: { p.walls = $0; p.wallThick = 0 }))
                     OptionChips((HouseOptions.thickness[p.walls] ?? []).map { (String($0), String(format: "%lld мм".tr, $0)) },
                                 selection: Binding(get: { String(p.thickness) }, set: { p.wallThick = Int($0) ?? 0 }), title: "Толщина стены")
                 }
-                if p.floors > 1 || p.basement { ParamCard("Межэтажные перекрытия", icon: "square.3.layers.3d", palette: .teal) { OptionChips(HouseOptions.slabs, selection: $p.slabs) } }
-                ParamCard("Кровля", icon: "house.fill", palette: .blue) {
-                    OptionChips(HouseOptions.roof, selection: Binding(get: { p.roof }, set: { p.setRoof($0) }))
-                    if p.flatRoof {
-                        OptionChips(HouseOptions.flatCover, selection: $p.roofCover, title: "Покрытие")
-                    } else {
-                        OptionChips(HouseOptions.roofCover, selection: $p.roofCover, title: "Покрытие")
-                        Stepper("Уклон: \(Int(p.pitch))°", value: $p.pitch, in: (p.roof == "shed" ? 5 : 10)...60, step: 5)
-                        OptionChips(HouseOptions.roofInsulation, selection: $p.roofInsulation, title: "Утепление")
-                        Text((HouseOptions.roofInsulationNote[p.roofInsulation] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
-                    }
-                }
-                ParamCard("Фасад", icon: "building.2.fill", palette: .amber) {
-                    OptionChips(HouseOptions.facadeInsulation, selection: $p.facadeInsulation.animation(.snappy), title: "Утепление")
-                    if p.facadeInsulation != "none" {
-                        OptionChips(HouseOptions.insulationThick.map { (String($0), String(format: "%lld мм".tr, $0)) },
-                                    selection: Binding(get: { String(p.facadeInsulationThick) }, set: { p.facadeInsulationThick = Int($0) ?? 100 }), title: "Толщина утеплителя")
-                    }
-                    OptionChips(HouseOptions.facade, selection: $p.facade, title: "Отделка фасада")
-                    Label(HouseOptions.facadeNote(p).tr, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.ink)
-                }
-                ParamCard("Шумоизоляция", icon: "speaker.slash.fill", palette: .violet) {
-                    Toggle("Перегородки", isOn: $p.soundPartitions)
-                    if p.floors > 1 || p.basement { Toggle("Межэтажные перекрытия", isOn: $p.soundSlabs) }
-                    Text("Минвата в перегородках, звукоизоляционный мат под стяжкой — тише между комнатами и этажами.").font(.caption).foregroundStyle(Theme.muted)
-                }
-                ParamCard("Отделка", icon: "paintbrush.pointed.fill", palette: .pink) {
+                ParamCard("Отделка", icon: "paintbrush.pointed.fill") {
                     OptionChips(HouseOptions.finish, selection: $p.finish)
-                    Text((HouseOptions.finishNote[p.finish] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
+                    note(HouseOptions.finishNote[p.finish] ?? "")
                 }
-                ParamCard("Инженерия", icon: "bolt.fill", palette: .green) {
-                    Toggle("Электрика", isOn: $p.electric)
-                    Toggle("Водопровод", isOn: $p.water)
-                    OptionChips(HouseOptions.sewer, selection: $p.sewer, title: "Канализация")
-                    OptionChips(HouseOptions.heating, selection: $p.heating, title: "Отопление")
-                    Toggle("Скважина на воду", isOn: $p.well)
-                    Stepper(p.bathrooms == 0 ? "Санузлов: по площади" : "Санузлов: \(p.bathrooms)", value: $p.bathrooms, in: 0...6)
-                }
-                ParamCard("Налоги и резерв", icon: "percent", palette: .slate) {
-                    taxPicker
-                    Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
-                }
-
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
-                if busy {
-                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Считаем объёмы и цены…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
-                        .frame(maxWidth: .infinity).padding(16).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)).shimmer()
-                } else {
-                    PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await calculate() } }
-                        .disabled(!canCalculate).opacity(canCalculate ? 1 : 0.5)
-                    Button { Task { await sendToAI() } } label: {
-                        SecondaryActionLabel(title: aiSent ? "Отправлено ИИ‑сметчику" : "Точный расчёт ИИ‑сметчиком", icon: "doc.text.magnifyingglass")
-                    }
-                    .buttonStyle(PremiumPressStyle()).disabled(!canCalculate || aiSent || sendingAI)
-                    aiNote
-                    if let lastResult, result == nil { HouseCrewSection(result: lastResult, title: houseTitle) { result = lastResult } }
-                }
-                // Как будет выглядеть дом с выбранными фасадом и кровлей — здесь же.
-                HouseVisualCard(params: p)
+                moreCard
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+                aiCard
+                if let last { HouseCrewSection(result: last.result, title: houseTitle) { kept = last } }
             }
             .padding(20)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .screenBackground(mesh: false)
-        .navigationTitle("Смета дома").navigationBarTitleDisplayMode(.inline).featureIntro(.houseEstimate)
+        .maketPinned { bar }
+        .screenBackground()
+        .pageTitle("Дом").featureIntro(.houseEstimate)
         .helperScreen("Смета дома", details: p.description)
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
-        .navigationDestination(item: $result) { r in DocEstimateResultView(result: r) }
+        .navigationDestination(item: $kept) { kept in PlaceStep { KeptEstimateView(kept: kept) } }
         .onAppear(perform: load)
-        .onChange(of: p) { _, new in if let data = try? JSONEncoder().encode(new) { saved = String(decoding: data, as: UTF8.self) } }
+        .task(id: store.priceCity.city) { facts = await store.housePriceFacts() }
+        .onChange(of: p) { _, now in remember(now); if loaded { count() } }
+        .onChange(of: store.priceCity.city) { _, _ in if loaded { count() } }
+        .onDisappear { live.stop() }
         .onChange(of: lengthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.length = min(x, 40) } }
         .onChange(of: widthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.width = min(x, 30) } }
+        .noCityDialog(isPresented: $askCity) { Task { await calculate() } }
         .confirmationDialog("Точный расчёт ИИ‑сметчиком", isPresented: $showQuote, titleVisibility: .visible) {
-            Button("Запустить") { Task { await confirmAI() } }
+            Button("Сделать") { Task { await confirmAI() } }
             Button("Отмена", role: .cancel) { aiQuote = nil }
         } message: { Text(quoteMessage) }
-        .task { await store.ensureRegion() }
     }
 
-    /// До отправки — что это и сколько стоит; после — где появится результат и ссылка туда.
-    @ViewBuilder private var aiNote: some View {
-        if aiSent {
-            Label("Готово через 10–30 минут — пришлём уведомление. Смета появится в «Смета по документам».", systemImage: "checkmark.circle.fill")
-                .font(.caption).foregroundStyle(Theme.success)
-            NavigationLink { DocEstimateHubView() } label: { SecondaryActionLabel(title: "Открыть «Смета по документам»", icon: "doc.text") }
-                .buttonStyle(PremiumPressStyle())
-        } else {
-            Text("ИИ‑сметчик пересчитает дом по описанию с поиском цен под ваш объект. Готово через 10–30 минут — результат появится в «Смета по документам».")
-                .font(.caption).foregroundStyle(Theme.muted)
-            PaidNote(kind: "smeta")
+    // MARK: Анкета
+
+    private func note(_ text: String) -> some View {
+        Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func measuredNote(_ date: Date) -> some View {
+        Label(String(format: "По вашему обмеру, %@".tr, date.formatted(.dateTime.day().month(.wide))), systemImage: "ruler.fill")
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+            .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+    }
+
+    /// Длина, ширина и этажи: рисунок и сумма меняются вслед за пальцем.
+    private var sizeRulers: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            CalculatorRuler(title: "Длина", unit: "м", id: "length", scale: RulerScale(low: 4, high: 40, step: 0.5, major: 4), text: $lengthText, focused: $focused)
+            CalculatorRuler(title: "Ширина", unit: "м", id: "width", scale: RulerScale(low: 4, high: 30, step: 0.5, major: 4), text: $widthText, focused: $focused)
+            if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+            PillSegmented(selection: $p.floors.animation(.snappy), segments: [PillSegment("1 этаж", value: 1), PillSegment("2 этажа", value: 2), PillSegment("3 этажа", value: 3)], style: .neutral)
+        }
+    }
+
+    private var heightsCard: some View {
+        ParamCard("Высота этажей и цоколь", icon: "arrow.up.and.down") {
+            ForEach(0..<p.floors, id: \.self) { i in
+                HeightRow(title: String(format: "%lld этаж".tr, i + 1), value: $p.floorHeights[i])
+            }
+            note("Высота этажа — от пола до пола следующего, до 8 м: второй свет, гараж, мастерская.")
+            Toggle("Цокольный этаж", isOn: $p.basement.animation(.snappy))
+            if p.basement {
+                HeightRow(title: "Цоколь".tr, value: $p.basementHeight)
+                OptionChips([("monolith", "Монолит"), ("fbs", "Блоки ФБС")], selection: $p.basementWalls, title: "Стены цоколя")
+                note("ФБС — готовые бетонные блоки с завода: быстрее монолита, но нужен кран.")
+                Toggle("Гидроизоляция, утепление и дренаж", isOn: $p.basementInsulate)
+            }
+            note(areaLine)
+        }
+    }
+
+    /// «Фундамент, крыша, фасад, инженерия — обычные · изменить». Фундамент не подходит стенам — раскрывается сама.
+    private var moreCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button { Haptics.selection(); withAnimation(.snappy) { moreOpen.toggle() } } label: {
+                HStack(spacing: 12) {
+                    Text(p.foldedText).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    Text((moreOpen ? "свернуть" : "изменить").tr).font(.subheadline.weight(.semibold)).maketWordLink()
+                }
+                .padding(16).frame(minHeight: 60).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.99))
+            .softCard()
+            if moreOpen { ForEach(p.parts) { part in partCard(part) } }
+        }
+        .onChange(of: p.problemPart) { _, part in if part != nil { withAnimation(.snappy) { moreOpen = true } } }
+    }
+
+    @ViewBuilder private func partCard(_ part: HouseParams.Part) -> some View {
+        switch part {
+        case .foundation: foundationCard
+        case .slabs: ParamCard("Межэтажные перекрытия", icon: "square.3.layers.3d") { OptionChips(HouseOptions.slabs, selection: $p.slabs) }
+        case .roof: roofCard
+        case .facade: facadeCard
+        case .sound:
+            ParamCard("Шумоизоляция", icon: "speaker.slash.fill") {
+                Toggle("Перегородки", isOn: $p.soundPartitions)
+                if p.floors > 1 || p.basement { Toggle("Межэтажные перекрытия", isOn: $p.soundSlabs) }
+                note("Минвата в перегородках, звукоизоляционный мат под стяжкой — тише между комнатами и этажами.")
+            }
+        case .engineering: engineeringCard
+        case .taxes:
+            ParamCard("Налоги и резерв", icon: "percent") {
+                SmetaTaxRow(tax: p.tax) { mode in p.taxMode = mode.rawValue; p.vat = mode == .vatOnTop }
+                Stepper(String(format: "Непредвиденные: %lld %%".tr, Int(p.contingency)), value: $p.contingency, in: 0...20)
+            }
+        }
+    }
+
+    private var foundationCard: some View {
+        ParamCard("Фундамент", icon: "square.stack.3d.down.right.fill") {
+            MultiOptionChips(HouseOptions.foundation, selected: p.foundations) { p.toggleFoundation($0) }
+            if p.needsRigidBase {
+                Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
+                    .font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+            }
+            note(p.foundationHint)
+            note("Можно сочетать: «сваи + плита», «сваи + лента», «лента + плита», «УШП на сваях».")
+            note("УШП — утеплённая плита с тёплым полом внутри. Буронабивные сваи — бетон, залитый в пробуренные скважины. Ростверк — балка, которая связывает сваи сверху.")
+        }
+    }
+
+    private var roofCard: some View {
+        ParamCard("Крыша", icon: "house.fill") {
+            OptionChips(HouseOptions.roof, selection: Binding(get: { p.roof }, set: { p.setRoof($0) }))
+            if p.flatRoof {
+                OptionChips(HouseOptions.flatCover, selection: $p.roofCover, title: "Покрытие")
+            } else {
+                OptionChips(HouseOptions.roofCover, selection: $p.roofCover, title: "Покрытие")
+                Stepper(String(format: "Уклон: %lld°".tr, Int(p.pitch)), value: $p.pitch, in: (p.roof == "shed" ? 5 : 10)...60, step: 5)
+                OptionChips(HouseOptions.roofInsulation, selection: $p.roofInsulation, title: "Утепление")
+                note(HouseOptions.roofInsulationNote[p.roofInsulation] ?? "")
+            }
+        }
+    }
+
+    private var facadeCard: some View {
+        ParamCard("Фасад", icon: "building.2.fill") {
+            OptionChips(HouseOptions.facadeInsulation, selection: $p.facadeInsulation.animation(.snappy), title: "Утепление")
+            if p.facadeInsulation != "none" {
+                OptionChips(HouseOptions.insulationThick.map { (String($0), String(format: "%lld мм".tr, $0)) },
+                            selection: Binding(get: { String(p.facadeInsulationThick) }, set: { p.facadeInsulationThick = Int($0) ?? 100 }), title: "Толщина утеплителя")
+            }
+            OptionChips(HouseOptions.facade, selection: $p.facade, title: "Отделка фасада")
+            note(HouseOptions.facadeNote(p))
+        }
+    }
+
+    private var engineeringCard: some View {
+        ParamCard("Инженерия", icon: "bolt.fill") {
+            Toggle("Электрика", isOn: $p.electric)
+            Toggle("Водопровод", isOn: $p.water)
+            OptionChips(HouseOptions.sewer, selection: $p.sewer, title: "Канализация")
+            OptionChips(HouseOptions.heating, selection: $p.heating, title: "Отопление")
+            Toggle("Скважина на воду", isOn: $p.well)
+            Stepper(p.bathrooms == 0 ? "Санузлов: по площади".tr : String(format: "Санузлов: %lld".tr, p.bathrooms), value: $p.bathrooms, in: 0...6)
         }
     }
 
@@ -443,26 +276,67 @@ struct HouseEstimateParamsView: View {
         return line
     }
 
+    /// Размеры больше 40 × 30 м считаются как 40 × 30 — сказать об этом, а не обрезать молча.
+    private var sizeLimitNote: String? {
+        let length = CalculationEngine.parse(lengthText) ?? 0, width = CalculationEngine.parse(widthText) ?? 0
+        guard length > 40 || width > 30 else { return nil }
+        return "Смета дома считает до 40 × 30 м — расчёт идёт по 40 × 30. Для большего здания — «Смета по документам».".tr
+    }
+
     /// «Дом 12×10 м, 2 эт.» — заголовок задания мастеру.
     private var houseTitle: String {
         String(format: "Дом %@×%@ м, этажей: %lld".tr, CalculationEngine.format(p.length), CalculationEngine.format(p.width), p.floors)
     }
 
-    private var canCalculate: Bool {
-        (CalculationEngine.parse(lengthText) ?? 0) >= 4 && (CalculationEngine.parse(widthText) ?? 0) >= 4 && !p.needsRigidBase
+    private var bar: some View {
+        VStack(spacing: 8) {
+            Text(DocEstimateResult.PriceFacts.freeText(facts, city: store.priceCity.city)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+            PrimaryButton(title: busy ? "Считаем…" : "Сохранить смету", icon: busy ? "hourglass" : "bookmark") {
+                focused = nil
+                if store.priceCity.isChosen || cityAsked { Task { await calculate() } } else { cityAsked = true; askCity = true }
+            }
+            .disabled(busy)
+            .maketDisabled(busy ? nil : problem, dims: false)
+        }
     }
 
+    // MARK: Ответы
+
+    /// Что показать первым: размеры обмера, ответы сметы, в которой нажали «Изменить», или прошлую анкету.
     private func load() {
-        if let data = saved.data(using: .utf8), let old = try? JSONDecoder().decode(HouseParams.self, from: data) { p = old }
-        lengthText = CalculationEngine.format(p.length); widthText = CalculationEngine.format(p.width)
+        guard !loaded else { return }
+        loaded = true
+        let answers = from.flatMap { id in DocEstimateCenter.shared.saved.first { $0.id == id }?.answers }
+        p = prefill ?? OwnEstimate.form(HouseParams.self, from: answers) ?? OwnEstimate.form(HouseParams.self, from: remembered) ?? HouseParams()
+        lengthText = CalculationEngine.inputText(p.length)
+        widthText = CalculationEngine.inputText(p.width)
+        if p.problemPart != nil { moreOpen = true }
+        count()
+    }
+
+    /// Сумма на экране: тот же бесплатный расчёт, что и по кнопке, — без сохранения.
+    private func count() {
+        guard problem == nil else { return }
+        live.ask("v1/house/estimate", p.payload(city: store.priceCity.city, region: store.userRegion))
+    }
+
+    /// Размеры чужого обмера и старой сметы свою прошлую анкету не затирают.
+    private func remember(_ now: HouseParams) {
+        guard loaded, prefill == nil, from == nil else { return }
+        remembered = OwnEstimate.answers(now)
     }
 
     private func calculate() async {
-        focused = nil; busy = true; error = nil
+        guard !busy else { return }
+        busy = true
+        error = nil
         defer { busy = false }
         do {
-            result = try await HouseEstimateAPI.estimate(p, city: store.projectCity, region: store.userRegion)
-            lastResult = result
+            let result = try await HouseEstimateAPI.estimate(p, city: store.priceCity.city, region: store.userRegion)
+            let done = store.keepEstimate(result, p, house: house, from: from)
+            last = done
+            kept = done
             Haptics.success()
             store.track("house_estimate")
         } catch {
@@ -470,11 +344,32 @@ struct HouseEstimateParamsView: View {
         }
     }
 
-    /// Размеры больше 40 × 30 м считаются как 40 × 30 — сказать об этом, а не обрезать молча.
-    private var sizeLimitNote: String? {
-        let length = CalculationEngine.parse(lengthText) ?? 0, width = CalculationEngine.parse(widthText) ?? 0
-        guard length > 40 || width > 30 else { return nil }
-        return "Смета дома считает до 40 × 30 м — расчёт идёт по 40 × 30. Для большего здания — «Смета по документам».".tr
+    // MARK: Точный расчёт
+
+    /// До отправки — что это и сколько стоит; после — где появится результат и ссылка туда.
+    @ViewBuilder private var aiCard: some View {
+        if aiSent {
+            VStack(spacing: 10) {
+                AIWaitCard(.smeta, stage: "Смета считается")
+                PlaceLink(place: .estimate) { MaketButtonFace(title: "Открыть «Мои сметы»", icon: "doc.text", kind: .second) }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+        } else {
+            MaketActionGroup {
+                MaketActionRow(symbol: "doc.text.magnifyingglass", title: "Точный расчёт ИИ‑сметчиком",
+                               detail: "найдёт цены под ваш дом; точную цену расчёта покажем до запуска",
+                               disabledReason: sendingAI ? "Считаем позиции и цену…" : (store.priceCity.searchBlock ?? problem), priceKind: "smeta", clip: "ai") {
+                    Task { await sendToAI() }
+                }
+            }
+            if needsTopUp {
+                PlaceLink(place: .credits) { MaketButtonFace(title: "Пополнить", icon: "plus.circle", kind: .second) }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+            if store.priceCity.searchBlock != nil {
+                PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }
+            }
+        }
     }
 
     private var aiTitle: String { "Дом \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))" }
@@ -483,15 +378,15 @@ struct HouseEstimateParamsView: View {
               contingencyPct: p.contingency, deliveryMode: "lines", taxMode: p.tax.serverValue)
     }
 
-    /// Сначала бесплатная оценка (сколько позиций и кредитов), списание — только после «Запустить» в подтверждении.
+    /// Сначала бесплатная оценка (сколько позиций и кредитов), списание — только после «Сделать» в подтверждении.
     private func sendToAI() async {
         // Второе нажатие, пока запрос уходит, не должно создавать вторую задачу.
         guard !sendingAI else { return }
         sendingAI = true
         defer { sendingAI = false }
-        focused = nil; error = nil
+        focused = nil; error = nil; needsTopUp = false
         do {
-            switch try await DocEstimateCenter.shared.quote(title: aiTitle, city: store.projectCity, text: p.description, docs: [], options: aiOptions) {
+            switch try await DocEstimateCenter.shared.quote(title: aiTitle, city: store.priceCity.city, text: p.description, docs: [], options: aiOptions) {
             case .quoted(let id, let quote):
                 aiQuote = (id, quote)
                 showQuote = true
@@ -508,13 +403,23 @@ struct HouseEstimateParamsView: View {
     private func confirmAI() async {
         guard let pending = aiQuote, !sendingAI else { return }
         sendingAI = true
+        error = nil
         defer { sendingAI = false }
         do {
-            try await DocEstimateCenter.shared.confirm(pending.id, title: aiTitle, options: aiOptions)
+            try await DocEstimateCenter.shared.confirm(pending.id, title: aiTitle, options: aiOptions, agreed: pending.quote.agreed)
             aiQuote = nil
             aiSent = true
             Haptics.success()
+        } catch let need as AIPayNeeded {
+            // Цена стала выше показанной: ничего не списано — тот же вопрос ещё раз, уже с новой ценой.
+            aiQuote?.quote.reprice(need.price)
+            BillingCenter.shared.setBalance(need.balance)
+            self.error = need.errorDescription
+            Haptics.warning()
+            showQuote = true
         } catch {
+            needsTopUp = (error as? DocEstimateError)?.needsTopUp == true
+            if needsTopUp { Task { await BillingCenter.shared.refresh() } }
             self.error = (error as? LocalizedError)?.errorDescription ?? "Не удалось запустить. Попробуйте ещё раз."
         }
     }
@@ -528,30 +433,32 @@ struct HouseEstimateParamsView: View {
         let top = max(quote.maxCredits, quote.credits)
         return String(format: "Позиций: %lld. Около %lld кредитов, не больше %lld — итог по факту, лишнее вернётся.".tr, quote.positions, quote.credits, top)
     }
+}
 
-    private func numberField(_ title: String, text: Binding<String>, id: String) -> some View {
-        NumberInputField(title: title, text: text, id: id, focused: $focused)
+/// Посчитанная смета дома или навеса; не записалась — об этом сказано под суммой.
+struct KeptEstimateView: View {
+    let kept: KeptEstimate
+    var body: some View {
+        DocEstimateResultView(result: kept.result, saveID: kept.id, note: kept.id == nil ? "Смета не сохранилась: на iPhone нет места" : nil)
     }
+}
 
-    /// Налоги вместо переключателя НДС: самозанятый, УСН с НДС 5 / 7 %, НДС 22 % сверху или в том числе.
-    private var taxPicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text("Налоги").foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
-                Picker("Налоги", selection: Binding(get: { p.tax }, set: { mode in
-                    p.taxMode = mode.rawValue
-                    p.vat = mode == .vatOnTop
-                }).animation()) {
-                    ForEach(TaxMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(Theme.accent)
-            }
-            Text(p.tax.estimateHint.tr).font(.caption).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-        }
+extension View {
+    /// «Выберите город для цен» — один раз перед расчётом без города.
+    func noCityDialog(isPresented: Binding<Bool>, goOn: @escaping () -> Void) -> some View { modifier(NoCityDialog(isPresented: isPresented, goOn: goOn)) }
+}
+
+private struct NoCityDialog: ViewModifier {
+    @Binding var isPresented: Bool
+    let goOn: () -> Void
+    @Environment(\.openPlace) private var open
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Выберите город для цен", isPresented: $isPresented, titleVisibility: .visible) {
+            Button("Выбрать") { open(.city) }
+            Button("Посчитать без города") { goOn() }
+            Button("Отмена", role: .cancel) {}
+        } message: { Text("Без города посчитаем по ценам Москвы.") }
     }
 }
 
@@ -567,11 +474,11 @@ struct HouseCrewSection: View {
                 HStack(spacing: 12) {
                     GradientIconTile("doc.text.fill", palette: .green, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Смета готова").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(CalculationEngine.money(result.totals.typical.total)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                        Text("Смета готова").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(MoneyText.short(result.totals.typical.total)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 6)
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
                 }
                 .padding(14)
                 .softCard(radius: 20)
@@ -600,15 +507,15 @@ struct HeightRow: View {
             HStack {
                 Text(title).font(.subheadline)
                 Spacer()
-                Button { set(value - 0.1) } label: { Image(systemName: "minus.circle.fill") }.disabled(value <= range.lowerBound + 0.001)
+                Button { set(value - 0.1) } label: { Image(systemName: "minus.circle.fill").font(.title2).frame(width: 44, height: 44).contentShape(Rectangle()) }.disabled(value <= range.lowerBound + 0.001)
                     .accessibilityLabel(Text(String(format: "Уменьшить: %@".tr, title)))
                 Text(Units.length(value, digits: 1)).font(.subheadline.weight(.semibold)).monospacedDigit().frame(minWidth: 56)
                     .accessibilityHidden(true)
-                Button { set(value + 0.1) } label: { Image(systemName: "plus.circle.fill") }.disabled(value >= range.upperBound - 0.001)
+                Button { set(value + 0.1) } label: { Image(systemName: "plus.circle.fill").font(.title2).frame(width: 44, height: 44).contentShape(Rectangle()) }.disabled(value >= range.upperBound - 0.001)
                     .accessibilityLabel(Text(String(format: "Увеличить: %@".tr, title)))
             }
-            .buttonStyle(.plain).foregroundStyle(Theme.orange)
-            Slider(value: Binding(get: { value }, set: { set($0) }), in: range, step: 0.1).tint(Theme.orange)
+            .buttonStyle(.plain).foregroundStyle(Theme.accent)
+            Slider(value: Binding(get: { value }, set: { set($0) }), in: range, step: 0.1).tint(Theme.fill)
                 .accessibilityLabel(title).accessibilityValue(Units.length(value, digits: 1))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
@@ -636,13 +543,13 @@ struct MultiOptionChips: View {
                 let on = selected.contains(option.0)
                 Button { withAnimation(.snappy) { toggle(option.0) }; Haptics.tap() } label: {
                     HStack(spacing: 5) {
-                        if on { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
+                        if on { Image(systemName: "checkmark").font(.caption2.weight(.semibold)) }
                         Text(option.1.tr).font(.subheadline.weight(on ? .semibold : .regular))
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .padding(.horizontal, 14).frame(minHeight: 44)
                     .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                    .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
-                    .shadow(color: Theme.accent.opacity(on ? 0.25 : 0), radius: 6, x: 0, y: 3)
+                    .background(on ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                    .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -712,16 +619,16 @@ struct OptionChips: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let title { Text(title.tr).font(.caption).foregroundStyle(Theme.muted) }
+            if let title { Text(title.tr).font(.footnote).foregroundStyle(Theme.muted) }
             ChipFlow(spacing: 8) {
                 ForEach(options, id: \.0) { option in
                     let on = selection == option.0
                     Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selection = option.0 }; Haptics.selection() } label: {
                         Text(option.1.tr).font(.subheadline.weight(on ? .semibold : .regular))
-                            .padding(.horizontal, 14).padding(.vertical, 9)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                            .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
-                            .shadow(color: Theme.accent.opacity(on ? 0.25 : 0), radius: 6, x: 0, y: 3)
+                            .background(on ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                            .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -739,7 +646,7 @@ struct NumberInputField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.tr).font(.caption).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             TextField("0", text: $text).keyboardType(.decimalPad).focused(focused, equals: id)
                 .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).padding(12).fieldSurface(14)
         }

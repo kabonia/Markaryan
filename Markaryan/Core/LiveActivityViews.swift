@@ -6,13 +6,13 @@ import SwiftUI
 // дом и улица в 360°, кино‑прогулка. Общий файл приложения и расширения LiveActivity: модель и виды. Все тексты
 // приходят из приложения уже переведёнными — своих строк у расширения нет.
 //
-// Один язык для всех функций — графит, золото в конце и свой акцент у каждой функции (по началу номера процесса):
+// Один язык для всех функций — графит и жёлтый «Площадки»; функции различает знак (по началу номера процесса):
 // • эмблема: кольцо-«комета» настоящего хода, под ним сам ползёт «прогноз» по времени; внутри — знак функции,
 //   который меняется при каждом обновлении (строки сметы, пиксели рендера, веер слайдов, камера на орбите дома,
 //   диафрагма, плёнка, меридианы глобуса, солнце над фасадом);
-// • шкала со своей фактурой (рулетка, пиксели, перфорация…), искра на краю, прогноз по времени — тоже сам;
+// • ход — линейка с делениями, как в приложении, прогноз по времени — тоже сам;
 // • прошедшее время тикает само, проценты и шаги прокручиваются цифрами, этап въезжает бегущей строкой;
-// • в конце — золотая печать со вспышкой и искрами, золотая кнопка; при ошибке — красное кольцо на настоящем ходе.
+// • в конце — жёлтая печать со вспышкой и искрами, жёлтая кнопка; при ошибке — красное кольцо на настоящем ходе.
 // В Live Activity сами по себе движутся только таймеры (Text по времени, ProgressView по времени) — всё
 // остальное анимирует iOS при обновлении из приложения.
 
@@ -66,19 +66,19 @@ struct ProcessActivityAttributes: ActivityAttributes {
 }
 
 enum ProcessPalette {
-    // Исторические имена: теперь это графит экрана загрузки (фон карточки и тёмный текст на золоте).
-    static let emerald = Color(red: 0.102, green: 0.106, blue: 0.122)
-    static let emeraldLight = Color(red: 0.18, green: 0.184, blue: 0.204)
-    static let gold = Color(red: 0.96, green: 0.79, blue: 0.43)
-    static let goldDeep = Color(red: 0.8, green: 0.6, blue: 0.28)
-    static let danger = Color(red: 1, green: 0.47, blue: 0.4)
-    static let goldGradient = LinearGradient(colors: [gold, goldDeep], startPoint: .leading, endPoint: .trailing)
-    /// Кольцо готового процесса: золото с белым бликом — ярче и светлее любого акцента в работе (в том числе золотой сметы).
-    static let goldShine = LinearGradient(colors: [Color(red: 1, green: 0.97, blue: 0.86), gold, goldDeep],
+    // Исторические имена: `emerald` — графит #17181A (фон карточки и чёрный текст на жёлтом), `gold` — жёлтый #FFC400.
+    static let emerald = Color(red: 0.090, green: 0.094, blue: 0.102)
+    static let emeraldLight = Color(red: 0.169, green: 0.176, blue: 0.192)
+    static let gold = Color(red: 1, green: 0.769, blue: 0)
+    static let goldDeep = Color(red: 0.86, green: 0.62, blue: 0)
+    static let danger = Color(red: 1, green: 0.478, blue: 0.420)
+    static let goldGradient = LinearGradient(colors: [gold, gold], startPoint: .leading, endPoint: .trailing)
+    /// Кольцо готового процесса: жёлтый с белым бликом — светлее, чем в работе.
+    static let goldShine = LinearGradient(colors: [Color(red: 1, green: 0.97, blue: 0.86), gold, gold],
                                           startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
-// MARK: - Облик функции: свой акцентный градиент и свой знак у каждой из восьми функций, общий графит и золото
+// MARK: - Облик функции: свой знак у каждой из восьми функций, цвета общие — графит и жёлтый
 
 typealias ProcessState = ProcessActivityAttributes.ContentState
 
@@ -107,26 +107,8 @@ enum ProcessFunction: String, CaseIterable {
         }
     }
 
-    var look: ProcessLook {
-        switch self {
-        case .smeta: // «Золото сметы»
-            return ProcessLook(hi: .rgb(0.984, 0.890, 0.631), mid: .rgb(0.961, 0.792, 0.431), deep: .rgb(0.800, 0.600, 0.280))
-        case .render: // «Фиолетовое волшебство»
-            return ProcessLook(hi: .rgb(0.851, 0.780, 1.000), mid: .rgb(0.655, 0.482, 1.000), deep: .rgb(0.427, 0.247, 0.878))
-        case .design: // «Розовые слайды»
-            return ProcessLook(hi: .rgb(1.000, 0.788, 0.741), mid: .rgb(1.000, 0.478, 0.612), deep: .rgb(0.784, 0.271, 0.498))
-        case .house360: // «Лазурная орбита»
-            return ProcessLook(hi: .rgb(0.722, 0.941, 1.000), mid: .rgb(0.298, 0.765, 0.980), deep: .rgb(0.086, 0.475, 0.820))
-        case .housephotos: // «Бирюза объектива»
-            return ProcessLook(hi: .rgb(0.710, 1.000, 0.918), mid: .rgb(0.204, 0.839, 0.745), deep: .rgb(0.051, 0.561, 0.525))
-        case .walk: // «Плёнка под лампой»
-            return ProcessLook(hi: .rgb(1.000, 0.851, 0.659), mid: .rgb(1.000, 0.604, 0.302), deep: .rgb(0.851, 0.329, 0.102))
-        case .live360: // «Северное сияние»
-            return ProcessLook(hi: .rgb(0.831, 1.000, 0.620), mid: .rgb(0.357, 0.910, 0.604), deep: .rgb(0.090, 0.655, 0.788))
-        case .street360: // «Сумерки»
-            return ProcessLook(hi: .rgb(1.000, 0.831, 0.541), mid: .rgb(0.969, 0.537, 0.624), deep: .rgb(0.435, 0.424, 0.949))
-        }
-    }
+    /// Цвета у всех функций одни — жёлтый на графите; функцию узнают по знаку и названию.
+    var look: ProcessLook { .site }
 
     /// Свой значок: функции с одинаковым символом различаются и в свёрнутом острове.
     var glyph: String {
@@ -176,6 +158,10 @@ struct ProcessLook {
     let mid: Color
     let deep: Color
 
+    /// «Площадка»: светлая голова, жёлтый #FFC400, тёмный янтарь в хвосте.
+    static let site = ProcessLook(hi: Color(red: 1, green: 0.914, blue: 0.639), mid: Color(red: 1, green: 0.769, blue: 0),
+                                  deep: Color(red: 0.86, green: 0.62, blue: 0))
+
     /// Заливка шкал.
     var fill: LinearGradient { LinearGradient(colors: [deep, mid, hi], startPoint: .leading, endPoint: .trailing) }
     /// Заливка «картинок» в знаках.
@@ -184,10 +170,6 @@ struct ProcessLook {
     func ring(_ progress: Double) -> AngularGradient {
         AngularGradient(colors: [deep, mid, hi], center: .center, startAngle: .zero, endAngle: .degrees(360 * max(0.05, progress)))
     }
-}
-
-extension Color {
-    fileprivate static func rgb(_ red: Double, _ green: Double, _ blue: Double) -> Color { Color(red: red, green: green, blue: blue) }
 }
 
 extension ProcessActivityAttributes.ContentState {
@@ -218,7 +200,7 @@ extension ProcessActivityAttributes.ContentState {
         return min(steps.count - 1, max(0, max(step, byProgress)))
     }
     func units(_ function: ProcessFunction) -> Int { (2...12).contains(steps.count) ? steps.count : function.defaultUnits }
-    /// Цвет состояния: ошибка — красный, готово — золото, иначе — акцент функции.
+    /// Цвет состояния: ошибка — красный, иначе — жёлтый.
     func tone(_ look: ProcessLook) -> Color { failed ? ProcessPalette.danger : (finished ? ProcessPalette.gold : look.mid) }
 }
 
@@ -1001,131 +983,55 @@ struct ProcessMiniEmblem: View {
     }
 }
 
-// MARK: Шкала: прогноз ползёт сам, настоящий ход — акцентный градиент с искрой, своя фактура у каждой функции
+// MARK: Ход — та же линейка, что в приложении: деления сверху, жёлтая полоса снизу; прогноз по времени ползёт под ней сам
 
 struct ProcessTrack: View {
     let attributes: ProcessActivityAttributes
     let state: ProcessState
-    var height: CGFloat = 12
-    @Environment(\.isLuminanceReduced) var dim
+    /// Высота всей линейки: деления и полоса.
+    var height: CGFloat = 16
+
+    private var bar: CGFloat { (height * 0.45).rounded() }
+    private var tint: Color { state.failed ? ProcessPalette.danger : ProcessPalette.gold }
 
     var body: some View {
-        let function = ProcessFunction(attributes)
-        let look = function.look
-        let style: AnyShapeStyle = state.failed ? AnyShapeStyle(ProcessPalette.danger.opacity(0.7))
-            : (state.isDone ? AnyShapeStyle(ProcessPalette.goldGradient) : AnyShapeStyle(look.fill))
+        VStack(spacing: 2) {
+            ProcessRulerTicks().fill(Color.white.opacity(0.55)).frame(height: max(4, height - bar - 2))
+            strip.frame(height: bar)
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+
+    private var strip: some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(Color.white.opacity(0.09))
-            if let ghost = state.ghost, !dim || state.isLegacy {
-                ProcessGhost(interval: ghost, circular: false, tint: look.hi, barHeight: height)
-                    .opacity(state.isLegacy ? 1 : 0.38)
+            Rectangle().fill(Color.white.opacity(0.14))
+            if let ghost = state.ghost {
+                ProcessGhost(interval: ghost, circular: false, tint: ProcessPalette.gold, barHeight: bar)
+                    .opacity(state.isLegacy ? 1 : 0.32)
             }
             if state.showsReal {
                 GeometryReader { geo in
-                    Capsule()
-                        .fill(style)
-                        .frame(width: max(height, geo.size.width * CGFloat(state.shown)))
-                        .overlay(alignment: .trailing) {
-                            if !state.finished {
-                                Capsule()
-                                    .fill(Color.white.opacity(0.9))
-                                    .frame(width: 3, height: height * 0.6)
-                                    .padding(.trailing, 2)
-                                    .shadow(color: dim ? .clear : look.hi, radius: dim ? 0 : 4)
-                            }
-                        }
+                    Rectangle().fill(tint).frame(width: max(bar, geo.size.width * CGFloat(state.shown)))
                 }
             }
-            ProcessTrackTexture(function: function, units: state.units(function))
         }
-        .frame(height: height)
-        .clipShape(Capsule())
-        .accessibilityHidden(true)
+        .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
     }
 }
 
-/// Фактура шкалы: рулетка (смета), пиксели (рендер), стыки слайдов, градусы, кадры, перфорация плёнки, узлы комнат, разметка улицы.
-struct ProcessTrackTexture: View {
-    let function: ProcessFunction
-    let units: Int
-
-    var body: some View {
-        Canvas { context, size in
-            let w = size.width
-            let h = size.height
-            let graphite = GraphicsContext.Shading.color(ProcessPalette.emerald)
-            switch function {
-            case .smeta:
-                for index in 1..<40 {
-                    let x = w * CGFloat(index) / 40
-                    let long = index % 5 == 0
-                    var path = Path()
-                    path.move(to: CGPoint(x: x, y: 0))
-                    path.addLine(to: CGPoint(x: x, y: h * (long ? 0.62 : 0.34)))
-                    context.stroke(path, with: .color(.black.opacity(long ? 0.28 : 0.16)), lineWidth: long ? 1 : 0.6)
-                }
-            case .render:
-                var path = Path()
-                var x = h
-                while x < w {
-                    path.move(to: CGPoint(x: x, y: 0))
-                    path.addLine(to: CGPoint(x: x, y: h))
-                    x += h
-                }
-                path.move(to: CGPoint(x: 0, y: h / 2))
-                path.addLine(to: CGPoint(x: w, y: h / 2))
-                context.stroke(path, with: .color(.black.opacity(0.22)), lineWidth: 0.8)
-            case .design:
-                context.fill(Self.dividers(units, w: w, h: h, width: 3), with: graphite)
-            case .house360:
-                for index in 1..<36 {
-                    let x = w * CGFloat(index) / 36
-                    let long = index % 9 == 0
-                    var path = Path()
-                    path.move(to: CGPoint(x: x, y: 0))
-                    path.addLine(to: CGPoint(x: x, y: h * (long ? 0.62 : 0.34)))
-                    context.stroke(path, with: .color(.black.opacity(long ? 0.25 : 0.16)), lineWidth: long ? 1 : 0.6)
-                }
-            case .housephotos:
-                context.fill(Self.dividers(units, w: w, h: h, width: 2), with: graphite)
-            case .walk:
-                var holes = Path()
-                var x: CGFloat = 2
-                while x + 3 <= w {
-                    holes.addRoundedRect(in: CGRect(x: x, y: 1.5, width: 3, height: 2), cornerSize: CGSize(width: 0.6, height: 0.6))
-                    holes.addRoundedRect(in: CGRect(x: x, y: h - 3.5, width: 3, height: 2), cornerSize: CGSize(width: 0.6, height: 0.6))
-                    x += 7
-                }
-                context.fill(holes, with: .color(.black.opacity(0.38)))
-                context.fill(Self.dividers(units, w: w, h: h, width: 1.5), with: graphite)
-            case .live360:
-                var nodes = Path()
-                let d = h * 0.55
-                for index in 0..<max(1, units) {
-                    let x = w * (CGFloat(index) + 0.5) / CGFloat(max(1, units))
-                    nodes.addEllipse(in: CGRect(x: x - d / 2, y: (h - d) / 2, width: d, height: d))
-                }
-                context.stroke(nodes, with: .color(.black.opacity(0.35)), lineWidth: 1)
-            case .street360:
-                var dots = Path()
-                var x: CGFloat = 3
-                while x < w {
-                    dots.addEllipse(in: CGRect(x: x - 0.75, y: h / 2 - 0.75, width: 1.5, height: 1.5))
-                    x += 5
-                }
-                context.fill(dots, with: .color(.black.opacity(0.25)))
-                context.fill(Self.dividers(units, w: w, h: h, width: 1.5), with: graphite)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private static func dividers(_ units: Int, w: CGFloat, h: CGFloat, width: CGFloat) -> Path {
+/// Деления линейки: каждое пятое — во всю высоту и толще.
+struct ProcessRulerTicks: Shape {
+    func path(in rect: CGRect) -> Path {
         var path = Path()
-        guard units > 1 else { return path }
-        for index in 1..<units {
-            let x = w * CGFloat(index) / CGFloat(units)
-            path.addRect(CGRect(x: x - width / 2, y: 0, width: width, height: h))
+        let total = 30
+        guard rect.width > 0 else { return path }
+        let step = (rect.width - 1.5) / CGFloat(total)
+        for index in 0...total {
+            let big = index % 5 == 0
+            let width: CGFloat = big ? 1.5 : 1
+            let tall: CGFloat = big ? rect.height : rect.height * 0.55
+            path.addRect(CGRect(x: rect.minX + CGFloat(index) * step, y: rect.maxY - tall, width: width, height: tall))
         }
         return path
     }
@@ -1261,14 +1167,14 @@ struct ProcessFinishCTA: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(ProcessPalette.danger)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity).frame(height: 34)
-                    .background(ProcessPalette.danger.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().stroke(ProcessPalette.danger.opacity(0.55), lineWidth: 1))
+                    .background(ProcessPalette.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ProcessPalette.danger.opacity(0.55), lineWidth: 1))
             } else {
                 Label(state.action, systemImage: "arrow.up.forward.app.fill")
                     .font(.subheadline.weight(.bold)).foregroundStyle(ProcessPalette.emerald)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity).frame(height: 34)
-                    .background(ProcessPalette.goldGradient, in: Capsule())
+                    .background(ProcessPalette.goldGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
         .transition(state.failed ? .opacity : ProcessMotion.celebrate(calm))
@@ -1394,7 +1300,7 @@ struct ProcessIslandBottom: View {
             // В конце шкалу заменяет кнопка (ход виден на кольце эмблемы) — карточка ошибки с текстом в две строки
             // так остаётся в пределах 160 pt.
             if !state.finished {
-                ProcessTrack(attributes: attributes, state: state, height: 12)
+                ProcessTrack(attributes: attributes, state: state, height: 15)
                     .transition(.opacity)
             }
             ProcessFooter(attributes: attributes, state: state)
@@ -1496,7 +1402,7 @@ struct ProcessLockScreenView: View {
                 }
                 // В конце шкалу заменяет кнопка: ошибка в две строки + кнопка укладываются в 160 pt.
                 if !state.finished {
-                    ProcessTrack(attributes: attributes, state: state, height: 15)
+                    ProcessTrack(attributes: attributes, state: state, height: 18)
                         .transition(.opacity)
                 }
                 ProcessFooter(attributes: attributes, state: state)

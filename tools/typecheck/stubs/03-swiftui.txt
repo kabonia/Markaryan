@@ -1,0 +1,1045 @@
+@MainActor @preconcurrency protocol View { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency var body: Body { get } }
+extension Never: View { typealias Body = Never; var body: Never { get } }
+extension Optional: View where Wrapped: View { typealias Body = Never; var body: Never { get } }
+struct EmptyView: View { typealias Body = Never; nonisolated init(); var body: Never { get } }
+struct AnyView: View { typealias Body = Never; nonisolated init<V: View>(_ view: V); nonisolated init<V: View>(erasing view: V); var body: Never { get } }
+struct TupleView<T>: View { typealias Body = Never; var value: T; nonisolated init(_ value: T); var body: Never { get } }
+struct _ConditionalContent<A, B> { }
+extension _ConditionalContent: View where A: View, B: View { typealias Body = Never; var body: Never { get } }
+@resultBuilder struct ViewBuilder {
+ static func buildExpression<Content: View>(_ content: Content) -> Content
+ static func buildBlock() -> EmptyView
+ static func buildBlock<Content: View>(_ content: Content) -> Content
+ @_disfavoredOverload static func buildBlock<each Content: View>(_ content: repeat each Content) -> TupleView<(repeat each Content)>
+ static func buildIf<Content: View>(_ content: Content?) -> Content?
+ static func buildEither<T: View, F: View>(first: T) -> _ConditionalContent<T, F>
+ static func buildEither<T: View, F: View>(second: F) -> _ConditionalContent<T, F>
+ static func buildLimitedAvailability<Content: View>(_ content: Content) -> AnyView
+}
+@frozen struct ModifiedContent<Content, Modifier> { var content: Content; var modifier: Modifier; init(content: Content, modifier: Modifier) }
+extension ModifiedContent: View where Content: View, Modifier: ViewModifier { typealias Body = Never; var body: Never { get } }
+struct _ViewModifier_Content<M>: View { typealias Body = Never; var body: Never { get } }
+@MainActor @preconcurrency protocol ViewModifier { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency func body(content: Self.Content) -> Self.Body; typealias Content = _ViewModifier_Content<Self> }
+struct AccessibilityAttachmentModifier: ViewModifier { typealias Body = Never; func body(content: Content) -> Never }
+struct EmptyModifier: ViewModifier { typealias Body = Never; init(); func body(content: Content) -> Never }
+struct Group<Content> { }
+extension Group: View where Content: View { typealias Body = Never; nonisolated init(@ViewBuilder content: () -> Content); var body: Never { get } }
+extension Group: ToolbarContent where Content: ToolbarContent { typealias Body = Never;  init(@ToolbarContentBuilder content: () -> Content) }
+
+@dynamicMemberLookup @propertyWrapper struct Binding<Value> { @preconcurrency init(get: @escaping @isolated(any) @Sendable () -> Value, set: @escaping @isolated(any) @Sendable (Value) -> Void); @preconcurrency init(get: @escaping @isolated(any) @Sendable () -> Value, set: @escaping @isolated(any) @Sendable (Value, Transaction) -> Void); static func constant(_ value: Value) -> Binding<Value>; var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding<Value> { get }; init(projectedValue: Binding<Value>); subscript<S>(dynamicMember keyPath: WritableKeyPath<Value, S>) -> Binding<S> { get }; var transaction: Transaction; func animation(_ a: Animation? = .default) -> Binding<Value>; func transaction(_ t: Transaction) -> Binding<Value> }
+extension Binding { init<V>(_ base: Binding<V>) where Value == V?; init?(_ base: Binding<Value?>); init<V: Hashable>(_ base: Binding<V>) where Value == AnyHashable }
+extension Binding: Sequence where Value: MutableCollection { typealias Element = Binding<Value.Element>; typealias Iterator = IndexingIterator<Binding<Value>>; typealias SubSequence = Slice<Binding<Value>>}
+extension Binding: Collection where Value: MutableCollection { typealias Index = Value.Index; typealias Indices = Value.Indices; var startIndex: Value.Index { get }; var endIndex: Value.Index { get }; var indices: Value.Indices { get }; func index(after i: Value.Index) -> Value.Index; subscript(position: Value.Index) -> Binding<Value.Element> { get } }
+extension Binding: BidirectionalCollection where Value: BidirectionalCollection, Value: MutableCollection { func index(before i: Value.Index) -> Value.Index }
+extension Binding: RandomAccessCollection where Value: MutableCollection, Value: RandomAccessCollection { }
+extension Binding: Identifiable where Value: Identifiable { typealias ID = Value.ID; var id: Value.ID { get } }
+extension Binding: @unchecked Sendable where Value: Sendable { }
+protocol DynamicProperty { mutating func update() }
+extension DynamicProperty { mutating func update() }
+@propertyWrapper struct State<Value>: DynamicProperty { init(wrappedValue: Value); init(initialValue: Value); var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding<Value> { get } }
+extension State where Value: ExpressibleByNilLiteral { init() }
+extension State: Sendable where Value: Sendable {}
+@MainActor @preconcurrency @propertyWrapper struct StateObject<ObjectType: ObservableObject>: DynamicProperty { nonisolated init(wrappedValue thunk: @autoclosure @escaping () -> ObjectType); var wrappedValue: ObjectType { get }; var projectedValue: ObservedObject<ObjectType>.Wrapper { get } }
+@MainActor @preconcurrency @propertyWrapper struct ObservedObject<ObjectType: ObservableObject>: DynamicProperty { @dynamicMemberLookup @MainActor @preconcurrency struct Wrapper { subscript<S>(dynamicMember keyPath: ReferenceWritableKeyPath<ObjectType, S>) -> Binding<S> { get } }; nonisolated init(wrappedValue: ObjectType); nonisolated init(initialValue: ObjectType); var wrappedValue: ObjectType; var projectedValue: Wrapper { get } }
+@MainActor @preconcurrency @propertyWrapper struct EnvironmentObject<ObjectType: ObservableObject>: DynamicProperty { nonisolated init(); var wrappedValue: ObjectType { get }; var projectedValue: ObservedObject<ObjectType>.Wrapper { get } }
+@propertyWrapper struct Environment<Value>: DynamicProperty { init(_ keyPath: KeyPath<EnvironmentValues, Value>); var wrappedValue: Value { get } }
+@propertyWrapper struct GestureState<Value>: DynamicProperty { init(wrappedValue: Value); init(initialValue: Value); init(wrappedValue: Value, resetTransaction: Transaction); var wrappedValue: Value { get }; var projectedValue: GestureState<Value> { get } }
+extension GestureState where Value: ExpressibleByNilLiteral { init() }
+@propertyWrapper struct FocusState<Value: Hashable>: DynamicProperty { @propertyWrapper struct Binding { var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding { get } }; var wrappedValue: Value { get nonmutating set }; var projectedValue: FocusState<Value>.Binding { get }; init() where Value == Bool; init<T>() where Value == T?, T: Hashable }
+@propertyWrapper struct AppStorage<Value>: DynamicProperty { var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding<Value> { get } }
+extension AppStorage { init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value == Bool; init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value == Int; init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value == Double; init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value == String; init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value == URL; init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value == Data; init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value: RawRepresentable, Value.RawValue == Int; init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value: RawRepresentable, Value.RawValue == String }
+extension AppStorage where Value: ExpressibleByNilLiteral { init(_ key: String, store: UserDefaults? = nil) where Value == Bool?; init(_ key: String, store: UserDefaults? = nil) where Value == Int?; init(_ key: String, store: UserDefaults? = nil) where Value == Double?; init(_ key: String, store: UserDefaults? = nil) where Value == String? }
+@propertyWrapper struct SceneStorage<Value>: DynamicProperty { var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding<Value> { get }; init(wrappedValue: Value, _ key: String) where Value == Bool; init(wrappedValue: Value, _ key: String) where Value == String; init(wrappedValue: Value, _ key: String) where Value == Int }
+@propertyWrapper struct ScaledMetric<Value: BinaryFloatingPoint>: DynamicProperty { init(wrappedValue: Value, relativeTo textStyle: Font.TextStyle); init(wrappedValue: Value); var wrappedValue: Value { get } }
+@propertyWrapper struct Namespace: DynamicProperty { struct ID: Hashable, Sendable { }; init(); var wrappedValue: Namespace.ID { get } }
+@propertyWrapper struct UIApplicationDelegateAdaptor<D: NSObject & UIApplicationDelegate>: DynamicProperty { init(_ t: D.Type = D.self); var wrappedValue: D { get } }
+
+protocol EnvironmentKey { associatedtype Value; static var defaultValue: Value { get } }
+struct EnvironmentValues { init(); subscript<K: EnvironmentKey>(key: K.Type) -> K.Value { get set } }
+extension EnvironmentValues { var dismissWindow: DismissWindowAction { get }; var supportsMultipleWindows: Bool { get }; var dismiss: DismissAction { get }; var openURL: OpenURLAction { get set }; var colorScheme: ColorScheme { get set }; var scenePhase: ScenePhase { get set }; var horizontalSizeClass: UserInterfaceSizeClass? { get set }; var verticalSizeClass: UserInterfaceSizeClass? { get set }; var accessibilityReduceMotion: Bool { get }; var accessibilityReduceTransparency: Bool { get }; var accessibilityVoiceOverEnabled: Bool { get }; var accessibilityDifferentiateWithoutColor: Bool { get }; var legibilityWeight: LegibilityWeight? { get set }; var dynamicTypeSize: DynamicTypeSize { get set }; var locale: Locale { get set }; var calendar: Calendar { get set }; var isEnabled: Bool { get set }; var displayScale: CGFloat { get set }; var layoutDirection: LayoutDirection { get set }; var editMode: Binding<EditMode>? { get set }; var isPresented: Bool { get }; var font: Font? { get set }; var colorSchemeContrast: ColorSchemeContrast { get }; var requestReview: RequestReviewAction { get }; var lineLimit: Int? { get set }; var refresh: RefreshAction? { get }; var isSearching: Bool { get }; var dismissSearch: DismissSearchAction { get }; var supportsImagePlayground: Bool { get }; var widgetFamily: WidgetFamily { get set }; var isActivityFullscreen: Bool { get }; var multilineTextAlignment: TextAlignment { get set }; var timeZone: TimeZone { get set}; var truncationMode: Text.TruncationMode {get set}; var redactionReasons: RedactionReasons {get set}; var widgetRenderingMode: WidgetRenderingMode {get set}; var showsWidgetContainerBackground: Bool {get}; var openWindow: OpenWindowAction { get }; var isLuminanceReduced: Bool { get set} }
+@MainActor struct OpenWindowAction { func callAsFunction(id: String); func callAsFunction<D: Codable & Hashable>(id: String, value: D); func callAsFunction<D: Codable & Hashable>(value: D) }
+@MainActor struct DismissWindowAction { func callAsFunction(); func callAsFunction(id: String) }
+@MainActor struct RequestReviewAction { func callAsFunction() }
+struct RefreshAction { func callAsFunction() async }
+struct DismissSearchAction { @MainActor func callAsFunction() }
+@MainActor @preconcurrency struct DismissAction { func callAsFunction() }
+@MainActor @preconcurrency struct OpenURLAction { struct Result { static let handled: Result; static let discarded: Result; static let systemAction: Result; static func systemAction(_ u: URL) -> Result }; nonisolated init(handler: @escaping (URL) -> Result); func callAsFunction(_ url: URL); func callAsFunction(_ url: URL, completion: @escaping (Bool) -> Void) }
+struct RedactionReasons: OptionSet, Sendable { let rawValue: Int; init(rawValue: Int); static let placeholder: RedactionReasons; static let privacy: RedactionReasons}
+enum ColorScheme: CaseIterable, Hashable, Sendable { case light, dark }
+enum ColorSchemeContrast: CaseIterable, Hashable, Sendable { case standard, increased }
+enum ScenePhase: Comparable, Hashable, Sendable { case background, inactive, active }
+enum UserInterfaceSizeClass: Hashable, Sendable { case compact, regular }
+enum LegibilityWeight: Hashable, Sendable { case regular, bold }
+enum LayoutDirection: Hashable, CaseIterable, Sendable { case leftToRight, rightToLeft }
+enum EditMode: Hashable, Sendable { case inactive, transient, active; var isEditing: Bool { get } }
+enum DynamicTypeSize: Hashable, Comparable, CaseIterable, Sendable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge, accessibility1, accessibility2, accessibility3, accessibility4, accessibility5; var isAccessibilitySize: Bool { get }; static func < (a: DynamicTypeSize, b: DynamicTypeSize) -> Bool }
+struct Transaction { init(); init(animation: Animation?); var animation: Animation?; var disablesAnimations: Bool }
+func withAnimation<R>(_ animation: Animation? = .default, _ body: () throws -> R) rethrows -> R
+func withAnimation<R>(_ animation: Animation? = .default, completionCriteria: AnimationCompletionCriteria = .logicallyComplete, _ body: () throws -> R, completion: @escaping () -> Void) rethrows -> R
+struct AnimationCompletionCriteria: Hashable, Sendable { static let logicallyComplete: AnimationCompletionCriteria; static let removed: AnimationCompletionCriteria }
+func withTransaction<R>(_ t: Transaction, _ body: () throws -> R) rethrows -> R
+
+struct Animation: Equatable, Sendable { static let `default`: Animation; static func easeInOut(duration: TimeInterval) -> Animation; static var easeInOut: Animation { get }; static func easeIn(duration: TimeInterval) -> Animation; static var easeIn: Animation { get }; static func easeOut(duration: TimeInterval) -> Animation; static var easeOut: Animation { get }; static func linear(duration: TimeInterval) -> Animation; static var linear: Animation { get }; static func timingCurve(_ a: Double, _ b: Double, _ c: Double, _ d: Double, duration: TimeInterval = 0.35) -> Animation; static func spring(response: Double = 0.5, dampingFraction: Double = 0.825, blendDuration: TimeInterval = 0) -> Animation; static func spring(duration: TimeInterval = 0.5, bounce: Double = 0.0, blendDuration: Double = 0) -> Animation; static var spring: Animation { get }; static func interactiveSpring(response: Double = 0.15, dampingFraction: Double = 0.86, blendDuration: TimeInterval = 0.25) -> Animation; static func interpolatingSpring(mass: Double = 1.0, stiffness: Double, damping: Double, initialVelocity: Double = 0.0) -> Animation; static var smooth: Animation { get }; static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Animation; static var snappy: Animation { get }; static func snappy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Animation; static var bouncy: Animation { get }; static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Animation; func delay(_ d: TimeInterval) -> Animation; func speed(_ s: Double) -> Animation; func repeatCount(_ n: Int, autoreverses: Bool = true) -> Animation; func repeatForever(autoreverses: Bool = true) -> Animation }
+
+protocol ShapeStyle: Sendable { }
+struct Color: Hashable, View, ShapeStyle, CustomStringConvertible, Sendable { typealias Body = Never; var body: Never { get }; var description: String {get}; enum RGBColorSpace: Hashable, Sendable { case sRGB, sRGBLinear, displayP3 }; struct Resolved: Hashable { var cgColor: CGColor { get }; var red: Float; var green: Float; var blue: Float; var opacity: Float }
+ nonisolated init(_ c: RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1); nonisolated init(_ c: RGBColorSpace = .sRGB, white: Double, opacity: Double = 1); nonisolated init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1); nonisolated init(_ name: String, bundle: Bundle? = nil); nonisolated init(uiColor: UIColor); nonisolated init(_ c: UIColor); nonisolated init(cgColor: CGColor)
+ func opacity(_ o: Double) -> Color; func mix(with rhs: Color, by: Double) -> Color; var gradient: AnyGradient { get }; func resolve(in e: EnvironmentValues) -> Resolved; var cgColor: CGColor? { get }
+ static let red: Color; static let orange: Color; static let yellow: Color; static let green: Color; static let mint: Color; static let teal: Color; static let cyan: Color; static let blue: Color; static let indigo: Color; static let purple: Color; static let pink: Color; static let brown: Color; static let white: Color; static let gray: Color; static let black: Color; static let clear: Color; static let primary: Color; static let secondary: Color; static var accentColor: Color { get } }
+extension ShapeStyle where Self == Color { static var red: Color { get }; static var orange: Color { get }; static var yellow: Color { get }; static var green: Color { get }; static var mint: Color { get }; static var teal: Color { get }; static var cyan: Color { get }; static var blue: Color { get }; static var indigo: Color { get }; static var purple: Color { get }; static var pink: Color { get }; static var brown: Color { get }; static var white: Color { get }; static var gray: Color { get }; static var black: Color { get }; static var clear: Color { get } }
+struct AnyGradient: Hashable, ShapeStyle { init(_ g: Gradient) }
+struct HierarchicalShapeStyle: ShapeStyle { static let primary: HierarchicalShapeStyle }
+extension ShapeStyle where Self == HierarchicalShapeStyle { static var primary: HierarchicalShapeStyle { get }; static var secondary: HierarchicalShapeStyle { get }; static var tertiary: HierarchicalShapeStyle { get }; static var quaternary: HierarchicalShapeStyle { get }; static var quinary: HierarchicalShapeStyle { get } }
+struct TintShapeStyle: ShapeStyle { init() }
+extension ShapeStyle where Self == TintShapeStyle { static var tint: TintShapeStyle { get } }
+struct BackgroundStyle: ShapeStyle { init() }
+extension ShapeStyle where Self == BackgroundStyle { static var background: BackgroundStyle { get } }
+struct ForegroundStyle: ShapeStyle { init() }
+extension ShapeStyle where Self == ForegroundStyle { static var foreground: ForegroundStyle { get } }
+struct AnyShapeStyle: ShapeStyle { init<S: ShapeStyle>(_ s: S) }
+struct Material: ShapeStyle { static let regularMaterial: Material }
+extension ShapeStyle where Self == Material { static var regularMaterial: Material { get }; static var thickMaterial: Material { get }; static var thinMaterial: Material { get }; static var ultraThinMaterial: Material { get }; static var ultraThickMaterial: Material { get }; static var bar: Material { get } }
+extension Material { static let thickMaterial: Material; static let thinMaterial: Material; static let ultraThinMaterial: Material; static let ultraThickMaterial: Material; static let bar: Material }
+extension ShapeStyle { @_disfavoredOverload func opacity(_ o: Double) -> some ShapeStyle;  func shadow(_ s: ShadowStyle) -> some ShapeStyle; func blendMode(_ m: BlendMode) -> some ShapeStyle }
+struct ShadowStyle: Sendable { static func drop(color: Color = .black, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> ShadowStyle; static func inner(color: Color = .black, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> ShadowStyle }
+@frozen struct Gradient: ShapeStyle, Equatable { @frozen struct Stop: Equatable, Sendable { var color: Color; var location: CGFloat; init(color: Color, location: CGFloat) }; var stops: [Stop]; init(stops: [Stop]); init(colors: [Color]) }
+struct LinearGradient: ShapeStyle, View { typealias Body = Never; var body: Never {get}; nonisolated init(gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint); nonisolated init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint); nonisolated init(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) }
+struct RadialGradient: ShapeStyle, View { typealias Body = Never; var body: Never {get}; nonisolated init(gradient: Gradient, center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat); nonisolated init(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat); nonisolated init(stops: [Gradient.Stop], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) }
+struct EllipticalGradient: ShapeStyle, View { typealias Body = Never; var body: Never {get}; nonisolated init(gradient: Gradient, center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5); nonisolated init(colors: [Color], center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5); nonisolated init(stops: [Gradient.Stop], center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5) }
+struct AngularGradient: ShapeStyle, View { typealias Body = Never; var body: Never {get}; nonisolated init(gradient: Gradient, center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero); nonisolated init(colors: [Color], center: UnitPoint, startAngle: Angle, endAngle: Angle); nonisolated init(stops: [Gradient.Stop], center: UnitPoint, startAngle: Angle, endAngle: Angle); nonisolated init(gradient: Gradient, center: UnitPoint, angle: Angle = .zero); nonisolated init(colors: [Color], center: UnitPoint, angle: Angle = .zero); nonisolated init(stops: [Gradient.Stop], center: UnitPoint, angle: Angle = .zero) }
+extension ShapeStyle where Self == LinearGradient { static func linearGradient(_ g: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient; static func linearGradient(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient; static func linearGradient(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient }
+extension ShapeStyle where Self == RadialGradient { static func radialGradient(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) -> RadialGradient }
+struct ImagePaint: ShapeStyle { init(image: Image, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1) }
+extension ShapeStyle where Self == ImagePaint { static func image(_ image: Image, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1) -> ImagePaint }
+@frozen struct UnitPoint: Hashable, Sendable { var x: CGFloat; var y: CGFloat; init(); init(x: CGFloat, y: CGFloat); static let zero: UnitPoint; static let center: UnitPoint; static let leading: UnitPoint; static let trailing: UnitPoint; static let top: UnitPoint; static let bottom: UnitPoint; static let topLeading: UnitPoint; static let topTrailing: UnitPoint; static let bottomLeading: UnitPoint; static let bottomTrailing: UnitPoint }
+@frozen struct Angle: Hashable, Comparable, Sendable, Animatable { var radians: Double; var degrees: Double { get set }; init(); init(radians: Double); init(degrees: Double); static func radians(_ r: Double) -> Angle; static func degrees(_ d: Double) -> Angle; static var zero: Angle { get }; static func < (a: Angle, b: Angle) -> Bool; static func + (a: Angle, b: Angle) -> Angle; static func - (a: Angle, b: Angle) -> Angle; static prefix func - (a: Angle) -> Angle; static func * (a: Angle, b: Double) -> Angle; static func += (a: inout Angle, b: Angle); static func / (a: Angle, b: Double) -> Angle; typealias AnimatableData = Double; var animatableData: Double { get set } }
+protocol VectorArithmetic: AdditiveArithmetic { mutating func scale(by rhs: Double); var magnitudeSquared: Double { get } }
+extension Double: VectorArithmetic { mutating func scale(by rhs: Double); var magnitudeSquared: Double { get } }
+extension Float: VectorArithmetic { mutating func scale(by rhs: Double); var magnitudeSquared: Double { get } }
+extension CGFloat: VectorArithmetic { mutating func scale(by rhs: Double); var magnitudeSquared: Double { get } }
+struct EmptyAnimatableData: VectorArithmetic { init(); static var zero: EmptyAnimatableData { get }; static func + (a: EmptyAnimatableData, b: EmptyAnimatableData) -> EmptyAnimatableData; static func - (a: EmptyAnimatableData, b: EmptyAnimatableData) -> EmptyAnimatableData; mutating func scale(by rhs: Double); var magnitudeSquared: Double { get } }
+@frozen struct AnimatablePair<First: VectorArithmetic, Second: VectorArithmetic>: VectorArithmetic { var first: First; var second: Second; init(_ first: First, _ second: Second); static var zero: Self { get }; static func + (a: Self, b: Self) -> Self; static func - (a: Self, b: Self) -> Self; mutating func scale(by rhs: Double); var magnitudeSquared: Double { get }; static func == (a: Self, b: Self) -> Bool }
+protocol Animatable { associatedtype AnimatableData: VectorArithmetic; var animatableData: AnimatableData { get set } }
+extension Animatable where AnimatableData == EmptyAnimatableData { var animatableData: EmptyAnimatableData { get set } }
+extension CGPoint: Animatable { typealias AnimatableData = AnimatablePair<CGFloat, CGFloat>; var animatableData: AnimatableData {get set} }
+extension CGSize: Animatable { typealias AnimatableData = AnimatablePair<CGFloat, CGFloat>; var animatableData: AnimatableData {get set} }
+extension CGRect: Animatable { typealias AnimatableData = AnimatablePair<CGPoint.AnimatableData, CGSize.AnimatableData>; var animatableData: AnimatableData {get set} }
+
+enum RoundedCornerStyle: Hashable, Sendable { case circular, continuous }
+protocol Shape: Sendable, Animatable, View { nonisolated func path(in rect: CGRect) -> Path; nonisolated static var role: ShapeRole { get }; nonisolated func sizeThatFits(_ p: ProposedViewSize) -> CGSize }
+enum ShapeRole { case fill, stroke, separator }
+extension Shape { typealias Body = _ShapeView; @_disfavoredOverload var body: _ShapeView { get }; nonisolated static var role: ShapeRole { get }; nonisolated func sizeThatFits(_ p: ProposedViewSize) -> CGSize }
+struct _ShapeView: View { typealias Body = Never; var body: Never { get } }
+extension Shape { nonisolated func fill<S: ShapeStyle>(_ c: S, style: FillStyle = FillStyle()) -> some View; nonisolated func fill(style: FillStyle = FillStyle()) -> some View; nonisolated func stroke<S: ShapeStyle>(_ c: S, style: StrokeStyle, antialiased: Bool = true) -> some View; nonisolated func stroke<S: ShapeStyle>(_ c: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View; nonisolated func stroke(style: StrokeStyle) -> some Shape; nonisolated func stroke(lineWidth: CGFloat = 1) -> some Shape; nonisolated func trim(from: CGFloat = 0, to: CGFloat = 1) -> some Shape; nonisolated func rotation(_ a: Angle, anchor: UnitPoint = .center) -> some Shape; nonisolated func offset(x: CGFloat = 0, y: CGFloat = 0) -> some Shape; nonisolated func offset(_ o: CGSize) -> some Shape; nonisolated func scale(_ s: CGFloat, anchor: UnitPoint = .center) -> some Shape; nonisolated func size(width: CGFloat, height: CGFloat) -> some Shape; nonisolated func subtracting<T: Shape>(_ o: T, eoFill: Bool = false) -> some Shape; nonisolated func union<T: Shape>(_ o: T, eoFill: Bool = false) -> some Shape; nonisolated func intersection<T: Shape>(_ o: T, eoFill: Bool = false) -> some Shape }
+protocol InsettableShape: Shape { associatedtype InsetShape: InsettableShape; nonisolated func inset(by amount: CGFloat) -> InsetShape }
+struct _Inset<S: InsettableShape>: InsettableShape { nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<S>; typealias AnimatableData = EmptyAnimatableData }
+extension InsettableShape { nonisolated func strokeBorder<S: ShapeStyle>(_ c: S, style: StrokeStyle, antialiased: Bool = true) -> some View; nonisolated func strokeBorder<S: ShapeStyle>(_ c: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View; nonisolated func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> some View; nonisolated func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View }
+struct FillStyle: Equatable, Sendable { init(eoFill: Bool = false, antialiased: Bool = true) }
+@frozen struct StrokeStyle: Equatable, Sendable { var lineWidth: CGFloat; var lineCap: CGLineCap; var lineJoin: CGLineJoin; var miterLimit: CGFloat; var dash: [CGFloat]; var dashPhase: CGFloat; init(lineWidth: CGFloat = 1, lineCap: CGLineCap = .butt, lineJoin: CGLineJoin = .miter, miterLimit: CGFloat = 10, dash: [CGFloat] = [], dashPhase: CGFloat = 0) }
+struct Rectangle: InsettableShape { nonisolated init(); nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<Rectangle>; typealias AnimatableData = EmptyAnimatableData }
+struct Circle: InsettableShape { nonisolated init(); nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<Circle>; typealias AnimatableData = EmptyAnimatableData }
+struct Ellipse: InsettableShape { nonisolated init(); nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<Ellipse>; typealias AnimatableData = EmptyAnimatableData }
+struct Capsule: InsettableShape { nonisolated init(style: RoundedCornerStyle = .continuous); nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<Capsule>; typealias AnimatableData = EmptyAnimatableData }
+struct ContainerRelativeShape: InsettableShape { nonisolated init(); nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<ContainerRelativeShape>; typealias AnimatableData = EmptyAnimatableData }
+struct RoundedRectangle: InsettableShape { nonisolated init(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous); nonisolated init(cornerSize: CGSize, style: RoundedCornerStyle = .continuous); nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<RoundedRectangle>; typealias AnimatableData = EmptyAnimatableData }
+struct RectangleCornerRadii: Equatable, Sendable { init(topLeading: CGFloat = 0, bottomLeading: CGFloat = 0, bottomTrailing: CGFloat = 0, topTrailing: CGFloat = 0) }
+struct UnevenRoundedRectangle: InsettableShape { nonisolated init(cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous); nonisolated init(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous); nonisolated func path(in rect: CGRect) -> Path; nonisolated func inset(by amount: CGFloat) -> _Inset<UnevenRoundedRectangle>; typealias AnimatableData = EmptyAnimatableData }
+struct AnyShape: Shape { nonisolated init<S: Shape>(_ s: S); nonisolated func path(in rect: CGRect) -> Path; typealias AnimatableData = EmptyAnimatableData }
+extension Shape where Self == Capsule { static var capsule: Capsule { get }; static func capsule(style: RoundedCornerStyle) -> Capsule }
+extension Shape where Self == Circle { static var circle: Circle { get } }
+extension Shape where Self == Ellipse { static var ellipse: Ellipse { get } }
+extension Shape where Self == Rectangle { static var rect: Rectangle { get } }
+extension Shape where Self == RoundedRectangle { static func rect(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) -> RoundedRectangle }
+extension Shape where Self == UnevenRoundedRectangle { static func rect(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous) -> UnevenRoundedRectangle }
+struct Path: Equatable, Shape, @unchecked Sendable { nonisolated func path(in rect: CGRect) -> Path; typealias AnimatableData = EmptyAnimatableData; nonisolated init(); nonisolated init(_ r: CGRect); nonisolated init(_ p: CGPath); nonisolated init(roundedRect r: CGRect, cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous); nonisolated init(roundedRect r: CGRect, cornerSize: CGSize, style: RoundedCornerStyle = .continuous); nonisolated init(ellipseIn: CGRect); nonisolated init(_ cb: (inout Path) -> Void); nonisolated var cgPath: CGPath { get }; nonisolated var isEmpty: Bool { get }; nonisolated var boundingRect: CGRect { get }; nonisolated var currentPoint: CGPoint? { get }; nonisolated func contains(_ p: CGPoint, eoFill: Bool = false) -> Bool
+ nonisolated mutating func move(to: CGPoint); nonisolated mutating func addLine(to: CGPoint); nonisolated mutating func addQuadCurve(to: CGPoint, control: CGPoint); nonisolated mutating func addCurve(to: CGPoint, control1: CGPoint, control2: CGPoint); nonisolated mutating func closeSubpath(); nonisolated mutating func addRect(_ r: CGRect, transform: CGAffineTransform = .identity); nonisolated mutating func addRoundedRect(in r: CGRect, cornerSize: CGSize, style: RoundedCornerStyle = .continuous, transform: CGAffineTransform = .identity); nonisolated mutating func addEllipse(in r: CGRect, transform: CGAffineTransform = .identity); nonisolated mutating func addRects(_ r: [CGRect], transform: CGAffineTransform = .identity); nonisolated mutating func addLines(_ p: [CGPoint]); nonisolated mutating func addArc(center: CGPoint, radius: CGFloat, startAngle: Angle, endAngle: Angle, clockwise: Bool, transform: CGAffineTransform = .identity); nonisolated mutating func addArc(tangent1End: CGPoint, tangent2End: CGPoint, radius: CGFloat, transform: CGAffineTransform = .identity); nonisolated mutating func addPath(_ p: Path, transform: CGAffineTransform = .identity); nonisolated func applying(_ t: CGAffineTransform) -> Path; nonisolated func strokedPath(_ s: StrokeStyle) -> Path; nonisolated func trimmedPath(from: CGFloat, to: CGFloat) -> Path; nonisolated func offsetBy(dx: CGFloat, dy: CGFloat) -> Path; nonisolated func forEach(_ b: (Path.Element) -> Void); enum Element: Equatable, Sendable { case move(to: CGPoint), line(to: CGPoint), quadCurve(to: CGPoint, control: CGPoint), curve(to: CGPoint, control1: CGPoint, control2: CGPoint), closeSubpath } }
+
+struct Font: Hashable, Sendable { enum TextStyle: CaseIterable, Hashable, Sendable { case largeTitle, title, title2, title3, headline, subheadline, body, callout, footnote, caption, caption2 }; struct Weight: Hashable, Sendable { static let ultraLight: Weight; static let thin: Weight; static let light: Weight; static let regular: Weight; static let medium: Weight; static let semibold: Weight; static let bold: Weight; static let heavy: Weight; static let black: Weight }; enum Design: Hashable, Sendable { case `default`, serif, rounded, monospaced }; enum Leading: Hashable, Sendable { case standard, tight, loose }; struct Width: Hashable, Sendable { static let compressed: Width; static let condensed: Width; static let standard: Width; static let expanded: Width }
+ static let largeTitle: Font; static let title: Font; static let title2: Font; static let title3: Font; static let headline: Font; static let subheadline: Font; static let body: Font; static let callout: Font; static let footnote: Font; static let caption: Font; static let caption2: Font
+ static func system(_ s: TextStyle, design: Design? = nil, weight: Weight? = nil) -> Font; static func system(size: CGFloat, weight: Weight? = nil, design: Design? = nil) -> Font; static func custom(_ n: String, size: CGFloat) -> Font; static func custom(_ n: String, size: CGFloat, relativeTo: TextStyle) -> Font; static func custom(_ n: String, fixedSize: CGFloat) -> Font; init(_ f: CTFont); func weight(_ w: Weight) -> Font; func bold() -> Font; func italic() -> Font; func monospaced() -> Font; func monospacedDigit() -> Font; func smallCaps() -> Font; func leading(_ l: Leading) -> Font; func width(_ w: Width) -> Font }
+struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation { init(_ v: String); init(stringLiteral v: String); init(stringInterpolation: StringInterpolation); struct StringInterpolation: StringInterpolationProtocol { init(literalCapacity: Int, interpolationCount: Int); mutating func appendLiteral(_ l: String); mutating func appendInterpolation(_ s: String); mutating func appendInterpolation<T: _FormatSpecifiable>(_ v: T); mutating func appendInterpolation<T: _FormatSpecifiable>(_ v: T, specifier: String); mutating func appendInterpolation(_ t: Text); mutating func appendInterpolation(_ i: Image); mutating func appendInterpolation(_ d: Date, style: Text.DateStyle); mutating func appendInterpolation(_ d: ClosedRange<Date>); mutating func appendInterpolation<F: FormatStyle>(_ i: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String; mutating func appendInterpolation(_ a: AttributedString); mutating func appendInterpolation(_ r: LocalizedStringResource) } }
+protocol _FormatSpecifiable: Equatable { }
+extension Int: _FormatSpecifiable {}
+extension Int8: _FormatSpecifiable {}
+extension Int16: _FormatSpecifiable {}
+extension Int32: _FormatSpecifiable {}
+extension Int64: _FormatSpecifiable {}
+extension UInt: _FormatSpecifiable {}
+extension UInt32: _FormatSpecifiable {}
+extension Double: _FormatSpecifiable {}
+extension Float: _FormatSpecifiable {}
+extension CGFloat: _FormatSpecifiable {}
+struct Text: View, Equatable, Sendable { typealias Body = Never; var body: Never { get }; enum Case: Hashable, Sendable { case uppercase, lowercase }; enum TruncationMode: Hashable, Sendable { case head, tail, middle }; struct DateStyle: Equatable, Sendable { static let time: DateStyle; static let date: DateStyle; static let relative: DateStyle; static let offset: DateStyle; static let timer: DateStyle }; struct LineStyle: Hashable, Sendable { enum Pattern { case solid, dot, dash }; static let single: LineStyle }; struct Scale: Hashable, Sendable { static let `default`: Scale; static let secondary: Scale }
+ nonisolated init(verbatim: String); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ s: S); nonisolated init(_ k: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil); @_disfavoredOverload nonisolated init(_ r: LocalizedStringResource); nonisolated init(_ a: AttributedString); nonisolated init(_ d: Date, style: DateStyle); nonisolated init(_ r: ClosedRange<Date>); nonisolated init(_ i: Image); nonisolated init<F: FormatStyle>(_ i: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String; nonisolated init(timerInterval: ClosedRange<Date>, pauseTime: Date? = nil, countsDown: Bool = true, showsHours: Bool = true)
+ nonisolated static func + (a: Text, b: Text) -> Text; nonisolated func font(_ f: Font?) -> Text; nonisolated func fontWeight(_ w: Font.Weight?) -> Text; nonisolated func fontDesign(_ d: Font.Design?) -> Text; nonisolated func bold() -> Text; nonisolated func bold(_ b: Bool) -> Text; nonisolated func italic() -> Text; nonisolated func foregroundColor(_ c: Color?) -> Text; nonisolated func foregroundStyle<S: ShapeStyle>(_ s: S) -> Text; nonisolated func kerning(_ k: CGFloat) -> Text; nonisolated func tracking(_ k: CGFloat) -> Text; nonisolated func baselineOffset(_ k: CGFloat) -> Text; nonisolated func strikethrough(_ a: Bool = true, color: Color? = nil) -> Text; nonisolated func underline(_ a: Bool = true, color: Color? = nil) -> Text; nonisolated func monospaced(_ a: Bool = true) -> Text; nonisolated func monospacedDigit() -> Text; nonisolated func accessibilityLabel(_ l: Text) -> Text }
+struct Image: View, Equatable, Sendable { typealias Body = Never; var body: Never { get }; enum Scale: Hashable, Sendable { case small, medium, large }; enum Orientation: UInt8, CaseIterable, Hashable, Sendable { case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored }; enum ResizingMode: Sendable { case tile, stretch }; enum Interpolation: Sendable { case none, low, medium, high }; enum TemplateRenderingMode: Sendable { case template, original }
+ nonisolated init(_ n: String, bundle: Bundle? = nil); nonisolated init(_ n: String, bundle: Bundle? = nil, label: Text); nonisolated init(decorative n: String, bundle: Bundle? = nil); nonisolated init(systemName: String); nonisolated init(systemName: String, variableValue: Double?); nonisolated init(uiImage: UIImage); nonisolated init(_ c: CGImage, scale: CGFloat, orientation: Orientation = .up, label: Text); nonisolated init(decorative c: CGImage, scale: CGFloat, orientation: Orientation = .up); nonisolated func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: ResizingMode = .stretch) -> Image; nonisolated func interpolation(_ i: Interpolation) -> Image; nonisolated func antialiased(_ a: Bool) -> Image; nonisolated func renderingMode(_ m: TemplateRenderingMode?) -> Image; nonisolated func symbolRenderingMode(_ m: SymbolRenderingMode?) -> Image }
+struct SymbolRenderingMode: Sendable { static let monochrome: SymbolRenderingMode; static let hierarchical: SymbolRenderingMode; static let palette: SymbolRenderingMode; static let multicolor: SymbolRenderingMode }
+struct SymbolVariants: Hashable, Sendable { static let none: SymbolVariants; static let fill: SymbolVariants; static let circle: SymbolVariants }
+@frozen struct EdgeInsets: Equatable, Sendable { var top: CGFloat; var leading: CGFloat; var bottom: CGFloat; var trailing: CGFloat; init(top: CGFloat, leading: CGFloat, bottom: CGFloat, trailing: CGFloat); init() }
+enum Edge: Int8, CaseIterable, Sendable { case top, leading, bottom, trailing; struct Set: OptionSet, Sendable { let rawValue: Int8; init(rawValue: Int8); static let top: Edge.Set; static let leading: Edge.Set; static let bottom: Edge.Set; static let trailing: Edge.Set; static let all: Edge.Set; static let horizontal: Edge.Set; static let vertical: Edge.Set; init(_ e: Edge) } }
+enum VerticalEdge: Int8, CaseIterable, Sendable { case top, bottom; struct Set: OptionSet, Sendable { let rawValue: Int8; init(rawValue: Int8); static let top: Set; static let bottom: Set; static let all: Set } }
+enum HorizontalEdge: Int8, CaseIterable, Sendable { case leading, trailing; struct Set: OptionSet, Sendable { let rawValue: Int8; init(rawValue: Int8); static let leading: Set; static let trailing: Set; static let all: Set } }
+enum Axis: Int8, CaseIterable, Sendable { case horizontal, vertical; struct Set: OptionSet, Sendable { let rawValue: Int8; init(rawValue: Int8); static let horizontal: Axis.Set; static let vertical: Axis.Set } }
+protocol AlignmentID { static func defaultValue(in context: ViewDimensions) -> CGFloat }
+struct ViewDimensions { var width: CGFloat { get }; var height: CGFloat { get }; subscript(g: HorizontalAlignment) -> CGFloat { get }; subscript(g: VerticalAlignment) -> CGFloat { get } }
+struct HorizontalAlignment: Equatable, Sendable { init(_ id: any AlignmentID.Type); static let leading: HorizontalAlignment; static let center: HorizontalAlignment; static let trailing: HorizontalAlignment }
+struct VerticalAlignment: Equatable, Sendable { init(_ id: any AlignmentID.Type); static let top: VerticalAlignment; static let center: VerticalAlignment; static let bottom: VerticalAlignment; static let firstTextBaseline: VerticalAlignment; static let lastTextBaseline: VerticalAlignment }
+@frozen struct Alignment: Equatable, Sendable { var horizontal: HorizontalAlignment; var vertical: VerticalAlignment; init(horizontal: HorizontalAlignment, vertical: VerticalAlignment); static let center: Alignment; static let leading: Alignment; static let trailing: Alignment; static let top: Alignment; static let bottom: Alignment; static let topLeading: Alignment; static let topTrailing: Alignment; static let bottomLeading: Alignment; static let bottomTrailing: Alignment; static let centerFirstTextBaseline: Alignment; static let leadingFirstTextBaseline: Alignment; static let trailingFirstTextBaseline: Alignment; static let leadingLastTextBaseline: Alignment; static let trailingLastTextBaseline: Alignment }
+enum TextAlignment: Hashable, CaseIterable, Sendable { case leading, center, trailing }
+enum ContentMode: Hashable, CaseIterable, Sendable { case fit, fill }
+enum BlendMode: Sendable { case normal, multiply, screen, overlay, darken, lighten, colorDodge, colorBurn, softLight, hardLight, difference, exclusion, hue, saturation, color, luminosity, sourceAtop, destinationOver, destinationOut, plusDarker, plusLighter }
+struct PinnedScrollableViews: OptionSet, Sendable { let rawValue: UInt32; init(rawValue: UInt32); static let sectionHeaders: PinnedScrollableViews; static let sectionFooters: PinnedScrollableViews }
+struct VStack<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) }
+struct HStack<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) }
+struct ZStack<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(alignment: Alignment = .center, @ViewBuilder content: () -> Content) }
+struct LazyVStack<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content) }
+struct LazyHStack<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content) }
+struct LazyVGrid<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content) }
+struct LazyHGrid<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(rows: [GridItem], alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content) }
+struct GridItem: Sendable { enum Size: Sendable { case fixed(CGFloat), flexible(minimum: CGFloat = 10, maximum: CGFloat = .infinity), adaptive(minimum: CGFloat, maximum: CGFloat = .infinity) }; var size: Size; var spacing: CGFloat?; var alignment: Alignment?; init(_ size: Size = .flexible(), spacing: CGFloat? = nil, alignment: Alignment? = nil) }
+struct Grid<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(alignment: Alignment = .center, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil, @ViewBuilder content: () -> Content) }
+struct GridRow<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> Content) }
+struct ViewThatFits<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) }
+struct ScrollView<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(_ axes: Axis.Set = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> Content) }
+struct ScrollViewReader<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: @escaping (ScrollViewProxy) -> Content) }
+struct ScrollViewProxy { func scrollTo<ID: Hashable>(_ id: ID, anchor: UnitPoint? = nil) }
+struct GeometryReader<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: @escaping (GeometryProxy) -> Content) }
+struct GeometryProxy { var size: CGSize { get }; var safeAreaInsets: EdgeInsets { get }; func frame(in s: CoordinateSpace) -> CGRect; func frame(in s: some CoordinateSpaceProtocol) -> CGRect; func bounds(of s: NamedCoordinateSpace) -> CGRect?; subscript<T>(a: Anchor<T>) -> T { get } }
+struct Anchor<Value> { struct Source { } }
+extension Anchor.Source where Value == CGRect { static var bounds: Anchor<CGRect>.Source { get }; static func rect(_ r: CGRect) -> Anchor<CGRect>.Source }
+extension Anchor.Source where Value == CGPoint { static var center: Anchor<CGPoint>.Source { get }; static var top: Anchor<CGPoint>.Source { get }; static var bottom: Anchor<CGPoint>.Source { get }; static var leading: Anchor<CGPoint>.Source { get }; static var trailing: Anchor<CGPoint>.Source { get } }
+extension Anchor: Equatable where Value: Equatable { static func == (a: Anchor, b: Anchor) -> Bool }
+enum CoordinateSpace: Hashable { case global, local, named(AnyHashable); static func named<H: Hashable>(_ h: H) -> CoordinateSpace }
+protocol CoordinateSpaceProtocol { var coordinateSpace: CoordinateSpace { get } }
+struct NamedCoordinateSpace: CoordinateSpaceProtocol, Equatable { var coordinateSpace: CoordinateSpace { get } }
+struct LocalCoordinateSpace: CoordinateSpaceProtocol { init(); var coordinateSpace: CoordinateSpace { get } }
+struct GlobalCoordinateSpace: CoordinateSpaceProtocol { init(); var coordinateSpace: CoordinateSpace { get } }
+extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace { static func named(_ n: some Hashable) -> NamedCoordinateSpace; static var scrollView: NamedCoordinateSpace { get }; static func scrollView(axis: Axis) -> Self }
+extension CoordinateSpaceProtocol where Self == LocalCoordinateSpace { static var local: LocalCoordinateSpace { get } }
+extension CoordinateSpaceProtocol where Self == GlobalCoordinateSpace { static var global: GlobalCoordinateSpace { get } }
+struct Spacer: View { typealias Body = Never; var body: Never { get }; nonisolated init(minLength: CGFloat? = nil) }
+struct Divider: View { typealias Body = Never; var body: Never { get }; nonisolated init() }
+struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content> { var data: Data; var content: (Data.Element) -> Content }
+extension ForEach: View where Content: View { typealias Body = Never; var body: Never { get }; nonisolated init(_ data: Data, @ViewBuilder content: @escaping (Data.Element) -> Content) where ID == Data.Element.ID, Data.Element: Identifiable; nonisolated init(_ data: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder content: @escaping (Data.Element) -> Content); nonisolated init<C>(_ data: Binding<C>, @ViewBuilder content: @escaping (Binding<C.Element>) -> Content) where Data == LazyMapSequence<C.Indices, (C.Index, ID)>, ID == C.Element.ID, C: MutableCollection, C: RandomAccessCollection, C.Element: Identifiable, C.Index: Hashable; nonisolated init<C>(_ data: Binding<C>, id: KeyPath<C.Element, ID>, @ViewBuilder content: @escaping (Binding<C.Element>) -> Content) where Data == LazyMapSequence<C.Indices, (C.Index, ID)>, C: MutableCollection, C: RandomAccessCollection, C.Index: Hashable }
+extension ForEach where Data == Range<Int>, ID == Int, Content: View { nonisolated init(_ data: Range<Int>, @ViewBuilder content: @escaping (Int) -> Content) }
+protocol DynamicViewContent<Data>: View { associatedtype Data: Collection; var data: Data { get } }
+extension DynamicViewContent { nonisolated func onDelete(perform: ((IndexSet) -> Void)?) -> some DynamicViewContent; nonisolated func onMove(perform: ((IndexSet, Int) -> Void)?) -> some DynamicViewContent; nonisolated func onInsert(of: [UTType], perform: @escaping (Int, [NSItemProvider]) -> Void) -> some DynamicViewContent; nonisolated func dropDestination<T: Transferable>(for: T.Type = T.self, action: @escaping ([T], Int) -> Void) -> some DynamicViewContent }
+extension ForEach: DynamicViewContent where Content: View { }
+struct Section<Parent, Content, Footer> { }
+extension Section: View where Parent: View, Content: View, Footer: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent, @ViewBuilder footer: () -> Footer) }
+extension Section where Parent == EmptyView, Content: View, Footer: View { nonisolated init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) }
+extension Section where Parent: View, Content: View, Footer == EmptyView { nonisolated init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent); nonisolated init(header: Parent, @ViewBuilder content: () -> Content) }
+extension Section where Parent: View, Content: View, Footer: View { nonisolated init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) }
+extension Section where Parent == EmptyView, Content: View, Footer == EmptyView { nonisolated init(@ViewBuilder content: () -> Content) }
+extension Section where Parent == Text, Content: View, Footer == EmptyView { nonisolated init(_ t: LocalizedStringKey, @ViewBuilder content: () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ t: S, @ViewBuilder content: () -> Content); nonisolated init(_ t: LocalizedStringKey, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) }
+struct Form<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: () -> Content) }
+struct List<SelectionValue, Content: View>: View { typealias Body = Never; var body: Never { get } }
+extension List where SelectionValue == Never { nonisolated init(@ViewBuilder content: () -> Content); nonisolated init<Data: RandomAccessCollection, Row: View>(_ data: Data, @ViewBuilder rowContent: @escaping (Data.Element) -> Row) where Content == ForEach<Data, Data.Element.ID, Row>, Data.Element: Identifiable; nonisolated init<Data: RandomAccessCollection, ID: Hashable, Row: View>(_ data: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder rowContent: @escaping (Data.Element) -> Row) where Content == ForEach<Data, ID, Row> }
+struct Button<Label: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> Label); nonisolated init(role: ButtonRole?, action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> Label); nonisolated init<I: AppIntent>(intent: I, @ViewBuilder label: () -> Label) }
+extension Button where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, action: @escaping @MainActor () -> Void); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, action: @escaping @MainActor () -> Void) }
+extension Button where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, role: ButtonRole?, action: @escaping @MainActor () -> Void); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, role: ButtonRole?, action: @escaping @MainActor () -> Void) }
+extension Button where Label == SwiftUI_Label<Text, Image> { nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, action: @escaping @MainActor () -> Void); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, systemImage: String, action: @escaping @MainActor () -> Void) }
+extension Button where Label == SwiftUI_Label<Text, Image> { nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, role: ButtonRole?, action: @escaping @MainActor () -> Void); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, systemImage: String, role: ButtonRole?, action: @escaping @MainActor () -> Void) }
+extension Button where Label == PrimitiveButtonStyleConfiguration.Label { nonisolated init(_ c: PrimitiveButtonStyleConfiguration) }
+struct ButtonRole: Equatable, Sendable { static let destructive: ButtonRole; static let cancel: ButtonRole; static let close: ButtonRole; static let confirm: ButtonRole }
+struct Label<Title: View, Icon: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder title: () -> Title, @ViewBuilder icon: () -> Icon) }
+typealias SwiftUI_Label = Label
+extension Label where Title == Text, Icon == Image { nonisolated init(_ titleKey: LocalizedStringKey, image: String); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, image: String) }
+extension Label where Title == Text, Icon == Image { nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, systemImage: String) }
+extension Label where Title == LabelStyleConfiguration.Title, Icon == LabelStyleConfiguration.Icon { nonisolated init(_ c: LabelStyleConfiguration) }
+struct Link<Label: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(destination: URL, @ViewBuilder label: () -> Label) }
+extension Link where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, destination: URL); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, destination: URL) }
+struct Menu<Label: View, Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label); nonisolated init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label, primaryAction: @escaping () -> Void) }
+extension Menu where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) }
+extension Menu where Label == SwiftUI_Label<Text, Image> { nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, systemImage: String, @ViewBuilder content: () -> Content) }
+struct Toggle<Label: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(isOn: Binding<Bool>, @ViewBuilder label: () -> Label) }
+extension Toggle where Label == ToggleStyleConfiguration.Label { nonisolated init(_ configuration: ToggleStyleConfiguration) }
+extension Toggle where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, isOn: Binding<Bool>) }
+extension Toggle where Label == SwiftUI_Label<Text, Image> { nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, isOn: Binding<Bool>); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, systemImage: String, isOn: Binding<Bool>) }
+struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label); nonisolated init(selection: Binding<SelectionValue>, label: Label, @ViewBuilder content: () -> Content) }
+extension Picker where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) }
+extension Picker where Label == SwiftUI_Label<Text, Image> { nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, systemImage: String, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) }
+struct Slider<Label: View, ValueLabel: View>: View { typealias Body = Never; var body: Never { get };  }
+extension Slider where Label == EmptyView, ValueLabel == EmptyView { nonisolated init<V: BinaryFloatingPoint>(value: Binding<V>, in b: ClosedRange<V> = 0...1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint; nonisolated init<V: BinaryFloatingPoint>(value: Binding<V>, in b: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint }
+extension Slider { nonisolated init<V: BinaryFloatingPoint>(value: Binding<V>, in b: ClosedRange<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label, @ViewBuilder minimumValueLabel: () -> ValueLabel, @ViewBuilder maximumValueLabel: () -> ValueLabel, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint; nonisolated init<V: BinaryFloatingPoint>(value: Binding<V>, in b: ClosedRange<V> = 0...1, @ViewBuilder label: () -> Label, @ViewBuilder minimumValueLabel: () -> ValueLabel, @ViewBuilder maximumValueLabel: () -> ValueLabel, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint }
+extension Slider where ValueLabel == EmptyView { nonisolated init<V: BinaryFloatingPoint>(value: Binding<V>, in b: ClosedRange<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint; nonisolated init<V: BinaryFloatingPoint>(value: Binding<V>, in b: ClosedRange<V> = 0...1, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint }
+struct Stepper<Label: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init<V: Strideable>(value: Binding<V>, in b: ClosedRange<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }); nonisolated init<V: Strideable>(value: Binding<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }); nonisolated init(@ViewBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in }) }
+extension Stepper where Label == Text { nonisolated init<V: Strideable>(_ titleKey: LocalizedStringKey, value: Binding<V>, in b: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }); @_disfavoredOverload nonisolated init<V: Strideable, S: StringProtocol>(_ title: S, value: Binding<V>, in b: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) }
+extension Stepper where Label == Text { nonisolated init<V: Strideable>(_ titleKey: LocalizedStringKey, value: Binding<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }); @_disfavoredOverload nonisolated init<V: Strideable, S: StringProtocol>(_ title: S, value: Binding<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) }
+extension Stepper where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in }); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in }) }
+struct TextField<Label: View>: View { typealias Body = Never; var body: Never { get };  }
+extension TextField where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, text: Binding<String>) }
+extension TextField where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>, axis: Axis); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, text: Binding<String>, axis: Axis) }
+extension TextField where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, text: Binding<String>, prompt: Text?) }
+extension TextField where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?, axis: Axis); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, text: Binding<String>, prompt: Text?, axis: Axis) }
+extension TextField where Label == Text { nonisolated init<F: ParseableFormatStyle>(_ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, format: F, prompt: Text? = nil) where F.FormatOutput == String; @_disfavoredOverload nonisolated init<F: ParseableFormatStyle, S: StringProtocol>(_ title: S, value: Binding<F.FormatInput>, format: F, prompt: Text? = nil) where F.FormatOutput == String }
+extension TextField where Label == Text { nonisolated init<F: ParseableFormatStyle>(_ titleKey: LocalizedStringKey, value: Binding<F.FormatInput?>, format: F, prompt: Text? = nil) where F.FormatOutput == String; @_disfavoredOverload nonisolated init<F: ParseableFormatStyle, S: StringProtocol>(_ title: S, value: Binding<F.FormatInput?>, format: F, prompt: Text? = nil) where F.FormatOutput == String }
+extension TextField where Label == Text { nonisolated init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, formatter: Formatter); @_disfavoredOverload nonisolated init<V, S: StringProtocol>(_ title: S, value: Binding<V>, formatter: Formatter) }
+struct SecureField<Label: View>: View { typealias Body = Never; var body: Never { get };  }
+extension SecureField where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, text: Binding<String>, prompt: Text? = nil) }
+extension TextField { nonisolated init(text: Binding<String>, prompt: Text? = nil, @ViewBuilder label: () -> Label); nonisolated init(text: Binding<String>, prompt: Text? = nil, axis: Axis, @ViewBuilder label: () -> Label) }
+struct TextEditor: View { typealias Body = Never; var body: Never { get }; nonisolated init(text: Binding<String>) }
+struct ProgressView<Label: View, CurrentValueLabel: View>: View { typealias Body = Never; var body: Never { get };  }
+extension ProgressView { nonisolated init(_ configuration: ProgressViewStyleConfiguration) where Label == ProgressViewStyleConfiguration.Label, CurrentValueLabel == ProgressViewStyleConfiguration.CurrentValueLabel }
+extension ProgressView where Label == EmptyView, CurrentValueLabel == EmptyView { nonisolated init(); nonisolated init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0); nonisolated init(timerInterval: ClosedRange<Date>, countsDown: Bool = true) }
+extension ProgressView where CurrentValueLabel == EmptyView { nonisolated init(@ViewBuilder label: () -> Label); nonisolated init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label) }
+extension ProgressView { nonisolated init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label, @ViewBuilder currentValueLabel: () -> CurrentValueLabel); nonisolated init(timerInterval: ClosedRange<Date>, countsDown: Bool = true, @ViewBuilder label: () -> Label, @ViewBuilder currentValueLabel: () -> CurrentValueLabel) }
+extension ProgressView where Label == Text, CurrentValueLabel == EmptyView { nonisolated init(_ titleKey: LocalizedStringKey); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S) }
+extension ProgressView where Label == Text, CurrentValueLabel == EmptyView { nonisolated init<V: BinaryFloatingPoint>(_ titleKey: LocalizedStringKey, value: V?, total: V = 1.0); @_disfavoredOverload nonisolated init<V: BinaryFloatingPoint, S: StringProtocol>(_ title: S, value: V?, total: V = 1.0) }
+struct Gauge<Label: View, CurrentValueLabel: View>: View { typealias Body = Never; var body: Never { get };  }
+extension Gauge { nonisolated init<V: BinaryFloatingPoint>(value: V, in b: ClosedRange<V> = 0...1, @ViewBuilder label: () -> Label, @ViewBuilder currentValueLabel: () -> CurrentValueLabel) }
+struct DisclosureGroup<Label: View, Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: @escaping () -> Content, @ViewBuilder label: () -> Label); nonisolated init(isExpanded: Binding<Bool>, @ViewBuilder content: @escaping () -> Content, @ViewBuilder label: () -> Label) }
+extension DisclosureGroup where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, @ViewBuilder content: @escaping () -> Content) }
+extension DisclosureGroup where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, isExpanded: Binding<Bool>, @ViewBuilder content: @escaping () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, isExpanded: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) }
+struct LabeledContent<Label: View, Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) }
+extension LabeledContent where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) }
+extension LabeledContent where Label == Text, Content == Text { nonisolated init<S2: StringProtocol>(_ titleKey: LocalizedStringKey, value: S2); @_disfavoredOverload nonisolated init<S2: StringProtocol, S: StringProtocol>(_ title: S, value: S2) }
+extension LabeledContent where Label == Text, Content == Text { nonisolated init<F: FormatStyle>(_ titleKey: LocalizedStringKey, value: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String; @_disfavoredOverload nonisolated init<F: FormatStyle, S: StringProtocol>(_ title: S, value: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String }
+struct GroupBox<Label: View, Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) }
+extension GroupBox where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) }
+struct ControlGroup<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: () -> Content) }
+struct EditButton: View { typealias Body = Never; var body: Never { get }; nonisolated init() }
+struct DatePicker<Label: View>: View { typealias Body = Never; var body: Never { get };  }
+struct DatePickerComponents: OptionSet, Sendable { let rawValue: UInt; init(rawValue: UInt); static let hourAndMinute: DatePickerComponents; static let date: DatePickerComponents }
+extension DatePicker where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, selection: Binding<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, selection: Binding<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) }
+extension DatePicker { nonisolated init(selection: Binding<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date], @ViewBuilder label: () -> Label) }
+extension DatePicker where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, selection: Binding<Date>, in range: ClosedRange<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, selection: Binding<Date>, in range: ClosedRange<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) }
+extension DatePicker { nonisolated init(selection: Binding<Date>, in range: ClosedRange<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date], @ViewBuilder label: () -> Label) }
+extension DatePicker where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, selection: Binding<Date>, in range: PartialRangeFrom<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, selection: Binding<Date>, in range: PartialRangeFrom<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) }
+extension DatePicker { nonisolated init(selection: Binding<Date>, in range: PartialRangeFrom<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date], @ViewBuilder label: () -> Label) }
+extension DatePicker where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, selection: Binding<Date>, in range: PartialRangeThrough<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, selection: Binding<Date>, in range: PartialRangeThrough<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) }
+extension DatePicker { nonisolated init(selection: Binding<Date>, in range: PartialRangeThrough<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date], @ViewBuilder label: () -> Label) }
+struct ColorPicker<Label: View>: View { typealias Body = Never; var body: Never { get };  }
+extension ColorPicker where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, selection: Binding<Color>, supportsOpacity: Bool = true); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, selection: Binding<Color>, supportsOpacity: Bool = true) }
+struct NavigationStack<Data, Root: View>: View { typealias Body = Never; var body: Never { get };  }
+extension NavigationStack { nonisolated init(@ViewBuilder root: () -> Root) where Data == NavigationPath; nonisolated init(path: Binding<NavigationPath>, @ViewBuilder root: () -> Root) where Data == NavigationPath; nonisolated init(path: Binding<Data>, @ViewBuilder root: () -> Root) where Data: MutableCollection, Data: RandomAccessCollection, Data: RangeReplaceableCollection, Data.Element: Hashable }
+struct NavigationPath: Equatable { init(); init<S: Sequence>(_ e: S) where S.Element: Hashable; var count: Int { get }; var isEmpty: Bool { get }; mutating func append<V: Hashable>(_ v: V); mutating func removeLast(_ k: Int = 1) }
+struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: View { typealias Body = Never; var body: Never { get };  }
+extension NavigationSplitView where Content == EmptyView { nonisolated init(@ViewBuilder sidebar: () -> Sidebar, @ViewBuilder detail: () -> Detail) }
+struct NavigationLink<Label: View, Destination: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder destination: () -> Destination, @ViewBuilder label: () -> Label); nonisolated init(destination: Destination, @ViewBuilder label: () -> Label) }
+struct Tab<Value, Content, Label> { }
+@MainActor @preconcurrency protocol TabContent<TabValue> { associatedtype TabValue: Hashable }
+struct TabRole: Hashable { static var search: TabRole { get } }
+extension Tab: TabContent where Value: Hashable { typealias TabValue = Value }
+extension TabContent { nonisolated func badge(_ n: Int) -> some TabContent<TabValue> }
+extension Tab where Value: Hashable, Content: View, Label == DefaultTabLabel { init(_ t: LocalizedStringKey, systemImage: String, value: Value, @ViewBuilder content: () -> Content); @_disfavoredOverload init<S: StringProtocol>(_ t: S, systemImage: String, value: Value, @ViewBuilder content: () -> Content); init(_ t: LocalizedStringKey, systemImage: String, value: Value, role: TabRole?, @ViewBuilder content: () -> Content); @_disfavoredOverload init<S: StringProtocol>(_ t: S, systemImage: String, value: Value, role: TabRole?, @ViewBuilder content: () -> Content) }
+struct DefaultTabLabel: View { typealias Body = Never; var body: Never { get } }
+@resultBuilder struct TabContentBuilder<V: Hashable> { static func buildExpression<C: TabContent<V>>(_ c: C) -> C; static func buildBlock(_ c: any TabContent<V>...) -> _TabSet<V>; static func buildOptional(_ c: _TabSet<V>?) -> _TabSet<V> }
+struct _TabSet<V: Hashable>: TabContent, View { typealias TabValue = V; typealias Body = Never; var body: Never { get } }
+extension TabView { nonisolated init<C: TabContent<SelectionValue>>(selection: Binding<SelectionValue>, @TabContentBuilder<SelectionValue> content: () -> C) where Content == _TabSet<SelectionValue> }
+extension NavigationLink where Destination == Never { nonisolated init<P: Hashable>(value: P?, @ViewBuilder label: () -> Label) }
+extension NavigationLink where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, @ViewBuilder destination: () -> Destination); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, @ViewBuilder destination: () -> Destination) }
+extension NavigationLink where Label == Text { nonisolated init(_ titleKey: LocalizedStringKey, destination: Destination); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, destination: Destination) }
+extension NavigationLink where Label == Text, Destination == Never { nonisolated init<P: Hashable>(_ titleKey: LocalizedStringKey, value: P?); @_disfavoredOverload nonisolated init<P: Hashable, S: StringProtocol>(_ title: S, value: P?) }
+struct TabView<SelectionValue: Hashable, Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(selection: Binding<SelectionValue>?, @ViewBuilder content: () -> Content); nonisolated init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) }
+extension TabView where SelectionValue == Int { nonisolated init(@ViewBuilder content: () -> Content) }
+struct TimelineView<Schedule: TimelineSchedule, Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(_ s: Schedule, @ViewBuilder content: @escaping (TimelineViewDefaultContext) -> Content) }
+protocol TimelineSchedule { }
+struct TimelineViewDefaultContext { var date: Date { get }; var cadence: Int { get } }
+struct AnimationTimelineSchedule: TimelineSchedule { init(minimumInterval: Double? = nil, paused: Bool = false) }
+struct PeriodicTimelineSchedule: TimelineSchedule { init(from: Date, by: TimeInterval) }
+struct EveryMinuteTimelineSchedule: TimelineSchedule { init() }
+extension TimelineSchedule where Self == AnimationTimelineSchedule { static var animation: AnimationTimelineSchedule { get }; static func animation(minimumInterval: Double? = nil, paused: Bool = false) -> AnimationTimelineSchedule }
+extension TimelineSchedule where Self == PeriodicTimelineSchedule { static func periodic(from: Date, by: TimeInterval) -> PeriodicTimelineSchedule }
+extension TimelineSchedule where Self == EveryMinuteTimelineSchedule { static var everyMinute: EveryMinuteTimelineSchedule { get } }
+struct Canvas<Symbols: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear, rendersAsynchronously: Bool = false, renderer: @escaping (inout GraphicsContext, CGSize) -> Void, @ViewBuilder symbols: () -> Symbols) }
+extension Canvas where Symbols == EmptyView { nonisolated init(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear, rendersAsynchronously: Bool = false, renderer: @escaping (inout GraphicsContext, CGSize) -> Void) }
+enum ColorRenderingMode: Sendable { case nonLinear, linear, extendedLinear }
+struct ContentUnavailableView<Label: View, Description: View, Actions: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder label: () -> Label, @ViewBuilder description: () -> Description = { EmptyView() }, @ViewBuilder actions: () -> Actions = { EmptyView() }) }
+extension ContentUnavailableView where Label == SwiftUI_Label<Text, Image>, Description == Text?, Actions == EmptyView { nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, description: Text? = nil); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ title: S, systemImage: String, description: Text? = nil) }
+struct SearchUnavailableContent { struct Label: View { typealias Body = Never; var body: Never { get } }; struct Description: View { typealias Body = Never; var body: Never { get } }; struct Actions: View { typealias Body = Never; var body: Never { get } } }
+extension ContentUnavailableView where Label == SearchUnavailableContent.Label, Description == SearchUnavailableContent.Description, Actions == SearchUnavailableContent.Actions { static var search: ContentUnavailableView<Label, Description, Actions> { get }; static func search(text: String) -> ContentUnavailableView<Label, Description, Actions> }
+struct ShareLink<Label: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(item: URL, subject: Text? = nil, message: Text? = nil, @ViewBuilder label: () -> Label); nonisolated init(item: String, subject: Text? = nil, message: Text? = nil, @ViewBuilder label: () -> Label); nonisolated init<I: Transferable>(item: I, subject: Text? = nil, message: Text? = nil, preview: SharePreview, @ViewBuilder label: () -> Label); nonisolated init(items: [URL], subject: Text? = nil, message: Text? = nil, @ViewBuilder label: () -> Label) }
+extension ShareLink where Label == SwiftUI_Label<Text, Image> { nonisolated init(item: URL, subject: Text? = nil, message: Text? = nil); nonisolated init(item: String, subject: Text? = nil, message: Text? = nil); nonisolated init(_ t: LocalizedStringKey, item: URL, subject: Text? = nil, message: Text? = nil); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ t: S, item: URL, subject: Text? = nil, message: Text? = nil); nonisolated init(_ t: LocalizedStringKey, item: String, subject: Text? = nil, message: Text? = nil); @_disfavoredOverload nonisolated init<S: StringProtocol>(_ t: S, item: String, subject: Text? = nil, message: Text? = nil); nonisolated init<I: Transferable>(item: I, subject: Text? = nil, message: Text? = nil, preview: SharePreview) }
+struct SharePreview { init(_ t: Text, image: Image); init(_ t: Text); init(_ t: LocalizedStringKey, image: Image, icon: Image); init(_ t: LocalizedStringKey, image: Image); init(_ t: LocalizedStringKey); @_disfavoredOverload init<S: StringProtocol>(_ t: S, image: Image); @_disfavoredOverload init<S: StringProtocol>(_ t: S) }
+protocol Transferable { }
+extension Image: Transferable {}
+extension String: Transferable {}
+extension URL: Transferable {}
+extension Data: Transferable {}
+struct AsyncImage<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init<I: View, P: View>(url: URL?, scale: CGFloat = 1, @ViewBuilder content: @escaping (Image) -> I, @ViewBuilder placeholder: @escaping () -> P) where Content == _ConditionalContent<I, P>; nonisolated init(url: URL?, scale: CGFloat = 1, transaction: Transaction = Transaction(), @ViewBuilder content: @escaping (AsyncImagePhase) -> Content) }
+extension MutableCollection { mutating func move(fromOffsets: IndexSet, toOffset: Int) }
+extension RangeReplaceableCollection where Self: MutableCollection { mutating func remove(atOffsets: IndexSet) }
+enum AsyncImagePhase { case empty, success(Image), failure(Error); var image: Image? { get } }
+struct PasteButton: View { typealias Body = Never; var body: Never { get }; nonisolated init<T: Transferable>(payloadType: T.Type, onPaste: @escaping ([T]) -> Void) }
+extension View {
+ nonisolated func modifier<T>(_ m: T) -> ModifiedContent<Self, T>
+ nonisolated func frame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> some View
+ nonisolated func frame(minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil, alignment: Alignment = .center) -> some View
+ nonisolated func padding(_ i: EdgeInsets) -> some View
+ nonisolated func padding(_ e: Edge.Set = .all, _ l: CGFloat? = nil) -> some View
+ nonisolated func padding(_ l: CGFloat) -> some View
+ nonisolated func scenePadding(_ e: Edge.Set = .all) -> some View
+ nonisolated func font(_ f: Font?) -> some View
+ nonisolated func fontWeight(_ w: Font.Weight?) -> some View
+ nonisolated func fontDesign(_ w: Font.Design?) -> some View
+ nonisolated func fontWidth(_ w: Font.Width?) -> some View
+ nonisolated func bold(_ b: Bool = true) -> some View
+ nonisolated func italic(_ b: Bool = true) -> some View
+ nonisolated func monospaced(_ b: Bool = true) -> some View
+ nonisolated func monospacedDigit() -> some View
+ nonisolated func underline(_ a: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View
+ nonisolated func strikethrough(_ a: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View
+ nonisolated func kerning(_ k: CGFloat) -> some View
+ nonisolated func tracking(_ k: CGFloat) -> some View
+ nonisolated func baselineOffset(_ k: CGFloat) -> some View
+ nonisolated func textCase(_ c: Text.Case?) -> some View
+ nonisolated func textScale(_ s: Text.Scale, isEnabled: Bool = true) -> some View
+ nonisolated func foregroundColor(_ c: Color?) -> some View
+ nonisolated func foregroundStyle<S: ShapeStyle>(_ s: S) -> some View
+ nonisolated func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ a: S1, _ b: S2) -> some View
+ nonisolated func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle, S3: ShapeStyle>(_ a: S1, _ b: S2, _ c: S3) -> some View
+ nonisolated func tint<S: ShapeStyle>(_ s: S?) -> some View
+ nonisolated func tint(_ c: Color?) -> some View
+ nonisolated func accentColor(_ c: Color?) -> some View
+ nonisolated func background<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View
+ @_disfavoredOverload nonisolated func background<V: View>(_ v: V, alignment: Alignment = .center) -> some View
+ nonisolated func background(ignoresSafeAreaEdges: Edge.Set = .all) -> some View
+ nonisolated func background<S: ShapeStyle>(_ s: S, ignoresSafeAreaEdges: Edge.Set = .all) -> some View
+ nonisolated func background<S: ShapeStyle, T: Shape>(_ s: S, in t: T, fillStyle: FillStyle = FillStyle()) -> some View
+ nonisolated func background<T: Shape>(in t: T, fillStyle: FillStyle = FillStyle()) -> some View
+ nonisolated func backgroundStyle<S: ShapeStyle>(_ s: S) -> some View
+ nonisolated func overlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View
+ @_disfavoredOverload nonisolated func overlay<V: View>(_ v: V, alignment: Alignment = .center) -> some View
+ nonisolated func overlay<S: ShapeStyle>(_ s: S, ignoresSafeAreaEdges: Edge.Set = .all) -> some View
+ nonisolated func overlay<S: ShapeStyle, T: Shape>(_ s: S, in t: T, fillStyle: FillStyle = FillStyle()) -> some View
+ nonisolated func mask<M: View>(alignment: Alignment = .center, @ViewBuilder _ m: () -> M) -> some View
+ nonisolated func mask<M: View>(_ m: M) -> some View
+ nonisolated func border<S: ShapeStyle>(_ s: S, width: CGFloat = 1) -> some View
+ nonisolated func clipShape<S: Shape>(_ s: S, style: FillStyle = FillStyle()) -> some View
+ nonisolated func clipped(antialiased: Bool = false) -> some View
+ nonisolated func cornerRadius(_ r: CGFloat, antialiased: Bool = true) -> some View
+ nonisolated func contentShape<S: Shape>(_ s: S, eoFill: Bool = false) -> some View
+ nonisolated func contentShape<S: Shape>(_ k: ContentShapeKinds, _ s: S, eoFill: Bool = false) -> some View
+ nonisolated func shadow(color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View
+ nonisolated func opacity(_ o: Double) -> some View
+ nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> some View
+ nonisolated func brightness(_ a: Double) -> some View
+ nonisolated func contrast(_ a: Double) -> some View
+ nonisolated func saturation(_ a: Double) -> some View
+ nonisolated func grayscale(_ a: Double) -> some View
+ nonisolated func hueRotation(_ a: Angle) -> some View
+ nonisolated func colorInvert() -> some View
+ nonisolated func colorMultiply(_ c: Color) -> some View
+ nonisolated func luminanceToAlpha() -> some View
+ nonisolated func blendMode(_ m: BlendMode) -> some View
+ nonisolated func compositingGroup() -> some View
+ nonisolated func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> some View
+ nonisolated func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some View
+ nonisolated func scaleEffect(_ s: CGSize, anchor: UnitPoint = .center) -> some View
+ nonisolated func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> some View
+ nonisolated func rotationEffect(_ a: Angle, anchor: UnitPoint = .center) -> some View
+ nonisolated func rotation3DEffect(_ a: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint = .center, anchorZ: CGFloat = 0, perspective: CGFloat = 1) -> some View
+ nonisolated func offset(_ o: CGSize) -> some View
+ nonisolated func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View
+ nonisolated func position(_ p: CGPoint) -> some View
+ nonisolated func position(x: CGFloat = 0, y: CGFloat = 0) -> some View
+ nonisolated func transformEffect(_ t: CGAffineTransform) -> some View
+ nonisolated func geometryGroup() -> some View
+ nonisolated func visualEffect(_ e: @escaping @Sendable (EmptyVisualEffect, GeometryProxy) -> some VisualEffect) -> some View
+ nonisolated func aspectRatio(_ r: CGFloat? = nil, contentMode: ContentMode) -> some View
+ nonisolated func aspectRatio(_ r: CGSize, contentMode: ContentMode) -> some View
+ nonisolated func scaledToFit() -> some View
+ nonisolated func scaledToFill() -> some View
+ nonisolated func fixedSize() -> some View
+ nonisolated func fixedSize(horizontal: Bool, vertical: Bool) -> some View
+ nonisolated func layoutPriority(_ v: Double) -> some View
+ nonisolated func zIndex(_ v: Double) -> some View
+ nonisolated func hidden() -> some View
+ @preconcurrency nonisolated func alignmentGuide(_ g: HorizontalAlignment, computeValue: @escaping @Sendable (ViewDimensions) -> CGFloat) -> some View
+ @preconcurrency nonisolated func alignmentGuide(_ g: VerticalAlignment, computeValue: @escaping @Sendable (ViewDimensions) -> CGFloat) -> some View
+ nonisolated func containerRelativeFrame(_ a: Axis.Set, alignment: Alignment = .center) -> some View
+ nonisolated func containerRelativeFrame(_ a: Axis.Set, alignment: Alignment = .center, _ l: @escaping (CGFloat, Axis) -> CGFloat) -> some View
+ nonisolated func containerRelativeFrame(_ a: Axis.Set, count: Int, span: Int = 1, spacing: CGFloat, alignment: Alignment = .center) -> some View
+ nonisolated func lineLimit(_ n: Int?) -> some View
+ nonisolated func lineLimit(_ n: Int, reservesSpace: Bool) -> some View
+ nonisolated func lineLimit(_ n: ClosedRange<Int>) -> some View
+ nonisolated func lineLimit(_ n: PartialRangeFrom<Int>) -> some View
+ nonisolated func lineLimit(_ n: PartialRangeThrough<Int>) -> some View
+ nonisolated func lineSpacing(_ n: CGFloat) -> some View
+ nonisolated func minimumScaleFactor(_ n: CGFloat) -> some View
+ nonisolated func allowsTightening(_ n: Bool) -> some View
+ nonisolated func truncationMode(_ n: Text.TruncationMode) -> some View
+ nonisolated func multilineTextAlignment(_ n: TextAlignment) -> some View
+ nonisolated func flipsForRightToLeftLayoutDirection(_ n: Bool) -> some View
+ nonisolated func ignoresSafeArea(_ r: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View
+ nonisolated func edgesIgnoringSafeArea(_ e: Edge.Set) -> some View
+ nonisolated func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View
+ nonisolated func safeAreaInset<V: View>(edge: HorizontalEdge, alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View
+ nonisolated func safeAreaPadding(_ e: Edge.Set = .all, _ l: CGFloat? = nil) -> some View
+ nonisolated func safeAreaPadding(_ l: CGFloat) -> some View
+ nonisolated func safeAreaPadding(_ l: EdgeInsets) -> some View
+ nonisolated func onAppear(perform: (() -> Void)? = nil) -> some View
+ nonisolated func onDisappear(perform: (() -> Void)? = nil) -> some View
+ nonisolated func task(priority: TaskPriority = .userInitiated, @_inheritActorContext _ a: @escaping @isolated(any) @Sendable () async -> Void) -> some View
+ nonisolated func task<T: Equatable>(id: T, priority: TaskPriority = .userInitiated, @_inheritActorContext _ a: @escaping @isolated(any) @Sendable () async -> Void) -> some View
+ nonisolated func onChange<V: Equatable>(of v: V, perform: @escaping (V) -> Void) -> some View
+ nonisolated func onChange<V: Equatable>(of v: V, initial: Bool = false, _ a: @escaping (V, V) -> Void) -> some View
+ nonisolated func onChange<V: Equatable>(of v: V, initial: Bool = false, _ a: @escaping () -> Void) -> some View
+ nonisolated func onReceive<P: Publisher>(_ p: P, perform: @escaping (P.Output) -> Void) -> some View where P.Failure == Never
+ nonisolated func onTapGesture(count: Int = 1, perform: @escaping () -> Void) -> some View
+ nonisolated func onTapGesture(count: Int = 1, coordinateSpace: some CoordinateSpaceProtocol = .local, perform: @escaping (CGPoint) -> Void) -> some View
+ nonisolated func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, perform: @escaping () -> Void, onPressingChanged: ((Bool) -> Void)? = nil) -> some View
+ nonisolated func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, pressing: ((Bool) -> Void)? = nil, perform: @escaping () -> Void) -> some View
+ nonisolated func onScrollVisibilityChange(threshold: Double = 0.5, _ a: @escaping (Bool) -> Void) -> some View
+ nonisolated func gesture<T: Gesture>(_ g: T, including: GestureMask = .all) -> some View
+ nonisolated func simultaneousGesture<T: Gesture>(_ g: T, including: GestureMask = .all) -> some View
+ nonisolated func highPriorityGesture<T: Gesture>(_ g: T, including: GestureMask = .all) -> some View
+ nonisolated func allowsHitTesting(_ e: Bool) -> some View
+ nonisolated func disabled(_ e: Bool) -> some View
+ nonisolated func animation<V: Equatable>(_ a: Animation?, value: V) -> some View
+ nonisolated func animation(_ a: Animation?) -> some View
+ nonisolated func transition(_ t: AnyTransition) -> some View
+ nonisolated func transition<T: Transition>(_ t: T) -> some View
+ nonisolated func contentTransition(_ t: ContentTransition) -> some View
+ nonisolated func transaction(_ t: @escaping (inout Transaction) -> Void) -> some View
+ nonisolated func matchedGeometryEffect<ID: Hashable>(id: ID, in n: Namespace.ID, properties: MatchedGeometryProperties = .frame, anchor: UnitPoint = .center, isSource: Bool = true) -> some View
+ nonisolated func phaseAnimator<P: Equatable>(_ p: some Sequence<P>, @ViewBuilder content: @escaping (PlaceholderContentView<Self>, P) -> some View, animation: @escaping (P) -> Animation? = { _ in .default }) -> some View
+ nonisolated func phaseAnimator<P: Equatable>(_ p: some Sequence<P>, trigger: some Equatable, @ViewBuilder content: @escaping (PlaceholderContentView<Self>, P) -> some View, animation: @escaping (P) -> Animation? = { _ in .default }) -> some View
+ nonisolated func keyframeAnimator<Value>(initialValue: Value, repeating: Bool = true, @ViewBuilder content: @escaping @Sendable (PlaceholderContentView<Self>, Value) -> some View, @KeyframesBuilder<Value> keyframes: @escaping (Value) -> some Keyframes) -> some View
+ nonisolated func keyframeAnimator<Value>(initialValue: Value, trigger: some Equatable, @ViewBuilder content: @escaping @Sendable (PlaceholderContentView<Self>, Value) -> some View, @KeyframesBuilder<Value> keyframes: @escaping (Value) -> some Keyframes) -> some View
+ nonisolated func scrollTransition(_ c: ScrollTransitionConfiguration = .interactive, axis: Axis? = nil, transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect) -> some View
+ nonisolated func scrollTransition(topLeading: ScrollTransitionConfiguration, bottomTrailing: ScrollTransitionConfiguration, axis: Axis? = nil, transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect) -> some View
+ nonisolated func scrollIndicators(_ v: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> some View
+ nonisolated func scrollDisabled(_ d: Bool) -> some View
+ nonisolated func scrollClipDisabled(_ d: Bool = true) -> some View
+ nonisolated func scrollContentBackground(_ v: Visibility) -> some View
+ nonisolated func scrollDismissesKeyboard(_ m: ScrollDismissesKeyboardMode) -> some View
+ nonisolated func scrollBounceBehavior(_ m: ScrollBounceBehavior, axes: Axis.Set = [.vertical]) -> some View
+ nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> some View
+ nonisolated func scrollTargetBehavior(_ b: some ScrollTargetBehavior) -> some View
+ nonisolated func scrollPosition(id: Binding<(some Hashable)?>, anchor: UnitPoint? = nil) -> some View
+ nonisolated func defaultScrollAnchor(_ a: UnitPoint?) -> some View
+ nonisolated func contentMargins(_ e: Edge.Set = .all, _ l: CGFloat?, for p: ContentMarginPlacement = .automatic) -> some View
+ nonisolated func contentMargins(_ l: CGFloat, for p: ContentMarginPlacement = .automatic) -> some View
+ nonisolated func refreshable(action: @escaping @Sendable () async -> Void) -> some View
+ nonisolated func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey) -> some View
+ nonisolated func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil) -> some View
+ @_disfavoredOverload nonisolated func searchable<S: StringProtocol>(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: S) -> some View
+ nonisolated func searchable(text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey) -> some View
+ nonisolated func id<ID: Hashable>(_ i: ID) -> some View
+ nonisolated func tag<V: Hashable>(_ v: V, includeOptional: Bool = true) -> some View
+ nonisolated func environment<V>(_ k: WritableKeyPath<EnvironmentValues, V>, _ v: V) -> some View
+ nonisolated func environmentObject<T: ObservableObject>(_ o: T) -> some View
+ nonisolated func transformEnvironment<V>(_ k: WritableKeyPath<EnvironmentValues, V>, transform: @escaping (inout V) -> Void) -> some View
+ nonisolated func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> some View
+ nonisolated func transformPreference<K: PreferenceKey>(_ k: K.Type = K.self, _ c: @escaping (inout K.Value) -> Void) -> some View
+ nonisolated func onPreferenceChange<K: PreferenceKey>(_ k: K.Type = K.self, perform: @escaping (K.Value) -> Void) -> some View where K.Value: Equatable
+ nonisolated func anchorPreference<A, K: PreferenceKey>(key: K.Type = K.self, value: Anchor<A>.Source, transform: @escaping (Anchor<A>) -> K.Value) -> some View
+ nonisolated func transformAnchorPreference<A, K: PreferenceKey>(key: K.Type = K.self, value: Anchor<A>.Source, transform: @escaping (inout K.Value, Anchor<A>) -> Void) -> some View
+ nonisolated func overlayPreferenceValue<K: PreferenceKey, V: View>(_ k: K.Type = K.self, alignment: Alignment = .center, @ViewBuilder _ t: @escaping (K.Value) -> V) -> some View
+ nonisolated func backgroundPreferenceValue<K: PreferenceKey, V: View>(_ k: K.Type = K.self, alignment: Alignment = .center, @ViewBuilder _ t: @escaping (K.Value) -> V) -> some View
+ nonisolated func coordinateSpace(_ n: NamedCoordinateSpace) -> some View
+ nonisolated func coordinateSpace<T: Hashable>(name: T) -> some View
+ nonisolated func onGeometryChange<T: Equatable & Sendable>(for t: T.Type, of: @escaping @Sendable (GeometryProxy) -> T, action: @escaping (T) -> Void) -> some View
+ nonisolated func onGeometryChange<T: Equatable & Sendable>(for t: T.Type, of: @escaping @Sendable (GeometryProxy) -> T, action: @escaping (T, T) -> Void) -> some View
+ nonisolated func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> some View
+ nonisolated func gridCellColumns(_ n: Int) -> some View
+ nonisolated func gridCellAnchor(_ n: UnitPoint) -> some View
+ nonisolated func gridCellUnsizedAxes(_ n: Axis.Set) -> some View
+ nonisolated func gridColumnAlignment(_ n: HorizontalAlignment) -> some View
+ nonisolated func focused(_ c: FocusState<Bool>.Binding) -> some View
+ nonisolated func focused<V: Hashable>(_ b: FocusState<V>.Binding, equals: V) -> some View
+ nonisolated func onSubmit(of t: SubmitTriggers = .text, _ a: @escaping () -> Void) -> some View
+ nonisolated func submitLabel(_ l: SubmitLabel) -> some View
+ nonisolated func keyboardType(_ t: UIKeyboardType) -> some View
+ nonisolated func textContentType(_ t: UITextContentType?) -> some View
+ nonisolated func textInputAutocapitalization(_ t: TextInputAutocapitalization?) -> some View
+ nonisolated func autocorrectionDisabled(_ t: Bool = true) -> some View
+ nonisolated func disableAutocorrection(_ t: Bool?) -> some View
+ nonisolated func textSelection<S: TextSelectability>(_ s: S) -> some View
+ nonisolated func labelsHidden() -> some View
+ nonisolated func privacySensitive(_ s: Bool = true) -> some View
+ nonisolated func redacted(reason: RedactionReasons) -> some View
+ nonisolated func unredacted() -> some View
+ nonisolated func dynamicTypeSize(_ s: DynamicTypeSize) -> some View
+ nonisolated func dynamicTypeSize<T: RangeExpression>(_ s: T) -> some View where T.Bound == DynamicTypeSize
+ nonisolated func preferredColorScheme(_ s: ColorScheme?) -> some View
+ nonisolated func colorScheme(_ s: ColorScheme) -> some View
+ nonisolated func statusBarHidden(_ s: Bool = true) -> some View
+ nonisolated func persistentSystemOverlays(_ v: Visibility) -> some View
+ nonisolated func defersSystemGestures(on: Edge.Set) -> some View
+ nonisolated func imageScale(_ s: Image.Scale) -> some View
+ nonisolated func symbolRenderingMode(_ s: SymbolRenderingMode?) -> some View
+ nonisolated func symbolVariant(_ s: SymbolVariants) -> some View
+ nonisolated func symbolEffect<T: IndefiniteSymbolEffect & SymbolEffect>(_ e: T, options: SymbolEffectOptions = .default, isActive: Bool = true) -> some View
+ nonisolated func symbolEffect<T: DiscreteSymbolEffect & SymbolEffect, U: Equatable>(_ e: T, options: SymbolEffectOptions = .default, value: U) -> some View
+ nonisolated func symbolEffectsRemoved(_ b: Bool = true) -> some View
+ nonisolated func sensoryFeedback<T: Equatable>(_ f: SensoryFeedback, trigger: T) -> some View
+ nonisolated func sensoryFeedback<T: Equatable>(_ f: SensoryFeedback, trigger: T, condition: @escaping (T, T) -> Bool) -> some View
+ nonisolated func sensoryFeedback<T: Equatable>(trigger: T, _ f: @escaping (T, T) -> SensoryFeedback?) -> some View
+ nonisolated func buttonStyle<S: ButtonStyle>(_ s: S) -> some View
+ nonisolated func buttonStyle<S: PrimitiveButtonStyle>(_ s: S) -> some View
+ nonisolated func buttonBorderShape(_ s: ButtonBorderShape) -> some View
+ nonisolated func buttonRepeatBehavior(_ s: ButtonRepeatBehavior) -> some View
+ nonisolated func controlSize(_ s: ControlSize) -> some View
+ nonisolated func controlGroupStyle<S: ControlGroupStyle>(_ s: S) -> some View
+ nonisolated func labelStyle<S: LabelStyle>(_ s: S) -> some View
+ nonisolated func toggleStyle<S: ToggleStyle>(_ s: S) -> some View
+ nonisolated func pickerStyle<S: PickerStyle>(_ s: S) -> some View
+ nonisolated func datePickerStyle<S: DatePickerStyle>(_ s: S) -> some View
+ nonisolated func listStyle<S: ListStyle>(_ s: S) -> some View
+ nonisolated func formStyle<S: FormStyle>(_ s: S) -> some View
+ nonisolated func menuStyle<S: MenuStyle>(_ s: S) -> some View
+ nonisolated func menuOrder(_ s: MenuOrder) -> some View
+ nonisolated func menuIndicator(_ s: Visibility) -> some View
+ nonisolated func menuActionDismissBehavior(_ s: MenuActionDismissBehavior) -> some View
+ nonisolated func textFieldStyle<S: TextFieldStyle>(_ s: S) -> some View
+ nonisolated func progressViewStyle<S: ProgressViewStyle>(_ s: S) -> some View
+ nonisolated func gaugeStyle<S: GaugeStyle>(_ s: S) -> some View
+ nonisolated func groupBoxStyle<S: GroupBoxStyle>(_ s: S) -> some View
+ nonisolated func disclosureGroupStyle<S: DisclosureGroupStyle>(_ s: S) -> some View
+ nonisolated func tabViewStyle<S: TabViewStyle>(_ s: S) -> some View
+ nonisolated func indexViewStyle<S: IndexViewStyle>(_ s: S) -> some View
+ nonisolated func tabItem<V: View>(@ViewBuilder _ l: () -> V) -> some View
+ nonisolated func badge(_ n: Int) -> some View
+ nonisolated func badge(_ n: Text?) -> some View
+ nonisolated func badge(_ n: LocalizedStringKey?) -> some View
+ nonisolated func listRowInsets(_ i: EdgeInsets?) -> some View
+ nonisolated func listRowBackground<V: View>(_ v: V?) -> some View
+ nonisolated func listRowSeparator(_ v: Visibility, edges: VerticalEdge.Set = .all) -> some View
+ nonisolated func listRowSeparatorTint(_ v: Color?, edges: VerticalEdge.Set = .all) -> some View
+ nonisolated func listSectionSeparator(_ v: Visibility, edges: VerticalEdge.Set = .all) -> some View
+ nonisolated func listRowSpacing(_ v: CGFloat?) -> some View
+ nonisolated func listSectionSpacing(_ v: CGFloat) -> some View
+ nonisolated func listSectionSpacing(_ v: ListSectionSpacing) -> some View
+ nonisolated func headerProminence(_ v: Prominence) -> some View
+ nonisolated func swipeActions<T: View>(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> T) -> some View
+ nonisolated func contextMenu<M: View>(@ViewBuilder menuItems: () -> M) -> some View
+ nonisolated func contextMenu<M: View, P: View>(@ViewBuilder menuItems: () -> M, @ViewBuilder preview: () -> P) -> some View
+ nonisolated func sheet<C: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> C) -> some View
+ nonisolated func sheet<I: Identifiable, C: View>(item: Binding<I?>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping (I) -> C) -> some View
+ nonisolated func fullScreenCover<C: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> C) -> some View
+ nonisolated func fullScreenCover<I: Identifiable, C: View>(item: Binding<I?>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping (I) -> C) -> some View
+ nonisolated func popover<C: View>(isPresented: Binding<Bool>, attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds), arrowEdge: Edge? = nil, @ViewBuilder content: @escaping () -> C) -> some View
+ nonisolated func popover<I: Identifiable, C: View>(item: Binding<I?>, attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds), arrowEdge: Edge? = nil, @ViewBuilder content: @escaping (I) -> C) -> some View
+ nonisolated func presentationDetents(_ d: Set<PresentationDetent>) -> some View
+ nonisolated func presentationDetents(_ d: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View
+ nonisolated func presentationDragIndicator(_ d: Visibility) -> some View
+ nonisolated func presentationCornerRadius(_ d: CGFloat?) -> some View
+ nonisolated func presentationBackground<S: ShapeStyle>(_ s: S) -> some View
+ nonisolated func presentationBackground<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View
+ nonisolated func presentationBackgroundInteraction(_ d: PresentationBackgroundInteraction) -> some View
+ nonisolated func presentationCompactAdaptation(_ d: PresentationAdaptation) -> some View
+ nonisolated func presentationCompactAdaptation(horizontal: PresentationAdaptation, vertical: PresentationAdaptation) -> some View
+ nonisolated func presentationContentInteraction(_ d: PresentationContentInteraction) -> some View
+ nonisolated func interactiveDismissDisabled(_ d: Bool = true) -> some View
+ nonisolated func alert<A: View>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A) -> some View
+ @_disfavoredOverload nonisolated func alert<S: StringProtocol, A: View>(_ t: S, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A) -> some View
+ nonisolated func alert<A: View>(_ t: Text, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A) -> some View
+ nonisolated func alert<A: View, M: View>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View
+ @_disfavoredOverload nonisolated func alert<S: StringProtocol, A: View, M: View>(_ t: S, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View
+ nonisolated func alert<A: View, M: View>(_ t: Text, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View
+ nonisolated func alert<A: View, M: View, T>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, presenting: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View
+ @_disfavoredOverload nonisolated func alert<S: StringProtocol, A: View, M: View, T>(_ t: S, isPresented: Binding<Bool>, presenting: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View
+ nonisolated func alert<A: View, T>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, presenting: T?, @ViewBuilder actions: (T) -> A) -> some View
+ nonisolated func alert(isPresented: Binding<Bool>, content: () -> Alert) -> some View
+ nonisolated func alert<I: Identifiable>(item: Binding<I?>, content: (I) -> Alert) -> some View
+ nonisolated func confirmationDialog<A: View>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A) -> some View
+ @_disfavoredOverload nonisolated func confirmationDialog<S: StringProtocol, A: View>(_ t: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A) -> some View
+ nonisolated func confirmationDialog<A: View>(_ t: Text, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A) -> some View
+ nonisolated func confirmationDialog<A: View, M: View>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View
+ @_disfavoredOverload nonisolated func confirmationDialog<S: StringProtocol, A: View, M: View>(_ t: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View
+ nonisolated func confirmationDialog<A: View, M: View>(_ t: Text, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View
+ nonisolated func confirmationDialog<A: View, M: View, T>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View
+ @_disfavoredOverload nonisolated func confirmationDialog<S: StringProtocol, A: View, M: View, T>(_ t: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View
+ nonisolated func confirmationDialog<A: View, T>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A) -> some View
+ nonisolated func confirmationDialog<A: View, T>(_ t: Text, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A) -> some View
+ @_disfavoredOverload nonisolated func confirmationDialog<S: StringProtocol, A: View, T>(_ t: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A) -> some View
+ nonisolated func navigationTitle(_ t: LocalizedStringKey) -> some View
+ @_disfavoredOverload nonisolated func navigationTitle<S: StringProtocol>(_ t: S) -> some View
+ nonisolated func navigationTitle(_ t: Text) -> some View
+ nonisolated func navigationBarTitleDisplayMode(_ t: NavigationBarItem.TitleDisplayMode) -> some View
+ nonisolated func navigationBarBackButtonHidden(_ t: Bool = true) -> some View
+ nonisolated func navigationBarHidden(_ t: Bool) -> some View
+ nonisolated func navigationDestination<D: Hashable, C: View>(for d: D.Type, @ViewBuilder destination: @escaping (D) -> C) -> some View
+ nonisolated func navigationDestination<V: View>(isPresented: Binding<Bool>, @ViewBuilder destination: () -> V) -> some View
+ nonisolated func navigationDestination<D: Hashable, C: View>(item: Binding<D?>, @ViewBuilder destination: @escaping (D) -> C) -> some View
+ nonisolated func navigationSplitViewStyle<S: NavigationSplitViewStyle>(_ s: S) -> some View
+ nonisolated func navigationSplitViewColumnWidth(_ w: CGFloat) -> some View
+ nonisolated func navigationSplitViewColumnWidth(min: CGFloat? = nil, ideal: CGFloat, max: CGFloat? = nil) -> some View
+ nonisolated func toolbar<C: ToolbarContent>(@ToolbarContentBuilder content: () -> C) -> some View
+ nonisolated func toolbar<C: View>(@ViewBuilder content: () -> C) -> some View
+ nonisolated func toolbar(_ v: Visibility, for b: ToolbarPlacement...) -> some View
+ nonisolated func toolbar(removing: ToolbarDefaultItemKind?) -> some View
+ nonisolated func toolbarBackground<S: ShapeStyle>(_ s: S, for b: ToolbarPlacement...) -> some View
+ nonisolated func toolbarBackground(_ s: Visibility, for b: ToolbarPlacement...) -> some View
+ nonisolated func toolbarColorScheme(_ s: ColorScheme?, for b: ToolbarPlacement...) -> some View
+ nonisolated func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> some View
+ nonisolated func toolbarTitleDisplayMode(_ m: ToolbarTitleDisplayMode) -> some View
+ nonisolated func toolbarTitleMenu<C: View>(@ViewBuilder content: () -> C) -> some View
+ nonisolated func toolbarRole(_ m: ToolbarRole) -> some View
+ nonisolated func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], onCompletion: @escaping (Result<URL, Error>) -> Void) -> some View
+ nonisolated func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool, onCompletion: @escaping (Result<[URL], Error>) -> Void) -> some View
+ nonisolated func fileMover(isPresented: Binding<Bool>, file: URL?, onCompletion: @escaping (Result<URL, Error>) -> Void) -> some View
+ nonisolated func photosPicker(isPresented: Binding<Bool>, selection: Binding<PhotosPickerItem?>, matching: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerItem.EncodingDisambiguationPolicy = .automatic) -> some View
+ nonisolated func photosPicker(isPresented: Binding<Bool>, selection: Binding<[PhotosPickerItem]>, maxSelectionCount: Int? = nil, selectionBehavior: PhotosPickerSelectionBehavior = .default, matching: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerItem.EncodingDisambiguationPolicy = .automatic) -> some View
+ nonisolated func quickLookPreview(_ i: Binding<URL?>) -> some View
+ nonisolated func quickLookPreview<I: RandomAccessCollection>(_ s: Binding<URL?>, in i: I) -> some View where I.Element == URL
+ nonisolated func onOpenURL(perform: @escaping (URL) -> Void) -> some View
+ nonisolated func onContinueUserActivity(_ t: String, perform: @escaping (NSUserActivity) -> Void) -> some View
+ nonisolated func draggable<T: Transferable>(_ p: @autoclosure @escaping () -> T) -> some View
+ nonisolated func draggable<V: View, T: Transferable>(_ p: @autoclosure @escaping () -> T, @ViewBuilder preview: () -> V) -> some View
+ nonisolated func dropDestination<T: Transferable>(for t: T.Type = T.self, action: @escaping ([T], CGPoint) -> Bool, isTargeted: @escaping (Bool) -> Void = { _ in }) -> some View
+ nonisolated func onDrag(_ d: @escaping () -> NSItemProvider) -> some View
+ nonisolated func onDrag<V: View>(_ d: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View
+ nonisolated func hoverEffect(_ e: HoverEffect = .automatic) -> some View
+ nonisolated func onHover(perform: @escaping (Bool) -> Void) -> some View
+ nonisolated func help(_ t: LocalizedStringKey) -> some View
+ nonisolated func keyboardShortcut(_ k: KeyEquivalent, modifiers: EventModifiers = .command) -> some View
+ nonisolated func keyboardShortcut(_ k: KeyboardShortcut) -> some View
+ nonisolated func imagePlaygroundSheet(isPresented: Binding<Bool>, concept: String, sourceImage: Image? = nil, onCompletion: @escaping (URL) -> Void, onCancellation: (() -> Void)? = nil) -> some View
+ nonisolated func imagePlaygroundSheet(isPresented: Binding<Bool>, concepts: [ImagePlaygroundConcept] = [], sourceImage: Image? = nil, onCompletion: @escaping (URL) -> Void, onCancellation: (() -> Void)? = nil) -> some View
+ nonisolated func mapStyle(_ s: MapStyle) -> some View
+ nonisolated func mapControls<C: View>(@ViewBuilder _ c: () -> C) -> some View
+ nonisolated func subscriptionStatusTask(for g: String, priority: TaskPriority = .medium, action: @escaping (EntitlementTaskState<[Product.SubscriptionInfo.Status]>) async -> Void) -> some View
+ nonisolated func manageSubscriptionsSheet(isPresented: Binding<Bool>) -> some View
+ nonisolated func offerCodeRedemption(isPresented: Binding<Bool>, onCompletion: @escaping @MainActor (Result<Void, any Error>) -> Void = { _ in }) -> some View
+ nonisolated func widgetURL(_ u: URL?) -> some View
+ nonisolated func widgetAccentable(_ u: Bool = true) -> some View
+ nonisolated func activityBackgroundTint(_ u: Color?) -> some View
+ nonisolated func activitySystemActionForegroundColor(_ u: Color?) -> some View
+ nonisolated func containerBackground<S: ShapeStyle>(_ s: S, for c: ContainerBackgroundPlacement) -> some View
+ nonisolated func containerBackground<V: View>(for c: ContainerBackgroundPlacement, alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View
+ nonisolated func dynamicIsland(verticalPlacement: DynamicIslandExpandedRegionVerticalPlacement) -> some View
+ nonisolated func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View
+ nonisolated func accessibilityChildren<V: View>(@ViewBuilder children: () -> V) -> some View
+ nonisolated func accessibilityRepresentation<V: View>(@ViewBuilder representation: () -> V) -> some View
+ nonisolated func accessibilityLabel(_ l: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ @_disfavoredOverload nonisolated func accessibilityLabel<S: StringProtocol>(_ l: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityLabel(_ l: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityValue(_ l: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ @_disfavoredOverload nonisolated func accessibilityValue<S: StringProtocol>(_ l: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityValue(_ l: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityHint(_ l: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ @_disfavoredOverload nonisolated func accessibilityHint<S: StringProtocol>(_ l: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityHint(_ l: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityHidden(_ b: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityIdentifier(_ b: String) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityAddTraits(_ b: AccessibilityTraits) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityRemoveTraits(_ b: AccessibilityTraits) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilitySortPriority(_ b: Double) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityInputLabels(_ b: [LocalizedStringKey]) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ @_disfavoredOverload nonisolated func accessibilityInputLabels<S: StringProtocol>(_ b: [S]) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityAction(_ k: AccessibilityActionKind = .default, _ h: @escaping () -> Void) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityAction(named: LocalizedStringKey, _ h: @escaping () -> Void) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityAction(named: Text, _ h: @escaping () -> Void) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ @_disfavoredOverload nonisolated func accessibilityAction<S: StringProtocol>(named: S, _ h: @escaping () -> Void) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityActions<V: View>(@ViewBuilder _ c: () -> V) -> some View
+ nonisolated func accessibilityAdjustableAction(_ h: @escaping (AccessibilityAdjustmentDirection) -> Void) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ nonisolated func accessibilityShowsLargeContentViewer() -> some View
+ nonisolated func accessibilityShowsLargeContentViewer<V: View>(@ViewBuilder _ c: () -> V) -> some View
+ nonisolated func accessibilityIgnoresInvertColors(_ b: Bool = true) -> some View
+ nonisolated func accessibilityFocused(_ c: AccessibilityFocusState<Bool>.Binding) -> some View
+ nonisolated func accessibilityFocused<V: Hashable>(_ c: AccessibilityFocusState<V>.Binding, equals value: V) -> some View
+}
+@propertyWrapper struct AccessibilityFocusState<Value: Hashable>: DynamicProperty { @propertyWrapper struct Binding { var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding { get } }; var wrappedValue: Value { get nonmutating set }; var projectedValue: AccessibilityFocusState<Value>.Binding { get }; init() where Value == Bool; init<T>() where Value == T?, T: Hashable }
+struct EquatableView<Content: Equatable & View>: View { typealias Body = Never; var body: Never { get }; var content: Content; nonisolated init(content: Content) }
+extension View where Self: Equatable { nonisolated func equatable() -> EquatableView<Self> }
+struct AccessibilityChildBehavior: Hashable { static let ignore: AccessibilityChildBehavior; static let contain: AccessibilityChildBehavior; static let combine: AccessibilityChildBehavior }
+struct AccessibilityTraits: SetAlgebra, Sendable, OptionSet { let rawValue: Int; init(rawValue: Int); static let isTabBar: AccessibilityTraits; static let isButton: AccessibilityTraits; static let isHeader: AccessibilityTraits; static let isSelected: AccessibilityTraits; static let isLink: AccessibilityTraits; static let isImage: AccessibilityTraits; static let isStaticText: AccessibilityTraits; static let updatesFrequently: AccessibilityTraits; static let isModal: AccessibilityTraits; static let isSearchField: AccessibilityTraits; static let startsMediaSession: AccessibilityTraits; static let allowsDirectInteraction: AccessibilityTraits; static let isToggle: AccessibilityTraits; static let isSummaryElement: AccessibilityTraits; static let playsSound: AccessibilityTraits; static let causesPageTurn: AccessibilityTraits }
+struct AccessibilityActionKind: Equatable, Sendable { static let `default`: AccessibilityActionKind; static let escape: AccessibilityActionKind; static let magicTap: AccessibilityActionKind }
+enum AccessibilityAdjustmentDirection: Hashable, Sendable { case increment, decrement }
+struct ContentShapeKinds: OptionSet, Sendable { let rawValue: Int; init(rawValue: Int); static let interaction: ContentShapeKinds; static let dragPreview: ContentShapeKinds; static let contextMenuPreview: ContentShapeKinds; static let hoverEffect: ContentShapeKinds }
+struct SafeAreaRegions: OptionSet, Sendable { let rawValue: UInt; init(rawValue: UInt); static let all: SafeAreaRegions; static let container: SafeAreaRegions; static let keyboard: SafeAreaRegions }
+enum Visibility: Hashable, CaseIterable, Sendable { case automatic, visible, hidden }
+struct ScrollIndicatorVisibility: Equatable { static var automatic: ScrollIndicatorVisibility { get }; static var visible: ScrollIndicatorVisibility { get }; static var hidden: ScrollIndicatorVisibility { get }; static var never: ScrollIndicatorVisibility { get } }
+struct ScrollDismissesKeyboardMode: Sendable { static var automatic: ScrollDismissesKeyboardMode { get }; static var immediately: ScrollDismissesKeyboardMode { get }; static var interactively: ScrollDismissesKeyboardMode { get }; static var never: ScrollDismissesKeyboardMode { get } }
+struct ScrollBounceBehavior: Sendable { static var automatic: ScrollBounceBehavior { get }; static var always: ScrollBounceBehavior { get }; static var basedOnSize: ScrollBounceBehavior { get } }
+protocol ScrollTargetBehavior { }
+struct PagingScrollTargetBehavior: ScrollTargetBehavior { init() }
+struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior { struct LimitBehavior { static var automatic: LimitBehavior { get }; static var always: LimitBehavior { get }; static var never: LimitBehavior { get } }; init(limitBehavior: LimitBehavior = .automatic) }
+extension ScrollTargetBehavior where Self == PagingScrollTargetBehavior { static var paging: PagingScrollTargetBehavior { get } }
+extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehavior { static var viewAligned: ViewAlignedScrollTargetBehavior { get }; static func viewAligned(limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior) -> Self }
+struct ScrollTransitionConfiguration { static let animated: ScrollTransitionConfiguration; static func animated(_ a: Animation = .default) -> ScrollTransitionConfiguration; static let interactive: ScrollTransitionConfiguration; static let identity: ScrollTransitionConfiguration; func threshold(_ t: Threshold) -> ScrollTransitionConfiguration; struct Threshold { static let visible: Threshold; static func visible(_ a: Double) -> Threshold; static let centered: Threshold } }
+enum ScrollTransitionPhase: Hashable { case topLeading, identity, bottomTrailing; var isIdentity: Bool { get }; var value: Double { get } }
+struct ContentMarginPlacement: Sendable { static var automatic: ContentMarginPlacement { get }; static var scrollContent: ContentMarginPlacement { get }; static var scrollIndicators: ContentMarginPlacement { get } }
+protocol VisualEffect: Sendable, Animatable { }
+struct EmptyVisualEffect: VisualEffect { typealias AnimatableData = EmptyAnimatableData }
+extension VisualEffect { func opacity(_ o: Double) -> some VisualEffect; func scaleEffect(_ o: CGFloat, anchor: UnitPoint = .center) -> some VisualEffect; func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> some VisualEffect; func blur(radius: CGFloat, opaque: Bool = false) -> some VisualEffect; func offset(x: CGFloat = 0, y: CGFloat = 0) -> some VisualEffect; func offset(_ o: CGSize) -> some VisualEffect; func rotationEffect(_ a: Angle, anchor: UnitPoint = .center) -> some VisualEffect; func brightness(_ a: Double) -> some VisualEffect; func saturation(_ a: Double) -> some VisualEffect; func rotation3DEffect(_ a: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint = .center, anchorZ: CGFloat = 0, perspective: CGFloat = 1) -> some VisualEffect }
+struct SearchFieldPlacement: Sendable { static let automatic: SearchFieldPlacement; static let toolbar: SearchFieldPlacement; static let sidebar: SearchFieldPlacement; static let navigationBarDrawer: SearchFieldPlacement; struct NavigationBarDrawerDisplayMode { static let automatic: NavigationBarDrawerDisplayMode; static let always: NavigationBarDrawerDisplayMode }; static func navigationBarDrawer(displayMode: NavigationBarDrawerDisplayMode) -> SearchFieldPlacement }
+struct SubmitTriggers: OptionSet, Sendable { let rawValue: Int; init(rawValue: Int); static let text: SubmitTriggers; static let search: SubmitTriggers }
+struct SubmitLabel: Sendable { static var done: SubmitLabel { get }; static var go: SubmitLabel { get }; static var send: SubmitLabel { get }; static var join: SubmitLabel { get }; static var search: SubmitLabel { get }; static var next: SubmitLabel { get }; static var `continue`: SubmitLabel { get }; static var `return`: SubmitLabel { get } }
+struct TextInputAutocapitalization: Sendable { static var never: TextInputAutocapitalization { get }; static var words: TextInputAutocapitalization { get }; static var sentences: TextInputAutocapitalization { get }; static var characters: TextInputAutocapitalization { get } }
+protocol TextSelectability { }
+struct EnabledTextSelectability: TextSelectability { }
+struct DisabledTextSelectability: TextSelectability { }
+extension TextSelectability where Self == EnabledTextSelectability { static var enabled: EnabledTextSelectability { get } }
+extension TextSelectability where Self == DisabledTextSelectability { static var disabled: DisabledTextSelectability { get } }
+struct ContentTransition: Equatable, Sendable { static let identity: ContentTransition; static let interpolate: ContentTransition; static let opacity: ContentTransition; static func numericText(countsDown: Bool = false) -> ContentTransition; static func numericText(value: Double) -> ContentTransition; static var symbolEffect: ContentTransition { get }; static func symbolEffect<T: ContentTransitionSymbolEffect>(_ e: T, options: SymbolEffectOptions = .default) -> ContentTransition }
+struct AnyTransition { static let identity: AnyTransition; static let opacity: AnyTransition; static let slide: AnyTransition; static var scale: AnyTransition { get }; static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition; static func move(edge: Edge) -> AnyTransition; static func push(from: Edge) -> AnyTransition; static func offset(_ o: CGSize) -> AnyTransition; static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition; static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition; static func modifier<E: ViewModifier>(active: E, identity: E) -> AnyTransition; func combined(with: AnyTransition) -> AnyTransition; func animation(_ a: Animation?) -> AnyTransition }
+protocol Transition { }
+struct BlurReplaceTransition: Transition { }
+extension Transition where Self == BlurReplaceTransition { static var blurReplace: BlurReplaceTransition { get } }
+struct MatchedGeometryProperties: OptionSet, Sendable { let rawValue: UInt32; init(rawValue: UInt32); static let position: MatchedGeometryProperties; static let size: MatchedGeometryProperties; static let frame: MatchedGeometryProperties }
+struct PlaceholderContentView<V>: View { typealias Body = Never; var body: Never { get } }
+protocol Keyframes<Value> { associatedtype Value }
+@resultBuilder struct KeyframesBuilder<Value> { static func buildExpression<K: Keyframes>(_ k: K) -> K where K.Value == Value; static func buildBlock<each K: Keyframes>(_ k: repeat each K) -> _KF<Value> }
+struct _KF<Value>: Keyframes { }
+struct KeyframeTrack<Root, V: Animatable, C>: Keyframes { typealias Value = Root; init(_ k: WritableKeyPath<Root, V>, @KeyframeTrackContentBuilder<V> content: () -> C) where C == _KTC<V> }
+extension KeyframeTrack where Root == V { init(@KeyframeTrackContentBuilder<Root> content: () -> C) where C == _KTC<V> }
+struct _KTC<V> { }
+func LinearKeyframe<V: Animatable>(_ to: V, duration: TimeInterval) -> _KTC<V>
+func CubicKeyframe<V: Animatable>(_ to: V, duration: TimeInterval) -> _KTC<V>
+func SpringKeyframe<V: Animatable>(_ to: V, duration: TimeInterval? = nil, spring: Spring = Spring()) -> _KTC<V>
+func MoveKeyframe<V: Animatable>(_ to: V) -> _KTC<V>
+struct Spring { init(duration: TimeInterval = 0.5, bounce: Double = 0.0); init(response: Double, dampingRatio: Double); static var bouncy: Spring { get }; static var smooth: Spring { get }; static var snappy: Spring { get }; static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Spring }
+@resultBuilder struct KeyframeTrackContentBuilder<Value: Animatable> { static func buildExpression(_ k: _KTC<Value>) -> _KTC<Value>; static func buildBlock(_ k: _KTC<Value>...) -> _KTC<Value> }
+struct SymbolEffectOptions: Sendable { static let `default`: SymbolEffectOptions; static let repeating: SymbolEffectOptions; static let nonRepeating: SymbolEffectOptions; static func `repeat`(_ n: Int?) -> SymbolEffectOptions; static func speed(_ s: Double) -> SymbolEffectOptions; func speed(_ s: Double) -> SymbolEffectOptions; func `repeat`(_ n: Int?) -> SymbolEffectOptions; var repeating: SymbolEffectOptions { get } }
+protocol SymbolEffect { }
+protocol IndefiniteSymbolEffect { }
+protocol DiscreteSymbolEffect { }
+protocol ContentTransitionSymbolEffect { }
+struct PulseSymbolEffect: SymbolEffect, IndefiniteSymbolEffect, DiscreteSymbolEffect { var byLayer: PulseSymbolEffect { get }; var wholeSymbol: PulseSymbolEffect { get } }
+struct BounceSymbolEffect: SymbolEffect, DiscreteSymbolEffect { var up: BounceSymbolEffect { get }; var down: BounceSymbolEffect { get }; var byLayer: BounceSymbolEffect { get } }
+struct VariableColorSymbolEffect: SymbolEffect, IndefiniteSymbolEffect, DiscreteSymbolEffect { var iterative: VariableColorSymbolEffect { get }; var cumulative: VariableColorSymbolEffect { get }; var reversing: VariableColorSymbolEffect { get }; var hideInactiveLayers: VariableColorSymbolEffect { get }; var dimInactiveLayers: VariableColorSymbolEffect { get } }
+struct ReplaceSymbolEffect: SymbolEffect, ContentTransitionSymbolEffect { var downUp: ReplaceSymbolEffect { get }; var upUp: ReplaceSymbolEffect { get }; var offUp: ReplaceSymbolEffect { get } }
+struct WiggleSymbolEffect: SymbolEffect, IndefiniteSymbolEffect, DiscreteSymbolEffect { }
+extension SymbolEffect where Self == WiggleSymbolEffect { static var wiggle: WiggleSymbolEffect { get } }
+extension SymbolEffect where Self == PulseSymbolEffect { static var pulse: PulseSymbolEffect { get } }
+extension SymbolEffect where Self == BounceSymbolEffect { static var bounce: BounceSymbolEffect { get } }
+extension SymbolEffect where Self == VariableColorSymbolEffect { static var variableColor: VariableColorSymbolEffect { get } }
+extension ContentTransitionSymbolEffect where Self == ReplaceSymbolEffect { static var replace: ReplaceSymbolEffect { get } }
+struct SensoryFeedback: Equatable, Sendable { static let success: SensoryFeedback; static let warning: SensoryFeedback; static let error: SensoryFeedback; static let selection: SensoryFeedback; static let increase: SensoryFeedback; static let decrease: SensoryFeedback; static let start: SensoryFeedback; static let stop: SensoryFeedback; static let alignment: SensoryFeedback; static let levelChange: SensoryFeedback; static let impact: SensoryFeedback; enum Weight { case light, medium, heavy }; enum Flexibility { case rigid, solid, soft }; static func impact(weight: Weight = .medium, intensity: Double = 1) -> SensoryFeedback; static func impact(flexibility: Flexibility, intensity: Double = 1) -> SensoryFeedback }
+@MainActor @preconcurrency protocol ButtonStyle { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency func makeBody(configuration: Self.Configuration) -> Body; typealias Configuration = ButtonStyleConfiguration }
+struct ButtonStyleConfiguration { struct Label: View { typealias Body = Never; var body: Never { get } }; let role: ButtonRole?; let label: Label; let isPressed: Bool }
+@MainActor @preconcurrency protocol PrimitiveButtonStyle { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency func makeBody(configuration: Self.Configuration) -> Body; typealias Configuration = PrimitiveButtonStyleConfiguration }
+struct PrimitiveButtonStyleConfiguration { struct Label: View { typealias Body = Never; var body: Never { get } }; let role: ButtonRole?; let label: Label; func trigger() }
+@MainActor @preconcurrency protocol LabelStyle { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency func makeBody(configuration: Self.Configuration) -> Body; typealias Configuration = LabelStyleConfiguration }
+struct LabelStyleConfiguration { struct Title: View { typealias Body = Never; var body: Never { get } }; struct Icon: View { typealias Body = Never; var body: Never { get } }; var title: Title { get }; var icon: Icon { get } }
+@MainActor @preconcurrency protocol ToggleStyle { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency func makeBody(configuration: Self.Configuration) -> Body; typealias Configuration = ToggleStyleConfiguration }
+struct ToggleStyleConfiguration { struct Label: View { typealias Body = Never; var body: Never { get } }; let label: Label; var isOn: Bool { get nonmutating set }; var $isOn: Binding<Bool> { get } }
+@MainActor @preconcurrency protocol ProgressViewStyle { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency func makeBody(configuration: Self.Configuration) -> Body; typealias Configuration = ProgressViewStyleConfiguration }
+struct ProgressViewStyleConfiguration { struct Label: View { typealias Body = Never; var body: Never { get } }; struct CurrentValueLabel: View { typealias Body = Never; var body: Never { get } }; let fractionCompleted: Double?; var label: Label?; var currentValueLabel: CurrentValueLabel? }
+@MainActor @preconcurrency protocol DisclosureGroupStyle { associatedtype Body: View; @ViewBuilder @MainActor @preconcurrency func makeBody(configuration: Self.Configuration) -> Body; typealias Configuration = DisclosureGroupStyleConfiguration }
+struct DisclosureGroupStyleConfiguration { struct Label: View { typealias Body = Never; var body: Never { get } }; struct Content: View { typealias Body = Never; var body: Never { get } }; let label: Label; let content: Content; var isExpanded: Bool { get nonmutating set } }
+protocol PickerStyle { }
+protocol DatePickerStyle { }
+protocol ListStyle { }
+protocol FormStyle { }
+protocol MenuStyle { }
+protocol TextFieldStyle { }
+protocol GaugeStyle { }
+protocol GroupBoxStyle { }
+protocol TabViewStyle { }
+protocol IndexViewStyle { }
+protocol ControlGroupStyle { }
+protocol NavigationSplitViewStyle { }
+struct MenuOrder { static let automatic: MenuOrder; static let fixed: MenuOrder; static let priority: MenuOrder }
+struct MenuActionDismissBehavior { static let automatic: MenuActionDismissBehavior; static let enabled: MenuActionDismissBehavior; static let disabled: MenuActionDismissBehavior }
+struct ListSectionSpacing { static let `default`: ListSectionSpacing; static let compact: ListSectionSpacing; static func custom(_ s: CGFloat) -> ListSectionSpacing }
+enum Prominence { case standard, increased }
+struct ButtonBorderShape { static let automatic: ButtonBorderShape; static let capsule: ButtonBorderShape; static let circle: ButtonBorderShape; static let roundedRectangle: ButtonBorderShape; static func roundedRectangle(radius: CGFloat) -> ButtonBorderShape }
+struct ButtonRepeatBehavior { static let automatic: ButtonRepeatBehavior; static let enabled: ButtonRepeatBehavior; static let disabled: ButtonRepeatBehavior }
+enum ControlSize: CaseIterable, Hashable, Sendable { case mini, small, regular, large, extraLarge }
+struct PopoverAttachmentAnchor { static func rect(_ r: Anchor<CGRect>.Source) -> PopoverAttachmentAnchor; static func point(_ p: UnitPoint) -> PopoverAttachmentAnchor }
+struct PresentationDetent: Hashable, Sendable { static let medium: PresentationDetent; static let large: PresentationDetent; static func fraction(_ f: CGFloat) -> PresentationDetent; static func height(_ f: CGFloat) -> PresentationDetent }
+struct PresentationBackgroundInteraction: Sendable { static var automatic: PresentationBackgroundInteraction { get }; static var enabled: PresentationBackgroundInteraction { get }; static var disabled: PresentationBackgroundInteraction { get }; static func enabled(upThrough: PresentationDetent) -> PresentationBackgroundInteraction }
+struct PresentationAdaptation: Sendable { static var automatic: PresentationAdaptation { get }; static var none: PresentationAdaptation { get }; static var popover: PresentationAdaptation { get }; static var sheet: PresentationAdaptation { get }; static var fullScreenCover: PresentationAdaptation { get } }
+struct PresentationContentInteraction { static var automatic: PresentationContentInteraction { get }; static var resizes: PresentationContentInteraction { get }; static var scrolls: PresentationContentInteraction { get } }
+struct Alert { struct Button { static func `default`(_ t: Text, action: (() -> Void)? = {}) -> Button; static func cancel(_ t: Text, action: (() -> Void)? = {}) -> Button; static func cancel(_ action: (() -> Void)? = {}) -> Button; static func destructive(_ t: Text, action: (() -> Void)? = {}) -> Button }; init(title: Text, message: Text? = nil, dismissButton: Button? = nil); init(title: Text, message: Text? = nil, primaryButton: Button, secondaryButton: Button) }
+struct NavigationBarItem { enum TitleDisplayMode: Sendable { case automatic, inline, large } }
+struct ToolbarPlacement { static var automatic: ToolbarPlacement { get }; static var bottomBar: ToolbarPlacement { get }; static var navigationBar: ToolbarPlacement { get }; static var tabBar: ToolbarPlacement { get } }
+struct ToolbarDefaultItemKind { static let sidebarToggle: ToolbarDefaultItemKind; static let title: ToolbarDefaultItemKind }
+struct ToolbarTitleDisplayMode { static var automatic: ToolbarTitleDisplayMode { get }; static var large: ToolbarTitleDisplayMode { get }; static var inline: ToolbarTitleDisplayMode { get }; static var inlineLarge: ToolbarTitleDisplayMode { get } }
+struct ToolbarRole { static var automatic: ToolbarRole { get }; static var editor: ToolbarRole { get }; static var browser: ToolbarRole { get } }
+struct ToolbarItemPlacement { static let automatic: ToolbarItemPlacement; static let principal: ToolbarItemPlacement; static let navigation: ToolbarItemPlacement; static let primaryAction: ToolbarItemPlacement; static let secondaryAction: ToolbarItemPlacement; static let status: ToolbarItemPlacement; static let confirmationAction: ToolbarItemPlacement; static let cancellationAction: ToolbarItemPlacement; static let destructiveAction: ToolbarItemPlacement; static let keyboard: ToolbarItemPlacement; static let topBarLeading: ToolbarItemPlacement; static let topBarTrailing: ToolbarItemPlacement; static let navigationBarLeading: ToolbarItemPlacement; static let navigationBarTrailing: ToolbarItemPlacement; static let bottomBar: ToolbarItemPlacement }
+@MainActor @preconcurrency protocol ToolbarContent { associatedtype Body: ToolbarContent; @ToolbarContentBuilder @MainActor @preconcurrency var body: Body { get } }
+extension Never: ToolbarContent { }
+@resultBuilder struct ToolbarContentBuilder { static func buildExpression<C: ToolbarContent>(_ c: C) -> C; static func buildBlock<C: ToolbarContent>(_ c: C) -> C; @_disfavoredOverload static func buildBlock<each C: ToolbarContent>(_ c: repeat each C) -> _TB; static func buildIf<C: ToolbarContent>(_ c: C?) -> C?; static func buildEither<C: ToolbarContent>(first: C) -> _TB; static func buildEither<C: ToolbarContent>(second: C) -> _TB; static func buildLimitedAvailability(_ c: any ToolbarContent) -> _TB }
+extension Optional: ToolbarContent where Wrapped: ToolbarContent { typealias Body = Never; var body: Never { get } }
+struct _TB: ToolbarContent { typealias Body = Never; var body: Never { get } }
+struct ToolbarItem<ID, Content: View>: ToolbarContent { typealias Body = Never; var body: Never { get } }
+extension ToolbarItem where ID == () { nonisolated init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) }
+struct ToolbarItemGroup<Content: View>: ToolbarContent { typealias Body = Never; var body: Never { get }; nonisolated init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) }
+struct HoverEffect { static let automatic: HoverEffect; static let highlight: HoverEffect; static let lift: HoverEffect }
+struct KeyEquivalent: ExpressibleByExtendedGraphemeClusterLiteral { init(extendedGraphemeClusterLiteral: Character); static let `return`: KeyEquivalent; static let escape: KeyEquivalent; static let space: KeyEquivalent; static let delete: KeyEquivalent }
+struct EventModifiers: OptionSet { let rawValue: Int; init(rawValue: Int); static let command: EventModifiers; static let shift: EventModifiers; static let option: EventModifiers }
+struct KeyboardShortcut { static let defaultAction: KeyboardShortcut; static let cancelAction: KeyboardShortcut }
+protocol PreferenceKey { associatedtype Value; static var defaultValue: Value { get }; static func reduce(value: inout Value, nextValue: () -> Value) }
+extension PreferenceKey where Value: ExpressibleByNilLiteral { static var defaultValue: Value { get } }
+
+@MainActor @preconcurrency protocol Gesture<Value> { associatedtype Value; associatedtype Body: Gesture; var body: Body { get } }
+extension Never: Gesture { typealias Value = Never }
+struct GestureMask: OptionSet, Sendable { let rawValue: UInt32; init(rawValue: UInt32); static let none: GestureMask; static let gesture: GestureMask; static let subviews: GestureMask; static let all: GestureMask }
+struct _G<Value>: Gesture { typealias Body = Never; var body: Never { get } }
+extension Gesture { func onEnded(_ a: @escaping (Value) -> Void) -> _G<Value>; func updating<S>(_ s: GestureState<S>, body: @escaping (Value, inout S, inout Transaction) -> Void) -> _G<Value>; func simultaneously<O: Gesture>(with: O) -> SimultaneousGesture<Self, O>; func sequenced<O: Gesture>(before: O) -> SequenceGesture<Self, O>; func exclusively<O: Gesture>(before: O) -> _G<Void>; func map<T>(_ b: @escaping (Value) -> T) -> _G<T> }
+extension Gesture where Value: Equatable { func onChanged(_ a: @escaping (Value) -> Void) -> _G<Value> }
+struct SimultaneousGesture<A: Gesture, B: Gesture>: Gesture { struct Value { var first: A.Value?; var second: B.Value? }; typealias Body = Never; var body: Never { get }; init(_ a: A, _ b: B) }
+extension SimultaneousGesture.Value: Equatable where A.Value: Equatable, B.Value: Equatable { static func == (a: Self, b: Self) -> Bool }
+struct SequenceGesture<A: Gesture, B: Gesture>: Gesture { enum Value { case first(A.Value), second(A.Value, B.Value?) }; typealias Body = Never; var body: Never { get }; init(_ a: A, _ b: B) }
+extension SequenceGesture.Value: Equatable where A.Value: Equatable, B.Value: Equatable { static func == (a: Self, b: Self) -> Bool }
+struct TapGesture: Gesture { typealias Value = Void; typealias Body = Never; var body: Never { get }; nonisolated init(count: Int = 1) }
+struct SpatialTapGesture: Gesture { struct Value: Equatable, Sendable { var location: CGPoint }; typealias Body = Never; var body: Never { get }; nonisolated init(count: Int = 1, coordinateSpace: some CoordinateSpaceProtocol = .local) }
+struct LongPressGesture: Gesture { typealias Value = Bool; typealias Body = Never; var body: Never { get }; nonisolated init(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10) }
+struct DragGesture: Gesture { struct Value: Equatable, Sendable { var time: Date; var location: CGPoint; var startLocation: CGPoint; var translation: CGSize { get }; var velocity: CGSize { get }; var predictedEndLocation: CGPoint { get }; var predictedEndTranslation: CGSize { get } }; typealias Body = Never; var body: Never { get }; nonisolated init(minimumDistance: CGFloat = 10, coordinateSpace: some CoordinateSpaceProtocol = .local) }
+struct MagnificationGesture: Gesture { typealias Value = CGFloat; typealias Body = Never; var body: Never { get }; nonisolated init(minimumScaleDelta: CGFloat = 0.01) }
+struct MagnifyGesture: Gesture { struct Value: Equatable, Sendable { var time: Date; var magnification: CGFloat; var velocity: CGFloat; var startAnchor: UnitPoint; var startLocation: CGPoint }; typealias Body = Never; var body: Never { get }; nonisolated init(minimumScaleDelta: CGFloat = 0.01) }
+struct RotationGesture: Gesture { typealias Value = Angle; typealias Body = Never; var body: Never { get }; nonisolated init(minimumAngleDelta: Angle = .degrees(1)) }
+struct RotateGesture: Gesture { struct Value: Equatable, Sendable { var rotation: Angle; var velocity: Angle; var startAnchor: UnitPoint; var startLocation: CGPoint }; typealias Body = Never; var body: Never { get }; nonisolated init(minimumAngleDelta: Angle = .degrees(1)) }
+
+@dynamicMemberLookup struct GraphicsContext { enum _D {} ; subscript<T>(dynamicMember k: WritableKeyPath<EnvironmentValues, T>) -> T { get }; var opacity: Double; var blendMode: BlendMode; var environment: EnvironmentValues { get }; var transform: CGAffineTransform; mutating func scaleBy(x: CGFloat, y: CGFloat); mutating func translateBy(x: CGFloat, y: CGFloat); mutating func rotate(by: Angle); mutating func concatenate(_ t: CGAffineTransform); mutating func clip(to: Path, style: FillStyle = FillStyle(), options: ClipOptions = ClipOptions()); mutating func addFilter(_ f: Filter, options: FilterOptions = FilterOptions()); func drawLayer(content: (inout GraphicsContext) throws -> Void) rethrows; func fill(_ p: Path, with: Shading, style: FillStyle = FillStyle()); func stroke(_ p: Path, with: Shading, style: StrokeStyle); func stroke(_ p: Path, with: Shading, lineWidth: CGFloat = 1); func resolve(_ i: Image) -> ResolvedImage; func resolve(_ i: Text) -> ResolvedText; func resolve(_ s: Shading) -> Shading; func resolveSymbol<ID: Hashable>(id: ID) -> ResolvedSymbol?; func draw(_ i: ResolvedImage, in: CGRect, style: FillStyle = FillStyle()); func draw(_ i: ResolvedImage, at: CGPoint, anchor: UnitPoint = .center); func draw(_ i: Image, in: CGRect, style: FillStyle = FillStyle()); func draw(_ i: Image, at: CGPoint, anchor: UnitPoint = .center); func draw(_ i: ResolvedText, in: CGRect); func draw(_ i: ResolvedText, at: CGPoint, anchor: UnitPoint = .center); func draw(_ i: Text, in: CGRect); func draw(_ i: Text, at: CGPoint, anchor: UnitPoint = .center); func draw(_ i: ResolvedSymbol, in: CGRect); func draw(_ i: ResolvedSymbol, at: CGPoint, anchor: UnitPoint = .center); func withCGContext(content: (CGContext) throws -> Void) rethrows
+ struct ClipOptions: OptionSet { let rawValue: UInt32; init(rawValue: UInt32); static var inverse: ClipOptions { get } }; struct FilterOptions: OptionSet { let rawValue: UInt32; init(rawValue: UInt32); static var linearColor: FilterOptions { get } }
+ struct Filter { static func blur(radius: CGFloat, options: BlurOptions = BlurOptions()) -> Filter; static func shadow(color: Color = .black, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0, blendMode: BlendMode = .normal, options: ShadowOptions = ShadowOptions()) -> Filter; static func grayscale(_ a: Double) -> Filter; static func brightness(_ a: Double) -> Filter; static func saturation(_ a: Double) -> Filter; static func colorMultiply(_ a: Color) -> Filter; static func alphaThreshold(min: Double, max: Double = 1, color: Color = .black) -> Filter }; struct BlurOptions: OptionSet { let rawValue: UInt32; init(rawValue: UInt32); static var opaque: BlurOptions { get }; static var dithersResult: BlurOptions { get } }; struct ShadowOptions: OptionSet { let rawValue: UInt32; init(rawValue: UInt32); static var shadowAbove: ShadowOptions { get }; static var shadowOnly: ShadowOptions { get }; static var invertsAlpha: ShadowOptions { get }; static var disablesGroup: ShadowOptions { get } }
+ struct Shading { static var foreground: Shading { get }; static func color(_ c: Color) -> Shading; static func color(red: Double, green: Double, blue: Double, opacity: Double = 1) -> Shading; static func color(white: Double, opacity: Double = 1) -> Shading; static func style<S: ShapeStyle>(_ s: S) -> Shading; static func linearGradient(_ g: Gradient, startPoint: CGPoint, endPoint: CGPoint, options: GradientOptions = GradientOptions()) -> Shading; static func radialGradient(_ g: Gradient, center: CGPoint, startRadius: CGFloat, endRadius: CGFloat, options: GradientOptions = GradientOptions()) -> Shading; static func conicGradient(_ g: Gradient, center: CGPoint, angle: Angle = Angle(), options: GradientOptions = GradientOptions()) -> Shading; static func tiledImage(_ i: Image, origin: CGPoint = .zero, sourceRect: CGRect = .zero, scale: CGFloat = 1) -> Shading }; struct GradientOptions: OptionSet { let rawValue: UInt32; init(rawValue: UInt32) }
+ struct ResolvedImage { var size: CGSize { get }; var shading: Shading? }; struct ResolvedText { var shading: Shading; func measure(in: CGSize) -> CGSize }; struct ResolvedSymbol { var size: CGSize { get } } }
+
+@frozen struct ProposedViewSize: Equatable, Sendable { var width: CGFloat?; var height: CGFloat?; static let zero: ProposedViewSize; static let unspecified: ProposedViewSize; static let infinity: ProposedViewSize; init(width: CGFloat?, height: CGFloat?); init(_ s: CGSize); func replacingUnspecifiedDimensions(by: CGSize = CGSize(width: 10, height: 10)) -> CGSize }
+protocol LayoutValueKey { associatedtype Value; static var defaultValue: Value { get } }
+struct LayoutSubview { func sizeThatFits(_ p: ProposedViewSize) -> CGSize; func dimensions(in p: ProposedViewSize) -> ViewDimensions; func place(at: CGPoint, anchor: UnitPoint = .topLeading, proposal: ProposedViewSize); subscript<K: LayoutValueKey>(key: K.Type) -> K.Value { get }; var spacing: ViewSpacing { get }; var priority: Double { get } }
+struct ViewSpacing { func distance(to: ViewSpacing, along: Axis) -> CGFloat }
+struct LayoutSubviews: RandomAccessCollection { typealias SubSequence = LayoutSubviews; typealias Element = LayoutSubview; typealias Index = Int; var startIndex: Int { get }; var endIndex: Int { get }; subscript(i: Int) -> LayoutSubview { get }; subscript(b: Range<Int>) -> LayoutSubviews { get } }
+protocol Layout: Animatable { associatedtype Cache = Void; typealias Subviews = LayoutSubviews; func makeCache(subviews: Subviews) -> Cache; func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize; func placeSubviews(in: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) }
+extension Layout where Cache == () { func makeCache(subviews: Subviews) }
+extension Layout { nonisolated func callAsFunction<V: View>(@ViewBuilder _ c: () -> V) -> some View }
+struct AnyLayout: Layout { init<L: Layout>(_ l: L); typealias Cache = Void; typealias AnimatableData = EmptyAnimatableData; func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize; func placeSubviews(in: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) }
+struct HStackLayout: Layout { init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil); typealias Cache = Void; typealias AnimatableData = EmptyAnimatableData; func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize; func placeSubviews(in: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) }
+struct VStackLayout: Layout { init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil); typealias Cache = Void; typealias AnimatableData = EmptyAnimatableData; func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize; func placeSubviews(in: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) }
+@MainActor final class ImageRenderer<Content: View>: ObservableObject { init(content: Content); var content: Content; var scale: CGFloat; var isOpaque: Bool; var proposedSize: ProposedViewSize; var uiImage: UIImage? { get }; var cgImage: CGImage? { get }; func render(rasterizationScale: CGFloat = 1, renderer: (CGSize, (CGContext) -> Void) -> Void) }
+
+@MainActor @preconcurrency protocol UIViewRepresentable: View where Body == Never { associatedtype UIViewType: UIView; associatedtype Coordinator = Void; func makeUIView(context: Context) -> UIViewType; func updateUIView(_ v: UIViewType, context: Context); static func dismantleUIView(_ v: UIViewType, coordinator: Coordinator); func makeCoordinator() -> Coordinator; typealias Context = UIViewRepresentableContext<Self>; func sizeThatFits(_ p: ProposedViewSize, uiView: UIViewType, context: Context) -> CGSize? }
+extension UIViewRepresentable { static func dismantleUIView(_ v: UIViewType, coordinator: Coordinator); var body: Never { get }; func sizeThatFits(_ p: ProposedViewSize, uiView: UIViewType, context: Context) -> CGSize? }
+extension UIViewRepresentable where Coordinator == Void { func makeCoordinator() -> Coordinator }
+@MainActor struct UIViewRepresentableContext<R: UIViewRepresentable> { let coordinator: R.Coordinator; var environment: EnvironmentValues { get }; var transaction: Transaction { get } }
+@MainActor @preconcurrency protocol UIViewControllerRepresentable: View where Body == Never { associatedtype UIViewControllerType: UIViewController; associatedtype Coordinator = Void; func makeUIViewController(context: Context) -> UIViewControllerType; func updateUIViewController(_ v: UIViewControllerType, context: Context); static func dismantleUIViewController(_ v: UIViewControllerType, coordinator: Coordinator); func makeCoordinator() -> Coordinator; typealias Context = UIViewControllerRepresentableContext<Self> }
+extension UIViewControllerRepresentable { static func dismantleUIViewController(_ v: UIViewControllerType, coordinator: Coordinator); var body: Never { get } }
+extension UIViewControllerRepresentable where Coordinator == Void { func makeCoordinator() -> Coordinator }
+@MainActor struct UIViewControllerRepresentableContext<R: UIViewControllerRepresentable> { let coordinator: R.Coordinator; var environment: EnvironmentValues { get } }
+@MainActor @preconcurrency class UIHostingController<Content: View>: UIViewController { init(rootView: Content); var rootView: Content; func sizeThatFits(in: CGSize) -> CGSize; var sizingOptions: UIHostingControllerSizingOptions }
+struct UIHostingControllerSizingOptions: OptionSet { let rawValue: Int; init(rawValue: Int); static let intrinsicContentSize: UIHostingControllerSizingOptions; static let preferredContentSize: UIHostingControllerSizingOptions }
+@MainActor @preconcurrency protocol App { associatedtype Body: Scene; @SceneBuilder @MainActor @preconcurrency var body: Body { get }; init() }
+extension App { static func main() }
+@MainActor @preconcurrency protocol Scene { associatedtype Body: Scene; var body: Body { get } }
+extension Never: Scene { }
+extension Scene { func onChange<V: Equatable>(of v: V, initial: Bool = false, _ a: @escaping (V, V) -> Void) -> some Scene; func onChange<V: Equatable>(of v: V, initial: Bool = false, _ a: @escaping () -> Void) -> some Scene; func environmentObject<T: ObservableObject>(_ o: T) -> some Scene }
+@resultBuilder struct SceneBuilder { static func buildBlock<C: Scene>(_ c: C) -> C; static func buildBlock<A: Scene, B: Scene>(_ a: A, _ b: B) -> _SceneSet; static func buildBlock<A: Scene, B: Scene, C: Scene>(_ a: A, _ b: B, _ c: C) -> _SceneSet }
+struct _SceneSet: Scene { typealias Body = Never; var body: Never { get } }
+struct PresentedWindowContent<D, C: View>: View { typealias Body = Never; var body: Never { get } }
+extension WindowGroup { init<D: Codable & Hashable, C: View>(_ t: LocalizedStringKey, id: String, for d: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C) where Content == PresentedWindowContent<D, C>; init<D: Codable & Hashable, C: View>(for d: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C) where Content == PresentedWindowContent<D, C>; init(_ t: LocalizedStringKey, id: String, @ViewBuilder content: () -> Content); init(id: String, @ViewBuilder content: () -> Content) }
+struct WindowGroup<Content: View>: Scene { typealias Body = Never; var body: Never { get }; init(@ViewBuilder content: () -> Content) }
+
+extension Double: Animatable { typealias AnimatableData = Double; var animatableData: Double { get set } }
+extension CGFloat: Animatable { typealias AnimatableData = CGFloat; var animatableData: CGFloat { get set } }
+extension Float: Animatable { typealias AnimatableData = Float; var animatableData: Float { get set } }
+struct PlainButtonStyle: PrimitiveButtonStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension PrimitiveButtonStyle where Self == PlainButtonStyle { static var plain: PlainButtonStyle { get } }
+struct BorderlessButtonStyle: PrimitiveButtonStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension PrimitiveButtonStyle where Self == BorderlessButtonStyle { static var borderless: BorderlessButtonStyle { get } }
+struct BorderedButtonStyle: PrimitiveButtonStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension PrimitiveButtonStyle where Self == BorderedButtonStyle { static var bordered: BorderedButtonStyle { get } }
+struct BorderedProminentButtonStyle: PrimitiveButtonStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension PrimitiveButtonStyle where Self == BorderedProminentButtonStyle { static var borderedProminent: BorderedProminentButtonStyle { get } }
+struct DefaultButtonStyle: PrimitiveButtonStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension PrimitiveButtonStyle where Self == DefaultButtonStyle { static var automatic: DefaultButtonStyle { get } }
+struct TitleAndIconLabelStyle: LabelStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension LabelStyle where Self == TitleAndIconLabelStyle { static var titleAndIcon: TitleAndIconLabelStyle { get } }
+struct TitleOnlyLabelStyle: LabelStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension LabelStyle where Self == TitleOnlyLabelStyle { static var titleOnly: TitleOnlyLabelStyle { get } }
+struct IconOnlyLabelStyle: LabelStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension LabelStyle where Self == IconOnlyLabelStyle { static var iconOnly: IconOnlyLabelStyle { get } }
+struct DefaultLabelStyle: LabelStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension LabelStyle where Self == DefaultLabelStyle { static var automatic: DefaultLabelStyle { get } }
+struct SwitchToggleStyle: ToggleStyle { init(); init(tint: Color); func makeBody(configuration: Configuration) -> some View }
+extension ToggleStyle where Self == SwitchToggleStyle { static var `switch`: SwitchToggleStyle { get } }
+struct ButtonToggleStyle: ToggleStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension ToggleStyle where Self == ButtonToggleStyle { static var `button`: ButtonToggleStyle { get } }
+struct DefaultToggleStyle: ToggleStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension ToggleStyle where Self == DefaultToggleStyle { static var `automatic`: DefaultToggleStyle { get } }
+struct LinearProgressViewStyle: ProgressViewStyle { init(); init(tint: Color); func makeBody(configuration: Configuration) -> some View }
+extension ProgressViewStyle where Self == LinearProgressViewStyle { static var linear: LinearProgressViewStyle { get } }
+struct CircularProgressViewStyle: ProgressViewStyle { init(); init(tint: Color); func makeBody(configuration: Configuration) -> some View }
+extension ProgressViewStyle where Self == CircularProgressViewStyle { static var circular: CircularProgressViewStyle { get } }
+struct DefaultProgressViewStyle: ProgressViewStyle { init(); func makeBody(configuration: Configuration) -> some View }
+extension ProgressViewStyle where Self == DefaultProgressViewStyle { static var automatic: DefaultProgressViewStyle { get } }
+struct SegmentedPickerStyle: PickerStyle { init() }
+extension PickerStyle where Self == SegmentedPickerStyle { static var segmented: SegmentedPickerStyle { get } }
+struct MenuPickerStyle: PickerStyle { init() }
+extension PickerStyle where Self == MenuPickerStyle { static var menu: MenuPickerStyle { get } }
+struct WheelPickerStyle: PickerStyle { init() }
+extension PickerStyle where Self == WheelPickerStyle { static var wheel: WheelPickerStyle { get } }
+struct InlinePickerStyle: PickerStyle { init() }
+extension PickerStyle where Self == InlinePickerStyle { static var inline: InlinePickerStyle { get } }
+struct NavigationLinkPickerStyle: PickerStyle { init() }
+extension PickerStyle where Self == NavigationLinkPickerStyle { static var navigationLink: NavigationLinkPickerStyle { get } }
+struct PalettePickerStyle: PickerStyle { init() }
+extension PickerStyle where Self == PalettePickerStyle { static var palette: PalettePickerStyle { get } }
+struct AutomaticPickerStyle: PickerStyle { init() }
+extension PickerStyle where Self == AutomaticPickerStyle { static var automatic: AutomaticPickerStyle { get } }
+struct CompactDatePickerStyle: DatePickerStyle { init() }
+extension DatePickerStyle where Self == CompactDatePickerStyle { static var compact: CompactDatePickerStyle { get } }
+struct GraphicalDatePickerStyle: DatePickerStyle { init() }
+extension DatePickerStyle where Self == GraphicalDatePickerStyle { static var graphical: GraphicalDatePickerStyle { get } }
+struct WheelDatePickerStyle: DatePickerStyle { init() }
+extension DatePickerStyle where Self == WheelDatePickerStyle { static var wheel: WheelDatePickerStyle { get } }
+struct AutomaticDatePickerStyle: DatePickerStyle { init() }
+extension DatePickerStyle where Self == AutomaticDatePickerStyle { static var automatic: AutomaticDatePickerStyle { get } }
+struct PlainListStyle: ListStyle { init() }
+extension ListStyle where Self == PlainListStyle { static var plain: PlainListStyle { get } }
+struct InsetGroupedListStyle: ListStyle { init() }
+extension ListStyle where Self == InsetGroupedListStyle { static var insetGrouped: InsetGroupedListStyle { get } }
+struct GroupedListStyle: ListStyle { init() }
+extension ListStyle where Self == GroupedListStyle { static var grouped: GroupedListStyle { get } }
+struct InsetListStyle: ListStyle { init() }
+extension ListStyle where Self == InsetListStyle { static var inset: InsetListStyle { get } }
+struct SidebarListStyle: ListStyle { init() }
+extension ListStyle where Self == SidebarListStyle { static var sidebar: SidebarListStyle { get } }
+struct AutomaticListStyle: ListStyle { init() }
+extension ListStyle where Self == AutomaticListStyle { static var automatic: AutomaticListStyle { get } }
+struct GroupedFormStyle: FormStyle { init() }
+extension FormStyle where Self == GroupedFormStyle { static var grouped: GroupedFormStyle { get } }
+struct ColumnsFormStyle: FormStyle { init() }
+extension FormStyle where Self == ColumnsFormStyle { static var columns: ColumnsFormStyle { get } }
+struct AutomaticFormStyle: FormStyle { init() }
+extension FormStyle where Self == AutomaticFormStyle { static var automatic: AutomaticFormStyle { get } }
+struct ButtonMenuStyle: MenuStyle { init() }
+extension MenuStyle where Self == ButtonMenuStyle { static var button: ButtonMenuStyle { get } }
+struct AutomaticMenuStyle: MenuStyle { init() }
+extension MenuStyle where Self == AutomaticMenuStyle { static var automatic: AutomaticMenuStyle { get } }
+struct BorderlessButtonMenuStyle: MenuStyle { init() }
+extension MenuStyle where Self == BorderlessButtonMenuStyle { static var borderlessButton: BorderlessButtonMenuStyle { get } }
+struct PlainTextFieldStyle: TextFieldStyle { init() }
+extension TextFieldStyle where Self == PlainTextFieldStyle { static var plain: PlainTextFieldStyle { get } }
+struct RoundedBorderTextFieldStyle: TextFieldStyle { init() }
+extension TextFieldStyle where Self == RoundedBorderTextFieldStyle { static var roundedBorder: RoundedBorderTextFieldStyle { get } }
+struct AutomaticTextFieldStyle: TextFieldStyle { init() }
+extension TextFieldStyle where Self == AutomaticTextFieldStyle { static var automatic: AutomaticTextFieldStyle { get } }
+struct AccessoryCircularCapacityGaugeStyle: GaugeStyle { init() }
+extension GaugeStyle where Self == AccessoryCircularCapacityGaugeStyle { static var accessoryCircularCapacity: AccessoryCircularCapacityGaugeStyle { get } }
+struct AccessoryCircularGaugeStyle: GaugeStyle { init() }
+extension GaugeStyle where Self == AccessoryCircularGaugeStyle { static var accessoryCircular: AccessoryCircularGaugeStyle { get } }
+struct AccessoryLinearGaugeStyle: GaugeStyle { init() }
+extension GaugeStyle where Self == AccessoryLinearGaugeStyle { static var accessoryLinear: AccessoryLinearGaugeStyle { get } }
+struct AccessoryLinearCapacityGaugeStyle: GaugeStyle { init() }
+extension GaugeStyle where Self == AccessoryLinearCapacityGaugeStyle { static var accessoryLinearCapacity: AccessoryLinearCapacityGaugeStyle { get } }
+struct LinearCapacityGaugeStyle: GaugeStyle { init() }
+extension GaugeStyle where Self == LinearCapacityGaugeStyle { static var linearCapacity: LinearCapacityGaugeStyle { get } }
+struct AutomaticGaugeStyle: GaugeStyle { init() }
+extension GaugeStyle where Self == AutomaticGaugeStyle { static var automatic: AutomaticGaugeStyle { get } }
+struct AutomaticGroupBoxStyle: GroupBoxStyle { init() }
+extension GroupBoxStyle where Self == AutomaticGroupBoxStyle { static var automatic: AutomaticGroupBoxStyle { get } }
+struct NavigationControlGroupStyle: ControlGroupStyle { init() }
+extension ControlGroupStyle where Self == NavigationControlGroupStyle { static var navigation: NavigationControlGroupStyle { get } }
+struct MenuControlGroupStyle: ControlGroupStyle { init() }
+extension ControlGroupStyle where Self == MenuControlGroupStyle { static var menu: MenuControlGroupStyle { get } }
+struct CompactMenuControlGroupStyle: ControlGroupStyle { init() }
+extension ControlGroupStyle where Self == CompactMenuControlGroupStyle { static var compactMenu: CompactMenuControlGroupStyle { get } }
+struct AutomaticControlGroupStyle: ControlGroupStyle { init() }
+extension ControlGroupStyle where Self == AutomaticControlGroupStyle { static var automatic: AutomaticControlGroupStyle { get } }
+struct BalancedNavigationSplitViewStyle: NavigationSplitViewStyle { init() }
+extension NavigationSplitViewStyle where Self == BalancedNavigationSplitViewStyle { static var balanced: BalancedNavigationSplitViewStyle { get } }
+struct ProminentDetailNavigationSplitViewStyle: NavigationSplitViewStyle { init() }
+extension NavigationSplitViewStyle where Self == ProminentDetailNavigationSplitViewStyle { static var prominentDetail: ProminentDetailNavigationSplitViewStyle { get } }
+struct AutomaticNavigationSplitViewStyle: NavigationSplitViewStyle { init() }
+extension NavigationSplitViewStyle where Self == AutomaticNavigationSplitViewStyle { static var automatic: AutomaticNavigationSplitViewStyle { get } }
+struct AutomaticTabViewStyle: TabViewStyle { init() }
+extension TabViewStyle where Self == AutomaticTabViewStyle { static var automatic: AutomaticTabViewStyle { get } }
+struct PageTabViewStyle: TabViewStyle { struct IndexDisplayMode { static let automatic: IndexDisplayMode; static let always: IndexDisplayMode; static let never: IndexDisplayMode }; init(indexDisplayMode: IndexDisplayMode = .automatic) }
+struct SidebarAdaptableTabViewStyle: TabViewStyle { init() }
+extension TabViewStyle where Self == SidebarAdaptableTabViewStyle { static var sidebarAdaptable: SidebarAdaptableTabViewStyle { get } }
+struct Glass: Equatable, Sendable { static var regular: Glass { get }; static var clear: Glass { get }; static var identity: Glass { get }; func tint(_ c: Color?) -> Glass; func interactive(_ b: Bool = true) -> Glass }
+extension View { nonisolated func glassEffect(_ g: Glass = .regular, in s: some Shape = DefaultGlassEffectShape()) -> some View }
+struct DefaultGlassEffectShape: Shape { nonisolated init(); nonisolated func path(in rect: CGRect) -> Path; typealias AnimatableData = EmptyAnimatableData }
+extension TabViewStyle where Self == PageTabViewStyle { static var page: PageTabViewStyle { get }; static func page(indexDisplayMode: PageTabViewStyle.IndexDisplayMode) -> PageTabViewStyle }
+struct PageIndexViewStyle: IndexViewStyle { struct BackgroundDisplayMode { static let automatic: BackgroundDisplayMode; static let always: BackgroundDisplayMode; static let never: BackgroundDisplayMode }; init(backgroundDisplayMode: BackgroundDisplayMode = .automatic) }
+extension IndexViewStyle where Self == PageIndexViewStyle { static var page: PageIndexViewStyle { get }; static func page(backgroundDisplayMode: PageIndexViewStyle.BackgroundDisplayMode) -> PageIndexViewStyle }

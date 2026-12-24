@@ -2,39 +2,43 @@ import SwiftUI
 import UIKit
 import Combine
 
-// MARK: - Оформление: «День», «Вечер» и «Авто» по солнцу в городе проекта
+// MARK: - Оформление: «День» (светлая), «Вечер» (тёмная) и «Авто» по солнцу в городе объекта
 // Цвета обеих тем — в `Theme` (Core/Brand.swift): токены динамические, экраны переключаются сами. Здесь — какая тема
-// сейчас: режим из Профиля («Оформление») или чипа «☀ 12:00 / ☾ 18:40» на «Доме», для «Авто» — восход и закат в точке
-// проекта. Тема ставится у корня (`.preferredColorScheme`) и всем окнам UIKit (листы, окно помощника, системные окна).
+// сейчас: режим из настроек («Тема»), для «Авто» — восход и закат в точке объекта. Тема ставится у корня
+// (`.preferredColorScheme`) и всем окнам UIKit (листы, окно помощника, системные окна).
 
-/// Режим оформления.
+/// Режим оформления: «Чёрный» — основной, «Светлый» и «Авто» — по желанию. Значения в UserDefaults прежние
+/// (day / evening / auto) — выбор, сделанный в прошлых версиях («Шёлк», «Эспрессо»), не теряется.
 enum AppearanceMode: String, CaseIterable, Identifiable {
-    /// По солнцу в городе проекта: после заката и до восхода — «Вечер». Город неизвестен — как в настройках iPhone.
-    case auto
-    case day
+    /// Чёрная тема, основная.
     case evening
+    /// Светлая тема.
+    case day
+    /// По солнцу в городе объекта: после заката и до восхода — «Вечер». Город неизвестен — как в настройках iPhone.
+    case auto
 
     var id: String { rawValue }
 
-    /// Подпись — русский ключ каталога («Авто», «День», «Вечер»).
+    /// Подпись — русский ключ каталога.
     var title: String {
         switch self {
+        case .day: return "Светлый"
+        case .evening: return "Чёрный"
         case .auto: return "Авто"
-        case .day: return "День"
-        case .evening: return "Вечер"
         }
     }
 
     var icon: String {
         switch self {
-        case .auto: return "circle.lefthalf.filled"
         case .day: return "sun.max.fill"
-        case .evening: return "moon.stars.fill"
+        case .evening: return "moon.fill"
+        case .auto: return "circle.lefthalf.filled"
         }
     }
 }
 
-/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «Авто»),
+/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «Чёрный»;
+/// «Светлый» и «Авто» — в настройках, «Вид»),
 /// точка для «Авто» — там же (последняя известная, чтобы при запуске тема была верной сразу).
 @MainActor final class AppearanceCenter: ObservableObject {
     static let shared = AppearanceCenter()
@@ -43,7 +47,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     private nonisolated static let latitudeKey = "appearance.latitude"
     private nonisolated static let longitudeKey = "appearance.longitude"
 
-    /// Выбранный режим: «Авто», «День» или «Вечер».
+    /// Выбранный режим: «День», «Вечер» или «Авто».
     @Published var mode: AppearanceMode {
         didSet {
             guard mode != oldValue else { return }
@@ -65,7 +69,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     private init() {
         let defaults = UserDefaults.standard
-        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .auto
+        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .evening
         if let latitude = defaults.object(forKey: Self.latitudeKey) as? Double,
            let longitude = defaults.object(forKey: Self.longitudeKey) as? Double {
             place = (latitude, longitude)
@@ -262,6 +266,9 @@ struct AppearanceRootModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .preferredColorScheme(appearance.colorScheme)
+            // Переключатель включён — жёлтый, ход — линейкой: во всём приложении, отдельно настраивать каждый не нужно.
+            .toggleStyle(MaketToggleStyle())
+            .progressViewStyle(MaketProgressStyle())
             .background(SystemSchemeProbe().frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }
@@ -316,173 +323,98 @@ extension View {
     func appearanceRoot() -> some View { modifier(AppearanceRootModifier()) }
 }
 
-// MARK: - Чип «☀ 12:00 / ☾ 18:40»
-
-/// Чип оформления в шапке «Дома»: солнце или луна и время. Касание — «День» ⇄ «Вечер».
-struct DayEveningChip: View {
-    @ObservedObject private var appearance = AppearanceCenter.shared
-
-    init() {}
-
-    var body: some View {
-        let evening = appearance.isEvening
-        Button {
-            Haptics.selection()
-            appearance.toggleDayEvening()
-        } label: {
-            TimelineView(.everyMinute) { context in
-                HStack(spacing: 6) {
-                    Image(systemName: evening ? "moon.stars.fill" : "sun.max.fill")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(evening ? Theme.assistant : Theme.warning)
-                        .symbolEffect(.bounce, value: evening)
-                    Text(verbatim: Self.clock.string(from: context.date))
-                        .font(.footnote.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 34)
-                .background(Theme.panel, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
-                .contentShape(Capsule())
-            }
-            .tapArea(5)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .accessibilityLabel(evening ? Text("Оформление: Вечер") : Text("Оформление: День"))
-        .accessibilityHint(Text("Переключает День и Вечер"))
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-
-    /// «18:40» — 24 часа на любом языке, как на макете.
-    private static let clock: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-}
-
 // MARK: - Баланс в шапке
 
-/// Баланс кредитов в шапке вкладок: монета и «120 кр.». Пока баланс грузится — «…»; без сервера оплаты или с
-/// выключенной оплатой — не показывается. Сам не открывает экран: RootView (и старая Главная) кладут его в
-/// `NavigationLink { BillingView() }` — как строку баланса в Профиле.
+/// Кредиты в шапке вкладок: одно число в тихой капсуле, слово говорит VoiceOver. Пока баланс грузится —
+/// «…»; без сервера оплаты или с выключенной оплатой — не показывается. Сама экран не открывает: её кладут в
+/// `PlaceLink(place: .credits)`.
 struct BalanceChip: View {
     @ObservedObject private var billing = BillingCenter.shared
 
     /// Сервер оплаты есть в сборке (адрес читается из файла — один раз).
-    private static let hasServer = AIServerConfig.marketURL != nil
+    static let hasServer = AIServerConfig.marketURL != nil
 
     var body: some View {
         if Self.hasServer && billing.me?.enabled != false {
-            HStack(spacing: 6) {
-                CreditCoin(size: 20, shine: false)
-                Text(verbatim: amount)
-                    .font(.subheadline.weight(.heavy).monospacedDigit())
-                    .foregroundStyle(Theme.ink)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: billing.me?.credits)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .padding(.leading, 6).padding(.trailing, 11)
-            .frame(minHeight: 34)
-            .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
-            .contentShape(Capsule())
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: accessibilityText))
-            .accessibilityAddTraits(.isButton)
-            .task { if billing.me == nil { await billing.refresh() } }
+            let credits = billing.shownCredits
+            Text(verbatim: credits.map { $0.formatted() } ?? "…")
+                .maketFont(17, .semibold, relativeTo: .headline, digits: true)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: credits)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 15)
+                .frame(minWidth: 54, minHeight: MaketRound.side)
+                .background(Theme.panelRaised, in: MaketRound())
+                .fixedSize()
+                .contentShape(Rectangle())
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: accessibilityText))
+                .accessibilityAddTraits(.isButton)
+                .task { if billing.me == nil { await billing.refresh() } }
         }
-    }
-
-    /// «120 кр.»; пока грузится — «…».
-    private var amount: String {
-        guard let me = billing.me else { return "…" }
-        return String(format: "%@ кр.".tr, me.credits.formatted())
     }
 
     /// «Баланс: 21 кредит. Пополнить» — русские формы по числу; на других языках — ключ каталога.
     private var accessibilityText: String {
-        guard let credits = billing.me?.credits else { return "Баланс загружается…".tr }
+        guard let credits = billing.shownCredits else { return "Баланс загружается…".tr }
         if AppLanguage.isRussian { return "Баланс: " + CreditsText.count(credits) + ". Пополнить" }
         return String(format: "Баланс: %lld кредитов. Пополнить".tr, credits)
     }
 }
 
-// MARK: - Аватар профиля в шапке
+// MARK: - Плитка профиля в шапке
 
-/// Аватар в шапке вкладок (слева): буква имени из реквизитов или значок человека; красная цифра — новые ответы
-/// поддержки. Касание открывает Профиль (`store.tab = 4`: на iPhone — лист, на iPad — раздел боковой панели).
+/// Кружок профиля в шапке (слева): буква имени или значок человека. Красная цифра — новые ответы поддержки. Касание
+/// открывает профиль: на iPhone — окно, на iPad — раздел боковой панели.
 struct AvatarButton: View {
+    var size: CGFloat = 44
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var support = SupportCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
+    @AppStorage(MaketUserName.key) private var name = ""
 
     var body: some View {
         let unread = support.unread
         Button {
             Haptics.tap()
-            store.tab = 4
+            AppNavigator.shared.open(.profile)
         } label: {
-            face
-                .frame(width: 36, height: 36)
-                .overlay(alignment: .topTrailing) {
-                    if unread > 0 {
-                        Text(verbatim: unread > 99 ? "99+" : String(unread))
-                            .font(.caption2.weight(.heavy).monospacedDigit())
-                            .foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 18, minHeight: 18)
-                            .background(Theme.danger, in: Capsule())
-                            .overlay(Capsule().stroke(Theme.panel, lineWidth: 1.5))
-                            .offset(x: 6, y: -5)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .contentShape(Circle())
-                .tapArea(4)
+            MaketAvatarTile(letter: initial, size: size)
+                .overlay(alignment: .topTrailing) { MaketCountBadge(count: unread).offset(x: 6, y: -6) }
+                .contentShape(Rectangle())
+                .tapArea(max(0, (44 - size) / 2))
         }
-        .buttonStyle(PressScaleStyle(scale: 0.9))
+        .buttonStyle(PressScaleStyle(scale: 0.94))
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: unread)
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityLabel(Text("Профиль"))
         .accessibilityValue(unread > 0 ? Text("Новых ответов поддержки: \(unread)") : Text(verbatim: ""))
     }
 
-    /// Первая буква имени подписанта (или компании) из «Реквизитов для КП»; пусто — имени нет.
-    private var initial: String {
-        let profile = company.profile
-        let name = profile.signerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? profile.company : profile.signerName
-        guard let letter = name.trimmingCharacters(in: .whitespacesAndNewlines).first(where: { $0.isLetter }) else { return "" }
-        return String(letter).uppercased()
-    }
+    /// Первая буква имени — то же имя, что в «Профиле» и приветствии (`UserName`); имени нет — значок человека.
+    private var initial: String { UserName.letter(own: name, signer: company.profile.signerName) ?? "" }
+}
 
-    @ViewBuilder private var face: some View {
-        let letter = initial
-        if letter.isEmpty {
-            Image(systemName: "person.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.inkSecondary)
-                .frame(width: 36, height: 36)
-                .background(Theme.panel, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
-        } else {
-            Text(verbatim: letter)
-                .font(.headline.weight(.heavy))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 36, height: 36)
-                .background(Theme.accentGradient, in: Circle())
-                .shadow(color: Theme.accent.opacity(0.3), radius: 6, x: 0, y: 3)
+/// Кружок с буквой имени (без имени — значок человека): шапка вкладок, профиль, меню. Жёлтый с чёрной буквой в обоих видах.
+struct MaketAvatarTile: View {
+    let letter: String
+    var size: CGFloat = 44
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.fill)
+            Group {
+                if letter.isEmpty {
+                    Image(systemName: "person.fill").font(.system(size: size * 0.42, weight: .semibold))
+                } else {
+                    Text(verbatim: letter).font(.system(size: size * 0.42, weight: .semibold))
+                }
+            }
+            .foregroundStyle(Theme.onAccent)
         }
+        .frame(width: size, height: size)
     }
 }
 
@@ -502,24 +434,164 @@ enum AssistantNameForm {
     }
 }
 
-// MARK: - Шапка корней вкладок
+// MARK: - Шапка вкладок
 
-/// Шапка корня вкладки: аватар профиля слева и баланс справа (RootView.tabStack). Экраны вкладок своих аватара и
-/// баланса не ставят.
-struct TabRootChrome: ViewModifier {
-    var enabled = true
+extension AppTab {
+    /// Имя вкладки по‑русски — оно же заголовок раздела для помощника.
+    var title: String {
+        switch self {
+        case .home: return "Дом"
+        case .design: return "Дизайн"
+        case .money: return "Деньги"
+        case .works: return "Работы"
+        case .search: return "Поиск"
+        case .profile: return "Профиль"
+        }
+    }
+    /// Имя на языке приложения. У «Дома» и «Работ» свои переводы: в других местах те же слова значат здание и цену труда.
+    var name: String {
+        if AppLanguage.isRussian { return title }
+        switch self {
+        case .home: return "Вкладка «Дом»".tr
+        case .works: return "Вкладка «Работы»".tr
+        default: return title.tr
+        }
+    }
+    /// Слова вкладки, пока объект пуст. Русский ключ.
+    var words: String {
+        switch self {
+        case .home, .profile: return "С чего начнём?"
+        case .design: return "Комната в новом стиле"
+        case .money: return "Сколько это стоит?"
+        case .works: return "Кто и когда"
+        case .search: return "Что найти?"
+        }
+    }
+}
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if enabled {
-            content.toolbar {
-                ToolbarItem(placement: .topBarLeading) { AvatarButton() }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { BillingView() } label: { BalanceChip() }
-                        .buttonStyle(PressScaleStyle(scale: 0.94))
+/// Шапка вкладки — одна на пяти страницах, стоит над прокруткой: слева плитка профиля, в середине мелко — раздел,
+/// крупно — открытый объект со стрелкой ⌄, справа кредиты. Касание середины открывает «Мои объекты» всегда — и пока
+/// вместо имени стоят слова вкладки. Ставит её `.tabRoot(_:)`, настраивать нечего.
+struct MaketTabHeader: View {
+    let tab: AppTab
+    @EnvironmentObject private var store: AppStore
+    @AppStorage(MaketUserName.key) private var userName = ""
+    @ObservedObject private var photo = HeaderPhoto.shared
+
+    var body: some View {
+        HStack(spacing: 12) {
+            // Края одной ширины — имя объекта стоит ровно посередине.
+            AvatarButton().frame(minWidth: 60, alignment: .leading)
+            Button { Haptics.tap(); AppNavigator.shared.open(.objects) } label: { object }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .frame(maxWidth: .infinity)
+                .tourSpot(.object)
+            PlaceLink(place: .credits) { BalanceChip() }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                .frame(minWidth: 60, alignment: .trailing)
+        }
+        .frame(minHeight: 54)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    /// Один пустой объект без имени: называть его «Мой объект ⌄» рано — вместо имени слова вкладки.
+    private var name: String {
+        if store.isFreshStart { return tab.words.tr }
+        return store.inObject ? store.projectDisplayName : "Без объекта".tr
+    }
+
+    private var section: String { tab == .home ? greeting : tab.name }
+
+    /// «Доброе утро, Елена»; в самом начале — «Добро пожаловать».
+    private var greeting: String {
+        if store.isFreshStart { return "Добро пожаловать".tr }
+        let hello: String
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5..<12: hello = "Доброе утро"
+        case 12..<17: hello = "Добрый день"
+        case 17..<23: hello = "Добрый вечер"
+        default: hello = "Доброй ночи"
+        }
+        let clean = userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? hello.tr : String(format: "%@, %@".tr, hello.tr, clean)
+    }
+
+    private var object: some View {
+        VStack(spacing: 1) {
+            Text(verbatim: section).font(.footnote.weight(.medium)).foregroundStyle(photo.tabs.contains(tab) ? Theme.onScene.opacity(0.85) : Theme.muted)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 5) {
+                // Длинное имя сначала чуть сжимается, потом обрезается; стрелка и кредиты видны всегда.
+                Text(verbatim: name).maketFont(19.5, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.82).truncationMode(.tail)
+                if !store.isFreshStart {
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .layoutPriority(1)
                 }
             }
-        } else {
-            content
+        }
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityValue(Text(verbatim: section))
+        .accessibilityHint(Text("Выбрать объект"))
+        .accessibilityAddTraits([.isButton, .isHeader])
+    }
+}
+
+/// Корень вкладки: шапка закреплена над прокруткой, системной полосы нет, под шапкой и часами — цвет страницы.
+private struct TabRootChrome: ViewModifier {
+    let tab: AppTab
+    @ObservedObject private var photo = HeaderPhoto.shared
+
+    init(tab: AppTab) { self.tab = tab }
+
+    private var overPhoto: Bool { photo.tabs.contains(tab) }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                MaketTabHeader(tab: tab)
+                    .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 8)
+                    .readableWidth()
+                    .frame(maxWidth: .infinity)
+                    .background { Theme.background.opacity(overPhoto ? 0 : 1).ignoresSafeArea(edges: .top) }
+            }
+    }
+}
+
+/// Слова вкладки заголовком под шапкой: объектов несколько, а открытый пуст (в шапке тогда его имя).
+struct TabWords: View {
+    let tab: AppTab
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        if store.isActiveObjectBlank, !store.isFreshStart {
+            Text(tab.words.tr).screenTitleStyle().accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
+extension View {
+    /// Корень вкладки — с общей шапкой: `MoneyHubView().tabRoot(.money)`.
+    func tabRoot(_ tab: AppTab) -> some View { modifier(TabRootChrome(tab: tab)) }
+
+    /// Поля корня вкладки. Снизу запас: последнюю строку можно поднять из‑под шара Ники.
+    func tabRootColumn() -> some View {
+        padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 92).readableWidth()
+    }
+}
+
+extension View {
+    /// Полоса под часами цвета страницы — для экранов без системной шапки: содержимое не просвечивает под временем.
+    func maketStatusBarPlate() -> some View {
+        overlay(alignment: .top) {
+            Color.clear.frame(height: 0)
+                .background { Theme.background.ignoresSafeArea(edges: .top) }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -175,7 +175,7 @@ enum FurnitureShop {
         let en: String
     }
 
-    /// Цвета палитры студии (`FurnitureEditorView.colors`) — точными словами.
+    /// Цвета палитры студии (`StudioColors.all`) — точными словами.
     private static let palette: [String: ColorName] = [
         "#F2EEE6": ColorName(ru: "белый", en: "white"), "#D9CBB4": ColorName(ru: "бежевый", en: "beige"),
         "#B89C7D": ColorName(ru: "дуб", en: "light oak"), "#7A5A3E": ColorName(ru: "орех", en: "walnut brown"),

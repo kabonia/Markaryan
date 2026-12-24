@@ -90,16 +90,19 @@ struct VariantsRow: View {
     let high: Double
     var body: some View {
         HStack(spacing: 8) {
-            variant("Эконом", low, Theme.sage)
-            variant("Средний", typical, Theme.accent)
-            variant("Премиум", high, IconPalette.violet.deep)
+            variant("Эконом", "дешёвые предложения", low, Theme.sage)
+            variant("Средний", "обычные цены", typical, Theme.accent)
+            variant("Премиум", "дорогие материалы", high, Theme.inkSecondary)
         }
     }
-    private func variant(_ title: String, _ value: Double, _ color: Color) -> some View {
+    /// Вариант с пояснением мелким: что значит «эконом», «средний», «премиум».
+    private func variant(_ title: String, _ note: String, _ value: Double, _ color: Color) -> some View {
         VStack(spacing: 4) {
-            Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(color)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(color)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
+            Text(note.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
         }
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity).padding(.vertical, 10)
         .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.18), lineWidth: 1))
@@ -108,132 +111,84 @@ struct VariantsRow: View {
 
 // MARK: - Смета → план работ и бюджет объекта
 
-struct EstimateToObjectButtons: View {
+/// «В бюджет объекта» и «В план работ» — строками, одинаково у сметы дома, навеса и по документам.
+/// Повторный перенос той же сметы обновляет её суммы: ключ — номер сметы, а не название.
+struct EstimateToObjectRows: View {
     @EnvironmentObject private var store: AppStore
     let result: DocEstimateResult
-    @State private var done: String?
+    /// Номер в «Моих сметах»; nil — смета не записана.
+    let id: String?
+    var separator = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }.buttonStyle(PremiumPressStyle())
-                Button { toTasks() } label: { SecondaryActionLabel(title: "План работ", icon: "checklist") }.buttonStyle(PremiumPressStyle())
-            }
-            if let done { Label(done, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
-            else if !store.inObject { Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.caption2).foregroundStyle(Theme.muted) }
-        }
+        BudgetPutRow(transfer: { store.documentTransfer(id: id ?? result.title, title: result.title, sections: sections) })
+        MaketActionRow(symbol: "checklist", title: "В план работ", detail: "по задаче на каждый раздел, неделя на раздел", separator: separator) { toTasks() }
     }
 
-    /// Каждый раздел сметы — строка бюджета (план); доставка, резерв и НДС — отдельной строкой, чтобы бюджет
-    /// сошёлся с итогом сметы. Повторное нажатие обновляет суммы этой сметы, а строки, которые вы завели сами
-    /// (даже с тем же названием), не трогает.
-    private func toBudget() {
-        let estimateKey = "estimate-\(result.title)-\(result.createdAt)"
-        func put(id: String, legacy: String?, title: String, amount: Double) {
-            if let index = store.budgetItems.firstIndex(where: { $0.id == id || (legacy != nil && $0.id == legacy) }) {
-                store.budgetItems[index].planned = amount.rounded()
-            } else {
-                var item = ProjectBudgetItem(id: id, title: title)
-                item.planned = amount.rounded()
-                store.budgetItems.append(item)
-            }
-        }
-        var sum = 0.0
-        for section in result.sections where section.total > 0 {
-            put(id: "\(estimateKey)-\(section.title)", legacy: "estimate-\(section.title)", title: section.title, amount: section.total)
-            sum += section.total
-        }
-        let extras = result.totals.typical.total - sum
-        if extras >= 1 {
-            put(id: "\(estimateKey)-extras", legacy: nil, title: "Доставка, резерв и НДС по смете".tr, amount: extras)
-        }
-        done = String(format: "Разделы сметы добавлены в бюджет «%@»".tr, store.projectDisplayName)
-        Haptics.success()
+    /// Разделы сметы; доставка, резерв и НДС — отдельной строкой, чтобы бюджет сошёлся с итогом.
+    private var sections: [(title: String, sum: Double)] {
+        var out = result.sections.filter { $0.total > 0 }.map { (title: $0.title, sum: $0.total.rounded()) }
+        let extras = result.totals.typical.total - out.reduce(0) { $0 + $1.sum }
+        if extras >= 1 { out.append((title: "Доставка, резерв и НДС по смете".tr, sum: extras)) }
+        return out
     }
 
-    /// Разделы сметы по порядку — задачи со сроками по неделе на раздел.
     private func toTasks() {
         var date = Calendar.current.startOfDay(for: Date())
         let existing = Set(store.projectTasks.map(\.title))
+        var added: [ProjectTask] = []
         for section in result.sections where !existing.contains(section.title) {
             date = Calendar.current.date(byAdding: .day, value: 7, to: date) ?? date
-            store.projectTasks.append(ProjectTask(title: section.title, dueDate: date, notes: "Из сметы «\(result.title)»: \(CalculationEngine.money(section.total))"))
+            let note = String(format: "Из сметы «%@»: %@".tr, result.title, CalculationEngine.money(section.total))
+            added.append(ProjectTask(title: section.title, dueDate: date, notes: note))
         }
-        let stages = result.sections.count
-        done = AppLanguage.isRussian
-            ? "План работ: \(stages) " + ShoppingText.plural(stages, "этап", "этапа", "этапов") + " в задачах объекта"
-            : String(format: "План работ: %lld этапов в задачах объекта".tr, stages)
         Haptics.success()
+        guard !added.isEmpty else {
+            UndoCenter.shared.saved("Задачи этой сметы уже в плане", button: "Открыть") { AppNavigator.shared.open(.tasks) }
+            return
+        }
+        store.projectTasks += added
+        let ids = Set(added.map(\.id))
+        UndoCenter.shared.offer(String(format: "Добавлено задач: %lld".tr, added.count)) { store.projectTasks.removeAll { ids.contains($0.id) } }
     }
 }
 
 // MARK: - Ссылка для подрядчика
 
+/// Готовая смета → «Ссылка для подрядчика»: работы и объёмы без цен, в браузере. Страница объекта ссылкой — в «Отправить».
 struct ContractorLinkButton: View {
     let title: String
-    /// Текст ссылки: nil — подрядчику по договору, имя — одному исполнителю.
-    let text: (String?) -> String
+    let text: () -> String
     var images: () -> [UIImage] = { [] }
-    /// Исполнители объекта: если есть — спросим, кому ссылка.
-    var recipients: [String] = []
-    var caption = "Откроется в браузере без приложения: размеры, смета и картинки. Действует 30 дней."
+    /// Для кого ссылка: по этому слову «Кто видит объект» говорит, что в ней видно.
+    var to = OpenLink.estimate
+    var caption = "Откроется в браузере без приложения: работы и объёмы без цен. Действует 30 дней."
     @State private var busy = false
-    @State private var asking = false
-    @State private var link: SharedLink?
+    @State private var link: SharedFile?
     @State private var error: String?
-    struct SharedLink: Identifiable { let id = UUID(); let url: URL }
-
-    init(title: String, text: @escaping () -> String, images: @escaping () -> [UIImage] = { [] }) {
-        self.title = title
-        self.text = { _ in text() }
-        self.images = images
-    }
-
-    init(title: String, recipients: [String], caption: String, text: @escaping (String?) -> String, images: @escaping () -> [UIImage]) {
-        self.title = title
-        self.text = text
-        self.images = images
-        self.recipients = recipients
-        self.caption = caption
-    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button { if recipients.isEmpty { Task { await make(nil) } } else { asking = true } } label: {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { Task { await make() } } label: {
                 SecondaryActionLabel(title: busy ? "Готовим ссылку…" : "Ссылка для подрядчика", icon: "link.badge.plus")
             }
             .buttonStyle(PremiumPressStyle()).disabled(busy)
-            if let error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
-            else { Text(caption.tr).font(.caption2).foregroundStyle(Theme.muted) }
-        }
-        .confirmationDialog("Кому ссылка?", isPresented: $asking, titleVisibility: .visible) {
-            Button("Подрядчику по договору") { Task { await make(nil) } }
-            ForEach(recipients, id: \.self) { name in
-                Button(String(format: "Исполнителю: %@".tr, name)) { Task { await make(name) } }
+            if let error {
+                Text(error).font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(caption.tr).captionStyle().fixedSize(horizontal: false, vertical: true)
             }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Бюджет, сметы и итоги в ссылку не попадут. Исполнитель увидит только свои задачи.")
         }
         .sheet(item: $link) { item in ActivityShareSheet(items: [item.url]) }
     }
 
-    private func make(_ recipient: String?) async {
-        guard let base = AIServerConfig.marketURL else { error = "Нет связи с сервером.".tr; return }
+    private func make() async {
         busy = true; error = nil
         defer { busy = false }
-        var request = AIServerConfig.request(base, "v1/share", method: "POST", timeout: 60)
-        let pictures = images().prefix(4).compactMap { SupportCenter.jpeg($0)?.base64EncodedString() }
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["title": title, "text": text(recipient), "images": pictures])
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let value = json["url"] as? String, let url = URL(string: value) else {
-                error = (json["error"] as? String) ?? "Не получилось сделать ссылку.".tr; return
-            }
-            link = SharedLink(url: url)
+            link = SharedFile(url: try await ObjectPageLink.create(title: title, text: text(), images: images(), to: to))
             Haptics.success()
-        } catch { self.error = "Нет интернета.".tr }
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -244,9 +199,6 @@ struct ContractorLinkButton: View {
     static func text(store: AppStore, audience: KitAudience = .owner) -> String {
         ContractorKit.text(input(store: store), audience: audience, money: { CalculationEngine.money($0) })
     }
-
-    /// Кому можно отдать комплект: исполнители из задач объекта.
-    static func recipients(store: AppStore) -> [String] { ContractorKit.recipients(store.projectTasks.map(\.assignee)) }
 
     /// Данные объекта для текста: комнаты, материалы, ссылки, этапы, задачи, платежи по договору, бюджет.
     static func input(store: AppStore) -> ContractorKit.Input {
@@ -295,11 +247,13 @@ struct ContractorLinkButton: View {
 
     /// Снимок для PDF на главном потоке: тексты, id картинок и комнаты. Рисуется и пишется файл — в фоне.
     static func pdfInput(store: AppStore, audience: KitAudience = .owner) -> ObjectKitPDFInput {
+        let content = input(store: store)
         let pictureIDs = store.activeProjectID.map { ObjectLinks.shared.items(in: $0, kind: .picture).map(\.itemID) } ?? []
         let subtitle = [store.passport.address, Date().formatted(date: .long, time: .omitted), ProposalProfileStore.shared.profile.company]
             .filter { !$0.isEmpty }.joined(separator: " · ")
-        return ObjectKitPDFInput(name: store.projectDisplayName, subtitle: subtitle, brand: Brand.name, text: text(store: store, audience: audience),
-                                 pictureIDs: pictureIDs, plans: store.floorPlans, forOwner: audience.forOwner)
+        return ObjectKitPDFInput(name: store.projectDisplayName, subtitle: subtitle, brand: Brand.name,
+                                 text: ContractorKit.text(content, audience: audience, money: { CalculationEngine.money($0) }),
+                                 pictureIDs: pictureIDs, plans: store.floorPlans, cover: audience.cover, filePrefix: audience.filePrefix)
     }
 
     /// Комплект объекта одним PDF. Планы всех комнат рисуются долго — не на главном потоке; nil — не получилось.
@@ -325,12 +279,12 @@ struct ContractorLinkButton: View {
             func ensure(_ h: CGFloat) { if y + h > page.height - margin { newPage() } }
             // Обложка
             ctx.beginPage()
-            UIColor(red: 0.04, green: 0.26, blue: 0.21, alpha: 1).setFill()
+            Brand.markInk.setFill()
             UIRectFill(page)
-            let gold = UIColor(red: 0.90, green: 0.78, blue: 0.53, alpha: 1)
-            ((input.forOwner ? "КОМПЛЕКТ ОБЪЕКТА" : "КОМПЛЕКТ ДЛЯ ПОДРЯДЧИКА") as NSString).draw(at: CGPoint(x: margin, y: 220), withAttributes: [.font: UIFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: gold, .kern: 3])
+            let gold = Brand.markFill
+            (input.cover.tr as NSString).draw(at: CGPoint(x: margin, y: 220), withAttributes: [.font: UIFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: gold, .kern: 3])
             (input.name as NSString).draw(in: CGRect(x: margin, y: 245, width: page.width - 2 * margin, height: 120),
-                                          withAttributes: [.font: UIFont(name: "Georgia-Bold", size: 34) ?? UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.white])
+                                          withAttributes: [.font: UIFont.systemFont(ofSize: 34, weight: .black), .foregroundColor: UIColor.white])
             (input.subtitle as NSString).draw(in: CGRect(x: margin, y: 380, width: page.width - 2 * margin, height: 60), withAttributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: gold])
             (input.brand as NSString).draw(at: CGPoint(x: margin, y: page.height - 60), withAttributes: [.font: UIFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: gold])
             // Картинки по две на страницу
@@ -344,8 +298,8 @@ struct ContractorLinkButton: View {
             }
             // Текст
             newPage()
-            let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10.5), .foregroundColor: UIColor(red: 0.09, green: 0.14, blue: 0.12, alpha: 1)]
-            let head: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11.5, weight: .bold), .foregroundColor: UIColor(red: 0.58, green: 0.44, blue: 0.16, alpha: 1)]
+            let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10.5), .foregroundColor: Brand.markInk]
+            let head: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11.5, weight: .heavy), .foregroundColor: Brand.markInk]
             for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
                 let isHead = line == line.uppercased() && line.count > 3 && line.rangeOfCharacter(from: .letters) != nil
                 let attrs = isHead ? head : body
@@ -356,9 +310,7 @@ struct ContractorLinkButton: View {
                 y += rect.height + 3
             }
         }
-        // «/» и «:» в названии объекта ломают путь файла — заменяем.
-        let safeName = input.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent((input.forOwner ? "Объект — " : "Подрядчику — ") + "\(safeName).pdf")
+        let url = ExportFiles.url(DrawingFileName.clean(input.filePrefix.tr + " — " + input.name) + ".pdf")
         do { try data.write(to: url); return url } catch { return nil }
     }
 }
@@ -371,70 +323,7 @@ struct ObjectKitPDFInput {
     var text: String
     var pictureIDs: [String]
     var plans: [FloorPlan]
-    /// false — версия для подрядчика: без бюджета и смет.
-    var forOwner = true
-}
-
-/// В разделе «Объекты»: закупка, комплект PDF и ссылка для подрядчика.
-struct ObjectToolsSection: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var kit: SharedFile?
-    @State private var buildingKit = false
-    @State private var kitProblem: String?
-    @State private var askingKit = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Весь объект")
-            NavigationLink { ShoppingListView() } label: {
-                AppTabRow(icon: "cart.fill", title: "Закупка объекта", subtitle: "Материалы всех комнат и расчётов одним списком, с ценами и отметкой «куплено»", palette: .orange)
-            }
-            .buttonStyle(PremiumCardPressStyle())
-            Button { askingKit = true } label: {
-                AppTabRow(icon: "doc.richtext.fill", title: "Комплект объекта (PDF)", subtitle: "Картинки, планы, размеры, материалы, сметы и бюджет — одним файлом", palette: .blue)
-                    .overlay(alignment: .trailing) {
-                        if buildingKit { ProgressView().padding(.trailing, 16).accessibilityLabel(Text("Собираем PDF…")) }
-                    }
-            }
-            .buttonStyle(PremiumCardPressStyle())
-            .disabled(buildingKit)
-            if let kitProblem {
-                Label(kitProblem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
-            }
-            NavigationLink { TendersListView() } label: {
-                AppTabRow(icon: "person.3.sequence.fill", title: "Тендеры подрядчиков", subtitle: "Цены бригад по вашей точной смете, сравнение и рейтинг по замерам", palette: .violet)
-            }
-            .buttonStyle(PremiumCardPressStyle())
-            ContractorLinkButton(title: store.projectDisplayName, recipients: ObjectKit.recipients(store: store),
-                                 caption: "Откроется в браузере без приложения: размеры, материалы, этапы, задачи и платежи — без бюджета и смет. Действует 30 дней.",
-                                 text: { ObjectKit.text(store: store, audience: $0.map(KitAudience.assignee) ?? .contractor) },
-                                 images: { Array(ObjectKit.pictures(store: store).prefix(4)) })
-        }
-        .confirmationDialog("Для кого комплект?", isPresented: $askingKit, titleVisibility: .visible) {
-            Button("Для себя — с бюджетом") { Task { await buildKit(.owner) } }
-            Button("Подрядчику по договору") { Task { await buildKit(.contractor) } }
-            ForEach(ObjectKit.recipients(store: store), id: \.self) { name in
-                Button(String(format: "Исполнителю: %@".tr, name)) { Task { await buildKit(.assignee(name)) } }
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Подрядчику — без бюджета, смет и итогов: только этапы, задачи и платежи.")
-        }
-        .sheet(item: $kit) { file in ActivityShareSheet(items: [file.url]) }
-    }
-
-    /// Комплект PDF в фоне: пока собирается — индикатор, не получилось — понятная ошибка.
-    @MainActor private func buildKit(_ audience: KitAudience) async {
-        guard !buildingKit else { return }
-        buildingKit = true
-        kitProblem = nil
-        defer { buildingKit = false }
-        if let url = await ObjectKit.pdf(store: store, audience: audience) {
-            kit = SharedFile(url: url)
-            Haptics.success()
-        } else {
-            kitProblem = "Не удалось собрать PDF. Попробуйте ещё раз.".tr
-            Haptics.warning()
-        }
-    }
+    /// Обложка и начало имени файла (`KitAudience`): «Объект без цен — …» не спутать со своим.
+    var cover = KitAudience.owner.cover
+    var filePrefix = KitAudience.owner.filePrefix
 }

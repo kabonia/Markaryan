@@ -156,6 +156,23 @@ extension DesignFurniture {
     }
     /// Takes floor space that people and other furniture cannot use.
     var blocksFloor: Bool { !isMounted && !isFlat }
+    /// Высота, на которой модель вида висит сама (зеркало, полка, бойлер): «Над полом» (`elevation`) — подъём сверх неё.
+    /// Те же отметки, что в 3D (`Room3DBuilder`, `FurnitureSpec.storage`).
+    var mountBase: Double {
+        guard asset == nil else { return 0 }
+        let n = name.lowercased()
+        switch model {
+        case "mirror": return kind == "storage" || kind == "table" || kind == "desk" ? 0 : 1.08
+        case "towel": return 0.85
+        case "boiler": return 1.3
+        case "sconce": return 1.77
+        case "accessory": return 0.68
+        case "storage": return n.contains("навесн") || n.contains("подвесн") || n.contains("полк") ? 1.3 : (n.contains("пенал") ? 0.25 : 0)
+        default: return 0
+        }
+    }
+    /// Низ предмета над полом, м.
+    var bottom: Double { mountBase + (elevation ?? 0) }
     /// Footprint as a turned rectangle.
     var footprint: PlanRect { PlanRect(center: PlanPoint(x: x, y: y), width: width, depth: depth, rotation: rotation * .pi / 180) }
     /// The side people use (local +y), as a unit vector.
@@ -257,6 +274,10 @@ struct SavedPresentation: Codable, Hashable {
     struct Picture: Codable, Hashable {
         var title: String
         var file: String
+        /// Номер ракурса (0 — «Вид от входа»); nil — картинка сохранена прежней версией.
+        var shot: Int? = nil
+        /// ИИ нарисовал неточно — вместо рендера точный вид из 3D; nil — рендер (или прежняя версия).
+        var exact: Bool? = nil
     }
     var createdAt = Date()
     var folder: String
@@ -264,6 +285,9 @@ struct SavedPresentation: Codable, Hashable {
     var pictures: [Picture]
     /// Picture engine that made the photoreal views (nil — only the exact 3D model).
     var engine: String?
+    /// Сколько ракурсов заказали: картинок меньше — остальные можно дорисовать (`RoomRenders`). nil — прежняя версия,
+    /// там сохраняли всё, что вышло.
+    var shots: Int? = nil
 }
 
 struct DesignMaterial: Codable, Hashable {
@@ -347,6 +371,28 @@ struct DesignProposal: Codable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, createdAt, title, style, summary, roomPurpose, zones, furniture, palette, materials, lighting, tips, budgetMin, budgetMax, renderPrompt, renderPromptEnglish, floor, walls, ceiling, roomKind, layoutVersion, layoutNotes, presentation, editedAt, designModel, skirting
+    }
+
+    /// Пустая концепция — её заполняют примеры и проверки. Новое обязательное поле без значения здесь не соберётся
+    /// (а не уронит пример при запуске).
+    init() {
+        title = "Концепция"
+        style = ""
+        summary = ""
+        roomPurpose = ""
+        zones = []
+        furniture = []
+        palette = []
+        materials = []
+        lighting = ""
+        tips = []
+        budgetMin = 0
+        budgetMax = 0
+        renderPrompt = ""
+        renderPromptEnglish = ""
+        floor = DesignFinish()
+        walls = DesignFinish()
+        ceiling = DesignFinish()
     }
 
     init(from decoder: Decoder) throws {

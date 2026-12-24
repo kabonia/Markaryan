@@ -19,6 +19,10 @@ import SwiftUI
         let tools: [AssistantTool]
         /// Выполнить действие; nil — экран не понял действие.
         let handle: @MainActor (AssistantAction) async -> AssistantOutcome?
+        /// Свой снимок данных экрана для «Вернуть» (данные не в AppStore — список покупок); nil — снимок объекта.
+        var snapshot: (@MainActor () -> Data?)?
+        /// Положить снимок обратно; false — не вышло.
+        var restore: (@MainActor (Data) -> Bool)?
         fileprivate let token: UUID
     }
 
@@ -47,6 +51,9 @@ import SwiftUI
 
     fileprivate func contains(_ token: UUID) -> Bool { stack.contains { $0.token == token } }
 
+    /// Экран ещё открыт (для «Вернуть» по его снимку).
+    func isShown(_ entry: Entry) -> Bool { contains(entry.token) }
+
     fileprivate func pop(_ token: UUID) {
         stack.removeAll { $0.token == token }
     }
@@ -58,6 +65,8 @@ private struct AssistantScreenModifier: ViewModifier {
     let tools: [AssistantTool]
     let details: @MainActor () -> String
     let handle: @MainActor (AssistantAction) async -> AssistantOutcome?
+    var snapshot: (@MainActor () -> Data?)?
+    var restore: (@MainActor (Data) -> Bool)?
     @State private var token = UUID()
 
     func body(content: Content) -> some View {
@@ -70,7 +79,8 @@ private struct AssistantScreenModifier: ViewModifier {
     }
 
     private func register() {
-        AssistantScreens.shared.push(.init(id: id, title: title, details: details, tools: tools, handle: handle, token: token))
+        AssistantScreens.shared.push(.init(id: id, title: title, details: details, tools: tools, handle: handle,
+                                           snapshot: snapshot, restore: restore, token: token))
     }
 }
 
@@ -80,6 +90,16 @@ extension View {
                          details: @escaping @MainActor () -> String = { "" },
                          handle: @escaping @MainActor (AssistantAction) async -> AssistantOutcome?) -> some View {
         modifier(AssistantScreenModifier(id: id, title: title, tools: tools, details: details, handle: handle))
+    }
+
+    /// То же, со своим снимком данных для «Вернуть» после действия помощника (данные экрана не в AppStore).
+    func assistantScreen(_ id: String, title: String, tools: [AssistantTool],
+                         details: @escaping @MainActor () -> String = { "" },
+                         snapshot: @escaping @MainActor () -> Data?,
+                         restore: @escaping @MainActor (Data) -> Bool,
+                         handle: @escaping @MainActor (AssistantAction) async -> AssistantOutcome?) -> some View {
+        modifier(AssistantScreenModifier(id: id, title: title, tools: tools, details: details, handle: handle,
+                                         snapshot: snapshot, restore: restore))
     }
 }
 
@@ -121,7 +141,8 @@ enum AssistantScreenText {
             let parts = name.split(separator: " ").map(String.init)
             return (index, words.filter { w in parts.contains { $0.hasPrefix(w) } }.count)
         }
-        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 > 0 else { return nil }
+        // Совпасть должно большинство слов: «купить клей» — не «Купить плитку», иначе отметили бы чужую задачу.
+        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 * 3 >= words.count * 2 else { return nil }
         return best.0
     }
 
@@ -253,8 +274,10 @@ enum AssistantPlanVoice {
 
     /// «1 — 4,20 м (дверь 0,80 м)» для каждой стены.
     static func wallLines(_ plan: FloorPlan) -> [String] {
-        PlanWalls.numbered(plan).map { side in
-            var text = "\(side.number) — \(PlanEditor.meters(side.length)) м"
+        let names = WallNames(plan)
+        return PlanWalls.numbered(plan).map { side in
+            // Человек видит букву («Стена Б»), инструменты принимают номер.
+            var text = "\(side.number) («\(names.name(side.number))») — \(PlanEditor.meters(side.length)) м"
             let doors = side.doors.map { ($0.segment.kind == .door ? "дверь " : "проём без двери ") + PlanEditor.meters($0.to - $0.from) + " м" }
             let windows = side.windows.map { "окно " + PlanEditor.meters($0.to - $0.from) + " м" }
             if !(doors + windows).isEmpty { text += " (" + (doors + windows).joined(separator: ", ") + ")" }

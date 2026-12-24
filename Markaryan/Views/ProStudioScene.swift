@@ -183,7 +183,7 @@ final class ProStudioController: NSObject, ObservableObject {
             if let mapped = toolChanged() { tool = mapped }
         }
     }
-    @Published var outTool: OutTool = .facade
+    @Published var outTool: OutTool = .facade { didSet { twin?.showNorth(outTool == .sun) } }
     @Published var selection: Selection? { didSet { selectionChanged(from: oldValue) } }
     @Published var focus = 0 { didSet { if focus != oldValue { refreshLanding() }; refreshMarkers() } }
     @Published var measureKind: MeasureKind = .length { didSet { clearMeasure() } }
@@ -256,6 +256,17 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var coachStep: Int?
     @Published var inspectorExpanded = false
     @Published var toast: String?
+    /// Собираются все этажи дома: плашка с крутилкой, пока не готово.
+    @Published var houseBuilding = false
+    /// Какой вид дома показать, когда он соберётся.
+    var housePending = StudioHousePreset.outside
+    /// Ошибка: сама не исчезает — крестик и, где уместно, «Повторить».
+    @Published var problem: StudioProblem?
+    func fail(_ text: String, price: Int? = nil, other: StudioProblemWay? = nil, retry: (() -> Void)? = nil) {
+        toast = nil
+        problem = StudioProblem(text: text, price: price, retry: retry, other: other)
+        Haptics.warning()
+    }
     /// Снимки экрана и голос: открыть лист студии по имени — «render», «settings», «sheet-furniture», «sheet-full».
     @Published var openRequest: String?
     @Published var cameraPreset: CameraPreset? = .corner
@@ -264,7 +275,7 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Итог последней голосовой команды (`ProStudioView.reply`) — экран помощника возвращает его голосу.
     var voiceOutcome: AssistantOutcome?
     /// +1 при каждой правке, отмене, возврате, смене этажа — ключ кэшей 2D‑холста.
-    @Published var revision = 0
+    @Published var revision = 0 { didSet { if layers.networks { refreshNetworks() } } }
     @Published private(set) var level = 0
     @Published private(set) var estimate = StudioEstimate.empty
     @Published var issues: [Int: [LayoutIssue]] = [:]
@@ -272,6 +283,25 @@ final class ProStudioController: NSObject, ObservableObject {
     var plans: [FloorPlan] = []
     private(set) var levels: [Int] = []
     var flagged: [Int: Set<Int>] { issues.mapValues { Set($0.flatMap(\.items)) } }
+    /// Слой «Сети»: схема из «Инженерных сетей» для 2D (координаты квартиры) и узел трасс в 3D.
+    @Published private(set) var networkDrawing = StudioNetworkDrawing()
+    /// Схема считается (у большого дома — секунду‑две).
+    @Published private(set) var networksBusy = false
+    /// Слои сетей, убранные касанием по легенде («Силовая», «ХВС»…).
+    @Published var networksHidden: Set<EngLayer> = [] {
+        didSet { if networksHidden != oldValue, layers.networks, let ready = networksPlan { showNetworks(ready.plan, key: ready.key) } }
+    }
+    /// Настройки и ручные правки схемы объекта — те же, что на экране «Инженерные сети» (`EngineeringSettings`).
+    var networkSettings = EngineeringSettings.Saved()
+    /// Нормы схемы: выбранные в настройках или по региону объекта (как на экране «Инженерные сети»).
+    var networkStandard = EngStandard.ru
+    let networksNode = SCNNode()
+    private var networksPlan: (key: Int, plan: EngineeringPlan)?
+    private var networksTask: Task<Void, Never>?
+    /// Ключ схемы, которая считается сейчас, и той, что уже на экране.
+    private var networksPending: Int?
+    private var networksShown: Int?
+    private var networksToken = 0
 
     // MARK: Весь дом (ProStudioHouse.swift)
     /// «Весь дом»: все этажи на своей высоте вокруг этажа `level` (он правится); остальные — коробками, фасады и участок.
@@ -285,15 +315,43 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Своё управление камерой: вращение, сдвиг, щипок к точке, инерция, упоры (StudioCameraRig.swift).
     let cameraRig = StudioCameraRig()
     /// Дом снаружи: свой обмер или пример.
-    let twin: TwinSceneController?
-    let twinIsSample: Bool
+    @Published private(set) var twin: TwinSceneController?
+    @Published private(set) var twinIsSample: Bool
+    /// Обмер своего дома ещё считается или его сейчас не достать — «Снаружи» говорит об этом, а не показывает чужой дом.
+    @Published var houseChoice: StudioHouseChoice = .own
+    /// Свой дом пришёл, когда студия уже открыта (обмер лежал на сервере).
+    func attachHouse(_ house: TwinSceneController) {
+        house.setStudioEvening(dark)
+        house.showNorth(outTool == .sun)
+        twin = house
+        twinIsSample = false
+        houseChoice = .own
+        applySun()
+        if mode == .outside { needsFraming = true; frameIfNeeded() }
+    }
     /// Тип объекта: у квартиры и помещения нет дома снаружи, «Вся квартира» без фасадов и кровли.
     let setting: ObjectSetting
     var onSave: ((FloorPlan) -> Void)?
+    /// Экран студии закрыт (задачи, начатые в ней, ещё могут закончиться).
+    var closed = false
     weak var view: SCNView?
 
     let roomsNode = SCNNode()
     let marker = SCNNode()
+    /// Мягкая тень под квартирой (`refreshGroundShadow`).
+    let groundShadow = SCNNode()
+    private var groundShadowKey = 0
+    /// Вечерняя тема приложения: фон сцены — графит.
+    var dark = false {
+        didSet {
+            guard dark != oldValue else { return }
+            refreshBackdrop()
+            refreshMarkers()
+            twin?.setStudioEvening(dark)
+        }
+    }
+    /// «Рендер» открыт: где стояла камера до него и куда её поставила рамка кадра (`StudioRenderFraming.swift`).
+    var renderHome: StudioRenderHome?
     private let ambient = SCNNode()
     private let sun = SCNNode()
     private let eveningLights = SCNNode()
@@ -336,8 +394,6 @@ final class ProStudioController: NSObject, ObservableObject {
     var corner = 0
     /// Камера опустилась к глазам внутри квартиры: все комнаты этажа — изнутри (стены во всю высоту, потолок).
     private var eyeLevelInside = false
-    /// Разрез дома уже открывался сам (`offerCutaway`).
-    private var cutawayOffered = false
     /// Комнаты, которые сейчас стоят изнутри (id плана) — что перестроить при смене «сверху» ↔ «у глаз».
     private var interiorBuilt: Set<UUID> = []
     /// Фоновая перестройка комнат (к глазам и обратно): новый заказ отменяет прежний.
@@ -410,6 +466,9 @@ final class ProStudioController: NSObject, ObservableObject {
         setupScene()
         buildRooms()
         frameCamera(top: false)
+        // Вокруг дома — тот же бетон, что вокруг комнат; «Север» — только на вкладке «Солнце».
+        twin?.setStudioEvening(false)
+        twin?.showNorth(false)
         applySun()
         refreshDerived()
         // «Снаружи» — только если есть дом снаружи (у квартиры его нет).
@@ -419,7 +478,7 @@ final class ProStudioController: NSObject, ObservableObject {
     // MARK: Сцена
 
     private func setupScene() {
-        scene.background.contents = Self.dayBackground
+        scene.background.contents = Self.stage(dark: false)
         scene.lightingEnvironment.contents = UIColor(white: 0.6, alpha: 1)
         scene.lightingEnvironment.intensity = 0.8
         ambient.light = SCNLight()
@@ -438,14 +497,19 @@ final class ProStudioController: NSObject, ObservableObject {
         sun.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 5, 0)
         scene.rootNode.addChildNode(sun)
         scene.rootNode.addChildNode(roomsNode)
+        networksNode.name = "networks"
+        networksNode.isHidden = true
+        roomsNode.addChildNode(networksNode)
         scene.rootNode.addChildNode(eveningLights)
         scene.rootNode.addChildNode(marker)
         camera.camera = SCNCamera()
-        camera.camera?.fieldOfView = 38
+        camera.camera?.fieldOfView = CGFloat(StudioLens.overview)
         camera.camera?.zNear = 0.05
         camera.camera?.zFar = 400
         camera.name = "studioCamera"
         scene.rootNode.addChildNode(camera)
+        groundShadow.name = "studioGroundShadow"
+        scene.rootNode.addChildNode(groundShadow)
     }
 
     /// Квартира: каждая комната — своей сценой (как в 3D комнаты: стены по пояс, мебель, отделка), на своём месте.
@@ -453,6 +517,8 @@ final class ProStudioController: NSObject, ObservableObject {
         interiorToken += 1
         roomsNode.childNodes.forEach { $0.removeFromParentNode() }
         for index in rooms.indices { roomsNode.addChildNode(roomNode(index)) }
+        roomsNode.addChildNode(networksNode)
+        refreshGroundShadow()
         applyLight()
         applyLayers()
         refreshMarkers()
@@ -481,16 +547,11 @@ final class ProStudioController: NSObject, ObservableObject {
             if ["ceiling", "lamp", "wellLiner"].contains(child.name ?? "") { child.castsShadow = false }
             group.addChildNode(child)
         }
-        // Светильники мебели (торшер, бра) рассчитаны на тёмную комнату: в обзоре днём — слабее, вечером — ярче.
-        let cap: CGFloat = evening ? 260 : 160
+        // Светильники мебели (торшер, бра) рассчитаны на тёмную комнату: в обзоре днём — слабее, вечером — ярче. Изнутри днём
+        // лампа только обозначена: рядом с ней стоит камера, и вместе с солнцем потолок и пол уходили в белое.
+        let cap: CGFloat = evening ? 260 : interior ? 40 : 85
         group.enumerateHierarchy { node, _ in
             if let light = node.light, light.type != .ambient { light.intensity = min(light.intensity, cap) }
-        }
-        // «Над полом» у моделей по виду: Room3DBuilder поднимает только свои модели из файла.
-        for (i, item) in room.furniture.enumerated() where item.asset == nil {
-            guard let lift = item.elevation, lift > 0.001,
-                  let node = group.childNode(withName: "furniture-\(i)", recursively: false) else { continue }
-            node.position.y += Float(lift)
         }
         group.eulerAngles.y = -Float(room.turn)
         group.position = SCNVector3(Float(room.shift.x), 0, Float(room.shift.y))
@@ -501,6 +562,7 @@ final class ProStudioController: NSObject, ObservableObject {
         guard rooms.indices.contains(index) else { return }
         roomsNode.childNode(withName: "room-\(index)", recursively: false)?.removeFromParentNode()
         roomsNode.addChildNode(roomNode(index))
+        refreshGroundShadow()
         applyLayers()
         refreshMarkers()
         // Свежий узел этой комнаты — уже как надо; фоновая перестройка остальных идёт заново (со свежими данными).
@@ -512,9 +574,31 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Высота камеры (риг, ~12 раз в секунду): ниже 1,9 м внутри квартиры — комнаты изнутри, выше 2,3 м — снова
     /// разрез сверху. Перестройка — раз на переход, в фоне; комната, где стоит камера, — первой.
     private func watchEyeLevel() {
+        cameraRig.overviewDegrees = StudioLens.overview
         cameraRig.$eyeHeightMeters.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateEyeLevel() }
+            MainActor.assumeIsolated {
+                self?.updateLens()
+                self?.updateEyeLevel()
+            }
         }.store(in: &prefsWatch)
+    }
+
+    // MARK: Угол обзора: сверху — узкий и ровный, у глаз — широкий (видна комната, а не полоска стены)
+
+    /// Угол по высоте камеры: опускается к глазам — обзор плавно расширяется, поднимается — снова обычный.
+    func updateLens() {
+        guard mode == .inside, renderHome == nil, cameraRig.hasPose else { return }
+        let far = rooms.isEmpty || (wholeHouse && housePreset == .outside)
+        setLens(far ? StudioLens.overview : StudioLens.angle(height: cameraRig.eyeHeightMeters, aspect: Double(viewAspect)), over: 0.12)
+    }
+
+    /// Поставить угол обзора (по высоте экрана); `over` — за сколько секунд, 0 — сразу.
+    func setLens(_ degrees: Double, over duration: Double = 0) {
+        guard let lens = camera.camera, abs(Double(lens.fieldOfView) - degrees) > 0.05 else { return }
+        SCNTransaction.begin()
+        if duration > 0, !reduceMotion { SCNTransaction.animationDuration = duration } else { SCNTransaction.disableActions = true }
+        lens.fieldOfView = CGFloat(degrees)
+        SCNTransaction.commit()
     }
 
     private func updateEyeLevel() {
@@ -602,6 +686,7 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Камера: изометрия на всю квартиру или сверху (план) — вся квартира в кадре по узкой стороне экрана и чуть выше
     /// середины (внизу — панель инструментов).
     func frameCamera(top: Bool, aspect: CGFloat = 0.5) {
+        setLens(StudioLens.overview, over: 0.6)
         let b = bounds
         let center = SIMD3<Float>(Float(b.minX + b.maxX) / 2, 0, Float(b.minY + b.maxY) / 2)
         let w = Float(b.maxX - b.minX), d = Float(b.maxY - b.minY)
@@ -674,7 +759,7 @@ final class ProStudioController: NSObject, ObservableObject {
             }
             guard furniture else { continue }
             for item in room.furniture where !item.isCeiling {
-                let height = (item.elevation ?? 0) + item.estimatedHeight
+                let height = item.bottom + item.estimatedHeight
                 for c in item.footprint.corners.map(room.toApartment) { points.append(SIMD3(c.x, height, c.y)) }
             }
         }
@@ -683,9 +768,10 @@ final class ProStudioController: NSObject, ObservableObject {
 
     /// Камера смотрит вдоль `-direction` и видит все точки точно внутри свободной области (с полем 14 точек):
     /// перспектива решается точно — по самой тесной стороне, по другой — посередине. nil — экран не известен.
-    func fittedPose(_ points: [SIMD3<Double>], direction: SIMD3<Float>, margin: CGFloat = 14)
+    /// `area` — своя область вместо свободной (рамка кадра рендера).
+    func fittedPose(_ points: [SIMD3<Double>], direction: SIMD3<Float>, margin: CGFloat = 14, in area: CGRect? = nil)
         -> (eye: SIMD3<Float>, orientation: simd_quatf, pivot: SIMD3<Float>)? {
-        guard !points.isEmpty, let view, let rect = freeRect() else { return nil }
+        guard !points.isEmpty, let view, let rect = area ?? freeRect() else { return nil }
         let size = view.bounds.size
         let free = rect.insetBy(dx: min(margin, rect.width / 4), dy: min(margin, rect.height / 4))
         let basis = lookBasis(from: direction, to: .zero)
@@ -721,7 +807,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Тангенсы половин углов обзора камеры студии (по ширине и высоте кадра).
-    private func tangents(aspect: Double) -> (h: Double, v: Double) {
+    func tangents(aspect: Double) -> (h: Double, v: Double) {
         let fov = Double(camera.camera?.fieldOfView ?? 38) * .pi / 180
         if camera.camera?.projectionDirection == .horizontal {
             let h = tan(fov / 2)
@@ -745,6 +831,8 @@ final class ProStudioController: NSObject, ObservableObject {
         let moved = abs(stageInsets.top - old.top) + abs(stageInsets.bottom - old.bottom)
             + abs(stageInsets.left - old.left) + abs(stageInsets.right - old.right)
         guard moved > 4 else { return }
+        // Открыт «Рендер»: вид держит рамка кадра (`fitRender`), а не свободная область.
+        guard renderHome == nil else { return }
         if selection != nil { revealSelection(); return }
         // Комнату только что вписали («Показать в 3D», фокус из листа), а лист после этого опустился или поднялся — она
         // вписывается заново, если камеру с тех пор не трогали (поза — та, куда камера летит) и комната всё ещё в фокусе.
@@ -763,7 +851,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Пропорция 3D‑вида (до первого кадра — то, что сообщил SwiftUI).
-    private var viewAspect: CGFloat {
+    var viewAspect: CGFloat {
         let size = view.map(\.bounds.size).flatMap { $0.width > 10 && $0.height > 10 ? $0 : nil } ?? canvasSize
         return size.height > 10 ? size.width / size.height : 0.5
     }
@@ -788,7 +876,7 @@ final class ProStudioController: NSObject, ObservableObject {
     private func itemCorners(_ s: Selection) -> [SIMD3<Float>]? {
         guard rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) else { return nil }
         let room = rooms[s.room], item = room.furniture[s.item]
-        let bottom = Float(item.elevation ?? 0), top = bottom + Float(max(0.02, item.estimatedHeight))
+        let bottom = Float(item.bottom), top = bottom + Float(max(0.02, item.estimatedHeight))
         let feet = item.footprint.corners.map(room.toApartment)
         return feet.flatMap { c in [SIMD3<Float>(Float(c.x), bottom, Float(c.y)), SIMD3<Float>(Float(c.x), top, Float(c.y))] }
     }
@@ -868,15 +956,6 @@ final class ProStudioController: NSObject, ObservableObject {
         view.defaultCameraController.target = pivot
         frameIfNeeded()
         if mode == .inside { riseWallsIfNeeded() }
-        if mode == .inside { offerCutaway() }
-    }
-
-    /// Дом в 3D сразу открывается в разрезе — с фасадами, участком и мебелью внутри (один раз за открытие студии:
-    /// вышли к этажу — студия больше не возвращает разрез сама).
-    func offerCutaway() {
-        guard !cutawayOffered, setting.kind.hasExterior, hasHouse, !wholeHouse, !rooms.isEmpty, selection == nil else { return }
-        cutawayOffered = true
-        enterHouse(.cutaway)
     }
 
     // MARK: Режимы и инструменты
@@ -895,7 +974,6 @@ final class ProStudioController: NSObject, ObservableObject {
         if old == .plan, mode == .inside { morphIntoPerspective() }
         if old == .inside, mode == .plan { morphToTop() }
         if old == .outside, mode == .inside { riseWallsIfNeeded() }
-        if mode == .inside { offerCutaway() }
         // Ракурс 3D переживает переход 2D ↔ 3D; кадр заново — только при входе и выходе «Снаружи».
         guard mode == .outside || old == .outside else { return }
         needsFraming = true
@@ -1060,50 +1138,67 @@ final class ProStudioController: NSObject, ObservableObject {
 
     // MARK: Свет
 
-    /// Светлая сцена днём (#EDEFF3), сумерки — #2B3140.
-    static let dayBackground = UIColor(red: 0.929, green: 0.937, blue: 0.953, alpha: 1)
-    static let duskBackground = UIColor(red: 0.169, green: 0.192, blue: 0.251, alpha: 1)
+    /// Фон сцены: днём светлый бетон страницы, вечером графит (`dark` — вечерняя тема приложения).
+    static func stage(dark: Bool) -> UIColor { UIColor(dark ? Theme.rgb(0x17181A) : Theme.rgb(0xECECE9)) }
+    /// К закату по ползунку «Свет» дневной фон темнеет до графита.
+    private static let dusk = UIColor(Theme.rgb(0x2B2D31))
 
-    /// Фон сцены. Студия — светлая, к закату — смешение с сумерками. «Весь дом» у дома — небо до горизонта с дымкой
-    /// (трава участка уходит в неё), как на улице: дом стоит на земле, а не висит в пустоте.
+    /// Ровный фон без неба и горизонта: дом и квартира стоят на бетоне, как макет на столе.
     func refreshBackdrop() {
-        let dusk = evening ? 1.0 : max(0, min(1, (daylightHour - 17.5) / 2))
-        if wholeHouse && houseStage.exterior {
-            scene.background.contents = Self.sky(dusk: dusk)
-            scene.fogColor = Self.blend(Self.horizon, Self.duskBackground, dusk)
-            scene.fogStartDistance = 40
-            scene.fogEndDistance = 190
-            scene.fogDensityExponent = 1.3
-        } else {
-            scene.background.contents = Self.blend(Self.dayBackground, Self.duskBackground, dusk)
-            // 0 — без дымки.
-            scene.fogEndDistance = 0
-        }
+        let late = evening ? 1.0 : max(0, min(1, (daylightHour - 17.5) / 2))
+        scene.background.contents = dark ? Self.stage(dark: true) : Self.blend(Self.stage(dark: false), Self.dusk, late)
+        groundShadow.opacity = dark || late > 0.6 ? 0.9 : 0.55
     }
 
-    /// Дымка у горизонта днём.
-    static let horizon = UIColor(red: 0.86, green: 0.9, blue: 0.93, alpha: 1)
-
-    /// Небо (развёртка на сферу 2 : 1): синее в зените, светлое у горизонта; ниже горизонта — цвет дымки (его закрывает
-    /// трава). Кэш — по шагу сумерек.
-    static func sky(dusk: Double) -> UIImage {
-        let step = Int((max(0, min(1, dusk)) * 10).rounded())
-        if let cached = skyCache[step] { return cached }
-        let k = CGFloat(step) / 10
-        let zenith = blend(UIColor(red: 0.42, green: 0.62, blue: 0.88, alpha: 1), UIColor(red: 0.08, green: 0.1, blue: 0.18, alpha: 1), Double(k))
-        let low = blend(horizon, duskBackground, Double(k))
-        let size = CGSize(width: 8, height: 256)
-        let image = UIGraphicsImageRenderer(size: size).image { context in
-            let colors = [zenith.cgColor, low.cgColor, low.cgColor] as CFArray
-            let space = CGColorSpaceCreateDeviceRGB()
-            if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.5, 1]) {
-                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+    /// Мягкая тень под полом: макет стоит на поверхности, а не висит в воздухе. Рисуется по контурам комнат этажа.
+    func refreshGroundShadow() {
+        let outlines = rooms.map { room in room.plan.outline.map(room.toApartment) }.filter { $0.count >= 3 }
+        // «Весь дом» с участком стоит на газоне — своя тень от солнца.
+        let hidden = outlines.isEmpty || wholeHouse
+        groundShadow.isHidden = hidden
+        guard !hidden else { return }
+        let b = bounds, edge = 1.6
+        let key = outlines.reduce(into: Hasher()) { hash, points in
+            for p in points { hash.combine((p.x * 100).rounded()); hash.combine((p.y * 100).rounded()) }
+        }.finalize()
+        guard key != groundShadowKey else { return }
+        groundShadowKey = key
+        let width = b.maxX - b.minX + edge * 2, depth = b.maxY - b.minY + edge * 2
+        let scale = min(24, 700 / max(width, depth))
+        let size = CGSize(width: width * scale, height: depth * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let cg = context.cgContext
+            // Рисуем сам контур за краем картинки, а на картинку падает только его размытая тень.
+            let away = size.width * 2
+            for (blur, alpha) in [(0.95, 0.42), (0.28, 0.4)] {
+                cg.saveGState()
+                cg.setShadow(offset: CGSize(width: away, height: 0), blur: CGFloat(blur * scale), color: UIColor.black.withAlphaComponent(alpha).cgColor)
+                cg.setFillColor(UIColor.black.cgColor)
+                for points in outlines {
+                    let path = CGMutablePath()
+                    path.addLines(between: points.map { CGPoint(x: ($0.x - b.minX + edge) * scale - away, y: ($0.y - b.minY + edge) * scale) })
+                    path.closeSubpath()
+                    cg.addPath(path)
+                }
+                cg.fillPath()
+                cg.restoreGState()
             }
         }
-        skyCache[step] = image
-        return image
+        let plane = SCNPlane(width: CGFloat(width), height: CGFloat(depth))
+        let paint = SCNMaterial()
+        paint.lightingModel = .constant
+        paint.diffuse.contents = image
+        paint.isDoubleSided = true
+        paint.writesToDepthBuffer = false
+        plane.materials = [paint]
+        groundShadow.geometry = plane
+        groundShadow.eulerAngles.x = -.pi / 2
+        groundShadow.position = SCNVector3(Float((b.minX + b.maxX) / 2), -0.14, Float((b.minY + b.maxY) / 2))
+        groundShadow.renderingOrder = -20
+        groundShadow.castsShadow = false
     }
-    private static var skyCache: [Int: UIImage] = [:]
 
     /// Ползунок «Свет»: с 19:30 до 6:30 — вечер (лампы), иначе солнце по часу.
     private func applyDaylight() {
@@ -1154,8 +1249,8 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Слой «Мебель» и «Скрыть мебель» («Вид и привязки») прячут предметы в 3D.
     func applyLayers() {
         let shown = furnitureShown
-        // Вокруг дома настоящий участок: картинка «вида из окна» за окнами не нужна.
-        let outdoors = wholeHouse && houseStage.exterior
+        // В разрезе вокруг дома настоящий участок: картинка «вида из окна» за окнами не нужна.
+        let outdoors = dollhouse && houseStage.exterior
         for group in roomsNode.childNodes {
             // Потолок с плафонами — у комнат изнутри (у глаз), если слой «Потолок» не выключен. В разрезе дома сверху
             // открыто: потолок — только когда камера опустилась к глазам.
@@ -1165,7 +1260,7 @@ final class ProStudioController: NSObject, ObservableObject {
             let tops = layers.ceiling && interior && !open
             for child in group.childNodes {
                 guard let name = child.name else { continue }
-                if name.hasPrefix("furniture-") { child.isHidden = !shown }
+                if name.hasPrefix("furniture-") || name.hasPrefix("scan-") { child.isHidden = !shown }
                 if ["ceiling", "lamp", "wellLiner"].contains(name) { child.isHidden = !tops }
                 if name == "terrain" { child.isHidden = !interior || outdoors }
             }
@@ -1174,6 +1269,60 @@ final class ProStudioController: NSObject, ObservableObject {
         if let twin, twin.roofHidden == layers.ceiling { twin.setRoofHidden(!layers.ceiling) }
         if wholeHouse { houseStage.setFurniture(shown) }
         applyScanLayer()
+        refreshNetworks()
+    }
+
+    /// «Сети»: схема считается в фоне тем же расчётом, что экран «Инженерные сети»; правка или другой этаж — заново.
+    /// Вызывается часто (`applyLayers`): готовая схема того же ключа не перестраивается, считающаяся — не перезапускается.
+    func refreshNetworks() {
+        guard layers.networks, !rooms.isEmpty else {
+            networksTask?.cancel()
+            networksTask = nil
+            networksPending = nil
+            networksShown = nil
+            networksNode.isHidden = true
+            if networksBusy { networksBusy = false }
+            if !networkDrawing.isEmpty { networkDrawing = StudioNetworkDrawing() }
+            return
+        }
+        networksNode.isHidden = false
+        if networksNode.parent == nil { roomsNode.addChildNode(networksNode) }
+        let key = revision &* 31 &+ level
+        if let ready = networksPlan, ready.key == key {
+            if networksShown != key { showNetworks(ready.plan, key: key) }
+            return
+        }
+        guard networksPending != key else { return }
+        networksTask?.cancel()
+        networksPending = key
+        networksBusy = true
+        let input = StudioNetworks.input(plans: plans, rooms: rooms, kind: setting.kind, saved: networkSettings, standard: networkStandard)
+        networksTask = Task { [weak self] in
+            let made = await Task.detached(priority: .userInitiated) { Engineering.plan(input) }.value
+            guard !Task.isCancelled, let self, self.networksPending == key else { return }
+            self.networksPending = nil
+            self.networksBusy = false
+            self.networksPlan = (key, made)
+            self.showNetworks(made, key: key)
+        }
+    }
+
+    /// Схему поменяли на экране «Инженерные сети» (правки, настройки, нормы) — пересчитать.
+    func networksSettingsChanged(_ saved: EngineeringSettings.Saved, standard: EngStandard) {
+        guard saved != networkSettings || standard != networkStandard else { return }
+        networkSettings = saved
+        networkStandard = standard
+        networksPlan = nil
+        networksPending = nil
+        refreshNetworks()
+    }
+
+    private func showNetworks(_ plan: EngineeringPlan, key: Int) {
+        networksShown = key
+        networksToken += 1
+        networksNode.childNodes.forEach { $0.removeFromParentNode() }
+        networksNode.addChildNode(StudioNetworks.node(plan, rooms: rooms, level: level, hidden: networksHidden))
+        networkDrawing = StudioNetworks.drawing(plan, rooms: rooms, level: level, hidden: networksHidden, token: networksToken)
     }
 
     /// Готовый узел скана комнаты между потоками (читается с диска не на главном).
@@ -1295,7 +1444,9 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Копия комнат этажа для экспорта (USDZ, GLB) — без меток и камеры.
     func exportScene() -> SCNScene {
         let copy = SCNScene()
-        copy.rootNode.addChildNode(roomsNode.clone())
+        let rooms = roomsNode.clone()
+        rooms.childNode(withName: "networks", recursively: false)?.removeFromParentNode()
+        copy.rootNode.addChildNode(rooms)
         return copy
     }
 
@@ -1337,6 +1488,46 @@ final class ProStudioController: NSObject, ObservableObject {
         return nil
     }
 
+    /// Предмет со скана под пальцем (у комнаты ещё нет своей расстановки): комната и точка на самом предмете — у полки и
+    /// телевизора на стене пол под пальцем был бы уже за ними. nil — не он; в «Рендере» касания ничего не меняют.
+    private func scannedHit(at point: CGPoint) -> (room: Int, point: PlanPoint)? {
+        guard let view, furnitureShown, renderHome == nil,
+              let hit = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .ignoreHiddenNodes: true]).first else { return nil }
+        let at = PlanPoint(x: Double(hit.worldCoordinates.x), y: Double(hit.worldCoordinates.z))
+        var node: SCNNode? = hit.node
+        var scanned = false
+        while let current = node {
+            if current.name?.hasPrefix("scan-") == true { scanned = true }
+            if scanned, let name = current.name, name.hasPrefix("room-"), let index = Int(name.dropFirst(5)), rooms.indices.contains(index) {
+                return (index, rooms[index].toRoom(at))
+            }
+            node = current.parent
+        }
+        return nil
+    }
+
+    /// Первое касание снятого предмета: мебель комнаты со скана становится обычной, а этот предмет — выбран. Один шаг
+    /// «Отменить» возвращает всё как было. `near` — точка касания в координатах комнаты.
+    @discardableResult func adoptScanned(room: Int, near point: PlanPoint) -> Bool {
+        guard rooms.indices.contains(room), rooms[room].proposalIndex == nil, !rooms[room].plan.objects.isEmpty else { return false }
+        pushHistory()
+        let index = ensureProposal(room)
+        commit(room)
+        guard rooms[room].plan.proposals.indices.contains(index) else { return false }
+        let items = rooms[room].furniture
+        let inside = items.indices.filter { items[$0].footprint.contains(point) }
+        let nearest = (inside.isEmpty ? Array(items.indices) : inside).min { a, b in
+            hypot(items[a].x - point.x, items[a].y - point.y) < hypot(items[b].x - point.x, items[b].y - point.y)
+        }
+        focus = room
+        tool = .select
+        guard let nearest else { return true }
+        Haptics.tap()
+        selection = Selection(room: room, item: nearest)
+        toast = "Мебель со скана теперь можно двигать и менять".tr
+        return true
+    }
+
     /// Камеру взяли (жест, кнопки, ползунок высоты): отложенное меню комнаты уже не откроется.
     func cancelRoomMenu() { roomMenuToken += 1 }
 
@@ -1359,6 +1550,7 @@ final class ProStudioController: NSObject, ObservableObject {
         }
         let hadSelection = selection != nil
         selection = nil
+        if let scanned = scannedHit(at: point), adoptScanned(room: scanned.room, near: scanned.point) { return }
         guard let p = floorPoint(point), let r = room(at: p) else { return }
         let now = CACurrentMediaTime()
         floorTap = (r, now)
@@ -1672,7 +1864,15 @@ final class ProStudioController: NSObject, ObservableObject {
         commit(s.room)
     }
 
+    /// Зеркало, полотенцесушитель, бра на стене — всегда лицом в комнату: поворачивать нечего, говорим, что делать.
+    func explainWallMounted() -> Bool {
+        guard snapsToWalls, let item = selectedItem, item.isMounted, !item.isCeiling, item.wall != nil else { return false }
+        toast = "Предмет висит на стене — перетащите его на другую стену".tr
+        return true
+    }
+
     func rotateSelected() {
+        guard !explainWallMounted() else { return }
         let snap = snapsToWalls
         editSelected { item, room in item = FurnitureEditor.rotated(item, by: 90, walls: PlanWalls.numbered(room.plan), snap: snap) }
     }
@@ -1738,11 +1938,20 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Предметы скана (LiDAR) как мебель — в том же порядке, в каком их получит свой дизайн комнаты.
-    static func scannedFurniture(_ plan: FloorPlan) -> [DesignFurniture] {
-        plan.objects.map { object in
-            DesignFurniture(name: object.name, kind: FixtureModel.scanned(object.name), x: object.center.x, y: object.center.y,
-                            width: max(0.2, object.width), depth: max(0.2, object.depth), rotation: FurnitureEditor.normalized(object.rotation * 180 / .pi),
-                            height: object.height)
+    /// Как в 3D (`Room3DBuilder`): один предмет, увиденный лидаром дважды, — один, «шкаф» без высоты — 0,9 м.
+    /// `merged: false` — все предметы по порядку `plan.objects` (номер — номер предмета в плане).
+    static func scannedFurniture(_ plan: FloorPlan, merged: Bool = true) -> [DesignFurniture] {
+        var shown: [PlanObject] = []
+        for object in plan.objects {
+            let reach = max(0.25, min(object.width, object.depth) * 0.5)
+            if merged, shown.contains(where: { $0.name == object.name && $0.center.distance(to: object.center) < reach }) { continue }
+            shown.append(object)
+        }
+        return shown.map { object in
+            let kind = FixtureModel.scanned(object.name)
+            return DesignFurniture(name: object.name, kind: kind, x: object.center.x, y: object.center.y,
+                                   width: max(0.2, object.width), depth: max(0.2, object.depth), rotation: FurnitureEditor.normalized(object.rotation * 180 / .pi),
+                                   height: object.height ?? (kind == "storage" ? 0.9 : nil))
         }
     }
 
@@ -1841,9 +2050,10 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Ракурс 3D: сверху, из угла (повторно — следующий угол), от двери (глазами человека).
-    func applyCamera(_ preset: CameraPreset, animated: Bool = true) {
+    /// `cycle: false` — «показать целиком» и возврат в 3D: угол остаётся прежним.
+    func applyCamera(_ preset: CameraPreset, animated: Bool = true, cycle: Bool = true) {
         guard mode != .outside else { return }
-        if preset == .corner, cameraPreset == .corner { corner = (corner + 1) % 4 }
+        if cycle, preset == .corner, cameraPreset == .corner { corner = (corner + 1) % 4 }
         let previousEye = eyeRoom
         eyeRoom = preset == .door ? (rooms.indices.contains(focus) ? focus : nil) : nil
         if previousEye != eyeRoom {
@@ -1864,6 +2074,38 @@ final class ProStudioController: NSObject, ObservableObject {
         SCNTransaction.commit()
     }
 
+    /// «Внутри»: встать в комнате в фокусе там, откуда её видно лучше всего. false — места не нашли (или видим весь дом целиком).
+    func standInside() -> Bool {
+        guard mode == .inside, rooms.indices.contains(focus) else { return false }
+        let room = rooms[focus]
+        func point(_ p: PlanPoint) -> SIMD2<Double> { let q = room.toApartment(p); return SIMD2(q.x, q.y) }
+        let things: [StudioStand.Thing] = room.furniture.compactMap { item in
+            // Ковёр не мешает стоять, люстра и полка — смотреть под ними.
+            let low = item.elevation ?? 0, top = low + item.estimatedHeight
+            guard top > 0.15, low < 1.2 else { return nil }
+            let rect = PlanRect(center: PlanPoint(x: item.x, y: item.y), width: item.width, depth: item.depth, rotation: item.rotation * .pi / 180)
+            return StudioStand.Thing(corners: rect.corners.map(point), tall: top > 1.45)
+        }
+        guard let spot = StudioStand.best(outline: room.plan.outline.map(point), things: things) else { return false }
+        cameraRig.stop()
+        if let old = eyeRoom { eyeRoom = nil; rebuildRoom(old) }
+        cameraPreset = nil
+        let floor = Float(cameraRig.floorHeight)
+        let eye = SIMD3<Float>(Float(spot.eye.x), floor + 1.6, Float(spot.eye.y))
+        let target = SIMD3<Float>(Float(spot.target.x), floor + 1.15, Float(spot.target.y))
+        setLens(StudioLens.eye(aspect: Double(viewAspect)), over: 0.6)
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = reduceMotion ? 0 : 0.7
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
+        camera.simdPosition = eye
+        camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: target)))
+        SCNTransaction.commit()
+        framedRoom = nil
+        pivot = SCNVector3(target.x, target.y, target.z)
+        view?.defaultCameraController.target = pivot
+        return true
+    }
+
     /// Камера на высоте глаз у входной двери комнаты в фокусе — смотрит в комнату.
     private func frameFromDoor() {
         guard rooms.indices.contains(focus) else { return }
@@ -1878,6 +2120,7 @@ final class ProStudioController: NSObject, ObservableObject {
             eye2 = side.point(side.length / 2, offset: 0.45)
         }
         let a = room.toApartment(eye2), c = room.toApartment(middle)
+        setLens(StudioLens.eye(aspect: Double(viewAspect)), over: 0.6)
         let eye = SIMD3<Float>(Float(a.x), 1.6, Float(a.y))
         var target = SIMD3<Float>(Float(c.x), 1.1, Float(c.y))
         if simd_distance(eye, target) < 0.5 { target += SIMD3<Float>(1, 0, 0) }
@@ -1918,6 +2161,7 @@ final class ProStudioController: NSObject, ObservableObject {
             radius = max(2.5, max(b.maxX - b.minX, b.maxY - b.minY) * 0.9)
         }
         guard let center else { return }
+        setLens(StudioLens.overview, over: 0.6)
         if eyeRoom != nil { let old = eyeRoom; eyeRoom = nil; if let old { rebuildRoom(old) } }
         cameraPreset = nil
         let aim = SIMD3<Float>(Float(center.x), 0.4, Float(center.y))
@@ -2200,6 +2444,38 @@ final class ProStudioController: NSObject, ObservableObject {
         }
     }
 
+    /// Пока студию закрывал другой экран (прогулка, чертежи), сохранённые планы пополнились: пришёл дизайн от ИИ или предмет
+    /// с фото. Берём их в студию одним шагом «Отменить» — иначе следующая правка записала бы поверх старую копию.
+    /// true — среди нового есть дизайн.
+    func pickUpSaved(_ fresh: [FloorPlan]) -> Bool {
+        var designed = false
+        let outer = batching
+        defer { batching = outer }
+        for plan in fresh {
+            guard let at = plans.firstIndex(where: { $0.id == plan.id }), !Self.sameContent(plans[at], plan) else { continue }
+            let added = plan.proposals.last { fresh in !plans[at].proposals.contains { $0.id == fresh.id } }
+            if added?.designModel != nil { designed = true }
+            if let index = rooms.firstIndex(where: { $0.id == plan.id }) {
+                pushHistory()
+                batching = true
+                selection = nil
+                rooms[index].plan = plan
+                if let added { rooms[index].proposalID = added.id }
+                rooms[index].revision += 1
+                syncPlan(index)
+                rebuildRoom(index)
+                revision += 1
+                refreshDerived(rooms: [index])
+                houseEdited(walls: true)
+            } else if let added {
+                _ = storeDesign(added, room: plan.id)
+            } else {
+                plans[at] = plan
+            }
+        }
+        return designed
+    }
+
     /// Концепция ИИ‑дизайнера пришла, когда открыт другой этаж. Этаж сам не переключаем: под пальцем мог идти жест,
     /// мог быть открыт лист этого этажа. Концепция ложится в план комнаты и сразу сохраняется; на её этаже она будет
     /// выбрана, а «Отменить» там её не уберёт (она есть и в отложенных снимках того этажа).
@@ -2415,13 +2691,23 @@ final class ProStudioController: NSObject, ObservableObject {
         if rooms.count == 1, plans.count <= 1, rooms[0].plan.apartmentID == nil, snapshot[0].plan.name != rooms[0].plan.name {
             if title == rooms[0].plan.name { title = snapshot[0].plan.name } else if title == rooms[0].plan.name.tr { title = snapshot[0].plan.name.tr }
         }
+        // Выбранный предмет держим за сам предмет, а не за номер: «Отменить» удаления сдвигает номера соседей.
+        let chosen = selectedItem
+        let before: (count: Int, concept: UUID?)? = selection.flatMap { s in rooms.indices.contains(s.room) ? (count: rooms[s.room].furniture.count, concept: rooms[s.room].proposalID) : nil }
         // Места комнат — нынешние: снимок отложенной истории этажа мог остаться от прежней раскладки дома
         // (на другом этаже добавили или убрали комнату — дом разложен заново).
         rooms = snapshot.indices.map { i in
             StudioRoom(plan: snapshot[i].plan, proposalID: snapshot[i].proposalID, turn: rooms[i].turn, shift: rooms[i].shift,
                        revision: snapshot[i].revision)
         }
-        if let s = selection, !(rooms.indices.contains(s.room) && rooms[s.room].furniture.indices.contains(s.item)) { selection = nil }
+        if let s = selection {
+            if let chosen, let before, rooms.indices.contains(s.room), rooms[s.room].proposalID == before.concept {
+                let list = rooms[s.room].furniture
+                if list.count != before.count {
+                    selection = list.firstIndex(of: chosen).map { Selection(room: s.room, item: $0) }
+                } else if !list.indices.contains(s.item) { selection = nil }
+            } else { selection = nil }
+        }
         for index in changed { syncPlan(index); rebuildRoom(index); onSave?(rooms[index].plan) }
         if !changed.isEmpty { houseEdited(walls: true) }
         revision += 1
@@ -2483,12 +2769,12 @@ final class ProStudioController: NSObject, ObservableObject {
             guard let hit = hits.first(where: { !Self.isMark($0.node) }) else { return }
             let p = SIMD3<Float>(hit.worldCoordinates)
             measure = measure.count >= 2 ? [p] : measure + [p]
-            measureText = measure.count == 2 ? Self.metres(Double(simd_distance(measure[0], measure[1]))) + " " + "м".tr : nil
+            measureText = measure.count == 2 ? StudioNumber.length(Double(simd_distance(measure[0], measure[1]))) : nil
         case .height:
             guard let floor = floorPoint(point), let r = room(at: floor) else { return }
             let ceiling = Float(rooms[r].plan.ceilingHeight)
             measure = [SIMD3<Float>(Float(floor.x), 0, Float(floor.y)), SIMD3<Float>(Float(floor.x), ceiling, Float(floor.y))]
-            measureText = String(format: "Потолок %@ м".tr, Self.metres(Double(ceiling)))
+            measureText = String(format: "Потолок %@".tr, StudioNumber.length(Double(ceiling)))
         case .area:
             guard let floor = floorPoint(point), let r = room(at: floor) else { return }
             areaRoom = r
@@ -2518,7 +2804,7 @@ final class ProStudioController: NSObject, ObservableObject {
         tool = .measure
         measureKind = .length
         measure = [SIMD3<Float>(Float(a.x), 0.06, Float(a.y)), SIMD3<Float>(Float(b.x), 0.06, Float(b.y))]
-        measureText = Self.metres(wall.length) + " " + "м".tr
+        measureText = StudioNumber.length(wall.length)
         refreshMarkers()
     }
 
@@ -3088,11 +3374,11 @@ struct StudioSceneLoadingCover: View {
 struct StudioBuildingCard: View {
     var body: some View {
         ZStack {
-            Theme.panel
+            Theme.background
             VStack(spacing: 10) {
                 ProgressView().tint(Theme.accent)
                 Text("Строим 3D: стены, свет, мебель…")
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
             }
@@ -3106,11 +3392,14 @@ struct StudioBuildingCard: View {
 /// (первый раз — сборка дома и шейдеров), над ним «Строим 3D…»; кадр быстрее 0,2 с — заставки нет совсем (не мигает).
 struct StudioTwinStage: View {
     let twin: TwinSceneController
+    /// Коснулись предмета, который человек сам поставил на участок (его номер).
+    var onObject: (Int) -> Void = { _ in }
     @State private var drawn = false
     @State private var slow = false
 
     var body: some View {
         TwinSceneView(controller: twin, onFirstFrame: { if !drawn { drawn = true } })
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in if let id = object(at: tap.location) { onObject(id) } })
             .overlay {
                 ZStack {
                     if slow && !drawn { StudioBuildingCard().transition(.opacity) }
@@ -3122,6 +3411,18 @@ struct StudioTwinStage: View {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 if !drawn { slow = true }
             }
+    }
+
+    private func object(at point: CGPoint) -> Int? {
+        guard let view = twin.cameraRig.view else { return nil }
+        var node = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .ignoreHiddenNodes: true]).first?.node
+        while let current = node {
+            if let name = current.name, name.hasPrefix("obj-"), let id = Int(name.dropFirst(4)) {
+                return twin.userObjects.contains { $0.id == id } ? id : nil
+            }
+            node = current.parent
+        }
+        return nil
     }
 }
 
@@ -3206,7 +3507,7 @@ extension ProStudioController {
         guard let view, let rect = freeRect(), rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) else { return true }
         let item = rooms[s.room].furniture[s.item]
         let c = rooms[s.room].toApartment(PlanPoint(x: item.x, y: item.y))
-        let p = view.projectPoint(SCNVector3(Float(c.x), Float((item.elevation ?? 0) + item.estimatedHeight / 2), Float(c.y)))
+        let p = view.projectPoint(SCNVector3(Float(c.x), Float(item.bottom + item.estimatedHeight / 2), Float(c.y)))
         return p.z > 0 && p.z < 1 && rect.insetBy(dx: 24, dy: 24).contains(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)))
     }
 
@@ -3282,7 +3583,7 @@ extension ProStudioController {
         }
         lines.append("Стены «\(plan.name.tr)» по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ")
                      + ". Потолок \(m(plan.ceilingHeight)) м.")
-        if let pick = voiceWall, pick.room == current { lines.append("На 2D‑плане выбрана стена \(pick.number).") }
+        if let pick = voiceWall, pick.room == current { lines.append("На 2D‑плане выбрана стена \(pick.number) («\(WallNames(plan).name(pick.number))»).") }
         lines += AssistantPlanVoice.columnsAndFeatures(plan)
         if let proposal = room.proposal {
             var finishes: [String] = []
@@ -3297,7 +3598,8 @@ extension ProStudioController {
         } else {
             lines.append("Свет в 3D: \(StudioLightCard.clock(daylightHour)).")
         }
-        if estimate.total > 0 { lines.append("Смета студии: ≈ \(CalculationEngine.money(estimate.total)) (ориентир 2026).") }
+        // «Что видит»: смету выключили — сумма не уходит и отсюда.
+        if estimate.total > 0, AssistantMemory.shared.access.money { lines.append("Смета студии: ≈ \(CalculationEngine.money(estimate.total)) (ориентир 2026).") }
         lines.append("Отменить можно: \(canUndo ? "да" : "нет").")
         // Другие комнаты — в конце: при длинном списке обрезается сначала это.
         for index in rooms.indices where index != current {
@@ -3337,6 +3639,7 @@ extension ProStudioController {
 
     /// Повернуть выбранный (меню: «на 90°»); на четверть оборота у стены — снова вплотную к ней.
     func rotateSelection(degrees: Double) {
+        guard !explainWallMounted() else { return }
         let snap = snapsToWalls
         editSelected { item, room in item = FurnitureEditor.rotated(item, by: degrees, walls: PlanWalls.numbered(room.plan), snap: snap) }
     }
@@ -3381,8 +3684,8 @@ extension ProStudioController {
         guard meters.isFinite else { return }
         editSelection(streak: "elevation") { item, room in
             let ceiling = room.plan.ceilingHeight > 0.5 ? room.plan.ceilingHeight : 3
-            let top = max(0, ceiling - min(item.estimatedHeight, ceiling))
-            let value = min(max(0, meters), top)
+            let top = max(0, ceiling - min(item.mountBase + item.estimatedHeight, ceiling))
+            let value = min(max(0, meters - item.mountBase), top)
             item.elevation = value > 0.001 ? value : nil
         }
     }

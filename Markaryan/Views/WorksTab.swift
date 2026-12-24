@@ -1,662 +1,365 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Вкладка «Работы» в стиле «Макет»
-// Дни недели со значками событий, кто сейчас на объекте и фото дня, «Ждут вас» (проверить замечание, принять отчёт,
-// подписать акт, задачи со сроком), график работ, отчёты мастера, приёмка и команда. Прежние разделы «Работ» —
-// в «Все разделы работ».
-
-/// Куда ведёт «Работы».
-enum WorksRoute: Hashable {
-    case schedule, reports, remarks, acceptance, team, tasks, legacy
-    case report(UUID)
-    case remark(UUID)
-    case act(UUID)
-    case newReport
-}
-
-struct WorksRouteScreen: View {
-    let route: WorksRoute
-
-    var body: some View {
-        switch route {
-        case .schedule: WorkScheduleMaketView()
-        case .reports: DailyReportsView()
-        case .remarks: RemarksListView()
-        case .acceptance: AcceptanceHubView()
-        case .team: ScrollView { ObjectTeamCard().padding(20) }.background { Theme.background.ignoresSafeArea() }
-        case .tasks: ProjectTasksView()
-        case .legacy: WorkHubView()
-        case .report(let id): DailyReportView(reportID: id)
-        case .remark(let id): RemarkDetailView(remarkID: id)
-        case .act(let id): AcceptanceActView(actID: id)
-        case .newReport: DailyReportEditor()
-        }
-    }
-}
+// MARK: - Вкладка «Работы»: неделя → объект сегодня → «Ждут вас» → плитки → что не закончено и что готово
+//
+// Данные и порядок дел — в ядре (`store.waiting()`, `onSite`, `worksDigest`): здесь ничего не считаем, только показываем.
+// Сюда с «Дома» переехало всё, что про ход ремонта: новости мастеров, незаконченное и готовое. Жёлтое одно — «Ждут вас», а на
+// пустой вкладке — то, с чего начать.
 
 struct WorksTabView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var route: WorksRoute?
+    @Environment(\.openPlace) private var open
+    @ObservedObject private var tenders = TenderCenter.shared
+    @ObservedObject private var purchases = PurchaseFacts.shared
+    @Environment(\.scenePhase) private var phase
     @State private var day = Calendar.current.startOfDay(for: Date())
-    @State private var newRemark = false
-    @State private var newObject = false
-    @State private var newName = ""
+    /// Какой день был «сегодня», когда вкладку видели: приложение оставили на ночь — неделя и день встают заново.
+    @State private var seenDay = Calendar.current.startOfDay(for: Date())
+    @State private var sheet: Window?
+    @State private var adding = false
+    /// Скан дома снят, но на сервер не ушёл.
+    @State private var unsentScans = 0
 
-    private var book: ObjectWorks { store.objectWorks }
+    private enum Window: String, Identifiable {
+        case site, deadline
+        var id: String { rawValue }
+    }
+
+    private var isToday: Bool { Calendar.current.isDateInToday(day) }
+    private var items: [WaitingItem] { store.waiting(purchase: purchases.waiting(store.activeProjectID ?? AppStore.looseWorkID)) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Работы").font(.largeTitle.weight(.heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
+        let items = self.items, start = items.isEmpty ? store.worksStart : nil
+        PhotoTabPage(tab: .works, shows: false) { EmptyView() } column: {
+            TabWords(tab: .works)
+            WeekStrip(day: $day)
+            if let start { startCard(start).maketAppear(1) } else { site.maketAppear(1) }
+            if !items.isEmpty { waiting(items).maketAppear(2) }
+            HomeStories(object: store.activeProjectID)
+            tiles
+            if start == nil {
+                MaketIdeas {
+                    MaketIdea(symbol: "clock", title: "Успеем к сроку?", note: "запас, что ускорит и что задержит") { sheet = .deadline }
+                    MaketIdea(symbol: "mic", title: "Дневник", note: "кто что обещал — голосом или словами") { open(.diary) }
                 }
-                objectSwitcher
-                HStack(alignment: .firstTextBaseline) {
-                    Text(dayTitle(day)).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Button("График работ") { route = .schedule }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-                weekStrip
-                onSite
-                waiting
-                sections
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 30)
-            .readableWidth()
+            unfinished
+            finished
+            MaketActionGroup {
+                PlaceRow(.repairPath, "point.topleft.down.to.point.bottomright.curvepath", "Путь ремонта", MaketPath.active(store).readiness.title)
+                PlaceRow(.passport, "house", "Паспорт объекта", "адрес, код двери, контакты")
+                PlaceRow(.checklists, "checkmark.circle", "Что проверять", "по ходу ремонта", last: true)
+            }
+            .padding(.top, 8)
+            TaskReminderRow()
         }
-        .background { Theme.background.ignoresSafeArea() }
-        .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Работы")
-        .navigationDestination(item: $route) { WorksRouteScreen(route: $0) }
-        .sheet(isPresented: $newRemark) { RemarkEditor() }
-        .alert("Новый объект", isPresented: $newObject) {
-            TextField("Например, дача", text: $newName)
-            Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
-            Button("Отмена", role: .cancel) { newName = "" }
+        // Голосом — оплата этапов договора и задачи по названию.
+        .assistantScreen("object", title: store.projectDisplayName, tools: ObjectDashboard.assistantTools,
+                         details: { ObjectDashboard.assistantDetails(store: store) },
+                         handle: { action in ObjectDashboard.voiceHandle(action, store: store) })
+        // Что мастера прислали по ссылкам и новые цены: при открытии и потянув вниз.
+        .task { await CrewInbox.shared.refresh() }
+        .task { await tenders.refreshIfNeeded() }
+        .task { await countScans() }
+        .task(id: store.activeProjectID) { await purchases.refresh(store) }
+        .refreshable {
+            await CrewInbox.shared.refresh(force: true)
+            _ = await tenders.refresh()
         }
-    }
-
-    // MARK: Объект
-
-    private var objectSwitcher: some View {
-        Menu {
-            ForEach(store.objects) { object in
-                Button { store.selectProject(object.id) } label: {
-                    Label(object.displayName, systemImage: object.id == store.activeProjectID ? "checkmark" : "building.2")
-                }
-            }
-            Divider()
-            Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }
-        } label: {
-            HStack(spacing: 10) {
-                Image("i3d_apartment").resizable().scaledToFit().frame(width: 34, height: 34)
-                    .background(Theme.gypsum, in: Circle())
-                Text(store.inObject ? store.projectDisplayName : "Без объекта".tr)
-                    .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-            }
-            .padding(.leading, 6).padding(.trailing, 16).frame(minHeight: 48)
-            .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-        }
-    }
-
-    private func dayTitle(_ date: Date) -> String {
-        let text = date.formatted(.dateTime.day().month(.abbreviated))
-        return Calendar.current.isDateInToday(date) ? String(format: "Сегодня, %@".tr, text) : date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
-    }
-
-    // MARK: Неделя
-
-    private var weekStrip: some View {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
-        return HStack(spacing: 6) {
-            ForEach(days, id: \.self) { date in
-                let on = calendar.isDate(date, inSameDayAs: day)
-                Button { Haptics.selection(); withAnimation(.snappy) { day = date } } label: {
-                    VStack(spacing: 3) {
-                        Text(calendar.isDateInToday(date) ? "сегодня".tr : date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
-                            .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(date.formatted(.dateTime.day())).font(.title3.weight(.bold))
-                        eventIcon(date)
-                            .frame(height: 14)
-                    }
-                    .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                    .frame(maxWidth: .infinity, minHeight: 74)
-                    .background(on ? Theme.accent : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.95))
-                .accessibilityAddTraits(on ? .isSelected : [])
+        .onAppear { catchUp() }
+        .onChange(of: phase) { _, now in if now == .active { catchUp() } }
+        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in unsentScans = HouseScanStore.pending().count }
+        .addsMaster($adding)
+        .sheet(item: $sheet) { window in
+            switch window {
+            case .site: SiteDaySheet(day: day)
+            case .deadline: NavigationStack { DeadlinePage() }.presentationDragIndicator(.visible)
             }
         }
     }
 
-    /// Значок дня: приёмка, срок замечания, событие графика, задача со сроком.
-    @ViewBuilder private func eventIcon(_ date: Date) -> some View {
-        let calendar = Calendar.current
-        if book.acts.contains(where: { calendar.isDate($0.date, inSameDayAs: date) }) {
-            Image(systemName: "checkmark.shield").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
-        } else if book.remarks.contains(where: { !$0.isClosed && $0.due.map { calendar.isDate($0, inSameDayAs: date) } == true }) {
-            Image(systemName: "exclamationmark.circle").font(.caption2.weight(.bold)).foregroundStyle(Theme.danger)
-        } else if book.schedule.contains(where: { $0.kind == .event && calendar.isDate($0.start, inSameDayAs: date) }) {
-            Image(systemName: "shippingbox").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
-        } else if store.projectTasks.contains(where: { $0.status != .done && $0.dueDate.map { calendar.isDate($0, inSameDayAs: date) } == true }) {
-            Image(systemName: "checklist").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
-        } else {
-            Color.clear
+    private func catchUp() {
+        let today = Calendar.current.startOfDay(for: Date())
+        if seenDay != today { seenDay = today; day = today }
+    }
+
+    private func countScans() async {
+        unsentScans = HouseScanStore.pending().count
+        await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
+    }
+
+    // MARK: Пусто
+
+    @ViewBuilder private func startCard(_ start: AppStore.WorksStart) -> some View {
+        switch start {
+        case .master:
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Кто делает ремонт?").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.onHero)
+                Text("Добавьте мастера — у него будут работы, замечания и звонок в одно касание.").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
+                PrimaryButton(title: "Добавить мастера", icon: "person.badge.plus") { adding = true }
+                MaketButton(title: "Найти мастера", icon: "magnifyingglass", primary: false, fill: true) { open(.findMaster) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .maketHero()
+        case .schedule:
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Составьте график работ").maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
+                    Text("из сметы или вручную").captionStyle()
+                }
+                PrimaryButton(title: "Начать", icon: "calendar") { open(.schedule) }
+            }
+            .padding(16).softCard()
         }
     }
 
-    // MARK: Сейчас на объекте
+    // MARK: Объект в этот день
 
-    private var dayWorks: [WorkItem] { book.schedule.filter { $0.kind == .work && $0.covers(day) && $0.status != .done } }
-
-    private var dayPhotos: [ProjectPhoto] {
-        store.projectPhotos.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: day) }
-    }
-
-    @ViewBuilder private var onSite: some View {
-        let works = dayWorks
-        let member = store.projectTeam.first { ["master", "brigade", "foreman"].contains($0.role) } ?? store.projectTeam.first
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(works.isEmpty ? Theme.faint : Theme.accent).frame(width: 10, height: 10)
-                    Text(works.isEmpty ? "На объекте никого по графику" : "Сейчас на объекте")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(works.isEmpty ? Theme.muted : Theme.accent)
-                }
-                Spacer()
-                if let report = book.reports.first(where: { Calendar.current.isDate($0.date, inSameDayAs: day) }) {
-                    Button("Отчёт за день") { route = .report(report.id) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-            }
-            if let member {
-                HStack(spacing: 12) {
-                    Text(String(member.name.prefix(2)).uppercased()).font(.headline.weight(.bold)).foregroundStyle(Color.white)
-                        .frame(width: 56, height: 56).background(Theme.sky, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(member.name + " · " + (ContactRole(rawValue: member.role)?.title.tr.lowercased() ?? member.role))
-                            .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(works.first.map { ($0.place.isEmpty ? "" : $0.place + " — ") + $0.title } ?? "Работ на этот день нет".tr)
-                            .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    if let phone = member.phone, !phone.isEmpty {
-                        circle("phone") { ContactActions.call(name: member.name, phone: phone) }
-                        circle("message") { ContactActions.sms(phone: phone, body: nil) }
-                    }
-                }
-            } else {
-                Button { route = .team } label: {
-                    Label("Добавьте прораба или мастера — позвонить в одно касание", systemImage: "person.badge.plus")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-            }
-            if !dayPhotos.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(dayPhotos.prefix(3)) { photo in
-                        LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 300)
-                            .frame(maxWidth: .infinity).frame(height: 84)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    if dayPhotos.count > 3 {
-                        VStack(spacing: 0) {
-                            Text(verbatim: "+\(dayPhotos.count - 3)").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                            Text("фото дня").font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 84)
-                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                }
-            }
-        }
-        .padding(18)
-        .softCard(radius: 28)
-    }
-
-    private func circle(_ symbol: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
-                .frame(width: 48, height: 48).background(Theme.accentTint, in: Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
+    /// Снимок этого дня, а пока его нет — ролик; касание — кто на объекте, фото и отчёт.
+    private var site: some View {
+        let people = store.onSite(day), words = store.objectWorks.headline(people, day: day, isToday: isToday) { NextStep.day($0) }
+        let photo = store.projectPhotos.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }.max { $0.date < $1.date }?.id
+        let tag = isToday ? (people.isEmpty ? "Сегодня" : "Сейчас на объекте").tr : day.mwShort
+        return SiteTodayCard(photo: photo, tag: tag, live: isToday && !people.isEmpty, person: people.first { !$0.name.isEmpty }?.name,
+                             title: words.title, note: words.note) { sheet = .site }
+            .animation(.easeInOut(duration: 0.25), value: day)
     }
 
     // MARK: Ждут вас
 
-    private struct Waiting: Identifiable {
-        let id: String
-        let symbol: String
-        let tint: Color
-        let title: String
-        let subtitle: String
-        let button: String
-        let primary: Bool
-        let action: () -> Void
+    private func waiting(_ items: [WaitingItem]) -> some View {
+        let names = store.onSite(day).map(\.name).filter { !$0.isEmpty }
+        return WaitingBanner(count: items.count, note: items.prefix(3).map(\.title).joined(separator: ", "), people: Array(names.prefix(2))) {
+            // Одно дело — сразу к нему, несколько — колодой по одному.
+            if items.count == 1 { open(AppPlace(items[0].target)) } else { open(.inbox) }
+        }
     }
 
-    private var waitingItems: [Waiting] {
-        var out: [Waiting] = []
-        for remark in book.remarks where remark.awaitsCheck {
-            out.append(Waiting(id: "r\(remark.id)", symbol: "exclamationmark.bubble", tint: Theme.danger,
-                               title: String(format: "Замечание %lld исправлено".tr, remark.number),
-                               subtitle: remark.title, button: "Проверить", primary: true) { route = .remark(remark.id) })
+    // MARK: Плитки
+
+    private var tiles: some View {
+        let alarms = store.worksDigest().alarms
+        func tile(_ place: AppPlace, _ symbol: String, _ title: String, _ key: String = "") -> some View {
+            PlaceLink(place: place) { MaketIconTile(symbol: symbol, title: title, alarm: alarms.contains(key)) }
         }
-        for report in book.reports where !report.accepted {
-            out.append(Waiting(id: "p\(report.id)", symbol: "doc.text", tint: Theme.warning,
-                               title: String(format: "Отчёт за %@".tr, report.date.formatted(.dateTime.day().month(.abbreviated))),
-                               subtitle: report.author, button: "Открыть", primary: false) { route = .report(report.id) })
+        return MaketIconTiles {
+            tile(.schedule, "calendar", "График", "schedule")
+            tile(.remarks, "exclamationmark.triangle", "Замечания", "remarks")
+            tile(.acceptance, "checkmark", "Приёмка")
+            tile(.reports, "doc.text", "Отчёты")
+            tile(.team, "person", "Команда")
+            tile(.tasks, "shippingbox", "Задачи", "tasks")
+            tile(.findMaster, "magnifyingglass", "Мастера")
+            tile(.contracts, "pencil", "Договор")
         }
-        for act in book.acts where act.ownerSignature == nil {
-            out.append(Waiting(id: "a\(act.id)", symbol: "checkmark.shield", tint: Theme.accent,
-                               title: String(format: "Приёмка: %@".tr, act.room),
-                               subtitle: act.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)),
-                               button: "Подписать", primary: true) { route = .act(act.id) })
-        }
-        let soon = Calendar.current.date(byAdding: .day, value: 3, to: Date()) ?? Date()
-        for task in store.projectTasks where task.status != .done && (task.dueDate.map { $0 <= soon } ?? false) {
-            out.append(Waiting(id: "t\(task.id)", symbol: "checklist", tint: Theme.warning, title: task.title,
-                               subtitle: task.dueDate.map { $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) } ?? "",
-                               button: "Открыть", primary: false) { route = .tasks })
-        }
-        return out
     }
 
-    @ViewBuilder private var waiting: some View {
-        let items = waitingItems
-        VStack(alignment: .leading, spacing: 12) {
-            Text(items.isEmpty ? "Ждут вас".tr : String(format: "Ждут вас · %lld".tr, items.count))
-                .font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
-            if items.isEmpty {
-                Text("Ничего не ждёт — замечания, отчёты и подписи появятся здесь.").font(.subheadline).foregroundStyle(Theme.muted)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { index, item in
-                        HStack(spacing: 12) {
-                            Image(systemName: item.symbol).font(.headline).foregroundStyle(item.tint)
-                                .frame(width: 50, height: 50).background(item.tint.opacity(0.14), in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                                Text(item.subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                            }
-                            Spacer(minLength: 6)
-                            MaketButton(title: item.button, primary: item.primary, action: item.action)
-                        }
-                        .padding(.vertical, 10)
-                        if index < min(items.count, 6) - 1 { Divider().overlay(Theme.hairline) }
+    // MARK: Не закончено и готово
+
+    /// Начатое и брошенное: скан не ушёл, трубы не сняты, работа опаздывает.
+    @ViewBuilder private var unfinished: some View {
+        let states = RoomWorkState.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks)
+        let pipes = HiddenWorksHint.shows(path: MaketPath.active(store), plans: store.floorPlans, photos: store.projectPhotos, states: states)
+        let late = Array(store.objectWorks.lateWorks().prefix(3))
+        if unsentScans > 0 || pipes || !late.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader("Не закончено")
+                MaketActionGroup {
+                    if unsentScans > 0 {
+                        PlaceRow(.houseOutside, "icloud.and.arrow.up", "Скан дома не отправлен", "Продолжить загрузку", last: !pipes && late.isEmpty)
+                    }
+                    if pipes { PlaceRow(.files, "camera", HiddenWorksHint.text, "Скрытые работы", last: late.isEmpty) }
+                    ForEach(late) { work in
+                        PlaceRow(.work(work.id), "clock.badge.exclamationmark", work.titleWithPlace, String(format: "срок был %@".tr, work.end.mwShort), last: work.id == late.last?.id)
                     }
                 }
-                .padding(.horizontal, 16)
-                .softCard(radius: 26)
             }
+            .padding(.top, 8)
         }
     }
 
-    // MARK: Разделы
-
-    private var sections: some View {
-        VStack(spacing: 0) {
-            row("График работ", subtitle: book.schedule.isEmpty ? "Соберите из сметы или добавьте работы".tr
-                    : String(format: "Готово: %lld из %lld".tr, book.schedule.filter { $0.status == .done }.count, book.schedule.count),
-                asset: "i3d_journal", symbol: "calendar") { route = .schedule }
-            Divider().padding(.leading, 82)
-            row("Отчёты мастера", subtitle: book.reports.isEmpty ? "Что сделано за день, фото и план".tr
-                    : String(format: "Отчётов: %lld".tr, book.reports.count),
-                asset: "i3d_photo_diary", symbol: "doc.text") { route = .reports }
-            Divider().padding(.leading, 82)
-            row("Замечания", subtitle: remarksLine, asset: "i3d_quote_check", symbol: "exclamationmark.bubble") { route = .remarks }
-            Divider().padding(.leading, 82)
-            row("Приёмка и акты", subtitle: "Чек‑лист, «было / стало», подпись пальцем".tr, asset: "i3d_acceptance", symbol: "checkmark.shield") { route = .acceptance }
-            Divider().padding(.leading, 82)
-            row("Задачи", subtitle: String(format: "Открыто: %lld".tr, store.projectTasks.filter { $0.status != .done }.count),
-                asset: "i3d_hammer", symbol: "checklist") { route = .tasks }
-            Divider().padding(.leading, 82)
-            row("Команда", subtitle: store.projectTeam.isEmpty ? "Прораб, мастера, дизайнер".tr : String(format: "Участников: %lld".tr, store.projectTeam.count),
-                asset: "i3d_passport", symbol: "person.2") { route = .team }
-            Divider().padding(.leading, 82)
-            row("Все разделы работ", subtitle: "Этапы, журнал, платежи, материалы".tr, asset: "i3d_folder", symbol: "square.grid.2x2") { route = .legacy }
-        }
-        .padding(.horizontal, 14)
-        .softCard(radius: 26)
-    }
-
-    private var remarksLine: String {
-        let open = book.remarks.filter { !$0.isClosed }.count
-        return book.remarks.isEmpty ? "Номер, фото «было / стало», срок".tr : String(format: "Открыто: %lld из %lld".tr, open, book.remarks.count)
-    }
-
-    private func row(_ title: String, subtitle: String, asset: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            MaketRow(asset: asset, symbol: symbol, title: title.tr, subtitle: subtitle) {
-                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+    @ViewBuilder private var finished: some View {
+        let done = store.objectWorks.schedule.filter { $0.kind == .work && $0.status == .done }.sorted { $0.end > $1.end }
+        if !done.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader("Готово", actionTitle: done.count > 3 ? String(format: "Все · %lld".tr, done.count) : nil) { open(.schedule) }
+                MaketActionGroup {
+                    ForEach(done.prefix(3)) { work in
+                        PlaceRow(.work(work.id), "checkmark.circle.fill", work.titleWithPlace, [work.end.mwShort, work.assignee].filter { !$0.isEmpty }.joined(separator: " · "),
+                                 last: work.id == done.prefix(3).last?.id)
+                    }
+                }
             }
+            .padding(.top, 8)
         }
-        .buttonStyle(PremiumPressStyle())
     }
 }
 
-// MARK: - График работ (в объекте)
+// MARK: - Объект в этот день: люди, фото и отчёт
 
-struct WorkScheduleMaketView: View {
+private struct SiteDaySheet: View {
+    let day: Date
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @State private var newReport = false
     @State private var editing: WorkItem?
-    @State private var creating = false
 
-    private var items: [WorkItem] { store.objectWorks.schedule.sorted { $0.start < $1.start } }
+    private var isToday: Bool { Calendar.current.isDateInToday(day) }
+    private var photos: [UUID] {
+        store.projectPhotos.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }.sorted { $0.date > $1.date }.map(\.id)
+    }
+    private var report: DailyReport? { store.objectWorks.reports.first { Calendar.current.isDate($0.date, inSameDayAs: day) } }
 
     var body: some View {
-        let items = self.items
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "График работ".tr, subtitle: subtitle(items), trailingSymbol: "plus", back: { dismiss() }) {
-                    Button { creating = true } label: { Label("Работа", systemImage: "hammer") }
-                    Button { fromEstimate() } label: { Label("Собрать из сметы", systemImage: "doc.text") }
-                    if !items.isEmpty {
-                        Button(role: .destructive) { store.updateWorks { $0.schedule = [] } } label: { Label("Очистить график", systemImage: "trash") }
-                    }
+        let people = store.onSite(day), photos = photos
+        MaketFitSheet {
+            VStack(alignment: .leading, spacing: 14) {
+                WindowHeader(title: isToday ? "Сегодня на объекте" : String(format: "По графику на %@".tr, day.mwShort))
+                if people.isEmpty, photos.isEmpty, report == nil { Text("По графику ничего не назначено").captionStyle() }
+                if !people.isEmpty { OnSiteCard(people: people) { id in editing = store.objectWorks.schedule.first { $0.id == id } } }
+                if !photos.isEmpty { WorksPhotos(ids: photos, columns: 4, height: 80, limit: 4) }
+                if let report {
+                    MaketActionGroup { PlaceRow(.report(report.id), "doc.text", "Отчёт за день", [report.author, report.summary].filter { !$0.isEmpty }.joined(separator: " · "), last: true) }
                 }
-                if items.isEmpty {
-                    VStack(spacing: 12) {
-                        MaketIcon(asset: "i3d_journal", symbol: "calendar", size: 90)
-                        Text("Графика пока нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                        Text("Соберите его из сметы комнат — этапы и сроки встанут сами — или добавьте работы вручную. График хранится в объекте.")
-                            .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                        MaketButton(title: "Собрать из сметы", icon: "doc.text", fill: true) { fromEstimate() }
-                        MaketButton(title: "Добавить работу", icon: "plus", primary: false, fill: true) { creating = true }
+                // Снять и отчитаться — только за сегодня.
+                if isToday {
+                    MaketButtonRow {
+                        PhotoPickMenu(pick: addPhoto) { MaketButtonFace(title: "Фото", icon: "camera", kind: .primary, wide: false) }
+                        if report == nil { MaketButton(title: "Отчёт", icon: "square.and.pencil", primary: false) { newReport = true } }
                     }
-                    .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
-                } else {
-                    summary(items)
-                    WorkGantt(items: items) { editing = $0 }
-                        .padding(14)
-                        .softCard(radius: 26)
-                    legend
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
-            .readableWidth()
+            .padding(20)
         }
-        .background { Theme.background.ignoresSafeArea() }
-        .overlay(alignment: .bottom) {
-            if !items.isEmpty {
-                HStack(alignment: .bottom) {
-                    HStack(spacing: 6) {
-                        Button { shareICS(items) } label: {
-                            Label("В календарь", systemImage: "calendar.badge.plus").font(.headline).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
-                        }
-                        Button { ContactActions.share([shareText(items)]) } label: {
-                            Label("Поделиться", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 18).frame(minHeight: 52)
-                        }
-                    }
-                    .padding(6)
-                    .background(Theme.panel, in: Capsule())
-                    .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
-                    Spacer(minLength: 8)
-                    NikaOrbButton()
-                }
-                .padding(.horizontal, 16).padding(.bottom, 12)
-            }
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .hidesFloatingTabBar()
-        .helperScreen("График работ")
-        .sheet(item: $editing) { item in WorkItemEditor(item: item, isNew: false) }
-        .sheet(isPresented: $creating) {
-            WorkItemEditor(item: WorkItem(title: "", start: Calendar.current.startOfDay(for: Date()),
-                                          end: Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: Date())) ?? Date()),
-                           isNew: true)
-        }
+        .presentationDragIndicator(.visible)
+        .sheet(isPresented: $newReport) { DailyReportEditor() }
+        .sheet(item: $editing) { WorkItemEditor(item: $0, isNew: false) }
     }
 
-    private func subtitle(_ items: [WorkItem]) -> String {
-        guard let first = items.map(\.start).min(), let last = items.map(\.end).max() else { return store.projectDisplayName }
-        let weeks = max(1, Int((last.timeIntervalSince(first) / 86_400 / 7).rounded(.up)))
-        return store.projectDisplayName + " · " + String(format: "недель: %lld".tr, weeks)
-    }
-
-    private func summary(_ items: [WorkItem]) -> some View {
-        let finish = items.map(\.end).max()
-        let done = items.filter { $0.status == .done }.count
-        return HStack(spacing: 10) {
-            tile(finish?.formatted(.dateTime.day().month(.abbreviated)) ?? "—", "сдача")
-            tile(String(format: "%lld из %lld".tr, done, items.count), "готово")
-            tile(store.projectTeam.isEmpty ? "—" : "\(store.projectTeam.count)", "в команде")
-        }
-    }
-
-    private func tile(_ value: String, _ caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-            Text(caption.tr).font(.subheadline).foregroundStyle(Theme.muted)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
-    }
-
-    private var legend: some View {
-        HStack(spacing: 16) {
-            legendItem(Capsule().fill(Theme.accent.opacity(0.45)).frame(width: 30, height: 12), "готово")
-            legendItem(Capsule().fill(Theme.progressFill).frame(width: 30, height: 12), "в работе")
-            legendItem(Capsule().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])).frame(width: 30, height: 12), "ждёт")
-            legendItem(Rectangle().fill(Theme.ink).frame(width: 11, height: 11).rotationEffect(.degrees(45)), "событие")
-        }
-        .font(.subheadline).foregroundStyle(Theme.muted)
-    }
-
-    private func legendItem<S: View>(_ swatch: S, _ title: String) -> some View {
-        HStack(spacing: 6) { swatch; Text(title.tr) }
-    }
-
-    /// Этапы сметы комнат → работы графика объекта (даты — как в графике сметы, бригада из настроек объекта).
-    private func fromEstimate() {
-        let rooms: [(plan: FloorPlan, proposal: DesignProposal?)] = store.floorPlans.map { ($0, $0.proposals.last?.placed(in: $0)) }
-        let estimate = StudioEstimate.make(rooms, options: store.studioEstimateOptions())
-        let schedule = store.workSchedule(estimate)
-        let items = schedule.stages.map { stage in
-            WorkItem(title: stage.stage.title, start: stage.start, end: stage.end)
-        }
-        guard !items.isEmpty else {
-            creating = true
-            return
-        }
-        store.updateWorks { book in
-            let manual = book.schedule.filter { $0.kind == .event }
-            book.schedule = items + manual
-        }
-        Haptics.success()
-    }
-
-    private func shareText(_ items: [WorkItem]) -> String {
-        let lines = items.map { item in
-            let dates = item.start.formatted(.dateTime.day().month(.abbreviated)) + "–" + item.end.formatted(.dateTime.day().month(.abbreviated))
-            return "• " + item.title + (item.place.isEmpty ? "" : " (\(item.place))") + " — " + dates
-        }
-        return ([String(format: "График работ: %@".tr, store.projectDisplayName)] + lines).joined(separator: "\n")
-    }
-
-    /// Файл календаря (.ics): каждая работа — событие на все её дни.
-    private func shareICS(_ items: [WorkItem]) {
-        let day = DateFormatter()
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.dateFormat = "yyyyMMdd"
-        var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//\(Brand.name)//Works//RU"]
-        for item in items {
-            let end = Calendar.current.date(byAdding: .day, value: 1, to: item.end) ?? item.end
-            let title = (item.title + (item.place.isEmpty ? "" : " · " + item.place)).replacingOccurrences(of: "\n", with: " ")
-            lines += ["BEGIN:VEVENT", "UID:\(item.id.uuidString)", "DTSTART;VALUE=DATE:\(day.string(from: item.start))",
-                      "DTEND;VALUE=DATE:\(day.string(from: end))", "SUMMARY:\(title)", "END:VEVENT"]
-        }
-        lines.append("END:VCALENDAR")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\("График работ".tr).ics")
-        guard (try? lines.joined(separator: "\r\n").write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
-        ContactActions.share([url])
+    private func addPhoto(_ photo: PickedPhoto) {
+        do {
+            try store.addProjectPhoto(photo.image, caption: "", roomID: nil, wall: nil, hidden: nil, takenAt: photo.takenAt)
+            Haptics.success()
+            // Снимок другого дня встаёт в свой день, а не в «Сегодня»: говорим, где он.
+            guard let taken = photo.takenAt, !Calendar.current.isDate(taken, inSameDayAs: day) else { return }
+            UndoCenter.shared.saved(String(format: "Фото сохранено: снято %@".tr, taken.mwShort), button: "Открыть") { AppNavigator.shared.open(.files) }
+        } catch { HelperCenter.shared.failed(error) }
     }
 }
 
-/// Диаграмма графика: строки работ, недели сверху, красная линия «сегодня».
-struct WorkGantt: View {
-    let items: [WorkItem]
-    var open: (WorkItem) -> Void
+// MARK: - Неделя
 
-    private let labelWidth: CGFloat = 120
-    private let rowHeight: CGFloat = 54
-
-    var body: some View {
-        let calendar = Calendar.current
-        let start = calendar.startOfDay(for: items.map(\.start).min() ?? Date())
-        let finish = calendar.startOfDay(for: items.map(\.end).max() ?? Date())
-        let span = max(7, (calendar.dateComponents([.day], from: start, to: finish).day ?? 7) + 2)
-        GeometryReader { proxy in
-            let chart = max(proxy.size.width - labelWidth, 60)
-            let perDay = chart / CGFloat(span)
-            let x: (Date) -> CGFloat = { date in
-                let days = calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: date)).day ?? 0
-                return labelWidth + CGFloat(days) * perDay
-            }
-            ZStack(alignment: .topLeading) {
-                // Недели.
-                ForEach(0..<(span / 7 + 1), id: \.self) { week in
-                    let date = calendar.date(byAdding: .day, value: week * 7, to: start) ?? start
-                    Rectangle().fill(Theme.hairline).frame(width: 1, height: CGFloat(items.count) * rowHeight + 24)
-                        .offset(x: x(date), y: 0)
-                    Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
-                        .fixedSize()
-                        .offset(x: x(date) + 3, y: 0)
-                }
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    let y = 24 + CGFloat(index) * rowHeight
-                    Button { open(item) } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                            Text(rowCaption(item)).font(.caption).foregroundStyle(item.status == .inProgress ? Theme.warning : Theme.muted).lineLimit(1)
-                        }
-                        .frame(width: labelWidth - 6, height: rowHeight, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: 0, y: y)
-                    bar(item, width: max(perDay * CGFloat((calendar.dateComponents([.day], from: calendar.startOfDay(for: item.start), to: calendar.startOfDay(for: item.end)).day ?? 0) + 1), 14))
-                        .offset(x: x(item.start), y: y + rowHeight / 2 - 9)
-                        .onTapGesture { open(item) }
-                }
-                // Сегодня.
-                let today = x(Date())
-                if today >= labelWidth && today <= labelWidth + chart {
-                    Rectangle().fill(Theme.danger).frame(width: 2, height: CGFloat(items.count) * rowHeight + 10)
-                        .offset(x: today, y: 18)
-                }
-            }
-        }
-        .frame(height: CGFloat(items.count) * rowHeight + 30)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func rowCaption(_ item: WorkItem) -> String {
-        if item.status == .inProgress { return (item.place.isEmpty ? "" : item.place + " · ") + "\(Int((item.progress * 100).rounded())) %" }
-        if !item.note.isEmpty { return item.note }
-        let dates = item.start.formatted(.dateTime.day()) + "–" + item.end.formatted(.dateTime.day().month(.abbreviated))
-        return item.place.isEmpty ? dates : item.place + " · " + dates
-    }
-
-    @ViewBuilder private func bar(_ item: WorkItem, width: CGFloat) -> some View {
-        if item.kind == .event {
-            Rectangle().fill(item.status == .done ? Theme.accent : Theme.progressFill).frame(width: 16, height: 16)
-                .rotationEffect(.degrees(45))
-        } else {
-            switch item.status {
-            case .done:
-                Capsule().fill(Theme.accent.opacity(0.45)).frame(width: width, height: 18)
-            case .inProgress:
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.progressFill.opacity(0.25))
-                    Capsule().fill(Theme.progressFill).frame(width: max(18, width * CGFloat(item.progress)))
-                }
-                .frame(width: width, height: 18)
-            case .waiting:
-                Capsule().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])).frame(width: width, height: 18)
-            }
-        }
-    }
-}
-
-/// Правка работы графика: название, где, даты, состояние, доля и пометка.
-struct WorkItemEditor: View {
+/// Неделя с понедельника; под числом точка — в этот день что‑то назначено. Провели пальцем — соседняя неделя.
+private struct WeekStrip: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State var item: WorkItem
-    let isNew: Bool
+    @Binding var day: Date
+    @State private var shift = 0
+
+    private var week: [Date] {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: Date())
+        let past = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0 - past + shift * 7, to: today) }
+    }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Что делаем, например: плитка", text: $item.title)
-                    TextField("Где, например: санузел", text: $item.place)
-                    Picker("Вид", selection: $item.kind) {
-                        Text("Работа").tag(WorkItem.Kind.work)
-                        Text("Событие (доставка, приёмка)").tag(WorkItem.Kind.event)
-                    }
-                }
-                Section {
-                    DatePicker("Начало", selection: $item.start, displayedComponents: .date)
-                    DatePicker("Конец", selection: $item.end, in: item.start..., displayedComponents: .date)
-                }
-                Section {
-                    Picker("Состояние", selection: $item.status) {
-                        Text("Ждёт").tag(WorkItem.Status.waiting)
-                        Text("В работе").tag(WorkItem.Status.inProgress)
-                        Text("Готово").tag(WorkItem.Status.done)
-                    }
-                    .pickerStyle(.segmented)
-                    if item.status == .inProgress {
-                        Slider(value: $item.progress, in: 0...1, step: 0.05) { Text("Готово") }
-                            .tint(Theme.accent)
-                        Text(verbatim: "\(Int((item.progress * 100).rounded())) %").foregroundStyle(Theme.muted)
-                    }
-                    TextField("Пометка, например: ждёт фото", text: $item.note)
-                }
-                if !isNew {
-                    Section {
-                        Button("Удалить из графика", role: .destructive) {
-                            let id = item.id
-                            store.updateWorks { $0.schedule.removeAll { $0.id == id } }
-                            dismiss()
-                        }
-                    }
-                }
+        HStack(spacing: 4) {
+            ForEach(week, id: \.self) { date in cell(date, isToday: Calendar.current.isDateInToday(date)) }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            guard abs(drag.translation.width) > 50, abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
+            move(drag.translation.width < 0 ? 1 : -1)
+        })
+        .onChange(of: day) { _, now in if Calendar.current.isDateInToday(now), !week.contains(now) { shift = 0 } }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text("Следующая неделя")) { move(1) }
+        .accessibilityAction(named: Text("Прошлая неделя")) { move(-1) }
+    }
+
+    private func move(_ step: Int) {
+        guard abs(shift + step) <= 8 else { return }
+        Haptics.selection()
+        withAnimation(.snappy) { shift += step }
+    }
+
+    private func cell(_ date: Date, isToday: Bool) -> some View {
+        let on = Calendar.current.isDate(date, inSameDayAs: day), mark = store.dayMark(date)
+        return Button { Haptics.selection(); withAnimation(.snappy) { day = date } } label: {
+            VStack(spacing: 3) {
+                Text(date.formatted(.dateTime.weekday(.short)).capitalized).font(.footnote.weight(.medium)).foregroundStyle(on ? Theme.onAccent.opacity(0.75) : Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Text(date.formatted(.dateTime.day())).maketFont(20, .semibold, relativeTo: .title3, digits: true)
+                Circle().fill(on ? Theme.onAccent : Theme.accent).frame(width: 5, height: 5).opacity(mark == nil ? 0 : 1)
             }
-            .navigationTitle(Text(isNew ? "Новая работа" : "Работа"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") {
-                        var saved = item
-                        if saved.end < saved.start { saved.end = saved.start }
-                        if saved.status == .done { saved.progress = 1 }
-                        store.updateWorks { book in
-                            if let index = book.schedule.firstIndex(where: { $0.id == saved.id }) { book.schedule[index] = saved }
-                            else { book.schedule.append(saved) }
-                        }
-                        dismiss()
-                    }
-                    .disabled(item.title.trimmingCharacters(in: .whitespaces).isEmpty)
+            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 70)
+            .background { if on { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.fill) } }
+            // Сегодня видно и когда выбран другой день: жёлтая рамка.
+            .overlay { if isToday, !on { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.fill, lineWidth: 2) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityLabel(Text(spoken(date, isToday: isToday, mark: mark)))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func spoken(_ date: Date, isToday: Bool, mark: DayMark?) -> String {
+        var parts = [date.formatted(.dateTime.weekday(.wide).day().month(.wide))]
+        if isToday { parts.insert("сегодня".tr, at: 0) }
+        if let mark { parts.append(mark.title.tr) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - Кто на объекте
+
+/// Люди этого дня: имя и дело — во всю ширину, под ними «Позвонить» и «Написать». Мастер у работы не указан — «Указать».
+struct OnSiteCard: View {
+    let people: [OnSitePerson]
+    /// «Указать» — открыть правку работы; nil — просто открыть работу.
+    var assign: ((UUID) -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(people) { person in
+                row(person)
+                if person.id != people.last?.id { MWDivider() }
+            }
+        }
+        .padding(16).softCard()
+    }
+
+    private func row(_ person: OnSitePerson) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let work = person.workID {
+                PlaceLink(place: .work(work)) { face(person, opens: true) }.buttonStyle(PressScaleStyle(scale: 0.98))
+            } else { face(person, opens: false) }
+            if person.name.isEmpty {
+                if let work = person.workID, let assign { MaketButton(title: "Указать", icon: "person.badge.plus", primary: false, fill: true) { assign(work) } }
+            } else if !person.phone.isEmpty {
+                MaketButtonRow {
+                    MaketButton(title: "Позвонить", icon: "phone.fill", primary: false) { ContactActions.call(name: person.name, phone: person.phone) }
+                    WriteMenu(name: person.name, phone: person.phone, telegram: nil) { MaketButtonFace(title: "Написать", icon: "message", kind: .second, wide: false) }
                 }
             }
         }
+    }
+
+    private func face(_ person: OnSitePerson, opens: Bool) -> some View {
+        HStack(spacing: 12) {
+            if person.name.isEmpty { MWCircleIcon(symbol: "person.fill.questionmark", size: 48) } else { MWAvatar(name: person.name, size: 48) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.name.isEmpty ? "Кто делает?".tr : person.name).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(person.works.joined(separator: ", ")).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(3)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if opens { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }

@@ -9,10 +9,11 @@ import SwiftUI
 // smetapro://scan                 — скан комнаты; smetapro://scan/house — дом; smetapro://scan/ar — AR‑рулетка
 // smetapro://estimate             — вкладка «Смета»
 // smetapro://demo                 — студия с демо‑проектом «Дом в соснах»
-// smetapro://project?id=<UUID>    — объект (без id — вкладка «Проект»)
+// smetapro://project?id=<UUID>    — объект (без id — вкладка «Объекты»)
 // smetapro://shopping             — закупка: все материалы одним списком
 // smetapro://feature/<id>         — любая функция витрины по ShowcaseItem.id
 // smetapro://home, smetapro://design — вкладки
+// smetapro://result/<место>?id=…  — готовый результат, платёж или задача (уведомления): адреса — ResultAddress.swift.
 // smetapro://process/<вид>        — карточка процесса (Live Activity): её разбирает MarkaryanApp, здесь — nil.
 //
 // Разбор ссылок и ответы Siri — чистый Foundation: проверяются тестами на Linux (Tests/DeepLinks).
@@ -30,6 +31,12 @@ enum DeepLink: Hashable, Sendable {
     case feature(String)
     case home
     case design
+    case result(ResultAddress)
+    /// Кнопки на значке приложения: снять чек и записать замечание с фото.
+    case receipt
+    case remark
+    /// «На что ушло» объекта — касание бюджета на экране блокировки.
+    case spending(UUID?)
 
     static let scheme = "smetapro"
 
@@ -72,6 +79,15 @@ enum DeepLink: Hashable, Sendable {
             self = .home
         case "design":
             self = .design
+        case ResultAddress.host:
+            guard let address = ResultAddress(url: url) else { return nil }
+            self = .result(address)
+        case "receipt":
+            self = .receipt
+        case "remark":
+            self = .remark
+        case "spending":
+            self = .spending((query["id"] ?? rest.first).flatMap(UUID.init(uuidString:)))
         default:
             return nil
         }
@@ -97,6 +113,12 @@ enum DeepLink: Hashable, Sendable {
             c.path = "/" + id
         case .home: c.host = "home"
         case .design: c.host = "design"
+        case .result(let address): return address.url
+        case .receipt: c.host = "receipt"
+        case .remark: c.host = "remark"
+        case .spending(let id):
+            c.host = "spending"
+            if let id { c.queryItems = [URLQueryItem(name: "id", value: id.uuidString)] }
         }
         return c.url ?? URL(fileURLWithPath: "/")
     }
@@ -113,6 +135,10 @@ enum DeepLink: Hashable, Sendable {
         case .feature(let id): return "feature_" + id
         case .home: return "home"
         case .design: return "design"
+        case .result(let address): return "result_" + address.place.rawValue
+        case .receipt: return "receipt"
+        case .remark: return "remark"
+        case .spending: return "spending"
         }
     }
 
@@ -410,6 +436,29 @@ enum SiriText {
     }
 }
 
+// MARK: - В какой объект писать из Siri
+
+/// Выбор без вопросов, где он ясен, и никогда — в архив: запись там на экранах не видна.
+enum SiriTarget: Equatable {
+    struct Choice: Equatable { var id: UUID; var name: String; var archived = false }
+
+    case object(UUID)
+    /// Живых объектов нет — «Без объекта».
+    case loose
+    /// Живых несколько, ни один не открыт — спросить.
+    case ask
+    /// Названный — в архиве.
+    case archived(String)
+
+    /// - Parameter open: открытый объект; nil — работают «Без объекта».
+    static func pick(_ named: UUID?, open: UUID?, from choices: [Choice]) -> SiriTarget {
+        if let named, let one = choices.first(where: { $0.id == named }) { return one.archived ? .archived(one.name) : .object(one.id) }
+        if let open { return .object(open) }
+        let live = choices.filter { !$0.archived }
+        return live.count == 1 ? .object(live[0].id) : live.isEmpty ? .loose : .ask
+    }
+}
+
 #if canImport(UIKit)
 // MARK: - Центр ссылок: Siri, виджеты и onOpenURL кладут ссылку, RootView открывает экран
 
@@ -429,53 +478,42 @@ enum SiriText {
     /// Открыть экран из кода (Siri, подсказки): то же, что ссылка.
     func open(_ link: DeepLink) { pending = link }
 
-    /// Перейти: вкладка, скан, помощник, студия «Дом в соснах», функция витрины.
+    /// Перейти: AppNavigator сам закроет лишние окна, выберет вкладку и откроет место.
     func perform(_ link: DeepLink, store: AppStore) {
-        // Поверх может быть открыт лист «Помощник поддержки» — убираем, чтобы новый экран не упёрся в чужой лист.
-        if HelperCenter.shared.isOpen { HelperCenter.shared.isOpen = false }
         store.track("deeplink_" + link.name)
+        let nav = AppNavigator.shared
         switch link {
         case .voice:
-            // Только голос: помощник открывается поверх и сразу слушает.
-            later { AssistantBus.shared.listen() }
-        case .scan(let kind):
-            later {
-                switch kind {
-                case .room: store.showRoomScan = true
-                case .house: store.showHouseScan = true
-                case .ar: store.showAR = true
-                }
+            // Приложение могло только что запуститься: Ника слушает, когда заставка ушла, а не под ней; окну и микрофону нужен
+            // ещё миг.
+            Task { @MainActor in
+                await AppLaunch.shown()
+                try? await Task.sleep(for: .milliseconds(350))
+                AssistantBus.shared.listen()
             }
-        case .estimate:
-            // «Деньги» открываются на смете, а не на последнем разделе (ключ раздела — MoneyHubView).
-            UserDefaults.standard.set("estimate", forKey: "moneyHub.section")
-            store.tab = 1
-        case .design: store.tab = 2
-        case .home: store.tab = 0
+        case .scan(.room): nav.go(.scanRoom)
+        case .scan(.house): nav.go(.houseOutside)
+        case .scan(.ar): nav.go(.ruler)
+        case .estimate: nav.go(.estimate)
+        case .design: nav.go(.tab(.design))
+        case .home: nav.go(.tab(.home))
         case .project(let id):
+            // Назвали объект (карточка бюджета, Siri) — он уже выбран: «Дом» без списка. Без номера — сам список.
+            guard let id, store.projectWorkspaces.contains(where: { $0.id == id }) else { nav.go(.objects); return }
+            // Объект из архива не открываем: правки в нём не видно ни на одном экране. Вернуть его можно в «Архиве».
+            if MaketObjectArchive.shared.contains(id) { nav.go(.archive); return }
+            if id != store.activeProjectID { store.selectProject(id) }
+            nav.go(.tab(.home))
+        case .spending(let id):
             if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
-            store.tab = 3
-        case .demo:
-            later { AssistantBus.shared.openStudio(demo: true) }
-        case .shopping:
-            openFeature("purchase", store: store)
-        case .feature(let id):
-            openFeature(id, store: store)
-        }
-    }
-
-    /// Функции витрины открывает Главная своим пультом (FeatureLauncher): переключаем вкладку и даём ей появиться.
-    private func openFeature(_ id: String, store: AppStore) {
-        store.tab = 0
-        guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
-        later(0.5) { HelperCenter.shared.pendingFeature = id }
-    }
-
-    /// Чуть позже: листы и обложки открываются, когда приложение уже на экране и прошлый лист ушёл.
-    private func later(_ seconds: Double = 0.35, _ action: @escaping @MainActor () -> Void) {
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            action()
+            nav.go(.spending)
+        case .demo: nav.watchDemo(.demoStudio, mode: nil)
+        case .shopping: nav.go(.shopping)
+        // Прежние id витрины, а если это имя места («schedule», «payments») — само место, а не весь каталог.
+        case .feature(let id): nav.go(AppPlace.old[id] ?? AppGuide.destination(id) ?? .feature(id))
+        case .receipt: nav.go(.scanReceipt)
+        case .remark: nav.go(.newRemark())
+        case .result(let address): TaskCenter.shared.show(address)
         }
     }
 }

@@ -255,11 +255,12 @@ enum ColumnFinder {
     // MARK: - Форма колонны
 
     /// Круг (Kåsa) или прямоугольник по граням; пилон — когда видна одна передняя грань, а за ней ближе 0,8 м стена.
+    /// Труба у стены и короб в углу — не колонны: их меряет ScanFeatureFinder (стояк, короб).
     private static func fit(_ xs: [Double], _ ys: [Double], _ nxs: [Double], _ nys: [Double], frame: Double,
                             walls: [(PlanPoint, PlanPoint)]) -> PlanColumn? {
         let count = xs.count
         guard count >= 3 else { return nil }
-        if let round = circle(xs, ys), round.radius >= 0.07, round.radius <= 0.7, round.rms < 0.012 + 0.04 * round.radius {
+        if let round = circle(xs, ys), round.radius >= 0.015, round.radius <= 0.7, round.rms < 0.012 + 0.04 * round.radius {
             var away = 0
             var alignment = 0.0
             var bins = [Bool](repeating: false, count: 36)
@@ -274,9 +275,21 @@ enum ColumnFinder {
                 bins[bin] = true
             }
             // Нормали смотрят от центра (≥ 70 %) и по радиусу (у плоской грани они параллельны — это не круг).
-            if Double(away) >= 0.7 * Double(count) && alignment >= 0.9 * Double(count) {
+            // Тоньше 14 см — круг, только если нормали строго по радиусу (≥ 95 %): у маленькой квадратной колонны
+            // они к углам отклоняются, в среднем на 0,88.
+            let thin = round.radius < 0.07
+            if Double(away) >= 0.7 * Double(count) && alignment >= (thin ? 0.95 : 0.9) * Double(count) {
                 let seen = bins.filter { $0 }.count
                 let diameter = round.radius * 2
+                // Труба у стены (до 16 см, дальний край не дальше 33 см от стены) — стояк: его меряет ScanFeatureFinder
+                // (стояк, труба), а пилон из него вышел бы и не той формы, и не на своём месте.
+                let gap = walls.map { PlanMath.distance(round.center, toSegment: $0.0, $0.1) }.min() ?? .infinity
+                if diameter <= 0.16 && gap + round.radius <= 0.33 { return nil }
+                // Тонкий столб посреди комнаты (от 6 см) — круглая колонна, сверить; ещё тоньше — не колонна.
+                if thin {
+                    guard diameter >= 0.06 else { return nil }
+                    return PlanColumn(shape: .round, center: round.center, width: diameter, depth: diameter, source: .scan, needsCheck: true)
+                }
                 return PlanColumn(shape: .round, center: round.center, width: diameter, depth: diameter, source: .scan, needsCheck: seen < 18)
             }
         }
@@ -333,6 +346,11 @@ enum ColumnFinder {
             guard width >= 0.08, width <= 1.5, depth >= 0.08, depth <= 1.5 else { continue }
             // Видна только передняя грань и совсем близко к стене — скорее сама стена, снятая на пару сантиметров иначе.
             if other.faces == 0 && depth < 0.12 { continue }
+            // Тело упирается в поперечную стену — короб в углу, а не пилон. Его меряет ScanFeatureFinder от обеих стен;
+            // пилоном он вышел бы уже на полосу, которую сетка не видит у стены, и с зазором до угла.
+            if inCorner(other, across: option.b, depth: option.a, from: main.face, to: main.face - main.outward * depth, walls: walls) {
+                return nil
+            }
             let inward = option.a * main.outward
             let center = option.a * (main.face - main.outward * depth / 2) + option.b * ((other.lo + other.hi) / 2)
             pilaster = PlanColumn(shape: .box, center: center, width: width, depth: depth, rotation: atan2(-inward.x, inward.y),
@@ -441,6 +459,32 @@ enum ColumnFinder {
             best = distance
         }
         return best
+    }
+
+    /// Тело кончается у поперечной стены: с той стороны вдоль `across`, где боковой грани не видно, ближе 15 см стоит
+    /// стена, которая идёт поперёк — вдоль глубины тела (`depth`, от `from` до `to`). Видны обе боковые грани — тело
+    /// стоит отдельно от поперечных стен.
+    private static func inCorner(_ other: Axis, across b: PlanPoint, depth a: PlanPoint, from: Double, to: Double,
+                                 walls: [(PlanPoint, PlanPoint)]) -> Bool {
+        guard other.faces < 2 else { return false }
+        // Концы тела без боковой грани: положение и куда от него наружу.
+        let ends: [(position: Double, out: Double)] = other.faces == 1
+            ? [(other.face - other.outward * other.reach, -other.outward)]
+            : [(other.lo, -1), (other.hi, 1)]
+        let parallel = sin(10 * Double.pi / 180)
+        let lo = min(from, to), hi = max(from, to)
+        for wall in walls {
+            let d = wall.1 - wall.0
+            let length = d.length
+            guard length > 0.05, abs(d.dot(b)) / length <= parallel else { continue }
+            let w0 = min(wall.0.dot(a), wall.1.dot(a)), w1 = max(wall.0.dot(a), wall.1.dot(a))
+            guard min(w1, hi) - max(w0, lo) > 0.05 else { continue }
+            let position = ((wall.0 + wall.1) * 0.5).dot(b)
+            if ends.contains(where: { end in (position - end.position) * end.out >= -0.04 && (position - end.position) * end.out <= 0.15 }) {
+                return true
+            }
+        }
+        return false
     }
 
     /// Окружность по точкам (алгебраическая, Kåsa) и средний разброс точек от неё.

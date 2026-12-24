@@ -72,12 +72,12 @@ enum CADExport {
             }
         }
         let roomList: [[String: Any]] = rooms.map { room in
-            let kind = RoomKind.detect(plan: room.plan, proposal: room.plan.proposals.first)
+            let kind = RoomKind.detect(plan: room.plan, proposal: room.plan.chosenProposal)
             return ["number": room.number, "name": room.name, "kind": kind.rawValue, "ceilingHeight": room.plan.ceilingHeight,
                     "polygon": room.plan.outline.map { [$0.x, $0.y] }]
         }
         let furniture: [[String: Any]] = rooms.flatMap { room in
-            (room.plan.proposals.first?.furniture ?? []).map { item -> [String: Any] in
+            (room.plan.chosenProposal?.furniture ?? []).map { item -> [String: Any] in
                 ["name": item.name, "kind": item.kind, "center": [item.x, item.y], "width": item.width, "depth": item.depth,
                  "height": item.height ?? 0.8, "rotation": item.rotation, "elevation": item.elevation ?? 0]
             }
@@ -117,9 +117,9 @@ enum CADExport {
         var length: Double?
         var frames: Int?
     }
-    /// Итоги раскроя навеса по профилям.
-    struct Cutting: Decodable {
-        struct Total: Decodable, Identifiable {
+    /// Итоги раскроя навеса по профилям. Хранятся вместе с готовым файлом (`CADJobBook`).
+    struct Cutting: Codable {
+        struct Total: Codable, Identifiable {
             var profile: String
             var meters: Double
             var kg: Double
@@ -208,7 +208,7 @@ enum CADExport {
         UserDefaults.standard.set(all, forKey: name)
     }
 
-    /// Готовый файл задачи (ifc, step или раскрой csv) во временной папке — для «Поделиться».
+    /// Готовый файл задачи (ifc, step или раскрой csv) во временной папке; дальше его хранит `CADJobBook`.
     static func download(jobID: String, format: String, name: String) async throws -> URL {
         guard let base = AIServerConfig.baseURL else { throw Failure.noServer }
         let file = format == "csv" ? "cutting.csv" : "model.\(format)"
@@ -217,8 +217,10 @@ enum CADExport {
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.server("Файл ещё не готов.".tr) }
         let clean = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
         let suffix = format == "csv" ? " — " + "раскрой".tr : ""
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent((clean.isEmpty ? "Model" : clean) + suffix + "." + format)
-        try? FileManager.default.removeItem(at: url)
+        // Своя папка на каждую загрузку: лист и «Отправить» могут качать один файл одновременно и не мешать друг другу.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cad-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent((clean.isEmpty ? "Model" : clean) + suffix + "." + format)
         try FileManager.default.moveItem(at: temp, to: url)
         return url
     }
@@ -232,6 +234,8 @@ enum CADExport {
         guard status == 200 else {
             // Текст на языке приложения; 503 с `disabled` — сервер без FreeCAD: кнопки экспорта прячутся сразу.
             let text = AIErrorText.server(data, status: status, fallback: "Сервер экспорта недоступен. Проверьте интернет.".tr)
+            // 402 — не хватает кредитов: окно с кнопкой «Пополнить» (как у остальных платных функций).
+            if status == 402 { await MainActor.run { HelperCenter.shared.offerTopUp(ClaudeError.credits(text)) } }
             throw status == 404 ? Failure.notFound(text) : Failure.server(text)
         }
         return try JSONDecoder().decode(T.self, from: data)

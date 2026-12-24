@@ -409,6 +409,12 @@ enum DocReading {
         ("аналог", "Допускается замена на равноценный материал — согласуйте до закупки"), ("м.п.", "Метр погонный"),
         ("экспликация", "Таблица помещений с площадями"), ("развёртка", "Стена «в разложенном» виде: раскладка плитки, розетки"),
         ("узел", "Увеличенный фрагмент конструкции"), ("в осях", "Участок между осями здания, например 1–3/А–В"),
+        ("ц/п", "Цементно‑песчаная: обычная стяжка или раствор из мешков"), ("ППС", "Пенополистирол: плотный пенопласт, утепляет пол и стены"),
+        ("ЭППС", "Экструдированный пенополистирол: твёрдый утеплитель, не боится воды"),
+        ("демпф.", "Демпферная: мягкая лента по краю стяжки, чтобы пол не треснул"),
+        ("ГВС", "Горячая вода"), ("ХВС", "Холодная вода"), ("с/у", "Санузел"), ("п.м.", "Погонный метр: длина, ширина не важна"),
+        ("ЛДСП", "Плита с готовым покрытием: шкафы и полки"), ("МДФ", "Плотная древесная плита: фасады, двери, плинтус"),
+        ("ОСП", "Плита из щепы: черновой пол, крыша, перегородки"), ("ПВХ", "Пластик: окна, трубы, плинтус"),
     ].map { DocGlossaryTerm(term: $0.0, meaning: $0.1) }
 
     /// Слова словаря — по основе, в любой форме: «давальческие», «экспликации», «развертки», «узлы», «без аналогов»
@@ -430,27 +436,81 @@ enum DocReading {
         return String(out)
     }
 
-    /// Термины словаря, которые встречаются в тексте. Короткие метки (до 3 знаков) — с учётом регистра,
-    /// чтобы «СП» не находилось внутри «спасибо». «ё» = «е»; коды с цифрой или знаком (B25, A500C, KC-2) сравниваются
-    /// и в латинском написании, буквенные метки — нет: латинское «AP» — не «АР»; слова — по основе.
+    /// Текст, в котором ищем: «ё» = «е», длина та же, поэтому место находки верно и в исходном тексте.
+    private static func plain(_ text: String) -> String { text.replacingOccurrences(of: "ё", with: "е").replacingOccurrences(of: "Ё", with: "Е") }
+
+    /// Где термин стоит в тексте. Короткие метки (до 3 знаков) — с учётом регистра, чтобы «СП» не находилось внутри «спасибо».
+    /// Коды с цифрой или знаком (B25, A500C, KC-2) сравниваются и в латинском написании, буквенные метки — нет: латинское «AP» —
+    /// не «АР»; слова — по основе.
+    private static func places(_ item: DocGlossaryTerm, sample: String, coded: String, first: Bool) -> [NSRange] {
+        let term = plain(item.term)
+        let code = term.contains { $0.isNumber || !$0.isLetter } && term.contains { $0.isUppercase || $0.isNumber }
+        let source = code ? coded : sample
+        let body = stems[item.term] ?? NSRegularExpression.escapedPattern(for: code ? cyrillic(term) : term)
+        let exact = item.term.count <= 3 || exactCase.contains(item.term)
+        // «Ед. изм.» — графа почти каждой сметы, а не «Изм.» штампа.
+        let before = item.term == "Изм." ? "(?<![Ее][Дд])(?<![Ее][Дд]\\.)(?<![Ее][Дд]\\s)(?<![Ее][Дд]\\.\\s)" : ""
+        let pattern = before + "(?<![А-Яа-яЁёA-Za-z])(?:" + body + ")(?![А-Яа-яЁёA-Za-z])"
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: exact ? [] : [.caseInsensitive]) else { return [] }
+        let whole = NSRange(location: 0, length: (source as NSString).length)
+        if first { return regex.firstMatch(in: source, range: whole).map { [$0.range] } ?? [] }
+        return regex.matches(in: source, range: whole).map(\.range)
+    }
+
+    /// Термины словаря, которые встречаются в тексте.
     static func terms(in text: String) -> [DocGlossaryTerm] {
         guard !text.isEmpty else { return [] }
-        let sample = String(text.prefix(200_000)).replacingOccurrences(of: "ё", with: "е").replacingOccurrences(of: "Ё", with: "Е")
-        let coded = cyrillic(sample)
-        return glossary.filter { item in
-            let term = item.term.replacingOccurrences(of: "ё", with: "е")
-            let code = term.contains { $0.isNumber || !$0.isLetter } && term.contains { $0.isUppercase || $0.isNumber }
-            var source = code ? coded : sample
-            // «Ед. изм.» — графа почти каждой сметы, а не «Изм.» штампа.
-            if item.term == "Изм." {
-                source = source.replacingOccurrences(of: "[Ее][Дд]\\.?\\s*[Ии][Зз][Мм]\\.?", with: " ", options: .regularExpression)
-            }
-            let body = stems[item.term] ?? NSRegularExpression.escapedPattern(for: code ? cyrillic(term) : term)
-            let pattern = "(^|[^А-Яа-яЁёA-Za-z])(?:" + body + ")(?=$|[^А-Яа-яЁёA-Za-z])"
-            let exact = item.term.count <= 3 || exactCase.contains(item.term)
-            let options: String.CompareOptions = exact ? [.regularExpression] : [.regularExpression, .caseInsensitive]
-            return source.range(of: pattern, options: options) != nil
+        let sample = plain(String(text.prefix(200_000))), coded = cyrillic(sample)
+        return glossary.filter { !places($0, sample: sample, coded: coded, first: true).isEmpty }
+    }
+
+    /// Кусок текста: слово или сокращение, которое можно нажать.
+    struct Piece: Hashable, Identifiable {
+        var id: Int
+        var text: String
+        var term: DocGlossaryTerm?
+        /// Знак сразу после сокращения: стоит при нём и не переезжает на новую строку один.
+        var tail = ""
+    }
+
+    /// Текст словами: сокращения из словаря — отдельными кусками. Длинный документ — только предложения с сокращениями.
+    static func pieces(of text: String, limit: Int = 160) -> [Piece] {
+        let flat = String(text.prefix(20_000)).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        var words = split(flat)
+        if words.count > limit {
+            let sentences = flat.replacingOccurrences(of: "([.;!?]) (?=[А-ЯA-Z0-9])", with: "$1\n", options: .regularExpression).components(separatedBy: "\n")
+            words = Array(sentences.map(split).filter { $0.contains { $0.term != nil } }.joined().prefix(limit))
         }
+        return words.enumerated().map { index, piece in
+            var piece = piece
+            piece.id = index
+            return piece
+        }
+    }
+
+    private static func split(_ flat: String) -> [Piece] {
+        let sample = plain(flat), coded = cyrillic(sample), whole = flat as NSString
+        var found = glossary.flatMap { item in places(item, sample: sample, coded: coded, first: false).map { (range: $0, term: item) } }
+        // Длинное важнее: «ЭППС», а не «ППС»; одно место — один термин.
+        found.sort { $0.range.location != $1.range.location ? $0.range.location < $1.range.location : $0.range.length > $1.range.length }
+        var out: [Piece] = [], at = 0
+        func words(to end: Int) {
+            guard end > at else { return }
+            var rest = whole.substring(with: NSRange(location: at, length: end - at))
+            if let last = out.indices.last, out[last].term != nil {
+                let mark = String(rest.prefix { ",.;:)!?»".contains($0) })
+                out[last].tail = mark
+                rest.removeFirst(mark.count)
+            }
+            out += rest.split(separator: " ").map { Piece(id: 0, text: String($0), term: nil) }
+        }
+        for item in found where item.range.location >= at {
+            words(to: item.range.location)
+            out.append(Piece(id: 0, text: whole.substring(with: item.range), term: item.term))
+            at = NSMaxRange(item.range)
+        }
+        words(to: whole.length)
+        return out
     }
 
     /// Поиск по словарю: по метке или по смыслу.

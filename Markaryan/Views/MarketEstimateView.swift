@@ -20,11 +20,20 @@ struct MarketEstimateRow: Codable, Identifiable, Hashable {
     var example: String?
     var sources: [MarketEstimateSource]?
     var missing: Bool?
+    /// Свой материал с ценой с его карточки: в магазинах не искали.
+    var own: Bool? = nil
 
+    var isOwn: Bool { own == true }
     var total: Double { (quantity ?? 0) * (typical ?? 0) }
     var totalLow: Double { (quantity ?? 0) * (low ?? typical ?? 0) }
     var totalHigh: Double { (quantity ?? 0) * (high ?? typical ?? 0) }
     var hasPrice: Bool { missing != true && (typical ?? 0) > 0 }
+}
+
+extension MarketEstimateRow {
+    init(own name: String, unit: String, quantity: Double, price: Double) {
+        self.init(name: name, kind: "material", unit: unit, quantity: quantity, low: price, typical: price, high: price, own: true)
+    }
 }
 
 struct MarketEstimate: Codable {
@@ -52,14 +61,15 @@ struct MarketEstimateRequestItem {
         let walls = rounded(s.wallsNet)
         let skirting = rounded(max(0, s.perimeter - s.doorsWidth))
         var list: [MarketEstimateRequestItem] = []
+        // Свой материал с ценой в магазинах не ищем: его строка — `ownRows`.
         func finish(_ value: DesignFinish, _ surface: String, _ area: Double) {
-            guard !value.material.isEmpty, area > 0 else { return }
+            guard !value.material.isEmpty, area > 0, StudioPriceBook.ownMaterialPrice(value.pattern) == nil else { return }
             list.append(.init(name: "\(value.material) — \(surface)", kind: "material", unit: "м²", quantity: rounded(area * 1.1)))
         }
         finish(proposal.floor, "пол", floor)
         finish(proposal.walls, "стены", walls)
         finish(proposal.ceiling, "потолок", ceiling)
-        for material in proposal.materials.prefix(12) where !list.contains(where: { $0.name.hasPrefix(material.name) }) {
+        for material in proposal.materials.prefix(12) where !list.contains(where: { $0.name.hasPrefix(material.name) }) && !ownNames(proposal).contains(material.name) {
             list.append(conceptMaterial(material, floor: floor, walls: walls, ceiling: ceiling))
         }
         list += openings(plan)
@@ -78,19 +88,35 @@ struct MarketEstimateRequestItem {
         return list
     }
 
+    private static func ownNames(_ proposal: DesignProposal) -> Set<String> {
+        Set([proposal.floor, proposal.walls].filter { StudioPriceBook.ownMaterialPrice($0.pattern) != nil }.map(\.material))
+    }
+
+    /// Свои материалы на полу и стенах — с ценой с их карточки, без поиска.
+    static func ownRows(plan: FloorPlan, proposal: DesignProposal) -> [MarketEstimateRow] {
+        let s = RoomMaterials.surfaces(plan)
+        return [(proposal.floor, "пол", s.floor), (proposal.walls, "стены", s.wallsNet)].compactMap { finish, surface, area in
+            guard area > 0, let price = StudioPriceBook.ownMaterialPrice(finish.pattern) else { return nil }
+            return MarketEstimateRow(own: "\(finish.material) — \(surface)", unit: "м²", quantity: rounded(area * 1.1), price: price)
+        }
+    }
+
     private static func rounded(_ value: Double) -> Double { (value * 10).rounded() / 10 }
 
-    /// A material of the concept: the surface it is for gives the area; otherwise the amount the designer wrote («12 м²», «3 шт»).
+    /// A material of the concept: pieces and metres as the designer wrote («3 шт», «18 м»); the rest by the area of its surface.
     private static func conceptMaterial(_ material: DesignMaterial, floor: Double, walls: Double, ceiling: Double) -> MarketEstimateRequestItem {
         let place = material.where.lowercased()
         let area: Double? = place.contains("пол") && !place.contains("потол") ? floor : place.contains("стен") ? walls : place.contains("потол") ? ceiling : nil
-        if let area, area > 0 { return .init(name: material.name, kind: "material", amount: material.amount, unit: "м²", quantity: rounded(area * 1.1)) }
-        let text = material.amount.trimmingCharacters(in: .whitespaces)
+        let text = material.amount.trimmingCharacters(in: CharacterSet(charactersIn: " \u{00a0}≈~"))
         let digits = text.prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == " " }
-        if let value = CalculationEngine.parse(String(digits).replacingOccurrences(of: " ", with: "")), value > 0 {
-            let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
-            return .init(name: material.name, kind: "material", amount: material.amount, unit: unit, quantity: value)
+        let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
+        let value = CalculationEngine.parse(String(digits).replacingOccurrences(of: " ", with: "")) ?? 0
+        // «Светильники, потолок, 6 шт», «клей, пол и стены, ≈ 6 меш.» — вещи и мешки: раньше их считали метрами потолка и пола.
+        let inPieces = value > 0 && !unit.isEmpty && !["м²", "м2", "кв"].contains { unit.lowercased().hasPrefix($0) }
+        if let area, area > 0, !inPieces {
+            return .init(name: material.name, kind: "material", amount: material.amount, unit: "м²", quantity: rounded(area * 1.1))
         }
+        if value > 0 { return .init(name: material.name, kind: "material", amount: material.amount, unit: unit, quantity: value) }
         return .init(name: material.name, kind: "material", amount: material.amount)
     }
 
@@ -208,11 +234,11 @@ struct OwnEstimateField: View {
                 .padding(12).fieldSurface(12)
                 if let reference, reference > 0 {
                     Text(String(format: "По смете работы ≈ %@ — эту сумму видите только вы".tr, CalculationEngine.money(reference)))
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Text((on ? "Ваша сумма попадёт в сообщение подрядчику." : "Подрядчик получит объёмы и город — без рыночной цены, чтобы назвал свою.").tr)
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,7 +291,7 @@ struct WhoToCallCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader("Кого позвать")
                 Text(resolvedNote.tr)
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 0) {
                     ForEach(Array(scopes.enumerated()), id: \.offset) { index, scope in
                         row(scope)
@@ -283,10 +309,10 @@ struct WhoToCallCard: View {
             GradientIconTile(trade.icon, palette: .blue, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(trade.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(String(format: "Работ: %lld".tr, scope.lines.count)).font(.caption).foregroundStyle(Theme.muted)
+                Text(String(format: "Работ: %lld".tr, scope.lines.count)).font(.footnote).foregroundStyle(Theme.muted)
                 if let labor = scope.marketLabor, labor > 0 {
                     Text(laborLine(labor, guide: scope.marketLaborIsGuide == true))
-                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
+                        .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
             Spacer(minLength: 6)
@@ -303,272 +329,269 @@ struct WhoToCallCard: View {
     }
 }
 
+/// Поиск цен дизайна живёт дольше экрана: вышли и вернулись — ждём тот же ответ, а не платим за второй.
+@MainActor final class DesignPrices: ObservableObject {
+    static let shared = DesignPrices()
+
+    /// Найденное: дизайн → цены (на диске — `MarketEstimateCache`).
+    @Published private(set) var found: [UUID: MarketEstimate] = [:]
+    /// Ищем сейчас: дизайн → когда начали.
+    @Published private(set) var searching: [UUID: Date] = [:]
+    @Published private(set) var failures: [UUID: SavedFailure] = [:]
+
+    private init() {}
+
+    /// Готовое — с диска: цены могли купить раньше или удалить в «Файлах».
+    func open(_ design: UUID) {
+        guard searching[design] == nil else { return }
+        found[design] = MarketEstimateCache.load(design)
+    }
+
+    /// Ключ по содержанию: оборвалась связь или закрыли приложение — тот же запрос сервер отдаст без второй оплаты.
+    /// Цены уже есть — «свежие» ищутся новым запросом.
+    private func requestKey(_ design: UUID, city: String, asks: [MarketEstimateRequestItem]) -> String {
+        var parts: [String] = [city, found[design]?.updatedAt ?? ""]
+        for ask in asks { parts.append(ask.name + "|" + ask.unit + "|" + String(ask.quantity)) }
+        return "design-prices-" + design.uuidString + "-" + AILaunch.mark(parts)
+    }
+
+    func search(_ design: UUID, plan: FloorPlan, store: AppStore, asks: [MarketEstimateRequestItem], price: AIPrice) {
+        let city = store.priceCity.city
+        guard searching[design] == nil, !city.isEmpty else { return }
+        guard let base = AIServerConfig.marketURL else {
+            failures[design] = SavedFailure("Поиск цен работает через сервер приложения — он не подключён в этой сборке.")
+            return
+        }
+        failures[design] = nil
+        searching[design] = Date()
+        let key = requestKey(design, city: city, asks: asks)
+        let launch = AILaunch(.materialPrices, price: price, place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID), key: key)
+        Task {
+            do {
+                let result = try await launch.run { try await ServerAIClient(base: base).priceEstimate(city: city, items: asks, requestKey: key) }
+                found[design] = result
+                MarketEstimateCache.save(result, for: design)
+                if store.planInAnyObject(plan.id) == nil {
+                    // Комнату удалили, пока искали: оплаченное — в «Оплаченные», как всё остальное этой комнаты.
+                    DataDeletion.remove(.marketEstimate, key: design.uuidString, title: "Цена этого дизайна".tr + " · " + plan.name.tr)
+                    found[design] = nil
+                }
+                Haptics.success()
+            } catch {
+                failures[design] = SavedFailure(error)
+                HelperCenter.shared.noted(error, action: "Цена этого дизайна")
+            }
+            searching[design] = nil
+        }
+    }
+}
+
+/// Строка «Цена этого дизайна» у комнаты: ищем — так и сказано, нашли — сумма справа, ещё не искали — цена поиска.
+struct DesignPriceRow: View {
+    let plan: FloorPlan
+    @ObservedObject private var prices = DesignPrices.shared
+
+    var body: some View {
+        let design = plan.chosenProposal?.id
+        let sum = design.flatMap { total($0) }
+        let searching = design.map { prices.searching[$0] != nil } ?? false
+        PlaceRow(.priceRoom(plan.id), "rublesign.circle", "Цена этого дизайна",
+                 searching ? "Ищем цены…" : "по магазинам и мастерам вашего города",
+                 clip: "mats", price: sum == nil && !searching ? "priceEstimate25" : nil, value: sum, last: true)
+            .task(id: design) { if let design { prices.open(design) } }
+    }
+
+    private func total(_ design: UUID) -> String? {
+        let sum = (prices.found[design]?.items ?? []).reduce(0) { $0 + $1.total }
+        return sum > 0 ? MoneyText.short(sum) : nil
+    }
+}
+
+/// «Цена этого дизайна»: материалы и работы комнаты по предложениям магазинов и мастеров города. Платно, один раз: готовая
+/// цена открывается снова бесплатно.
 struct MarketEstimateView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     let plan: FloorPlan
     let proposal: DesignProposal
-    @State private var estimate: MarketEstimate?
-    @State private var loading = false
-    @State private var error: String?
-    @State private var budgetDone = false
-    /// Ключ платного запроса: повтор после обрыва связи вернёт тот же ответ без второго списания.
-    @State private var requestKey = UUID().uuidString
+    @ObservedObject private var prices = DesignPrices.shared
+    @State private var openShopping = false
 
-    private var rows: [MarketEstimateRow] { estimate?.items ?? [] }
+    private var estimate: MarketEstimate? { prices.found[proposal.id] }
+    private var loading: Bool { prices.searching[proposal.id] != nil }
+    private var failure: SavedFailure? { prices.failures[proposal.id] }
+
+    private var asks: [MarketEstimateRequestItem] { MarketEstimateRequestItem.items(plan: plan, proposal: proposal) }
+    private var own: [MarketEstimateRow] { MarketEstimateRequestItem.ownRows(plan: plan, proposal: proposal) }
+    private var rows: [MarketEstimateRow] { own + (estimate?.items ?? []) }
     private var total: Double { rows.reduce(0) { $0 + $1.total } }
     private var low: Double { rows.reduce(0) { $0 + $1.totalLow } }
     private var high: Double { rows.reduce(0) { $0 + $1.totalHigh } }
+    private var price: AIPrice { BillingCenter.shared.price(.materialPrices, items: asks.count) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 14) {
-                    GradientIconTile("rublesign", palette: .green, size: 58)
-                    VStack(alignment: .leading, spacing: 3) {
-                        KickerLabel("Смета по рынку")
-                        Text(proposal.title.tr).font(.system(.title, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        Text(String(format: "%@ · %@ м²".tr, plan.name, CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10))).captionStyle()
-                    }
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(proposal.title.tr).sectionTitleStyle().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    Text(roomTitle).captionStyle()
                 }
-                StepsBar(steps: ["Дизайн", "Цены города", "Смета"], current: estimate == nil ? 1 : 2, hint: stepHint)
-                if let estimate {
-                    totalCard(estimate)
-                    section("Материалы", rows.filter { $0.kind == "material" }, city: estimate.city)
-                    section("Работы", rows.filter { $0.kind == "work" }, city: estimate.city)
-                    WhoToCallCard(scopes: CrewScopes.from(rows: rows, title: roomTitle, city: estimate.city), city: estimate.city)
-                    InfoNote(text: "Цены найдены в магазинах, на маркетплейсах и в прайсах мастеров вашего города: «обычно» — типичная цена, вилка — от недорогих до дорогих предложений. Нажмите на источник, чтобы проверить цену. Количество материалов — с запасом 10%.")
-                    nextSteps(estimate)
-                    // Подрядчику — только объёмы и город: рыночная сумма видна только вам и не задаёт ему цену.
-                    PartnerOfferWithEstimate(category: "finishing", summary: MarketEstimateRequestItem.scopeText(plan: plan, proposal: proposal, city: estimate.city),
-                                             reference: rows.filter { $0.kind == "work" }.reduce(0) { $0 + $1.total })
-                } else if loading {
-                    VStack(spacing: 14) {
-                        GradientIconTile("magnifyingglass", palette: .green, size: 64)
-                            .symbolEffect(.pulse)
-                        Text("Ищем цены в магазинах и у мастеров \(store.projectCity)…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-                        Text("Обычно 15–40 секунд. Можно свернуть приложение — пришлём уведомление.").font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                        VStack(spacing: 10) {
-                            SkeletonBlock(height: 64, radius: 18)
-                            SkeletonBlock(height: 64, radius: 18)
-                            SkeletonBlock(height: 64, radius: 18)
-                        }
-                        .padding(.top, 8)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 24)
-                } else {
-                    if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
-                    PrimaryButton(title: "Посчитать по рыночным ценам", icon: "magnifyingglass") { Task { await load() } }
-                    PaidNote(kind: "priceEstimate25")
-                }
+                if let started = prices.searching[proposal.id] { AIWaitCard(.materialPrices, startedAt: started, place: .room, onHide: { dismiss() }) }
+                if let estimate { ready(estimate) } else if !loading { intro }
             }
             .padding(20)
             .readableWidth()
         }
+        .maketPinned { bar }
         .screenBackground()
-        .navigationTitle("Смета по рынку").helperScreen("Смета дизайн‑проекта по рынку", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
-        .navigationBarTitleDisplayMode(.inline)
-        // Платный расчёт — только по кнопке; готовая смета этого дизайна открывается сразу, без нового списания.
-        .task { if estimate == nil { estimate = MarketEstimateCache.load(proposal.id) } }
+        .pageTitle("Цена этого дизайна")
+        .helperScreen("Цена этого дизайна", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
+        .navigationDestination(isPresented: $openShopping) { ShoppingListView() }
+        // Платный поиск — только по кнопке; готовая цена этого дизайна открывается сразу, без нового списания.
+        .task { prices.open(proposal.id) }
     }
 
-    /// «Санузел, 4,2 м²» — заголовок задания мастеру.
+    /// «Санузел, 4,2 м²» — и заголовок задания мастеру.
     private var roomTitle: String {
         String(format: "%@, %@ м²".tr, plan.name.tr, CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10))
     }
 
-    /// Что происходит сейчас — строкой под шагами.
-    private var stepHint: String {
-        if estimate != nil { return "смета готова — добавьте её в бюджет объекта или отправьте" }
-        if loading { return "ищем цены материалов и работ в вашем городе" }
-        return "нажмите «Посчитать по рыночным ценам»"
+    // MARK: До поиска
+
+    @ViewBuilder private var intro: some View {
+        Text("Найдём цены материалов и работ этой комнаты в магазинах и у мастеров вашего города — со ссылками. Бесплатная сумма комнаты остаётся в «Смете».")
+            .font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        PriceCityRow()
+        errorLabel
     }
 
-    /// Куда идти со сметой дальше: бюджет объекта, закупка, отправить.
-    private func nextSteps(_ estimate: MarketEstimate) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Что дальше")
-            HStack(spacing: 10) {
-                Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }
-                NavigationLink { ShoppingListView() } label: { SecondaryActionLabel(title: "Закупка объекта", icon: "cart") }
-            }
-            .buttonStyle(PremiumPressStyle())
-            if budgetDone {
-                Label("Смета добавлена в бюджет объекта — смотрите во вкладке «Проект».", systemImage: "checkmark.circle.fill")
-                    .font(.caption).foregroundStyle(Theme.success)
-            } else if !store.inObject {
-                Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.caption2).foregroundStyle(Theme.muted)
-            }
-            ShareLink(item: shareText(estimate)) {
-                HStack(spacing: 8) { Text("Отправить смету".tr).font(.headline); Image(systemName: "square.and.arrow.up").font(.subheadline.weight(.semibold)) }
-                    .frame(maxWidth: .infinity).frame(minHeight: 54).foregroundStyle(Theme.onAccent)
-                    .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                    .shadow(color: Theme.accent.opacity(0.4), radius: 13, x: 0, y: 12)
-            }
-            .buttonStyle(PremiumPressStyle())
-            // Сохранённая смета не обновляется сама: свежие цены — новым (платным) расчётом, по кнопке.
-            Button { Task { await load() } } label: {
-                Label("Пересчитать по свежим ценам".tr, systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
-            }
-            .disabled(loading)
-            if loading { ProgressView().frame(maxWidth: .infinity) }
-            if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
+    @ViewBuilder private var errorLabel: some View {
+        if let failure {
+            Label(failure.text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+            if failure.needsTopUp { PlaceLink(place: .credits) { Text("Пополнить").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44) }
         }
     }
 
-    /// Одна строка бюджета на комнату; повторное нажатие обновляет сумму, а не дублирует.
-    private func toBudget() {
-        let id = "market-\(plan.id.uuidString)"
-        let planned = total.rounded()
-        if let index = store.budgetItems.firstIndex(where: { $0.id == id }) {
-            store.budgetItems[index].planned = planned
-        } else {
-            var item = ProjectBudgetItem(id: id, title: String(format: "Отделка: %@".tr, plan.name))
-            item.planned = planned
-            store.budgetItems.append(item)
+    // MARK: Готово
+
+    @ViewBuilder private func ready(_ estimate: MarketEstimate) -> some View {
+        totalCard(estimate)
+        section("Материалы", rows.filter { $0.kind == "material" }, city: estimate.city)
+        section("Работы", rows.filter { $0.kind == "work" }, city: estimate.city)
+        MaketActionGroup {
+            BudgetPutRow(transfer: { store.designTransfer(room: plan.id, rows: rows.map { (name: $0.name, sum: $0.total, isWork: $0.kind == "work") }) })
+            MaketActionRow(symbol: "cart", title: "Закупка", detail: "что и сколько купить", separator: true, clip: "cart") { openShopping = true }
+            PlaceRow(.estimate, "banknote", "Открыть смету", "сумма всех комнат", clip: "smeta", last: true)
         }
-        budgetDone = true
-        Haptics.success()
+        WhoToCallCard(scopes: CrewScopes.from(rows: rows, title: roomTitle, city: estimate.city), city: estimate.city)
+        // Подрядчику — только объёмы и город: найденная сумма видна только вам и не задаёт ему цену.
+        PartnerOfferWithEstimate(category: "finishing", summary: MarketEstimateRequestItem.scopeText(plan: plan, proposal: proposal, city: estimate.city),
+                                 reference: rows.filter { $0.kind == "work" }.reduce(0) { $0 + $1.total })
+        VStack(alignment: .leading, spacing: 8) {
+            // Свежие цены — новым платным поиском: сама цена не обновляется.
+            MaketButton(title: loading ? "Ищем цены…" : "Найти свежие цены", icon: "arrow.clockwise", primary: false, fill: true) { search() }
+                .maketDisabled(loading ? "Обычно до минуты" : store.priceCity.searchBlock)
+            PaidNote(kind: "priceEstimate25", items: asks.count)
+            errorLabel
+        }
+        Text("Обычная цена — середина найденных предложений. Материалы — с запасом 10 %.").captionStyle()
     }
 
-    private func load() async {
-        guard let base = AIServerConfig.marketURL else { error = "Поиск цен работает через сервер приложения — он не подключён в этой сборке."; return }
-        loading = true; error = nil
-        defer { loading = false }
-        do {
-            let result = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: MarketEstimateRequestItem.items(plan: plan, proposal: proposal), requestKey: requestKey)
-            estimate = result
-            MarketEstimateCache.save(result, for: proposal.id)
-            requestKey = UUID().uuidString
-            Haptics.success()
-        } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.failed(error, action: "Посчитать смету по рынку")
+    @ViewBuilder private var bar: some View {
+        if let estimate {
+            ShareLink(item: shareText(estimate)) { MaketButtonFace(title: "Отправить", icon: "paperplane.fill") }.buttonStyle(PressScaleStyle(scale: 0.98))
+        } else if !loading {
+            VStack(spacing: 8) {
+                PaidNote(kind: "priceEstimate25", items: asks.count)
+                PrimaryButton(title: "Найти цены", icon: "magnifyingglass") { search() }
+                    .maketDisabled(store.priceCity.searchBlock, dims: false)
+                if store.priceCity.searchBlock != nil {
+                    PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44)
+                }
+            }
         }
+    }
+
+    private func search() {
+        guard store.priceCity.isChosen else { return }
+        prices.search(proposal.id, plan: plan, store: store, asks: asks, price: price)
     }
 
     private func totalCard(_ estimate: MarketEstimate) -> some View {
         let materials = rows.filter { $0.kind == "material" }.reduce(0) { $0 + $1.total }
-        let works = total - materials
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                KickerLabel("Рынок · \(estimate.city)", icon: "mappin.and.ellipse")
-                Spacer()
-                StatusTag("Цены города", kind: .success, icon: "checkmark")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(MoneyText.short(total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                if high > low { Text(MoneyText.usual(low, high)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink) }
+                Text(String(format: "Цены города: %@".tr, estimate.city)).font(.subheadline).foregroundStyle(Theme.muted)
             }
-            Text(CalculationEngine.money(total)).font(.system(size: 40, weight: .heavy)).tracking(-1.2).monospacedDigit().foregroundStyle(Theme.ink)
-                .minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText(value: total))
-            if high > low { Text("Вилка: \(CalculationEngine.money(low)) – \(CalculationEngine.money(high))").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Theme.muted) }
-            if total > 0 {
-                GeometryReader { proxy in
-                    HStack(spacing: 3) {
-                        Capsule().fill(Theme.accentGradient).frame(width: max(6, proxy.size.width * materials / total))
-                        Capsule().fill(Theme.sky)
-                    }
-                }
-                .frame(height: 8)
-                .accessibilityHidden(true)
-            }
-            HStack {
-                legend("Материалы", materials, Theme.accent)
-                Spacer()
-                legend("Работы", works, Theme.sky)
-            }
+            SmetaSplit(slices: [SmetaSlice(title: "Работы", value: total - materials, color: StudioSplitBar.worksColor),
+                                SmetaSlice(title: "Материалы", value: materials, color: StudioSplitBar.materialsColor)])
         }
-        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: Theme.Radius.hero, raised: true)
+        .maketHero()
     }
 
-    private func legend(_ title: String, _ value: Double, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) { Circle().fill(color).frame(width: 8, height: 8); Text(title.tr).font(.captionMedium).foregroundStyle(Theme.muted) }
-            Text(CalculationEngine.money(value)).font(.system(.headline, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-        }
-    }
-
-    private func section(_ title: String, _ items: [MarketEstimateRow], city: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !items.isEmpty {
+    @ViewBuilder private func section(_ title: String, _ items: [MarketEstimateRow], city: String) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title)
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, row in
-                    MarketEstimateRowCard(row: row, city: city, scopeTitle: roomTitle).appearStagger(index: index, step: 0.03)
-                }
+                // Два одинаковых окна — две одинаковые строки: номер по порядку, а не по названию.
+                ForEach(Array(items.enumerated()), id: \.offset) { _, row in MarketEstimateRowCard(row: row, city: city, scopeTitle: roomTitle) }
             }
         }
     }
 
     private func shareText(_ estimate: MarketEstimate) -> String {
-        var lines = ["СМЕТА ПО РЫНОЧНЫМ ЦЕНАМ · \(plan.name)", "Город: \(estimate.city)", ""]
-        for row in estimate.items where row.hasPrice {
-            lines.append("\(row.name): \(CalculationEngine.format(row.quantity ?? 0)) \(row.unit ?? "") × \(CalculationEngine.money(row.typical ?? 0)) = \(CalculationEngine.money(row.total))")
+        var lines: [String] = ["Цена этого дизайна".tr + " · " + plan.name.tr, String(format: "Цены города: %@".tr, estimate.city), ""]
+        for row in rows where row.hasPrice {
+            let volume = CalculationEngine.format(row.quantity ?? 0) + " " + (row.unit ?? "").tr
+            let unitPrice = CalculationEngine.money(row.typical ?? 0)
+            lines.append(row.name.tr + ": " + volume + " × " + unitPrice + " = " + CalculationEngine.money(row.total))
         }
-        lines += ["", "Итого: \(CalculationEngine.money(total)) (вилка \(CalculationEngine.money(low)) – \(CalculationEngine.money(high)))", "", Brand.shareFooter]
+        var sum = "Итого".tr + ": " + CalculationEngine.money(total)
+        if high > low { sum += ", " + MoneyText.usual(low, high) }
+        lines += ["", sum, "", Brand.shareFooter]
         return lines.joined(separator: "\n")
     }
 }
 
-/// One line of the estimate: price per unit, line total, the market range, a product example and sources.
+/// Строка цены: сумма, цена за единицу, «от и до», пример товара и ссылки.
 struct MarketEstimateRowCard: View {
     let row: MarketEstimateRow
-    /// Город цен: подпись цены работы «по рынку» и место в задании мастеру.
+    /// Город цен: место в задании мастеру.
     var city: String = ""
     /// «Санузел, 4,2 м²» — заголовок задания мастеру из строки работы.
     var scopeTitle: String = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(row.kind == "work" ? "hammer.fill" : "shippingbox.fill", palette: row.kind == "work" ? .blue : .amber, size: 36)
-                Text(row.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                if row.hasPrice { Text(CalculationEngine.money(row.total)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink) }
-            }
-            if row.hasPrice {
-                Text("\(CalculationEngine.format(row.quantity ?? 0)) \(row.unit ?? "") × \(CalculationEngine.money(row.typical ?? 0))")
-                    .font(.caption).foregroundStyle(Theme.muted)
-                rangeBar
-                if let example = row.example, !example.isEmpty {
-                    Label(example.tr, systemImage: "tag").font(.caption).foregroundStyle(Theme.ink).lineLimit(2)
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            PriceRow(row.name, detail: row.hasPrice ? unitPrice : "Цену не нашли — уточните у продавца", text: row.hasPrice ? MoneyText.full(row.total) : "—",
+                     mark: row.isOwn ? .own : nil, separator: false)
+            if row.hasPrice, !row.isOwn {
+                let low = row.low ?? row.typical ?? 0, high = row.high ?? row.typical ?? 0
+                if high > low { Text(String(format: "за %@ — %@".tr, (row.unit ?? "").tr, MoneyText.fromTo(low, high))).font(.subheadline).foregroundStyle(Theme.muted) }
+                if let example = row.example, !example.isEmpty { Label(example.tr, systemImage: "tag").font(.subheadline).foregroundStyle(Theme.ink) }
                 PriceSourceLinks(sources: row.sources ?? [])
-            } else {
-                Text("Нет надёжных рыночных данных — уточните цену у продавца.").font(.caption).foregroundStyle(Theme.muted)
             }
-            if row.kind == "work" {
-                HStack {
-                    Spacer(minLength: 0)
-                    CallMasterButton(scope: scope, title: "Найти мастера")
-                }
-            }
+            if row.kind == "work" { CallMasterButton(scope: scope, title: "Позвать") }
         }
-        .padding(14)
-        .softCard(radius: 20)
+        .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
     }
 
-    /// Одна работа строки — задание мастеру: объём без цены, цена рынка — только для вас.
+    /// «12 м² × 1 200 ₽».
+    private var unitPrice: String {
+        CalculationEngine.format(row.quantity ?? 0) + " " + (row.unit ?? "").tr + " × " + MoneyText.full(row.typical ?? 0)
+    }
+
+    /// Одна работа строки — задание мастеру: объём без цены, найденная цена — только для вас.
     private var scope: WorkScope {
         WorkScope(trade: Trade.classify(row.name), title: scopeTitle.isEmpty ? row.name : scopeTitle,
                   lines: [ScopeLine(name: row.name, quantity: row.quantity, unit: row.unit ?? "")],
                   place: city.isEmpty ? nil : city, marketLabor: row.hasPrice && row.total > 0 ? row.total : nil)
-    }
-
-    /// Low — typical — high on one line.
-    private var rangeBar: some View {
-        let low = row.low ?? row.typical ?? 0, high = row.high ?? row.typical ?? 0, typical = row.typical ?? 0
-        let position = high > low ? (typical - low) / (high - low) : 0.5
-        return VStack(spacing: 4) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panelRaised).frame(height: 6)
-                    Capsule().fill(Theme.accentTint).frame(height: 6)
-                    Circle().fill(Theme.accentGradient).overlay(Circle().strokeBorder(.white, lineWidth: 2)).frame(width: 14, height: 14).offset(x: max(0, min(proxy.size.width - 12, proxy.size.width * position - 6)))
-                }
-            }
-            .frame(height: 12)
-            HStack {
-                Text(CalculationEngine.money(low)); Spacer(); Text("обычно \(CalculationEngine.money(typical))").fontWeight(.semibold); Spacer(); Text(CalculationEngine.money(high))
-            }
-            .font(.caption2).monospacedDigit().foregroundStyle(Theme.muted)
-        }
     }
 }
 

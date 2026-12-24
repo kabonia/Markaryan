@@ -2,30 +2,64 @@ import SwiftUI
 import UIKit
 import Combine
 
-// MARK: - Помощник поверх всего приложения
+// MARK: - Ника поверх всего приложения
 //
-// Своё прозрачное окно над окном приложения (выше листов и полноэкранных окон, ниже строки состояния, клавиатуры и
-// системных запросов). Касания ловит только там, где шар или панель, — остальное уходит экранам под ним.
-// • Плавающий шар — на любом экране (листы, студия, открытые функции), кроме случаев, когда виден шар панели вкладок
-//   или шар студии, экран камеры попросил спрятать его (`AssistantBus.hideFloatingOrb`), открыта клавиатура,
-//   идёт онбординг или экскурсия, на экране системный диалог. Шар можно перетащить — место запоминается.
-// • Панель разговора — компактная карточка внизу (~35 % высоты, не лист): большой шар, живая подпись того, что говорит
-//   человек, слова помощника по мере речи, кнопки «Отменить» и «Показать в 3D». Шумно или рядом люди — кнопка с
-//   клавиатурой в шапке: вместо шара строка ввода над клавиатурой, помощник отвечает голосом и текстом.
+// Своё прозрачное окно над окном приложения (выше листов и полноэкранных окон, ниже сообщений, строки состояния, клавиатуры и
+// системных запросов). Касания ловит только там, где стоит Ника, — остальное уходит экранам под ней.
+// • Шар — на любом экране, кроме камеры, клавиатуры, системных окон, знакомства и экскурсии. Его можно перетащить, место
+//   запоминается; на закреплённые кнопки он не встаёт (Core/OrbPlacement.swift).
+// • Плашка, вопрос, панель и переписка — Views/NikaPill.swift и NikaSheet.swift; где им стоять — Core/NikaPlacement.swift.
+// • Касание экрана мимо панели и переписки срабатывает на экране и тем же касанием сворачивает Нику.
+// • Щит: размер сменился — прежнее место Ники 0,6 с не нажимается, второе касание двойного нажатия не попадёт в чужую кнопку.
+// Об экранах окно ничего не решает: видит, что сверху, и говорит таблице (Core/NikaStage.swift), почему Ники сейчас не видно.
 
-/// Окно помощника: пропускает касания мимо шара и панели.
+/// Окно Ники (и окно сообщений, Core/NoticeWindow.swift): пропускает касания мимо своих прямоугольников.
 final class AssistantPassthroughWindow: UIWindow {
     /// Где окно ловит касания (в его координатах).
     var hitRects: [CGRect] = []
+    /// Экрана коснулись мимо окна — один раз за касание.
+    var onOutside: (() -> Void)?
+    private var shield: (rects: [CGRect], until: TimeInterval)?
+    private var outsideAt: TimeInterval = -1
+
+    /// Запомнить, где Ника стоит сейчас: там касания ещё `seconds` ловятся впустую.
+    func raiseShield(_ seconds: TimeInterval) {
+        let now = ProcessInfo.processInfo.systemUptime
+        var rects = hitRects
+        if let shield, shield.until > now { rects += shield.rects }
+        shield = rects.isEmpty ? nil : (rects, now + seconds)
+    }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard hitRects.contains(where: { $0.insetBy(dx: -4, dy: -4).contains(point) }) else { return nil }
+        if let shield {
+            if ProcessInfo.processInfo.systemUptime >= shield.until {
+                self.shield = nil
+            } else if Self.contains(shield.rects, point) {
+                return self
+            }
+        }
+        guard Self.contains(hitRects, point) else {
+            touchedOutside(event)
+            return nil
+        }
         return super.hitTest(point, with: event)
+    }
+
+    private static func contains(_ rects: [CGRect], _ point: CGPoint) -> Bool {
+        rects.contains { $0.insetBy(dx: -4, dy: -4).contains(point) }
+    }
+
+    /// Проверку одного касания UIKit зовёт несколько раз; VoiceOver ощупывает экран, а не нажимает его.
+    private func touchedOutside(_ event: UIEvent?) {
+        guard let onOutside, let event, event.type == .touches, event.timestamp != outsideAt, !UIAccessibility.isVoiceOverRunning else { return }
+        outsideAt = event.timestamp
+        DispatchQueue.main.async { onOutside() }
     }
 }
 
-/// Хост SwiftUI в окне помощника: строку состояния и повороты решает экран приложения под ним.
-private final class AssistantOverlayHost: UIHostingController<AnyView> {
+/// Хост SwiftUI в окне Ники (и в окне сообщений, Core/NoticeWindow.swift): строку состояния и повороты решает экран
+/// приложения под ним.
+final class AssistantOverlayHost: UIHostingController<AnyView> {
     private var appTop: UIViewController? { AssistantOverlay.shared.appTopController() }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -46,8 +80,8 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
 
     override var prefersHomeIndicatorAutoHidden: Bool { appTop?.prefersHomeIndicatorAutoHidden ?? false }
 
-    /// Пока человек пишет помощнику, ключевое окно — это окно; код приложения, который показывает экран «поверх
-    /// ключевого окна», попадёт сюда — показываем у приложения (в окне помощника касания уходят мимо).
+    /// Пока человек пишет Нике, ключевое окно — это окно; код приложения, который показывает экран «поверх
+    /// ключевого окна», попадёт сюда — показываем у приложения (в окне Ники касания уходят мимо).
     override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
         if let appTop, appTop !== self {
             appTop.present(controller, animated: animated, completion: completion)
@@ -57,26 +91,99 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     }
 }
 
+/// Где Ника сейчас — шар или плашка, в координатах окна: «Отменить» и ход задач встают над ней. Отдельно от окна: пока её тащат,
+/// рамка меняется каждый кадр, а перерисовываться из‑за этого должны только они.
+@MainActor final class NikaFrame: ObservableObject {
+    static let shared = NikaFrame()
+    @Published private(set) var rect: CGRect?
+    /// Плашка стоит внизу: на столько выше поднимается ход задач. 0 — Ника шаром или её подняли.
+    @Published private(set) var lift: CGFloat = 0
+    /// Стоит над закреплёнными кнопками: столько места под ней оставляет страница, чтобы последняя строка была видна.
+    @Published private(set) var pinned: CGFloat = 0
+
+    func set(_ next: CGRect?) {
+        let next = next?.integral
+        if next != rect { rect = next }
+    }
+
+    func set(lift next: CGFloat, pinned over: CGFloat) {
+        let next = next.rounded(.up), over = over.rounded(.up)
+        if next != lift { lift = next }
+        if over != pinned { pinned = over }
+    }
+}
+
+/// Ход задач над вкладками встаёт выше плашки Ники, а не под неё.
+struct AboveNika: ViewModifier {
+    @ObservedObject private var nika = NikaFrame.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.bottom, nika.lift)
+            .animation(reduceMotion ? nil : NikaStageView.curve, value: nika.lift)
+    }
+}
+
+/// Запас над закреплёнными кнопками страницы: последняя строка выезжает из‑под плашки Ники.
+struct NikaPinnedRoom: View {
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        Color.clear
+            .frame(height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onReceive(NikaFrame.shared.$pinned.removeDuplicates()) { height = $0 }
+    }
+}
+
 @MainActor final class AssistantOverlay: ObservableObject {
     static let shared = AssistantOverlay()
 
-    /// Над корнем приложения что‑то показано (лист, полноэкранное окно) — шара панели вкладок не видно.
+    /// Над корнем приложения что‑то показано (лист, полноэкранное окно) — вкладок не видно.
     @Published private(set) var rootPresents = false
-    /// Виден шар студии (или другой встроенный шар) на верхнем экране.
+    /// Виден встроенный шар на верхнем экране: второй не нужен.
     @Published private(set) var inlineOrbVisible = false
-    /// Сверху системный диалог, выбор фото, «Поделиться» — помощник не мешает.
+    /// Сверху системный диалог, выбор фото, «Поделиться» или чат поддержки — Ника не мешает.
     @Published private(set) var systemSheetShown = false
-    /// Безопасные отступы окна (панель уходит под полоску «домой», шар не залезает под вырез).
+    /// Лист поднят не во весь экран: шар закрыл бы его кнопки — прячется, а плашка уходит вверх.
+    @Published private(set) var partialSheetShown = false
+    /// Безопасные отступы окна.
     @Published private(set) var safeInsets = UIEdgeInsets.zero
+    /// Место шара на верхнем экране (`NikaOrbSlot`, в координатах окна): шар, пока его не двигали, встаёт сюда.
+    @Published private(set) var orbSlot: CGRect?
+    /// Место плашки на верхнем экране (`NikaRoom`: студия, прогулка): там она стоит и не двигается.
+    @Published private(set) var room: CGRect?
+    /// Закреплённые внизу кнопки верхнего экрана (`nikaOrbAvoids`, в координатах окна).
+    @Published private(set) var orbAvoid: [CGRect] = []
+    /// Открыта вкладка «Дом» — только там первая подсказка над шаром.
+    @Published private(set) var onHomeTab = false
+    /// Экрана коснулись мимо Ники: подсказка над шаром уходит.
+    let outside = PassthroughSubject<Void, Never>()
+
+    /// Почему Ники сейчас не видно или она молчит (кроме звонка телефона и наушников — их знает слух).
+    private(set) var aways: Set<NikaStage.Away> = []
+
+    /// Где окно ловит касания: переписка и сама Ника.
+    private var panelRects: [CGRect] = []
+    private var orbRect: CGRect?
+    /// Рамка шара или плашки (координаты окна); nil — Ники нет: «Отменить» встаёт над ней.
+    var orbFrame: CGRect? { orbRect }
 
     private var window: AssistantPassthroughWindow?
     private var poll: Task<Void, Never>?
 
-    /// Поставить окно помощника над приложением (RootView при появлении; повторный вызов ничего не ломает).
+    /// Поставить окно Ники над приложением (RootView при появлении; повторный вызов ничего не ломает).
     func install() {
         #if DEBUG
         if ScreenshotRoute.current != nil { return }
         #endif
+        // Модель Ники (история разговоров, подписки) — не на первом кадре, а чуть позже, когда главная уже на экране.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            _ = VoiceAssistantModel.shared
+        }
         guard let scene = Self.activeScene() else { return }
         if let window, window.windowScene === scene {
             window.isHidden = false
@@ -90,10 +197,9 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         window.backgroundColor = .clear
         // Тема приложения («День»/«Вечер»): AppearanceCenter меняет её всем окнам, и этому тоже.
         window.overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle
-        let root = AssistantOverlayRoot()
-            .tint(Theme.accent)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        let host = AssistantOverlayHost(rootView: AnyView(root))
+        window.onOutside = { [weak self] in self?.touchedOutside() }
+        // Ника растёт до самых крупных размеров шрифта: предела, как у экранов приложения, у неё нет.
+        let host = AssistantOverlayHost(rootView: AnyView(AssistantOverlayRoot().tint(Theme.accent)))
         host.view.backgroundColor = .clear
         window.rootViewController = host
         window.isHidden = false
@@ -101,18 +207,39 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         startPolling()
     }
 
+    // MARK: Касания
+
     fileprivate func setHitRects(_ rects: [CGRect]) {
-        window?.hitRects = rects
+        panelRects = rects
+        window?.hitRects = panelRects + (orbRect.map { [$0] } ?? [])
     }
 
-    /// Строка ввода в панели: клавиатура работает в ключевом окне.
-    fileprivate func beginTyping() {
+    /// Шар, плашка или панель: окно ловит касания только по ним (nil — Ники нет или её нельзя нажать).
+    fileprivate func setOrbRect(_ rect: CGRect?) {
+        orbRect = rect
+        window?.hitRects = panelRects + (rect.map { [$0] } ?? [])
+    }
+
+    /// Размер меняется: прежнее место Ники недолго ловит касания впустую. Зовётся до перерисовки — первым действием таблицы.
+    func shieldOldPlace() { window?.raiseShield(NikaCall.shieldSeconds) }
+
+    /// Коснулись экрана мимо Ники: он уже ответил на касание, а панель и переписка сворачиваются в плашку.
+    private func touchedOutside() {
+        outside.send()
+        let size = AssistantBus.shared.nika
+        if size == .panel || size == .chat { VoiceAssistantModel.shared.send(.fold) }
+    }
+
+    // MARK: Клавиатура
+
+    /// Поле переписки: клавиатура работает в ключевом окне.
+    func beginTyping() {
         guard let window, !window.isKeyWindow else { return }
         window.makeKey()
     }
 
     /// Ввод закончен: ключевым снова становится окно приложения (его листы и выбор контактов открываются у него).
-    fileprivate func endTyping() {
+    func endTyping() {
         guard let window, window.isKeyWindow else { return }
         appWindow()?.makeKey()
     }
@@ -125,7 +252,24 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         return max(0, window.bounds.maxY - local.minY)
     }
 
-    /// Верхний экран приложения (не окна помощника).
+    /// Клавиатура экрана приложения, а не поля Ники: она закрывает низ, человек пишет не ей — Ника уходит и не слушает.
+    fileprivate func keyboardChanged(_ height: CGFloat) {
+        setAway(.keyboard, height > 0 && window?.isKeyWindow != true)
+    }
+
+    // MARK: Почему её не видно
+
+    /// Пройдёт — вернётся сама. Модели ещё нет — она спросит `aways`, когда появится.
+    func setAway(_ why: NikaStage.Away, _ on: Bool) {
+        guard aways.contains(why) != on else { return }
+        if on { aways.insert(why) } else { aways.remove(why) }
+        guard VoiceAssistantModel.isReady else { return }
+        VoiceAssistantModel.shared.send(on ? .away(why) : .back(why))
+    }
+
+    // MARK: Окна приложения
+
+    /// Верхний экран приложения (не окна Ники).
     func appTopController() -> UIViewController? {
         var top = appWindow()?.rootViewController
         while let presented = top?.presentedViewController, !presented.isBeingDismissed { top = presented }
@@ -155,22 +299,56 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         }
     }
 
+    /// Экран открылся или оставил место плашке — не ждать следующего опроса: плашка встаёт сразу.
+    func look() {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
     private func refresh() {
         if let window, window.windowScene == nil { self.window = nil; install(); return }
         guard let app = appWindow(), let root = app.rootViewController else { return }
         var top = root
         while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
         let presents = top !== root
-        let system = Self.isSystemSheet(top)
-        let inline = AssistantOrbRegistry.shared.isVisible(in: top)
+        let system = Self.isSystemSheet(top) || HelperCenter.shared.chatOnScreen
+        let partial = presents && Self.isPartialSheet(top)
+        let registry = AssistantOrbRegistry.shared
+        let inline = registry.isVisible(in: top)
+        let slot = registry.slotFrame(in: top), place = registry.roomFrame(in: top)
         let insets = app.safeAreaInsets
         if presents != rootPresents { rootPresents = presents }
         if system != systemSheetShown { systemSheetShown = system }
+        if partial != partialSheetShown { partialSheetShown = partial }
         if inline != inlineOrbVisible { inlineOrbVisible = inline }
         if insets != safeInsets { safeInsets = insets }
+        if Self.differs(slot, orbSlot) { orbSlot = slot }
+        if Self.differs(place, room) { room = place }
+        let avoid = registry.avoidFrames(in: top, window: app.bounds, bottomInset: insets.bottom)
+        if avoid != orbAvoid { orbAvoid = avoid }
+        let home = HelperCenter.shared.store?.tab == 0
+        if home != onHomeTab { onHomeTab = home }
+        TaskCenter.shared.dropSeen()
     }
 
-    /// Системные окна поверх приложения: помощник их не закрывает.
+    private static func differs(_ a: CGRect?, _ b: CGRect?) -> Bool {
+        switch (a, b) {
+        case let (a?, b?): return abs(a.midX - b.midX) > 0.5 || abs(a.midY - b.midY) > 0.5 || abs(a.width - b.width) > 0.5
+        case (nil, nil): return false
+        default: return true
+        }
+    }
+
+    /// Лист на средней (или своей) высоте, не во весь экран.
+    private static func isPartialSheet(_ controller: UIViewController) -> Bool {
+        guard controller.modalPresentationStyle == .pageSheet || controller.modalPresentationStyle == .formSheet,
+              let sheet = controller.sheetPresentationController,
+              let selected = sheet.selectedDetentIdentifier ?? sheet.detents.first?.identifier else { return false }
+        return selected != .large
+    }
+
+    /// Системные окна поверх приложения: Ника их не закрывает.
     private static func isSystemSheet(_ controller: UIViewController) -> Bool {
         if controller is UIAlertController || controller is UIActivityViewController || controller is UIImagePickerController
             || controller is UIDocumentPickerViewController {
@@ -182,7 +360,7 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     }
 }
 
-// MARK: - Клавиатура над окном помощника: панель с полем ввода поднимается над ней
+// MARK: - Клавиатура: переписка поднимается над ней, чужая — прячет Нику
 
 @MainActor final class AssistantKeyboard: ObservableObject {
     static let shared = AssistantKeyboard()
@@ -203,57 +381,150 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     private func update(_ value: CGFloat) {
         let rounded = value.rounded()
         if rounded != height { height = rounded }
+        AssistantOverlay.shared.keyboardChanged(rounded)
     }
 }
 
-// MARK: - Встроенные шары (студия): пока такой шар виден, плавающий не нужен
+// MARK: - Что экраны оставили Нике: встроенный шар, место шара, место плашки, закреплённые кнопки
 
 @MainActor final class AssistantOrbRegistry {
     static let shared = AssistantOrbRegistry()
     private final class Weak { weak var view: UIView?; init(_ view: UIView) { self.view = view } }
     private var views: [Weak] = []
+    private var slots: [Weak] = []
+    private var avoids: [Weak] = []
+    private var rooms: [Weak] = []
 
     func add(_ view: UIView) {
-        views.removeAll { $0.view == nil || $0.view === view }
-        views.append(Weak(view))
+        remove(view)
+        if view is NikaOrbSlotView {
+            slots.append(Weak(view))
+        } else if view is NikaOrbAvoidView {
+            avoids.append(Weak(view))
+        } else if view is NikaRoomView {
+            rooms.append(Weak(view))
+        } else {
+            views.append(Weak(view))
+        }
     }
 
     func remove(_ view: UIView) {
         views.removeAll { $0.view == nil || $0.view === view }
+        slots.removeAll { $0.view == nil || $0.view === view }
+        avoids.removeAll { $0.view == nil || $0.view === view }
+        rooms.removeAll { $0.view == nil || $0.view === view }
+    }
+
+    /// Закреплённые внизу кнопки верхнего экрана (в координатах окна, до целых: опрос три раза в секунду не дёргает шар).
+    func avoidFrames(in top: UIViewController, window: CGRect, bottomInset: CGFloat) -> [CGRect] {
+        avoids.removeAll { $0.view == nil }
+        let marks = avoids.compactMap { entry in entry.view.flatMap { Self.visibleFrame($0, in: top)?.integral } }
+        return OrbPlacement.pinned(marks, window: window, bottomInset: bottomInset)
     }
 
     /// Встроенный шар на верхнем экране виден (в окне, не спрятан, на экране).
     func isVisible(in top: UIViewController) -> Bool {
         views.removeAll { $0.view == nil }
-        return views.contains { entry in
-            guard let view = entry.view, let window = view.window, !(window is AssistantPassthroughWindow),
-                  let topView = top.view, view.isDescendant(of: topView) else { return false }
-            var alpha: CGFloat = 1
-            var current: UIView? = view
-            while let v = current {
-                if v.isHidden { return false }
-                alpha *= v.alpha * CGFloat(v.layer.opacity)
-                current = v.superview
-            }
-            let frame = view.convert(view.bounds, to: window)
-            return alpha > 0.05 && frame.width > 1 && window.bounds.intersects(frame)
+        return views.contains { entry in entry.view.flatMap { Self.visibleFrame($0, in: top) } != nil }
+    }
+
+    /// Место шара Ники на верхнем экране (в координатах окна); nil — экран места не оставил.
+    func slotFrame(in top: UIViewController) -> CGRect? {
+        slots.removeAll { $0.view == nil }
+        return slots.lazy.compactMap { entry in entry.view.flatMap { Self.visibleFrame($0, in: top) } }.first
+    }
+
+    /// Место плашки в студии и прогулке (`NikaRoom`): сам верхний экран — последний, кто его оставил.
+    func roomFrame(in top: UIViewController) -> CGRect? {
+        rooms.removeAll { $0.view == nil }
+        return rooms.reversed().lazy.compactMap { entry in entry.view.flatMap { Self.visibleFrame($0, in: top) } }.first
+    }
+
+    /// Рамка метки в окне, если она на верхнем экране и её видно (не спрятана и не прозрачна).
+    static func visibleFrame(_ view: UIView, in top: UIViewController) -> CGRect? {
+        guard let window = view.window, !(window is AssistantPassthroughWindow),
+              let topView = top.view, view.isDescendant(of: topView) else { return nil }
+        var alpha: CGFloat = 1
+        var current: UIView? = view
+        while let v = current {
+            if v.isHidden { return nil }
+            alpha *= v.alpha * CGFloat(v.layer.opacity)
+            current = v.superview
         }
+        let frame = view.convert(view.bounds, to: window)
+        return alpha > 0.05 && frame.width > 1 && window.bounds.intersects(frame) ? frame : nil
     }
 }
 
-/// Метка под встроенным шаром (VoiceOrbButton в студии): регистрируется, пока она в окне.
-struct AssistantOrbProbe: UIViewRepresentable {
-    func makeUIView(context: Context) -> AssistantOrbProbeView {
-        let view = AssistantOrbProbeView()
+/// Метка закреплённой внизу кнопки: шар Ники встаёт над ней (`View.nikaOrbAvoids()`). `skipsScrolled` — метка готовых кнопок
+/// приложения (`maketButtonPlate`): они бывают и в прокрутке, а там шар прыгал бы над каждой проезжающей.
+private struct NikaOrbAvoidProbe: UIViewRepresentable {
+    var skipsScrolled = false
+
+    func makeUIView(context: Context) -> NikaOrbAvoidView {
+        let view = NikaOrbAvoidView()
+        view.skipsScrolled = skipsScrolled
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
         return view
     }
 
-    func updateUIView(_ uiView: AssistantOrbProbeView, context: Context) {}
+    func updateUIView(_ uiView: NikaOrbAvoidView, context: Context) {}
 }
 
-final class AssistantOrbProbeView: UIView {
+final class NikaOrbAvoidView: UIView {
+    var skipsScrolled = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { AssistantOrbRegistry.shared.remove(self); return }
+        if skipsScrolled && isScrolled { return }
+        AssistantOrbRegistry.shared.add(self)
+    }
+
+    private var isScrolled: Bool {
+        var above = superview
+        while let view = above {
+            if view is UIScrollView { return true }
+            above = view.superview
+        }
+        return false
+    }
+}
+
+extension View {
+    /// Закреплённая внизу кнопка или их ряд: плавающий шар Ники их не закрывает — встаёт выше, даже если его туда перетащили.
+    func nikaOrbAvoids() -> some View { background { NikaOrbAvoidProbe().accessibilityHidden(true) } }
+
+    /// То же само для каждой готовой кнопки приложения, если она не в прокрутке: экрану с кнопкой внизу ничего отмечать не нужно.
+    func nikaOrbAvoidsUnlessScrolled() -> some View { background { NikaOrbAvoidProbe(skipsScrolled: true).accessibilityHidden(true) } }
+}
+
+/// Место шара Ники в ряду кнопок экрана: пустое. Шар, пока его не двигали, встаёт сюда — рядом с кнопками действий, а не на
+/// них; место меньше шара — шар уменьшается под него. Сам шар один — в окне Ники, на всех экранах.
+struct NikaOrbSlot: View {
+    var size: CGFloat = 60
+
+    var body: some View {
+        Color.clear
+            .frame(width: size, height: size)
+            .background { NikaOrbSlotProbe() }
+            .accessibilityHidden(true)
+    }
+}
+
+private struct NikaOrbSlotProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> NikaOrbSlotView {
+        let view = NikaOrbSlotView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: NikaOrbSlotView, context: Context) {}
+}
+
+final class NikaOrbSlotView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { AssistantOrbRegistry.shared.add(self) } else { AssistantOrbRegistry.shared.remove(self) }
@@ -262,13 +533,13 @@ final class AssistantOrbProbeView: UIView {
 
 // MARK: - Содержимое окна
 
-private struct HitRectsKey: PreferenceKey {
+struct HitRectsKey: PreferenceKey {
     static let defaultValue: [CGRect] = []
     static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
 }
 
-private extension View {
-    /// Здесь окно помощника ловит касания.
+extension View {
+    /// Здесь окно Ники ловит касания.
     func assistantHitArea() -> some View {
         background(GeometryReader { geo in Color.clear.preference(key: HitRectsKey.self, value: [geo.frame(in: .global)]) })
     }
@@ -277,482 +548,231 @@ private extension View {
 struct AssistantOverlayRoot: View {
     @ObservedObject private var overlay = AssistantOverlay.shared
     @ObservedObject private var bar = FloatingTabBarState.shared
+    @ObservedObject private var consent = AIConsent.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("onboardingCompleted") private var onboardingCompleted = false
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
     /// Свои копии флагов шины: громкость микрофона меняется 20 раз в секунду и не должна перерисовывать всё окно.
-    @State private var panelOpen = false
-    @State private var hideOrb = false
-    @State private var touring = false
-    @State private var typing = false
+    @State private var size = NikaStage.Size.orb
+    @State private var camera = false
+    @State private var tourStep: Int?
     @State private var keyboard: CGFloat = 0
+    /// Где шар сейчас (зона нажатия, координаты окна) — над ним подсказка.
+    @State private var orbFrame: CGRect?
 
     private var onboarded: Bool { onboardingCompleted && onboardingVersion >= LaunchGateView.onboardingCurrent }
+    private var touring: Bool { tourStep != nil }
 
-    private var showsPanel: Bool { panelOpen && !overlay.systemSheetShown && !hideOrb }
+    /// Экскурсия на шаге «Поиск и Ника»: шар виден в её вырезе, но не нажимается.
+    private var tourOnOrb: Bool {
+        guard let step = tourStep, step >= 0 else { return false }
+        let tour = HelperCenter.shared.tour
+        guard step < tour.count, case .search = tour[step].place else { return false }
+        return true
+    }
+
+    /// Системное окно, экскурсия, знакомство: Ники нет ни шаром, ни плашкой.
+    private var blocked: Bool { overlay.systemSheetShown || touring || !onboarded }
 
     private var showsOrb: Bool {
-        guard !panelOpen, onboarded, !hideOrb, !touring, !bar.keyboardShown, !overlay.systemSheetShown else { return false }
-        // Шар панели вкладок виден — второй не нужен; шар студии виден — тоже.
-        let dockedOrb = !overlay.rootPresents && bar.isVisible
-        return !dockedOrb && !overlay.inlineOrbVisible
+        guard size == .orb, onboarded, !camera, !touring || tourOnOrb, !bar.keyboardShown, !overlay.systemSheetShown, !overlay.partialSheetShown else { return false }
+        // Встроенный шар виден — второй не нужен.
+        return !overlay.inlineOrbVisible
+    }
+
+    private var compact: Bool { sizeClass != .regular }
+    /// Вкладки на экране: корень вкладки, панель не спрятана.
+    private var tabsShown: Bool { !overlay.rootPresents && bar.isVisible }
+
+    /// От низа безопасной зоны до шара, пока его не двигали: место, которое экран оставил шару (`NikaOrbSlot`),
+    /// иначе — над панелью вкладок и 16 на экранах без вкладок (iPad — над системной полосой вкладок).
+    private func orbDefaultBottom(_ window: CGSize) -> CGFloat {
+        if let slot = overlay.orbSlot {
+            return max(window.height - overlay.safeInsets.bottom - slot.midY - NikaFloatingOrb.touch / 2, 0)
+        }
+        if !tabsShown { return 16 }
+        if compact { return FloatingTabBar.nikaOrbBottom }
+        if #available(iOS 18.0, *) { return 24 }
+        return 64
+    }
+
+    /// Закреплённые кнопки в координатах шара (его экран — без системных полей).
+    private var orbButtons: [CGRect] {
+        overlay.orbAvoid.map { $0.offsetBy(dx: -overlay.safeInsets.left, dy: -overlay.safeInsets.top) }
+    }
+    private var orbSlot: CGRect? { overlay.orbSlot?.offsetBy(dx: -overlay.safeInsets.left, dy: -overlay.safeInsets.top) }
+
+    /// Экран под плашкой, панелью и перепиской.
+    private func field(_ window: CGSize) -> NikaPlacement.Field {
+        var field = NikaPlacement.Field(size: window, top: overlay.safeInsets.top, bottom: overlay.safeInsets.bottom)
+        if tabsShown {
+            if compact { field.tabs = bar.barTop } else if #unavailable(iOS 18.0) { field.tabs = window.height - overlay.safeInsets.bottom - 50 }
+        }
+        field.pinned = overlay.orbAvoid
+        field.room = overlay.room
+        field.lowSheet = overlay.partialSheetShown
+        field.wide = !compact
+        return field
     }
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .bottom) {
+            ZStack {
                 Color.clear
-                if showsOrb {
-                    FloatingAssistantOrb(container: geo.size, insets: overlay.safeInsets)
-                        .transition(.scale(scale: 0.5).combined(with: .opacity))
-                }
-                if showsPanel {
-                    // Пишет — панель ниже и стоит над клавиатурой; шапка не уходит под вырез экрана.
-                    let lifted = typing && keyboard > 0
-                    let room = geo.size.height - (lifted ? keyboard : overlay.safeInsets.bottom) - overlay.safeInsets.top - 12
-                    AssistantPanel(height: min(panelHeight(geo.size.height), max(150, room)), bottomInset: lifted ? 0 : overlay.safeInsets.bottom)
-                        .assistantHitArea()
-                        .padding(.bottom, lifted ? keyboard : 0)
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                if showsOrb { orb(geo.size) }
+                NikaHint(frame: orbFrame, window: geo.size, allowed: showsOrb && !touring && tabsShown && overlay.onHomeTab)
+                if size != .orb {
+                    NikaStageView(field: field(geo.size), keyboard: keyboard)
+                        .onDisappear { AssistantBus.shared.nikaRoom = 0 }
+                        .transition(.opacity)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .onPreferenceChange(NikaOrbFrameKey.self) { rect in
+                MainActor.assumeIsolated { framed(rect, geo.size) }
+            }
         }
         .ignoresSafeArea()
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86), value: showsPanel)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : NikaStageView.curve, value: size == .orb)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsOrb)
-        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: keyboard)
-        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: typing)
         .onPreferenceChange(HitRectsKey.self) { rects in
             MainActor.assumeIsolated { AssistantOverlay.shared.setHitRects(rects) }
         }
-        // Панель открыта, но её спрятали (камера, системное окно) — помощник не слушает невидимо.
-        .onChange(of: panelOpen && !showsPanel) { _, hidden in VoiceAssistantModel.shared.panelHidden(hidden) }
-        .onReceive(VoiceAssistantModel.shared.$typing.removeDuplicates()) { typing = $0 }
+        .onChange(of: blocked, initial: true) { _, now in AssistantOverlay.shared.setAway(.system, now) }
+        .onChange(of: camera) { _, now in AssistantOverlay.shared.setAway(.camera, now) }
         .onReceive(AssistantKeyboard.shared.$height.removeDuplicates()) { keyboard = $0 }
-        .onReceive(AssistantBus.shared.$assistantOpen.removeDuplicates()) { panelOpen = $0 }
-        .onReceive(AssistantBus.shared.$hideFloatingOrb.removeDuplicates()) { hideOrb = $0 }
-        .onReceive(HelperCenter.shared.$tourStep.map { $0 != nil }.removeDuplicates()) { touring = $0 }
+        .onReceive(AssistantBus.shared.$nika.removeDuplicates()) { size = $0 }
+        .onReceive(AssistantBus.shared.$orbHiders.map { !$0.isEmpty }.removeDuplicates()) { camera = $0 }
+        .onReceive(HelperCenter.shared.$tourStep.removeDuplicates()) { tourStep = $0 }
     }
 
-    /// ~35 % высоты экрана, не меньше 270 и не больше 400 pt (плюс полоска «домой»); с полем ввода — ниже.
-    private func panelHeight(_ screen: CGFloat) -> CGFloat {
-        typing ? min(max(screen * 0.27, 220), 300) : min(max(screen * 0.35, 270), 400)
-    }
-}
-
-// MARK: - Плавающий шар
-
-private struct FloatingAssistantOrb: View {
-    let container: CGSize
-    let insets: UIEdgeInsets
-    /// 0 — у левого края, 1 — у правого; высота — доля свободной высоты.
-    @AppStorage("assistant.orb.side") private var side = 1.0
-    @AppStorage("assistant.orb.y") private var height = 0.72
-    @GestureState private var drag: CGSize = .zero
-    @State private var dragging = false
-
-    private let size: CGFloat = 60
-
-    var body: some View {
-        let base = position(side: side, height: height)
-        VoiceOrb(size: 50)
-            .frame(width: size, height: size)
-            .scaleEffect(dragging ? 1.08 : 1)
-            .contentShape(Circle())
-            .assistantHitArea()
-            .onTapGesture {
-                Haptics.tap()
-                AssistantBus.shared.listen()
-            }
-            .gesture(
-                DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                    .updating($drag) { value, state, _ in state = value.translation }
-                    .onChanged { _ in if !dragging { dragging = true } }
-                    .onEnded { value in
-                        let point = CGPoint(x: base.x + value.translation.width, y: base.y + value.translation.height)
-                        dragging = false
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
-                            side = point.x < container.width / 2 ? 0 : 1
-                            height = fraction(point.y)
-                        }
-                        Haptics.selection()
-                    }
-            )
-            .position(x: base.x + drag.width, y: base.y + drag.height)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text("Помощник"))
-            .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-            .accessibilityAction { AssistantBus.shared.listen() }
-    }
-
-    private var top: CGFloat { insets.top + 70 }
-    private var bottom: CGFloat { max(container.height - insets.bottom - 96, top + 1) }
-
-    private func position(side: Double, height: Double) -> CGPoint {
-        let left = insets.left + 14 + size / 2
-        let right = container.width - insets.right - 14 - size / 2
-        let x = side < 0.5 ? left : right
-        let y = top + (bottom - top) * CGFloat(min(max(height, 0), 1))
-        return CGPoint(x: x, y: y)
-    }
-
-    private func fraction(_ y: CGFloat) -> Double {
-        Double(min(max((y - top) / (bottom - top), 0), 1))
-    }
-}
-
-// MARK: - Панель разговора
-
-struct AssistantPanel: View {
-    var height: CGFloat = 320
-    var bottomInset: CGFloat = 0
-    @ObservedObject private var model = VoiceAssistantModel.shared
-    @ObservedObject private var memory = AssistantMemory.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 10) {
-            header
-            if !model.typing {
-                PanelOrb()
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
-            }
-            PanelCaptions()
-                .frame(maxHeight: .infinity, alignment: .top)
-            chips
-            if model.typing {
-                PanelComposer()
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+    private func orb(_ window: CGSize) -> some View {
+        let insets = overlay.safeInsets
+        return NikaFloatingOrb(isOff: consent.record?.granted == false, defaultBottom: orbDefaultBottom(window), buttons: orbButtons, slot: orbSlot) {
+            VoiceAssistantModel.shared.orbTapped()
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 12 + bottomInset)
-        .frame(maxWidth: 600)
-        .frame(maxWidth: .infinity)
-        .frame(height: height + bottomInset)
-        .background(background)
-        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: model.phase)
-        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: model.typing)
+        .padding(EdgeInsets(top: insets.top, leading: insets.left, bottom: insets.bottom, trailing: insets.right))
+        // В экскурсии шар только показывают: касания уходят экскурсии.
+        .allowsHitTesting(!touring)
+        .transformPreference(NikaOrbFrameKey.self) { if touring { $0 = nil } }
+        .transition(orbTransition(window))
+    }
+
+    /// Шар всплывает на своём месте.
+    private func orbTransition(_ size: CGSize) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        let frame = orbFrame ?? CGRect(x: size.width - 76, y: size.height - 170, width: 64, height: 64)
+        let anchor = UnitPoint(x: frame.midX / max(size.width, 1), y: frame.midY / max(size.height, 1))
+        let pop = Animation.spring(response: 0.42, dampingFraction: 0.7).delay(0.08)
+        return .asymmetric(insertion: .scale(scale: 0.3, anchor: anchor).combined(with: .opacity).animation(pop), removal: .opacity)
+    }
+
+    /// Рамка Ники: касания, место «Отменить» и хода задач; последняя строка страницы — выше плашки.
+    private func framed(_ rect: CGRect?, _ window: CGSize) {
+        if size == .orb, rect != nil { orbFrame = rect }
+        AssistantOverlay.shared.setOrbRect(rect)
+        NikaFrame.shared.set(rect)
+        let field = field(window)
+        let covers = size == .pill ? rect.flatMap { NikaPlacement.covers($0, in: field) } : nil
+        NikaFrame.shared.set(lift: covers ?? 0, pinned: field.pinned.isEmpty ? 0 : covers ?? 0)
+        FloatingTabBarState.shared.setNikaTop(covers != nil && field.pinned.isEmpty ? rect?.minY : nil)
+    }
+}
+
+// MARK: - Подсказка над шаром
+
+/// Первая подсказка: только на «Доме» нового человека, раз за запуск и не больше двух раз. Уходит по крестику, по касанию шара и
+/// как только человек взялся за экран, — сама по времени не пропадает.
+private struct NikaHint: View {
+    let frame: CGRect?
+    let window: CGSize
+    let allowed: Bool
+    /// Шар уже перетаскивали (≥ 0) — подсказка больше не нужна.
+    @AppStorage(NikaFloatingOrb.yKey) private var orbY: Double = -1
+    @AppStorage("voiceHintShows") private var shows = 0
+    @State private var shown = false
+    private static var shownThisLaunch = false
+
+    var body: some View {
+        ZStack {
+            Color.clear.allowsHitTesting(false)
+            if shown, allowed, let frame { card(frame) }
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: shown)
+        .task(id: allowed && orbY < 0) { await run() }
+        .onReceive(AssistantOverlay.shared.outside) { shown = false }
+    }
+
+    private func card(_ frame: CGRect) -> some View {
+        let onLeft = frame.midX < window.width / 2
+        let side: Edge.Set = onLeft ? .leading : .trailing
+        return NikaHintCard(onLeft: onLeft, tailCenter: frame.width / 2) {
+            // × — больше не показывать.
+            shows = max(shows, 2)
+            shown = false
+        }
+        .assistantHitArea()
+        .frame(maxWidth: max(window.width - 24, 0), alignment: onLeft ? .leading : .trailing)
+        .padding(side, onLeft ? frame.minX : window.width - frame.maxX)
+        .padding(.bottom, window.height - frame.minY + 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: onLeft ? .bottomLeading : .bottomTrailing)
+        .transition(.scale(scale: 0.85, anchor: onLeft ? .bottomLeading : .bottomTrailing).combined(with: .opacity))
+    }
+
+    private func run() async {
+        guard allowed, orbY < 0 else {
+            shown = false
+            return
+        }
+        guard !Self.shownThisLaunch, shows < 2 else { return }
+        try? await Task.sleep(for: .milliseconds(1_600))
+        guard !Task.isCancelled, !FeatureIntro.presenting else { return }
+        Self.shownThisLaunch = true
+        shows += 1
+        shown = true
+    }
+}
+
+/// «Нажмите на шар и скажите, что сделать» с крестиком; хвостик внизу смотрит на шар.
+private struct NikaHintCard: View {
+    let onLeft: Bool
+    /// От края карточки до центра шара: хвостик смотрит на шар.
+    let tailCenter: CGFloat
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Нажмите на шар и скажите, что сделать").maketFont(16, .semibold, relativeTo: .headline).foregroundStyle(Theme.ink)
+            Text("«Хочу ремонт в ванной»").maketFont(15, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 230, alignment: .leading)
+        .padding(EdgeInsets(top: 12, leading: 14, bottom: 13, trailing: 44))
+        .overlay(alignment: .topTrailing) {
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Закрыть"))
+        }
+        .background(alignment: onLeft ? .bottomLeading : .bottomTrailing) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Theme.panel)
+                .frame(width: 12, height: 12)
+                .rotationEffect(.degrees(45))
+                .offset(x: onLeft ? tailCenter - 6 : 6 - tailCenter, y: 6)
+        }
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .compositingGroup()
+        .shadow(color: Theme.raisedShadowTight, radius: 3, x: 0, y: 2)
+        .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 10)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)
-    }
-
-    private var background: some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, bottomLeadingRadius: 0, bottomTrailingRadius: 0,
-                                           topTrailingRadius: Theme.Radius.sheet, style: .continuous)
-        return shape
-            .fill(LinearGradient(colors: [Theme.panel, Theme.assistantTint], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.fill(RadialGradient(colors: [OrbPalette.violet.opacity(0.10), .clear], center: .top, startRadius: 10, endRadius: 320)))
-            .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
-            .shadow(color: OrbPalette.indigo.opacity(0.18), radius: 28, x: 0, y: -6)
-            .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: -1)
-    }
-
-    // MARK: Шапка: имя, что делает, закрыть
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            statusMark
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: memory.name)
-                    .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(Theme.ink)
-                Text(status)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.phase == .listening ? Theme.danger : Theme.assistant)
-                    .contentTransition(.opacity)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            // Голос ⇄ текст: шумно или рядом люди — написать; снова голосом — микрофон.
-            if model.typing {
-                CircleGlassButton("mic.fill", label: "Сказать голосом", size: 36) { model.stopTyping() }
-            } else {
-                CircleGlassButton("keyboard", label: "Написать", size: 36) { model.startTyping() }
-            }
-            // Сохранённые разговоры: продолжить, начать новый, удалить.
-            CircleGlassButton("clock.arrow.circlepath", label: "Разговоры", size: 36) { model.openConversations() }
-            CircleGlassButton("xmark", label: "Закрыть", size: 36) { model.endConversation() }
-        }
-    }
-
-    @ViewBuilder private var statusMark: some View {
-        switch model.phase {
-        case .listening:
-            Circle().fill(Theme.danger).frame(width: 9, height: 9)
-                .padding(5).background(Theme.danger.opacity(0.15), in: Circle())
-                .accessibilityHidden(true)
-        case .thinking:
-            ProgressView().controlSize(.small).tint(Theme.assistant)
-                .accessibilityHidden(true)
-        case .speaking, .idle:
-            Image(systemName: model.phase == .speaking ? "waveform" : "sparkles")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Theme.assistant)
-                .frame(width: 19)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private var status: String {
-        switch model.phase {
-        case .listening: return (model.confirmQuestion == nil ? "Слушаю…" : "Скажите «да» или «нет»").tr
-        case .thinking: return "Думаю…".tr
-        case .speaking: return (model.working ? "Делаю…" : "Говорю…").tr
-        case .idle:
-            if model.confirmQuestion != nil { return (model.typing ? "Напишите «да» или «нет»" : "Да или нет — кнопки ниже").tr }
-            if model.offline { return "Без связи — понимаю простые команды".tr }
-            if model.noConsent { return "Без согласия — понимаю простые команды".tr }
-            if model.needsTopUp { return (model.paidShortfall ? "Не хватает кредитов на это" : "Нужны кредиты — простые команды работают").tr }
-            if model.typing { return "Напишите, что сделать".tr }
-            return "Коснитесь шара, чтобы сказать".tr
-        }
-    }
-
-    // MARK: Кнопки под разговором
-
-    @ViewBuilder private var chips: some View {
-        // Вопрос «делаем?» — только «Да» и «Не надо»: остальные кнопки вернутся после ответа.
-        let asking = model.confirmQuestion != nil
-        let showsUndo = model.canUndo && !asking
-        let shows3D = model.usedStudio && AssistantBus.shared.studioMode != .inside && !asking
-        // Отказали в согласии на обработку нейросетью — передумать можно одной кнопкой (окно согласия). Видна и пока
-        // помощник слушает дальше («Слушать дальше после ответа» включено по умолчанию).
-        let showsConsent = model.noConsent && (model.phase == .idle || model.phase == .listening) && !asking
-        if model.working || asking || showsUndo || shows3D || model.needsSettings || model.needsTopUp || showsConsent {
-            HStack(spacing: 10) {
-                if model.working {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small).tint(Theme.assistant)
-                        Text("Делаю…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .background(Theme.panelRaised, in: Capsule())
-                }
-                if asking, !model.working {
-                    chip("Да, сделать", icon: "checkmark", filled: true) { model.confirmTapped() }
-                    chip("Не надо", icon: "xmark", filled: false) { model.declineTapped() }
-                }
-                if model.needsSettings {
-                    chip("Открыть настройки", icon: "gearshape", filled: true) { model.openSettings() }
-                }
-                if model.needsTopUp, !model.working {
-                    chip("Пополнить баланс", icon: "plus.circle.fill", filled: true) { model.openBilling() }
-                }
-                if showsConsent, !model.working {
-                    chip("Дать согласие", icon: "hand.raised.fill", filled: true) { model.giveConsent() }
-                }
-                if showsUndo, !model.working {
-                    chip("Отменить", icon: "arrow.uturn.backward", filled: false) { model.undoLast() }
-                }
-                if shows3D, !model.working {
-                    chip("Показать в 3D", icon: "cube", filled: true) { model.showIn3D() }
-                }
-            }
-            .transition(.opacity)
-        }
-    }
-
-    private func chip(_ title: String, icon: String, filled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title.tr, systemImage: icon)
-                .font(.subheadline.weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(filled ? Theme.onAccent : Theme.inkSecondary)
-                .padding(.horizontal, 16)
-                .frame(height: 44)
-                .background {
-                    if filled {
-                        Capsule().fill(LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet], startPoint: .leading, endPoint: .trailing))
-                            .shadow(color: OrbPalette.violet.opacity(0.3), radius: 10, y: 5)
-                    } else {
-                        Capsule().fill(Theme.panelRaised)
-                    }
-                }
-        }
-        .buttonStyle(.pressScale)
-    }
-}
-
-/// Большой шар панели: волны идут за голосом человека, пока слушает, и за речью помощника, пока говорит.
-/// Касание: слушает — «я договорил»; говорит или думает — перебить и слушать; молчит — слушать.
-private struct PanelOrb: View {
-    @ObservedObject private var model = VoiceAssistantModel.shared
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Button { model.orbTapped() } label: {
-            TimelineView(.animation(minimumInterval: 0.12, paused: model.phase != .thinking || reduceMotion)) { context in
-                VoiceOrb(size: 84, listening: active, level: level(context.date))
-            }
-            .frame(width: 150, height: 104)
-            .contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .accessibilityLabel(Text(label))
-        .accessibilityHint(Text(hint))
-    }
-
-    private var active: Bool { model.phase == .listening || model.phase == .thinking || voice.isSpeaking }
-
-    private func level(_ date: Date) -> Double {
-        switch model.phase {
-        case .listening: return bus.assistantLevel
-        case .thinking:
-            guard !reduceMotion else { return 0.3 }
-            return 0.28 + 0.18 * sin(date.timeIntervalSinceReferenceDate * 3.2)
-        default: return voice.level
-        }
-    }
-
-    private var label: String {
-        switch model.phase {
-        case .listening: return "Готово".tr
-        case .speaking, .thinking: return "Перебить и сказать".tr
-        case .idle: return "Говорить".tr
-        }
-    }
-
-    private var hint: String {
-        model.phase == .listening ? "Закончить фразу".tr : "Помощник сразу начнёт слушать".tr
-    }
-}
-
-/// Подписи: что говорит человек и слова помощника по мере речи.
-private struct PanelCaptions: View {
-    @ObservedObject private var model = VoiceAssistantModel.shared
-    @ObservedObject private var voice = HumanVoice.shared
-
-    var body: some View {
-        VStack(spacing: 8) {
-            if model.phase == .listening {
-                listening
-            } else if model.typing, model.transcript.isEmpty, model.problem == nil, voice.caption.isEmpty {
-                VStack(spacing: 4) {
-                    Text("Напишите — я отвечу голосом и здесь")
-                        .font(.system(size: 19, weight: .heavy))
-                        .tracking(-0.3)
-                        .foregroundStyle(Theme.ink)
-                    Text("Например: «сколько я уже потратил на отделку»")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.muted)
-                }
-            } else {
-                if !model.transcript.isEmpty {
-                    Text(verbatim: String(format: "«%@»".tr, model.transcript))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(model.phase == .thinking ? 3 : 1)
-                        .truncationMode(.head)
-                }
-                if let problem = model.problem {
-                    Text(verbatim: problem)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(Theme.ink)
-                } else if model.phase != .thinking, !voice.caption.isEmpty {
-                    spoken
-                }
-            }
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .minimumScaleFactor(0.75)
-    }
-
-    @ViewBuilder private var listening: some View {
-        if model.transcript.isEmpty {
-            VStack(spacing: 4) {
-                Text("Говорите — я слушаю")
-                    .font(.system(size: 21, weight: .heavy))
-                    .tracking(-0.4)
-                    .foregroundStyle(Theme.ink)
-                if !model.heardSomething {
-                    Text("Скажите, например: «убери ковёр в спальне»")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.muted)
-                }
-            }
-        } else {
-            Text(verbatim: String(format: "«%@»".tr, model.transcript))
-                .font(.system(size: 21, weight: .heavy))
-                .tracking(-0.4)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(4)
-                .truncationMode(.head)
-                .contentTransition(.interpolate)
-                .animation(.easeOut(duration: 0.15), value: model.transcript)
-                .accessibilityLabel(Text(verbatim: model.transcript))
-        }
-    }
-
-    /// Слова помощника: прозвучавшая часть — тёмная, остальное пока прозрачное (строки не прыгают).
-    private var spoken: some View {
-        let text = voice.caption
-        let shown = min(max(voice.revealed, 0), text.count)
-        let head = String(text.prefix(shown))
-        let tail = String(text.dropFirst(shown))
-        return (Text(verbatim: head).foregroundStyle(Theme.ink) + Text(verbatim: tail).foregroundStyle(Theme.ink.opacity(0.12)))
-            .font(.system(size: 19, weight: .bold))
-            .lineLimit(5)
-            .accessibilityLabel(Text(verbatim: text))
-    }
-}
-
-/// Строка ввода: написать помощнику, когда говорить неудобно. Отправка — кнопка или «Отправить» на клавиатуре;
-/// клавиатура остаётся — можно продолжать разговор текстом.
-private struct PanelComposer: View {
-    @ObservedObject private var model = VoiceAssistantModel.shared
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            TextField("Напишите, что сделать", text: $text)
-                .font(.body)
-                .focused($focused)
-                .submitLabel(.send)
-                .onSubmit(send)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 46)
-                .background(Theme.panelRaised, in: Capsule())
-                .overlay(Capsule().strokeBorder(focused ? OrbPalette.violet.opacity(0.45) : Theme.hairline, lineWidth: 1))
-            Button(action: send) {
-                Image(systemName: "arrow.up")
-                    .font(.body.weight(.heavy))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: 46, height: 46)
-                    .background(Circle().fill(LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)))
-                    .opacity(blank ? 0.4 : 1)
-            }
-            .buttonStyle(.pressScale)
-            .disabled(blank)
-            .accessibilityLabel(Text("Отправить"))
-        }
-        .onAppear {
-            AssistantOverlay.shared.beginTyping()
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(120))
-                focused = true
-            }
-        }
-        .onDisappear { AssistantOverlay.shared.endTyping() }
-    }
-
-    private func send() {
-        guard !blank else { return }
-        Haptics.tap()
-        let said = text
-        text = ""
-        model.send(typed: said)
-        focused = true
     }
 }
 
@@ -766,12 +786,11 @@ struct AssistantConversationsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     Button {
-                        model.newConversation()
                         close()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.listen() }
+                        model.newConversation()
                     } label: {
                         Label("Новый разговор", systemImage: "plus.bubble.fill").font(.body.weight(.semibold)).foregroundStyle(Theme.assistant)
                     }
@@ -795,10 +814,9 @@ struct AssistantConversationsView: View {
                     }
                 }
             }
-            .navigationTitle("Разговоры")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitle("Разговоры")
+            .windowBar(close: close)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть", action: close) }
                 ToolbarItem(placement: .destructiveAction) {
                     Button("Удалить все", role: .destructive) { askDeleteAll = true }
                         .tint(Theme.danger)
@@ -818,13 +836,13 @@ struct AssistantConversationsView: View {
             HStack(spacing: 6) {
                 Text(verbatim: item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 if item.id == model.currentConversation {
-                    Text("Сейчас").font(.caption2.weight(.bold)).foregroundStyle(Theme.assistant)
+                    Text("Сейчас").font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
                 }
             }
             if let last = item.turns.last(where: { $0.role == "assistant" }) {
                 Text(verbatim: last.text).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
             }
-            Text(item.updated.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.muted)
+            Text(item.updated.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(.vertical, 2)
     }
@@ -850,18 +868,15 @@ private struct AssistantConversationDetail: View {
             .padding(16)
         }
         .background(Theme.background)
-        .navigationTitle(item?.updated.formatted(date: .abbreviated, time: .shortened) ?? "")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(item?.updated.formatted(date: .abbreviated, time: .shortened) ?? "")
         .safeAreaInset(edge: .bottom) {
             Button {
-                model.continueConversation(id)
                 close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.listen() }
+                model.continueConversation(id)
             } label: {
-                Label("Продолжить", systemImage: "mic.fill").font(.body.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 14)
+                MaketButtonFace(title: "Продолжить", icon: "bubble.left.fill")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.assistant)
+            .buttonStyle(PressScaleStyle(scale: 0.98))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
@@ -887,8 +902,9 @@ private struct AssistantConversationDetail: View {
         return HStack {
             if mine { Spacer(minLength: 40) }
             VStack(alignment: .leading, spacing: 3) {
+                if let photo = turn.photo { NikaTalkPhoto(name: photo, talk: id) }
                 if !mine {
-                    Text(verbatim: memory.name).font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                    Text(verbatim: memory.name).font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
                 }
                 Text(verbatim: turn.text).font(.body).foregroundStyle(Theme.ink).textSelection(.enabled)
             }

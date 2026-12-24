@@ -282,18 +282,25 @@ struct WalkFloorSwitch {
 /// «Лифт» справа сверху: номера этажей столбиком (верхний — наверху), текущий — изумрудный.
 struct WalkFloorPanel: View {
     let floors: WalkFloorSwitch
+    var tone: GlassTone = .light
+    private var ink: Color { tone == .light ? Theme.ink : Theme.onScene }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
+            // Подпись сверху: цифры ниже — этажи, а не счётчик.
+            Text("Этаж").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(ink)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(minWidth: 36).frame(height: 18)
+                .accessibilityHidden(true)
             ForEach(Array(floors.levels.enumerated().reversed()), id: \.element) { index, level in
                 floorButton(index: index, level: level)
             }
-            Image(systemName: "stairs").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "stairs").font(.footnote.weight(.semibold)).foregroundStyle(ink)
                 .frame(height: 16)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 2)
-        .glassSurface(in: Capsule())
+        .padding(.top, 6).padding(.bottom, 2)
+        .glassSurface(in: MaketPlate(), tone: tone)
     }
 
     private func floorButton(index: Int, level: Int) -> some View {
@@ -302,11 +309,12 @@ struct WalkFloorPanel: View {
             guard !on else { return }
             floors.select(level)
         } label: {
-            Text("\(index + 1)").font(.system(size: 15, weight: .heavy)).monospacedDigit()
-                .foregroundStyle(on ? Color.white : Theme.ink)
+            Text("\(index + 1)").maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
+                .foregroundStyle(on ? Theme.onAccent : ink)
                 .frame(width: 36, height: 36)
                 .background { if on { Circle().fill(Theme.accentGradient) } }
-                .contentShape(Circle())
+                .frame(width: 44, height: 44)   // кружок 36, касание — 44 pt
+                .contentShape(Rectangle())
         }
         .buttonStyle(.pressScale)
         .accessibilityLabel(Text(String(format: "Этаж %lld".tr, index + 1)))
@@ -407,9 +415,9 @@ struct WalkHouseView: View {
         ZStack {
             WalkthroughView(model: session.model(for: session.level), title: session.title, floors: session.floorSwitch)
                 .id(session.level)
-            Color.black.opacity(session.dark).ignoresSafeArea().allowsHitTesting(false)
+            Theme.scene.opacity(session.dark).ignoresSafeArea().allowsHitTesting(false)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(Theme.scene.ignoresSafeArea())
     }
 }
 

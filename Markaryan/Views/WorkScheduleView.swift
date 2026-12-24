@@ -44,14 +44,13 @@ struct WorkScheduleView: View {
                     WorkScheduleStagesCard(schedule: plan)
                     calendarButton(plan)
                 }
-                InfoNote(text: "Ориентир 2026: выработка бригады по нормам и паузы на высыхание штукатурки, стяжки и наливного пола. Праздники и переносы выходных не учтены — сверьте даты с мастером.")
+                InfoNote(text: "Ориентир 2026: выработка мастеров по нормам и паузы на высыхание штукатурки, стяжки и наливного пола. Праздники и переносы выходных не учтены — сверьте даты с мастером.")
             }
             .padding(20)
             .readableWidth()
         }
         .screenBackground(mesh: false)
-        .navigationTitle("График работ")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle("График работ")
         .toolbar { if showsClose { Button("Готово") { dismiss() } } }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .onAppear(perform: load)
@@ -59,7 +58,7 @@ struct WorkScheduleView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text(subtitle.map { String(format: "Вариант «%@»".tr, $0) } ?? "Этапы ремонта по смете: что за чем и сколько ждать".tr)
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
@@ -77,10 +76,10 @@ struct WorkScheduleView: View {
             Toggle("Работать по субботам", isOn: Binding(get: { saturdays }, set: { value in saturdays = value; update { $0.workSaturdays = value } }))
             if saturdays {
                 Text("Шумные работы в субботу во многих регионах ограничены — уточните правила дома и региона.")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            Text("Электрик и сантехник работают параллельно, остальные этапы — всей бригадой по очереди.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text("Электрик и сантехник работают параллельно, остальные этапы — всей командой по очереди.")
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 15, weight: .medium))
         .foregroundStyle(Theme.ink)
@@ -109,7 +108,7 @@ struct WorkScheduleView: View {
         .buttonStyle(PremiumPressStyle())
         .accessibilityHint(Text("Файл календаря с этапами — откройте его в «Календаре» или отправьте"))
         if exportFailed {
-            Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.caption).foregroundStyle(Theme.danger)
+            Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.footnote).foregroundStyle(Theme.danger)
         }
     }
 
@@ -158,8 +157,8 @@ struct WorkScheduleSummaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Срок ремонта по смете".tr.uppercased()).font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.8))
-            Text(String(format: "≈ %lld нед.".tr, schedule.weeks)).font(.system(size: 40, weight: .heavy)).tracking(-1)
+            Text("Срок ремонта по смете".tr).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+            Text(String(format: "≈ %lld нед.".tr, schedule.weeks)).maketFont(40, .semibold, relativeTo: .largeTitle).tracking(-1)
                 .foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
             Text(WorkScheduleView.range(schedule.start, schedule.end)).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
             HStack {
@@ -167,15 +166,15 @@ struct WorkScheduleSummaryCard: View {
                 Spacer(minLength: 8)
                 Text(String(format: "Человеко-дней: %@".tr, CalculationEngine.format((schedule.crewDays * 10).rounded() / 10)))
             }
-            .font(.caption).monospacedDigit().foregroundStyle(.white.opacity(0.85))
+            .font(.footnote).monospacedDigit().foregroundStyle(.white.opacity(0.85))
             Rectangle().fill(Color.white.opacity(0.22)).frame(height: 1).padding(.vertical, 2)
             Text(String(format: "Если платить по дням: %@".tr, CalculationEngine.money(schedule.dayRateCost)))
                 .font(.headline).monospacedDigit().foregroundStyle(.white)
             Text(String(format: "День мастера ≈ %@ — ориентир 2026 для вашего региона".tr, CalculationEngine.money(schedule.dayRate)))
-                .font(.caption).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
             if works > 0 {
                 Text(String(format: "По расценкам сметы работы — %@".tr, CalculationEngine.money(works)))
-                    .font(.caption).monospacedDigit().foregroundStyle(.white.opacity(0.8))
+                    .font(.footnote).monospacedDigit().foregroundStyle(.white.opacity(0.8))
             }
         }
         .padding(20)
@@ -222,10 +221,10 @@ struct WorkScheduleStageRow: View {
                 GradientIconTile(style.0, palette: style.1, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stage.stage.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(dates + " · " + String(format: "%lld раб. дн.".tr, stage.days)).font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+                    Text(dates + " · " + String(format: "%lld раб. дн.".tr, stage.days)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
                     if stage.waitDays > 0 {
                         Label(String(format: "Ожидание высыхания: %lld дн.".tr, stage.waitDays), systemImage: "hourglass")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                     }
                 }
                 Spacer(minLength: 0)
@@ -251,13 +250,13 @@ struct WorkScheduleBar: View {
             let wait = Double(stage.waitDays) / total
             let width = proxy.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.panelRaised)
+                MaketPlate().fill(Theme.panelRaised)
                 if stage.waitDays > 0 {
-                    Capsule().fill(palette.light.opacity(0.45))
+                    MaketPlate().fill(palette.light.opacity(0.45))
                         .frame(width: max(6, width * min(1 - from, work + wait)))
                         .offset(x: width * from)
                 }
-                Capsule().fill(palette.gradient)
+                MaketPlate().fill(palette.gradient)
                     .frame(width: max(6, width * min(1 - from, work)))
                     .offset(x: width * from)
             }

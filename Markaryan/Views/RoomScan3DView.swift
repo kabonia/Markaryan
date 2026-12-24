@@ -216,7 +216,7 @@ enum RoomScan3DScene {
             let material = SCNMaterial()
             material.lightingModel = .constant
             material.diffuse.contents = gap.reason == .person ? UIColor(red: 1, green: 0.23, blue: 0.19, alpha: 0.5)
-                                                             : UIColor(red: 1, green: 0.62, blue: 0.1, alpha: 0.5)
+                                                             : UIColor(red: 1, green: 0.77, blue: 0, alpha: 0.55)
             material.blendMode = .alpha
             material.writesToDepthBuffer = false
             sphere.materials = [material]
@@ -330,7 +330,7 @@ enum RoomScan3DScene {
     private func highlight() {
         for item in model.items {
             guard let material = root.childNode(withName: "item-\(item.id)", recursively: false)?.geometry?.firstMaterial else { continue }
-            material.multiply.contents = item.id == picked ? UIColor(red: 0.62, green: 1, blue: 0.82, alpha: 1) : UIColor.white
+            material.multiply.contents = item.id == picked ? UIColor(red: 1, green: 0.86, blue: 0.42, alpha: 1) : UIColor.white
         }
     }
 
@@ -428,7 +428,7 @@ struct RoomScan3DSceneView: UIViewRepresentable {
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.target = model.target
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = UIColor(white: 0.09, alpha: 1)
+        view.backgroundColor = UIColor(Theme.background)
         context.coordinator.view = view
         let viewer = model
         context.coordinator.onPick = { id in viewer.pick(id) }
@@ -443,6 +443,7 @@ struct RoomScan3DSceneView: UIViewRepresentable {
 /// или вернуть по одному; пометки показывают, что не попало в кадр.
 struct RoomScan3DViewer: View {
     let plan: FloorPlan
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = RoomScan3DViewerModel()
     @State private var showItems = false
@@ -455,10 +456,10 @@ struct RoomScan3DViewer: View {
 
     var body: some View {
         ZStack {
-            Color(white: 0.09).ignoresSafeArea()
+            Theme.background.ignoresSafeArea()
             switch model.state {
             case .ready: RoomScan3DSceneView(model: model).ignoresSafeArea()
-            case .loading: ProgressView().tint(.white)
+            case .loading: ProgressView()
             case .missing: missing
             }
             VStack(spacing: 12) {
@@ -471,7 +472,7 @@ struct RoomScan3DViewer: View {
                     controls
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 10)
+            .padding(.horizontal, 16).padding(.bottom, 10)
         }
         .hidesAssistantOrb()
         .task { await model.load(plan.scan3D?.folder ?? "") }
@@ -480,22 +481,22 @@ struct RoomScan3DViewer: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: model.picked)
     }
 
-    private var topBar: some View {
-        HStack(spacing: 12) {
-            CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { dismiss() }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("3D‑модель как есть").font(.headline).foregroundStyle(.white)
-                Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            Spacer()
-            if model.state == .ready {
-                if model.exporting {
-                    ProgressView().tint(.white).frame(width: 48, height: 48)
-                } else {
-                    CircleGlassButton("square.and.arrow.up", label: "Поделиться моделью", size: 48, tone: .dark) {
-                        Task { if let url = await model.export(name: plan.name) { shareFile = SharedFile(url: url) } }
-                    }
-                }
+    @ViewBuilder private var topBar: some View {
+        if model.state == .ready {
+            MaketTopBar(title: "Как снято, в 3D".tr, subtitle: subtitle, trailingCaption: model.exporting ? "Готовим" : "Отправить",
+                        trailingAction: { send() }, back: { dismiss() }) { EmptyView() }
+        } else {
+            // Модели ещё нет — отправлять нечего.
+            MaketTopBar(title: "Как снято, в 3D".tr, subtitle: "", back: { dismiss() }) { EmptyView() }
+        }
+    }
+
+    /// Файл USDZ — дизайнеру и в 3D‑программы; скрытые предметы в него не попадут.
+    private func send() {
+        guard model.state == .ready, !model.exporting else { return }
+        Task {
+            if let url = await model.export(name: plan.name) { shareFile = SharedFile(url: url) } else {
+                store.storageError = "Файл не записался — проверьте, есть ли место на iPhone.".tr
             }
         }
     }
@@ -506,19 +507,20 @@ struct RoomScan3DViewer: View {
     }
 
     private var missing: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "cube.transparent").font(.largeTitle).foregroundStyle(.white.opacity(0.6))
-            Text("Файлы 3D‑модели не найдены").font(.headline).foregroundStyle(.white)
-            Text("Снимите комнату заново: «Скан комнаты» → «План + 3D как есть».")
-                .font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
+        MaketEmptyState(symbol: "cube.transparent", title: "3D‑модели на этом iPhone нет",
+                        text: "Снимите эту комнату ещё раз — размеры и модель обновятся, дизайн и фото останутся.", button: "Переснять эту комнату", icon: "viewfinder", page: true) {
+            dismiss()
+            RoomRetaking.shared.start(plan.id, model: true)
         }
-        .padding(28)
+        .padding(.top, 70)
     }
 
+    /// Один ряд переключателей и подпись: модель видно почти целиком.
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    if somethingHidden { GlassChip("Вернуть скрытое", icon: "eye") { showHidden() } }
                     ForEach(RoomModelItem.Layer.switchable, id: \.self) { layer in
                         let count = model.count(layer)
                         if count > 0 {
@@ -531,19 +533,15 @@ struct RoomScan3DViewer: View {
                         GlassChip(String(format: "Не снято · %lld".tr, model.model.stats.gaps.count), icon: "exclamationmark.circle",
                                   selected: model.shown.marks) { model.toggleMarks() }
                     }
+                    if !model.items.isEmpty { GlassChip("Списком", icon: "list.bullet") { showItems = true } }
                 }
                 .padding(.vertical, 2)
             }
-            if !model.items.isEmpty {
-                Button { Haptics.tap(); showItems = true } label: {
-                    Label("Предметы по одному", systemImage: "list.bullet").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-            }
-            Text(note).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(note).font(.footnote).foregroundStyle(Theme.muted).lineLimit(3)
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(radius: 24)
+        .glassCard()
         .readableWidth(560)
     }
 
@@ -551,15 +549,36 @@ struct RoomScan3DViewer: View {
     private var note: String {
         let stats = model.model.stats
         var parts: [String] = []
-        if model.items.isEmpty { parts.append("Стены, пол и потолок — ровно по плану, с цветом с кадров.".tr) }
+        if model.items.isEmpty {
+            parts.append("Стены, пол и потолок — ровно по плану, с цветом с кадров.".tr)
+        } else {
+            // Скрыть предмет можно касанием — говорим об этом всегда, первой строкой.
+            parts.append("Коснитесь предмета на модели, чтобы скрыть его.".tr)
+            if model.count(.other) > 0 { parts.append("«Остальное» — вещи, которые iPhone не узнал.".tr) }
+        }
         if stats.people + stats.ghosts > 0 { parts.append("Людей и следы движения убрали.".tr) }
         if !stats.gaps.isEmpty {
             parts.append((stats.gaps.contains { $0.reason == .person }
-                ? "Оранжевое не попало в кадр, красное закрывал человек — эти места дорисованы по соседним."
-                : "Оранжевое не попало в кадр — эти места дорисованы по соседним.").tr)
+                ? "Жёлтое не попало в кадр, красное закрывал человек — эти места дорисованы по соседним."
+                : "Жёлтое не попало в кадр — эти места дорисованы по соседним.").tr)
         }
-        if parts.isEmpty { parts.append("Коснитесь предмета, чтобы скрыть его. «Остальное» — неопознанные вещи.".tr) }
         return parts.joined(separator: " ")
+    }
+
+    /// Человек что‑то скрыл: выключил слой (кроме «Остального» — оно выключено с самого начала) или предмет по одному.
+    private var somethingHidden: Bool {
+        if !model.shown.hiddenItems.isEmpty { return true }
+        return RoomModelItem.Layer.switchable.contains { $0 != .other && model.count($0) > 0 && !model.shown.layerOn($0) }
+    }
+
+    /// «Вернуть скрытое»: включить выключенные слои и показать предметы, скрытые по одному.
+    private func showHidden() {
+        for layer in RoomModelItem.Layer.switchable where layer != .other && model.count(layer) > 0 && !model.shown.layerOn(layer) {
+            model.toggle(layer)
+        }
+        for item in model.items where model.shown.hiddenItems.contains(item.id) {
+            model.set(item, visible: true)
+        }
     }
 
     private func pickedCard(_ item: RoomModelItem) -> some View {
@@ -567,7 +586,7 @@ struct RoomScan3DViewer: View {
             GradientIconTile(item.layer.icon, palette: .teal, size: 42)
             VStack(alignment: .leading, spacing: 2) {
                 Text(RoomScan3DItemsSheet.title(item)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(RoomScan3DItemsSheet.size(item)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text(RoomScan3DItemsSheet.size(item)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer()
             Button {
@@ -575,7 +594,7 @@ struct RoomScan3DViewer: View {
                 model.pick(nil)
             } label: {
                 Label("Скрыть", systemImage: "eye.slash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.accentTint, in: Capsule())
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(PremiumPressStyle())
         }
@@ -592,7 +611,12 @@ struct RoomScan3DItemsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
+                Section {
+                    EmptyView()
+                } footer: {
+                    Text("Коснитесь строки, чтобы скрыть предмет на модели или вернуть его.")
+                }
                 ForEach(RoomModelItem.Layer.switchable, id: \.self) { layer in
                     let items = model.items.filter { $0.layer == layer }
                     if !items.isEmpty {
@@ -604,9 +628,8 @@ struct RoomScan3DItemsSheet: View {
                     }
                 }
             }
-            .navigationTitle("Предметы")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .pageTitle("Предметы")
+            .windowBar { dismiss() }
         }
         .presentationDetents([.medium, .large])
     }
@@ -618,11 +641,13 @@ struct RoomScan3DItemsSheet: View {
                 Image(systemName: item.layer.icon).foregroundStyle(Theme.accent).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.title(item)).foregroundStyle(Theme.ink)
-                    Text(Self.size(item)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text(Self.size(item)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
                 Spacer()
+                Text(LocalizedStringKey(visible ? "виден" : "скрыт")).font(.footnote).foregroundStyle(visible ? Theme.accent : Theme.muted)
                 Image(systemName: visible ? "eye" : "eye.slash").foregroundStyle(visible ? Theme.accent : Theme.muted)
             }
+            .contentShape(Rectangle())
         }
         .accessibilityValue(Text((visible ? "Показан" : "Скрыт").tr))
     }
@@ -636,79 +661,5 @@ struct RoomScan3DItemsSheet: View {
     static func size(_ item: RoomModelItem) -> String {
         let d = item.max - item.min
         return String(format: "%.2f × %.2f × %.2f м".tr, Double(d.x), Double(d.z), Double(d.y))
-    }
-}
-
-// MARK: - Плитка на странице комнаты
-
-/// «3D‑модель как есть» на странице комнаты: пока модель собирается — ход сборки, готова — открыть просмотр.
-struct RoomScan3DTile: View {
-    let plan: FloorPlan
-    @EnvironmentObject private var store: AppStore
-    @ObservedObject private var jobs = RoomScan3DJobs.shared
-    @State private var open = false
-
-    var body: some View {
-        if let link = plan.scan3D {
-            if let progress = jobs.progress[plan.id] {
-                card(title: "3D‑модель как есть — собирается", detail: String(format: "Готово %lld %%. Можно пользоваться приложением — модель появится здесь.".tr,
-                                                                              Int((progress * 100).rounded())), progress: progress)
-            } else if RoomScan3DStore.ready(link.folder) {
-                Button { Haptics.tap(); open = true } label: {
-                    card(title: "3D‑модель как есть", detail: detail(link), progress: nil)
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                .fullScreenCover(isPresented: $open) { RoomScan3DViewer(plan: plan) }
-            } else {
-                lost
-            }
-        }
-    }
-
-    /// Модель снимали, но её файлов нет: приложение закрыли во время сборки или комната пришла с другого устройства.
-    private var lost: some View {
-        HStack(alignment: .top, spacing: 14) {
-            GradientIconTile("cube.transparent", palette: .slate, size: 50)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("3D‑модель не сохранилась").font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                Text("Приложение закрыли, пока модель собиралась, или её файлов нет на этом устройстве. Снимите комнату заново: «Скан комнаты» → «План + 3D как есть».")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                Button("Убрать") {
-                    Haptics.tap()
-                    guard var current = store.floorPlans.first(where: { $0.id == plan.id }) else { return }
-                    if let folder = current.scan3D?.folder { RoomScan3DStore.remove(folder) }
-                    current.scan3D = nil
-                    store.savePlan(current)
-                }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).padding(.top, 2)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
-    }
-
-    private func detail(_ link: RoomScan3D) -> String {
-        let seen = Int((link.seen * 100).rounded())
-        return link.items > 0
-            ? String(format: "Комната в цвете, как снята: %lld %% поверхностей, предметов — %lld. Мебель и технику можно скрыть.".tr, seen, link.items)
-            : String(format: "Комната в цвете, как снята: %lld %% поверхностей.".tr, seen)
-    }
-
-    private func card(title: String, detail: String, progress: Double?) -> some View {
-        HStack(spacing: 14) {
-            GradientIconTile("cube.transparent", palette: .teal, size: 50)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if let progress { ProgressView(value: progress).tint(Theme.accent) }
-            }
-            Spacer(minLength: 0)
-            if progress == nil { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted) }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
     }
 }

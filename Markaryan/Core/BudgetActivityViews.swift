@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Бюджет и работы объекта: виды Dynamic Island и экрана блокировки («Mint Vault»).
+// MARK: - Бюджет и работы объекта: виды Dynamic Island и экрана блокировки.
 // Общий файл приложения и расширения LiveActivity: виджет (LiveActivity/BudgetLiveActivity.swift) собирает из них
 // карточку, приложение показывает их же на снимке (LiveActivityPreviewRoute). Зависят только от SwiftUI и модели
 // (Markaryan/Core/BudgetActivityAttributes.swift). Своих строк нет: подписи и суммы приходят из приложения.
@@ -9,14 +9,15 @@ import SwiftUI
 
 enum BudgetPalette {
     /// Графит карточек (тот же, что у процессов).
-    static let graphite = Color(red: 0.102, green: 0.106, blue: 0.122)     // #1A1B1F
-    static let graphiteLight = Color(red: 0.18, green: 0.184, blue: 0.204)
-    static let mint = Color(red: 0.263, green: 0.878, blue: 0.663)         // #43E0A9
-    static let amber = Color(red: 1.0, green: 0.71, blue: 0.278)
-    static let danger = Color(red: 1, green: 0.47, blue: 0.4)
+    static let graphite = Color(red: 0.090, green: 0.094, blue: 0.102)     // #17181A
+    static let graphiteLight = Color(red: 0.169, green: 0.176, blue: 0.192)
+    /// Историческое имя: жёлтый «Площадки» — траты в пределах бюджета.
+    static let mint = Color(red: 1, green: 0.769, blue: 0)                 // #FFC400
+    static let amber = Color(red: 1.0, green: 0.56, blue: 0.2)
+    static let danger = Color(red: 1, green: 0.478, blue: 0.420)
 }
 
-/// Тон карточки по доле трат: спокойно (мята), близко к пределу (янтарь), перерасход (красный), бюджета нет.
+/// Тон карточки по доле трат: спокойно (жёлтый), близко к пределу (оранжевый), перерасход (красный), бюджета нет.
 enum BudgetTone: Equatable {
     case calm, near, over, noCap
 
@@ -29,8 +30,8 @@ enum BudgetTone: Equatable {
 
     var hi: Color {
         switch self {
-        case .calm: return Color(red: 0.706, green: 0.973, blue: 0.863)
-        case .near: return Color(red: 1.0, green: 0.878, blue: 0.639)
+        case .calm: return Color(red: 1.0, green: 0.914, blue: 0.639)
+        case .near: return Color(red: 1.0, green: 0.824, blue: 0.639)
         case .over: return Color(red: 1.0, green: 0.702, blue: 0.659)
         case .noCap: return BudgetTone.calm.hi.opacity(0.5)
         }
@@ -47,8 +48,8 @@ enum BudgetTone: Equatable {
 
     var deep: Color {
         switch self {
-        case .calm: return Color(red: 0.055, green: 0.561, blue: 0.431)
-        case .near: return Color(red: 0.878, green: 0.482, blue: 0.071)
+        case .calm: return Color(red: 0.86, green: 0.62, blue: 0)
+        case .near: return Color(red: 0.86, green: 0.40, blue: 0.05)
         case .over: return Color(red: 0.851, green: 0.227, blue: 0.247)
         case .noCap: return BudgetTone.calm.deep.opacity(0.5)
         }
@@ -176,7 +177,8 @@ struct BudgetGauge: View {
             let outer = canvas.width / 2 - line * 1.4
             for index in 0...12 {
                 let long = index == 0 || index == 10 || index == 12
-                let angle = (135 + 270 * Double(index) / 12) * Double.pi / 180
+                let degrees: Double = 135 + 270 * Double(index) / 12
+                let angle: Double = degrees * Double.pi / 180
                 let length = canvas.width * (long ? 0.1 : 0.05)
                 var path = Path()
                 path.move(to: CGPoint(x: c.x + outer * CGFloat(cos(angle)), y: c.y + outer * CGFloat(sin(angle))))

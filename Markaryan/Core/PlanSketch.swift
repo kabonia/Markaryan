@@ -737,7 +737,13 @@ enum Sketch {
 
     /// Длина, вписанная человеком: метры («3,42», «342 см», «3420 мм»), а в американских единицах — футы и дюймы
     /// («12'6"», «12 ft 6 in», «12,5»). nil — не число.
+    /// Длина стены, м. Больше 10 км — опечатка (20 цифр подряд): такие числа ломали подписи размеров.
     static func parseLength(_ text: String, imperial: Bool) -> Double? {
+        guard let meters = rawLength(text, imperial: imperial), meters.isFinite, abs(meters) < 10_000 else { return nil }
+        return meters
+    }
+
+    private static func rawLength(_ text: String, imperial: Bool) -> Double? {
         guard imperial else { return PlanEditor.parseMeters(text) }
         let lower = text.lowercased().replacingOccurrences(of: ",", with: ".")
         let parts = lower.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).filter { !$0.isEmpty }
@@ -997,44 +1003,73 @@ extension Sketch {
 // MARK: - Черновик: рисунок не теряется, если выйти с экрана
 
 enum SketchDraft {
-    private static var url: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("PlanSketch/draft.json")
+    /// Папка всех черновиков; в тестах — своя.
+    nonisolated(unsafe) static var root: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        .appendingPathComponent("PlanSketch", isDirectory: true)
+
+    /// У каждого объекта — своя папка: рисунок одного объекта не открывается и не сохраняется в другом.
+    private static func folder(_ object: UUID) -> URL? { root?.appendingPathComponent(object.uuidString, isDirectory: true) }
+    private static func url(_ object: UUID) -> URL? { folder(object)?.appendingPathComponent("draft.json") }
+    private static func contoursURL(_ object: UUID) -> URL? { folder(object)?.appendingPathComponent("contours.json") }
+
+    /// Черновик прежних версий был один на все объекты — он остаётся у объекта, где рисование открыли первым.
+    private static func adoptShared(_ object: UUID) {
+        let fm = FileManager.default
+        guard let root, let own = folder(object), let target = url(object), !fm.fileExists(atPath: target.path),
+              fm.fileExists(atPath: root.appendingPathComponent("draft.json").path) else { return }
+        try? fm.createDirectory(at: own, withIntermediateDirectories: true)
+        let names = (try? fm.contentsOfDirectory(atPath: root.path)) ?? []
+        // Рисунок — последним: оборвётся перенос картинок — в следующий раз он продолжится.
+        for name in names.filter({ $0.hasPrefix("underlay") }) + ["draft.json"] {
+            try? fm.moveItem(at: root.appendingPathComponent(name), to: own.appendingPathComponent(name))
+        }
     }
 
-    static func load() -> PlanSketch? {
-        guard let url, let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(PlanSketch.self, from: data)
+    static func load(_ object: UUID) -> PlanSketch? {
+        adoptShared(object)
+        return url(object).flatMap { StoreFiles.value(PlanSketch.self, at: $0) }
     }
 
-    static func save(_ sketch: PlanSketch) {
-        guard let url else { return }
+    static func save(_ sketch: PlanSketch, object: UUID) {
+        guard let url = url(object) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(sketch) { try? data.write(to: url, options: .atomic) }
     }
 
-    private static var folder: URL? { url?.deletingLastPathComponent() }
-
-    /// Картинка подложки (JPEG) рядом с черновиком.
-    static func underlayURL(_ underlay: SketchUnderlay) -> URL? {
-        folder?.appendingPathComponent(underlay.file ?? "underlay.jpg")
+    /// Незамкнутые контуры «По точкам»: этаж → поставленные углы.
+    static func contours(_ object: UUID) -> [Int: [PlanPoint]] {
+        guard let url = contoursURL(object), let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([Int: [PlanPoint]].self, from: data)) ?? [:]
     }
 
-    /// Имя файла для нового фото: своё у каждого, чтобы отмена вернула прежнее.
+    static func save(contours: [Int: [PlanPoint]], object: UUID) {
+        guard let url = contoursURL(object) else { return }
+        let open = contours.filter { !$0.value.isEmpty }
+        guard !open.isEmpty else { try? FileManager.default.removeItem(at: url); return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(open) { try? data.write(to: url, options: .atomic) }
+    }
+
+    /// Картинка подложки (JPEG) рядом с черновиком.
+    static func underlayURL(_ underlay: SketchUnderlay, object: UUID) -> URL? {
+        folder(object)?.appendingPathComponent(underlay.file ?? "underlay.jpg")
+    }
+
+    /// Имя файла для нового фото: своё у каждого, чтобы отмена вернула прежнюю подложку с её картинкой.
     static func newUnderlayFile() -> String { "underlay-\(UUID().uuidString).jpg" }
 
-    /// Убрать картинки подложки, кроме картинки `underlay` (nil — все): при открытии экрана, пока истории отмен ещё нет.
-    static func removeUnderlays(except underlay: SketchUnderlay?) {
+    /// Убрать картинки подложки, кроме картинки `underlay` (nil — все): при открытии экрана истории отмен ещё нет.
+    static func removeUnderlays(except underlay: SketchUnderlay?, object: UUID) {
         let keep = underlay.map { $0.file ?? "underlay.jpg" }
-        guard let folder, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        guard let folder = folder(object), let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
         for name in names where name.hasPrefix("underlay") && name != keep {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
     }
 
-    static func clear() {
-        guard let url else { return }
-        try? FileManager.default.removeItem(at: url)
-        removeUnderlays(except: nil)
+    /// Рисунок сохранён в планы или объект удалён.
+    static func clear(_ object: UUID) {
+        guard let folder = folder(object) else { return }
+        try? FileManager.default.removeItem(at: folder)
     }
 }

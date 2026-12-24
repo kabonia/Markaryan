@@ -5,11 +5,9 @@ import UIKit
 struct RegionPickerView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    /// Страницей или шагом «Настроек» (PlaceScreen): стек и «Назад» уже есть; листом — свой стек и «Закрыть».
+    var embedded = false
     @State private var query = ""
-    /// «Как считаем цены»: коэффициент региона и свой коэффициент работ.
-    @State private var explainPrices = false
-    /// Выбор города открыт с корня (`store.showRegionPicker`) — так было, когда открыли «Как считаем цены».
-    @State private var rootPickerShown = false
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var filtered: [UserRegion] {
@@ -22,7 +20,7 @@ struct RegionPickerView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if trimmedQuery.isEmpty {
@@ -30,20 +28,15 @@ struct RegionPickerView: View {
                     }
                     SectionHeader("Города")
                     citiesList.appearStagger(index: 1)
-                    Text("Используется только город, чтобы подставить цены магазинов и мастеров вашего региона. Точные координаты не сохраняются.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24)
                 .readableWidth(680)
             }
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Город")
-            .navigationTitle("Город для цен").helperScreen("Город для цен")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Закрыть") { dismiss() }.fontWeight(.semibold) } }
+            .pageTitle("Город для цен").helperScreen("Город для цен")
+            .windowBar(shown: !embedded) { dismiss() }
         }
         .tint(Theme.accent)
     }
@@ -54,12 +47,12 @@ struct RegionPickerView: View {
             HStack(spacing: 14) {
                 GradientIconTile(store.userRegion?.source == .location ? "location.fill" : "mappin.and.ellipse", palette: .green, size: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Сейчас").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                    Text(store.userRegion?.city ?? store.projectCity)
-                        .font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
+                    Text("Сейчас").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text(store.priceCity.title)
+                        .font(.title2.weight(.semibold)).tracking(-0.5).foregroundStyle(Theme.ink)
                         .contentTransition(.opacity)
                     if let region = store.userRegion, !region.region.isEmpty, region.region != region.city {
-                        Text(region.region).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        Text(region.region).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
                     }
                 }
                 Spacer(minLength: 0)
@@ -67,6 +60,10 @@ struct RegionPickerView: View {
                     StatusTag("По геопозиции", kind: .success, icon: "location.fill")
                 }
             }
+            // Зачем выбирать город — сразу, а не внизу длинного списка.
+            Text("По городу подставляются цены магазинов и мастеров — в смете, закупке и расчётах. Берём только город, точные координаты не сохраняются.")
+                .font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 Haptics.tap()
                 Task { if await store.detectRegion() { dismiss() } }
@@ -89,41 +86,35 @@ struct RegionPickerView: View {
             if store.locationDenied {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Доступ к геопозиции выключен. Выберите город из списка или разрешите доступ в Настройках.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Открыть Настройки") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
         }
         .padding(18)
         .softCard()
-        .sheet(isPresented: $explainPrices, onDismiss: {
-            // «Сменить город» в пояснении просит выбор города, а он уже открыт: второй лист с корня не нужен.
-            if !rootPickerShown && store.showRegionPicker { store.showRegionPicker = false }
-        }) { PriceRegionExplainer() }
     }
 
-    /// Рядом с выбором города — свой коэффициент работ: «Цены: Воронеж, ориентир ×0,8» и вход в «Как считаем цены».
+    /// Рядом с выбором города — насколько здесь дешевле и «Откуда цены»: своя поправка, обновить, прайс.
     private var factorRow: some View {
-        Button { Haptics.tap(); rootPickerShown = store.showRegionPicker; explainPrices = true } label: {
+        NavigationLink { PlaceView(.priceSources) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "slider.horizontal.3").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Свой коэффициент").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(store.priceRegionLabel).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text("Откуда цены").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(store.priceCity.note).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PremiumPressStyle())
-        .accessibilityHint(Text("Как считаем цены в вашем городе".tr))
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
     private var citiesList: some View {
@@ -161,14 +152,14 @@ struct RegionPickerView: View {
         return Button { choose(region) } label: {
             HStack(spacing: 12) {
                 Text(String(region.city.prefix(1)).uppercased())
-                    .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(selected ? .white : Theme.inkSecondary)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.inkSecondary)
                     .frame(width: 34, height: 34)
                     .background(selected ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised),
                                 in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(region.city).font(.body.weight(selected ? .bold : .medium)).foregroundStyle(Theme.ink)
-                    if region.region != region.city { Text(region.region).font(.caption).foregroundStyle(Theme.muted) }
+                    if region.region != region.city { Text(region.region).font(.subheadline).foregroundStyle(Theme.muted) }
                 }
                 Spacer(minLength: 0)
                 if selected {
@@ -190,28 +181,6 @@ struct RegionPickerView: View {
     }
 }
 
-/// Shows the city the estimate is priced for; tap to change it.
-struct RegionChip: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        Button { store.showRegionPicker = true } label: {
-            HStack(spacing: 10) {
-                GradientIconTile(store.userRegion?.source == .location ? "location.fill" : "mappin.and.ellipse", palette: .green, size: 30)
-                Text(store.userRegion.map { "Цены для: \($0.city)" } ?? "Выберите город для цен")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 0)
-                if store.regionDetecting { ProgressView().controlSize(.small).tint(Theme.accent) }
-                else { Text("Изменить").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            .panelCard(16)
-        }
-        .buttonStyle(PremiumPressStyle())
-        .accessibilityHint("Открывает выбор города")
-    }
-}
-
 /// Where the prices of the current estimate come from, in one line.
 struct PriceSourceNote: View {
     @EnvironmentObject private var store: AppStore
@@ -223,16 +192,17 @@ struct PriceSourceNote: View {
         case "city", "region", "nearby", "national":
             let place: String
             switch book.coverage ?? "" {
-            case "region": place = "по региону \(book.city ?? "")"
-            case "nearby": place = "по ближайшему городу \(book.city ?? "")" + (book.distanceKm.map { " (\(Int($0)) км)" } ?? "")
-            case "national": place = "средние по России"
-            default: place = "для города \(book.city ?? "")"
+            case "region": place = String(format: "по региону %@".tr, book.city ?? "")
+            case "nearby": place = String(format: "по ближайшему городу %@".tr, book.city ?? "") + (book.distanceKm.map { " (" + String(format: "%lld км".tr, Int($0)) + ")" } ?? "")
+            case "national": place = "средние по России".tr
+            default: place = String(format: "для города %@".tr, book.city ?? "")
             }
-            return "Рыночные цены \(place) от \(date): \(book.marketLineCount) из \(book.lines.count) позиций. Медиана предложений магазинов, маркетплейсов и мастеров, завышенные, заниженные и фейковые объявления отсечены. Позиции без рыночных данных отмечены «ориентир»."
+            return String(format: "Рыночные цены %@ от %@. Позиций с рынком: %lld из %lld. Медиана предложений магазинов, маркетплейсов и мастеров, завышенные, заниженные и фейковые объявления отсечены. Позиции без рыночных данных отмечены «ориентир».".tr,
+                          place, date, book.marketLineCount, book.lines.count)
         case "import":
             return String(localized: "Цены из загруженного файла прайса от \(date).")
         default:
-            return "Рыночные цены для вашего города ещё не собраны. Смета посчитана по базовым ориентирам, это предварительная оценка."
+            return "Рыночные цены для вашего города ещё не собраны. Смета посчитана по базовым ориентирам, это предварительная оценка.".tr
         }
     }
 
@@ -259,14 +229,14 @@ struct PartnerOfferSection: View {
         Group {
             if store.userRegion == nil {
                 Button { store.showRegionPicker = true } label: {
-                    SecondaryActionLabel(title: "Выберите город, чтобы увидеть подрядчиков", icon: "mappin.and.ellipse")
+                    SecondaryActionLabel(title: "Подрядчики: выбрать город", icon: "mappin.and.ellipse")
                 }.buttonStyle(PremiumPressStyle())
             } else if !partners.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("ПОДРЯДЧИКИ · \((store.userRegion?.city ?? "").uppercased())")
-                        .font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.muted)
+                    Text(verbatim: "Подрядчики".tr + " · " + (store.userRegion?.city ?? ""))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     Text("Сравните рыночную оценку с ценой подрядчика: отправьте ему расчёт.")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                     ForEach(partners) { partner in PartnerCard(partner: partner, summary: summary) }
                     if showsEmptyState { ContactsBookButton() }
                 }
@@ -291,7 +261,7 @@ struct PartnerOfferSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Партнёров в вашем городе пока нет — найдите мастера сами").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Отправьте расчёт своему мастеру или позвоните компаниям рядом").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Отправьте расчёт своему мастеру или позвоните компаниям рядом").font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -324,14 +294,14 @@ struct PartnerCard: View {
                     if partner.isAd { adMark }
                     Text(partner.name.tr).font(.headline)
                     if let description = partner.description, !description.isEmpty {
-                        Text(description).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(description).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 8)
                 // Рейтинг — только с указанным источником («4,8 · Яндекс Карты»).
                 if let rating = partner.rating, rating > 0, let source = partner.ratingSource {
                     Label(rating.formatted(.number.precision(.fractionLength(1))) + " · " + source, systemImage: "star.fill")
-                        .font(.caption.weight(.bold)).foregroundStyle(Theme.orangeSoft)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
@@ -354,7 +324,7 @@ struct PartnerCard: View {
                 moreMenu
             }
             if let notice {
-                Label(notice.tr, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                Label(notice.tr, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
             }
         }
         .padding(16)
@@ -364,15 +334,15 @@ struct PartnerCard: View {
     /// «Реклама» и данные рекламодателя (38‑ФЗ, ст. 18.1).
     private var adMark: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Реклама").font(.caption2.weight(.heavy)).textCase(.uppercase).tracking(0.6).foregroundStyle(Theme.muted)
+            Text("Реклама").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             let advertiser = partner.advertiser ?? partner.name
             if let inn = partner.inn {
-                Text(String(format: "Рекламодатель: %@, ИНН %@".tr, advertiser, inn)).font(.caption2).foregroundStyle(Theme.faint)
+                Text(String(format: "Рекламодатель: %@, ИНН %@".tr, advertiser, inn)).font(.subheadline).foregroundStyle(Theme.faint)
             } else if partner.advertiser != nil {
-                Text(String(format: "Рекламодатель: %@".tr, advertiser)).font(.caption2).foregroundStyle(Theme.faint)
+                Text(String(format: "Рекламодатель: %@".tr, advertiser)).font(.subheadline).foregroundStyle(Theme.faint)
             }
             if let erid = partner.erid {
-                Text(String(format: "erid: %@".tr, erid)).font(.caption2).foregroundStyle(Theme.faint).textSelection(.enabled)
+                Text(String(format: "erid: %@".tr, erid)).font(.subheadline).foregroundStyle(Theme.faint).textSelection(.enabled)
             }
         }
         .accessibilityElement(children: .combine)
@@ -419,7 +389,7 @@ struct PartnerCard: View {
             .font(.headline).foregroundStyle(Theme.accent)
             .frame(width: 54, height: 54)
             .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.accent.opacity(0.14), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
     }
 
     private func save() {

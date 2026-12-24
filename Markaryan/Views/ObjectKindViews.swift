@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Тип объекта на экранах: выбор в листе «Новый объект», значок на карточках, секция паспорта,
+// Тип объекта на экранах: значок на карточках, секция паспорта (выбор у нового объекта — NewObjectPage),
 // чип «Это квартира или дом?» при неуверенном распознавании. Модель — Core/ProjectKind.swift.
 
 extension ProjectKind {
@@ -19,65 +19,6 @@ extension ProjectWorkspace {
     var kind: ProjectKind { passport.kind ?? .house }
 }
 
-/// Три плитки в ряд: Квартира · Дом · Помещение. Ничего не выбрано — тип распознается сам.
-/// `hint` (по названию и адресу) подсвечивает плитку пунктиром, но не выбирает.
-struct ObjectKindPicker: View {
-    @Binding var selection: ProjectKind?
-    var hint: ProjectKind? = nil
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(ProjectKind.allCases) { kind in
-                ObjectKindTile(kind: kind, selected: selection == kind, hinted: selection == nil && hint == kind) {
-                    Haptics.selection()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        selection = selection == kind ? nil : kind
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-private struct ObjectKindTile: View {
-    let kind: ProjectKind
-    let selected: Bool
-    let hinted: Bool
-    let action: () -> Void
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous) }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                GradientIconTile(kind.symbolFill, palette: kind.palette, size: 44, selected: selected)
-                Text(kind.title.tr)
-                    .font(.cardTitleSmall)
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(kind.pickerSubtitle.tr)
-                    .font(.captionSmall)
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 132)
-            .padding(.horizontal, 6)
-            .background(shape.fill(selected ? Theme.accentTint : Theme.panelRaised))
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2))
-            .overlay(shape.strokeBorder(hinted ? Theme.accent.opacity(0.7) : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-            .contentShape(shape)
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
 /// «Этаж» — необязательно: 0 — не указан.
 struct FloorStepperRow: View {
     @Binding var floor: Int
@@ -93,24 +34,6 @@ struct FloorStepperRow: View {
                     .monospacedDigit()
             }
         }
-    }
-}
-
-/// Капсула «Квартира» / «Дом» / «Помещение» на карточках объекта.
-struct ObjectKindBadge: View {
-    let kind: ProjectKind
-    var onDark = false
-
-    var body: some View {
-        Label(kind.title.tr, systemImage: kind.symbol)
-            .font(.caption2.weight(.heavy))
-            .foregroundStyle(onDark ? Color.white : Theme.inkSecondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(onDark ? Color.white.opacity(0.18) : Theme.panelRaised))
-            .lineLimit(1)
-            .fixedSize()
-            .accessibilityLabel(Text("Тип объекта: \(kind.title.tr)"))
     }
 }
 
@@ -133,10 +56,10 @@ struct ObjectKindPassportSection: View {
 
     var body: some View {
         Section {
-            Picker("Тип объекта", selection: kindBinding) {
-                ForEach(ProjectKind.allCases) { kind in Text(kind.title.tr).tag(kind) }
-            }
-            .pickerStyle(.segmented)
+            MaketSegments(selection: kindBinding, items: ProjectKind.allCases.map { ($0, $0.title, nil) }, fill: true)
+                .listRowInsets(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Тип объекта"))
             if store.objectKind.inBuilding {
                 FloorStepperRow(floor: floorBinding)
                 FloorStepperRow(floor: floorsBinding, title: "Этажей в доме")
@@ -146,7 +69,7 @@ struct ObjectKindPassportSection: View {
                 }
             }
         } header: {
-            Text("Тип объекта")
+            MaketFormHeader("Тип объекта")
         } footer: {
             footer
         }
@@ -197,10 +120,7 @@ struct ObjectKindAskChip: View {
         let leaning = guess.confidence >= 0.45 && !changing
         return VStack(alignment: .leading, spacing: 12) {
             askHeader(guess.kind, leaning: leaning)
-            ScrollView(.horizontal, showsIndicators: false) {
-                askChips(guess.kind, leaning: leaning)
-            }
-            .scrollClipDisabled()
+            askButtons(guess.kind, leaning: leaning)
         }
         .padding(16)
         .softCard()
@@ -220,7 +140,7 @@ struct ObjectKindAskChip: View {
                 Text(leaning ? Self.question(kind).tr : "Это квартира или дом?".tr)
                     .font(.cardTitle)
                     .foregroundStyle(Theme.ink)
-                Text("От этого зависит прогулка: вид из окна с этажа или улица, фасад и участок")
+                Text("От этого зависят советы, рендеры и прогулка")
                     .font(.captionMedium)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -237,7 +157,7 @@ struct ObjectKindAskChip: View {
             store.dismissKindAsk()
         } label: {
             Image(systemName: "xmark")
-                .font(.footnote.weight(.bold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -248,19 +168,48 @@ struct ObjectKindAskChip: View {
         .padding(.trailing, -10)
     }
 
-    @ViewBuilder private func askChips(_ kind: ProjectKind, leaning: Bool) -> some View {
-        let other = Self.otherAnswer(kind)
-        HStack(spacing: 8) {
-            if leaning {
-                GlassChip("Да", icon: "checkmark", palette: kind.palette) { answer(kind) }
-                GlassChip(other.title, icon: other.kind.symbol) { answer(other.kind) }
-                GlassChip("Другое", icon: "ellipsis") { withAnimation { changing = true } }
-            } else {
-                ForEach(ProjectKind.allCases) { item in
-                    GlassChip(item.title, icon: item.symbol, palette: item.palette) { answer(item) }
-                }
-            }
+    private struct Answer: Identifiable {
+        /// Русский ключ.
+        let title: String
+        let icon: String
+        /// nil — «Другое»: показать все три типа.
+        let kind: ProjectKind?
+        var id: String { title }
+    }
+
+    private static func answers(_ kind: ProjectKind, leaning: Bool) -> [Answer] {
+        guard leaning else { return ProjectKind.allCases.map { Answer(title: $0.title, icon: $0.symbol, kind: $0) } }
+        let other = otherAnswer(kind)
+        return [Answer(title: "Да", icon: "checkmark", kind: kind), Answer(title: other.title, icon: other.kind.symbol, kind: other.kind),
+                Answer(title: "Другое", icon: "ellipsis", kind: nil)]
+    }
+
+    /// Ответы — в ширину карточки: со значками, тесно — без них, на крупном шрифте — столбиком.
+    private func askButtons(_ kind: ProjectKind, leaning: Bool) -> some View {
+        let answers = Self.answers(kind, leaning: leaning)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { ForEach(answers) { askButton($0, icon: true) } }
+            HStack(spacing: 8) { ForEach(answers) { askButton($0, icon: false) } }
+            VStack(spacing: 8) { ForEach(answers) { askButton($0, icon: true) } }
         }
+    }
+
+    private func askButton(_ item: Answer, icon: Bool) -> some View {
+        Button {
+            Haptics.selection()
+            if let kind = item.kind { answer(kind) } else { withAnimation { changing = true } }
+        } label: {
+            HStack(spacing: 6) {
+                if icon { Image(systemName: item.icon).font(.footnote.weight(.semibold)) }
+                Text(item.title.tr).lineLimit(1).fixedSize()
+            }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background { MaketChoicePlate(selected: false) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
     }
 
     private static func question(_ kind: ProjectKind) -> String {
@@ -307,12 +256,11 @@ struct ObjectKindAskChip: View {
                 }
             }
             .font(.captionMedium.weight(.semibold))
-            .foregroundStyle(Theme.accent)
-            .frame(minHeight: 44)
+            .buttonStyle(.quiet)
             Button {
                 store.kindNotice = nil
             } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 36, height: 44)
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 36, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
@@ -324,27 +272,6 @@ struct ObjectKindAskChip: View {
     }
 }
 
-/// Секция «Что это?» листа «Новый объект»: плитки типа и этаж (для квартиры и помещения).
-struct ObjectKindFormSection: View {
-    @Binding var kind: ProjectKind?
-    @Binding var floor: Int
-    var hint: ProjectKind? = nil
-
-    var body: some View {
-        Section {
-            ObjectKindPicker(selection: $kind, hint: hint)
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-            if (kind ?? hint)?.inBuilding == true {
-                FloorStepperRow(floor: $floor)
-            }
-        } header: {
-            Text("Что это?")
-        } footer: {
-            Text(kind == nil ? "Не выбрали — определим сами по адресу и скану. Поменять можно в паспорте объекта." : "От типа зависит прогулка и рендеры: у квартиры — вид из окна с этажа, у дома — улица и фасад.")
-        }
-    }
-}
-
 #if DEBUG
 /// Кадры типа объекта: «new» — лист «Новый объект», «passport» — паспорт квартиры на 7 этаже,
 /// «ask» — объект с неуверенным типом (чип «Это квартира или дом?»), «objects» — объекты трёх типов.
@@ -352,38 +279,20 @@ struct ProjectKindDemoRoute: View {
     @EnvironmentObject private var store: AppStore
     let state: String
     @State private var ready = false
-    @State private var name = "Квартира на Лесной"
-    @State private var address = "ул. Лесная, д. 8, кв. 41"
-    @State private var kind: ProjectKind? = .apartment
-    @State private var floor = 7
 
     var body: some View {
         Group {
             if state == "new" {
-                NavigationStack { newProjectForm }
+                NavigationStack { NewObjectPage() }
             } else if ready && state == "passport" {
                 NavigationStack { ObjectPassportView() }
             } else if ready {
-                NavigationStack { ProjectsTabView() }
+                NavigationStack { WorksTabView() }
             } else {
                 Color.clear
             }
         }
         .onAppear { setUp() }
-    }
-
-    private var newProjectForm: some View {
-        Form {
-            Section("Новый объект") {
-                TextField("Например: Квартира на Ленина", text: $name)
-                TextField("Адрес или район", text: $address)
-            }
-            ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.background)
-        .navigationTitle("Добавить объект")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func setUp() {

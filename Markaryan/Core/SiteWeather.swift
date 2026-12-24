@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 5‑day forecast at the object with a simple verdict for outdoor works (concrete, masonry, roofing).
-/// Point: the object's address picked from suggestions → the chosen city → Brand.city (Sochi).
+/// Point: the object's address picked from suggestions → the chosen city. Neither — no forecast: a stranger's city is worse.
 /// Data: Open‑Meteo (free, no key, no personal data — only the point is sent, location is never requested here).
 struct SiteWeatherDay: Identifiable, Equatable {
     let date: Date
@@ -36,7 +36,7 @@ struct SiteWeatherDay: Identifiable, Equatable {
         return "Можно бетонировать, вести кладку и кровельные работы."
     }
     var color: Color {
-        switch verdict { case .good: return Theme.success; case .caution: return Theme.orangeSoft; case .bad: return Theme.danger }
+        switch verdict { case .good: return Theme.success; case .caution: return Theme.warning; case .bad: return Theme.danger }
     }
     var symbol: String {
         if precipitation >= 5 || rainChance >= 70 { return "cloud.rain.fill" }
@@ -47,15 +47,12 @@ struct SiteWeatherDay: Identifiable, Equatable {
     }
 }
 
-/// Где смотреть погоду: точка объекта, город пользователя или город приложения.
+/// Где смотреть погоду: точка объекта или город, который выбрал человек.
 struct SiteWeatherPlace: Equatable {
     let latitude: Double
     let longitude: Double
     /// Подпись в заголовке карточки (уже переведённая).
     let name: String
-
-    /// Сочи — как раньше, когда нет ни точки объекта, ни города.
-    static let fallback = SiteWeatherPlace(latitude: 43.5855, longitude: 39.7231, name: Brand.city.tr)
 }
 
 @MainActor final class SiteWeatherModel: ObservableObject {
@@ -115,46 +112,66 @@ struct SiteWeatherPlace: Equatable {
 struct SiteWeatherCard: View {
     @EnvironmentObject private var store: AppStore
     @StateObject private var model = SiteWeatherModel()
+    /// Ищем на карте город, вписанный вручную.
+    @State private var locating = false
 
-    /// Точка объекта (адрес выбран из подсказок) → город пользователя → Сочи.
-    private var place: SiteWeatherPlace {
-        if let latitude = store.passport.latitude, let longitude = store.passport.longitude {
-            return SiteWeatherPlace(latitude: latitude, longitude: longitude, name: store.projectDisplayName)
+    /// Точка объекта (адрес выбран из подсказок) → город, который выбрал человек.
+    private var point: SiteWeatherPlace? { store.weatherPlace }
+
+    /// Для заголовка и повтора: точки нет — только имя города.
+    private var place: SiteWeatherPlace { point ?? SiteWeatherPlace(latitude: 0, longitude: 0, name: (store.projectCityOrNil ?? "город не выбран").tr) }
+
+    /// Точки нет: город не выбран или вписан так, что на карте не нашёлся.
+    private var unknown: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: store.projectCityOrNil.map { String(format: "Не нашли «%@» на карте. Выберите город из списка или укажите адрес объекта в паспорте.".tr, $0) }
+                 ?? "Выберите город или укажите адрес объекта в паспорте — покажем погоду там.".tr)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Button("Выбрать город") { store.showRegionPicker = true }.font(.footnote.weight(.semibold))
+                .frame(minHeight: 44, alignment: .leading)
         }
-        if let region = store.userRegion, let latitude = region.latitude, let longitude = region.longitude {
-            return SiteWeatherPlace(latitude: latitude, longitude: longitude, name: region.city.tr)
+    }
+
+    /// Город без точки на карте — спросить её один раз; дальше — прогноз.
+    private func load() async {
+        if point == nil {
+            locating = true
+            await store.locateRegion()
+            locating = false
         }
-        return .fallback
+        if let point { await model.load(point) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label(String(format: "Погода на стройке · %@".tr, place.name).uppercased(), systemImage: "cloud.sun.fill")
-                    .font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted).lineLimit(1)
+                Label(String(format: "Погода на стройке · %@".tr, place.name), systemImage: "cloud.sun.fill")
+                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer()
-                if model.days.isEmpty && !model.failed { ProgressView().controlSize(.small).tint(Theme.orange) }
+                if locating || (point != nil && model.days.isEmpty && !model.failed) { ProgressView().controlSize(.small).tint(Theme.orange) }
             }
-            if let today = model.days.first {
+            if point == nil {
+                if !locating { unknown }
+            } else if let today = model.days.first {
                 HStack(alignment: .center, spacing: 14) {
                     Image(systemName: today.symbol).symbolRenderingMode(.multicolor).font(.system(size: 34))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(Int(today.maxTemp.rounded()))° / \(Int(today.minTemp.rounded()))°").font(.title2.bold()).monospacedDigit()
                         HStack(spacing: 6) {
                             Circle().fill(today.color).frame(width: 7, height: 7)
-                            Text(today.verdictTitle.tr).font(.caption.weight(.semibold)).foregroundStyle(today.color)
+                            Text(today.verdictTitle.tr).font(.footnote.weight(.semibold)).foregroundStyle(today.color)
                         }
                     }
                     Spacer(minLength: 0)
                 }
-                Text(today.advice.tr).font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                Text(today.advice.tr).font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 0) {
                     ForEach(model.days.dropFirst()) { day in
                         VStack(spacing: 6) {
-                            Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                             Image(systemName: day.symbol).symbolRenderingMode(.multicolor).font(.callout)
-                            Text("\(Int(day.maxTemp.rounded()))°").font(.caption.weight(.semibold)).monospacedDigit()
-                            Capsule().fill(day.color).frame(width: 18, height: 4)
+                            Text("\(Int(day.maxTemp.rounded()))°").font(.footnote.weight(.semibold)).monospacedDigit()
+                            MaketPlate().fill(day.color).frame(width: 18, height: 4)
                         }
                         .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .ignore)
@@ -165,12 +182,13 @@ struct SiteWeatherCard: View {
                 HStack {
                     Text("Прогноз недоступен без интернета.").font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Повторить") { Task { await model.load(place, force: true) } }.font(.footnote.weight(.semibold))
+                    Button("Повторить") { Task { await model.load(place, force: true) } }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
         }
         .padding(18)
         .panelCard(22)
-        .task(id: place) { await model.load(place) }
+        .task(id: point) { await load() }
+        .onChange(of: store.userRegion?.city) { _, _ in if point == nil { Task { await load() } } }
     }
 }

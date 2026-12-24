@@ -10,23 +10,15 @@ struct VoiceSkillGroup: Identifiable {
     let phrases: [String]
 
     static let all: [VoiceSkillGroup] = [
-        VoiceSkillGroup(id: "studio", title: "Внутри студии", symbol: "cube.transparent", palette: .orange,
-                        phrases: ["Убери ковёр в спальне", "Добавь стену в гостиной", "Сдвинь диван к окну", "Поверни кровать",
-                                  "Потолок 2,7 метра", "Добавь окно на третьей стене", "Пол — дуб ёлочкой", "Отмени"]),
-        VoiceSkillGroup(id: "measure", title: "Обмер", symbol: "viewfinder", palette: .blue,
-                        phrases: ["Начни скан комнаты", "Отсканируй дом", "Открой AR‑рулетку", "Сделай 3D по фото"]),
-        VoiceSkillGroup(id: "estimate", title: "Смета и расчёты", symbol: "rublesign", palette: .green,
-                        phrases: ["Посчитай плитку для ванной 4 м²", "Посчитай краску на 30 м²", "Сколько стоит ремонт кухни?", "Открой смету по чертежам"]),
-        VoiceSkillGroup(id: "house", title: "Дом и прогулка", symbol: "figure.walk", palette: .violet,
-                        phrases: ["Покажи Дом в соснах", "Покажи в 3D", "Прогулка по дому", "Свет на 18:00"]),
-        VoiceSkillGroup(id: "object", title: "Объект и бюджет", symbol: "chart.pie.fill", palette: .amber,
-                        phrases: ["Бюджет полтора миллиона", "Потратил 20 тысяч на плитку", "Добавь задачу позвонить плиточнику", "Запиши: привезли ламинат"]),
-        VoiceSkillGroup(id: "new", title: "Закупка, приёмка, видео", symbol: "sparkles", palette: .green,
-                        phrases: ["Список покупок", "Приёмка по лидару", "Сделай видео для клиента"]),
-        VoiceSkillGroup(id: "reach", title: "Связь и помощь", symbol: "phone.fill", palette: .teal,
-                        phrases: ["Позвони прорабу", "Найди магазин плитки рядом", "Покажи, как пользоваться", "Позови оператора"]),
+        VoiceSkillGroup(id: "studio", title: "Внутри студии", symbol: "cube.transparent", palette: .orange, phrases: NikaExamples.phrases("studio")),
+        VoiceSkillGroup(id: "measure", title: "Обмер", symbol: "viewfinder", palette: .blue, phrases: NikaExamples.phrases("measure")),
+        VoiceSkillGroup(id: "estimate", title: "Смета и расчёты", symbol: "rublesign", palette: .green, phrases: NikaExamples.phrases("estimate")),
+        VoiceSkillGroup(id: "house", title: "Дом и прогулка", symbol: "figure.walk", palette: .violet, phrases: NikaExamples.phrases("house")),
+        VoiceSkillGroup(id: "object", title: "Объект и бюджет", symbol: "chart.pie.fill", palette: .amber, phrases: NikaExamples.phrases("object")),
+        VoiceSkillGroup(id: "new", title: "Закупка, приёмка, видео", symbol: "sparkles", palette: .green, phrases: NikaExamples.phrases("new")),
+        VoiceSkillGroup(id: "reach", title: "Связь и помощь", symbol: "phone.fill", palette: .teal, phrases: NikaExamples.phrases("reach")),
         VoiceSkillGroup(id: "me", title: "Разговор", symbol: "bubble.left.and.bubble.right.fill", palette: .pink,
-                        phrases: ["Меня зовут Анна", "Давай на ты", "Забудь, что я говорил про кухню", "Спасибо, всё"]),
+                        phrases: ["Меня зовут Анна", "Давай на ты", "Говори мужским голосом", "Забудь, что я говорил про кухню", "Спасибо, всё"]),
     ]
 }
 
@@ -52,8 +44,7 @@ struct VoiceSkillsView: View {
             .padding(.vertical, 12)
         }
         .screenBackground()
-        .navigationTitle("Что можно сказать")
-        .navigationBarTitleDisplayMode(.large)
+        .pageTitle("Что можно сказать")
         .toolbar(.visible, for: .navigationBar)
     }
 
@@ -61,10 +52,10 @@ struct VoiceSkillsView: View {
         HStack(spacing: 16) {
             VoiceOrb(size: 72)
                 .frame(width: 84, height: 84)
-                .background(Circle().fill(Color.white.opacity(0.9)).frame(width: 84, height: 84))
+                .background(Circle().fill(Color.white.opacity(0.10)).frame(width: 84, height: 84))
             VStack(alignment: .leading, spacing: 4) {
                 Text("Скажите — и всё сделаю")
-                    .font(.title3.weight(.heavy))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.white)
                 Text("Обмер, мебель, стены, отделка, смета и прогулка — просто голосом, на любом экране.")
                     .font(.subheadline.weight(.medium))
@@ -75,11 +66,10 @@ struct VoiceSkillsView: View {
         }
         .padding(18)
         .background(
-            LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet, Color(red: 0.86, green: 0.30, blue: 0.62)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            Theme.heroPanel,
             in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
         )
-        .shadow(color: OrbPalette.violet.opacity(0.3), radius: 20, y: 12)
+        .shadow(color: Theme.cardShadow, radius: 12, y: 6)
         .accessibilityElement(children: .combine)
     }
 
@@ -88,7 +78,7 @@ struct VoiceSkillsView: View {
             HStack(spacing: 12) {
                 GradientIconTile(group.symbol, palette: group.palette, size: 44)
                 Text(group.title.tr)
-                    .font(.title3.weight(.bold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -115,7 +105,7 @@ struct VoiceSkillsView: View {
         .lineLimit(2)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(Theme.panelRaised, in: Capsule())
+        .background(Theme.panelRaised, in: MaketPlate())
         .accessibilityElement(children: .combine)
     }
 }
@@ -198,127 +188,6 @@ enum VoiceContactMatcher {
     }
 }
 
-/// «Позвони прорабу»: один подходящий — карточка «Позвонить: Сергей (Электрик)?», несколько — выбор, никого — «Найти мастера».
-/// Номер набирается только по нажатию.
-struct VoiceContactSheet: View {
-    @EnvironmentObject private var store: AppStore
-    @ObservedObject private var book = ContactsBook.shared
-    let role: String?
-    let trade: String?
-    let message: Bool
-    let close: () -> Void
-    @State private var findMaster = false
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) { content }
-                    .padding(20)
-            }
-            .screenBackground(mesh: false)
-            .navigationTitle((message ? "Кому написать?" : "Кому позвонить?").tr)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
-            .sheet(isPresented: $findMaster) { CallMasterSheet(scope: scope) }
-        }
-    }
-
-    @ViewBuilder private var content: some View {
-        let list = VoiceContactMatcher.candidates(role: role, trade: trade, team: store.projectTeam, book: book.contacts)
-        if list.count == 1, let one = list.first {
-            confirm(one)
-        } else if !list.isEmpty {
-            ForEach(list) { row($0) }
-        } else {
-            empty
-        }
-    }
-
-    private func confirm(_ c: VoiceContactCandidate) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                GradientIconTile(message ? "message.fill" : "phone.fill", palette: .green, size: 48)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(String(format: (message ? "Написать: %@ (%@)?" : "Позвонить: %@ (%@)?").tr, c.name, c.detail))
-                        .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if let phone = c.phone, let e164 = PhoneRU.normalize(phone) {
-                        Text(verbatim: PhoneRU.display(e164)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
-                    }
-                    Text((c.fromTeam ? "Из команды объекта" : "Из «Моих мастеров и магазинов»").tr).font(.caption).foregroundStyle(Theme.muted)
-                }
-                Spacer(minLength: 0)
-            }
-            if !message, let phone = c.phone, PhoneRU.telURL(phone) != nil {
-                PrimaryButton(title: "Позвонить", icon: "phone.fill") {
-                    // Через ContactActions: после звонка — «Итог разговора».
-                    ContactActions.call(name: c.name, phone: phone, trade: callTrade)
-                    close()
-                }
-            }
-            HStack {
-                ContactActionsMenu(name: c.name, phone: c.phone, telegram: c.telegram, message: greeting(c))
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
-    }
-
-    private func row(_ c: VoiceContactCandidate) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: c.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(verbatim: c.detail).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if !message, let phone = c.phone, PhoneRU.telURL(phone) != nil {
-                Button {
-                    ContactActions.call(name: c.name, phone: phone, trade: callTrade)
-                    close()
-                } label: {
-                    Image(systemName: "phone.fill").font(.headline).foregroundStyle(.white)
-                        .frame(width: 44, height: 44).background(Theme.accent, in: Circle())
-                }
-                .buttonStyle(PremiumPressStyle())
-                .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, c.name)))
-            }
-            ContactActionsMenu(name: c.name, phone: c.phone, telegram: c.telegram, message: greeting(c))
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)
-    }
-
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(String(format: "В команде нет: %@".tr, VoiceContactMatcher.whoText(role: role, trade: trade)))
-                .font(.headline).foregroundStyle(Theme.ink)
-            Text("Добавьте человека в команду объекта или в «Мои мастера и магазины» — тогда позвоню голосом.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            if canFindMaster {
-                PrimaryButton(title: "Найти мастера", icon: "magnifyingglass") { findMaster = true }
-            }
-            if role == "store" || role == "supplier" {
-                NearbyStoresButton(query: "строительный магазин", title: "Магазины рядом")
-            }
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
-    }
-
-    private var canFindMaster: Bool { trade != nil || ["master", "brigade", "foreman"].contains(role ?? "") }
-
-    /// Специальность из команды («позвони электрику») — для «Итога разговора».
-    private var callTrade: Trade? { trade.flatMap(Trade.init(rawValue:)) }
-
-    /// Запрос мастеру той специальности, что назвали (прораб — ремонт под ключ).
-    private var scope: WorkScope {
-        let t = trade.flatMap(Trade.init(rawValue:)) ?? .general
-        return WorkScope(trade: t, title: t.title, lines: [], place: store.projectCityOrNil)
-    }
-
-    private func greeting(_ c: VoiceContactCandidate) -> String {
-        let first = c.name.split(separator: " ").first.map(String.init) ?? c.name
-        return String(format: "Здравствуйте, %@! Пишу по объекту «%@».".tr, first, store.projectDisplayName)
-    }
-}
-
 /// «Найди магазин плитки рядом»: магазины на карте у объекта и поиск того же на сайтах сетей и маркетплейсов.
 struct VoiceStoresSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -356,9 +225,8 @@ struct VoiceStoresSheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle("Магазины рядом")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
+            .pageTitle("Магазины рядом")
+            .windowBar { close() }
             .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
         }
     }

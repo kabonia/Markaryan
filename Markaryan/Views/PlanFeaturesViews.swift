@@ -32,7 +32,7 @@ enum PlanFeatureText {
 
     static func source(_ source: PlanFeature.Source) -> String {
         switch source {
-        case .lidar: return "лидар".tr
+        case .lidar: return "скан".tr
         case .photo: return "по фото".tr
         case .manual: return "вручную".tr
         }
@@ -102,9 +102,9 @@ enum PlanFeatureText {
     }
 
     /// Подпись строки: «стена 2 · 40 × 30 см · × 6 · 0,2 м³» (объём — если известна высота потолка `ceiling`).
-    static func subtitle(_ f: PlanFeature, ceiling: Double? = nil) -> String {
+    static func subtitle(_ f: PlanFeature, ceiling: Double? = nil, names: WallNames? = nil) -> String {
         var parts: [String] = []
-        if let wall = f.wall { parts.append(String(format: "стена %lld".tr, wall)) }
+        if let wall = f.wall { parts.append(names?.name(wall) ?? String(format: "стена %lld".tr, wall)) }
         let sizes = sizes(f)
         if !sizes.isEmpty { parts.append(sizes) }
         if f.count > 1 { parts.append("× \(f.count)") }
@@ -268,9 +268,18 @@ struct PlanFeaturesList: View {
     var loading = false
     /// Пояснение под списком («мелкие детали не разобраны — можно добавить вручную»).
     var note: String? = nil
-    @State private var selected: UUID?
+    /// Выбранная деталь общая с планом над списком; nil — список сам по себе.
+    var picked: Binding<UUID?>? = nil
+    @State private var own: UUID?
 
+    private var selection: Binding<UUID?> { picked ?? $own }
+    private var selected: UUID? {
+        get { selection.wrappedValue }
+        nonmutating set { selection.wrappedValue = newValue }
+    }
     private var walls: [WallSide] { PlanWalls.numbered(plan) }
+    /// Стены — буквами, как на чертеже этого же экрана.
+    private var names: WallNames { WallNames(plan) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -299,13 +308,21 @@ struct PlanFeaturesList: View {
             }
             if let note {
                 Label(note.tr, systemImage: "exclamationmark.circle.fill")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Color(red: 0.72, green: 0.43, blue: 0))
+                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(red: 1, green: 0.95, blue: 0.85))
+                    .background(Theme.accentTint)
             }
             Divider().overlay(Theme.hairline)
+            if PlanFeatures.unchecked(features) > 1 {
+                Button {
+                    features = PlanFeatures.confirmRest(features)
+                    Haptics.success()
+                } label: { SecondaryActionLabel(title: "Остальное верно", icon: "checkmark") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .padding(.horizontal, 14).padding(.top, 14)
+            }
             addMenu.padding(14)
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: features)
@@ -314,9 +331,9 @@ struct PlanFeaturesList: View {
 
     private func groupHeader(_ group: PlanFeature.Group, count: Int) -> some View {
         HStack {
-            Text(PlanFeatureText.groupTitle(group).uppercased()).font(.caption.weight(.heavy)).tracking(1.1).foregroundStyle(Theme.muted)
+            Text(PlanFeatureText.groupTitle(group)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             Spacer()
-            Text("\(count)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
+            Text("\(count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
         .accessibilityAddTraits(.isHeader)
@@ -336,9 +353,9 @@ struct PlanFeaturesList: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(feature.displayTitle).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            let sub = PlanFeatureText.subtitle(feature, ceiling: plan.ceilingHeight)
+                            let sub = PlanFeatureText.subtitle(feature, ceiling: plan.ceilingHeight, names: names)
                             if !sub.isEmpty {
-                                Text(sub).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                                Text(sub).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             }
                             HStack(spacing: 6) {
@@ -354,14 +371,14 @@ struct PlanFeaturesList: View {
                 .accessibilityHint(Text("Изменить размеры"))
                 if check {
                     Button { confirm(feature.id) } label: {
-                        Text("Верно").font(.caption.weight(.bold)).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0))
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(Color(red: 1, green: 0.93, blue: 0.78), in: Capsule())
+                        Text("Верно").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 } else {
-                    Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
-                        .frame(width: 32, height: 32).background(Theme.accentTint, in: Circle())
+                    Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                        .frame(width: 32, height: 32).background(Theme.accentTint, in: MaketPlate())
                         .accessibilityLabel(Text("Проверено"))
                 }
             }
@@ -427,7 +444,9 @@ struct PlanFeaturesList: View {
     private func editor(_ f: PlanFeature) -> some View {
         let spec = PlanFeatureShape.spec(f.kind)
         return VStack(spacing: 10) {
+            if RiserPurpose.of(f) != nil || f.kind == .pipe { purposePicker(f) }
             if !walls.isEmpty && (spec.mount == .wall || spec.linear || f.kind == .slopedCeiling) { wallPicker(f) }
+            if let wall = wall(of: f), let spot = PlanFeatureShape.spot(f, on: wall) { cornerRow(f, wall, spot) }
             ForEach(fields(f), id: \.title) { field in
                 FeatureSizeRow(title: field.title, meters: f[keyPath: field.key] ?? field.fallback, range: field.range) { value in
                     update(f.id) { $0[keyPath: field.key] = value }
@@ -447,29 +466,58 @@ struct PlanFeaturesList: View {
             Button(role: .destructive) { delete(f.id) } label: {
                 Label("Удалить", systemImage: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.pressScale)
         }
         .padding(.leading, 54)
     }
 
+    private func wall(of f: PlanFeature) -> WallSide? { f.wall.flatMap { number in walls.first { $0.number == number } } }
+
+    /// «От угла, см» — первое, что меряет мастер; угол отмечен на плане.
+    private func cornerRow(_ f: PlanFeature, _ wall: WallSide, _ spot: PlanFeatureShape.Spot) -> some View {
+        let low = Int((spot.range.lowerBound * 100).rounded(.up)), high = max(low, Int((spot.range.upperBound * 100).rounded(.down)))
+        return FeatureSizeRow(title: spot.title, meters: spot.fromCorner, range: low...high) { value in
+            guard let index = features.firstIndex(where: { $0.id == f.id }) else { return }
+            var moved = PlanFeatureShape.place(features[index], on: wall, fromCorner: value)
+            moved.needsCheck = false
+            features[index] = moved
+        }
+    }
+
+    /// «Что в стояке?»: от ответа зависит, какие трубы пойдут от него и где нельзя ставить розетки.
+    private func purposePicker(_ f: PlanFeature) -> some View {
+        Menu {
+            ForEach(RiserPurpose.allCases) { purpose in
+                Button(purpose.title.tr) { update(f.id) { $0.title = purpose.featureTitle } }
+            }
+        } label: {
+            HStack {
+                Text(f.kind == .riser ? "Что в стояке?" : "Что в трубе?").font(.subheadline).foregroundStyle(Theme.muted)
+                Spacer(minLength: 8)
+                Text((RiserPurpose.of(f)?.title ?? "Не указано").tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 12).frame(minHeight: 48)
+            .fieldSurface(14)
+        }
+    }
+
     private func wallPicker(_ f: PlanFeature) -> some View {
         Menu {
             ForEach(walls, id: \.number) { wall in
-                Button(String(format: "Стена %lld · %@".tr, wall.number, Units.length(wall.length))) {
-                    update(f.id) { feature in
-                        feature = PlanFeatureShape.place(feature, on: wall, along: feature.wall == wall.number ? nil : wall.length / 2)
-                    }
+                Button(names.title(wall)) {
+                    toWall(f, wall)
                 }
             }
             Button("Не у стены") { update(f.id) { $0.wall = nil } }
         } label: {
             HStack {
-                Text(f.wall.map { String(format: "Стена %lld".tr, $0) } ?? "Не у стены".tr)
+                Text(f.wall.map(names.name) ?? "Не у стены".tr)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 12).padding(.vertical, 11)
             .fieldSurface(14)
@@ -490,8 +538,8 @@ struct PlanFeaturesList: View {
                 }
             }
         } label: {
-            Label("Добавить деталь", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                .frame(maxWidth: .infinity, minHeight: 44)
+            Label("Добавить деталь", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                .frame(maxWidth: .infinity, minHeight: 48)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .accessibilityHint(Text("Выберите, что есть в комнате: короб, балку, ступень, плинтус…"))
@@ -499,20 +547,30 @@ struct PlanFeaturesList: View {
 
     // MARK: Действия
 
+    /// Размер или число штук поменяли — «От угла» то же: деталь растёт от угла, а не от середины. Руками проверено.
     private func update(_ id: UUID, _ change: (inout PlanFeature) -> Void) {
         guard let index = features.firstIndex(where: { $0.id == id }) else { return }
         var feature = features[index]
-        change(&feature)
-        // Размер поменяли — деталь у стены по‑прежнему спиной к стене; руками проверено.
-        if let number = feature.wall, feature.center != nil, let wall = walls.first(where: { $0.number == number }) {
-            let spec = PlanFeatureShape.spec(feature.kind)
-            // Скат — нижним краем на своей стене («колено»): иначе правка заложения уводила его край от стены.
-            if spec.mount == .wall || (spec.linear && !spec.vertical) || feature.kind == .slopedCeiling {
-                feature = PlanFeatureShape.place(feature, on: wall)
-            }
+        let spec = PlanFeatureShape.spec(feature.kind)
+        // Скат — нижним краем на своей стене («колено»): иначе правка заложения уводила его край от стены.
+        let onWall = spec.mount == .wall || (spec.linear && !spec.vertical) || feature.kind == .slopedCeiling
+        if let wall = wall(of: feature), feature.center != nil, onWall {
+            feature = PlanFeatureShape.resize(feature, on: wall, change)
+        } else {
+            change(&feature)
         }
         feature.needsCheck = false
         features[index] = feature
+    }
+
+    /// На другую стену — то же расстояние от угла, а не середина.
+    private func toWall(_ f: PlanFeature, _ next: WallSide) {
+        guard f.wall != next.number, let index = features.firstIndex(where: { $0.id == f.id }) else { return }
+        let spot = wall(of: f).flatMap { PlanFeatureShape.spot(f, on: $0) }
+        var moved = spot.map { PlanFeatureShape.place(features[index], on: next, fromCorner: $0.fromCorner) }
+            ?? PlanFeatureShape.place(features[index], on: next, along: next.length / 2)
+        moved.needsCheck = false
+        features[index] = moved
     }
 
     private func confirm(_ id: UUID) {
@@ -580,55 +638,24 @@ private struct FeatureSizeRow: View {
 
 // MARK: - Карточка и экран
 
-/// Карточка на странице комнаты: что нашли («2 короба, балка, арка, ступень 12 см…») и «Все детали (N)».
-struct PlanFeaturesCard: View {
-    let features: [PlanFeature]
-    /// Геометрия помещения по лидару — строкой под деталями (неровности, завал, углы).
-    var survey: RoomSurvey? = nil
-
-    /// «Пол: перепад 12 мм · Стена 2: завал 9 мм» — что заметно неровно (до двух пунктов), или «всё ровно».
-    private var surveyText: String? {
-        guard let survey else { return nil }
-        let lines = survey.lines().filter { $0.id != "height" }
-        guard !lines.isEmpty else { return nil }
-        let rough = lines.filter { $0.grade != .good }.sorted { $0.grade > $1.grade }
-        if rough.isEmpty { return "Лидар: пол, стены и углы ровные".tr }
-        return rough.prefix(2).map { $0.title + ": " + $0.value }.joined(separator: " · ")
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            GradientIconTile("square.3.layers.3d", palette: .teal, size: 50)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Детали помещения").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                Text(features.isEmpty ? "Короба, балки, арки, ступени, плинтусы — добавьте, если они есть".tr : PlanFeatures.summary(features))
-                    .font(.subheadline).foregroundStyle(features.isEmpty ? Theme.muted : Theme.inkSecondary)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    .lineLimit(4)
-                if let surveyText {
-                    Label(surveyText, systemImage: "ruler").font(.caption).foregroundStyle(Theme.muted)
-                        .lineLimit(2)
-                }
-                HStack(spacing: 6) {
-                    Text(features.isEmpty ? "Добавить детали".tr : String(format: "Все детали (%lld)".tr, features.count))
-                        .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                    let check = features.filter { $0.needsCheck && !$0.confirmed }.count
-                    if check > 0 { StatusTag(String(format: "Проверить: %lld".tr, check), kind: .warning, icon: "questionmark") }
-                }
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+extension RoomSurvey {
+    /// Строки сводки; стены — теми же буквами, что на чертеже комнаты.
+    func lines(in plan: FloorPlan) -> [Line] {
+        let names = WallNames(plan)
+        return lines().map { line in
+            guard line.id.hasPrefix("wall"), let number = Int(line.id.dropFirst(4)) else { return line }
+            var named = line
+            named.title = names.name(number)
+            return named
         }
-        .padding(14)
-        .softCard()
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// «Детали помещения» комнаты: план со знаками деталей и полный список с правкой. Правки сохраняются в план.
+/// «Детали комнаты»: план со знаками деталей и полный список с правкой. Правки сохраняются в план.
 struct PlanFeaturesScreen: View {
     @EnvironmentObject private var store: AppStore
     let planID: FloorPlan.ID
+    @State private var selected: UUID?
 
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
 
@@ -637,13 +664,16 @@ struct PlanFeaturesScreen: View {
             if let plan {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        FloorPlanCanvas(plan: plan, wallNumbers: true)
+                        PlanFeaturesPlanView(plan: plan, features: binding, selected: $selected)
                             .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                             .frame(maxWidth: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .padding(8)
                             .softCard(radius: 24)
-                        PlanFeaturesList(plan: plan, features: binding)
+                        if !plan.features.isEmpty {
+                            Text("Нажмите деталь на плане и ведите пальцем вдоль стены.").captionStyle()
+                        }
+                        PlanFeaturesList(plan: plan, features: binding, picked: $selected)
                             .softCard(radius: 26)
                         if let survey = plan.survey {
                             RoomSurveySection(plan: plan, survey: survey)
@@ -663,13 +693,12 @@ struct PlanFeaturesScreen: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
             } else {
-                ContentUnavailableView("План удалён", systemImage: "trash")
+                MaketEmptyState(symbol: "trash", title: "План удалён", page: true)
             }
         }
         .screenBackground(mesh: false)
-        .navigationTitle("Детали помещения")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Детали помещения", details: plan.map { PlanFeatureText.listing($0.features) } ?? "")
+        .pageTitle("Детали комнаты")
+        .helperScreen("Детали комнаты", details: plan.map { PlanFeatureText.listing($0.features) } ?? "")
     }
 
     private var binding: Binding<[PlanFeature]> {
@@ -696,6 +725,106 @@ struct PlanFeaturesScreen: View {
     }
 }
 
+/// План со знаками деталей: касание выбирает деталь, палец ведёт её вдоль стены; угол, от которого мерить, отмечен.
+struct PlanFeaturesPlanView: View {
+    let plan: FloorPlan
+    @Binding var features: [PlanFeature]
+    @Binding var selected: UUID?
+    /// Деталь под пальцем: в план она ложится, когда палец отпустили.
+    @State private var draft: PlanFeature?
+
+    private var walls: [WallSide] { PlanWalls.numbered(plan) }
+
+    /// План с деталью там, где палец.
+    private var shown: FloorPlan {
+        guard let draft, let index = plan.features.firstIndex(where: { $0.id == draft.id }) else { return plan }
+        var moved = plan
+        moved.features[index] = draft
+        return moved
+    }
+
+    var body: some View {
+        let shown = shown
+        FloorPlanCanvas(plan: shown, wallLetters: true)
+            .overlay {
+                GeometryReader { box in
+                    let viewport = PlanViewport(plan: plan, width: Double(box.size.width), height: Double(box.size.height), margin: FloorPlanCanvas.margin(compact: false))
+                    Canvas { context, _ in highlight(shown.features, viewport, context) }
+                        // Ловим только у деталей: мимо них экран листается как обычно.
+                        .contentShape(touch(shown.features, viewport))
+                        .onTapGesture { point in tap(point, viewport) }
+                        .gesture(drag(viewport))
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("План комнаты с деталями"))
+            .accessibilityHint(Text("Место каждой детали — в списке ниже"))
+    }
+
+    private func screen(_ point: PlanPoint, _ viewport: PlanViewport) -> CGPoint {
+        let s = viewport.screen(point)
+        return CGPoint(x: s.x, y: s.y)
+    }
+
+    private func touch(_ features: [PlanFeature], _ viewport: PlanViewport) -> Path {
+        var path = Path()
+        for feature in features {
+            guard let center = feature.center else { continue }
+            let c = screen(center, viewport)
+            path.addEllipse(in: CGRect(x: c.x - 26, y: c.y - 26, width: 52, height: 52))
+        }
+        return path
+    }
+
+    private func nearest(_ point: CGPoint, _ viewport: PlanViewport) -> PlanFeature? {
+        func gap(_ f: PlanFeature) -> CGFloat {
+            guard let center = f.center else { return .infinity }
+            let c = screen(center, viewport)
+            // Рядом две детали — выбранная важнее.
+            return hypot(c.x - point.x, c.y - point.y) - (f.id == selected ? 12 : 0)
+        }
+        return features.min { gap($0) < gap($1) }.flatMap { gap($0) < 30 ? $0 : nil }
+    }
+
+    private func tap(_ point: CGPoint, _ viewport: PlanViewport) {
+        guard let hit = nearest(point, viewport) else { return }
+        Haptics.selection()
+        withAnimation(.snappy) { selected = selected == hit.id ? nil : hit.id }
+    }
+
+    private func drag(_ viewport: PlanViewport) -> some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { value in
+                guard let feature = draft ?? nearest(value.startLocation, viewport) else { return }
+                if draft == nil { selected = feature.id }
+                draft = PlanFeatureShape.drag(feature, to: viewport.plan(x: Double(value.location.x), y: Double(value.location.y)), walls: walls)
+            }
+            .onEnded { _ in
+                guard var moved = draft else { return }
+                draft = nil
+                guard let index = features.firstIndex(where: { $0.id == moved.id }), features[index].center != moved.center || features[index].wall != moved.wall else { return }
+                moved.needsCheck = false
+                features[index] = moved
+                Haptics.success()
+            }
+    }
+
+    /// Выбранная деталь — обводкой, от угла до неё — линия с точкой в углу.
+    private func highlight(_ features: [PlanFeature], _ viewport: PlanViewport, _ context: GraphicsContext) {
+        guard let feature = features.first(where: { $0.id == selected }), let center = feature.center else { return }
+        let c = screen(center, viewport)
+        let ring = Path(ellipseIn: CGRect(x: c.x - 16, y: c.y - 16, width: 32, height: 32))
+        context.stroke(ring, with: .color(Theme.Day.ink), lineWidth: 2)
+        guard let number = feature.wall, let wall = walls.first(where: { $0.number == number }), let spot = PlanFeatureShape.spot(feature, on: wall) else { return }
+        let corner = screen(spot.corner, viewport)
+        var line = Path()
+        line.move(to: corner); line.addLine(to: c)
+        context.stroke(line, with: .color(Theme.Day.ink), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+        context.fill(Path(ellipseIn: CGRect(x: corner.x - 6, y: corner.y - 6, width: 12, height: 12)), with: .color(Theme.fill))
+        context.stroke(Path(ellipseIn: CGRect(x: corner.x - 6, y: corner.y - 6, width: 12, height: 12)), with: .color(Theme.Day.ink), lineWidth: 1.5)
+    }
+}
+
 // MARK: - Геометрия помещения по лидару
 
 /// Насколько ровно и прямо помещение по скану: сводка (пол, потолок, высота, стены, углы) с оценкой, объём воздуха и
@@ -718,30 +847,32 @@ struct RoomSurveySection: View {
         var out: [Map] = []
         if let grid = survey.floor?.grid { out.append(Map(id: "floor", title: "Пол".tr, grid: grid, wall: false)) }
         if let grid = survey.ceiling?.grid { out.append(Map(id: "ceiling", title: "Потолок".tr, grid: grid, wall: false)) }
+        let names = WallNames(plan)
         for wall in survey.walls {
-            if let grid = wall.grid { out.append(Map(id: "wall\(wall.number)", title: String(format: "Стена %lld".tr, wall.number), grid: grid, wall: true)) }
+            if let grid = wall.grid { out.append(Map(id: "wall\(wall.number)", title: names.name(wall.number), grid: grid, wall: true)) }
         }
         return out
     }
+
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 GradientIconTile("ruler", palette: .blue, size: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Геометрия по лидару").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                    Text("Ровность по скану").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     Text(String(format: "Объём воздуха %@".tr, PlanFeatureText.cubic(plan.airVolume)))
-                        .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
             }
-            ForEach(survey.lines()) { line in
+            ForEach(survey.lines(in: plan)) { line in
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(line.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(line.value).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if let detail = line.detail {
-                            Text(detail).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                            Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -790,11 +921,11 @@ struct RoomSurveySection: View {
         let scale = FeatureText.fine(Double(SurveyHeatMap.scale(map.grid)) / 1000)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("−" + scale).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text("−" + scale).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 LinearGradient(colors: [SurveyHeatMap.low, SurveyHeatMap.middle, SurveyHeatMap.high], startPoint: .leading, endPoint: .trailing)
                     .frame(height: 8)
-                    .clipShape(Capsule())
-                Text("+" + scale).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
+                    .clipShape(MaketPlate())
+                Text("+" + scale).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             .accessibilityHidden(true)
             if let cell, let value = map.grid.value(cell.i, cell.j) {
@@ -803,11 +934,11 @@ struct RoomSurveySection: View {
                              FeatureText.span(map.grid.cell * (Double(cell.j) + 0.5)))
                     : String(format: "клетка %lld × %lld".tr, cell.i + 1, cell.j + 1)
                 Text(Self.cellText(place: place, value: value))
-                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
             } else {
                 Text(map.wall ? "Красное — бугор, синее — яма; низ карты — пол. Нажмите на клетку.".tr
                               : "Красное — горб (у потолка — провис), синее — яма. Ковёр и вещи на полу тоже видны горбом. Нажмите на клетку.".tr)
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }

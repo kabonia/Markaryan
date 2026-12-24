@@ -9,6 +9,17 @@ enum ARMode: String, CaseIterable, Identifiable {
     case distance = "Длина", area = "Площадь", preview = "Макет"
     var id: String { rawValue }
 }
+/// Площадь чего: пол — углами по кругу, стена — два нижних угла и верх.
+enum ARSurface: Hashable { case floor, wall }
+
+/// С чем открыли рулетку: длина, площадь или новая комната («Скан комнаты» на обычном iPhone, «Обвести пол камерой»).
+enum RulerStart: Equatable {
+    case length, area, room
+
+    /// Ставит навигатор перед открытием, экран забирает один раз.
+    @MainActor static var next: RulerStart = .length
+}
+
 enum ARPreviewKind: String, CaseIterable, Identifiable {
     case slab = "Плита", walls = "Стены", roof = "Крыша", window = "Окно", door = "Дверь", septic = "Септик"
     var id: String { rawValue }
@@ -33,7 +44,13 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
 @MainActor final class ARMeasureModel: NSObject, ObservableObject, ARSessionDelegate {
     @Published var mode: ARMode = .distance
     @Published var previewKind: ARPreviewKind = .slab
-    @Published var status = "Медленно наведите камеру на освещённую поверхность"
+    @Published var surface: ARSurface = .floor
+    /// Что мешает прямо сейчас: камера ещё не готова или точка не подошла. nil — экран говорит, что делать дальше. Русский ключ.
+    @Published var problem: String? = "Медленно наведите камеру на освещённую поверхность"
+    /// Камера остановилась с ошибкой: внизу — «Заново», а не кнопки точек.
+    @Published private(set) var failed = false
+    /// Макет поставлен на площадке.
+    @Published private(set) var placed = false
     @Published var points: [SIMD3<Float>] = []
     @Published var ready = false
     @Published var permission = false
@@ -47,18 +64,30 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     private var previewAnchor: AnchorEntity?
     private var trackingNormal = false
     private var floorY: Float?
+    /// Отказ («точки слишком близко») виден несколько секунд, потом снова — что делать.
+    private var refusal: Task<Void, Never>?
     var supported: Bool { ARWorldTrackingConfiguration.isSupported }
     var distance: Double {
         guard points.count == 2 else { return 0 }
         return MeasurementGeometry.distance(points[0], points[1])
     }
-    var area: Double { MeasurementGeometry.floorArea(points) }
+    var area: Double { surface == .wall ? (wall?.area ?? 0) : MeasurementGeometry.floorArea(points) }
+    var perimeter: Double { points.indices.reduce(0) { $0 + MeasurementGeometry.distance(points[$1], points[($1 + 1) % points.count]) } }
+    var wall: WallCapture.Size? { WallCapture.size(points) }
+    /// Результат уже есть: длина по двум точкам, пол — по трём углам, стена — два угла и верх, макет поставлен.
+    var measured: Bool {
+        switch mode {
+        case .distance: return points.count == 2
+        case .area: return surface == .wall ? wall != nil : points.count >= 3 && area > 0
+        case .preview: return placed
+        }
+    }
     /// Opens the camera immediately if access was granted earlier (no extra tap on every launch).
     func checkExistingAccess() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: permission = true
+        case .authorized: permission = true; denied = false
         case .denied, .restricted: denied = true
-        default: break
+        default: denied = false
         }
     }
     func requestAccess() {
@@ -71,9 +100,23 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     func start(_ view: ARView) {
         arView = view
         view.session.delegate = self
+        failed = false
+        view.session.run(Self.config, options: [.resetTracking, .removeExistingAnchors])
+        watchCentre()
+    }
+    private static var config: ARWorldTrackingConfiguration {
         let config = ARWorldTrackingConfiguration()
         config.planeDetection = [.horizontal, .vertical]
-        view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
+        return config
+    }
+    /// Вернулись с проверки комнаты: камера снова идёт, углы на своих местах.
+    func resume() {
+        guard readinessTimer == nil, !failed, let arView else { return }
+        arView.session.run(Self.config)
+        watchCentre()
+    }
+    private func watchCentre() {
+        readinessTimer?.cancel()
         // Check the centre point ~8 times per second instead of on every camera frame (60 fps):
         // less CPU and heat, the reticle still feels instant.
         readinessTimer = Timer.publish(every: 0.12, on: .main, in: .common).autoconnect().sink { [weak self] _ in
@@ -86,84 +129,125 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     }
     func stop() { readinessTimer?.cancel(); readinessTimer = nil; arView?.session.pause() }
     func restart() { reset(); if let arView { start(arView) } }
-    func apply(_ preset: ARBlueprintPreset) { previewKind = preset.kind; let values = preset.dimensions; lengthText = values.0; widthText = values.1; heightText = values.2; status = "Выбран макет: \(preset.title). Наведите центр на поверхность и разместите его." }
+    func apply(_ preset: ARBlueprintPreset) { previewKind = preset.kind; let values = preset.dimensions; lengthText = values.0; widthText = values.1; heightText = values.2 }
     func snapshot(_ completion: @escaping (UIImage?) -> Void) { arView?.snapshot(saveToHDR: false) { image in Task { @MainActor in completion(image) } } }
+    /// Точка под крестиком. Крестик стоит в центре картинки, и луч идёт из того же центра.
     func centerHit() -> SIMD3<Float>? {
         guard trackingNormal, let view = arView else { return nil }
+        let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        if mode == .area {
+            // Верх стены — луч до плоскости стены: на гладкой стене под потолком камера сама точек не находит.
+            if surface == .wall, points.count == 2, let normal = WallCapture.normal(points[0], points[1]) {
+                guard let ray = view.ray(through: center) else { return nil }
+                return WallCapture.hit(from: ray.origin, along: ray.direction, plane: points[0], normal: normal)
+            }
+            // Пол уже найден по первому углу — остальные углы на нём же, даже если камера ещё не «дорисовала» пол до стены.
+            if let y = floorY {
+                guard let ray = view.ray(through: center) else { return nil }
+                return WallCapture.hit(from: ray.origin, along: ray.direction, plane: SIMD3(0, y, 0), normal: SIMD3(0, 1, 0))
+            }
+        }
         let alignment: ARRaycastQuery.TargetAlignment = mode == .distance ? .any : .horizontal
-        let results = view.raycast(from: CGPoint(x: view.bounds.midX, y: view.bounds.midY), allowing: .existingPlaneGeometry, alignment: alignment)
-        guard let result = results.first else { return nil }
-        let position = result.worldTransform.columns.3
-        let hit = SIMD3(position.x, position.y, position.z)
-        if mode == .area, let y = floorY, abs(hit.y - y) > 0.04 { return nil }
-        return hit
+        let found = view.raycast(from: center, allowing: .existingPlaneGeometry, alignment: alignment).first
+            // Длина на гладкой стене: найденной плоскости ещё нет — берём ту, что камера прикидывает.
+            ?? (mode == .distance ? view.raycast(from: center, allowing: .estimatedPlane, alignment: .any).first : nil)
+        guard let position = found?.worldTransform.columns.3 else { return nil }
+        return SIMD3(position.x, position.y, position.z)
     }
     nonisolated func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         let normal: Bool
-        let message: String
+        let message: String?
         switch camera.trackingState {
-        case .normal: normal = true; message = "Найдите поверхность и наведите центр на точку"
+        case .normal: normal = true; message = nil
         case .limited(.excessiveMotion): normal = false; message = "Двигайте iPhone медленнее"
-        case .limited(.insufficientFeatures): normal = false; message = "Мало ориентиров. Выберите освещённую фактурную поверхность"
-        default: normal = false; message = "Осматривайте поверхность: AR уточняет положение"
+        case .limited(.insufficientFeatures): normal = false; message = "Мало ориентиров: включите свет или наведите на что‑нибудь с рисунком"
+        case .limited(.relocalizing): normal = false; message = "Наведите камеру туда, где уже отмечали, — продолжим с того же места"
+        default: normal = false; message = "Осмотритесь камерой вокруг — она ищет пол и стены"
         }
-        Task { @MainActor in self.trackingNormal = normal; self.status = message; if !normal { self.ready = false } }
+        Task { @MainActor in self.trackingNormal = normal; self.problem = message; if !normal { self.ready = false } }
     }
     nonisolated func sessionWasInterrupted(_ session: ARSession) {
-        Task { @MainActor in self.ready = false; self.trackingNormal = false; self.status = "AR приостановлен. После возврата начните новый замер." }
+        Task { @MainActor in self.ready = false; self.trackingNormal = false }
     }
-    nonisolated func sessionInterruptionEnded(_ session: ARSession) { Task { @MainActor in self.restart() } }
+    /// Позвонили или свернули приложение: точки остаются, камера ищет прежнее место.
+    nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         let message = error.localizedDescription
-        Task { @MainActor in self.status = "Камера недоступна: \(message). Нажмите «Сбросить»."; self.ready = false; self.trackingNormal = false }
+        Task { @MainActor in
+            self.problem = String(format: "Камера недоступна: %@. Нажмите «Заново».".tr, message)
+            self.ready = false; self.trackingNormal = false; self.failed = true
+        }
     }
     func reset() {
-        anchors.forEach { $0.removeFromParent() }; anchors.removeAll(); previewAnchor?.removeFromParent(); previewAnchor = nil; points.removeAll(); floorY = nil
+        anchors.forEach { $0.removeFromParent() }; anchors.removeAll(); previewAnchor?.removeFromParent(); previewAnchor = nil; points.removeAll(); floorY = nil; placed = false
     }
     func undo() {
         guard !points.isEmpty else { return }
-        let retained = Array(points.dropLast()); reset(); points = retained; floorY = points.first?.y; redraw()
+        points.removeLast()
+        if points.isEmpty { floorY = nil }
+        if trackingNormal { problem = nil }
+        redraw()
+    }
+    /// Почему не вышло — текстом и толчком, на несколько секунд.
+    func refuse(_ text: String) {
+        problem = text
+        Haptics.warning()
+        refusal?.cancel()
+        refusal = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled, self?.problem == text { self?.problem = nil }
+        }
     }
     func addPoint() {
-        guard var hit = centerHit() else { status = "Сначала найдите поверхность. Центр должен стать оранжевым."; return }
+        guard var hit = centerHit() else { refuse("Сначала найдите поверхность: крестик должен стать жёлтым"); return }
         if mode == .preview { placePreview(at: hit); return }
         if mode == .distance && points.count == 2 { reset() }
-        guard points.count < 12 else { status = "До 12 точек в одном контуре."; return }
-        if mode == .area {
+        let limit = mode == .area && surface == .wall ? 3 : 24
+        guard points.count < limit else { refuse("До 24 углов в одной комнате"); return }
+        if mode == .area, !(surface == .wall && points.count == 2) {
             if floorY == nil { floorY = hit.y }
             hit.y = floorY ?? hit.y
         }
-        if points.contains(where: { simd_distance($0, hit) < 0.02 }) { status = "Точки слишком близко: выберите другую точку."; return }
-        if mode == .area && wouldIntersect(hit) { status = "Контур пересекается. Добавляйте углы последовательно по периметру."; return }
+        if points.contains(where: { simd_distance($0, hit) < 0.02 }) { refuse("Здесь точка уже есть — наведите на следующий угол"); return }
+        if mode == .area, surface == .floor, wouldIntersect(hit) { refuse("Стены пересекаются. Обходите углы по порядку, вдоль стен"); return }
+        if mode == .area, surface == .wall, points.count == 2, WallCapture.size(points + [hit]) == nil { refuse("Верх стены выше: ведите крестик к потолку"); return }
+        problem = nil
         points.append(hit); redraw()
         Haptics.tap()
-        status = mode == .distance ? (points.count == 1 ? "Отметьте вторую точку" : "Расстояние измерено. Новый замер начнётся с первой точки") : "Точек: \(points.count). Обходите углы пола по порядку"
     }
-    func wouldIntersect(_ point: SIMD3<Float>) -> Bool { MeasurementGeometry.selfIntersects(points + [point]) }
+    /// Последняя линия к новому углу пересекает уже отмеченные стены. Замыкающую линию не считаем: следующие углы её уберут.
+    func wouldIntersect(_ point: SIMD3<Float>) -> Bool {
+        guard points.count >= 3 else { return false }
+        return MeasurementGeometry.crosses(points, to: point)
+    }
     func redraw() {
         anchors.forEach { $0.removeFromParent() }; anchors.removeAll()
         guard let view = arView else { return }
-        let material = SimpleMaterial(color: .systemOrange, isMetallic: false)
+        let material = SimpleMaterial(color: Brand.markFill, isMetallic: false)
         for (index, point) in points.enumerated() {
             let anchor = AnchorEntity(world: point)
             anchor.addChild(ModelEntity(mesh: .generateSphere(radius: 0.014), materials: [material]))
             view.scene.addAnchor(anchor); anchors.append(anchor)
-            if index > 0 { line(points[index-1], point) }
+            if index > 0, !(surface == .wall && mode == .area && index == 2) { line(points[index-1], point) }
         }
-        if mode == .area && points.count > 2 { line(points.last!, points[0]) }
+        guard mode == .area, points.count == 3 || surface == .floor, points.count > 2, let last = points.last else { return }
+        if surface == .floor { line(last, points[0]); return }
+        // Стена — рамкой: два нижних угла и та же пара наверху.
+        let rise = SIMD3<Float>(0, last.y - points[0].y, 0)
+        line(points[0], points[0] + rise); line(points[1], points[1] + rise); line(points[0] + rise, points[1] + rise)
     }
     func line(_ start: SIMD3<Float>, _ end: SIMD3<Float>) {
         guard let view = arView else { return }
         let delta = end - start, length = simd_length(delta)
         guard length > 0 else { return }
         let anchor = AnchorEntity(world: (start + end) / 2)
-        let line = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(0.007, length, 0.007)), materials: [SimpleMaterial(color: .systemOrange, isMetallic: false)])
+        let line = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(0.007, length, 0.007)), materials: [SimpleMaterial(color: Brand.markFill, isMetallic: false)])
         line.orientation = simd_quatf(from: SIMD3<Float>(0,1,0), to: simd_normalize(delta))
         anchor.addChild(line); view.scene.addAnchor(anchor); anchors.append(anchor)
     }
     func placePreview(at hit: SIMD3<Float>) {
         guard let length = CalculationEngine.parse(lengthText), let width = CalculationEngine.parse(widthText), let height = CalculationEngine.parse(heightText), (0.05...30).contains(length), (0.05...30).contains(width), (0.02...10).contains(height), let view = arView else {
-            status = "Размеры: длина и ширина 0,05–30 м, высота 0,02–10 м."; return
+            refuse("Размеры: длина и ширина 0,05–30 м, высота 0,02–10 м"); return
         }
         previewAnchor?.removeFromParent()
         let previewLength = Float(length), previewWidth = Float(width), previewHeight = Float(height)
@@ -177,14 +261,15 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         case .roof:
             addRoof(to: anchor, width: previewWidth, length: previewLength, height: previewHeight)
         case .window:
-            addWindow(to: anchor, width: previewWidth, height: previewHeight)
+            // У окна и двери «длина» — это ширина проёма, «ширина» — толщина.
+            addWindow(to: anchor, width: previewLength, height: previewHeight)
         case .door:
-            addDoor(to: anchor, width: previewWidth, height: previewHeight)
+            addDoor(to: anchor, width: previewLength, height: previewHeight)
         case .septic:
             addSeptic(to: anchor, diameter: previewWidth, height: previewHeight)
         }
         if previewKind != .slab {
-            finishPreview(anchor, description: "\(previewKind.rawValue): \(widthText) × \(lengthText) × \(heightText) м. Это визуальный макет, размеры перепроверьте на объекте.")
+            finishPreview(anchor)
             return
         }
 
@@ -204,7 +289,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         slab.position.y = previewHeight / 2 + 0.025
         anchor.addChild(slab)
 
-        let edgeMaterial = material(color: .systemOrange, roughness: 0.58)
+        let edgeMaterial = material(color: Brand.markFill, roughness: 0.58)
         let topY = previewHeight + 0.04
         let edgeThickness: Float = 0.018
         for (position, size) in [
@@ -233,16 +318,14 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
             anchor.addChild(bar)
         }
 
-        view.scene.addAnchor(anchor)
-        previewAnchor = anchor
-        Haptics.success()
-        status = "Плита \(widthText) × \(lengthText) × \(heightText) м. Оранжевая кромка и сетка — визуальный макет, не схема армирования."
+        finishPreview(anchor)
     }
 
-    private func finishPreview(_ anchor: AnchorEntity, description: String) {
+    private func finishPreview(_ anchor: AnchorEntity) {
         arView?.scene.addAnchor(anchor)
         previewAnchor = anchor
-        status = description
+        placed = true
+        Haptics.success()
     }
 
     private func addWalls(to anchor: AnchorEntity, width: Float, length: Float, height: Float) {
@@ -333,16 +416,16 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
 
     private func addSeptic(to anchor: AnchorEntity, diameter: Float, height: Float) {
         let side = max(0.16, diameter)
-        let body = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side, height, side)), materials: [material(color: UIColor(red: 0.28, green: 0.5, blue: 0.42, alpha: 0.9), roughness: 0.76)])
+        let body = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side, height, side)), materials: [material(color: UIColor(red: 0.42, green: 0.44, blue: 0.47, alpha: 0.9), roughness: 0.76)])
         body.position.y = height / 2
         anchor.addChild(body)
-        let bandMaterial = material(color: UIColor(red: 0.16, green: 0.31, blue: 0.25, alpha: 1), roughness: 0.86)
+        let bandMaterial = material(color: UIColor(red: 0.20, green: 0.21, blue: 0.23, alpha: 1), roughness: 0.86)
         for y in [height * 0.22, height * 0.5, height * 0.78] {
             let band = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side + 0.012, 0.035, side + 0.012)), materials: [bandMaterial])
             band.position = [0, y, 0]
             anchor.addChild(band)
         }
-        let hatch = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side * 0.45, 0.04, side * 0.45)), materials: [material(color: .systemOrange, roughness: 0.55)])
+        let hatch = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side * 0.45, 0.04, side * 0.45)), materials: [material(color: Brand.markFill, roughness: 0.55)])
         hatch.position.y = height + 0.02
         anchor.addChild(hatch)
     }
@@ -364,212 +447,587 @@ struct ARCameraView: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {}
     static func dismantleUIView(_ uiView: ARView, coordinator: ()) { uiView.session.pause() }
 }
+/// «Рулетка»: длина, площадь пола и стены, макет постройки в натуральную величину — и обмер комнаты по углам пола.
+/// Внизу во время съёмки только узкая полоса: крестик и угол комнаты под ним видны всегда. Что делать с результатом — после «Готово».
 struct ARMeasureView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: AppStore
     @StateObject private var model = ARMeasureModel()
-    @State private var showTransfer = false
+    /// Открыли, чтобы снять комнату: только углы пола, а «Готово» ведёт к проверке комнаты.
+    @State private var forRoom = false
+    @State private var started = false
+    /// Какую комнату снимаем заново; nil — новая.
+    @State private var retaking: UUID?
     /// «?» — памятка (экран без навигационной панели: кнопка «?» модификатора тут не видна).
     @State private var showHelp = false
-    /// Снимок AR для «Поделиться»: лист открывается по самому снимку — не пустым, если снимок ещё не дошёл до экрана.
+    @State private var result: RulerResult?
+    /// Комната по углам: проверка перед сохранением — поверх камеры, «Назад» возвращает к углам.
+    @State private var draft: FloorPlan?
+    /// Комната сохранена, рулетка закрывается: камеру больше не включаем.
+    @State private var leaving = false
+    @State private var showSizes = false
+    @State private var confirmClose = false
+    /// Другой режим при отмеченных точках: сначала спросить.
+    @State private var confirmReset = false
+    /// Снимок AR для «Отправить»: лист открывается по самому снимку — не пустым, если снимок ещё не дошёл до экрана.
     @State private var snapshot: SnapshotShare?
     private struct SnapshotShare: Identifiable { let id = UUID(); let image: UIImage }
-    @State private var showLengthTransfer = false
-    private var cameraOn: Bool { model.supported && model.permission }
+    /// Для снимков экрана: полоса и крестик поверх ровного фона — в симуляторе камеры нет.
+    private let shot: [SIMD3<Float>]?
+    private var cameraOn: Bool { shot != nil || (model.supported && model.permission) }
 
-    private static func modeIcon(_ mode: ARMode) -> String {
-        switch mode {
-        case .distance: return "ruler"
-        case .area: return "square.dashed"
-        case .preview: return "cube"
-        }
+    init(shot: [SIMD3<Float>]? = nil) { self.shot = shot }
+
+    /// Название — то же слово, что на плитке, с которой пришли.
+    private var title: String {
+        guard forRoom else { return model.mode == .area ? "Площадь" : "Рулетка" }
+        return RoomScanView.lidarAvailable ? "Обвести пол камерой" : "Скан комнаты"
     }
 
     var body: some View {
         ZStack {
             if cameraOn {
                 Color.black.ignoresSafeArea()
-                ARCameraView(model: model).ignoresSafeArea().hidesAssistantOrb()
-                reticle
-            } else {
-                MeshBackground()
-            }
-            VStack(spacing: 12) {
-                topBar
-                if cameraOn {
-                    PillSegmented(selection: $model.mode, segments: ARMode.allCases.map { PillSegment($0.rawValue, value: $0, icon: Self.modeIcon($0)) })
-                        .padding(.horizontal, 16)
-                        .onChange(of: model.mode) { _, _ in model.reset() }
-                    ScanCoachPill(text: model.status, icon: model.ready ? "scope" : "iphone.gen3.radiowaves.left.and.right", warning: false)
-                        .padding(.horizontal, 20)
-                    Spacer()
-                    controls
+                if shot == nil {
+                    ARCameraView(model: model).ignoresSafeArea().hidesAssistantOrb()
                 } else {
-                    Spacer()
-                    intro
-                    Spacer()
+                    Theme.rgb(0x8C8A84).ignoresSafeArea().hidesAssistantOrb()
                 }
+                CameraReticle(ready: model.ready)
+                hud
+            } else {
+                introPage
             }
-            .padding(.top, 8)
-        }.onDisappear { model.stop() }
-            .onAppear { model.checkExistingAccess() }
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.mode)
-            .helperScreen("AR‑замер").featureIntro(.ar)
-            .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .ar) }
-            .confirmationDialog("Использовать площадь в расчёте", isPresented: $showTransfer, titleVisibility: .visible) {
-                ForEach([CalculationKind.tiles, .screed, .paint, .plaster, .drywall, .insulation]) { kind in Button(kind.title.tr) { transfer(kind, key: "area", value: model.area) } }
-            }
-            .confirmationDialog("Использовать длину в расчёте", isPresented: $showLengthTransfer, titleVisibility: .visible) {
-                Button("Плита — длина") { transfer(.slab, key: "length", value: model.distance) }
-                Button("Плита — ширина") { transfer(.slab, key: "width", value: model.distance) }
-                Button("Ленточный фундамент — длина лент") { transfer(.strip, key: "length", value: model.distance) }
-                Button("Кладка — длина стен") { transfer(.masonry, key: "length", value: model.distance) }
-                Button("Забор — длина") { transfer(.fence, key: "length", value: model.distance) }
-            }
-            .sheet(item: $snapshot) { shot in ActivityShareSheet(items: [BrandGraphics.watermarked(shot.image)]) }
-    }
-
-    /// Прицел в центре: белый на камере, изумрудный — когда поверхность найдена.
-    private var reticle: some View {
-        ZStack {
-            Circle().strokeBorder(model.ready ? Theme.mint : Color.white.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46)
-                .scaleEffect(model.ready ? 1 : 0.85)
-            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(model.ready ? Theme.mint : .white)
         }
-        .shadow(color: .black.opacity(0.35), radius: 3)
-        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.ready)
-        .accessibilityHidden(true)
+        .onAppear { begin(); model.resume() }
+        // Доступ к камере включили в «Настройках», а приложение осталось открытым.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in if !model.permission { model.checkExistingAccess() } }
+        .onDisappear { model.stop(); RoomRetaking.shared.stop() }
+        // Углы набраны: ссылка и голос их не закроют.
+        .holdsScreen(!model.points.isEmpty || draft != nil)
+        .helperScreen(title)
+        // Шапка своя, одной строкой: системная полоса ставила над ней вторую «?».
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .ar) }
+        .sheet(isPresented: $showSizes) { sizesSheet }
+        .sheet(item: $result) { item in
+            RulerResultSheet(result: item, saveRoom: saveRoom, transfer: transfer, snapshot: takeSnapshot, again: startAgain)
+        }
+        .sheet(item: $snapshot) { shot in ActivityShareSheet(items: [BrandGraphics.watermarked(shot.image)]) }
+        .fullScreenCover(item: $draft, onDismiss: { if !leaving { model.resume() } }) { plan in
+            RoomFinishView(plan: plan, retaking: retaking, back: { draft = nil }) { saved in open(saved) }
+        }
+        .confirmationDialog("Закрыть? Отмеченные точки не сохранятся.", isPresented: $confirmClose, titleVisibility: .visible) {
+            Button("Закрыть", role: .destructive) { dismiss() }
+            Button("Остаться", role: .cancel) {}
+        }
+        .confirmationDialog("Начать заново? Отмеченные точки сотрутся.", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Начать заново", role: .destructive) { model.reset() }
+            Button("Остаться", role: .cancel) {}
+        }
     }
 
+    private func begin() {
+        guard !started else { return }
+        started = true
+        let start = RulerStart.next
+        RulerStart.next = .length
+        forRoom = start == .room
+        retaking = forRoom ? RoomRetaking.shared.take() : nil
+        if start != .length { model.mode = .area }
+        if let shot {
+            model.points = shot
+            model.ready = true
+            return
+        }
+        model.checkExistingAccess()
+    }
+
+    private func close() {
+        if model.points.isEmpty { dismiss() } else { confirmClose = true }
+    }
+
+    // MARK: Поверх камеры
+
+    private var hud: some View {
+        VStack(spacing: 10) {
+            topBar
+            // Смена режима стирает точки — пока они есть, переключателя нет.
+            if !forRoom, model.points.isEmpty, !model.placed { modePicker }
+            ScanCoachPill(text: model.problem ?? instruction, icon: model.problem != nil ? "exclamationmark" : (model.ready ? "scope" : "viewfinder"))
+                .padding(.horizontal, 12)
+            Spacer(minLength: 0)
+            strip
+        }
+        .padding(.top, 8)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.mode)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.points.count)
+    }
+
+    /// Одна строка: крестик, название, фонарик, «?» и «Начать заново». Не помещаются все (узкий экран, крупный шрифт) — «?»
+    /// уступает место: памятка нужна до первых углов.
     private var topBar: some View {
+        ViewThatFits(in: .horizontal) {
+            topRow(help: true)
+            topRow(help: !canRestart)
+        }
+        .padding(.horizontal, 12)
+    }
+
+    /// Углов уже два и больше: «Начать заново» — с вопросом.
+    private var canRestart: Bool { model.mode == .area && model.points.count >= 2 }
+
+    private func topRow(help: Bool) -> some View {
         HStack(spacing: 10) {
-            if cameraOn {
-                Text("AR‑студия").font(.headline).foregroundStyle(.white)
-                    .padding(.horizontal, 16).frame(minHeight: 44)
-                    .glassSurface(in: Capsule(), tone: .dark)
-            } else {
-                KickerLabel("AR‑студия", icon: "viewfinder")
-            }
-            Spacer()
-            if cameraOn { TorchButton() }
-            CircleGlassButton("questionmark", label: "Как пользоваться", tone: cameraOn ? .dark : .light) { showHelp = true }
-            CircleGlassButton("xmark", label: "Закрыть AR", tone: cameraOn ? .dark : .light) { dismiss() }
+            CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { close() }
+            Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .glassSurface(in: MaketPlate(), tone: .dark)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            TorchButton()
+            if help { CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true } }
+            if canRestart { CircleGlassButton("arrow.counterclockwise", label: "Начать заново", tone: .dark) { confirmReset = true } }
         }
-        .padding(.horizontal, 20)
     }
 
-    private var intro: some View {
-        VStack(spacing: 20) {
-            GradientIconTile("viewfinder", palette: .blue, size: 92)
-            Text(model.supported ? "Пространство\nв цифрах." : "AR недоступен на этом устройстве")
-                .font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            Text(model.supported ? "Измеряйте расстояния и площадь пола. Размещайте на площадке плиту, стены, крышу, окна, двери и септик с заданными размерами." : "Для замеров нужен совместимый iPhone с камерой. Обычные калькуляторы работают без AR.")
-                .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            if model.supported {
-                HStack(spacing: 10) {
-                    ForEach(Array(ARMode.allCases.enumerated()), id: \.element) { index, mode in
-                        VStack(spacing: 8) {
-                            GradientIconTile(Self.modeIcon(mode), palette: IconPalette.cycle(index), size: 46)
-                            Text(mode.rawValue.tr).font(.captionMedium).foregroundStyle(Theme.ink)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 14).softCard(radius: 20)
-                        .appearStagger(index: index)
-                    }
-                }
+    private var modePicker: some View {
+        VStack(spacing: 6) {
+            MaketSegments(selection: $model.mode, items: [(.distance, "Длина", nil), (.area, "Площадь", nil), (.preview, "Макет", nil)], fill: true)
+            if model.mode == .area {
+                MaketSegments(selection: $model.surface, items: [(.floor, "Пол", nil), (.wall, "Стена", nil)], fill: true)
             }
-            if model.denied {
-                Text("Разрешите камеру в настройках iPhone, затем откройте AR снова.").font(.footnote).foregroundStyle(Theme.ink)
-                Link(destination: URL(string: UIApplication.openSettingsURLString)!) { SecondaryActionLabel(title: "Открыть настройки", icon: "gear") }
-            } else if model.supported {
-                PrimaryButton(title: "Включить камеру", icon: "camera") { model.requestAccess() }
-            }
-            Text("Камера не записывается. AR-замеры приблизительны; перед закупкой перепроверьте размеры рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
         }
-        .padding(24)
-        .readableWidth(560)
-    }
-
-    private var readout: String {
-        if model.mode == .distance { return model.points.count == 2 ? "≈ " + Units.length(model.distance) : "Отметьте две точки".tr }
-        return model.points.count >= 3 ? "≈ " + Units.area(model.area, digits: 2) : "Отметьте углы пола".tr
-    }
-
-    var controls: some View {
-        VStack(spacing: 14) {
-            if model.mode == .preview {
-                HStack(spacing: 10) {
-                    Picker("Элемент", selection: $model.previewKind) {
-                        ForEach(ARPreviewKind.allCases) { kind in Label(kind.rawValue.tr, systemImage: kind.icon).tag(kind) }
-                    }
-                    .pickerStyle(.menu).tint(Theme.accent)
-                    .padding(.horizontal, 6).frame(minHeight: 40).fieldSurface(14)
-                    Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title) { model.apply(preset) } } } label: {
-                        Label("Готовый макет", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 12).frame(minHeight: 40).background(Theme.accentTint, in: Capsule())
-                    }
-                    Spacer(minLength: 0)
-                }
-                HStack { dimension("Длина, м", $model.lengthText); dimension("Ширина, м", $model.widthText); dimension("Высота, м", $model.heightText) }
-            } else {
-                Text(readout)
-                    .font(.system(size: 34, weight: .heavy)).tracking(-0.8).monospacedDigit().foregroundStyle(Theme.ink)
-                    .contentTransition(.numericText())
-                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: readout)
-                Text(model.mode == .area ? "Одна горизонтальная поверхность. Углы по периметру." : "Наведите центр на поверхность и добавьте точку.")
-                    .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            }
-            PrimaryButton(title: model.mode == .preview ? "Разместить: \(model.previewKind.rawValue)" : "Добавить точку", icon: model.mode == .preview ? model.previewKind.icon : "plus") { model.addPoint() }
-                .disabled(!model.ready)
-            HStack(spacing: 8) {
-                GlassChip("Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
-                    .disabled(model.points.isEmpty).opacity(model.points.isEmpty ? 0.5 : 1)
-                GlassChip("Сбросить", icon: "arrow.counterclockwise") { model.restart() }
-                Spacer(minLength: 0)
-                if model.mode == .preview {
-                    GlassChip("Сохранить снимок AR", icon: "camera.viewfinder") { model.snapshot { image in snapshot = image.map { SnapshotShare(image: $0) } } }
-                        .disabled(model.arView == nil)
-                }
-            }
-            if model.mode == .area && model.points.count >= 3 && model.area > 0 {
-                HStack(spacing: 10) {
-                    Button { showTransfer = true } label: { SecondaryActionLabel(title: "В калькулятор", icon: "function") }
-                    Button { savePlan() } label: { SecondaryActionLabel(title: "Сохранить как план", icon: "square.split.bottomrightquarter") }
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
-            if model.mode == .distance && model.points.count == 2 {
-                Button { showLengthTransfer = true } label: { SecondaryActionLabel(title: "Использовать длину в калькуляторе", icon: "function") }
-                    .buttonStyle(PremiumPressStyle())
-            }
-            Text("Приблизительный замер. Не используйте для разбивки осей и контроля несущих конструкций.").font(.caption2).foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
-        }
-        .padding(18)
-        .glassCard(radius: 28)
-        .padding(.horizontal, 12).padding(.bottom, 8)
+        .padding(.horizontal, 12)
         .readableWidth(600)
     }
 
-    func dimension(_ label: String, _ binding: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label.tr).font(.captionSmall).foregroundStyle(Theme.muted)
-            TextField("м", text: binding).keyboardType(.decimalPad).font(.body.monospacedDigit()).foregroundStyle(Theme.ink)
-                .padding(10).fieldSurface(12)
+    /// Что сделать сейчас. Русский ключ.
+    private var instruction: String {
+        guard model.ready else { return "Наведите крестик на пол или стену и медленно ведите iPhone — он станет жёлтым" }
+        let count = model.points.count
+        switch (model.mode, model.surface) {
+        case (.distance, _):
+            return count == 0 ? "Наведите крестик на начало и отметьте точку" : (count == 1 ? "Теперь — на конец" : "Длина готова")
+        case (.area, .floor):
+            if count == 0 { return "Наведите крестик в угол пола и отметьте его" }
+            return count < 3 ? "Следующий угол — по кругу, вдоль стены" : "Отметьте все углы по кругу, потом — «Готово»"
+        case (.area, .wall):
+            if count == 3 { return "Площадь посчитана — нажмите «Готово»" }
+            return count == 0 ? "Наведите крестик в нижний левый угол стены" : (count == 1 ? "Теперь — в нижний правый угол" : "Теперь — на верх стены, под потолок")
+        case (.preview, _):
+            return model.placed ? "Макет на месте: обойдите его вокруг" : "Наведите крестик туда, где он будет стоять"
         }
     }
-    func savePlan() {
-        guard let plan = FloorPlanBuilder.fromContour(model.points, name: "Помещение \(store.floorPlans.count + 1)") else { return }
-        store.savePlan(plan)
-        store.track("contour_plan_saved")
-        Haptics.success()
-        dismiss()
-        Task { @MainActor in try? await Task.sleep(for: .milliseconds(500)); store.planToOpen = plan.id }
+
+    // MARK: Узкая полоса внизу
+
+    private var strip: some View {
+        CameraStrip {
+            if model.failed {
+                PrimaryButton(title: "Заново", icon: "arrow.counterclockwise") { model.restart() }
+            } else if model.mode == .preview { previewControls } else {
+                if !readout.isEmpty { readoutLine }
+                measureControls
+            }
+        }
     }
-    func transfer(_ kind: CalculationKind, key: String, value: Double) {
-        let transfer = ARTransfer(kind: kind, key: key, value: value)
-        store.track("ar_transfer_\(kind.rawValue)")
+
+    private var readout: String {
+        switch model.mode {
+        case .distance: return model.points.count == 2 ? "≈ " + Units.length(model.distance) : ""
+        case .area:
+            if let wall = model.wall, model.surface == .wall { return "≈ " + Units.area(wall.area) }
+            if model.surface == .wall { return model.points.count >= 2 ? "≈ " + Units.length(MeasurementGeometry.distance(model.points[0], model.points[1])) : "" }
+            return model.points.count >= 3 ? "≈ " + Units.area(model.area) : ""
+        case .preview: return ""
+        }
+    }
+
+    private var readoutLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(readout).maketFont(28, .semibold, relativeTo: .title, digits: true).tracking(-0.6).foregroundStyle(Theme.onScene)
+                .contentTransition(.numericText())
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: readout)
+            Spacer(minLength: 0)
+            if model.mode == .area, model.surface == .floor {
+                Text(String(format: "Углов: %d".tr, model.points.count)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene.opacity(0.8))
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var measureControls: some View {
+        HStack(spacing: 8) {
+            if model.points.isEmpty, model.mode == .distance {
+                // Отменять нечего — на этом месте дорога к «Уровню».
+                CameraStripButton(symbol: "level.fill", title: "Уровень") { AppNavigator.shared.open(.bubbleLevel) }
+            } else {
+                CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.points.isEmpty) { model.undo() }
+                    .accessibilityLabel(Text((model.mode == .area && model.surface == .floor ? "Отменить угол" : "Отменить точку").tr))
+            }
+            if model.measured, model.mode == .distance || model.surface == .wall {
+                PrimaryButton(title: "Готово", icon: "checkmark") { finish() }
+                CameraStripButton(symbol: "arrow.counterclockwise", title: "Ещё замер") { model.reset() }
+            } else {
+                // Рядом ещё две кнопки: на узком экране слово важнее значка.
+                Button { mark() } label: {
+                    MaketButtonFace(title: pointTitle, icon: model.mode == .area && model.surface == .floor ? nil : "plus")
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .disabled(!model.ready)
+                if model.mode == .area, model.surface == .floor {
+                    CameraStripButton(symbol: "checkmark", title: "Готово", enabled: model.measured) { finish() }
+                }
+            }
+        }
+    }
+
+    private var pointTitle: String { model.mode == .area ? (model.surface == .wall && model.points.count == 2 ? "Отметить верх" : "Отметить угол") : "Отметить точку" }
+
+    private func mark() {
+        model.addPoint()
+        // У стены третья точка — последняя: результат показываем сразу.
+        if model.mode == .area, model.surface == .wall, model.measured { finish() }
+    }
+
+    private func finish() {
+        switch model.mode {
+        case .distance: result = RulerResult(kind: .length(model.distance))
+        case .area:
+            if model.surface == .wall {
+                if let wall = model.wall { result = RulerResult(kind: .wall(wall)) }
+            } else if MeasurementGeometry.selfIntersects(model.points) {
+                model.refuse("Последняя стена пересекает другие. Отметьте недостающий угол или отмените лишний")
+            } else if forRoom {
+                saveRoom()
+            } else {
+                result = RulerResult(kind: .floor(area: model.area, perimeter: model.perimeter))
+            }
+        case .preview: break
+        }
+    }
+
+    // MARK: Макет постройки
+
+    private var previewSizes: String { model.lengthText + " × " + model.widthText + " × " + model.heightText + " " + "м".tr }
+
+    @ViewBuilder private var previewControls: some View {
+        if model.placed {
+            HStack(spacing: 8) {
+                CameraStripButton(symbol: "arrow.uturn.backward", title: "Убрать") { model.reset() }
+                PrimaryButton(title: "Снимок с размерами", icon: "camera") { takeSnapshot() }
+            }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ARPreviewKind.allCases) { kind in
+                        GlassChip(kind.rawValue, icon: kind.icon, selected: model.previewKind == kind) { choose(kind) }
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                CameraStripButton(symbol: "ruler", title: "Размеры") { showSizes = true }
+                PrimaryButton(title: "Поставить макет", icon: model.previewKind.icon) { model.addPoint() }.disabled(!model.ready)
+            }
+            Text(verbatim: previewSizes).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onScene.opacity(0.85))
+        }
+    }
+
+    /// Другой предмет — сразу с его обычными размерами: плита 0,25 м высотой не должна стать дверью 0,25 м.
+    private func choose(_ kind: ARPreviewKind) {
+        guard model.previewKind != kind else { return }
+        if let preset = ARBlueprintPreset.allCases.first(where: { $0.kind == kind }) { model.apply(preset) } else { model.previewKind = kind }
+    }
+
+    private var sizesSheet: some View {
+        NavigationStack {
+            MaketForm {
+                Section {
+                    dimension(model.previewKind == .window || model.previewKind == .door ? "Ширина, м" : "Длина, м", $model.lengthText)
+                    dimension(model.previewKind == .window || model.previewKind == .door ? "Толщина, м" : "Ширина, м", $model.widthText)
+                    dimension("Высота, м", $model.heightText)
+                } header: { Text(model.previewKind.rawValue.tr) } footer: {
+                    Text(previewSizesValid ? "Макет показывает место и размер, это не чертёж." : "Длина и ширина — от 0,05 до 30 м, высота — от 0,02 до 10 м.")
+                }
+                Section("Типовые размеры") {
+                    ForEach(ARBlueprintPreset.allCases) { preset in
+                        Button { model.apply(preset); showSizes = false } label: {
+                            Label(preset.title.tr, systemImage: preset.kind.icon).foregroundStyle(Theme.ink).frame(minHeight: 44)
+                        }
+                    }
+                }
+            }
+            .pageTitle("Размеры макета")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { showSizes = false }.disabled(!previewSizesValid) } }
+        }
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(!previewSizesValid)
+    }
+
+    /// Те же пределы, что у размещения макета.
+    private var previewSizesValid: Bool {
+        guard let length = CalculationEngine.parse(model.lengthText), let width = CalculationEngine.parse(model.widthText),
+              let height = CalculationEngine.parse(model.heightText) else { return false }
+        return (0.05...30).contains(length) && (0.05...30).contains(width) && (0.02...10).contains(height)
+    }
+
+    private func dimension(_ label: String, _ binding: Binding<String>) -> some View {
+        HStack {
+            Text(label.tr)
+            Spacer()
+            TextField("0", text: binding).keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(.body.monospacedDigit()).frame(maxWidth: 110)
+        }
+        .frame(minHeight: 44)
+    }
+
+    // MARK: Без камеры
+
+    private var introPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                WindowHeader(title: title)
+                if model.supported {
+                    MaketEmptyState(clip: "ruler", title: "Нужна камера", text: "Наводите крестик и отмечайте точки — длина и площадь посчитаются сами. Видео не записывается.",
+                                    button: model.denied ? "Открыть настройки" : "Включить камеру", icon: "camera") {
+                        if model.denied { MaketCamera.openSettings(from: forRoom ? (RoomScanView.lidarAvailable ? .outlineFloor : .scanRoom) : (model.mode == .area ? .area : .ruler)) } else { model.requestAccess() }
+                    }
+                    MaketLink("Как пользоваться") { showHelp = true }
+                } else {
+                    MaketEmptyState(clip: "ruler", title: "Рулетка здесь не работает", text: "На этом устройстве камера не меряет расстояния. Впишите размеры с обычной рулетки.",
+                                    button: "По размерам", icon: "ruler") { leave(to: .roomBySize) }
+                }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 24)
+            .readableWidth()
+        }
+        .screenBackground()
+    }
+
+    private func leave(to place: AppPlace) {
+        dismiss()
+        AppNavigator.shared.go(place)
+    }
+
+    // MARK: Что с результатом
+
+    /// Комната по углам пола: дальше — её название, потолок, окна и двери.
+    private func saveRoom() {
+        result = nil
+        guard draft == nil, let plan = FloorPlanBuilder.fromContour(model.points, name: "") else { return }
+        Task { @MainActor in
+            // Лист результата должен закрыться раньше, чем откроется проверка.
+            if !forRoom { try? await Task.sleep(for: .milliseconds(450)) }
+            // Пока проверяют комнату, камера не нужна; «Назад» её вернёт, углы останутся.
+            model.stop()
+            draft = plan.measured(.camera, ceilingGuessed: true)
+        }
+        store.track("contour_done")
+    }
+
+    private func open(_ room: UUID) {
+        store.track("contour_plan_saved")
+        leaving = true
+        model.reset()
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            // Проверка закрыта вместе с рулеткой: экран больше ничего не держит.
+            draft = nil
+            store.planToOpen = room
+        }
+    }
+
+    private func startAgain() {
+        result = nil
+        model.reset()
+    }
+
+    private func takeSnapshot() {
+        let caption = model.mode == .preview ? model.previewKind.rawValue.tr + " · " + previewSizes : readoutCaption
+        result = nil
+        model.snapshot { image in
+            guard let image else { return }
+            // После закрытия листа результата, иначе лист отправки не откроется.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                snapshot = SnapshotShare(image: RulerSnapshot.captioned(image, caption))
+            }
+        }
+    }
+
+    private var readoutCaption: String {
+        if model.mode == .area, model.surface == .wall, let wall = model.wall {
+            return "≈ " + Units.length(wall.length) + " × " + Units.length(wall.height) + " · " + Units.area(wall.area)
+        }
+        return readout
+    }
+
+    private func transfer(_ transfer: ARTransfer) {
+        store.track("ar_transfer_\(transfer.kind.rawValue)")
+        result = nil
+        model.reset()
         dismiss()
         Task { @MainActor in try? await Task.sleep(for: .milliseconds(500)); store.arTransfer = transfer }
+    }
+}
+
+// MARK: - Результат
+
+struct RulerResult: Identifiable {
+    enum Kind { case length(Double), floor(area: Double, perimeter: Double), wall(WallCapture.Size) }
+    let id = UUID()
+    let kind: Kind
+}
+
+/// «Готово»: что намерили и что с этим сделать. Лист, а не карточка поверх камеры: пока меряют, он ничего не закрывает.
+struct RulerResultSheet: View {
+    let result: RulerResult
+    let saveRoom: () -> Void
+    let transfer: (ARTransfer) -> Void
+    let snapshot: () -> Void
+    let again: () -> Void
+
+    private struct Opening: Identifiable { let id = UUID(); var door: Bool; var width: String; var height: String }
+    @State private var openings: [Opening] = []
+    @Environment(\.dismiss) private var dismiss
+
+    private var openingsArea: Double {
+        openings.reduce(0) { $0 + (CalculationEngine.parse($1.width) ?? 0) * (CalculationEngine.parse($1.height) ?? 0) }
+    }
+
+    private var area: Double {
+        switch result.kind {
+        case .length: return 0
+        case .floor(let area, _): return area
+        case .wall(var wall): wall.openings = openingsArea; return wall.area
+        }
+    }
+
+    private var title: String {
+        switch result.kind {
+        case .length: return "Длина"
+        case .floor: return "Площадь пола"
+        case .wall: return "Площадь стены"
+        }
+    }
+
+    private var value: String {
+        if case .length(let length) = result.kind { return Units.length(length) }
+        return Units.area(area, digits: 2)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                WindowHeader(title: title)
+                Text("≈ " + value).maketFont(40, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.ink)
+                    .contentTransition(.numericText())
+                if case .wall(let wall) = result.kind { wallCard(wall) }
+                Text("Камера ошибается на несколько сантиметров. Перед закупкой проверьте рулеткой.").captionStyle()
+                    .fixedSize(horizontal: false, vertical: true)
+                if case .floor = result.kind { PrimaryButton(title: "Сохранить как комнату", icon: "square.split.bottomrightquarter") { saveRoom() } }
+                SectionHeader("Посчитать")
+                MaketActionGroup { ForEach(Array(targets.enumerated()), id: \.offset) { index, target in row(target, last: index == targets.count - 1) } }
+                MaketActionGroup {
+                    MaketActionRow(symbol: "camera", title: "Снимок с размером", detail: "отправить мастеру или сохранить в «Фото»", separator: true) { snapshot() }
+                    MaketActionRow(symbol: "arrow.counterclockwise", title: "Измерить ещё", detail: "точки уберём, камера останется", chevron: false) { again() }
+                }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 24)
+            .readableWidth()
+        }
+        .screenBackground()
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(Theme.Radius.sheet)
+    }
+
+    private struct Target { let title: String; let symbol: String; let transfer: ARTransfer }
+
+    /// Куда подставится число: длина — длиной, пол и стена — площадью (окна и двери уже вычтены).
+    private var targets: [Target] {
+        switch result.kind {
+        case .length(let length):
+            func long(_ title: String, _ symbol: String, _ kind: CalculationKind, _ key: String = "length") -> Target {
+                Target(title: title, symbol: symbol, transfer: ARTransfer(kind: kind, key: key, value: length))
+            }
+            return [long("Забор — длина", "square.split.1x2", .fence), long("Плита — длина", "square.3.layers.3d", .slab),
+                    long("Плита — ширина", "square.3.layers.3d", .slab, "width"),
+                    long("Ленточный фундамент — длина лент", "square.dashed", .strip), long("Кладка — длина стен", "square.split.2x2", .masonry)]
+        case .floor(let area, let perimeter):
+            func floor(_ kind: CalculationKind, _ symbol: String, _ extra: [String: Double] = [:]) -> Target {
+                Target(title: kind.title, symbol: symbol, transfer: ARTransfer(kind: kind, key: "area", value: area, extra: extra))
+            }
+            return [floor(.tiles, "square.grid.2x2"), floor(.laminate, "rectangle.split.3x1", ["perimeter": perimeter]),
+                    floor(.screed, "square.stack.3d.down.right"), floor(.selfLeveling, "drop"), floor(.insulation, "square.3.layers.3d")]
+        case .wall(let wall):
+            func side(_ kind: CalculationKind, _ symbol: String) -> Target {
+                // Окна и двери уже вычтены: у калькулятора, где есть такое поле, — ноль, а не число из примера.
+                let extra: [String: Double] = kind.fields.contains { $0.id == "openings" } ? ["openings": 0] : [:]
+                return Target(title: kind.title, symbol: symbol, transfer: ARTransfer(kind: kind, key: "area", value: area, extra: extra))
+            }
+            let gaps = openings.reduce(0) { $0 + (CalculationEngine.parse($1.width) ?? 0) }
+            let paper = ARTransfer(kind: .wallpaper, key: "perimeter", value: wall.length, extra: ["height": wall.height, "openings": gaps])
+            return [side(.paint, "paintbrush"), Target(title: CalculationKind.wallpaper.title, symbol: "doc.plaintext", transfer: paper),
+                    side(.tiles, "square.grid.2x2"), side(.plaster, "square.stack.3d.down.right"), side(.drywall, "rectangle.split.3x1")]
+        }
+    }
+
+    private func row(_ target: Target, last: Bool) -> some View {
+        MaketActionRow(symbol: target.symbol, title: target.title, separator: !last) { transfer(target.transfer) }
+    }
+
+    private func wallCard(_ wall: WallCapture.Size) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(format: "Длина %@ · высота %@".tr, Units.length(wall.length), Units.length(wall.height)))
+                .font(.headline).foregroundStyle(Theme.ink)
+            ForEach($openings) { $opening in
+                HStack(spacing: 8) {
+                    Text((opening.door ? "Дверь" : "Окно").tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    field($opening.width, label: "Ширина, м")
+                    Text(verbatim: "×").foregroundStyle(Theme.muted)
+                    field($opening.height, label: "Высота, м")
+                    CircleGlassButton("xmark", label: "Убрать", size: 44) { openings.removeAll { $0.id == opening.id } }
+                }
+            }
+            HStack(spacing: 8) {
+                GlassChip("Вычесть окно", icon: "minus") { openings.append(Opening(door: false, width: "1,5", height: "1,5")) }
+                GlassChip("Вычесть дверь", icon: "minus") { openings.append(Opening(door: true, width: "0,9", height: "2,05")) }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    private func field(_ text: Binding<String>, label: String) -> some View {
+        TextField("0", text: text).keyboardType(.decimalPad).multilineTextAlignment(.center).font(.headline.monospacedDigit())
+            .frame(width: 64).frame(minHeight: 44).fieldSurface(12)
+            .accessibilityLabel(Text(label.tr))
+    }
+}
+
+/// Снимок с камеры, внизу — графитовая плашка с размером.
+enum RulerSnapshot {
+    @MainActor static func captioned(_ image: UIImage, _ text: String) -> UIImage {
+        guard !text.isEmpty else { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        let side = min(image.size.width, image.size.height)
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { context in
+            image.draw(at: .zero)
+            let font = UIFont.systemFont(ofSize: side * 0.055, weight: .heavy)
+            let words = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.white])
+            let size = words.size(), pad = side * 0.035
+            let plate = CGRect(x: (image.size.width - size.width) / 2 - pad, y: image.size.height * 0.8, width: size.width + pad * 2, height: size.height + pad)
+            UIColor(Theme.photoTag).setFill()
+            UIBezierPath(roundedRect: plate, cornerRadius: pad * 0.6).fill()
+            words.draw(at: CGPoint(x: plate.minX + pad, y: plate.minY + pad / 2))
+        }
     }
 }

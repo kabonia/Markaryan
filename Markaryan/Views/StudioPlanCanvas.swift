@@ -39,6 +39,8 @@ struct StudioLayers: Equatable {
     var snap = true
     /// 3D: «Скан как есть» — цветная модель комнаты, как снята (у комнат, снятых вариантом «План + 3D как есть»).
     var scan = false
+    /// 2D и 3D: «Сети» — проводка и трубы из «Инженерных сетей» поверх плана и модели.
+    var networks = false
 }
 
 /// Слой предметов «Скана как есть» в «Этажах»: мебель, техника, сантехника или остальное — у всех снятых комнат этажа.
@@ -80,6 +82,12 @@ struct StudioPlanActions {
     var roomMenu: (@MainActor (_ room: Int, _ point: CGPoint) -> Void)? = nil
     /// Вторая сторона общей двери (лист «Тип и цена»): тот же шаг «Отменить», что и первая; nil — как `replacePlan`.
     var replaceTwin: (@MainActor (_ room: Int, _ plan: FloorPlan) -> Void)? = nil
+    /// Правка не получилась: сообщение, которое не исчезает само; nil — обычный ответ.
+    var fail: (@MainActor (_ text: String) -> Void)? = nil
+    /// Касание предмета, снятого камерой (точка — в координатах комнаты): он становится обычной мебелью и выбран.
+    var adopt: (@MainActor (_ room: Int, _ point: PlanPoint) -> Bool)? = nil
+
+    @MainActor func problem(_ text: String) { if let fail { fail(text) } else { notify(text) } }
 }
 
 /// «Вид плана»: пастель по типу комнаты (как в макете — план читается и при вписанном виде) или текстуры выбранного пола.
@@ -126,8 +134,13 @@ struct StudioPlanCanvas: View {
     let sheetBottom: CGFloat
     /// +1 — приблизить текущую комнату `focus` (выбор в «Комнатах», меню комнаты, голос).
     let roomFocusToken: Int
+    /// Слой «Сети»: трассы и приборы этажа в координатах квартиры.
+    let networks: StudioNetworkDrawing
 
     @StateObject private var model = StudioPlanModel()
+    /// День или вечер, крупный шрифт — план рисуется заново.
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// «Вид и привязки»: привязки, замок стен, скрытая мебель, размеры, единицы.
     @ObservedObject private var prefs = StudioPrefs.shared
     /// «Вид плана»: цвета по типу комнаты или текстуры пола.
@@ -156,12 +169,14 @@ struct StudioPlanCanvas: View {
          landing: StudioLanding? = nil,               // «сюда встанет» из каталога
          railBottom: CGFloat? = nil,                  // низ рельса с «ИИ‑дизайн» от верха экрана (nil — по метрикам)
          sheetBottom: CGFloat = 0,                    // поднятый лист вкладок снизу: «сюда встанет» не прячется под ним
-         roomFocusToken: Int = 0) {                   // +1 — приблизить текущую комнату
+         roomFocusToken: Int = 0,                     // +1 — приблизить текущую комнату
+         networks: StudioNetworkDrawing = StudioNetworkDrawing()) {   // слой «Сети»
         self.rooms = rooms; self.revision = revision; self.focus = focus; self.selection = selection; self._tool = tool
         self._openingTemplate = openingTemplate; self.layers = layers; self.flagged = flagged; self.insets = insets
         self.cardBottom = cardBottom; self.selectionBottom = selectionBottom
         self.fitToken = fitToken; self.actions = actions; self.isActive = isActive
         self.landing = landing; self.railBottom = railBottom; self.sheetBottom = sheetBottom; self.roomFocusToken = roomFocusToken
+        self.networks = networks
     }
 
     var body: some View {
@@ -227,11 +242,16 @@ struct StudioPlanCanvas: View {
         }
     }
 
-    /// Выбранный предмет оказался под листом предмета — план сдвигается, предмет встаёт над листом (масштаб и
-    /// вписанный план не меняются). После обновления: только что поставленный предмет уже в модели холста.
+    /// Открыт лист предмета — предмет встаёт в свободной части экрана (`StudioPlanModel.reveal`); закрыли — план возвращается.
+    /// После обновления: только что поставленный предмет уже в модели холста.
     fileprivate func revealSelection() {
-        guard isActive, selectionBottom > 0, selection != nil, tool == .select, planLayers.furniture else { return }
-        let model = model, selection = selection, bottom = selectionBottom, top = insets.top
+        let model = model
+        guard selection != nil, selectionBottom > 0 else {
+            Task { @MainActor in model.settleSelection() }
+            return
+        }
+        guard isActive, tool == .select, planLayers.furniture else { return }
+        let selection = selection, bottom = selectionBottom, top = insets.top
         Task { @MainActor in model.reveal(selection, bottom: bottom, top: top) }
     }
 
@@ -262,12 +282,12 @@ struct StudioPlanCanvas: View {
         }
     }
 
-    /// Низ колонки справа: передан студией или по метрикам хрома — с запасом, как у самого длинного рельса (семь кнопок,
-    /// с «Дом снаружи»), под ним «ИИ‑дизайн»: широкий план не встанет под кнопку, даже если студия низ не передала.
+    /// Низ колонки справа: передан студией или по метрикам хрома — под рельсом из семи подписанных ячеек
+    /// («Дизайн» — в самом рельсе): широкий план не встанет под рельс, даже если студия низ не передала.
     var effectiveRailBottom: CGFloat {
         if let railBottom { return railBottom }
         let safeTop = max(0, insets.top - StudioChromeMetrics.topReserve - 4)
-        return safeTop + 4 + StudioChromeMetrics.railHeight(7) + 16 + StudioChromeMetrics.button
+        return safeTop + 4 + StudioChromeMetrics.railHeight(7) + 8
     }
 
     // MARK: Ключи обновления
@@ -287,7 +307,8 @@ struct StudioPlanCanvas: View {
 
     private var staticKey: StudioPlanStaticKey {
         StudioPlanStaticKey(revision: model.cacheToken, transform: model.transformToken, size: model.size, layers: planLayers, focus: focus,
-                            hidden: model.hiddenItem, tool: tool, flagged: flagged, selectionRoom: selection?.room, prefs: planPrefs)
+                            hidden: model.hiddenItem, tool: tool, flagged: flagged, selectionRoom: selection?.room, prefs: planPrefs,
+                            networks: planLayers.networks ? networks.token : 0, dark: colorScheme == .dark)
     }
 
     /// Рамка выбранного предмета на холсте; nil — выбора нет, мебель скрыта или другой инструмент.
@@ -394,8 +415,14 @@ struct StudioPlanCanvas: View {
             if let notice { actions.notify(notice) }
             Haptics.tap()
         } catch {
-            actions.notify(error.localizedDescription)
+            actions.problem(error.localizedDescription)
         }
+    }
+
+    /// «Стена Б» — та же буква, что на странице комнаты и в чертежах.
+    func wallName(_ pick: StudioWallPick) -> String {
+        guard model.source.indices.contains(pick.room) else { return "Стена".tr }
+        return WallNames(model.source[pick.room].plan).name(pick.number)
     }
 
     /// `outside` — поле открыто с наружной длины (касание размера снаружи): ввели наружную, а стена хранит внутреннюю —
@@ -406,7 +433,7 @@ struct StudioPlanCanvas: View {
             return
         }
         let value = typed - (outside ?? 0)
-        var notice = String(format: "Стена %lld — %@".tr, pick.number, StudioNumber.length(value))
+        var notice = wallName(pick) + " — " + StudioNumber.length(value)
         if outside != nil { notice += " · " + String(format: "снаружи: %@".tr, StudioNumber.length(typed)) }
         edit(pick.room, notice: notice) {
             try PlanEditor.setWallLength($0, wall: pick.number, to: value)
@@ -537,9 +564,11 @@ private struct StudioPlanDialogs: ViewModifier {
             }
     }
 
-    /// С наружного размера — «Длина стены 3 снаружи»: сразу видно, какую длину вводить.
+    /// С наружного размера — «Стена Б · длина снаружи»: сразу видно, какую длину вводить.
     private var lengthTitle: String {
-        String(format: (model.lengthOutside == nil ? "Длина стены %lld" : "Длина стены %lld снаружи").tr, model.lengthWall?.number ?? 0)
+        let what = (model.lengthOutside == nil ? "длина" : "длина снаружи").tr
+        guard let pick = model.lengthWall else { return what }
+        return canvas.wallName(pick) + " · " + what
     }
 
     private var removing: Binding<Bool> {
@@ -556,7 +585,7 @@ private struct StudioPlanDialogs: ViewModifier {
         guard let pick = wallToRemove else { return }
         wallToRemove = nil
         model.pickedWall = nil
-        canvas.edit(pick.room, notice: String(format: "Стена %lld удалена".tr, pick.number)) { try PlanEditor.removeWall($0, number: pick.number) }
+        canvas.edit(pick.room, notice: String(format: "%@ удалена".tr, canvas.wallName(pick))) { try PlanEditor.removeWall($0, number: pick.number) }
     }
 
     private func openingSheet(_ form: StudioOpeningForm) -> some View {
@@ -609,7 +638,8 @@ extension StudioPlanCanvas {
     /// Снимок «Вид и привязки» для рисования (размеры, единицы, сетка, вид плана, десятичный знак).
     var planPrefs: StudioPlanPrefs {
         StudioPlanPrefs(dimsInside: prefs.dimsInside, dimsOutside: prefs.dimsOutside, units: prefs.units, snapGrid: prefs.snapGrid,
-                        textures: planStyle == .textures)
+                        textures: planStyle == .textures,
+                        typeScale: typeSize > .large ? StudioPlanFont.scale : 1)
     }
 
     /// Привязки при перетаскивании: слой «Привязка» студии и переключатели «Вид и привязки» вместе.
@@ -630,7 +660,7 @@ struct StudioPlanAnchorKey: Equatable {
 
 // MARK: - Карточки инструментов
 
-/// «×» карточки инструмента: назад к выбору предметов (действие кладёт холст).
+/// «Готово» карточки инструмента: назад к выбору предметов (действие кладёт холст).
 private struct StudioToolCloseKey: EnvironmentKey {
     static var defaultValue: (@MainActor () -> Void)? { nil }
 }
@@ -642,7 +672,8 @@ extension EnvironmentValues {
     }
 }
 
-/// Общая рамка карточки поверх плана: стекло, скругление 24; справа сверху «×» — выйти из инструмента.
+/// Общая рамка карточки поверх плана: стекло, скругление 24; справа сверху «Готово» — выйти из инструмента
+/// к обычному выбору мебели (пока инструмент включён, касания плана работают на него).
 private struct StudioToolCard<Content: View>: View {
     let content: Content
     @Environment(\.studioToolClose) private var close
@@ -653,26 +684,42 @@ private struct StudioToolCard<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let close {
                 Button { Haptics.tap(); close() } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.panel.opacity(0.7), in: Circle())
-                        .tapArea(6)
+                    Text("Готово").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .background(Theme.fill, in: MaketPlate())
+                        .contentShape(MaketPlate())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Готово"))
+                .buttonStyle(.pressScale)
                 .accessibilityHint(Text("Назад к выбору предметов"))
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(radius: 24)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 6)
+    }
+}
+
+/// «Ещё» карточки инструмента: реже нужные действия — в меню, а не в прокрутке вбок.
+private struct StudioMoreChip<Items: View>: View {
+    @ViewBuilder let items: Items
+    var body: some View {
+        Menu { items } label: {
+            Label("Ещё", systemImage: "ellipsis").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background { MaketChoicePlate(selected: false) }
+                .contentShape(Rectangle())
+        }
     }
 }
 
 private func studioCardTitle(_ text: String, detail: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-        Text(text).font(.system(size: 15.5, weight: .semibold)).foregroundStyle(Theme.ink).monospacedDigit()
-        if let detail { Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+        Text(text).maketFont(17, .semibold).foregroundStyle(Theme.ink).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        if let detail {
+            Text(detail).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -689,66 +736,50 @@ private struct StudioWallsCard: View {
     var body: some View {
         StudioToolCard {
             if let pick = model.pickedWall, let side = model.side(pick) {
-                studioCardTitle(String(format: "Стена %lld · %@".tr, pick.number, StudioNumber.length(side.length, units: units)),
+                studioCardTitle(canvas.wallName(pick) + " · " + StudioNumber.length(side.length, units: units),
                                 detail: prefs.lockWalls ? "Стены закреплены: тянуть нельзя, длину можно ввести числом".tr : nil)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        GlassChip("Длина…", icon: "ruler") { model.openLength(pick) }
-                        lockChip
-                        straightenChip(pick.room)
-                        ceilingChip(pick.room)
-                        GlassChip("Удалить стену", icon: "trash") { wallToRemove = pick }
-                        addWallChip(pick.room)
-                        GlassChip("Списком", icon: "list.bullet") { canvas.actions.openListEditor(pick.room) }
-                    }
+                ChipFlow(spacing: 8) {
+                    GlassChip("Длина", icon: "ruler") { model.openLength(pick) }
+                    GlassChip("Удалить", icon: "trash") { wallToRemove = pick }
+                    StudioMoreChip { moreItems(pick.room) }
                 }
             } else {
                 studioCardTitle("Стены".tr, detail: prefs.lockWalls ? "Стены закреплены: тянуть нельзя, длину можно ввести числом".tr
                                                                  : "Тяните стену — изменится длина. Коснитесь размера — введите точно".tr)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        lockChip
-                        addWallChip(canvas.focusRoom)
-                        straightenChip(canvas.focusRoom)
-                        ceilingChip(canvas.focusRoom)
-                        GlassChip("Списком", icon: "list.bullet") { canvas.actions.openListEditor(canvas.focusRoom) }
-                    }
+                ChipFlow(spacing: 8) {
+                    GlassChip("Добавить стену", icon: "plus") { addWall(canvas.focusRoom) }
+                    StudioMoreChip { moreItems(canvas.focusRoom) }
                 }
             }
         }
     }
 
-    /// Замок стен прямо в карточке: снять его можно там же, где он мешает.
-    private var lockChip: some View {
-        GlassChip(prefs.lockWalls ? "Открепить" : "Закрепить", icon: prefs.lockWalls ? "lock.open" : "lock", selected: prefs.lockWalls) {
+    @ViewBuilder private func moreItems(_ room: Int) -> some View {
+        let height = model.source.indices.contains(room) ? model.source[room].plan.ceilingHeight : 2.7
+        if model.pickedWall != nil {
+            Button { addWall(room) } label: { Label("Добавить стену", systemImage: "plus") }
+        }
+        // Замок стен — в карточке: снять его можно там же, где он мешает.
+        Button {
             prefs.lockWalls.toggle()
             canvas.actions.notify(prefs.lockWalls ? "Стены закреплены".tr : "Стены можно двигать".tr)
-        }
-        .accessibilityHint(Text((prefs.lockWalls ? "Стены снова можно тянуть пальцем" : "Стены не сдвинутся случайно").tr))
+        } label: { Label(LocalizedStringKey(prefs.lockWalls ? "Открепить стены" : "Закрепить стены"), systemImage: prefs.lockWalls ? "lock.open" : "lock") }
+        Button { straighten(room) } label: { Label("Выпрямить углы", systemImage: "square.dashed") }
+        Button {
+            ceilingText = canvas.planPrefs.number(height)
+            showCeiling = true
+        } label: { Label(String(format: "Потолок %@…".tr, StudioNumber.length(height, units: units)), systemImage: "arrow.up.to.line") }
+        Button { canvas.actions.openListEditor(room) } label: { Label("Изменить размеры списком", systemImage: "list.bullet") }
     }
 
-    private func straightenChip(_ room: Int) -> some View {
-        GlassChip("Выпрямить углы", icon: "square.dashed") { straighten(room) }
-    }
-
-    /// «Добавить стену»: перегородка поперёк комнаты посередине (её потом тянут или удаляют как любую стену).
-    private func addWallChip(_ room: Int) -> some View {
-        GlassChip("Добавить стену", icon: "plus.rectangle") {
-            guard model.source.indices.contains(room) else { return }
-            // Посередине дверь или окно — стена встаёт рядом (как в листе комнат и голосом), а не отказом.
-            let shift = (try? PlanEditor.partitionClear(model.source[room].plan, axis: nil, at: 0.5))?.shift ?? 0
-            let notice = abs(shift) > 0.001 ? "Стена добавлена рядом с серединой: посередине мешала дверь или окно".tr
-                : "Стена добавлена посередине комнаты".tr
-            canvas.edit(room, notice: notice) { try PlanEditor.partitionClear($0, axis: nil, at: 0.5).plan }
-        }
-    }
-
-    private func ceilingChip(_ room: Int) -> some View {
-        let height = model.source.indices.contains(room) ? model.source[room].plan.ceilingHeight : 2.7
-        let units = units
-        return GlassChip(String(format: "Потолок %@…".tr, StudioNumber.length(height, units: units)), icon: "arrow.up.to.line") {
-            ceilingText = canvas.planPrefs.number(height); showCeiling = true
-        }
+    /// Перегородка поперёк комнаты посередине (её потом тянут или удаляют как любую стену).
+    private func addWall(_ room: Int) {
+        guard model.source.indices.contains(room) else { return }
+        // Посередине дверь или окно — стена встаёт рядом (как в листе комнат и голосом), а не отказом.
+        let shift = (try? PlanEditor.partitionClear(model.source[room].plan, axis: nil, at: 0.5))?.shift ?? 0
+        let notice = abs(shift) > 0.001 ? "Стена добавлена рядом с серединой: посередине мешала дверь или окно".tr
+            : "Стена добавлена посередине комнаты".tr
+        canvas.edit(room, notice: notice) { try PlanEditor.partitionClear($0, axis: nil, at: 0.5).plan }
     }
 
     private func straighten(_ room: Int) {
@@ -759,7 +790,7 @@ private struct StudioWallsCard: View {
             canvas.actions.replacePlan(room, result.plan)
             canvas.actions.notify(String(format: "Выпрямлено углов: %lld.".tr, result.corners))
         } catch {
-            canvas.actions.notify(error.localizedDescription)
+            canvas.actions.problem(error.localizedDescription)
         }
     }
 }
@@ -813,8 +844,9 @@ private struct StudioOpeningsCard: View {
     /// «ПВХ · 1‑кам. · Г+П/О · ≈ 40 500 ₽» или «Тип не выбран»; у проёма без двери — nil.
     private func typeLine(_ pick: StudioOpeningPick) -> String? {
         guard let segment = plan(pick.room)?.segments.first(where: { $0.id == pick.id }) else { return nil }
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
-        return PlanEditorView.typeLine(segment, factor: factor)
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
+        // Цена — той же строкой, что в «Окнах и дверях» и в смете.
+        return PlanEditorView.typeLine(segment, factor: factor, lines: store.openingLines(segment).lines)
     }
 
     private static func icon(_ kind: PlanSegment.Kind) -> String {
@@ -860,9 +892,9 @@ private struct StudioOpeningsCard: View {
     }
 
     @ViewBuilder private func picked(_ pick: StudioOpeningPick, _ spec: PlanEditor.OpeningSpec) -> some View {
-        let title = String(format: "%@ %@ · стена %lld".tr, Self.kindTitle(spec.kind),
-                           canvas.planPrefs.pair(spec.width, spec.height), spec.wall)
-        studioCardTitle(title, detail: typeLine(pick))
+        let size = canvas.planPrefs.pair(spec.width, spec.height)
+        let wall = canvas.wallName(StudioWallPick(room: pick.room, number: spec.wall))
+        studioCardTitle(Self.kindTitle(spec.kind) + " " + size + " · " + wall, detail: typeLine(pick))
         PillSegmented(selection: Binding(get: { spec.kind == .door || spec.kind == .window ? spec.kind : .opening },
                                          set: { kind in
                                              let ceiling = plan(pick.room)?.ceilingHeight ?? 2.7
@@ -874,24 +906,31 @@ private struct StudioOpeningsCard: View {
         if spec.kind == .window {
             stepper("Подоконник", value: spec.sill) { delta in change(pick, spec) { $0.sill = max(0, $0.sill + delta) } }
         }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if spec.kind == .window || spec.kind == .door {
-                    GlassChip("Тип и цена…", icon: "tag") {
-                        if let snapshot = plan(pick.room) { typing = StudioTypeTarget(room: pick.room, id: pick.id, snapshot: snapshot) }
-                    }
-                }
-                if spec.kind == .door {
-                    GlassChip("Створка ⇄", icon: "arrow.left.arrow.right", selected: spec.hingeAtEnd) { change(pick, spec) { $0.hingeAtEnd.toggle() } }
-                }
-                GlassChip("Точно…", icon: "slider.horizontal.3") { openingForm = StudioOpeningForm(room: pick.room, segmentID: pick.id, spec: spec) }
-                GlassChip("Все окна и двери", icon: "list.bullet") { showList = true }
-                GlassChip("Удалить", icon: "trash") {
-                    model.pickedOpening = nil
-                    canvas.edit(pick.room) { PlanEditor.removeOpening($0, id: pick.id) }
+        ChipFlow(spacing: 8) {
+            if spec.kind == .window || spec.kind == .door {
+                GlassChip("Тип и цена", icon: "tag") {
+                    if let snapshot = plan(pick.room) { typing = StudioTypeTarget(room: pick.room, id: pick.id, snapshot: snapshot) }
                 }
             }
+            GlassChip("Удалить", icon: "trash") {
+                model.pickedOpening = nil
+                canvas.edit(pick.room) { PlanEditor.removeOpening($0, id: pick.id) }
+            }
+            StudioMoreChip {
+                if spec.kind == .door {
+                    Button { change(pick, spec) { $0.hingeAtEnd.toggle() } } label: { Label("Открывать в другую сторону", systemImage: "arrow.left.arrow.right") }
+                }
+                Button { openingForm = StudioOpeningForm(room: pick.room, segmentID: pick.id, spec: spec) } label: {
+                    Label("Изменить размеры", systemImage: "slider.horizontal.3")
+                }
+                Button { showList = true } label: { Label("Все окна и двери", systemImage: "list.bullet") }
+            }
         }
+    }
+
+    /// «Окно · Стена Б».
+    private func chipTitle(_ spec: PlanEditor.OpeningSpec) -> String {
+        Self.kindTitle(spec.kind) + " · " + canvas.wallName(StudioWallPick(room: canvas.focusRoom, number: spec.wall))
     }
 
     @ViewBuilder private var empty: some View {
@@ -905,7 +944,7 @@ private struct StudioOpeningsCard: View {
                 HStack(spacing: 8) {
                     GlassChip("Все окна и двери", icon: "list.bullet") { showList = true }
                     ForEach(existing, id: \.id) { item in
-                        GlassChip(String(format: "%@ · стена %lld".tr, Self.kindTitle(item.spec.kind), item.spec.wall),
+                        GlassChip(chipTitle(item.spec),
                                   icon: Self.icon(item.spec.kind)) {
                             model.pickedOpening = StudioOpeningPick(room: canvas.focusRoom, id: item.id)
                         }
@@ -916,20 +955,20 @@ private struct StudioOpeningsCard: View {
     }
 
     private func stepper(_ title: String, value: Double, _ step: @escaping (Double) -> Void) -> some View {
-        HStack(spacing: 10) {
-            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+        HStack(spacing: 6) {
+            Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.inkSecondary)
             Spacer(minLength: 8)
             stepButton("minus", label: "Меньше") { step(-0.05) }
-            Text(StudioNumber.length(value, units: canvas.planPrefs.units)).font(.subheadline.weight(.bold)).monospacedDigit()
-                .foregroundStyle(Theme.ink).frame(minWidth: 64)
+            Text(StudioNumber.length(value, units: canvas.planPrefs.units)).maketFont(17, .semibold).monospacedDigit()
+                .foregroundStyle(Theme.ink).frame(minWidth: 72)
             stepButton("plus", label: "Больше") { step(0.05) }
         }
     }
 
     private func stepButton(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                .frame(width: 34, height: 30).background(Theme.panel.opacity(0.7), in: Capsule())
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
+                .frame(width: 48, height: 44).quietPlate()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label.tr))
@@ -951,7 +990,7 @@ private struct StudioMeasureCard: View {
             HStack(spacing: 10) {
                 if model.measure.count == 2 {
                     Text(StudioNumber.length(model.measure[0].distance(to: model.measure[1]), units: prefs.units))
-                        .font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                        .maketFont(24, .semibold, relativeTo: .title2).monospacedDigit().foregroundStyle(Theme.ink)
                 } else {
                     studioCardTitle(model.measure.isEmpty ? "Коснитесь двух точек".tr : "Коснитесь второй точки".tr,
                                     detail: "Точки липнут к углам и стенам".tr)
@@ -972,7 +1011,7 @@ private struct StudioColumnsCard: View {
     var body: some View {
         StudioToolCard {
             if let pick = model.pickedColumn, let column = model.column(pick) {
-                studioCardTitle(String(format: (column.attached ? "Пилон %@" : "Колонна %@").tr,
+                studioCardTitle(String(format: (column.attached ? "Колонна у стены %@" : "Колонна %@").tr,
                                        canvas.planPrefs.pair(column.width, column.depth)))
                 PillSegmented(selection: Binding(get: { column.shape }, set: { shape in change(pick, column) { $0.shape = shape; if shape == .round { $0.depth = $0.width } } }),
                               segments: [PillSegment("Квадратная", value: PlanColumn.Shape.box, icon: "square"),
@@ -1039,9 +1078,13 @@ struct StudioPlanRoom {
     let label: PlanPoint
     /// Подписи длин стен: номер, середина стены, наружу, длина.
     let wallLabels: [(number: Int, mid: PlanPoint, out: PlanPoint, length: Double)]
+    /// Буквы стен для кружков: номер → «Б».
+    var wallMarks: [Int: String] = [:]
     /// Длины стен по наружной грани (для «Размеры снаружи»); у перегородок между комнатами — нет.
     var outerLabels: [StudioPlanOuterLabel] = []
-    let scanned: [PlanRect]
+    /// Предметы, снятые камерой (у комнаты ещё нет дизайна): рисуются теми же рисунками, только спокойнее.
+    let scanned: [DesignFurniture]
+    let scannedIcons: [String]
 }
 
 /// Наружная длина стены: середина наружной грани, нормаль наружу, длина (м).
@@ -1097,6 +1140,8 @@ struct StudioPlanStaticKey: Equatable {
     var flagged: [Int: Set<Int>]
     var selectionRoom: Int?
     var prefs: StudioPlanPrefs
+    var networks = 0
+    var dark = false
 }
 
 /// «Вид и привязки» для рисования плана: какие размеры, в каких единицах, шаг сетки.
@@ -1107,6 +1152,8 @@ struct StudioPlanPrefs: Equatable {
     var snapGrid = false
     /// «Вид плана: Текстуры» — пол текстурой отделки; иначе цвет по типу комнаты.
     var textures = false
+    /// Крупный шрифт системы: подписи плана растут вместе с ним (до полутора раз).
+    var typeScale: CGFloat = 1
 
     /// Длина с единицей («4,08 м», «408 см»), язык и единицы приложения.
     func length(_ metres: Double) -> String { StudioNumber.length(metres, units: units) }
@@ -1151,10 +1198,15 @@ struct StudioPlanScene {
     /// Круглая ручка поворота у выбранного предмета — на экране, там же, где её ловит касание (`selectionGrips`);
     /// nil — предмет на экране меньше 36 pt (поворот — кнопкой меню или двумя пальцами).
     var rotateGrip: CGPoint?
+    /// Слой «Сети» (рисуется поверх стен, если включён).
+    var networks = StudioNetworkDrawing()
 }
 
 @MainActor
 final class StudioPlanModel: ObservableObject {
+    /// UserDefaults: подсказка «коснитесь названия ещё раз — меню комнаты» уже показана.
+    static let roomMenuHintKey = "studio.hint.roomMenu"
+
     // Кэш по ревизии
     @Published private(set) var placed: [StudioPlanRoom] = []
     private(set) var source: [StudioRoom] = []
@@ -1271,12 +1323,15 @@ final class StudioPlanModel: ObservableObject {
         let labels = PlanWalls.numbered(roomPlan).map { side in
             (number: side.number, mid: room.toApartment(side.point(side.length / 2)), out: turned(side.normal * -1), length: side.length)
         }
-        let scanned = proposalIndex == nil ? plan.objects.map { PlanRect(center: $0.center, width: $0.width, depth: $0.depth, rotation: $0.rotation) } : []
+        let scanned = proposalIndex == nil ? ProStudioController.scannedFurniture(plan) : []
         let body = WallBody(plan: plan)
         var result = StudioPlanRoom(plan: plan, body: body, outline: outline, furniture: furniture, fills: fills, icons: icons,
                                     floorImage: image, floorColor: color, kindFill: StudioPlanDraw.roomFill(kind), name: plan.name,
-                                    area: plan.netFloorArea, label: label, wallLabels: labels, scanned: scanned)
+                                    area: plan.netFloorArea, label: label, wallLabels: labels, scanned: scanned,
+                                    scannedIcons: scanned.map { ProStudioView.icon($0.kind, name: $0.name) })
         result.outerLabels = outerLabels(result)
+        let names = WallNames(roomPlan)
+        result.wallMarks = Dictionary(labels.map { ($0.number, names.mark($0.number)) }, uniquingKeysWith: { first, _ in first })
         return result
     }
 
@@ -1365,11 +1420,13 @@ final class StudioPlanModel: ObservableObject {
 
     private var fitScale: CGFloat { fitScale(in: freeRect) }
 
-    var transform: StudioPlanTransform {
+    var transform: StudioPlanTransform { transform(zoom: zoomValue, pan: panValue) }
+
+    private func transform(zoom: CGFloat, pan: CGSize) -> StudioPlanTransform {
         let free = freeRect
-        return StudioPlanTransform(screenCenter: CGPoint(x: free.midX + panValue.width, y: free.midY + panValue.height),
+        return StudioPlanTransform(screenCenter: CGPoint(x: free.midX + pan.width, y: free.midY + pan.height),
                                    planCenter: PlanPoint(x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2),
-                                   scale: fitScale * zoomValue)
+                                   scale: fitScale * zoom)
     }
 
     func fit(animated: Bool) {
@@ -1424,12 +1481,61 @@ final class StudioPlanModel: ObservableObject {
                       height: point.y - free.midY - CGFloat(anchor.y - center.y) * scale)
     }
 
-    /// Выбранный предмет ушёл под лист снизу (`bottom` — от нижнего края холста): план сдвигается вверх, чтобы предмет
-    /// с подписью размеров встал над листом, а меню над ним — ниже верхних кнопок (`top`). Масштаб не меняется.
+    /// План подстроен под выбранный предмет: вид до этого и после.
+    private var selectionLift: (zoom: CGFloat, pan: CGSize, toZoom: CGFloat, toPan: CGSize)?
+
+    /// Открыт лист предмета (`bottom` — его верх от нижнего края холста): предмет — посередине того, что осталось свободным, вместе с
+    /// меню над ним и подписью размеров под ним. План был вписан целиком — ещё и приближается, иначе предмет с ноготь; приблизил
+    /// человек — масштаб его, и пока предмет виден, вид не трогаем.
     func reveal(_ selection: ProStudioController.Selection?, bottom: CGFloat, top: CGFloat) {
-        guard drag.isFree, let rect = selectionRect(selection) else { return }
-        // Под предметом — подпись размеров и ручка поворота (~46 pt), над ним — тёмное меню (~58 pt).
-        reveal(rect, bottom: bottom + 46, top: top + 58)
+        guard drag.isFree, size.height > 0, let item = selectedItem(selection)?.item else { return }
+        // Над предметом — меню (~58 pt), под ним — подпись размеров и ручка поворота (~46 pt).
+        let area = CGRect(x: 16, y: top + 62, width: size.width - 32, height: size.height - bottom - 48 - top - 62)
+        guard area.width > 80, area.height > 40 else {
+            if let rect = selectionRect(selection) { reveal(rect, bottom: bottom + 46, top: top + 58) }
+            return
+        }
+        var base = (zoom: zoomValue, pan: panValue)
+        if let lift = selectionLift, stays(zoom: lift.toZoom, pan: lift.toPan) {
+            base = (lift.zoom, lift.pan)
+        } else if let lift = sheetLift, untouched(since: lift) {
+            base.pan = lift.before
+        }
+        let before = transform(zoom: base.zoom, pan: base.pan)
+        let corners = item.footprint.corners.map { before.screen($0) }
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        guard let left = xs.min(), let right = xs.max(), let up = ys.min(), let down = ys.max() else { return }
+        let rect = CGRect(x: left, y: up, width: max(1, right - left), height: max(1, down - up))
+        let whole = abs(base.zoom - 1) < 0.001
+        guard whole || !area.contains(rect) else {
+            settleSelection()
+            return
+        }
+        let closer = min(area.width * 0.5 / rect.width, area.height * 0.75 / rect.height)
+        let zoom = whole ? min(3, max(1, closer)) : base.zoom
+        let center = PlanPoint(x: item.footprint.corners.map(\.x).reduce(0, +) / 4, y: item.footprint.corners.map(\.y).reduce(0, +) / 4)
+        let target = pan(keeping: center, at: CGPoint(x: area.midX, y: area.midY), zoom: zoom)
+        selectionLift = (base.zoom, base.pan, zoom, target)
+        sheetLift = nil
+        guard !stays(zoom: zoom, pan: target) else { return }
+        set(zoom: zoom, pan: target, animated: true)
+    }
+
+    /// Лист предмета закрыт: план, который подвинули ради него и с тех пор не трогали, — на прежнее место.
+    func settleSelection() {
+        guard let lift = selectionLift else { return }
+        selectionLift = nil
+        guard drag.isFree, stays(zoom: lift.toZoom, pan: lift.toPan) else { return }
+        set(zoom: lift.zoom, pan: lift.pan, animated: true)
+    }
+
+    /// Вид стоит (или ещё едет) туда, куда его поставили.
+    private func stays(zoom: CGFloat, pan: CGSize) -> Bool {
+        func same(_ z: CGFloat, _ p: CGSize) -> Bool { abs(z - zoom) < 0.0001 && abs(p.width - pan.width) <= 1 && abs(p.height - pan.height) <= 1 }
+        if let lastTarget, !same(lastTarget.zoom, lastTarget.pan) { return false }
+        if same(zoomValue, panValue) { return true }
+        guard let animation, !animation.isCancelled else { return false }
+        return lastTarget != nil
     }
 
     /// Прямоугольник на экране уходит под лист или карточку снизу: план сдвигается вверх (не выше `top`).
@@ -1696,6 +1802,7 @@ final class StudioPlanModel: ObservableObject {
         scene.prefs = host.planPrefs
         scene.flagged = host.flagged
         scene.hidden = hiddenItem
+        scene.networks = host.networks
         if !dynamic {
             var rooms: [StudioPlanRoom]
             if let cached = neighboured, cached.token == placedToken { rooms = cached.rooms } else {
@@ -1759,7 +1866,7 @@ final class StudioPlanModel: ObservableObject {
     /// Размер текста подписи (кэш: на кадр плана одни и те же строки; ключ — шрифт и строка, без описания через
     /// отражение на каждом кадре). Правка ручками добавляет новые подписи размеров — кэш чистится только изредка.
     func textSize(_ text: String, _ kind: StudioPlanFont) -> CGSize {
-        let key = StudioPlanTextKey(kind: kind, text: text)
+        let key = StudioPlanTextKey(kind: kind, text: text, scale: StudioPlanFont.scale)
         if let size = textSizes[key] { return size }
         let raw = (text as NSString).size(withAttributes: [.font: kind.ui])
         let size = CGSize(width: ceil(raw.width), height: ceil(raw.height))
@@ -1771,9 +1878,9 @@ final class StudioPlanModel: ObservableObject {
 
     /// Подписи без наложений. Порядок важности: текущая комната, потом комнаты по площади. Название с площадью —
     /// одной строкой в левом верхнем углу (как на макете); не входит — в две строки, длинное название с переносом,
-    /// одно название, то же мельче, вдоль длинной стороны узкой комнаты, в крайнем случае — одна площадь.
+    /// одно название, вдоль длинной стороны узкой комнаты.
     /// Названия обходят места длин стен. Длины стен — только целиком внутри комнаты и ни на что не налезая
-    /// (текущая комната и «Стены» — зелёные, остальные при крупном масштабе — серые).
+    /// (текущая комната и «Стены» — крупнее, остальные при крупном масштабе — серые).
     func labelLayout(_ rooms: [StudioPlanRoom], host: StudioPlanCanvas, scene: StudioPlanScene) -> StudioPlanLabelLayout {
         let key = StudioPlanLabelKey(cache: cacheToken &+ rooms.count, transform: transformToken, size: size, focus: host.focus,
                                      tool: host.tool, prefs: scene.prefs, names: scene.layers.labels, dimensions: scene.layers.dimensions)
@@ -1865,7 +1972,7 @@ final class StudioPlanModel: ObservableObject {
                 }
                 // Текущую комнату подписываем всегда (мелко, по центру, пусть и тесно); остальные — только если место есть.
                 if chosen == nil, index == host.focus {
-                    let lines: [(text: String, kind: StudioPlanFont)] = name.isEmpty ? [(area, .areaSmall)] : [(name, .nameSmall)]
+                    let lines: [(text: String, kind: StudioPlanFont)] = name.isEmpty ? [(area, .area)] : [(name, .name)]
                     let label = buildRoomLabel(StudioPlanLabelVariant(lines: lines), room: index, corner: false, box: box, center: center)
                     if clear(label.rect, of: taken, pad: 0) { chosen = label }
                 }
@@ -1976,6 +2083,15 @@ final class StudioPlanModel: ObservableObject {
     private func roomPoint(_ room: Int, _ screen: CGPoint) -> PlanPoint { source[room].toRoom(transform.plan(screen)) }
 
     /// Предмет под пальцем: сначала текущая комната, потолочные — только со слоем «Потолок».
+    /// Комната, чей снятый камерой предмет под пальцем.
+    private func scannedRoom(at screen: CGPoint) -> Int? {
+        guard let host, host.planLayers.furniture else { return nil }
+        let point = transform.plan(screen)
+        return placed.indices.first { room in
+            placed[room].scanned.contains { PlanMath.contains($0.footprint.corners, point) }
+        }
+    }
+
     func item(at screen: CGPoint) -> StudioItemRef? {
         guard let host, host.planLayers.furniture else { return nil }
         let order = [host.focus] + source.indices.filter { $0 != host.focus }
@@ -2092,6 +2208,7 @@ final class StudioPlanModel: ObservableObject {
             host.actions.select(hit.room, hit.item)
             return
         }
+        if let hit = scannedRoom(at: screen), host.actions.adopt?(hit, roomPoint(hit, screen)) == true { return }
         if let label = wallLabel(at: screen) {
             Haptics.selection()
             openLength(label.pick, outside: label.outer)
@@ -2104,6 +2221,11 @@ final class StudioPlanModel: ObservableObject {
         }
         if let room = roomLabel(at: screen) ?? room(at: transform.plan(screen)) {
             host.actions.select(room, nil)
+            // Меню комнаты открывается повторным касанием названия — один раз подсказать, что оно есть.
+            if host.actions.roomMenu != nil, !UserDefaults.standard.bool(forKey: Self.roomMenuHintKey) {
+                UserDefaults.standard.set(true, forKey: Self.roomMenuHintKey)
+                host.actions.notify("Коснитесь названия комнаты ещё раз — переименовать, отделка, размеры".tr)
+            }
         } else {
             host.actions.select(nil, nil)
         }
@@ -2540,7 +2662,7 @@ final class StudioPlanModel: ObservableObject {
             // Длину меняет предыдущая стена (тянутая уходит параллельно себе) — её новый размер и показываем.
             let changed = StudioPlanMath.wallDrag(plan: original, wall: number, by: PlanPoint(x: 0, y: 0))?.previous ?? number
             if let side = PlanWalls.numbered(preview.plan).first(where: { $0.number == changed }) {
-                host.actions.notify(String(format: "Стена %lld — %@".tr, changed, host.planPrefs.length(side.length)))
+                host.actions.notify(WallNames(preview.plan).name(changed) + " — " + host.planPrefs.length(side.length))
             }
             return true
         case .opening, .column:
@@ -2600,41 +2722,47 @@ final class StudioPlanModel: ObservableObject {
 
 /// Шрифты подписей плана: один размер для рисования (`font`) и для раскладки и касаний (`ui`).
 enum StudioPlanFont {
-    /// `nameSmall`, `areaSmall` — для тесных комнат при мелком масштабе (всё ещё читается, но не спорит с планом).
-    case name, area, nameSmall, areaSmall, wall, wallFocus, outer, pill
+    case name, area, wall, wallFocus, outer, pill
+
+    /// Не мельче 13 — и растут с крупным шрифтом системы (до полутора раз: план должен остаться планом).
+    static var scale: CGFloat { min(1.5, max(1, UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 100) / 100)) }
+
+    private var size: CGFloat {
+        switch self {
+        case .name, .wallFocus, .pill: return 14
+        case .area, .wall, .outer: return 13
+        }
+    }
 
     var ui: UIFont {
+        let size = size * Self.scale
         switch self {
-        case .name: return .systemFont(ofSize: 11, weight: .bold)
-        case .area: return .systemFont(ofSize: 10, weight: .semibold)
-        case .nameSmall: return .systemFont(ofSize: 9.5, weight: .bold)
-        case .areaSmall: return .systemFont(ofSize: 9, weight: .semibold)
-        case .wall, .outer: return .monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
-        case .wallFocus: return .monospacedDigitSystemFont(ofSize: 11, weight: .bold)
-        case .pill: return .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        case .name: return .systemFont(ofSize: size, weight: .bold)
+        case .area: return .systemFont(ofSize: size, weight: .semibold)
+        case .wall, .outer, .pill: return .monospacedDigitSystemFont(ofSize: size, weight: .semibold)
+        case .wallFocus: return .monospacedDigitSystemFont(ofSize: size, weight: .bold)
         }
     }
 
     var font: Font {
+        let size = size * Self.scale
         switch self {
-        case .name: return .system(size: 11, weight: .bold)
-        case .area: return .system(size: 10, weight: .semibold)
-        case .nameSmall: return .system(size: 9.5, weight: .bold)
-        case .areaSmall: return .system(size: 9, weight: .semibold)
-        case .wall, .outer: return .system(size: 10.5, weight: .semibold).monospacedDigit()
-        case .wallFocus: return .system(size: 11, weight: .bold).monospacedDigit()
-        case .pill: return .system(size: 12, weight: .semibold).monospacedDigit()
+        case .name: return .system(size: size, weight: .semibold)
+        case .area: return .system(size: size, weight: .semibold)
+        case .wall, .outer, .pill: return .system(size: size, weight: .semibold).monospacedDigit()
+        case .wallFocus: return .system(size: size, weight: .semibold).monospacedDigit()
         }
     }
 
     /// Строка площади: рисуется светлее названия.
-    var isArea: Bool { self == .area || self == .areaSmall }
+    var isArea: Bool { self == .area }
 }
 
 /// Ключ кэша размеров подписей (`StudioPlanModel.textSize`): шрифт и строка.
 struct StudioPlanTextKey: Hashable {
     let kind: StudioPlanFont
     let text: String
+    let scale: CGFloat
 }
 
 /// Вариант подписи комнаты: строки и поворот (вдоль длинной стороны узкой комнаты, читается снизу вверх).
@@ -2642,35 +2770,24 @@ struct StudioPlanLabelVariant {
     var lines: [(text: String, kind: StudioPlanFont)]
     var rotated = false
 
-    /// Варианты по убыванию удобства, группами (в каждой группе раскладка пробует сначала угол, потом центр):
-    /// название с площадью — в строку, в две строки, с переносом длинного названия; одно название; то же мельче;
-    /// вдоль длинной стороны узкой комнаты (`tall`); в крайнем случае — одна площадь.
+    /// Варианты по убыванию удобства, группами (в каждой группе раскладка пробует сначала угол, потом центр): название с
+    /// площадью — в строку, в две строки, с переносом; тесно — одно название без площади, потом вдоль длинной стороны узкой
+    /// комнаты (`tall`). Мельче подпись не становится: что не прочитать, того на плане нет.
     static func tiers(name: String, area: String, tall: Bool) -> [[StudioPlanLabelVariant]] {
         typealias V = StudioPlanLabelVariant
         guard !name.isEmpty else {
-            var last = [V(lines: [(area, .areaSmall)])]
-            if tall { last.append(V(lines: [(area, .areaSmall)], rotated: true)) }
-            return [[V(lines: [(area, .area)])], last]
+            return [[V(lines: [(area, .area)])] + (tall ? [V(lines: [(area, .area)], rotated: true)] : [])]
         }
-        let oneLine = name + " · " + area
-        var full = [V(lines: [(oneLine, .name)]), V(lines: [(name, .name), (area, .area)])]
+        var full = [V(lines: [(name + " · " + area, .name)]), V(lines: [(name, .name), (area, .area)])]
         var bare = [V(lines: [(name, .name)])]
-        var small = [V(lines: [(name, .nameSmall), (area, .areaSmall)])]
-        var smallBare = [V(lines: [(name, .nameSmall)])]
         if let (first, second) = wrapped(name) {
             full.append(V(lines: [(first, .name), (second, .name), (area, .area)]))
             bare.append(V(lines: [(first, .name), (second, .name)]))
-            small.append(V(lines: [(first, .nameSmall), (second, .nameSmall), (area, .areaSmall)]))
-            smallBare.append(V(lines: [(first, .nameSmall), (second, .nameSmall)]))
         }
-        var tiers = [full, bare, small + smallBare]
-        if tall {
-            tiers.append([V(lines: [(name, .name), (area, .area)], rotated: true), V(lines: [(name, .name)], rotated: true),
-                          V(lines: [(name, .nameSmall)], rotated: true)])
-        }
-        var last = [V(lines: [(area, .areaSmall)])]
-        if tall { last.append(V(lines: [(area, .areaSmall)], rotated: true)) }
-        tiers.append(last)
+        var tiers = [full]
+        if tall { tiers.append([V(lines: [(name, .name), (area, .area)], rotated: true)]) }
+        tiers.append(bare)
+        if tall { tiers.append([V(lines: [(name, .name)], rotated: true)]) }
         return tiers
     }
 
@@ -2773,16 +2890,16 @@ enum StudioPlanDraw {
     // Цвета макета (Layout.dc.html) — токенами темы: светлая сцена, сетка 24 px, тёмные стены и подписи, зелёные размеры.
     // Линии сетки — чернила с прозрачностью, по светлоте как макетные #E4EAE7 и #EEF2F0 (метровые — с учётом того,
     // что ложатся поверх мелких).
-    static let stage = Theme.meshBase
+    static let stage = Theme.background
     static let major = Theme.ink.opacity(0.05)
     static let minor = Theme.ink.opacity(0.025)
     static let wall = Theme.ink
-    static let glass = Theme.sky                                             // #2F6BFF
+    static let glass = Theme.sky
     static let roomName = Theme.inkSecondary
     static let roomArea = Theme.muted
     static let dimension = Theme.inkSecondary
     static let wallSize = Theme.accentDeep
-    static let alarm = Theme.danger                                          // #E5484D
+    static let alarm = Theme.danger
 
     /// Пастель пола по типу комнаты — как на макете (кухня, спальня, гостиная, детская), остальные в той же гамме.
     /// Токены темы с прозрачностью: пол ложится на светлую подложку комнаты, оттенок близок к макетному.
@@ -2792,9 +2909,9 @@ enum StudioPlanDraw {
         case .bedroom: return Theme.meshBlue.opacity(0.13)
         case .living: return Theme.meshMint.opacity(0.08)
         case .kids: return Theme.meshLilac.opacity(0.11)
-        case .bathroom: return Theme.accentDeep.opacity(0.11)
+        case .bathroom: return Theme.sky.opacity(0.10)
         case .hall: return Theme.meshPeach.opacity(0.08)
-        case .office: return Theme.assistantTint
+        case .office: return Theme.panelRaised
         case .cafe: return Theme.meshPeach.opacity(0.2)
         case .shop: return Theme.meshPeach.opacity(0.12)
         case .garage, .warehouse: return Theme.panelRaised
@@ -2806,7 +2923,6 @@ enum StudioPlanDraw {
 
     static func base(_ context: inout GraphicsContext, _ scene: StudioPlanScene) {
         if scene.layers.grid { grid(&context, scene) }
-        vignette(&context, scene)
         shadow(&context, scene)
         for room in scene.rooms { floor(&context, room, scene.transform, textures: scene.prefs.textures) }
         for (index, room) in scene.rooms.enumerated() {
@@ -2815,6 +2931,7 @@ enum StudioPlanDraw {
             furniture(&context, room, index: index, scene)
         }
         for room in scene.rooms { walls(&context, room, scene.transform) }
+        if scene.layers.networks { StudioNetworks.draw(&context, scene.networks, scene.transform) }
         if scene.rooms.count > 1, scene.focus >= 0, scene.rooms.indices.contains(scene.focus), scene.tool != .select || scene.hidden == nil {
             focusOutline(&context, scene.rooms[scene.focus], scene.transform)
         }
@@ -2825,25 +2942,25 @@ enum StudioPlanDraw {
         let t = scene.transform
         for guide in scene.guides {
             var path = Path(); path.move(to: t.screen(guide.0)); path.addLine(to: t.screen(guide.1))
-            context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         for gap in scene.gaps { dimensionLine(&context, from: t.screen(gap.from), to: t.screen(gap.to), text: scene.prefs.length(gap.length), capsule: true) }
         if scene.landing.count == 4 { landing(&context, scene) }
         if let item = scene.selected { selection(&context, item, scene) }
         if let wall = scene.pickedWall {
             var path = Path(); path.move(to: t.screen(wall.from)); path.addLine(to: t.screen(wall.to))
-            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.accent), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.fill), style: StrokeStyle(lineWidth: 5, lineCap: .round))
             if let label = scene.pickedLabel { pill(&context, text: label.text, at: label.point, tint: scene.invalid ? alarm : Theme.accent) }
         }
         if let opening = scene.pickedOpening {
             let a = t.screen(opening.from), b = t.screen(opening.to)
             var path = Path(); path.move(to: a); path.addLine(to: b)
-            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.accent), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.fill), style: StrokeStyle(lineWidth: 6, lineCap: .round))
             for p in [a, b] { handle(&context, at: p) }
         }
         if let column = scene.pickedColumn, column.count >= 3 {
             var path = Path(); path.addLines(column.map { t.screen($0) }); path.closeSubpath()
-            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.accent), lineWidth: 2)
+            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.pick), lineWidth: 2)
         }
         measure(&context, scene)
     }
@@ -2874,19 +2991,11 @@ enum StudioPlanDraw {
         }
     }
 
-    private static func vignette(_ context: inout GraphicsContext, _ scene: StudioPlanScene) {
-        let rect = CGRect(origin: .zero, size: scene.size)
-        let gradient = Gradient(stops: [.init(color: .clear, location: 0.55),
-                                        .init(color: Color(red: 0.588, green: 0.627, blue: 0.686).opacity(0.22), location: 1)])
-        context.fill(Path(rect), with: .radialGradient(gradient, center: CGPoint(x: rect.midX, y: rect.midY), startRadius: 0,
-                                                     endRadius: max(rect.width, rect.height) * 0.75))
-    }
-
     private static func shadow(_ context: inout GraphicsContext, _ scene: StudioPlanScene) {
         var path = Path()
         for room in scene.rooms where room.outline.count >= 3 { path.addLines(room.outline.map { scene.transform.screen($0) }); path.closeSubpath() }
         context.drawLayer { layer in
-            layer.addFilter(.shadow(color: Color(red: 0.157, green: 0.196, blue: 0.275).opacity(0.22), radius: 11, x: 0, y: 14))
+            layer.addFilter(.shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8))
             layer.fill(path, with: .color(Theme.panel))
         }
     }
@@ -2908,11 +3017,7 @@ enum StudioPlanDraw {
     }
 
     private static func scanned(_ context: inout GraphicsContext, _ room: StudioPlanRoom, _ t: StudioPlanTransform) {
-        for rect in room.scanned {
-            var path = Path(); path.addLines(rect.corners.map { t.screen($0) }); path.closeSubpath()
-            context.fill(path, with: .color(Color.gray.opacity(0.35)))
-            context.stroke(path, with: .color(Color.gray.opacity(0.6)), lineWidth: 0.8)
-        }
+        for (item, icon) in zip(room.scanned, room.scannedIcons) { piece(&context, item, fill: Theme.faint, icon: icon, t: t, flagged: false) }
     }
 
     private static func furniture(_ context: inout GraphicsContext, _ room: StudioPlanRoom, index: Int, _ scene: StudioPlanScene) {
@@ -2927,50 +3032,59 @@ enum StudioPlanDraw {
         }
     }
 
-    /// Предмет: скруглённый прямоугольник, тонкая обводка, белый значок.
+    /// Предмет: светлая заливка его цветом, тонкая обводка и узнаваемый рисунок сверху — спинка и подушки дивана, изголовье
+    /// кровати, дверцы шкафа (`StudioPlanGlyph`, видно при любом масштабе). Рисунка нет — значок, где он помещается.
     static func piece(_ context: inout GraphicsContext, _ item: DesignFurniture, fill: Color, icon: String, t: StudioPlanTransform, flagged: Bool) {
         let corners = item.footprint.corners.map { t.screen($0) }
+        guard corners.count == 4 else { return }
         let path = rounded(corners, radius: min(4, t.scale * 0.04))
-        let style: StrokeStyle = item.isCeiling ? StrokeStyle(lineWidth: 1, dash: [3, 2]) : StrokeStyle(lineWidth: 1)
-        context.fill(path, with: .color(fill.opacity(item.isCeiling ? 0.5 : (item.isMounted ? 0.75 : 0.92))))
-        context.stroke(path, with: .color(Theme.ink.opacity(0.35)), style: style)
+        let style: StrokeStyle = item.isCeiling ? StrokeStyle(lineWidth: 1, dash: [3, 2]) : StrokeStyle(lineWidth: 1.2)
+        context.fill(path, with: .color(Theme.panel.opacity(item.isCeiling ? 0.4 : 0.9)))
+        context.fill(path, with: .color(fill.opacity(item.isCeiling ? 0.2 : 0.38)))
+        context.stroke(path, with: .color(Theme.ink.opacity(0.6)), style: style)
         let size = CGFloat(min(item.width, item.depth)) * t.scale
         let mirrored = item.mirrored == true
-        // Лицевая сторона: тёмная черта вдоль двух третей переднего края, от левого угла (у отражённого — от правого).
-        // Так видно и поворот на 180°, и «Отразить».
-        if size >= 16, corners.count == 4 {
-            let center = CGPoint(x: corners.map(\.x).reduce(0, +) / 4, y: corners.map(\.y).reduce(0, +) / 4)
-            func inward(_ p: CGPoint) -> CGPoint {
-                let dx = center.x - p.x, dy = center.y - p.y, d = max(1, hypot(dx, dy))
-                return CGPoint(x: p.x + dx / d * 3.5, y: p.y + dy / d * 3.5)
+        let shapes = StudioPlanGlyph.shapes(kind: item.kind, name: item.name, width: item.width, depth: item.depth)
+        if size >= 7, !shapes.isEmpty {
+            // Доли предмета → экран: 0 — у стены, 1 — лицо; у отражённого лево и право меняются местами.
+            func at(_ p: SIMD2<Double>) -> CGPoint {
+                let u = CGFloat(mirrored ? 1 - p.x : p.x), v = CGFloat(p.y)
+                let back = CGPoint(x: corners[0].x + (corners[1].x - corners[0].x) * u, y: corners[0].y + (corners[1].y - corners[0].y) * u)
+                let front = CGPoint(x: corners[3].x + (corners[2].x - corners[3].x) * u, y: corners[3].y + (corners[2].y - corners[3].y) * u)
+                return CGPoint(x: back.x + (front.x - back.x) * v, y: back.y + (front.y - back.y) * v)
             }
-            let from = inward(mirrored ? corners[2] : corners[3]), to = inward(mirrored ? corners[3] : corners[2])
-            var mark = Path()
-            mark.move(to: from)
-            mark.addLine(to: CGPoint(x: from.x + (to.x - from.x) * 2 / 3, y: from.y + (to.y - from.y) * 2 / 3))
-            context.stroke(mark, with: .color(Theme.ink.opacity(0.55)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            var lines = Path()
+            for shape in shapes {
+                switch shape {
+                case .line(let points):
+                    lines.addLines(points.map(at))
+                case .box(let a, let b):
+                    lines.addLines([at(a), at(SIMD2(b.x, a.y)), at(b), at(SIMD2(a.x, b.y))])
+                    lines.closeSubpath()
+                case .oval(let middle, let radius):
+                    let around = (0..<24).map { step -> CGPoint in
+                        let angle = Double(step) / 24 * 2 * .pi
+                        return at(SIMD2(middle.x + cos(angle) * radius.x, middle.y + sin(angle) * radius.y))
+                    }
+                    lines.addLines(around)
+                    lines.closeSubpath()
+                }
+            }
+            context.stroke(lines, with: .color(Theme.ink.opacity(0.5)), lineWidth: size >= 26 ? 1.1 : 0.8)
         }
-        if size >= 22 {
+        if shapes.isEmpty, size >= 22 {
             var image = context.resolve(Image(systemName: icon))
-            image.shading = .color(Theme.onAccent)
+            image.shading = .color(Theme.ink.opacity(0.65))
             let side = min(22, size * 0.5)
             let center = t.screen(PlanPoint(x: item.x, y: item.y))
-            if mirrored {
-                context.drawLayer { layer in
-                    layer.translateBy(x: center.x, y: center.y)
-                    layer.scaleBy(x: -1, y: 1)
-                    layer.draw(image, in: CGRect(x: -side / 2, y: -side / 2, width: side, height: side))
-                }
-            } else {
-                context.draw(image, in: CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side))
-            }
+            context.draw(image, in: CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side))
         }
         if flagged {
             context.stroke(path, with: .color(alarm), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
             let top = corners.min { $0.y < $1.y } ?? .zero
-            let badge = CGRect(x: top.x - 8, y: top.y - 8, width: 16, height: 16)
+            let badge = CGRect(x: top.x - 9, y: top.y - 9, width: 18, height: 18)
             context.fill(Path(ellipseIn: badge), with: .color(alarm))
-            context.draw(Text("!").font(.system(size: 11, weight: .heavy)).foregroundColor(Theme.onAccent), at: CGPoint(x: badge.midX, y: badge.midY))
+            context.draw(Text("!").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onStatus), at: CGPoint(x: badge.midX, y: badge.midY))
         }
     }
 
@@ -3055,8 +3169,8 @@ enum StudioPlanDraw {
     private static func focusOutline(_ context: inout GraphicsContext, _ room: StudioPlanRoom, _ t: StudioPlanTransform) {
         guard room.outline.count >= 3 else { return }
         var path = Path(); path.addLines(room.outline.map { t.screen($0) }); path.closeSubpath()
-        context.fill(path, with: .color(Theme.accent.opacity(0.05)))
-        context.stroke(path, with: .color(Theme.accent), lineWidth: 1.5)
+        context.fill(path, with: .color(Theme.fill.opacity(0.10)))
+        context.stroke(path, with: .color(Theme.pick), lineWidth: 1.5)
     }
 
     // MARK: Подписи
@@ -3082,7 +3196,7 @@ enum StudioPlanDraw {
             context.drawLayer { layer in
                 layer.addFilter(.shadow(color: Theme.panel, radius: 1.6))
                 for label in inner {
-                    // Текущая комната и «Стены» — зелёные, как на макете; остальные комнаты — тише, серым.
+                    // Текущая комната и «Стены» — жирнее; остальные комнаты — тише, серым.
                     let color = label.kind == .wallFocus ? wallSize : roomArea
                     wallText(&layer, Text(label.text).font(label.kind.font).foregroundColor(color), label)
                 }
@@ -3093,6 +3207,22 @@ enum StudioPlanDraw {
             wallText(&context, Text(label.text).font(label.kind.font).foregroundColor(dimension), label)
         }
         for line in layout.overall { dimensionLine(&context, from: line.from, to: line.to, text: line.text, capsule: false) }
+        if scene.tool == .walls || scene.tool == .openings, scene.rooms.indices.contains(scene.focus) { numbers(&context, scene.rooms[scene.focus], scene.transform) }
+    }
+
+    /// «Стена Б» в карточке и голосом — та, на которой кружок с этой буквой. Стоит на самой стене, с наружной стороны: внутри
+    /// подписана длина.
+    private static func numbers(_ context: inout GraphicsContext, _ room: StudioPlanRoom, _ t: StudioPlanTransform) {
+        let radius = 11 * StudioPlanFont.scale
+        for label in room.wallLabels where CGFloat(label.length) * t.scale >= radius * 2.4 {
+            let middle = t.screen(label.mid)
+            let shift = radius * 0.6
+            let at = CGPoint(x: middle.x + CGFloat(label.out.x) * shift, y: middle.y + CGFloat(label.out.y) * shift)
+            let circle = Path(ellipseIn: CGRect(x: at.x - radius, y: at.y - radius, width: radius * 2, height: radius * 2))
+            context.fill(circle, with: .color(Theme.bar))
+            context.stroke(circle, with: .color(Theme.panel), lineWidth: 1.5)
+            context.draw(Text(verbatim: room.wallMarks[label.number] ?? "\(label.number)").font(StudioPlanFont.wall.font).foregroundColor(Theme.onBar), at: at)
+        }
     }
 
     /// Длина стены в центре своей подписи; у вертикальной стены — повёрнута вдоль неё (читается снизу вверх).
@@ -3122,7 +3252,7 @@ enum StudioPlanDraw {
         let ink = capsule ? Theme.ink.opacity(0.6) : dimension.opacity(0.6)
         context.stroke(path, with: .color(ink), lineWidth: 1)
         let middle = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-        let resolved = context.resolve(Text(text).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(capsule ? Theme.ink : dimension))
+        let resolved = context.resolve(Text(text).font(StudioPlanFont.wall.font).foregroundColor(capsule ? Theme.ink : dimension))
         let size = resolved.measure(in: CGSize(width: 200, height: 40))
         let box = CGRect(x: -size.width / 2 - 6, y: -size.height / 2 - 2, width: size.width + 12, height: size.height + 4)
         // Вертикальная линия — подпись вдоль неё (повёрнута), чтобы не вылезать за край экрана.
@@ -3138,7 +3268,7 @@ enum StudioPlanDraw {
     // MARK: Выбор
 
     /// Синяя рамка выбранного предмета (как на макете) — синий токен темы.
-    static let selectionTint = Theme.sky
+    static let selectionTint = Theme.pick
 
     /// Выбранный предмет: рамка на 3 pt снаружи, ручки по углам (у крошечного — без них), подпись «220 × 95 см» под ним
     /// (касание — лист «Размер») и круглая ручка поворота в строке подписи (у совсем мелкого на экране — без неё).
@@ -3182,23 +3312,25 @@ enum StudioPlanDraw {
         let t = scene.transform
         let points = scene.landing.map { t.screen($0) }
         var path = Path(); path.addLines(points); path.closeSubpath()
-        context.fill(path, with: .color(Theme.accent.opacity(0.12)))
-        context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+        context.fill(path, with: .color(Theme.fill.opacity(0.18)))
+        context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
         let minY = points.map(\.y).min() ?? 0
-        let midX = (points.map(\.x).min() ?? 0) / 2 + (points.map(\.x).max() ?? 0) / 2
+        let left: CGFloat = points.map(\.x).min() ?? 0
+        let right: CGFloat = points.map(\.x).max() ?? 0
+        let midX = (left + right) / 2
         var text = "сюда встанет".tr
         if let title = scene.landingTitle, !title.isEmpty { text = title.tr + " · " + text }
         pill(&context, text: text, at: CGPoint(x: midX, y: minY - 18), tint: Theme.accentDeep)
     }
 
     /// Круглая ручка: белая, с цветной обводкой.
-    static func handle(_ context: inout GraphicsContext, at p: CGPoint, tint: Color = Theme.accent, radius: CGFloat = 5) {
+    static func handle(_ context: inout GraphicsContext, at p: CGPoint, tint: Color = Theme.pick, radius: CGFloat = 5) {
         let r = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
         context.fill(Path(ellipseIn: r), with: .color(Theme.panel))
         context.stroke(Path(ellipseIn: r), with: .color(tint), lineWidth: 2)
     }
 
-    /// Подпись размера под выбранным предметом: синяя капсула, белый текст.
+    /// Подпись размера под выбранным предметом: жёлтая плашка, чёрный текст.
     @discardableResult
     private static func caption(_ context: inout GraphicsContext, text: String, at center: CGPoint) -> CGRect {
         let resolved = context.resolve(Text(text).font(StudioPlanFont.wallFocus.font).foregroundColor(Theme.onAccent))
@@ -3207,7 +3339,7 @@ enum StudioPlanDraw {
         let shape = Path(roundedRect: box, cornerRadius: box.height / 2)
         context.drawLayer { layer in
             layer.addFilter(.shadow(color: Theme.glassShadow, radius: 4, x: 0, y: 2))
-            layer.fill(shape, with: .color(selectionTint))
+            layer.fill(shape, with: .color(Theme.fill))
         }
         context.draw(resolved, at: center)
         return box
@@ -3231,14 +3363,14 @@ enum StudioPlanDraw {
         let points = scene.measure.map { t.screen($0) }
         if points.count == 2 {
             var path = Path(); path.move(to: points[0]); path.addLine(to: points[1])
-            context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 2, lineCap: .round))
             let length = scene.measure[0].distance(to: scene.measure[1])
             pill(&context, text: scene.prefs.length(length), at: CGPoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 - 18), tint: Theme.accent)
         }
         for p in points {
             let r = CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)
-            context.fill(Path(ellipseIn: r), with: .color(Theme.accent))
-            context.stroke(Path(ellipseIn: r), with: .color(Theme.panel), lineWidth: 2.5)
+            context.fill(Path(ellipseIn: r), with: .color(Theme.fill))
+            context.stroke(Path(ellipseIn: r), with: .color(Theme.ink), lineWidth: 2)
         }
     }
 }

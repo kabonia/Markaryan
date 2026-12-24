@@ -429,5 +429,27 @@ do {
     check(back.rooms.count == draft.rooms.count && back.rooms.map(\.id) == draft.rooms.map(\.id) && back.underlay == underlay, "черновик")
 } catch { check(false, "черновик: \(error)") }
 
+// Черновик — у каждого объекта свой; прежний общий остаётся у объекта, где рисование открыли первым; контур не теряется.
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("sketch-draft-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    SketchDraft.root = root
+    var old = sketch
+    old.underlay = underlay
+    try JSONEncoder().encode(old).write(to: root.appendingPathComponent("draft.json"))
+    try Data([1]).write(to: root.appendingPathComponent("underlay.jpg"))
+    let a = UUID(), b = UUID()
+    check(SketchDraft.load(a)?.rooms.map(\.id) == old.rooms.map(\.id), "прежний черновик — у первого объекта")
+    check(SketchDraft.underlayURL(underlay, object: a).map { FileManager.default.fileExists(atPath: $0.path) } == true, "подложка переехала")
+    check(SketchDraft.load(b) == nil, "у второго объекта — пусто")
+    SketchDraft.save(PlanSketch(name: "Б", ceilingHeight: 3), object: b)
+    SketchDraft.save(contours: [1: [P(0, 0), P(2, 0)], 0: []], object: b)
+    check(SketchDraft.load(b)?.name == "Б" && SketchDraft.load(a)?.name == old.name, "черновики не смешались")
+    check(SketchDraft.contours(b) == [1: [P(0, 0), P(2, 0)]] && SketchDraft.contours(a).isEmpty, "незамкнутый контур сохранён")
+    SketchDraft.clear(b)
+    check(SketchDraft.load(b) == nil && SketchDraft.contours(b).isEmpty && SketchDraft.load(a) != nil, "очищен только свой")
+} catch { check(false, "черновики по объектам: \(error)") }
+
 print(failures == 0 ? "PlanSketch tests passed" : "PlanSketch: \(failures) problems")
 if failures > 0 { exit(1) }

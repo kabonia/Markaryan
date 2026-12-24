@@ -4,6 +4,26 @@ import SwiftUI
 // Localizable.xcstrings; нет перевода — показываем как есть. Язык — по настройке iPhone.
 extension String {
     var tr: String { Bundle.main.localizedString(forKey: self, value: self, table: nil) }
+
+    /// Единица после числа: «5 коробок», «47 точек»; на других языках — обычный перевод.
+    func trUnit(_ count: Double) -> String { AppLanguage.isRussian ? UnitWords.after(count, self) : tr }
+}
+
+extension String {
+    /// Перевод строки с числами внутри: «Плитка 600×600 мм — пол» ищется в каталоге как «Плитка {n}×{n} мм — пол», числа
+    /// возвращаются на места по порядку.
+    var trNumbers: String {
+        let exact = tr
+        guard exact == self, !AppLanguage.isRussian,
+              let numbers = try? NSRegularExpression(pattern: "[0-9]+(?:[.,\u{00A0}\u{202F}][0-9]+)*") else { return exact }
+        let whole = NSRange(startIndex..., in: self)
+        let found = numbers.matches(in: self, range: whole).compactMap { Range($0.range, in: self).map { String(self[$0]) } }
+        guard !found.isEmpty else { return exact }
+        let key = numbers.stringByReplacingMatches(in: self, range: whole, withTemplate: "{n}")
+        let pieces = key.tr.components(separatedBy: "{n}")
+        guard key.tr != key, pieces.count == found.count + 1 else { return exact }
+        return zip(pieces, found).map { $0 + $1 }.joined() + (pieces.last ?? "")
+    }
 }
 
 extension Substring {
@@ -44,9 +64,19 @@ enum Units {
         return f.string(from: NSNumber(value: value)) ?? String(value)
     }
 
+    // MARK: Крупное число, единица — в подписи: «18,4», ниже «площадь, м²»
+
+    /// В футах единица остаётся при числе: «198 sq ft», «8′ 10″».
+    static func number(area squareMeters: Double) -> String { imperial ? area(squareMeters) : number(squareMeters, digits: 1) }
+    static func number(length meters: Double) -> String { imperial ? length(meters) : number(meters, digits: 2) }
+    /// «площадь, м²»; `title` — русский ключ.
+    static func areaUnitTitle(_ title: String) -> String { imperial ? title.tr : title.tr + ", " + "м²".tr }
+    static func lengthUnitTitle(_ title: String) -> String { imperial ? title.tr : title.tr + ", " + "м".tr }
+
     /// Длина: «8,00 м» или «26′ 3″» (до дюйма; меньше фута — «5 ½″»).
     static func length(_ meters: Double, digits: Int = 2) -> String {
-        guard imperial else { return "\(number(meters, digits: digits)) " + "м".tr }
+        // NaN, бесконечность и огромные длины (ввод «99999999999999999999′») — метрами: Int() на них падает.
+        guard imperial, meters.isFinite, abs(meters) < 1e6 else { return "\(number(meters, digits: digits)) " + "м".tr }
         let totalInches = (meters / 0.0254 * 2).rounded() / 2   // до ½ дюйма
         let feet = Int(totalInches / 12)
         let inches = totalInches - Double(feet) * 12

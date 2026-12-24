@@ -202,7 +202,7 @@ struct OpeningPriceLine: Hashable, Identifiable {
 /// с монтажным комплектом, подоконник, откосы, отлив, сетки. Дверь: полотно с коробкой, наличники, доборы, фурнитура,
 /// механизм, порог и установка. Считаются только проёмы с выбранным типом — без типа цена неизвестна в разы.
 enum OpeningCatalog {
-    static let priceNote = "Цены окон и дверей — ориентир по крупным городам, 2026. Укажите свою цену, если есть счёт."
+    static let priceNote = "Цены окон и дверей — примерные, по крупным городам, 2026. Есть счёт — впишите свою."
     static let windowsGroup = "Окна"
     static let doorsGroup = "Двери"
 
@@ -231,26 +231,11 @@ enum OpeningCatalog {
     /// Все окна и двери объекта одним списком: одинаковые позиции сложены по `code`, дверь между двумя комнатами
     /// (`OpeningTwins`) — один раз, с типом той стороны, где он выбран, и с толщиной перегородки по скану.
     static func lines(for plans: [FloorPlan], factor: Double) -> [OpeningPriceLine] {
-        var skip = Set<OpeningTwins.Place>()
-        var thickness: [OpeningTwins.Place: Double] = [:]
-        for match in OpeningTwins.matches(in: plans) {
-            let first = plans[match.first.plan].segments[match.first.segment]
-            let second = plans[match.second.plan].segments[match.second.segment]
-            let firstTyped = first.window != nil || first.door != nil
-            let secondTyped = second.window != nil || second.door != nil
-            skip.insert(firstTyped || !secondTyped ? match.second : match.first)
-            if let wall = match.thickness { thickness[match.first] = wall; thickness[match.second] = wall }
-        }
-        var all: [OpeningPriceLine] = []
-        for (p, plan) in plans.enumerated() {
-            for (s, segment) in plan.segments.enumerated() where segment.kind != .wall {
-                let place = OpeningTwins.Place(plan: p, segment: s)
-                guard !skip.contains(place) else { continue }
-                all += lines(for: segment, wallThickness: thickness[place] ?? 0, factor: factor)
-            }
-        }
-        return ordered(merged(all))
+        list(OpeningTwins.once(in: plans).flatMap { lines(for: plans[$0.place.plan].segments[$0.place.segment], wallThickness: $0.thickness, factor: factor) })
     }
+
+    /// Строки разных окон и дверей — одним списком: одинаковые сложены, по порядку.
+    static func list(_ lines: [OpeningPriceLine]) -> [OpeningPriceLine] { ordered(merged(lines)) }
 
     /// Строки с одним кодом складываются; ставка — средняя по количеству (итог не меняется).
     static func merged(_ lines: [OpeningPriceLine]) -> [OpeningPriceLine] {
@@ -278,7 +263,7 @@ enum OpeningCatalog {
     private static func ordered(_ lines: [OpeningPriceLine]) -> [OpeningPriceLine] {
         func rank(_ code: String) -> Int {
             let parts: [(prefix: String, rank: Int)] = [
-                ("win.install", 4), ("door.install", 4),
+                ("win.install", 4), ("door.install", 4), ("win.own.install", 4), ("door.own.install", 4),
                 ("win.sash.", 1), ("win.laminate", 1), ("door.leaf2.", 1), ("door.oversize", 1), ("door.hardware", 1),
                 ("door.mech.", 1), ("door.balcony.fittings", 1),
                 ("win.sill", 2), ("win.slopes", 2), ("win.ebb", 2), ("win.net", 2),
@@ -657,6 +642,30 @@ enum OpeningTwins {
         let second: Place
         /// Толщина перегородки по скану, м: расстояние между двумя сторонами проёма (0,05–0,45; иначе nil).
         let thickness: Double?
+    }
+
+    /// Окна, двери и проёмы, каждый — один раз: общая дверь двух комнат — той стороной, где вписана своя цена или выбран тип.
+    /// С толщиной стены по скану, м.
+    static func once(in plans: [FloorPlan]) -> [(place: Place, thickness: Double)] {
+        /// Что человек сказал об этой стороне: своя цена важнее типа, при равных — первая комната.
+        func said(_ place: Place) -> Int {
+            let segment = plans[place.plan].segments[place.segment]
+            return segment.ownPrice != nil ? 2 : segment.window != nil || segment.door != nil ? 1 : 0
+        }
+        var skip = Set<Place>()
+        var thickness: [Place: Double] = [:]
+        for match in matches(in: plans) {
+            skip.insert(said(match.second) > said(match.first) ? match.first : match.second)
+            if let wall = match.thickness { thickness[match.first] = wall; thickness[match.second] = wall }
+        }
+        var out: [(place: Place, thickness: Double)] = []
+        for (p, plan) in plans.enumerated() {
+            for (s, segment) in plan.segments.enumerated() where segment.kind != .wall {
+                let place = Place(plan: p, segment: s)
+                if !skip.contains(place) { out.append((place, thickness[place] ?? 0)) }
+            }
+        }
+        return out
     }
 
     /// Пары id отрезков: одна и та же дверь, увиденная из двух комнат. Первый — из комнаты, что раньше в списке.

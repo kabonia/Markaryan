@@ -44,7 +44,7 @@ struct AIConsentRecord: Codable, Equatable, Sendable {
 /// Человек не дал согласия — действие отменено, запрос не ушёл.
 struct AIConsentDeclined: LocalizedError {
     /// Без слов «сеть», «доступ», «разреш»: по ним помощник принял бы отказ за обрыв связи или системное разрешение.
-    static let key = "Нужно согласие на передачу данных ИИ‑сервисам: запрос не отправлен, кредиты не списаны. Дать согласие: Профиль → Голосовой помощник → Конфиденциальность."
+    static let key = "Нужно согласие на передачу данных ИИ‑сервисам: запрос не отправлен, кредиты не списаны. Дать его можно в «Данные и аккаунт», строка «Согласие на ИИ»."
     var errorDescription: String? { Bundle.main.localizedString(forKey: Self.key, value: Self.key, table: nil) }
 }
 
@@ -72,6 +72,8 @@ final class AIConsent {
     private(set) var record: AIConsentRecord?
     /// Окно сейчас на экране (о чём спрашиваем).
     private(set) var asking: AIConsentKind?
+    /// О чём спрашивали в последний раз: кнопка «Разрешить» в сообщении открывает окно с теми же словами.
+    private(set) var lastAsked: AIConsentKind?
     /// Номер окна: растёт с каждым показом. Ответ старого окна (сторож, закрытие) не трогает новое.
     private(set) var prompt = 0
     /// Показать окно номер `prompt`; ответ — в любом случае: `answer(_:prompt:)` (кнопка) или `unshown(prompt:)`
@@ -108,6 +110,7 @@ final class AIConsent {
 
     func require(_ kind: AIConsentKind, askAgain: Bool = false) async -> Bool {
         if isGranted { return true }
+        lastAsked = kind
         // «Не сейчас» только что: остальные запросы того же действия не спрашивают снова (но не новое действие человека).
         if !askAgain, let declinedAt, now().timeIntervalSince(declinedAt) < Self.quietAfterDecline { return false }
         guard let present else { return false }

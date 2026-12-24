@@ -53,19 +53,22 @@ enum ReelImages {
     }
 }
 
-/// Цвета ролика — те же, что токены светлой темы (Theme), но в UIColor: рисуем не на главном потоке.
+/// Цвета ролика — те же, что токены дня (Theme), но в UIColor: рисуем не на главном потоке.
 private enum ReelInk {
-    static let accent = UIColor(red: 0.055, green: 0.561, blue: 0.431, alpha: 1)       // #0E8F6E
-    static let accentSoft = UIColor(red: 0.098, green: 0.706, blue: 0.549, alpha: 1)   // #19B48C
-    static let accentDeep = UIColor(red: 0.039, green: 0.420, blue: 0.325, alpha: 1)   // #0A6B53
-    static let mint = UIColor(red: 0.263, green: 0.878, blue: 0.663, alpha: 1)         // #43E0A9
-    static let ink = UIColor(red: 0.078, green: 0.086, blue: 0.102, alpha: 1)          // #14161A
-    static let muted = UIColor(red: 0.420, green: 0.435, blue: 0.471, alpha: 1)        // #6B6F78
-    static let track = UIColor(red: 0.933, green: 0.941, blue: 0.957, alpha: 1)        // #EEF0F4
-    static let shade = UIColor(red: 0.024, green: 0.055, blue: 0.086, alpha: 1)        // #060E16
-    static let hero = [UIColor(red: 0.090, green: 0.659, blue: 0.518, alpha: 1),       // #17A884
-                       UIColor(red: 0.043, green: 0.478, blue: 0.408, alpha: 1),       // #0B7A68
-                       UIColor(red: 0.039, green: 0.310, blue: 0.420, alpha: 1)]       // #0A4F6B
+    private static func rgb(_ hex: UInt32) -> UIColor {
+        UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    /// Текст на белой карточке.
+    static let accent = rgb(0x55585D)
+    /// Жёлтая заливка полос и знака.
+    static let signal = rgb(0xFFC400)
+    static let ink = rgb(0x17181A)
+    static let muted = rgb(0x55585D)
+    static let track = rgb(0xECECE9)
+    static let shade = rgb(0x0B0C0D)
+    /// Финал: графит, чуть светлее сверху.
+    static let hero = [rgb(0x2B2D31), rgb(0x1F2124), rgb(0x17181A)]
 }
 
 /// Холст кадра: контекст с началом координат слева сверху и единица масштаба (1 — кадр 1080 по короткой стороне).
@@ -190,7 +193,7 @@ struct ReelFrameRenderer {
             headline = attributed(scene.headline, font: .systemFont(ofSize: size, weight: .heavy), color: .white, kern: -0.022 * size, lineHeight: size * 1.04)
             headlineSize = measure(headline, width: width)
         }
-        let kicker = attributed(scene.kicker, font: .systemFont(ofSize: 30 * u, weight: .heavy), color: ReelInk.mint, kern: 3 * u)
+        let kicker = attributed(scene.kicker, font: .systemFont(ofSize: 30 * u, weight: .heavy), color: ReelInk.signal, kern: 3 * u)
         let kickerSize = measure(kicker, width: width)
 
         let chipsTop = bottom - chipsBlock
@@ -250,9 +253,9 @@ struct ReelFrameRenderer {
         capsule.lineWidth = 1.2 * u
         capsule.stroke()
         let dotRect = CGRect(x: rect.minX + pad.width, y: rect.midY - dot / 2, width: dot, height: dot)
-        ReelInk.mint.withAlphaComponent(0.3).setFill()
+        ReelInk.signal.withAlphaComponent(0.3).setFill()
         UIBezierPath(ovalIn: dotRect.insetBy(dx: -4 * u, dy: -4 * u)).fill()
-        ReelInk.mint.setFill()
+        ReelInk.signal.setFill()
         UIBezierPath(ovalIn: dotRect).fill()
         label.draw(at: CGPoint(x: dotRect.maxX + 12 * u, y: rect.minY + pad.height))
         c.ctx.restoreGState()
@@ -334,7 +337,7 @@ struct ReelFrameRenderer {
                 UIBezierPath(roundedRect: track, cornerRadius: bar / 2).fill()
                 let grow = ReelEase.appear(local, start: 0.6 + Double(index) * 0.12, length: 0.7)
                 let filled = CGRect(x: track.minX, y: track.minY, width: max(bar, track.width * CGFloat(row.share * grow)), height: bar)
-                if grow > 0.01 { fillGradient(UIBezierPath(roundedRect: filled, cornerRadius: bar / 2), colors: [ReelInk.accentSoft, ReelInk.accentDeep], horizontal: filled, c) }
+                if grow > 0.01 { fillGradient(UIBezierPath(roundedRect: filled, cornerRadius: bar / 2), colors: [ReelInk.signal, ReelInk.signal], horizontal: filled, c) }
                 y += rowHeight + rowGap
             }
         }
@@ -360,7 +363,7 @@ struct ReelFrameRenderer {
             switch index {
             case 0: return attributed(line, font: .systemFont(ofSize: 46 * u, weight: .bold), color: .white, alignment: .center)
             case 1: return attributed(line, font: .monospacedDigitSystemFont(ofSize: 42 * u, weight: .semibold), color: UIColor.white.withAlphaComponent(0.95), alignment: .center)
-            default: return attributed(line, font: .systemFont(ofSize: 36 * u, weight: .semibold), color: ReelInk.mint, alignment: .center)
+            default: return attributed(line, font: .systemFont(ofSize: 36 * u, weight: .semibold), color: ReelInk.signal, alignment: .center)
             }
         }
         let lineHeights = lines.map { measure($0, width: width).height }
@@ -387,14 +390,15 @@ struct ReelFrameRenderer {
             drawImage(mark, in: markRect, c)
             c.ctx.restoreGState()
         } else {
-            fillGradient(UIBezierPath(roundedRect: markRect, cornerRadius: markRect.width * 0.24), colors: [ReelInk.accentSoft, ReelInk.accentDeep], horizontal: nil, c)
+            fillGradient(UIBezierPath(roundedRect: markRect, cornerRadius: markRect.width * 0.24), colors: [ReelInk.signal, ReelInk.signal], horizontal: nil, c)
         }
         c.ctx.restoreGState()
         y += markSize + 48 * u
 
         let a = ReelEase.appear(local, start: 0.2, length: 0.55)
+        let drop = CGFloat(1 - a) * 30 * u
         withShadow(c, blur: 16 * u, alpha: 0.25) {
-            draw(headline, in: CGRect(x: (w - width) / 2, y: y + (1 - a) * 30 * u, width: width, height: headlineHeight + 4 * u), alpha: a, c)
+            draw(headline, in: CGRect(x: (w - width) / 2, y: y + drop, width: width, height: headlineHeight + 4 * u), alpha: a, c)
         }
         y += headlineHeight
         guard !lines.isEmpty else { return }
@@ -441,7 +445,7 @@ struct ReelFrameRenderer {
             drawImage(mark, in: icon, c)
             c.ctx.restoreGState()
         } else {
-            fillGradient(UIBezierPath(roundedRect: icon, cornerRadius: side * 0.24), colors: [ReelInk.accentSoft, ReelInk.accentDeep], horizontal: nil, c)
+            fillGradient(UIBezierPath(roundedRect: icon, cornerRadius: side * 0.24), colors: [ReelInk.signal, ReelInk.signal], horizontal: nil, c)
         }
         let name = attributed(script.language.brand, font: .systemFont(ofSize: 32 * u, weight: .bold), color: UIColor.white.withAlphaComponent(0.95))
         let size = name.size()
@@ -506,7 +510,7 @@ struct ReelFrameRenderer {
         return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
     }
 
-    /// Изумрудный фон героя 135°: #17A884 → #0B7A68 → #0A4F6B.
+    /// Графитовый фон финала 135°.
     private func drawHero(_ c: ReelCanvas) {
         guard let gradient = CGGradient(colorsSpace: Self.colorSpace, colors: ReelInk.hero.map(\.cgColor) as CFArray, locations: [0, 0.5, 1]) else { return }
         c.ctx.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: c.size.width, y: c.size.height), options: [])

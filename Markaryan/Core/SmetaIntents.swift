@@ -17,19 +17,26 @@ import SwiftUI
     static var language: SiriLanguage { SiriLanguage(code: AppLanguage.code) }
     static var symbol: String { CalculationEngine.currencySymbol }
 
-    /// Объекты для Siri и «Команд» (без «Без объекта»).
+    /// Объекты для Siri и «Команд»: без «Без объекта» и без архива — трату в архивном объекте на экранах не увидеть.
     static func projects(_ store: AppStore) -> [SmetaProjectEntity] {
-        store.objects.map { SmetaProjectEntity(id: $0.id, name: $0.displayName.tr) }
+        choices(store).filter { !$0.archived }.map { SmetaProjectEntity(id: $0.id, name: $0.name) }
     }
 
-    /// Куда записать: названный объект; иначе открытый; иначе единственный. nil — объектов несколько, а открыта работа
-    /// «Без объекта»: Siri переспросит.
-    static func target(_ entity: SmetaProjectEntity?, store: AppStore) -> UUID? {
-        if let entity, store.projectWorkspaces.contains(where: { $0.id == entity.id }) { return entity.id }
-        if store.inObject, let active = store.activeProjectID { return active }
-        let objects = store.objects
-        if objects.count == 1 { return objects[0].id }
-        return objects.isEmpty ? store.activeProjectID : nil
+    static func choices(_ store: AppStore) -> [SiriTarget.Choice] {
+        store.objects.map { SiriTarget.Choice(id: $0.id, name: $0.displayName.tr, archived: $0.id != store.activeProjectID && MaketObjectArchive.shared.contains($0.id)) }
+    }
+
+    /// Куда записать: названный объект; иначе открытый; иначе единственный живой. Живых несколько, а открыта работа «Без объекта» —
+    /// Siri спросит (`question`). Названный — в архиве: туда не пишем, говорим об этом и ждём другой.
+    static func target(_ parameter: IntentParameter<SmetaProjectEntity?>, question: IntentDialog, store: AppStore) throws -> UUID {
+        switch SiriTarget.pick(parameter.wrappedValue?.id, open: store.inObject ? store.activeProjectID : nil, from: choices(store)) {
+        case .object(let id): return id
+        case .loose: return store.activeProjectID ?? AppStore.looseWorkID
+        case .ask: throw parameter.needsValueError(question)
+        case .archived(let name):
+            let text: LocalizedStringResource = "Объект «\(name)» в архиве. Верните его в «Моих объектах» или назовите другой."
+            throw parameter.needsValueError(IntentDialog(text))
+        }
     }
 
     /// Сделать `change` в объекте `id`. Открыт другой — откроем нужный на время и вернём прежний в том же такте
@@ -49,14 +56,6 @@ import SwiftUI
         let lines = workspace.budgetItems.filter(\.included).map { SiriBudget.Line(title: $0.title, planned: $0.planned, actual: $0.actual) }
         return SiriBudget(project: workspace.displayName.tr, spent: workspace.budgetActual, planned: workspace.budgetPlanned,
                           limit: ObjectBudget.limit(id), lines: lines)
-    }
-
-    /// Статья бюджета — как у голосовой команды в объекте (VoiceAction): «плитка» → «Отделка», «кровля» → «Кровля».
-    static func article(for item: String, store: AppStore) -> String {
-        var words = item
-        for word in ["бюджет", "budget"] { words = words.replacingOccurrences(of: word, with: " ", options: .caseInsensitive) }
-        if case .spend(_, let article)? = VoiceAction.parse("потратил 1 на " + words, store: store) { return article }
-        return store.budgetItems.first?.title ?? "Отделка"
     }
 }
 
@@ -81,9 +80,12 @@ struct SmetaProjectQuery: EntityStringQuery {
         SmetaIntentStore.projects(SmetaIntentStore.store())
     }
 
-    /// «на даче» → «Дача»: слова сравниваются по основе.
+    /// «на даче» → «Дача»: слова сравниваются по основе. Среди живых такого нет, а в архиве есть — его: Siri скажет, что он в архиве.
     @MainActor func entities(matching string: String) async throws -> [SmetaProjectEntity] {
-        SmetaIntentStore.projects(SmetaIntentStore.store()).filter { SiriText.matches($0.name, query: string) }
+        let store = SmetaIntentStore.store()
+        let live = SmetaIntentStore.projects(store).filter { SiriText.matches($0.name, query: string) }
+        guard live.isEmpty else { return live }
+        return SmetaIntentStore.choices(store).filter { $0.archived && SiriText.matches($0.name, query: string) }.map { SmetaProjectEntity(id: $0.id, name: $0.name) }
     }
 }
 
@@ -106,11 +108,12 @@ struct AddExpenseIntent: AppIntent {
         let what = SiriText.lowerFirst(item ?? "")
         guard !what.isEmpty else { throw $item.needsValueError("На что потратили? Например: плитка или доставка") }
         let store = SmetaIntentStore.store()
-        guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("В какой объект записать?") }
+        let id = try SmetaIntentStore.target($project, question: "В какой объект записать?", store: store)
         let sum = min(amount, 1_000_000_000).rounded()
         let expense = SmetaIntentStore.within(id, store: store) { () -> SiriExpense in
-            let article = SmetaIntentStore.article(for: what, store: store)
-            VoiceAction.spend(sum, item: article).apply(store: store)
+            // Трата — со словами «на что»: в «Потрачено» видно не только сумму.
+            let article = store.spendArticle(for: what)
+            store.addSpend(sum, what: what, article: article, source: .voice)
             // Как у чека: в журнале объекта видно, что это была за трата.
             store.addDiary(SiriReply.fill("Трата через Siri: %@ — %@ → «%@»".tr, [CalculationEngine.money(sum), what, article.tr]))
             return SiriExpense(amount: sum, item: what, article: article)
@@ -133,7 +136,7 @@ struct BudgetStatusIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let store = SmetaIntentStore.store()
-        guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("По какому объекту?") }
+        let id = try SmetaIntentStore.target($project, question: "По какому объекту?", store: store)
         let budget = SmetaIntentStore.budget(id, store: store)
         store.track("siri_budget")
         let reply = SiriReply.status(budget, language: SmetaIntentStore.language, symbol: SmetaIntentStore.symbol, tr: { $0.tr })
@@ -152,11 +155,16 @@ struct AddProjectTaskIntent: AppIntent {
     @Parameter(title: "Объект") var project: SmetaProjectEntity?
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        let title = SiriText.upperFirst(text ?? "")
+        var title = SiriText.upperFirst(text ?? ""), date = due, spoken: NikaWhen?
         guard !title.isEmpty else { throw $text.needsValueError("Что нужно сделать?") }
+        // «Позвонить плиточнику завтра в 9» — срок из самих слов, а не в названии задачи.
+        if date == nil, let hit = NikaWhen.find(in: title, now: Date(), calendar: .current), !hit.rest.isEmpty {
+            title = SiriText.upperFirst(hit.rest)
+            spoken = hit.when
+            date = hit.when.due(.current)
+        }
         let store = SmetaIntentStore.store()
-        guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("В какой объект добавить?") }
-        let date = due
+        let id = try SmetaIntentStore.target($project, question: "В какой объект добавить?", store: store)
         let result = SmetaIntentStore.within(id, store: store) { () -> (name: String, open: Int) in
             if let date {
                 store.addProjectTask(title: title, assignee: "", dueDate: date, notes: "")
@@ -166,8 +174,9 @@ struct AddProjectTaskIntent: AppIntent {
             return (store.projectDisplayName.tr, store.projectTasks.filter { $0.status != .done }.count)
         }
         store.track("siri_task")
-        let reply = SiriReply.taskAdded(title: title, project: result.name, open: result.open,
-                                        due: date?.formatted(.dateTime.day().month(.wide)), tr: { $0.tr })
+        let day = date?.formatted(.dateTime.day().month(.wide))
+        let when = spoken.map { NikaDeed.when($0, now: Date(), calendar: .current, tr: { $0.tr }, date: { $0.formatted(.dateTime.day().month(.wide)) }) }
+        let reply = SiriReply.taskAdded(title: title, project: result.name, open: result.open, due: when ?? day, tr: { $0.tr })
         return .result(dialog: "\(reply)")
     }
 }
@@ -179,7 +188,7 @@ struct AddProjectTaskIntent: AppIntent {
 /// задачи и расчёты — без открытия приложения; что нужно показать (студия, скан, функции) — приложение откроется,
 /// и помощник продолжит там. Переспросил — Siri спросит и вернётся с ответом.
 struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
-    static let title: LocalizedStringResource = "Спросить помощника"
+    static let title: LocalizedStringResource = "Спросить Нику"
     static let description = IntentDescription("Любая просьба своими словами: посчитать материалы и работу, ответить по бюджету и задачам, записать трату или задачу, открыть нужный экран.")
     /// Бюджет и задачи — личное: на заблокированном iPhone Siri сначала попросит разблокировать.
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -234,17 +243,30 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     /// Нить разговора с Siri: «посчитай плитку» → «какая площадь?» → «двадцать метров». Через 5 минут — заново.
     private var history: [AssistantTurn] = []
     private var lastAt = Date.distantPast
-    /// Трата или бюджет ждут «да» (Siri переспросила): что сделать после ответа.
+    /// Действие ответа: команда приложения или дело — запись в объект (`NikaDeed`).
+    private struct Step {
+        var action: AssistantAction
+        var command: AssistantCommand?
+        var deed: NikaDeed?
+
+        var needsScreen: Bool { deed?.needsScreen ?? command.map(SiriAssistant.needsScreen) ?? false }
+        var known: Bool { deed != nil || command != nil }
+    }
+    /// Трата, бюджет или оплата ждут «да», а «отметь клей» — какой именно (Siri переспросила): что сделать после ответа.
     private struct Held {
-        var steps: [(action: AssistantAction, command: AssistantCommand?)]
+        var steps: [Step]
         var reply: AssistantReply
         var request: AssistantRequest
+        /// Из чего выбрать: ответ решает, что делать первым шагом.
+        var options: [NikaBook.Option] = []
         var at = Date()
     }
     private var held: Held?
+    /// Просьба ждёт «да» на кредит за ответ (бесплатные вопросы кончились): после «да» — отвечаем на неё.
+    private var heldPay: (said: String, price: Int, at: Date)?
     /// Как вернуть последнюю трату, бюджет, задачу или запись («Siri, спроси СтройПлан 3D» → «отмени»).
     private var lastUndo: AssistantDataUndo?
-    /// Её строка в журнале «Что делал ИИ»: «отмени» через Siri отменяет через журнал.
+    /// Её строка в журнале «Что делал ИИ»: «отмени» через Siri отменяет через журнал. У дел (задача со сроком, отметка) — только она.
     private var lastUndoEntry: UUID?
     /// Для журнала: просьба, по которой Siri действует (после «да» — исходная, а не «да»).
     private var journalSaid = ""
@@ -254,21 +276,45 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         lastAt = Date()
         let store = SmetaIntentStore.store()
         // «Отмени» сразу после записи через Siri — без сервера.
-        if let undo = lastUndo, held == nil, AssistantSpeech.isUndo(said) {
+        if lastUndo != nil || lastUndoEntry != nil, held == nil, AssistantSpeech.isUndo(said) {
+            let undo = lastUndo, entry = lastUndoEntry
             lastUndo = nil
-            let entry = lastUndoEntry
             lastUndoEntry = nil
-            let ok = undo.revert(entry: entry, store: store)
+            let ok = undo.map { $0.revert(entry: entry, store: store) } ?? entry.map { AIActionLog.shared.undo($0) } ?? false
             if ok { store.flush() }
             let words = ok ? (HumanVoice.voiceSetting == "male" ? "Вернул как было." : "Вернула как было.").tr : "Это уже поменяли — возвращать нечего".tr
             remember(said, words)
             return .answer(words)
         }
+        // Ответ на «дальше 1 кредит за ответ, продолжить?»: «да» — отвечаем на ту просьбу, «нет» — ничего не тратим.
+        if let waiting = heldPay {
+            heldPay = nil
+            if Date().timeIntervalSince(waiting.at) < VoiceAssistantModel.heldLimit {
+                switch AssistantConfirm.answer(said) {
+                case .yes:
+                    NikaPay.shared.agree(waiting.price)
+                    return await handle(waiting.said)
+                case .no:
+                    NikaPay.shared.decline()
+                    return .answer(NikaPayText.declined)
+                case .other:
+                    break
+                }
+            }
+        }
         // Ответ на «записать трату …?»: «да» — записываем, «нет» — ничего не трогаем; другая фраза — новая просьба.
         if let waiting = held {
             held = nil
             if Date().timeIntervalSince(waiting.at) < VoiceAssistantModel.heldLimit {
+                // «Аванс или первый этап?» — «аванс», «первый».
+                if !waiting.options.isEmpty, let one = NikaBook.pick(said, from: waiting.options) {
+                    journalSaid = waiting.request.text
+                    var steps = waiting.steps
+                    steps[0].deed = one.deed
+                    return await carry(steps, reply: waiting.reply, request: waiting.request, said: said, store: store)
+                }
                 switch AssistantConfirm.answer(said) {
+                case .yes where !waiting.options.isEmpty: break
                 case .yes:
                     journalSaid = waiting.request.text
                     return await run(waiting.steps, reply: waiting.reply, request: waiting.request, said: said, store: store)
@@ -289,7 +335,12 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         let reply: AssistantReply
         let started = Date()
         do {
-            reply = try await AssistantClient.ask(request)
+            reply = try await AssistantClient.ask(request, pay: .agreedOnly)
+        } catch let need as NikaPayNeeded {
+            // Бесплатные вопросы кончились: окна у Siri нет — спрашиваем голосом. Недавно отказались — не переспрашиваем.
+            guard !NikaPay.shared.declinedRecently else { return .answer(NikaPayText.declined) }
+            heldPay = (said, need.price, Date())
+            return .question(NikaPayText.spoken(price: need.price))
         } catch {
             // Согласие отозвали, пока Siri спрашивала. Окна не было (приложение не на экране) — спросим в приложении;
             // человек сам нажал «Не сейчас» — так и ответить.
@@ -299,42 +350,65 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             }
             return .answer(Self.failure(error))
         }
-        AssistantMemory.shared.apply(remember: reply.remember, forget: reply.forget)
-        let context = Self.context(store)
-        let commands = reply.actions.map { (action: $0, command: AssistantActionMapper.command($0, context: context)) }
+        // У Siri спросить «Запомнить это?» негде: запоминается только то, что попросили запомнить.
+        AssistantMemory.shared.learn(remember: reply.remember, forget: reply.forget, said: said)
+        let context = Self.context(store, said: said)
+        let steps = reply.actions.map { Step(action: $0, command: AssistantActionMapper.command($0, context: context), deed: AssistantActionMapper.deed($0, context: context)) }
         // Что‑то нужно показать — всё делает приложение (и то, что можно было бы сделать здесь: порядок важен).
-        if commands.contains(where: { $0.command.map(Self.needsScreen) ?? false }) {
+        if steps.contains(where: \.needsScreen) {
             remember(said, reply.say)
             return .openApp(reply, request)
         }
-        // Трата и бюджет — только после «да»: то, что до них (задача, заметка), — сразу; Siri переспросит с суммой.
-        if let cut = commands.firstIndex(where: { $0.command.flatMap(AssistantRisk.of).map { !$0.isPaid } ?? false }) {
-            var done: [AssistantResult] = []
-            for item in commands[..<cut] {
-                guard let command = item.command else { continue }
-                if let result = execute(command, name: item.action.name, store: store) { done.append(result) }
+        return await carry(steps, reply: reply, request: request, said: said, store: store)
+    }
+
+    /// Деньги (трата, бюджет, оплата) — только после «да», «какой клей?» — после ответа: то, что до них, — сразу.
+    private func carry(_ steps: [Step], reply: AssistantReply, request: AssistantRequest, said: String, store: AppStore) async -> Outcome {
+        var steps = steps
+        for index in steps.indices {
+            let ready = steps[index].deed.map { NikaDesk.ready($0, store: store) }
+            var options: [NikaBook.Option] = [], question: String?
+            switch ready {
+            case .ask(let text, let list)?:
+                question = text
+                options = list
+            case .go(let exact, _)?: steps[index].deed = exact
+            default: break
             }
+            var risk: AssistantRisk?
+            if let ready {
+                risk = NikaDesk.risk(ready)
+            } else if let command = steps[index].command, let found = AssistantRisk.of(command), !found.isPaid {
+                risk = found
+            }
+            guard question != nil || risk != nil else { continue }
+            var done: [AssistantResult] = []
+            for item in steps[..<index] { if let result = execute(item, store: store) { done.append(result) } }
             if !done.isEmpty { store.flush() }
-            let rest = Array(commands[cut...])
-            held = Held(steps: rest, reply: reply, request: request)
-            let question = VoiceAssistantModel.question(for: rest.compactMap { $0.command.flatMap(AssistantRisk.of) }, store: store)
-            remember(said, question)
-            return .question(question)
+            let rest = Array(steps[index...])
+            held = Held(steps: rest, reply: reply, request: request, options: options)
+            var asked: [AssistantRisk] = []
+            if let risk { asked.append(risk) }
+            for step in rest.dropFirst() where step.deed == nil {
+                if let command = step.command, let next = AssistantRisk.of(command) { asked.append(next) }
+            }
+            let text = question ?? VoiceAssistantModel.question(for: asked, store: store)
+            remember(said, text)
+            return .question(text)
         }
-        return await run(commands, reply: reply, request: request, said: said, store: store)
+        return await run(steps, reply: reply, request: request, said: said, store: store)
     }
 
     /// Сделать без экрана и сказать итог (второй круг — если считали или что‑то не вышло). said — последняя фраза
     /// человека (после вопроса — его «да»), она и ответ идут в нить разговора.
-    private func run(_ commands: [(action: AssistantAction, command: AssistantCommand?)], reply: AssistantReply, request: AssistantRequest,
-                     said: String, store: AppStore) async -> Outcome {
+    private func run(_ steps: [Step], reply: AssistantReply, request: AssistantRequest, said: String, store: AppStore) async -> Outcome {
         var results: [AssistantResult] = []
-        for item in commands {
-            guard let command = item.command else {
+        for item in steps {
+            guard item.known else {
                 results.append(AssistantResult(name: item.action.name, ok: false, text: "Это я пока не умею".tr))
                 continue
             }
-            if let result = execute(command, name: item.action.name, store: store) { results.append(result) }
+            if let result = execute(item, store: store) { results.append(result) }
         }
         if !results.isEmpty { store.flush() }
         // Посчитали или что‑то не вышло — второй круг: помощник говорит итог по‑человечески.
@@ -347,7 +421,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             next.parentKey = request.requestKey
             next.requestKey = UUID().uuidString
             if let final = try? await AssistantClient.ask(next), !final.say.isEmpty {
-                AssistantMemory.shared.apply(remember: final.remember, forget: final.forget)
+                AssistantMemory.shared.learn(remember: final.remember, forget: final.forget, said: said)
                 remember(said, final.say)
                 return final.expectReply && final.actions.isEmpty ? .question(final.say) : .answer(final.say)
             }
@@ -372,7 +446,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     }
 
     private func makeRequest(_ said: String, store: AppStore) -> AssistantRequest {
-        let context = Self.context(store)
+        let context = Self.context(store, said: said)
         var tools: [AssistantTool] = []
         var names = Set<String>()
         for tool in AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
@@ -382,7 +456,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         let details = [
             "Человек говорит с помощником через Siri: приложение закрыто, экрана нет, ответ Siri прочитает вслух.",
             "Калькулятор здесь не открывается: приложение само посчитает материалы и работу и вернёт итог.",
-            "Траты, задачи, заметки и бюджет записываются без открытия приложения.",
+            "Траты, задачи, заметки, замечания, закупка, отметки и бюджет записываются без открытия приложения.",
             "Студия, скан, функции и звонки — приложение откроется само.",
         ].joined(separator: "\n")
         let screen = AssistantScreenInfo(id: "siri", title: "Siri", details: details)
@@ -394,11 +468,15 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
                                 app: AssistantKnowledge.snapshot(store))
     }
 
-    static func context(_ store: AppStore) -> AssistantContext {
+    static func context(_ store: AppStore, said: String = "") -> AssistantContext {
         let plans = store.floorPlans.map(\.name)
-        var context = AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans, english: !AppLanguage.isRussian,
-                                       features: Dictionary(ShowcaseItem.all.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }))
+        var context = AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans + store.objects.map(\.displayName), english: !AppLanguage.isRussian,
+                                       features: AppGuide.names(whole: store.objectKind.wholeTitle) { $0.tr })
         context.imperial = Units.imperial
+        context.assistantName = AssistantMemory.shared.name
+        // Дела записывает само приложение, поэтому их инструменты уходят и в разговоре с Siri.
+        context.deeds = true
+        context.said = said
         return context
     }
 
@@ -411,11 +489,28 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     }
 
     /// Сделать без экрана. nil — нечего докладывать (отмена).
+    private func execute(_ step: Step, store: AppStore) -> AssistantResult? {
+        let name = step.action.name
+        guard let deed = step.deed else { return step.command.flatMap { execute($0, name: name, store: store) } }
+        switch NikaDesk.ready(deed, store: store) {
+        case .no(let why): return AssistantResult(name: name, ok: false, text: why)
+        case .ask(let question, _): return AssistantResult(name: name, ok: false, text: question)
+        case .go(let exact, _):
+            guard let done = NikaDesk.perform(exact, store: store) else { return AssistantResult(name: name, ok: false, text: "Это уже поменяли".tr) }
+            NikaDesk.installJournalUndo()
+            let undo = NikaDesk.journal(done.undo, project: store.activeProjectID)
+            let entry = AIActionLog.shared.record(source: .voice, tool: name, title: done.title, said: journalSaid, project: store.activeProjectID, undo: undo)
+            lastUndo = nil
+            lastUndoEntry = undo == nil ? nil : entry.id
+            return AssistantResult(name: name, ok: true, text: [done.title, done.detail ?? ""].filter { !$0.isEmpty }.joined(separator: ". "))
+        }
+    }
+
     private func execute(_ command: AssistantCommand, name: String, store: AppStore) -> AssistantResult? {
         let action: VoiceAction
         switch command {
         case .budget(let value): action = .budget(value)
-        case .spend(let value, let item): action = .spend(value, item: item ?? store.budgetItems.first?.title ?? "Отделка")
+        case .spend(let value, let item): action = .spend(value, item: item.map { store.ledger.article(like: $0) } ?? PurchaseArticle.other)
         case .task(let text): action = .task(text)
         case .note(let text): action = .note(text)
         case .objectKind(let kind, let floor): action = .kind(ProjectKind(rawValue: kind) ?? .house, floor: floor)
@@ -446,7 +541,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         var input: [String: String] = [:]
         for field in calc.fields {
             if let spoken = values[field.id] {
-                input[field.id] = spoken.rounded() == spoken ? String(Int(spoken)) : String(format: "%.2f", spoken)
+                input[field.id] = Int(exactly: spoken).map(String.init) ?? String(format: "%.2f", spoken)  // 20 цифр голосом — не Int()
             } else if let value = remembered[field.id], !value.trimmingCharacters(in: .whitespaces).isEmpty {
                 input[field.id] = value
             } else if field.id != "price" && field.id != "labor" {
@@ -455,7 +550,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         }
         if (input["labor"] ?? "").isEmpty, let code = calc.laborCode {
             let guide = store.workPrice(code)
-            if guide.value > 0 { input["labor"] = CalculationEngine.format(guide.value) }
+            if guide.value > 0 { input["labor"] = CalculationEngine.inputText(guide.value) }
         }
         do {
             let result = try CalculationEngine.calculate(calc, values: input)
@@ -474,7 +569,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             store.track("siri_calculator_\(calc.rawValue)")
             return AssistantResult(name: name, ok: true, text: parts.joined(separator: " "))
         } catch {
-            return AssistantResult(name: name, ok: false, text: error.localizedDescription)
+            return AssistantResult(name: name, ok: false, text: (error as? CalculationFailure)?.text { $0.tr } ?? error.localizedDescription)
         }
     }
 
@@ -490,10 +585,10 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     private static func failure(_ error: Error) -> String {
         if let refusal = VoiceAssistantModel.refusal(error) {
             return refusal.status == 402 && !refusal.message.lowercased().contains("приостановлен")
-                ? "Кредиты на балансе закончились. Пополнить можно в приложении: Профиль → «Тарифы и баланс».".tr
+                ? "Кредиты закончились. Пополнить можно в приложении: справа вверху «Кредиты».".tr
                 : refusal.message
         }
-        if case .noServer? = error as? AssistantClientError { return "Умный помощник сейчас недоступен. Попробуйте позже.".tr }
+        if case .noServer? = error as? AssistantClientError { return "ИИ временно недоступен. Попробуйте позже.".tr }
         return "Не получилось связаться с сервером. Проверьте интернет и попробуйте ещё раз.".tr
     }
 }
@@ -501,7 +596,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
 // MARK: Открыть приложение на нужном экране
 
 struct OpenVoiceAssistantIntent: AppIntent {
-    static let title: LocalizedStringResource = "Голосовой помощник"
+    static let title: LocalizedStringResource = "Поговорить с Никой"
     static let description = IntentDescription("Открывает приложение и сразу слушает: трата, задача, скан, смета или вопрос.")
     static let openAppWhenRun = true
 
@@ -513,7 +608,7 @@ struct OpenVoiceAssistantIntent: AppIntent {
 
 struct ScanRoomIntent: AppIntent {
     static let title: LocalizedStringResource = "Скан комнаты"
-    static let description = IntentDescription("Открывает скан комнаты: камера и LiDAR строят точный план за минуту.")
+    static let description = IntentDescription("Открывает скан комнаты: обойдите её с камерой — план готов за 2 минуты.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -524,7 +619,7 @@ struct ScanRoomIntent: AppIntent {
 
 struct OpenEstimateIntent: AppIntent {
     static let title: LocalizedStringResource = "Открыть смету"
-    static let description = IntentDescription("Открывает раздел «Смета»: сметы по документам, калькуляторы и расчёты.")
+    static let description = IntentDescription("Открывает смету объекта: работы и материалы по комнатам.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -535,7 +630,7 @@ struct OpenEstimateIntent: AppIntent {
 
 struct OpenDemoHouseIntent: AppIntent {
     static let title: LocalizedStringResource = "Дом в соснах"
-    static let description = IntentDescription("Открывает демо‑проект «Дом в соснах» в 3D‑студии: прогулка, мебель, отделка и смета.")
+    static let description = IntentDescription("Открывает пример «Дом в соснах» в 3D‑студии: прогулка, мебель, отделка и смета.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -578,7 +673,7 @@ struct SmetaProShortcuts: AppShortcutsProvider {
             "Посчитай в \(.applicationName)",
             "Вопрос в \(.applicationName)",
             "\(.applicationName), помоги"
-        ], shortTitle: "Спросить помощника", systemImageName: "sparkles")
+        ], shortTitle: "Спросить Нику", systemImageName: "sparkles")
         AppShortcut(intent: AddExpenseIntent(), phrases: [
             "Добавь трату в \(.applicationName)",
             "Запиши трату в \(.applicationName)",
@@ -594,7 +689,7 @@ struct SmetaProShortcuts: AppShortcutsProvider {
             "Открой голосового помощника \(.applicationName)",
             "Голосовой помощник \(.applicationName)",
             "Помощник \(.applicationName)"
-        ], shortTitle: "Голосовой помощник", systemImageName: "waveform")
+        ], shortTitle: "Поговорить с Никой", systemImageName: "waveform")
         AppShortcut(intent: AddProjectTaskIntent(), phrases: [
             "Добавь задачу в \(.applicationName)",
             "Новая задача в \(.applicationName)"
@@ -636,8 +731,8 @@ struct SmetaBudgetSnippet: View {
             details
         }
         .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.75))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.75))
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .combine)
     }
@@ -650,7 +745,7 @@ struct SmetaBudgetSnippet: View {
                 Spacer(minLength: 8)
                 Text(verbatim: Brand.name).opacity(0.8)
             }
-            .font(.caption.weight(.bold))
+            .font(.footnote.weight(.bold))
             .foregroundStyle(Color.white.opacity(0.92))
             if let expense {
                 Text(verbatim: CalculationEngine.money(expense.amount))
@@ -660,7 +755,7 @@ struct SmetaBudgetSnippet: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white.opacity(0.88)).lineLimit(2)
             } else {
                 Text(verbatim: budget.project)
-                    .font(.system(size: 26, weight: .heavy)).tracking(-0.6)
+                    .maketFont(26, .heavy, relativeTo: .title).tracking(-0.6)
                     .foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.6)
             }
         }
@@ -696,8 +791,8 @@ struct SmetaBudgetSnippet: View {
     private var bar: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.panelRaised)
-                Capsule().fill(budget.isOver ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient))
+                MaketPlate().fill(Theme.panelRaised)
+                MaketPlate().fill(budget.isOver ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient))
                     .frame(width: max(8, geo.size.width * min(1, budget.share)))
             }
         }
@@ -707,7 +802,7 @@ struct SmetaBudgetSnippet: View {
 
     private func metric(_ title: String, _ value: Double, color: Color, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 2) {
-            Text(title.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
             Text(verbatim: CalculationEngine.money(value)).font(.headline.monospacedDigit()).foregroundStyle(color)
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -716,7 +811,7 @@ struct SmetaBudgetSnippet: View {
     @ViewBuilder private var verdict: some View {
         if budget.cap <= 0 {
             Label("Бюджет не указан — задайте его в объекте", systemImage: "info.circle.fill")
-                .font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
         } else if budget.isOver {
             Label("Перерасход \(CalculationEngine.money(budget.spent - budget.cap))", systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
@@ -731,7 +826,7 @@ struct SmetaBudgetSnippet: View {
             Rectangle().fill(Theme.hairline).frame(height: 1)
             ForEach(Array(budget.top.enumerated()), id: \.offset) { _, line in
                 HStack(spacing: 8) {
-                    Circle().fill(line.isOver ? Theme.danger : Theme.accent).frame(width: 7, height: 7)
+                    Circle().fill(line.isOver ? Theme.danger : Theme.fill).frame(width: 7, height: 7)
                     Text(line.title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(verbatim: CalculationEngine.money(line.actual)).font(.footnote.weight(.semibold).monospacedDigit())
@@ -765,7 +860,7 @@ struct SmetaSiriGuideView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 20) {
                 hero.appearStagger(index: 0)
                 SiriTipView(intent: AddExpenseIntent(), isVisible: $tipVisible)
                 phrases.appearStagger(index: 1)
@@ -776,12 +871,11 @@ struct SmetaSiriGuideView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 12)
             }
-            .padding(20)
-            .readableWidth()
+            .padding(16)
+            .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle("Siri и виджеты")
-        .navigationBarTitleDisplayMode(.large)
+        .pageTitle(Text("Siri и виджеты"))
         .helperScreen("Siri и виджеты")
     }
 
@@ -789,20 +883,18 @@ struct SmetaSiriGuideView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 SmetaSiriOrb(size: 44)
-                Text("Привет, Siri").font(.caption.weight(.heavy)).textCase(.uppercase).tracking(0.8)
-                    .foregroundStyle(Color.white.opacity(0.88))
+                Text("Скажите Siri").font(.headline).foregroundStyle(Theme.onHeroMuted)
             }
             Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
-                .font(.system(size: 26, weight: .heavy)).tracking(-0.6).foregroundStyle(Color.white)
+                .maketFont(26, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.onHero)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.")
-                .font(.subheadline).foregroundStyle(Color.white.opacity(0.88))
+            Text(verbatim: "Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.".tr)
+                .font(.body).foregroundStyle(Theme.onHeroMuted)
+                .wholeWords("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.".tr)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: Theme.raisedShadow, radius: 24, x: 0, y: 12)
+        .maketHero(padding: 18)
     }
 
     private var phrases: some View {
@@ -849,7 +941,7 @@ struct SmetaSiriGuideView: View {
             GradientIconTile("hand.tap.fill", palette: .slate, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Кнопка действия").font(.headline).foregroundStyle(Theme.ink)
-                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Голосовой помощник». Одно нажатие — и можно говорить.")
+                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Поговорить с Никой». Одно нажатие — и можно говорить.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -857,46 +949,6 @@ struct SmetaSiriGuideView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .softCard()
-    }
-}
-
-/// Подсказка в объекте: «Скажите Siri: „Добавь трату в СтройПлан 3D“». Ведёт в «Siri и виджеты»; крестик прячет её насовсем.
-struct SmetaSiriTipCard: View {
-    @AppStorage("siriTipHidden") private var hidden = false
-
-    var body: some View {
-        if !hidden {
-            ZStack(alignment: .topTrailing) {
-                NavigationLink { SmetaSiriGuideView() } label: { card }
-                    .buttonStyle(.pressScale)
-                Button { withAnimation(.snappy) { hidden = true } } label: {
-                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 28, height: 28).background(Theme.panelRaised, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(10)
-                .accessibilityLabel("Скрыть")
-            }
-            .transition(.opacity.combined(with: .scale(scale: 0.97)))
-        }
-    }
-
-    private var card: some View {
-        HStack(spacing: 12) {
-            SmetaSiriOrb(size: 42)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Скажите Siri").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Трата запишется в объект, Siri скажет остаток").font(.caption).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 30)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 18)
     }
 }
 
@@ -922,9 +974,9 @@ private struct SmetaSiriPhrase: Identifiable {
         SmetaSiriPhrase(id: "voice", symbol: "waveform", palette: .violet, phrase: "Открой голосового помощника %@",
                         detail: "Приложение откроется и сразу будет слушать"),
         SmetaSiriPhrase(id: "scan", symbol: "camera.metering.matrix", palette: .blue, phrase: "Сканируй комнату в %@",
-                        detail: "Сразу камера и LiDAR — план за минуту"),
+                        detail: "Сразу камера — план комнаты за 2 минуты"),
         SmetaSiriPhrase(id: "estimate", symbol: "doc.text.fill", palette: .orange, phrase: "Открой смету в %@",
-                        detail: "Сметы, калькуляторы и расчёты"),
+                        detail: "Работы и материалы по комнатам"),
         SmetaSiriPhrase(id: "demo", symbol: "house.lodge.fill", palette: .green, phrase: "Покажи дом в соснах в %@",
                         detail: "Вилла в 3D: прогулка, мебель, отделка и смета"),
         SmetaSiriPhrase(id: "shopping", symbol: "cart.fill", palette: .pink, phrase: "Покажи закупку в %@",
@@ -942,7 +994,7 @@ private struct SmetaSiriPhraseRow: View {
                 Text(verbatim: String(format: "«%@»".tr, SiriReply.fill(phrase.phrase.tr, [Brand.name])))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(phrase.detail.tr).font(.caption).foregroundStyle(Theme.muted)
+                Text(phrase.detail.tr).font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -975,8 +1027,8 @@ private struct SmetaGuideStep: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: "\(number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                .frame(width: 22, height: 22).background(Theme.accentGradient, in: Circle())
+            Text(verbatim: "\(number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                .frame(width: 22, height: 22).background(Theme.accentGradient, in: MaketPlate())
             Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -996,31 +1048,35 @@ private struct SmetaWidgetPreview: View {
     private var home: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(verbatim: Brand.name).font(.caption.weight(.heavy))
+                Text(verbatim: Brand.name).font(.footnote.weight(.heavy))
                 Spacer()
-                Text("Быстрые действия").font(.caption.weight(.semibold)).opacity(0.85)
+                Text("Быстрые действия").font(.footnote.weight(.semibold)).opacity(0.85)
             }
             .foregroundStyle(Color.white)
             HStack(spacing: 8) {
-                tile("mic.fill", "Голос", .violet)
-                tile("camera.metering.matrix", "Скан", .blue)
-                tile("doc.text.fill", "Смета", .amber)
-                tile("house.lodge.fill", "Дом в соснах", .green)
+                tile("mic.fill", "Ника", main: true)
+                tile("camera.metering.matrix", "Скан комнаты")
+                tile("doc.text.fill", "Смета")
+                tile("house.lodge.fill", "Пример")
             }
         }
         .padding(14)
-        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.25), radius: 18, x: 0, y: 10)
+        .background(Theme.photoTag, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .shadow(color: Theme.cardShadow, radius: 5, x: 0, y: 2)
     }
 
-    private func tile(_ symbol: String, _ title: String, _ palette: IconPalette) -> some View {
+    /// Плитка действия: главная — жёлтая с чёрным, остальные — графитовые карточки с белым (как в виджете).
+    private func tile(_ symbol: String, _ title: String, main: Bool = false) -> some View {
         VStack(spacing: 7) {
-            GradientIconTile(symbol, palette: palette, size: 36)
-            Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
-                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+            Image(systemName: symbol).font(.system(size: 22, weight: .bold))
+                .foregroundStyle(main ? Theme.onAccent : Theme.sceneAccent)
+                .frame(width: 36, height: 34)
+            Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(main ? Theme.onAccent : Theme.onScene)
+                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 2)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .padding(.horizontal, 2)
+        .background(main ? Theme.fill : Theme.rgb(0x2B2D31), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var lock: some View {
@@ -1035,7 +1091,7 @@ private struct SmetaWidgetPreview: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: SiriReply.fill("Сказать %@…".tr, [Brand.name])).font(.subheadline.weight(.bold))
                         .foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.7)
-                    Text("Трата, задача, вопрос").font(.caption).foregroundStyle(Color.white.opacity(0.7))
+                    Text("Трата, задача, вопрос").font(.footnote).foregroundStyle(Color.white.opacity(0.7))
                 }
             }
             .padding(.horizontal, 12).frame(height: 52)
@@ -1044,19 +1100,19 @@ private struct SmetaWidgetPreview: View {
         }
         .padding(14)
         .background(
-            LinearGradient(colors: [Color(red: 0.12, green: 0.23, blue: 0.37), Color(red: 0.05, green: 0.12, blue: 0.16)],
+            LinearGradient(colors: [Theme.heroPanel, Theme.photoTag],
                            startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+            in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         )
     }
 }
 
-/// Маленький шар помощника: конический градиент, блик и волны (как шар в нижней панели).
+/// Маленький шар помощника: янтарный, с бликом и волнами (как шар в нижней панели).
 private struct SmetaSiriOrb: View {
     var size: CGFloat = 44
     private let bars: [CGFloat] = [0.22, 0.38, 0.52, 0.38, 0.22]
-    private let colors: [Color] = [Theme.orangeSoft, Theme.sky, Color(red: 0.30, green: 0.27, blue: 0.85), Theme.assistant,
-                                   Color(red: 0.89, green: 0.25, blue: 0.49), Color(red: 0.91, green: 0.58, blue: 0.0), Theme.orangeSoft]
+    private let colors: [Color] = [Theme.rgb(0xFFE28A), Theme.rgb(0xFFC400), Theme.rgb(0xF58C0D),
+                                   Theme.rgb(0xFFC400), Theme.rgb(0xFFE28A)]
 
     var body: some View {
         ZStack {
@@ -1065,12 +1121,12 @@ private struct SmetaSiriOrb: View {
                 .padding(size * 0.06)
             HStack(spacing: size * 0.05) {
                 ForEach(0..<bars.count, id: \.self) { i in
-                    Capsule().fill(Color.white).frame(width: size * 0.06, height: size * bars[i])
+                    MaketPlate().fill(Theme.photoTag).frame(width: size * 0.06, height: size * bars[i])
                 }
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: Theme.assistant.opacity(0.3), radius: size * 0.2, x: 0, y: size * 0.1)
+        .shadow(color: Theme.cardShadow, radius: size * 0.2, x: 0, y: size * 0.1)
         .accessibilityHidden(true)
     }
 }
@@ -1101,7 +1157,7 @@ struct SmetaSiriSnippetGallery: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle(Text(verbatim: "Siri"))
+        .pageTitle(Text(verbatim: "Siri"))
     }
 }
 #endif

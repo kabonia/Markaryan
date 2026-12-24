@@ -32,10 +32,10 @@ struct OpeningTypeSheet: View {
                 if let segment = original { content(segment) } else { missing }
             }
             .background(Theme.background)
-            .navigationTitle(navigationTitle).navigationBarTitleDisplayMode(.inline)
+            .pageTitle(navigationTitle)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() }.disabled(original == nil) }
+                ToolbarItem(placement: .topBarTrailing) { Button("Готово") { save() }.disabled(original == nil) }
             }
             .confirmationDialog(applyTitle, isPresented: $confirmApply, titleVisibility: .visible) {
                 Button("Применить") { applyToRoomWindows() }
@@ -65,17 +65,13 @@ struct OpeningTypeSheet: View {
         return segment
     }
 
-    private var factor: Double {
-        RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
-    }
-
     private var regionLabel: String {
-        RegionPriceFactor.label(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        store.priceCity.note
     }
 
     private var lines: [OpeningPriceLine] {
         guard let draft, draft.kind != .opening else { return [] }
-        return OpeningCatalog.lines(for: draft, wallThickness: scannedWall ?? 0, factor: factor)
+        return store.openingLines(draft).lines
     }
 
     /// Толщина стены в проёме по скану, м: есть у двери между двумя отсканированными комнатами.
@@ -117,7 +113,7 @@ struct OpeningTypeSheet: View {
     private func content(_ segment: PlanSegment) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                OpeningHeaderCard(segment: segment, kind: kind, roomName: plan.name, typeLabel: draft.flatMap { OpeningLabels.typeLabel($0, localized: true) })
+                OpeningHeaderCard(segment: segment, kind: kind, roomName: plan.name.tr, accuracy: MeasureWords.short(plan), typeLabel: draft.flatMap { OpeningLabels.typeLabel($0, localized: true) })
                 if kind == .opening {
                     openingCard
                 } else if kind == .window {
@@ -133,9 +129,10 @@ struct OpeningTypeSheet: View {
                     DoorTypeForm(spec: $door, wallThickness: scannedWall)
                 }
                 if let draft, kind != .opening {
-                    OpeningHints(segment: draft, plan: plan, city: store.userRegion?.city ?? store.projectCity,
+                    OpeningHints(segment: draft, plan: plan, city: store.priceCity.city,
                                  latitude: store.userRegion?.latitude ?? 55.75, house: store.objectKind == .house)
-                    OpeningPriceCard(lines: lines, regionLabel: regionLabel)
+                    OpeningPriceCard(lines: lines, regionLabel: regionLabel, own: draft.ownPrice != nil)
+                    OpeningOwnPriceCard(window: kind == .window, price: kind == .window ? $window.ownPrice : $door.ownPrice)
                 }
                 actions(segment)
             }
@@ -169,7 +166,7 @@ struct OpeningTypeSheet: View {
     @ViewBuilder private func actions(_ segment: PlanSegment) -> some View {
         if kind == .window && otherWindows > 0 {
             Button { Haptics.tap(); confirmApply = true } label: {
-                SecondaryActionLabel(title: "Применить ко всем окнам комнаты", icon: "square.on.square")
+                SecondaryActionLabel(title: "Ко всем окнам комнаты", icon: "square.on.square")
             }
             .buttonStyle(PremiumPressStyle())
         }
@@ -188,9 +185,9 @@ struct OpeningTypeSheet: View {
         let total = lines.reduce(0) { $0 + $1.total }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Ориентир 2026".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                Text(total > 0 ? "≈ " + CalculationEngine.money(total) : "—")
-                    .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text((draft?.ownPrice == nil ? "Примерно, 2026" : "Ваша цена").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text(total > 0 ? (draft?.ownPrice == nil ? "≈ " : "") + CalculationEngine.money(total) : "—")
+                    .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText(value: total))
                     .animation(.snappy, value: total)
             }
@@ -198,7 +195,7 @@ struct OpeningTypeSheet: View {
             Button { save() } label: {
                 Text("Готово").font(.headline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 28).frame(minHeight: 48)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(original == nil)
@@ -211,18 +208,22 @@ struct OpeningTypeSheet: View {
 
     // MARK: Готовые наборы
 
+    /// Другой набор: своя цена по счёту остаётся, пока её не сбросят.
+    static func keepingPrice(_ spec: WindowSpec, _ old: WindowSpec?) -> WindowSpec { var out = spec; out.ownPrice = old?.ownPrice; return out }
+    static func keepingPrice(_ spec: DoorSpec, _ old: DoorSpec?) -> DoorSpec { var out = spec; out.ownPrice = old?.ownPrice; return out }
+
     private func windowPresets(_ segment: PlanSegment) -> [OpeningPresetChip] {
         Self.windowPresetSpecs(width: segment.length, floor: segment.isFloorWindow).map { preset in
-            OpeningPresetChip(title: preset.title, icon: preset.icon, selected: kind == .window && window == preset.spec) {
-                withAnimation(.snappy) { window = preset.spec }
+            OpeningPresetChip(title: preset.title, icon: preset.icon, selected: kind == .window && window.typeOnly == preset.spec) {
+                withAnimation(.snappy) { window = Self.keepingPrice(preset.spec, window) }
             }
         }
     }
 
     private func doorPresets(_ segment: PlanSegment) -> [OpeningPresetChip] {
         Self.doorPresetSpecs(width: segment.length).map { preset in
-            OpeningPresetChip(title: preset.title, icon: preset.icon, selected: kind == .door && door == preset.spec) {
-                withAnimation(.snappy) { door = preset.spec }
+            OpeningPresetChip(title: preset.title, icon: preset.icon, selected: kind == .door && door.typeOnly == preset.spec) {
+                withAnimation(.snappy) { door = Self.keepingPrice(preset.spec, door) }
             }
         }
     }
@@ -316,9 +317,11 @@ struct OpeningTypeSheet: View {
     }
 
     /// Дверь без выбранного типа: межкомнатная из экошпона; шире 1,3 м — двустворчатая; стена по скану толще коробки — с доборами.
-    static func defaultDoor(for segment: PlanSegment, wallThickness: Double? = nil) -> DoorSpec {
+    /// Лидар видел открытое полотно (`scanOpensOut`) — открывание как на скане; видел его из соседней комнаты — зеркально.
+    static func defaultDoor(for segment: PlanSegment, wallThickness: Double? = nil, twin: PlanSegment? = nil) -> DoorSpec {
         var spec = Self.door(.interior, .ecoVeneer, leaves: segment.length > 1.3 ? 2 : 1)
         if let wallThickness { spec.extensionCm = DoorSpec.suggestedExtensionCm(wallThickness: wallThickness) }
+        if let out = segment.scanOpensOut ?? twin?.scanOpensOut.map({ !$0 }) { spec.opensOut = out }
         return spec
     }
 
@@ -330,7 +333,8 @@ struct OpeningTypeSheet: View {
         kind = segment.kind
         window = segment.window ?? Self.defaultWindow(for: segment)
         // Тип общей двери мог быть выбран со стороны соседней комнаты — он и показывается.
-        door = segment.door ?? twinSegment?.door.map { Self.twinDoor($0) } ?? Self.defaultDoor(for: segment, wallThickness: scannedWall)
+        door = segment.door ?? twinSegment?.door.map { Self.twinDoor($0) }
+            ?? Self.defaultDoor(for: segment, wallThickness: scannedWall, twin: twinSegment)
     }
 
     private func save() {
@@ -445,24 +449,25 @@ struct OpeningTypeEditor: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if kind == .window {
-                    OpeningPresetsRow(chips: Self.chips(OpeningTypeSheet.windowPresetSpecs(width: width, floor: sill < 0.1), current: window) { window = $0 })
+                    OpeningPresetsRow(chips: Self.chips(OpeningTypeSheet.windowPresetSpecs(width: width, floor: sill < 0.1), current: window?.typeOnly) { window = OpeningTypeSheet.keepingPrice($0, window) })
                     WindowTypeForm(spec: windowBinding, width: width, height: height, floorWindow: sill < 0.1)
                 } else if kind == .door {
-                    OpeningPresetsRow(chips: Self.chips(OpeningTypeSheet.doorPresetSpecs(width: width), current: door) { door = $0 })
+                    OpeningPresetsRow(chips: Self.chips(OpeningTypeSheet.doorPresetSpecs(width: width), current: door?.typeOnly) { door = OpeningTypeSheet.keepingPrice($0, door) })
                     DoorTypeForm(spec: doorBinding)
                 }
                 if let plan {
-                    OpeningHints(segment: segment, plan: plan, city: store.userRegion?.city ?? store.projectCity,
+                    OpeningHints(segment: segment, plan: plan, city: store.priceCity.city,
                                  latitude: store.userRegion?.latitude ?? 55.75, house: store.objectKind == .house)
                 }
-                OpeningPriceCard(lines: lines, regionLabel: RegionPriceFactor.label(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity))
+                OpeningPriceCard(lines: lines, regionLabel: store.priceCity.note,
+                                 own: segment.ownPrice != nil)
+                OpeningOwnPriceCard(window: kind == .window, price: kind == .window ? windowBinding.ownPrice : doorBinding.ownPrice)
             }
             .padding(20)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
-        .navigationTitle(kind == .window ? "Тип окна".tr : "Тип двери".tr)
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(kind == .window ? "Тип окна".tr : "Тип двери".tr)
         .onAppear {
             // Открыли тип — значит, выбирают: без типа берём типовой, чтобы цена была видна сразу.
             if kind == .window && window == nil { window = OpeningTypeSheet.defaultWindow(for: segment) }
@@ -485,10 +490,7 @@ struct OpeningTypeEditor: View {
                     window: kind == .window ? window : nil, door: kind == .door ? door : nil)
     }
 
-    private var lines: [OpeningPriceLine] {
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
-        return OpeningCatalog.lines(for: segment, wallThickness: 0, factor: factor)
-    }
+    private var lines: [OpeningPriceLine] { store.openingLines(segment).lines }
 
     private var windowBinding: Binding<WindowSpec> {
         Binding(get: { window ?? OpeningTypeSheet.defaultWindow(for: segment) }, set: { window = $0 })
@@ -505,6 +507,8 @@ private struct OpeningHeaderCard: View {
     let segment: PlanSegment
     let kind: PlanSegment.Kind
     let roomName: String
+    /// Как обмерили комнату: «скан, ±2–3 см». Уже переведено.
+    let accuracy: String
     let typeLabel: String?
 
     var body: some View {
@@ -515,7 +519,7 @@ private struct OpeningHeaderCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(String(format: "%@ %lld × %lld см".tr, kindTitle, Int((segment.length * 100).rounded()), Int((segment.height * 100).rounded())))
                     .font(.headline).foregroundStyle(Theme.ink).monospacedDigit()
-                Text(roomName + " · " + "по скану ±3 см".tr).font(.footnote).foregroundStyle(Theme.muted)
+                Text(roomName + " · " + accuracy).font(.footnote).foregroundStyle(Theme.muted)
                 if kind != .opening {
                     Text(typeLabel ?? "Тип не выбран".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
@@ -561,7 +565,7 @@ private struct OpeningPresetsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Готовые наборы".tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Готовые наборы".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(chips) { chip in
@@ -582,16 +586,16 @@ struct EntranceDoorChip: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 8) {
-                Image(systemName: "lock.shield").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                Image(systemName: "lock.shield").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 Text("Похоже, это входная").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
-                Text("Сделать входной").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent).lineLimit(1)
+                Text("Сделать входной").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .frame(minHeight: 44)
-            .background(Theme.accentTint, in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.accentTint, in: MaketPlate())
+            .contentShape(MaketPlate())
         }
         .buttonStyle(PremiumPressStyle())
         .accessibilityHint(Text("Стальная входная дверь с порогом"))
@@ -613,11 +617,11 @@ struct OpeningFormCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 .accessibilityAddTraits(.isHeader)
             content
             if let detail {
-                Text(detail.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -640,7 +644,7 @@ private struct OpeningOptionRow: View {
                     .font(.title3).foregroundStyle(selected ? Theme.accent : Theme.faint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(note.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(note.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -723,7 +727,7 @@ private struct WindowSashesCard: View {
                 stepButton("minus", label: "Меньше створок", enabled: sashes.count > 1) { sashes.removeLast() }
                 stepButton("plus", label: "Больше створок", enabled: sashes.count < 6) { sashes.append(sashes.last == .slide ? .slide : .fixed) }
             }
-            Text(legend).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(legend).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -733,8 +737,8 @@ private struct WindowSashesCard: View {
 
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
-            Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .frame(width: 44, height: 34).background(Theme.panelRaised, in: Capsule())
+            Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
+                .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -789,13 +793,13 @@ private struct SashCell: View {
         ZStack(alignment: .bottom) {
             Rectangle().fill(sash == .fixed ? Color(red: 0.90, green: 0.95, blue: 0.99) : Color(red: 0.84, green: 0.92, blue: 0.98))
             SashSymbol(sash: sash, hingeLeft: hingeLeft)
-                .stroke(Theme.ink.opacity(0.65), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: sash == .slide ? [] : [5, 3]))
+                .stroke(Theme.paperInk.opacity(0.65), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: sash == .slide ? [] : [5, 3]))
                 .padding(8)
-            Rectangle().strokeBorder(Theme.ink.opacity(0.7), lineWidth: 2)
+            Rectangle().strokeBorder(Theme.paperInk.opacity(0.7), lineWidth: 2)
             if AppLanguage.isRussian {
-                Text(OpeningLabels.sashLetter(sash)).font(.caption2.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(OpeningLabels.sashLetter(sash)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.paperInk)
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.white.opacity(0.9), in: Capsule())
+                    .background(Color.white.opacity(0.9), in: MaketPlate())
                     .padding(.bottom, 6)
             }
         }
@@ -906,13 +910,13 @@ private struct WindowColorCard: View {
                 Text(title.tr).lineLimit(1)
             }
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
+            .foregroundStyle(selected ? Theme.onChosen : Theme.ink)
             .padding(.leading, 8).padding(.trailing, 13)
-            .frame(minHeight: 38)
+            .frame(minHeight: 44)
             .background {
-                if selected { Capsule().fill(Theme.accentGradient) } else { Capsule().fill(Theme.panelRaised) }
+                MaketChoicePlate(selected: selected)
             }
-            .contentShape(Capsule())
+            .contentShape(MaketPlate())
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1037,9 +1041,9 @@ private struct DoorKitCard: View {
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(String(format: "Толщина стены: %lld см".tr, Int((thickness * 100).rounded())))
                 .font(.subheadline).foregroundStyle(Theme.inkSecondary).monospacedDigit()
-            Text("из скана".tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+            Text("из скана".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(Theme.accentTint, in: Capsule())
+                .background(Theme.accentTint, in: MaketPlate())
             Spacer(minLength: 8)
             if let suggested, spec.extensionCm != suggested {
                 Button {
@@ -1049,15 +1053,15 @@ private struct DoorKitCard: View {
                     Text(String(format: "Доборы %lld см".tr, Int(suggested.rounded()))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .frame(minHeight: 34)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.quiet)
             }
         }
     }
 
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .frame(width: 44, height: 34).background(Theme.panelRaised, in: Capsule())
+            Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
+                .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1086,7 +1090,7 @@ struct OpeningHints: View {
     var body: some View {
         let hints = Self.hints(segment: segment, plan: plan, city: city, latitude: latitude, house: house)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Подсказки".tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Подсказки".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 .accessibilityAddTraits(.isHeader)
             ForEach(hints) { hint in
                 Label {
@@ -1096,8 +1100,8 @@ struct OpeningHints: View {
                         .foregroundStyle(hint.warning ? Theme.danger : Theme.accent)
                 }
             }
-            Text("Размеры по скану ±2–3 см. Окна и двери заказывают только после замера мастером.".tr)
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: MeasureWords.title(MeasureReport(plan)) + ". " + MeasureWords.orderNote.tr)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1176,9 +1180,69 @@ struct OpeningHints: View {
 // MARK: - Цена
 
 /// Цена изделия по ориентиру: итог, материал и работа, строки «из чего цена», регион и пометка «ориентир».
+/// «Своя цена»: сколько стоит окно по счёту — само и с установкой. Пустое поле — примерная цена.
+struct OpeningOwnPriceCard: View {
+    let window: Bool
+    @Binding var price: OpeningOwnPrice?
+    @State private var item = ""
+    @State private var whole = ""
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Своя цена").font(.headline).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if price?.isEmpty == false {
+                    Button("Вернуть примерную") { item = ""; whole = ""; price = nil }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                }
+            }
+            Text("Есть счёт — впишите сумму за одну штуку: она заменит примерную и в смете.").captionStyle().fixedSize(horizontal: false, vertical: true)
+            field(window ? "Окно, ₽" : "Дверь, ₽", $item)
+            field("С установкой, ₽", $whole)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            item = text(price?.item)
+            whole = text(price?.withInstall)
+        }
+        .onChange(of: item) { _, _ in write() }
+        .onChange(of: whole) { _, _ in write() }
+    }
+
+    private func text(_ value: Double?) -> String { value.map { String(Int($0.rounded())) } ?? "" }
+
+    private func number(_ text: String) -> Double? {
+        let digits = text.filter { !$0.isWhitespace }
+        return digits.isEmpty ? nil : CalculationEngine.parse(digits)
+    }
+
+    private func write() {
+        let own = OpeningOwnPrice(item: number(item), withInstall: number(whole))
+        price = own.isEmpty ? nil : own
+    }
+
+    private func field(_ title: String, _ text: Binding<String>) -> some View {
+        HStack {
+            Text(title.tr).font(.body).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            TextField("примерно".tr, text: text).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                .font(.headline.monospacedDigit()).frame(maxWidth: 150)
+        }
+        .padding(.horizontal, 14).frame(minHeight: 52)
+        .fieldSurface(14)
+    }
+}
+
 struct OpeningPriceCard: View {
     let lines: [OpeningPriceLine]
     let regionLabel: String
+    /// Цена из счёта, а не примерная.
+    var own = false
     @State private var expanded = false
 
     var body: some View {
@@ -1187,14 +1251,14 @@ struct OpeningPriceCard: View {
         let labor = lines.reduce(0) { $0 + $1.labor }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Цена".tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Цена".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
-                Text("ориентир".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                Text((own ? "ваша цена" : "примерно").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
-            Text(total > 0 ? "≈ " + CalculationEngine.money(total) : "—")
-                .font(.system(size: 30, weight: .heavy)).monospacedDigit().tracking(-0.6).foregroundStyle(Theme.ink)
+            Text(total > 0 ? (own ? "" : "≈ ") + CalculationEngine.money(total) : "—")
+                .maketFont(30, .semibold, relativeTo: .title).monospacedDigit().tracking(-0.6).foregroundStyle(Theme.ink)
             HStack(spacing: 10) {
                 part("Изделие и материалы", material)
                 part("Работа", labor)
@@ -1204,7 +1268,7 @@ struct OpeningPriceCard: View {
                     HStack {
                         Text(expanded ? "Скрыть расчёт".tr : "Из чего цена".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                         Spacer()
-                        Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                             .rotationEffect(.degrees(expanded ? 180 : 0))
                     }
                     .frame(minHeight: 36)
@@ -1218,9 +1282,9 @@ struct OpeningPriceCard: View {
                     .transition(.opacity)
                 }
             }
-            Text(OpeningCatalog.priceNote.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(OpeningCatalog.priceNote.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if !regionLabel.isEmpty {
-                Label(regionLabel, systemImage: "mappin.and.ellipse").font(.caption).foregroundStyle(Theme.muted)
+                Label(regionLabel, systemImage: "mappin.and.ellipse").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(16)
@@ -1230,8 +1294,8 @@ struct OpeningPriceCard: View {
 
     private func part(_ title: String, _ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1246,11 +1310,11 @@ private struct OpeningPriceLineRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(line.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Text("\(CalculationEngine.format((line.quantity * 100).rounded() / 100)) \(line.unit.tr) × \(CalculationEngine.money(line.materialRate + line.laborRate))")
-                    .font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                Text("\(CalculationEngine.format((line.quantity * 100).rounded() / 100)) \(line.unit.trUnit(line.quantity)) × \(CalculationEngine.money(line.materialRate + line.laborRate))")
+                    .font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
             }
             Spacer(minLength: 8)
-            Text(CalculationEngine.money(line.total)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            Text(CalculationEngine.money(line.total)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
         }
         .accessibilityElement(children: .combine)
     }

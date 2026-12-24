@@ -154,25 +154,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permission is needed to save finished visualizations to your Photos."
+            "value": "Permission is needed to save your renders and videos to Photos."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se necesita permiso para guardar las visualizaciones terminadas en Fotos."
+            "value": "Se necesita permiso para guardar tus renders y vídeos en Fotos."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разрешение нужно, чтобы сохранять готовые визуализации в приложении Фото."
+            "value": "Разрешение нужно, чтобы сохранять рендеры и видео в приложение «Фото»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要权限才能将完成的效果图保存到“照片”。"
+            "value": "需要权限才能将效果图和视频保存到“照片”。"
           }
         }
       }

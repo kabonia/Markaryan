@@ -417,7 +417,8 @@ struct CILive360V2Check: View {
                 let other = CubeStitch.face(of: d)
                 guard other != face, let uv = CubeStitch.project(d, face: other, fov: 90) else { continue }
                 let outside = CubeStitch.bilinear(cube[other], u: uv.u, v: uv.v)
-                sum += (abs(inside.x - outside.x) + abs(inside.y - outside.y) + abs(inside.z - outside.z)) / 3 / 255
+                let dx = abs(inside.x - outside.x), dy = abs(inside.y - outside.y), dz = abs(inside.z - outside.z)
+                sum += (dx + dy + dz) / 3 / 255
                 count += 1
             }
         }
@@ -579,10 +580,10 @@ struct ModelImportDemoRoute: View {
 /// Маршрут «studiomodel»: студия комнаты, в которой стоит модель из файла.
 struct ImportedModelStudioRoute: View {
     @EnvironmentObject private var store: AppStore
-    @State private var target: FurnitureDemoRoute.Target?
+    @State private var target: UUID?
     var body: some View {
         Group {
-            if let target { FurnitureEditorView(planID: target.plan, proposalID: target.proposal, initialMode: .model) } else { ProgressView() }
+            if let target { PlaceView(.studioRoom(target)) } else { ProgressView() }
         }
         .onAppear {
             guard target == nil, var room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), !room.proposals.isEmpty,
@@ -596,7 +597,7 @@ struct ImportedModelStudioRoute: View {
             room.proposals[0].furniture.append(FurnitureEditor.placeNew(piece, plan: room, furniture: room.proposals[0].furniture))
             store.floorPlans.removeAll { $0.id == room.id }
             store.floorPlans.append(room)
-            target = FurnitureDemoRoute.Target(plan: room.id, proposal: room.proposals[0].id)
+            target = room.id
         }
     }
 }

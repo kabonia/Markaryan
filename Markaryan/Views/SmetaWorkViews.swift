@@ -41,6 +41,11 @@ final class SmetaWorkspaceModel: ObservableObject {
         return model
     }
 
+    /// Правки сметы сейчас: из открытой модели (ещё не записаны), иначе — с диска. Новую модель не создаёт.
+    static func current(id: String) -> SmetaWorkspace {
+        live[id]?.model?.workspace ?? SmetaWorkspaceStore.load(id: id, folder: folder)
+    }
+
     init(id: String?) {
         self.id = id
         if !Self.pruned {
@@ -130,10 +135,10 @@ struct SmetaIssueRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(text, systemImage: SmetaSeverityStyle.icon(severity))
-                .font(.caption).foregroundStyle(severity == "critical" ? Theme.danger : Theme.ink)
+                .font(.footnote).foregroundStyle(severity == "critical" ? Theme.danger : Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let hint, !hint.isEmpty {
-                Text(hint).font(.caption2).foregroundStyle(Theme.muted).padding(.leading, 24).fixedSize(horizontal: false, vertical: true)
+                Text(hint).font(.footnote).foregroundStyle(Theme.muted).padding(.leading, 24).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -181,12 +186,12 @@ struct DocReadingCard: View {
             HStack(spacing: 8) {
                 Image(systemName: "text.viewfinder").foregroundStyle(Theme.accent)
                 Text(header)
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Spacer(minLength: 4)
                 if let kind = suggestedKind {
                     Button { Haptics.selection(); doc.kind = kind } label: {
-                        Text(String(format: "Тип «%@»".tr, kind.short.tr)).font(.caption.weight(.bold))
-                            .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.orange)
+                        Text(String(format: "Тип «%@»".tr, kind.short.tr)).font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.orange)
                     }
                     .buttonStyle(.plain)
                 }
@@ -194,7 +199,7 @@ struct DocReadingCard: View {
             DisclosureGroup(isExpanded: $open) {
                 DocReadingDetails(type: shownType, text: text, excel: doc.xlsx != nil).padding(.top, 8)
             } label: {
-                Text("Как читать этот документ").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                Text("Как читать этот документ").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
             }
             .tint(Theme.accent)
         }
@@ -227,29 +232,29 @@ struct DocReadingDetails: View {
         let marks = self.marks ?? found.marks
         let terms = self.terms ?? found.terms
         VStack(alignment: .leading, spacing: 10) {
-            Text(guide.what.tr).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(guide.what.tr).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             block("Читать внимательно", icon: "eye.fill", color: Theme.success, guide.read)
             block("Можно пропустить", icon: "forward.fill", color: Theme.muted, guide.skip)
             block("Ловушки", icon: "exclamationmark.triangle.fill", color: Theme.danger, guide.traps)
             block("Что перенести в смету", icon: "arrow.down.doc.fill", color: Theme.accent, guide.toEstimate)
             if !marks.isEmpty {
-                Text("Найдено в тексте").font(.caption.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 2)
+                Text("Найдено в тексте").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 2)
                 ForEach(marks) { mark in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(mark.label.tr).font(.caption2.weight(.bold)).foregroundStyle(color(mark.level))
+                        Text(mark.label.tr).font(.footnote.weight(.semibold)).foregroundStyle(color(mark.level))
                         (Text("…" + mark.before) + Text(mark.hit).bold().foregroundColor(color(mark.level)) + Text(mark.after + "…"))
-                            .font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                            .font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } else if excel {
-                Text("Таблица Excel — её прочитает сервер при расчёте, пометки найдёт сметчик.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Таблица Excel — её прочитает сервер при расчёте, пометки найдёт сметчик.").font(.footnote).foregroundStyle(Theme.muted)
             } else if text.isEmpty {
-                Text("Текста в файле нет (скан или фото) — пометки найдёт сметчик при расчёте.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Текста в файле нет (скан или фото) — пометки найдёт сметчик при расчёте.").font(.footnote).foregroundStyle(Theme.muted)
             }
             if !terms.isEmpty {
-                Text("Термины").font(.caption.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 2)
+                Text("Термины").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 2)
                 ForEach(terms.prefix(12)) { term in
-                    (Text(term.term).bold() + Text(" — " + term.meaning.tr)).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    (Text(term.term).bold() + Text(" — " + term.meaning.tr)).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -265,7 +270,7 @@ struct DocReadingDetails: View {
         case .client: return Theme.sky
         case .contractor: return Theme.accent
         case .high: return Theme.danger
-        case .medium: return Theme.assistant
+        case .medium: return Theme.warning
         case .low: return Theme.inkSecondary
         }
     }
@@ -273,8 +278,8 @@ struct DocReadingDetails: View {
     @ViewBuilder private func block(_ title: String, icon: String, color: Color, _ lines: [String]) -> some View {
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
-                Label(title.tr, systemImage: icon).font(.caption.weight(.bold)).foregroundStyle(color)
-                ForEach(lines, id: \.self) { Text("• " + $0.tr).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(color)
+                ForEach(lines, id: \.self) { Text("• " + $0.tr).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             }
         }
     }
@@ -296,75 +301,171 @@ struct DocReadingScan {
     }
 }
 
-/// Расшифровка любого текста: вставьте кусок документа или найдите термин — тип, пометки, сокращения. Без сети.
+/// «Сокращения»: текст листом, непонятное слово — подсвечено и нажимается. Пока своего текста нет — пример. Без сети.
 struct DocDecoderView: View {
     @State private var text = ""
     @State private var query = ""
-    /// Разбор вставленного текста — с паузой после ввода и вне главного потока: длинный текст не тормозит набор.
+    @State private var editing = false
+    @FocusState private var typing: Bool
+    /// Разбор текста — с паузой после ввода и вне главного потока: длинный текст не тормозит набор.
     @State private var scan: DocReadingScan?
+    @State private var pieces: [DocReading.Piece] = []
+    @State private var picked: DocGlossaryTerm?
+
+    private static let sample = "Устройство ц/п стяжки по ППС с укладкой демпф. ленты, 50 мм. Разводка ГВС и ХВС до точек, 34 п.м. Перегородки из ГКЛ, облицовка с/у керамогранитом."
+    private var own: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3 }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Вставьте текст из сметы, чертежа, договора или ТЗ — покажем, что это за документ, что в нём важно и что значат сокращения. Работает без интернета.")
-                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                TextEditor(text: $text)
-                    .frame(minHeight: 140).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
-                    .padding(10).softCard(radius: 18)
-                    .overlay(alignment: .topLeading) {
-                        if text.isEmpty {
-                            Text("Например: «Устройство стяжки ЦПС М150 t=50 мм по ПГС… материал заказчика… или аналог»")
-                                .font(.subheadline).foregroundStyle(Theme.muted.opacity(0.7)).padding(16).allowsHitTesting(false)
-                        }
-                    }
-                if text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3, let d = scan {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 12) {
-                            GradientIconTile("text.viewfinder", palette: .blue, size: 38)
-                            Text(d.confidence == .none ? "Тип не определён".tr : String(format: "Похоже на: %@ · %@".tr, d.type.title.tr, d.confidence.title.tr))
-                                .font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                        }
-                        DocReadingDetails(type: d.type, text: text, marks: d.marks, terms: d.terms)
-                    }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-                }
-                SectionHeader("Словарь сметчика")
-                TextField("Найти: ВОР, КС-2, ПГС, ГЭСН…", text: $query)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .padding(12).softCard(radius: 14)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(DocReading.search(query).prefix(40)) { term in
-                        (Text(term.term).bold() + Text(" — " + term.meaning.tr)).font(.subheadline).foregroundStyle(Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            VStack(alignment: .leading, spacing: 14) {
+                sheet
+                if let picked { meaning(picked).transition(.opacity) }
+                actions
+                if own, let scan, scan.confidence != .none || !scan.marks.isEmpty { about(scan) }
+                dictionary
             }
             .padding(20)
             .readableWidth()
         }
+        .scrollDismissesKeyboard(.interactively)
         .screenBackground()
-        .navigationTitle("Расшифровка документа".tr)
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: text) {
-            let text = self.text
-            guard text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3 else { scan = nil; return }
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            let found = await Task.detached(priority: .userInitiated) { DocReadingScan(text: text) }.value
-            if !Task.isCancelled { scan = found }
+        .pageTitle("Сокращения")
+        .helperScreen("Сокращения")
+        .task(id: text) { await read() }
+    }
+
+    // MARK: Лист
+
+    @ViewBuilder private var sheet: some View {
+        if editing {
+            TextEditor(text: $text)
+                .focused($typing)
+                .frame(minHeight: 170).scrollContentBackground(.hidden).foregroundStyle(PaperTone.ink)
+                .padding(12).background(PaperTone.ground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .environment(\.colorScheme, .light)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty {
+                        Text("Вставьте строку из сметы, чертежа или договора").font(.body).foregroundStyle(PaperTone.muted).padding(20).allowsHitTesting(false)
+                    }
+                }
+                .accessibilityLabel(Text("Текст документа"))
+        } else {
+            Text(hint.tr).font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).multilineTextAlignment(.center)
+            PaperCard {
+                if !own { Text("Например").font(.footnote.weight(.semibold)).foregroundStyle(PaperTone.muted).padding(.bottom, 8) }
+                if pieces.isEmpty {
+                    Text(verbatim: String(text.prefix(1_200))).font(.body).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    FlowLayout(spacing: 5) { ForEach(pieces) { word($0) } }
+                }
+            }
         }
     }
-}
 
-// MARK: - Проверка сметы (замечания без сети в той же карточке)
+    private var hint: String {
+        if own, !pieces.isEmpty, !pieces.contains(where: { $0.term != nil }) { return "Знакомых сокращений здесь не нашли. Поищите в словаре ниже." }
+        return "Нажмите слово, которое не поняли"
+    }
 
-struct SmetaChecksList: View {
-    let checks: [EstimateCheck]
-    var body: some View {
-        ForEach(checks) { check in
-            SmetaIssueRow(severity: check.severity.rawValue, text: check.text.tr, hint: check.hint?.tr)
+    @ViewBuilder private func word(_ piece: DocReading.Piece) -> some View {
+        if let term = piece.term {
+            let on = picked == term
+            Button { Haptics.selection(); withAnimation(.snappy) { picked = on ? nil : term } } label: {
+                HStack(spacing: 1) {
+                    Text(verbatim: piece.text).font(.body.weight(.semibold)).foregroundStyle(PaperTone.ink)
+                        .padding(.horizontal, 7).frame(minHeight: 30)
+                        .background(on ? Theme.fill : PaperTone.amberTint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    if !piece.tail.isEmpty { Text(verbatim: piece.tail).font(.body).foregroundStyle(PaperTone.ink) }
+                }
+                .tapArea(7, .vertical)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.95))
+            .accessibilityHint(Text("Показать, что это"))
+            .accessibilityAddTraits(on ? .isSelected : [])
+        } else {
+            Text(verbatim: piece.text).font(.body).foregroundStyle(PaperTone.ink).frame(minHeight: 30)
         }
+    }
+
+    private func meaning(_ term: DocGlossaryTerm) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: term.term).font(.cardTitle).foregroundStyle(Theme.ink)
+            Text(term.meaning.tr).font(.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 10) {
+            if editing {
+                MaketButton(title: "Готово", icon: "checkmark", primary: true, fill: true) { typing = false; withAnimation(.snappy) { editing = false } }
+            } else {
+                PasteButton(payloadType: String.self) { strings in
+                    guard let pasted = strings.first else { return }
+                    Task { @MainActor in withAnimation(.snappy) { text = String(pasted.prefix(200_000)); editing = false } }
+                }
+                .buttonBorderShape(.capsule).tint(Theme.rgb(0x3E4045))
+                MaketButton(title: own ? "Изменить текст" : "Написать", icon: "pencil", primary: false, fill: true) {
+                    withAnimation(.snappy) { editing = true }
+                    typing = true
+                }
+            }
+        }
+    }
+
+    // MARK: Что за документ
+
+    private func about(_ found: DocReadingScan) -> some View {
+        DisclosureGroup {
+            DocReadingDetails(type: found.type, text: text, marks: found.marks, terms: []).padding(.top, 10)
+        } label: {
+            SmetaFoldLabel(symbol: "text.viewfinder", title: found.confidence == .none ? "Что важно в тексте".tr : String(format: "Похоже на: %@".tr, found.type.title.tr),
+                           detail: "что читать внимательно и где ловушки")
+        }
+        .disclosureCard()
+    }
+
+    // MARK: Словарь
+
+    private var dictionary: some View {
+        let found = DocReading.search(query)
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Словарь")
+            TextField("Найти: стяжка, КС-2, ППС", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .padding(14).fieldSurface(14)
+            if found.isEmpty {
+                Text("Такого сокращения нет в словаре. Спросите Нику.").font(.subheadline).foregroundStyle(Theme.muted)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(found.enumerated()), id: \.element.id) { index, term in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(verbatim: term.term).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 104, alignment: .leading)
+                            Text(term.meaning.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .top) { if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 4).softCard()
+            }
+        }
+    }
+
+    private func read() async {
+        let own = self.own, source = own ? text : Self.sample
+        if own { try? await Task.sleep(for: .milliseconds(300)) }
+        guard !Task.isCancelled else { return }
+        let found = await Task.detached(priority: .userInitiated) { (scan: own ? DocReadingScan(text: source) : nil, pieces: DocReading.pieces(of: source)) }.value
+        guard !Task.isCancelled else { return }
+        scan = found.scan
+        pieces = found.pieces
+        // Пример сразу показывает, что будет по касанию.
+        picked = own ? found.pieces.lazy.compactMap(\.term).first { $0 == picked } : found.pieces.lazy.compactMap(\.term).first
     }
 }
 
@@ -380,7 +481,6 @@ struct SupplyPanel: View {
         let tax = SmetaWorkspaceModel.tax(result)
         let totals = SupplySplit.totals(estimateTotal: result.totals.typical.total, lines: lines, tax: tax)
         VStack(alignment: .leading, spacing: 10) {
-            if model.id == nil { InfoNote(text: SmetaWorkspaceModel.unsavedNote) }
             totalsCard(totals, deliveryInPercent: tax.deliveryPct > 0)
             rulesCard
             ForEach(lines) { line in row(line) }
@@ -393,21 +493,21 @@ struct SupplyPanel: View {
     private func totalsCard(_ totals: SupplyTotals, deliveryInPercent: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                GradientIconTile("person.2.fill", palette: .teal, size: 38)
+                GradientIconTile("person.2.fill", size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Кто что покупает").font(.cardTitle).foregroundStyle(Theme.ink)
                     Text(deliveryInPercent
-                         ? "Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с доставкой, запасом и налогом на него.".tr
-                         : "Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с запасом и налогом на него; доставка рейсами остаётся в оплате подрядчику.".tr)
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                         ? "Материалы, которые покупаете вы, в оплату подрядчику не входят: она меньше вместе с доставкой, запасом и налогом на них.".tr
+                         : "Материалы, которые покупаете вы, в оплату подрядчику не входят. Доставка рейсами остаётся в его оплате.".tr)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             figure("К оплате подрядчику", totals.contractorPay, Theme.ink)
-            figure("Давальческое (платит заказчик)", totals.clientMaterials, Theme.sky)
-            figure("Полная стоимость для заказчика", totals.full, Theme.accent)
+            figure("Покупаете вы", totals.clientMaterials, Theme.sky)
+            figure("Всего вы заплатите", totals.full, Theme.accent)
             if totals.undecided > 0 {
                 Text(String(format: "Не решено на %@ — пока в оплате подрядчику".tr, CalculationEngine.money(totals.undecided)))
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -417,7 +517,7 @@ struct SupplyPanel: View {
         HStack {
             Text(title.tr).font(.subheadline).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(color)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(color)
         }
         .accessibilityElement(children: .combine)
     }
@@ -429,7 +529,7 @@ struct SupplyPanel: View {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(category.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(category.examples.tr).font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            Text(category.examples.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
                         partyMenu(model.workspace.rules[category]) { model.workspace.rules[category] = $0 }
@@ -438,9 +538,9 @@ struct SupplyPanel: View {
                 if !model.workspace.overrides.isEmpty {
                     Button { model.workspace.overrides = [:] } label: {
                         Label(String(format: "Сбросить ручной выбор (%lld)".tr, model.workspace.overrides.count), systemImage: "arrow.uturn.backward")
-                            .font(.caption.weight(.semibold))
+                            .font(.footnote.weight(.semibold))
                     }
-                    .tint(Theme.accent)
+                    .buttonStyle(.quiet)
                 }
             }
             .padding(.top, 10)
@@ -449,7 +549,7 @@ struct SupplyPanel: View {
                 Text("Правила по видам").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(String(format: "черновые — %@, чистовые — %@, оборудование — %@".tr,
                             model.workspace.rules.rough.short.tr, model.workspace.rules.finish.short.tr, model.workspace.rules.equipment.short.tr))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .tint(Theme.accent)
@@ -472,8 +572,8 @@ struct SupplyPanel: View {
                 }
             }
         } label: {
-            Text(party.short.tr).font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical)
-                .background(partyColor(party).opacity(0.14), in: Capsule()).foregroundStyle(partyColor(party))
+            Text(party.short.tr).font(.footnote.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical)
+                .background(partyColor(party).opacity(0.14), in: MaketPlate()).foregroundStyle(partyColor(party))
         }
         .accessibilityLabel(String(format: "Кто покупает: %@".tr, party.title.tr))
     }
@@ -487,14 +587,17 @@ struct SupplyPanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(line.input.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("\(CalculationEngine.format(line.input.quantity)) \(line.input.unit) × \(item?.price?.hasPrice == true ? CalculationEngine.money(line.input.unitPrice) : "нет цены".tr)\(Self.expert(item?.price))")
-                        .font(.caption).foregroundStyle(Theme.muted)
-                    Text(line.why.tr).font(.caption2).foregroundStyle(Theme.inkSecondary)
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                    Text(line.why.tr).font(.footnote).foregroundStyle(Theme.inkSecondary)
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 6) {
-                    Text(CalculationEngine.money(line.sum)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(CalculationEngine.money(line.sum)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     partyMenu(line.party) { model.workspace.overrides[line.input.key] = $0 }
                 }
+            }
+            if let item {
+                OwnPriceEditor(unit: item.unit, price: item.price, own: $model.workspace.ownPrices, key: SmetaPriceKey.material(name: item.name, unit: item.unit))
             }
             DocSourcesRow(price: item?.price)
         }
@@ -508,18 +611,21 @@ struct SupplyPanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("\(CalculationEngine.format(item.quantity)) \(item.unit) × \(item.price?.hasPrice == true ? CalculationEngine.money(item.price?.typical ?? 0) : "нет цены".tr) · \("подрядчик".tr)\(Self.expert(item.price))")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 8)
-                Text(CalculationEngine.money(item.quantity * (item.price?.typical ?? 0))).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(CalculationEngine.money(item.quantity * (item.price?.typical ?? 0))).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             DocSourcesRow(price: item.price)
         }
         .padding(14).softCard(radius: 18)
     }
 
-    /// Цена аудитора без рыночного предложения — помечаем, как в прежнем списке закупки.
-    private static func expert(_ price: DocPrice?) -> String { price?.estimated == true ? " · " + "экспертная цена".tr : "" }
+    /// Чья цена: своя или обычная, без предложений города.
+    private static func expert(_ price: DocPrice?) -> String {
+        if price?.own == true { return " · " + "ваша цена".tr }
+        return price?.estimated == true ? " · " + "ориентир".tr : ""
+    }
 
     @ViewBuilder private func clientListCard(_ lines: [SupplyLine]) -> some View {
         let text = SupplySplit.clientList(title: result.title.tr, lines: lines, format: { CalculationEngine.format($0) },
@@ -528,16 +634,16 @@ struct SupplyPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     GradientIconTile("list.bullet.clipboard.fill", palette: .blue, size: 36)
-                    Text("Список покупок заказчику").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                    Text("Материалы, которые покупаете вы").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 }
-                Text(text).font(.caption).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
+                Text(text).font(.footnote).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                MaketButtonRow {
                     Button { UIPasteboard.general.string = text; Haptics.selection() } label: { SecondaryActionLabel(title: "Скопировать", icon: "doc.on.doc") }
                     ShareLink(item: text) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                 }
                 .buttonStyle(PremiumPressStyle())
-                Text("Сроки поставок давальческого внесите в «График и риски»: так видно, не сдвигают ли они срок договора.")
-                    .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Когда привезут — впишите в «График и риски»: будет видно, не сдвинет ли это срок.")
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
         }
@@ -618,14 +724,13 @@ struct ContractRiskView: View {
                 if !risk.expected.stages.isEmpty { WorkScheduleStagesCard(schedule: Self.workSchedule(risk.expected)) }
                 stageDaysCard(risk)
                 Text("Справочно, не юридическая консультация. Сроки, неустойку и порядок уведомлений проверяйте по тексту вашего договора.")
-                    .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("График и риски".tr)
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle("График и риски".tr)
         .onAppear {
             today = Calendar.current.startOfDay(for: Date())
             if !model.workspace.deliveriesSeeded {
@@ -655,7 +760,7 @@ struct ContractRiskView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(outcomeTitle(risk)).font(.cardTitle).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     if let deadline = terms.deadline {
-                        Text(String(format: "Срок по договору: %@".tr, day(deadline))).font(.caption).foregroundStyle(Theme.muted)
+                        Text(String(format: "Срок по договору: %@".tr, day(deadline))).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -668,7 +773,7 @@ struct ContractRiskView: View {
                 line("Неустойка за дни подрядчика", CalculationEngine.money(risk.penaltyContractor))
                 if risk.clientDays > 0 {
                     Text(String(format: "%lld дн. из-за поставок заказчика: по договору риск сдвига на заказчика, если вы письменно предупредили его заранее.".tr, risk.clientDays))
-                        .font(.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -684,7 +789,7 @@ struct ContractRiskView: View {
         HStack {
             Text(title.tr).font(.subheadline).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
-            Text(value).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(color)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(color)
         }
         .accessibilityElement(children: .combine)
     }
@@ -724,7 +829,7 @@ struct ContractRiskView: View {
                 Text(t.penaltyCapPct > 0 ? String(format: "Предел: %@ %% от цены".tr, Self.number(t.penaltyCapPct)) : "Предел: нет".tr)
             }
             Text(String(format: "База неустойки — цена договора без давальческого: %@".tr, CalculationEngine.money(t.penaltyBase ?? price)))
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             Stepper(value: Binding(get: { t.crewSize }, set: { v in setTerms { $0.crewSize = v } }), in: 1...12) {
                 Text(String(format: "Бригада: %lld чел.".tr, t.crewSize))
             }
@@ -741,17 +846,17 @@ struct ContractRiskView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Поставки").font(.cardTitle).foregroundStyle(Theme.ink)
                     Text("Оборудование и чистовые — с реальными сроками. Этап не начнётся раньше, чем их привезут.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             ForEach(rows: $model.workspace.deliveries) { $delivery in
                 DeliveryEditor(delivery: $delivery, today: today, linkedParty: parties[delivery.id],
                                setLinkedParty: { model.workspace.overrides[delivery.id] = $0 }) {
-                    model.workspace.deliveries.removeAll { $0.id == delivery.id }
+                    UndoCenter.shared.remove(delivery.id, from: \.workspace.deliveries, of: model, .delivery)
                 }
                 Divider()
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button {
                     Haptics.selection()
                     model.workspace.deliveries.append(Delivery(id: UUID().uuidString, name: "Поставка".tr, party: .client, stage: .finish, leadDays: 10))
@@ -770,8 +875,8 @@ struct ContractRiskView: View {
     private func stageDaysCard(_ risk: ContractRisk) -> some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Срок этапа считается по стоимости работ: работы ÷ день мастера ÷ бригада. Знаете точнее — задайте сами.")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Срок этапа считается по стоимости работ: работы ÷ день мастера ÷ людей в команде. Знаете точнее — задайте сами.")
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 ForEach(risk.ideal.stages) { stage in
                     let key = stage.stage.rawValue
                     let fixed = model.workspace.stageDays[key]
@@ -785,7 +890,7 @@ struct ContractRiskView: View {
                     }
                 }
                 if !model.workspace.stageDays.isEmpty {
-                    Button("Вернуть расчётные сроки".tr) { model.workspace.stageDays = [:] }.font(.caption.weight(.semibold)).tint(Theme.accent)
+                    Button("Вернуть расчётные сроки".tr) { model.workspace.stageDays = [:] }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             .padding(.top, 10)
@@ -847,7 +952,7 @@ struct DeliveryEditor: View {
                     Text(String(format: "Срок поставки: %lld дн. после заказа".tr, delivery.leadDays))
                 }
                 Text(String(format: "Ожидаем: %@".tr, delivery.expected(today: today).formatted(.dateTime.day().month(.abbreviated))))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .font(.subheadline).foregroundStyle(Theme.ink).tint(Theme.accent)
@@ -855,8 +960,8 @@ struct DeliveryEditor: View {
 
     private func chip<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         Menu { content() } label: {
-            Text(title.tr).font(.caption.weight(.bold)).lineLimit(1).padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.orange)
+            Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.orange)
         }
     }
 }

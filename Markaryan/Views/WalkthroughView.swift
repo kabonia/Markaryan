@@ -305,11 +305,11 @@ struct WalkPrebuilt {
         setEvening(false)
     }
 
-    /// Метка цели: золотое кольцо на земле и тонкий луч — видно издалека, куда идти.
+    /// Метка цели: жёлтое кольцо на земле и тонкий луч — видно издалека, куда идти.
     private func buildBeacon() {
         let gold = SCNMaterial()
         gold.lightingModel = .constant
-        gold.diffuse.contents = UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 1)
+        gold.diffuse.contents = Brand.markFill
         let ring = SCNTorus(ringRadius: 0.36, pipeRadius: 0.03)
         ring.materials = [gold]
         let ringNode = SCNNode(geometry: ring)
@@ -428,17 +428,21 @@ struct WalkPrebuilt {
     /// Солнечного пятна в зонде нет: ключевой свет — направленное солнце, второе пятно дало бы блик не с той стороны.
     private static let outdoorProbe: UIImage = {
         let width = 512, height = 256
-        let zenith = (0.30, 0.45, 0.75), horizon = (0.80, 0.85, 0.90), ground = (0.30, 0.33, 0.22)
+        let zenith: [Double] = [0.30, 0.45, 0.75], horizon: [Double] = [0.80, 0.85, 0.90], ground: [Double] = [0.30, 0.33, 0.22]
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         for row in 0..<height {
             // Высота над горизонтом: +π/2 — зенит (верх картинки), −π/2 — надир.
-            let elevation = (0.5 - (Double(row) + 0.5) / Double(height)) * .pi
-            let s = sin(elevation)
+            let part: Double = (Double(row) + 0.5) / Double(height)
+            let elevation: Double = (0.5 - part) * Double.pi
+            let s: Double = sin(elevation)
             // Небо светлеет к горизонту плавно, земля — быстро (отсвет у самого горизонта).
-            let k = s >= 0 ? pow(s, 0.6) : min(1, -s * 3)
-            let to = s >= 0 ? zenith : ground
-            let rgb = [horizon.0 + (to.0 - horizon.0) * k, horizon.1 + (to.1 - horizon.1) * k, horizon.2 + (to.2 - horizon.2) * k]
-                .map { UInt8(max(0, min(255, ($0 * 255).rounded()))) }
+            let k: Double = s >= 0 ? pow(s, 0.6) : min(1, -s * 3)
+            let to: [Double] = s >= 0 ? zenith : ground
+            var rgb: [UInt8] = [0, 0, 0]
+            for c in 0..<3 {
+                let value: Double = horizon[c] + (to[c] - horizon[c]) * k
+                rgb[c] = UInt8(max(0, min(255, (value * 255).rounded())))
+            }
             for column in 0..<width {
                 let i = (row * width + column) * 4
                 pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]
@@ -2011,10 +2015,10 @@ extension WalkthroughStage {
     }
 }
 
-// MARK: Мини‑карта в стиле синьки
+// MARK: Мини‑карта: белые линии на графите
 
 enum WalkMiniMap {
-    static let paper = UIColor(red: 0.07, green: 0.15, blue: 0.30, alpha: 0.92)
+    static let paper = UIColor(red: 0.090, green: 0.094, blue: 0.102, alpha: 0.92)
 
     /// Масштаб плана в прямоугольник с полями; y плана вниз — как на экране.
     static func transform(_ map: WalkMap, in rect: CGRect, margin: CGFloat, site: WalkSite? = nil) -> (scale: CGFloat, origin: CGPoint) {
@@ -2052,12 +2056,12 @@ enum WalkMiniMap {
             let plot = site.plot
             let fence = [PlanPoint(x: plot.minX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.maxY), PlanPoint(x: plot.minX, y: plot.maxY)]
             cg.move(to: p(fence[0])); fence.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
-            cg.setFillColor(UIColor(red: 0.3, green: 0.55, blue: 0.35, alpha: 0.18).cgColor); cg.fillPath()
+            cg.setFillColor(UIColor.white.withAlphaComponent(0.06).cgColor); cg.fillPath()
             cg.move(to: p(fence[0])); fence.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
             cg.setStrokeColor(UIColor.white.withAlphaComponent(0.4).cgColor); cg.setLineWidth(1)
             cg.setLineDash(phase: 0, lengths: [4, 3]); cg.strokePath(); cg.setLineDash(phase: 0, lengths: [])
             cg.move(to: p(site.terrace[0])); site.terrace.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
-            cg.setFillColor(UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 0.38).cgColor); cg.fillPath()
+            cg.setFillColor(Brand.markFill.withAlphaComponent(0.25).cgColor); cg.fillPath()
             let pathStart: PlanPoint = site.center + site.out * (WalkSite.wallThickness + site.terraceDepth)
             cg.move(to: p(pathStart)); cg.addLine(to: p(site.gate))
             cg.setStrokeColor(UIColor.white.withAlphaComponent(0.32).cgColor); cg.setLineWidth(2); cg.strokePath()
@@ -2088,20 +2092,20 @@ enum WalkMiniMap {
                 UIGraphicsPopContext()
             }
         }
-        // Точки съёмки 360° — золотые точки.
+        // Точки съёмки 360° — жёлтые точки.
         if !points.isEmpty {
             let r = max(2, rect.width * 0.014)
-            cg.setFillColor(UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 0.95).cgColor)
+            cg.setFillColor(Brand.markFill.cgColor)
             for q in points {
                 let c = p(q)
                 cg.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
             }
         }
-        // Цель шага маршрута — золотое кольцо.
+        // Цель шага маршрута — жёлтое кольцо.
         if let target {
             let c = p(target)
             let r = max(5, rect.width * 0.035)
-            let gold = UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 1)
+            let gold = Brand.markFill
             cg.setStrokeColor(gold.cgColor); cg.setLineWidth(2)
             cg.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
             cg.setFillColor(gold.cgColor); cg.fillEllipse(in: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4))
@@ -2177,6 +2181,8 @@ struct WalkSceneView: UIViewRepresentable {
         }
         /// Касание золотого кольца в режиме 360° — переход к той точке.
         @objc func tap(_ g: UITapGestureRecognizer) {
+            // Идёт авто‑прогулка — любое касание её останавливает.
+            if model.touring || model.tour360 { Haptics.tap(); model.stopTour(); return }
             guard model.in360, let view = g.view as? SCNView else { return }
             let hits = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.all.rawValue,
                                                                     .categoryBitMask: Live360Viewer.overlayBit])
@@ -2234,17 +2240,25 @@ final class WalkSCNView: SCNView {
 }
 
 struct WalkJoystick: View {
+    var tone: GlassTone = .light
     let onChange: (CGVector) -> Void
     @State private var knob = CGSize.zero
     private let radius: CGFloat = 52
     var body: some View {
         ZStack {
-            Circle().fill(Color.clear).glassSurface(in: Circle())
-            Circle().strokeBorder(Theme.accent.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(14)
+            Circle().fill(Color.clear).glassSurface(in: Circle(), tone: tone)
+            Circle().strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(14)
+            // Подпись внутри круга, под ручкой: раскладка не меняется, при движении ручки подпись гаснет.
+            Text("Идти").font(.footnote.weight(.semibold)).foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: 70, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 16)
+                .opacity(knob == .zero ? 1 : 0)
+                .accessibilityHidden(true)
             Circle().fill(Theme.accentGradient).frame(width: 50, height: 50)
-                .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
-                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 4)
-                .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                .overlay(Circle().strokeBorder(Theme.onScene.opacity(0.55), lineWidth: 1))
+                .shadow(color: Theme.cardShadow, radius: 10, y: 4)
+                .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.onAccent)
                     .symbolEffect(.bounce, value: knob == .zero))
                 .scaleEffect(knob == .zero ? 1 : 1.06)
                 .offset(knob)
@@ -2267,31 +2281,48 @@ struct WalkJoystick: View {
     }
 }
 
+/// Подпись кнопки прогулки: обычно одной строкой и целиком, при крупном шрифте — до двух строк в доступной ширине.
+private struct WalkPillText: ViewModifier {
+    let wraps: Bool
+
+    func body(content: Content) -> some View {
+        if wraps {
+            content.lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+        } else {
+            content.lineLimit(1).fixedSize()
+        }
+    }
+}
+
 struct WalkthroughView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     @StateObject private var model: WalkthroughModel
     let title: String
     @State private var bigMap = false
     /// «?» под крестиком — памятка прогулки (полноэкранный вид: кнопки «?» в навигационной панели здесь нет).
     @State private var showHelp = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Шрифт крупнее обычного: «Стоп» — своей строкой, подписи кнопок переносятся — два столбца не помещаются в ширину.
+    private var bigText: Bool { typeSize > .large }
     @State private var exporting: Double?
     @State private var video: SharedFile?
-    @State private var saved: SavedNotice?
     @State private var aiShot: UIImage?
+    /// «Готово за 41 с» на экране ИИ‑кадра.
+    @State private var aiShotTime: String?
     @State private var aiBusy = false
     @State private var note: String?
-    @State private var controlsHidden = false
-    /// Кнопки внизу приглушены до 25 %: смотрят вокруг (палец ведёт взгляд или джойстик), кнопок не касались 3 с —
-    /// окно, лестница и проём не закрыты треть экрана. Отпустили — через секунду кнопки снова яркие.
-    @State private var controlsDimmed = false
+    /// Кнопки убраны целиком (не полупрозрачные: надписи поверх сцены иначе не прочесть): смотрят вокруг, кнопок не касались
+    /// 3 с — окно, лестница и проём видны полностью. Отпустили — через секунду кнопки на месте.
+    @State private var controlsAway = false
     @State private var controlsTouched = Date.distantPast
     @State private var lookingAround = false
     @State private var dimTask: Task<Void, Never>?
     @State private var photoTour: PhotoTourCover?
     /// Ход кино‑прогулки (опорные кадры ИИ, затем видео на iPhone).
     @State private var cineStatus: CineWalkPipeline.Status?
-    @State private var confirmPhotoTour = false
     @State private var cineCover: CineCover?
     /// Кино‑прогулка уже снята и лежит на iPhone — откроется сразу.
     @State private var cineReady = false
@@ -2305,25 +2336,33 @@ struct WalkthroughView: View {
     /// Есть ли готовые кадры фотореалистичной прогулки и сколько ракурсов — для подписи на кнопке.
     @State private var tourInfo: (ready: Bool, count: Int)?
     @State private var live360Progress: (done: Int, total: Int)?
+    /// Виды всех точек сняты: приложение можно свернуть, фото дорисуются без него (Core/FrameCourier.swift).
+    @State private var prepared360 = false
     /// Номер задачи «Живой рендер 360°» — её ход крупно внизу прогулки.
     @State private var live360TaskID: String?
     /// Номера задач, что идут сейчас (плашка задач): рендер 360° и кино‑прогулка этого дома живут дольше экрана —
     /// открыли экран снова, пока они рисуются, — второй платный запуск не начинаем, а показываем ход того.
     @State private var runningTasks: Set<String> = []
-    @State private var confirmLive360 = false
-    /// Рендер улицы 360°: кольцо точек вокруг дома.
-    @State private var confirmStreet = false
-    /// Цены под кнопками (считаются по файлам на диске — не на каждом кадре прогулки): 360° комнат, улицы, кино.
-    @State private var prices: (rooms: String, street: String, cine: String, cineQuestion: String) = ("", "", "", "")
-    /// «Как гулять?» — три способа: что каждый даёт, цена и время.
+    /// Лист перед оплатой: ролик, фото 360°, рендер этого вида.
+    @State private var paying: WalkPaid?
+    /// «Прогулка ссылкой» — для клиента, в браузере.
+    @State private var linking = false
+    /// Цены и сроки (считаются по файлам на диске — не на каждом кадре прогулки): фото 360° комнат, улицы, ролик.
+    @State private var prices: (rooms: WalkPrice, street: WalkPrice, film: WalkPrice) = (WalkPrice(), WalkPrice(), WalkPrice())
+    /// «Виды прогулки» — три способа: что каждый даёт, цена и время, кнопка включить.
     @State private var showWays = false
+    /// Вид, выбранный в листе «Виды прогулки»: включается после закрытия листа (вопрос с ценой — уже на экране).
+    @State private var pendingWay: (() -> Void)? = nil
+    /// Джойстиком уже ходили — подсказка «как ходить» над нижней полосой больше не нужна (на всех этажах и в следующий раз).
+    @AppStorage("walk.joystickUsed") private var joystickUsed = false
     /// Для снимков экрана: сразу встать на остановку маршрута («walk-facade», «walk-yard»…).
     static var startStop: WalkStop?
     /// Студия просит открыть сразу кино‑прогулку (команда «.cineTour»): одноразовый флаг.
     static var startCine = false
     /// Для снимков экрана: открыть вечером («…-evening») — проверить контраст кнопок на тёмной сцене.
     static var startEvening = false
-    struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame] }
+    /// Кадры поверх прогулки; `notice` — пояснение над кадрами (видео не собралось — что это и что дальше).
+    struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame]; var notice: String? = nil }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
     struct EstimateTarget: Identifiable { let id = UUID(); let plan: FloorPlan; let proposal: DesignProposal }
 
@@ -2356,6 +2395,9 @@ struct WalkthroughView: View {
 
     /// Номера задач рендера 360° этого дома (комнаты и улица — один запас и одни точки кольца).
     private var live360IDs: [String] { ["live360-" + model.lookKey, "street360-" + model.lookKey] }
+
+    /// Прогулка по примеру «Дом в соснах», а не по своему дому: платные рендеры нарисуют пример.
+    private var isDemo: Bool { model.map.rooms.contains { $0.plan.apartmentID == DemoVilla.apartmentID } }
 
     /// Идущий рендер 360° этого дома — запущенный здесь или в прошлом открытии экрана; nil — не идёт.
     private var running360ID: String? {
@@ -2396,21 +2438,22 @@ struct WalkthroughView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.scene.ignoresSafeArea()
             if let stage = model.stage {
                 WalkSceneView(model: model, stage: stage, paused: model.paused, onLook: { lookChanged($0) }).ignoresSafeArea()
             } else {
                 VStack(spacing: 14) {
-                    ProgressView().tint(.white)
-                    Text("Строим 3D: стены, свет, мебель…").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    ProgressView().tint(Theme.onScene)
+                    Text("Строим 3D: стены, свет, мебель…").font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.8))
                 }
                 // Пока строится — тоже можно выйти: большой дом на старом iPhone строится долго, а смахнуть экран нельзя.
                 CircleGlassButton("xmark", label: "Закрыть") { model.stop(); dismiss() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.horizontal, 16).padding(.top, 8)
             }
-            Color.black.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
-            if model.stage != nil { hud }
+            Theme.scene.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
+            // Кнопки поверх сцены растут до xxxLarge: крупнее они не помещаются на маленьком экране.
+            if model.stage != nil { hud.dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
             if let exporting { exportOverlay(exporting) }
             if let cineStatus { photoTourOverlay(cineStatus) }
             if let progress = cine.progress {
@@ -2419,16 +2462,18 @@ struct WalkthroughView: View {
         }
         .statusBarHidden()
         .task {
+            PhotoTourStore.adoptLegacy(model.map)
             let key = PhotoTourStore.key(model.map)
             tourInfo = (PhotoTourStore.exists(key), PhotoTourStore.poses(model.map).count)
             cineReady = CineWalkStore.ready(key)
-            // Прогулка открывается сразу с джойстиком; кино‑прогулка снимается отдельно, из меню «Снять».
+            // Прогулка открывается сразу с джойстиком; видеоролик снимается отдельно — кнопкой «Видеоролик прогулки».
             await model.build()
             // Закрыли на экране сборки — поверх ушедшего экрана ничего не открываем (кино, остановку маршрута), просьбы гасим.
             if Task.isCancelled {
                 Self.startStop = nil
                 Self.startCine = false
                 Self.startEvening = false
+                StudioWalkWish.ways = false
                 return
             }
             // Сцена прогулки — для 4K и пересъёмки видео кино‑прогулки по точной геометрии.
@@ -2449,20 +2494,35 @@ struct WalkthroughView: View {
                 Self.startEvening = false
                 model.evening = true
             }
+            // «Фото 360°» из студии: сразу виды прогулки с ценой, а не просто комната.
+            if StudioWalkWish.takeWays() { showWays = true }
         }
         .onDisappear {
             model.stop()
             if let stage = model.stage, CineWalkPipeline.liveStage === stage { CineWalkPipeline.liveStage = nil }
         }
+        // Фото 360° уже на экране; пока смотрят 3D, о готовом скажет плашка (запустили отсюда — оно откроется само).
+        .showsResult(model.in360 ? ResultAddress(.walk, id: model.lookKey) : nil)
         .onReceive(TaskCenter.shared.$items.map { items in Set(items.lazy.filter { !$0.finished }.map(\.id)) }.removeDuplicates()) { tasksChanged($0) }
+        // Открыт лист с ценой, а прайс только пришёл (или пополнили баланс) — цена на нём та же, что у сервера.
+        .onReceive(BillingCenter.shared.$me.dropFirst().receive(on: RunLoop.main)) { _ in if paying != nil || showWays { refreshPrices() } }
         .sheet(item: $video) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {
-            if let aiShot { NavigationStack { RenderResultView(image: aiShot, title: title) } }
+        .fullScreenCover(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {
+            if let aiShot { RenderResultView(image: aiShot, title: title, done: aiShotTime) }
         }
-        // Открыли ради кино‑прогулки — сразу её окно, памятка не всплывает поверх.
-        .featureIntro(.walkthrough, auto: !Self.startCine)
+        .sheet(isPresented: $linking) {
+            WalkLinkSheet(source: .place(model.map, bodies: model.bodies, setting: model.setting), title: title)
+        }
+        .sheet(item: $paying) { kind in
+            WalkPaySheet(kind: kind, price: price(of: kind), withStreet: model.site != nil && !prices.street.ready, demo: isDemo) { pay(kind) }
+        }
         .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .walkthrough) }
-        .fullScreenCover(item: $photoTour) { cover in PhotoTourScreen(frames: cover.frames, map: model.map, title: title) }
+        .fullScreenCover(item: $photoTour) { cover in
+            PhotoTourScreen(frames: cover.frames, map: model.map, title: title)
+                .overlay(alignment: .topTrailing) {
+                    if let notice = cover.notice { PhotoTourNoticeBar(text: notice) }
+                }
+        }
         .fullScreenCover(item: $cineCover, onDismiss: { openEstimateIfAsked() }) { cover in
             CineWalkScreen(video: cover.video, track: cover.track, map: model.map, frames: cover.frames, title: title,
                            key: PhotoTourStore.key(model.map), onNext: nextAfterCine)
@@ -2471,37 +2531,54 @@ struct WalkthroughView: View {
             NavigationStack { MarketEstimateView(plan: target.plan, proposal: target.proposal) }
                 .environmentObject(store)
         }
-        .confirmationDialog(photoTourQuestion, isPresented: $confirmPhotoTour, titleVisibility: .visible) {
-            Button("Сделать видеоролик") { cineTask = Task { await makePhotoTour() } }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Готовое видео пролёта по квартире с дизайном — показать семье, клиенту, выложить в Reels. ИИ рисует ракурсы в фотокачестве, iPhone собирает ролик с движением камеры. Ходить в нём нельзя — это фильм. 2–3 минуты, можно свернуть.")
-        }
-        .confirmationDialog(live360Question, isPresented: $confirmLive360, titleVisibility: .visible) {
-            Button("Сделать фото 360° комнат") { Task { await makeLive360() } }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text(String(format: "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин (точки рисуются по очереди), можно свернуть. Оплата один раз: потом открывается бесплатно.".tr, max(2, Int((Double(count360(streetOnly: false)) * 1.6).rounded()))))
-        }
-        .confirmationDialog(streetQuestion, isPresented: $confirmStreet, titleVisibility: .visible) {
-            Button("Сделать фото 360° улицы") { Task { await makeLive360(streetOnly: true) } }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text(String(format: "ИИ нарисует фасад, террасу и двор в фотокачестве из точек вокруг дома, а вид за окнами комнат станет таким же. Ходите джойстиком от точки к точке вокруг дома. Займёт около %lld мин, можно свернуть. Оплата один раз.".tr, max(2, Int((Double(count360(streetOnly: true)) * 1.6).rounded()))))
+    }
+
+    private func price(of kind: WalkPaid) -> WalkPrice {
+        switch kind {
+        case .film: prices.film
+        case .rooms: prices.rooms
+        case .street: prices.street
+        case .shot: WalkPrice.of(1, count: 1, minutes: 1)
         }
     }
 
-    private var photoTourQuestion: String { prices.cineQuestion }
-
-    private var cineQuestion: String {
-        let count = CineWalkPipeline.keyframes(for: model.map).count
-        let value = "\n" + "Оплата один раз: видео сохранится — смотреть, выгружать в 4K и отправлять клиенту бесплатно.".tr
-        // Уже нарисованные в прошлый раз кадры оплачены — платятся только недостающие (это считает цена конвейера).
-        guard let credits = CineWalkPipeline.price(map: model.map), BillingCenter.shared.me?.enabled == true else {
-            return "Видеоролик прогулки".tr + ": " + Self.framesText(count) + value
+    /// «Сделать» в листе перед оплатой.
+    private func pay(_ kind: WalkPaid) {
+        switch kind {
+        case .film: film(prices.film)
+        case .rooms: paid(.photo360, prices.rooms) { await makeLive360() }
+        case .street: paid(.photo360, prices.street) { await makeLive360(streetOnly: true) }
+        case .shot: paid(.render, price(of: .shot)) { await makeAIShot() }
         }
-        return "Видеоролик прогулки".tr + ": " + Self.framesText(count) + " — "
-            + CreditsText.estimate(approx: CineWalkPipeline.approx(map: model.map), max: credits) + value
+    }
+
+    /// Платная работа — от имени запуска с ценой с кнопки: кадр дороже сервер не спишет, а спросит; в «На что ушли кредиты» —
+    /// что делали и где.
+    @discardableResult
+    private func paid(_ work: AIWork, _ price: WalkPrice, _ job: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let launch = price.launch(work, place: aiPlace)
+        return Task { @MainActor in
+            await launch.run { await job() }
+            // Остаток — и новая цена, если она выросла.
+            await BillingCenter.shared.refreshBalance()
+            refreshPrices()
+        }
+    }
+
+    private func film(_ price: WalkPrice) { cineTask = paid(.walkVideo, price) { await makePhotoTour() } }
+
+    /// Где делали: одна комната — она сама, дом и квартира — объект. Пример — без адреса.
+    private var aiPlace: AIPlace {
+        guard !isDemo else { return AIPlace(title: title) }
+        let rooms = model.map.rooms
+        return AIPlace(title: title, planID: rooms.count == 1 ? rooms.first?.plan.id : nil, objectID: store.activeProjectID)
+    }
+
+    /// «Займёт около N мин» у фото 360°: точки по 2–3 сразу быстрым движком, не быстрее темпа сервера (`RenderSpeed.seconds360`).
+    private func minutes360(streetOnly: Bool) -> Int {
+        RenderSpeed.minutes(RenderSpeed.seconds360(points: count360(streetOnly: streetOnly), fast: store.renderFast,
+                                                   lanes: RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()),
+                                                   pace: store.renderPace))
     }
 
     /// Кино‑прогулка: готовое видео — сразу смотреть; есть только кадры — iPhone снимает видео (бесплатно);
@@ -2510,8 +2587,8 @@ struct WalkthroughView: View {
         let key = PhotoTourStore.key(model.map)
         guard let frames = PhotoTourStore.load(key) else {
             refreshPrices()
-            if AssistantBus.shared.askPaid(.cineTour, credits: CineWalkPipeline.price(map: model.map), start: { cineTask = Task { await makePhotoTour() } }) { return }
-            confirmPhotoTour = true
+            if AssistantBus.shared.askPaid(.cineTour, credits: filmCredits, start: { film(prices.film) }) { return }
+            paying = .film
             return
         }
         if CineWalkStore.ready(key), let ready = CineWalkStore.video(key) {
@@ -2522,12 +2599,24 @@ struct WalkthroughView: View {
         cineTask = Task { await makeCine(frames: frames) }
     }
 
+    /// Цена ролика числом — для вопроса голосом: 0 — бесплатно или из пакета, nil — ещё не пришла.
+    private var filmCredits: Int? {
+        switch prices.film.pay {
+        case .credits(let n, _): n
+        case .free, .pack: 0
+        default: nil
+        }
+    }
+
+    /// Пояснение над кадрами, когда видео не собралось: человек заплатил за ролик и видит кадры без движения камеры.
+    static let framesNotice = "Видео собрать не получилось — это его кадры. Закройте и нажмите «Видеоролик прогулки» ещё раз: соберём бесплатно, кадры уже оплачены."
+
     /// «Отмена» на экране съёмки: кадры остаются, видео можно снять позже.
     private func cancelCine() {
         cine.cancel()
         cineTask?.cancel()
         cineTask = nil
-        note = "Съёмка остановлена. Кадры сохранены — «Снять → Видеоролик прогулки» соберёт видео бесплатно.".tr
+        note = "Съёмка остановлена. Кадры сохранены — нажмите «Видеоролик прогулки» ещё раз (кнопка «Фото и видео»): соберём видео бесплатно.".tr
     }
 
     /// Кадры → iPhone снимает кино‑прогулку; не вышло — показываем хотя бы кадры.
@@ -2543,8 +2632,8 @@ struct WalkthroughView: View {
             // Отменили сами — подсказка уже на экране.
         } catch {
             note = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Видеоролик прогулки")
-            photoTour = PhotoTourCover(frames: frames)
+            HelperCenter.shared.noted(error, action: "Видеоролик прогулки")
+            photoTour = PhotoTourCover(frames: frames, notice: Self.framesNotice)
         }
     }
 
@@ -2555,12 +2644,12 @@ struct WalkthroughView: View {
         order.append(contentsOf: model.map.rooms.indices)
         for index in order where model.map.rooms.indices.contains(index) {
             let plan = model.map.rooms[index].plan
-            if let proposal = plan.proposals.last { return EstimateTarget(plan: plan, proposal: proposal) }
+            if let proposal = plan.chosenProposal { return EstimateTarget(plan: plan, proposal: proposal) }
         }
         return nil
     }
 
-    /// Кнопка «Смета этого дизайна» в кино‑прогулке — только когда есть дизайн, по которому считать.
+    /// Кнопка «Цена этого дизайна» в кино‑прогулке — только когда есть дизайн, по которому считать.
     private var nextAfterCine: (() -> Void)? {
         guard estimateSource != nil else { return nil }
         return { estimateNext = true }
@@ -2591,10 +2680,12 @@ struct WalkthroughView: View {
         note = nil
         let total = max(1, CineWalkPipeline.keyframes(for: model.map).count)
         cineStatus = CineWalkPipeline.Status(done: 0, total: total, title: "")
-        defer { cineStatus = nil }
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { cineStatus = nil; UIApplication.shared.isIdleTimerDisabled = false }
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [], place: title,
-                                  expected: Double((total + 3) / 4) * 75 + 60, open: reopen)
+                                  expected: RenderSpeed.walkSeconds(frames: total, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
+                                                                    pace: store.renderPace), open: reopen)
         let started = Date()
         var lastUpdate = Date.distantPast
         // Съёмка видео — своя часть задачи: оставшееся время считается по её ходу, а не по общему (иначе на съёмке
@@ -2606,7 +2697,7 @@ struct WalkthroughView: View {
                 guard Date().timeIntervalSince(lastUpdate) > 1 || status.done == status.total else { return }
                 lastUpdate = Date()
                 let progress = Double(status.done) / Double(max(1, status.total))
-                let filming = status.title == "Камера проходит по комнатам".tr
+                let filming = status.filming
                 let text = filming ? status.title + " · \(Int(progress * 100)) %"
                     : String(format: "Готово кадров: %lld из %lld".tr, status.done, status.total) + (status.title.isEmpty ? "" : " · " + status.title)
                 let remaining: Double
@@ -2630,8 +2721,8 @@ struct WalkthroughView: View {
                 cineCover = CineCover(video: video, track: result.track, frames: result.frames)
             } else {
                 LiveProgress.shared.finish(liveID, stage: "Кадры готовы — видео снимем в следующий раз".tr, action: "Открыть".tr)
-                note = "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» соберёт его бесплатно.".tr
-                if !result.frames.isEmpty { photoTour = PhotoTourCover(frames: result.frames) }
+                note = "Кадры видеоролика сохранены, видео не получилось — нажмите «Видеоролик прогулки» ещё раз (кнопка «Фото и видео»): соберём его бесплатно.".tr
+                if !result.frames.isEmpty { photoTour = PhotoTourCover(frames: result.frames, notice: Self.framesNotice) }
             }
         } catch is CancellationError {
             LiveProgress.shared.finish(liveID, stage: "Съёмка остановлена".tr, failed: true)
@@ -2640,35 +2731,22 @@ struct WalkthroughView: View {
         } catch {
             note = error.localizedDescription
             LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true, action: "Открыть".tr)
-            HelperCenter.shared.failed(error, action: "Видеоролик прогулки")
+            HelperCenter.shared.noted(error, action: "Видеоролик прогулки")
             refreshPrices()
         }
     }
 
     private func photoTourOverlay(_ status: CineWalkPipeline.Status) -> some View {
-        let filming = status.title == "Камера проходит по комнатам".tr
+        let filming = status.filming
         let progress = Double(status.done) / Double(max(1, status.total))
         return Group {
             if filming {
                 CineWalkProgressOverlay(progress: progress, stage: status.title, onCancel: { cancelCine() })
             } else {
-                VStack(spacing: 14) {
-                    ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
-                    Text(String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-                    if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(.white.opacity(0.75)) }
-                    Text("ИИ рисует кадры строго по 3D и проверяет каждый — по 4 одновременно. Можно свернуть приложение: кадры дорисуются, а в Dynamic Island видно, сколько осталось.")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(.horizontal, 30)
-                    HStack(spacing: 12) {
-                        MinimizeTaskButton { dismiss() }
-                        Button { Haptics.tap(); cancelCine() } label: {
-                            Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 22).padding(.vertical, 11)
-                                .background(Color.white.opacity(0.16), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
+                AIWaitCard(.walkVideo, stage: String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total),
+                           progress: status.done > 0 ? progress : nil, app: FrameWait.film.now(prepared: status.prepared),
+                           onHide: { dismiss() }, onCancel: { cancelCine() })
+                    .overScene()
             }
         }
     }
@@ -2684,6 +2762,20 @@ struct WalkthroughView: View {
                                     points: model.in360 ? model.points360 : [])
                         .frame(width: 132, height: 132 * min(1.2, max(0.55, mapAspect)))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        // Метка «План» — видно, что мини‑план нажимается и открывает большой план.
+                        .overlay(alignment: .bottom) {
+                            Label("План", systemImage: "arrow.up.left.and.arrow.down.right")
+                                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .lineLimit(1).fixedSize()
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .glassSurface(in: MaketPlate())
+                                .opacity(0.92)
+                                .padding(.bottom, 6)
+                        }
+                        // Пример «Дом в соснах»: платные рендеры нарисуют его, а не ваш дом.
+                        .overlay(alignment: .topLeading) {
+                            if isDemo { DemoBadge().padding(6) }
+                        }
                         .padding(5)
                         .glassCard(radius: 19)
                 }
@@ -2697,45 +2789,49 @@ struct WalkthroughView: View {
                             if model.goal == nil { model.restartGuide() } else { model.guideOn = true }
                         }
                     } label: {
-                        Label("Маршрут", systemImage: "signpost.right.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 13).frame(height: 44).background(Theme.accentGradient, in: Capsule())
+                        Label("Маршрут", systemImage: "signpost.right.fill").font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk)
+                            .padding(.horizontal, 13).frame(minHeight: 44).glassSurface(in: MaketPlate(), tone: glassTone)
                     }
                     .buttonStyle(PremiumPressStyle())
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
                 VStack(spacing: 10) {
-                    CircleGlassButton("xmark", label: "Закрыть") { model.stop(); dismiss() }
-                    CircleGlassButton("questionmark", label: "Как пользоваться") { showHelp = true }
-                    if let floors { WalkFloorPanel(floors: floors) }
+                    CircleGlassButton("xmark", label: "Закрыть", tone: glassTone) { model.stop(); dismiss() }
+                    CircleGlassButton("questionmark", label: "Как пользоваться", tone: glassTone) { showHelp = true }
+                    // Место шара Ники: сам он — в своём окне.
+                    NikaOrbSlot(size: 48)
+                    if let floors { WalkFloorPanel(floors: floors, tone: glassTone) }
                 }
             }
             .padding(.horizontal, 16).padding(.top, 8)
+            // Ника стала плашкой — встаёт под верхним рядом, остальное опускается под неё.
+            NikaRoom().padding(.horizontal, 12)
             // Подсказчик: авто‑прогулка идёт — как взять управление; дальше — маршрут «изнутри — наружу» по шагам.
             if model.tour360 {
-                Label("Авто‑прогулка по точкам 360°. Коснитесь джойстика — и смотрите сами.", systemImage: "play.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                Label("Авто‑прогулка. Коснитесь экрана — и смотрите сами.", systemImage: "play.circle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: MaketPlate(), tone: glassTone)
                     .padding(.top, 10).padding(.horizontal, 16)
                     .transition(.opacity)
             } else if model.legacy360, model.in360 {
                 // Старый рендер: показ без переходов по глубине — предложить точный.
-                Button { Haptics.tap(); refreshPrices(); confirmLive360 = true } label: {
+                Button { Haptics.tap(); refreshPrices(); paying = .rooms } label: {
                     VStack(spacing: 2) {
-                        Label("Старое фото 360° — обновите до точного", systemImage: "arrow.triangle.2.circlepath").font(.caption.weight(.bold))
-                        Text(live360Price).font(.caption2.weight(.semibold)).opacity(0.85)
+                        Label("Обновить фото 360° — будет точнее", systemImage: "arrow.triangle.2.circlepath").font(.subheadline.weight(.semibold))
+                        Text(verbatim: prices.rooms.line).font(.headline)
                     }
                     .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(PremiumPressStyle())
                 .padding(.top, 10).padding(.horizontal, 16)
                 .disabled(running360ID != nil)
             } else if model.touring {
-                Label("Идёт авто‑прогулка. Коснитесь экрана или джойстика — и идите сами.", systemImage: "play.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                Label("Авто‑прогулка. Коснитесь экрана — и идите сами.", systemImage: "play.circle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: MaketPlate(), tone: glassTone)
                     .padding(.top, 10).padding(.horizontal, 16)
                     .transition(.opacity)
             } else if model.site != nil, model.guideOn, !model.in360 {
@@ -2744,42 +2840,56 @@ struct WalkthroughView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if let caption = model.caption {
-                Text(caption).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 16).padding(.vertical, 9).glassSurface(in: Capsule())
+                Text(caption).font(.system(.headline, design: .default, weight: .semibold)).foregroundStyle(model.hudInk)
+                    .padding(.horizontal, 16).padding(.vertical, 9).glassSurface(in: MaketPlate(), tone: glassTone)
                     .padding(.top, 10)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    // Без съезда сверху: подпись проезжала под подсказкой над ней.
+                    .transition(.opacity)
             }
             if !model.in360, model.after, let room = model.room, model.map.rooms.indices.contains(room), model.map.rooms[room].plan.proposals.isEmpty, model.stage?.hasDesign == true {
-                Text("В этой комнате ещё нет дизайна — она показана как снята. Создайте дизайн в разделе «Дизайн».").font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(12)
-                    .glassCard(radius: 16).padding(.top, 10).padding(.horizontal, 24)
+                VStack(spacing: 10) {
+                    Text("У этой комнаты ещё нет дизайна — она показана как есть.").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.hudInk).multilineTextAlignment(.center)
+                    Button("Сделать дизайн") { Haptics.tap(); makeDesign(room) }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                }
+                .padding(12).glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tone: glassTone)
+                .padding(.top, 10).padding(.horizontal, 24)
             }
             Spacer()
-            if let note { Text(note.tr).font(.caption.weight(.medium)).foregroundStyle(model.hudInk).padding(12).glassCard(radius: 16, tone: glassTone).padding(.horizontal, 16).padding(.bottom, 8) }
-            if let saved {
-                SavedNoticeBar(notice: saved, onShare: { video = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
-                    .padding(.bottom, 8)
-            }
+            if let note { noteBar(note) }
             if let id = running360ID {
                 // Ход рендера — крупно внизу: проценты, сколько идёт и сколько осталось; гулять можно, пока рисуется
                 // (и когда рендер запущен в прошлом открытии экрана).
                 TaskProgressBar(id: id).padding(.horizontal, 16).padding(.bottom, 8)
+                if live360Progress != nil {
+                    Text(FrameWait.photo360.now(prepared: prepared360).tr).font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14).padding(.vertical, 9).glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: glassTone)
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                }
             } else if cineStatus == nil, cine.progress == nil, let id = runningCineID {
                 TaskProgressBar(id: id).padding(.horizontal, 16).padding(.bottom, 8)
             }
-            HStack(alignment: .bottom) {
-                WalkJoystick { vector in
-                    model.stick = vector
-                    lookChanged(vector != .zero)
+            VStack(alignment: .leading, spacing: 10) {
+                if bigText, !controlsAway { tourPill.transition(.opacity) }
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !bigText, !controlsAway { tourPill.transition(.opacity) }
+                        WalkJoystick(tone: glassTone) { vector in
+                            model.stick = vector
+                            lookChanged(vector != .zero)
+                            if vector != .zero, !joystickUsed { joystickUsed = true }
+                        }
+                    }
+                    Spacer()
+                    viewControls
+                        .opacity(controlsAway ? 0 : 1).allowsHitTesting(!controlsAway)
+                        .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
                 }
-                Spacer()
-                viewControls
-                    .opacity(controlsDimmed ? 0.25 : 1)
-                    .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
             }
             .padding(.horizontal, 16).padding(.bottom, 10)
             bottomBar
-                .opacity(controlsDimmed ? 0.25 : 1)
+                .opacity(controlsAway ? 0 : 1).allowsHitTesting(!controlsAway)
                 .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
         }
         .animation(.easeInOut(duration: 0.3), value: model.touring)
@@ -2790,9 +2900,26 @@ struct WalkthroughView: View {
         }
     }
 
-    /// Смотрят вокруг или отпустили: кнопки внизу приглушаются (если их не касались 3 с) и возвращаются.
+    /// Сообщение над джойстиком — с крестиком: прочитали — убрали, вид не закрыт.
+    private func noteBar(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(text.tr).font(.subheadline.weight(.medium)).foregroundStyle(model.hudInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { Haptics.tap(); withAnimation { note = nil } } label: {
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(model.hudInkSecondary)
+                    .frame(width: 22, height: 22)
+                    .tapArea(12)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Закрыть")
+        }
+        .padding(12).glassCard(radius: 16, tone: glassTone).padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    /// Смотрят вокруг или отпустили: кнопки внизу убираются (если их не касались 3 с) и возвращаются; с VoiceOver — всегда на месте.
     private func lookChanged(_ active: Bool) {
-        guard active != lookingAround else { return }
+        guard active != lookingAround, !UIAccessibility.isVoiceOverRunning else { return }
         lookingAround = active
         dimTask?.cancel()
         if active {
@@ -2801,132 +2928,164 @@ struct WalkthroughView: View {
             dimTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 guard !Task.isCancelled, lookingAround else { return }
-                withAnimation(.easeInOut(duration: 0.35)) { controlsDimmed = true }
+                withAnimation(.easeInOut(duration: 0.35)) { controlsAway = true }
             }
         } else {
             dimTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
                 guard !Task.isCancelled, !lookingAround else { return }
-                withAnimation(.easeInOut(duration: 0.35)) { controlsDimmed = false }
+                withAnimation(.easeInOut(duration: 0.35)) { controlsAway = false }
             }
         }
     }
 
-    /// Коснулись кнопок: снова яркие, и 3 с не приглушаются.
+    /// Коснулись кнопок: 3 с они никуда не денутся.
     private func controlsTouchedNow() {
         controlsTouched = Date()
         dimTask?.cancel()
-        if controlsDimmed { withAnimation(.easeOut(duration: 0.2)) { controlsDimmed = false } }
+        if controlsAway { withAnimation(.easeOut(duration: 0.2)) { controlsAway = false } }
     }
 
     /// Нижняя строка: подсказка 360°, быстрые переходы дома, окна квартиры или подсказка управления.
     @ViewBuilder private var bottomBar: some View {
         if model.in360 {
-            Text("Фото 360°: тяните по экрану — осмотреться. Джойстик — идти от точки к точке (держите — идёте дальше), золотые кольца — куда можно перейти.")
-                .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+            Text("Ведите пальцем — смотреть, джойстик — идти")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.horizontal, 16).padding(.bottom, 6)
         } else if model.site != nil {
-            WalkStopsBar(model: model).padding(.bottom, 10)
+            VStack(spacing: 6) {
+                controlsHint
+                WalkStopsBar(model: model)
+            }
+            .padding(.bottom, 10)
         } else if !model.windowSpots.isEmpty {
             // Квартира: вместо «выйти на улицу» — к окнам и на балкон.
-            WindowStopsBar(model: model).padding(.bottom, 10)
+            VStack(spacing: 6) {
+                controlsHint
+                WindowStopsBar(model: model)
+            }
+            .padding(.bottom, 10)
         } else {
-            Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
-                .font(.caption2.weight(.medium)).foregroundStyle(model.hudInkSecondary).multilineTextAlignment(.center)
+            Text("Ведите пальцем — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tone: glassTone)
                 .padding(.horizontal, 16).padding(.bottom, 6)
         }
     }
 
-    /// Справа внизу: как показывать (сейчас / дизайн, день / вечер, 3D / рендер), рендер одной кнопкой и «Снять».
+    /// Как ходить и смотреть — над полосой переходов дома и окон квартиры, пока джойстиком ни разу не ходили
+    /// (общая подсказка управления в этих вариантах экрана не показывается).
+    @ViewBuilder private var controlsHint: some View {
+        if !joystickUsed, !model.touring, !model.tour360 {
+            Text("Ведите пальцем — смотреть, джойстик — идти")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tone: glassTone)
+                .padding(.horizontal, 16)
+                .transition(.opacity)
+        }
+    }
+
+    /// Лист «Виды прогулки»: чем отличаются, цены, день и вечер, и кнопки, которые включают вид (после закрытия листа).
+    private var waysSheet: some View {
+        WalkWaysSheet(rooms: prices.rooms, street: model.site != nil ? prices.street : nil, film: prices.film,
+                      in360: model.in360, has360: model.has360, busy360: running360ID != nil,
+                      filmBusy: cineStatus != nil || cine.running || runningCineID != nil,
+                      evening: Binding(get: { model.evening }, set: { value in withAnimation { model.evening = value } }),
+                      onModel: { pendingWay = { withAnimation { model.set360(false) } } },
+                      onOpen360: { pendingWay = { withAnimation { model.set360(true) } } },
+                      onRooms360: { pendingWay = { openRooms360() } },
+                      onStreet360: { pendingWay = { openStreet360() } },
+                      onVideo: { pendingWay = { openCine() } })
+    }
+
+    /// Фото 360° комнат из листа: стоим на улице — сначала в дом, затем лист с ценой.
+    private func openRooms360() {
+        if model.outside, model.site != nil { model.travel(to: .inside) }
+        refreshPrices()
+        paying = .rooms
+    }
+
+    /// Фото 360° улицы из листа: выходим к фасаду (там это фото и рисуется), затем лист с ценой.
+    private func openStreet360() {
+        if !model.outside { model.travel(to: .facade) }
+        refreshPrices()
+        paying = .street
+    }
+
+    /// Комната без дизайна — на её шаг «Дизайн»: прогулка закроется сама.
+    private func makeDesign(_ room: Int) {
+        let plan = model.map.rooms[room].plan.id
+        model.stop()
+        open(.room(plan, .design))
+    }
+
+    /// Справа внизу только три дела: какой вид, как было и как станет, снять.
     private var viewControls: some View {
-        VStack(alignment: .trailing, spacing: 9) {
-            pill("Как гулять?", icon: "questionmark.circle") { refreshPrices(); showWays = true }
-                .sheet(isPresented: $showWays) {
-                    WalkWaysSheet(rooms: prices.rooms, street: model.site != nil ? prices.street : nil, video: prices.cine,
-                                  roomMinutes: max(2, Int((Double(count360(streetOnly: false)) * 1.6).rounded())))
-                        .presentationDetents([.medium, .large])
-                }
-            // Переключатели показывают оба варианта и выбранный — не надо гадать, это состояние или действие.
+        VStack(alignment: .trailing, spacing: 10) {
+            pill("Виды прогулки", icon: "square.grid.2x2") { refreshPrices(); showWays = true }
+                .sheet(isPresented: $showWays, onDismiss: {
+                    let action = pendingWay
+                    pendingWay = nil
+                    action?()
+                }) { waysSheet }
+            // Переключатель показывает оба варианта и выбранный — не надо гадать, это состояние или действие.
             if model.stage?.hasDesign == true, !model.outside, !model.in360 {
                 segmented("Сейчас", "С дизайном", icons: ("cube", "sparkles"), right: model.after) { model.after = $0 }
             }
-            // Рендер 360° нарисован днём — вечер только в 3D.
-            if !model.in360 {
-                segmented("День", "Вечер", icons: ("sun.max.fill", "moon.stars.fill"), right: model.evening) { value in withAnimation { model.evening = value } }
-            }
-            if model.has360 {
-                segmented("3D‑модель", "Фото 360°", icons: ("cube", "sparkles"), right: model.in360) { value in withAnimation { model.set360(value) } }
-            }
-            // Рендер — там, где стоим: в доме — комнаты, на улице — кольцо точек вокруг дома.
-            if model.outside, model.site != nil, !model.street360Done {
-                renderButton("Фото 360° улицы", price: streetPrice, busy: running360ID != nil) { refreshPrices(); confirmStreet = true }
-            } else if !model.outside, !model.rooms360Done, !model.legacy360 {
-                renderButton("Фото 360° комнат", price: live360Price, busy: running360ID != nil) { refreshPrices(); confirmLive360 = true }
-            }
-            // В строку, если влезает (по‑английски), иначе столбиком. Ширина обеих кнопок — по самой длинной подписи
-            // («Авто‑прогулка» / «Стоп», «Снять» / «Рисуем…»): при нажатии раскладка не перескакивает и кнопка не уезжает из‑под пальца.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { tourPill; shootMenu }
-                VStack(alignment: .trailing, spacing: 9) { tourPill; shootMenu }
-            }
+            shootMenu
         }
     }
 
-    private func renderButton(_ title: String, price: String, busy: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(alignment: .trailing, spacing: 2) {
-                Label(title.tr, systemImage: "cube.transparent").font(.subheadline.weight(.bold))
-                Text(price).font(.caption2.weight(.semibold)).opacity(0.85)
-                    .multilineTextAlignment(.trailing).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
-        }
-        .buttonStyle(PremiumPressStyle())
-        .disabled(busy)
-    }
-
-    /// «Снять»: кино‑прогулка, фото и видео этого вида — в одном меню, чтобы не спорили с кнопкой рендера.
+    /// «Фото и видео»: платное (рисует ИИ) и бесплатное (считает iPhone) — разными разделами, цена или «бесплатно» видны
+    /// в названии раздела и пункта.
     private var shootMenu: some View {
         Menu {
-            Section("Видеоролик — для показа и соцсетей") {
-                Button { openCine() } label: { Label("Видеоролик прогулки".tr + " · " + photoTourPrice, systemImage: "film.stack") }
+            Section("Для клиента — бесплатно") {
+                Button { model.stopTour(); linking = true } label: { Label("Отправить ссылкой — откроется в браузере, 60 дней", systemImage: "link") }
+            }
+            Section("Рисует ИИ — как на фото") {
+                Button { refreshPrices(); openCine() } label: { Label("Видеоролик прогулки".tr + " · " + prices.film.line, systemImage: "film") }
                     .disabled(cineStatus != nil || cine.running || runningCineID != nil)
+                Button { paying = .shot } label: { Label(shotTitle, systemImage: "camera") }
             }
-            Section("Фото этого вида") {
-                Button { photo4K(vertical: false) } label: { Label("Фото 4K — 3840 × 2160", systemImage: "photo") }
-                Button { photo4K(vertical: true) } label: { Label("Фото 4K вертикальное", systemImage: "photo.artframe") }
-                Button { Task { await makeAIShot() } } label: { Label(aiShotTitle, systemImage: "wand.and.stars") }
+            Section("Фото этого вида — бесплатно") {
+                Button { photo4K(vertical: false) } label: { Label("Фото горизонтальное, 4K", systemImage: "photo") }
+                Button { photo4K(vertical: true) } label: { Label("Фото вертикальное, 4K", systemImage: "photo.artframe") }
             }
-            Section("Видео прогулки") {
-                Button { startExport(vertical: false, uhd: true) } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
-                Button { startExport(vertical: true, uhd: true) } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
-                Button { startExport(vertical: true, uhd: false) } label: { Label("Быстрое видео 1080p — для мессенджеров", systemImage: "paperplane") }
+            Section("Запись прогулки в 3D — бесплатно") {
+                Button { startExport(vertical: false, uhd: true) } label: {
+                    Label { Text("Горизонтальное видео 4K"); Text("для YouTube и объявления") } icon: { Image(systemName: "4k.tv") }
+                }
+                Button { startExport(vertical: true, uhd: true) } label: {
+                    Label { Text("Вертикальное видео 4K"); Text("для Reels, Stories, TikTok") } icon: { Image(systemName: "rectangle.portrait") }
+                }
+                Button { startExport(vertical: true, uhd: false) } label: {
+                    Label { Text("Быстрое видео"); Text("для мессенджеров, файл меньше") } icon: { Image(systemName: "paperplane") }
+                }
             }
         } label: {
             ZStack {
                 Label("Рисуем…".tr, systemImage: "camera.fill").hidden()
-                Label((aiBusy ? "Рисуем…" : "Снять").tr, systemImage: "camera.fill")
+                Label("Фото и видео".tr, systemImage: "camera.fill").hidden()
+                Label((aiBusy ? "Рисуем…" : "Фото и видео").tr, systemImage: "camera.fill")
             }.font(.subheadline.weight(.semibold))
-                .lineLimit(1).fixedSize()
+                .modifier(WalkPillText(wraps: bigText))
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).frame(minHeight: 44)
-                .background(Theme.accentGradient, in: Capsule())
-                .contentShape(Capsule())
-                .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .contentShape(MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 12, y: 6)
         }
         .disabled(aiBusy)
     }
 
-    /// Подпись «ИИ‑кадра» с ценой: один кадр с проверкой геометрии — с запасом на перерисовку (больше не спишется).
-    private var aiShotTitle: String {
-        let name = "ИИ‑кадр в фотокачестве".tr
-        guard let credits = GeometryLockedRender.credits(frames: 1), BillingCenter.shared.me?.enabled == true else { return name }
-        return name + " · " + String(format: "%lld кредитов".tr, credits)
+    /// «Рендер этого вида» с ценой: один кадр с проверкой геометрии — с запасом на перерисовку (больше не спишется).
+    private var shotTitle: String {
+        ["Рендер этого вида".tr, price(of: .shot).short].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Пропорции мини‑плана: в доме — дом, на улице — весь участок.
@@ -2967,28 +3126,25 @@ struct WalkthroughView: View {
         AppLanguage.isRussian ? "\(n) " + ShoppingText.plural(n, "кадр", "кадра", "кадров") : String(format: "%lld кадров".tr, n)
     }
 
-    /// Цена недостающих точек: шесть кадров 2K на точку (готовые — бесплатно).
-    private func price360(streetOnly: Bool) -> String {
+    /// Цена и срок недостающих точек: шесть кадров 2K на точку (готовые — бесплатно).
+    private func price360(streetOnly: Bool) -> WalkPrice {
         let points = count360(streetOnly: streetOnly)
-        // «360°» уже в названии («Фото 360° комнат»): здесь — сколько точек. Русское число: 1 точка, 22 точки, 25 точек.
-        let head = AppLanguage.isRussian
-            ? String(format: ShoppingText.plural(points, "ИИ · %lld точка", "ИИ · %lld точки", "ИИ · %lld точек"), points)
-            : String(format: "ИИ · %lld точек".tr, points)
-        guard let credits = Live360V2.price(points: points), BillingCenter.shared.me?.enabled == true else {
-            return head + " · " + "оплата один раз".tr
-        }
-        return head + " · " + CreditsText.estimate(approx: Live360V2.approx(points: points), max: credits)
+        let done = streetOnly ? model.street360Done : model.rooms360Done && points == 0
+        return WalkPrice.of(6 * points, count: points, minutes: minutes360(streetOnly: streetOnly), ready: done)
     }
 
-    private var live360Price: String { prices.rooms }
-    private var live360Question: String { "Фото 360° комнат".tr + " · " + live360Price }
-    private var streetPrice: String { prices.street }
-    private var streetQuestion: String { "Фото 360° улицы".tr + " · " + streetPrice }
+    /// Цена и срок ролика: недостающие кадры; кадры есть, видео не снято — iPhone соберёт бесплатно.
+    private var filmPrice: WalkPrice {
+        let all = CineWalkPipeline.keyframes(for: model.map).count
+        // Кадры уже оплачены: осталось собрать ролик — бесплатно, около минуты.
+        if tourInfo?.ready == true { return WalkPrice(count: all, pay: .free, ready: cineReady) }
+        let left = CineWalkPipeline.redrawCount(map: model.map)
+        let seconds = RenderSpeed.walkSeconds(frames: max(1, left), fast: store.renderFast, lanes: CineWalkPipeline.inFlight, pace: store.renderPace)
+        return WalkPrice.of(left, count: all, minutes: RenderSpeed.minutes(seconds) + 1)
+    }
 
     /// Пересчитать цены (после открытия, рендера и съёмки).
-    private func refreshPrices() {
-        prices = (price360(streetOnly: false), price360(streetOnly: true), cinePrice, cineQuestion)
-    }
+    private func refreshPrices() { prices = (price360(streetOnly: false), price360(streetOnly: true), filmPrice) }
 
     /// Точки съёмки → шесть проверенных граней ИИ на точку → куб. Порядок: вид из окна квартиры (плашка), кольцо улицы
     /// дома, затем точки комнат по ходу тура. Точки — по одной (шесть граней точки и так рисуются параллельно, а 2K‑эскизы
@@ -3015,7 +3171,7 @@ struct WalkthroughView: View {
         guard total > 0 else {
             // Всё уже нарисовано — не молчим: открываем готовое фото 360°.
             await model.load360(); refreshPrices()
-            note = "Фото 360° здесь уже готово — открываю. Переключатель «3D‑модель / Фото 360°» справа.".tr
+            note = "Фото 360° здесь уже готово — открываем. Обратно в 3D — «Виды прогулки».".tr
             if model.has360, !model.in360 { model.set360(true) }
             return
         }
@@ -3023,12 +3179,18 @@ struct WalkthroughView: View {
         let liveID = live360IDs[streetOnly ? 1 : 0]
         live360TaskID = liveID
         live360Progress = (0, total)
-        defer { live360Progress = nil }
+        prepared360 = false
+        defer {
+            live360Progress = nil
+            FrameCourier.shared.stop(key)
+        }
         let title = (streetOnly ? "Фото 360° улицы" : "Фото 360° комнат").tr
-        // Точка — около полутора минут (шесть граней параллельно, проверка и склейка).
-        let perPoint = 100.0
+        // Точки идут по 2–3 сразу (шесть граней каждой — параллельно), не быстрее темпа сервера: средняя доля точки.
+        let perPoint = RenderSpeed.seconds360(points: total, fast: store.renderFast,
+                                              lanes: RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()),
+                                              pace: store.renderPace) / Double(max(1, total))
         LiveProgress.shared.start(liveID, kind: "walk", title: title, symbol: "sparkles",
-                                  stage: String(format: "Готово точек: %lld из %lld".tr, 0, total), steps: [], place: self.title,
+                                  stage: String(format: "Готово точек обзора: %lld из %lld".tr, 0, total), steps: [], place: self.title,
                                   expected: Double(total) * perPoint, open: reopen)
         // Один движок и один «образец» дома на все точки (после перезапуска — из уже нарисованных).
         let job = RenderJobState.shared(key)
@@ -3068,13 +3230,16 @@ struct WalkthroughView: View {
             guard force || Date().timeIntervalSince(lastUpdate) > 1 else { return }
             lastUpdate = Date()
             let progress = Double(done) / Double(total)
-            LiveProgress.shared.update(liveID, stage: String(format: "Готово точек: %lld из %lld".tr, done, total) + (name.isEmpty ? "" : " · " + name),
+            LiveProgress.shared.update(liveID, stage: String(format: "Готово точек обзора: %lld из %lld".tr, done, total) + (name.isEmpty ? "" : " · " + name),
                                        progress: progress, step: done,
                                        remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: Double(total - done) * perPoint))
         }
         func stopped(_ error: Error) -> Bool {
             error is CancellationError || (error as? RenderStop) == .cancelled || (error as? URLError)?.code == .cancelled
         }
+        // Сервер не нарисовал ни одной грани точки (не отвечает, кредиты кончились, нет сети): остальные точки не начинаем —
+        // каждая ждала бы тот же срок впустую; готовое сохранено, «Фото 360°» ещё раз продолжит с недостающих.
+        var unanswered = false
 
         // 1. Квартира: вид из окна — шесть граней только фона за окнами, проверка по самой картинке.
         if missing.plate, !RenderJobs.isStopped(key) {
@@ -3084,14 +3249,21 @@ struct WalkthroughView: View {
                 recipe.outside = .sketch
                 recipe.allowDecor = false
                 let point = Live360Point(id: "plate", title: "Вид из окна".tr, eye: stage.plateEye, view: .exterior, facts: stage.promptContext)
+                // Журнал скорости: вид из окна — отдельной строкой (его грани и кредиты — в записи задачи 360°).
+                let plateStarted = Date()
                 do {
                     let cube = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: recipe,
                                                           composeOutside: false, run: run, nonce: nonce, report: { _ in })
                     let stored = await Live360V2.loadAsync("plate", key: key)
                     await stage.applyPlate(stored ?? cube)
-                    if WalkthroughModel.needsPlate(key: key) { exact = true } else { done += 1 }
+                    let exactPlate = WalkthroughModel.needsPlate(key: key)
+                    if exactPlate { exact = true } else { done += 1 }
+                    PerfLog.record(kind: .window, seconds: Date().timeIntervalSince(plateStarted), outcome: exactPlate ? .best : .done, started: plateStarted)
                 } catch {
+                    PerfLog.record(kind: .window, seconds: Date().timeIntervalSince(plateStarted), outcome: stopped(error) ? .stopped : .failed,
+                                   started: plateStarted)
                     if failure == nil { failure = error.localizedDescription }
+                    if error is Live360Unanswered { unanswered = true }
                 }
             } else if failure == nil {
                 failure = "Не удалось снять 3D для рендера.".tr
@@ -3099,45 +3271,115 @@ struct WalkthroughView: View {
             progressed("Вид из окна".tr, force: true)
         }
 
-        // Точки — по одной: снимок шести граней (на главном потоке — только SceneKit), затем ИИ по ним. Эскизы граней
-        // отпускаются по мере проверки, готовый куб — из файлов (JPEG), а не полными картинками склейки.
-        func renderPoints(_ points: [CapturePoint], feature: RenderFeature) async {
-            for p in points {
-                guard !RenderJobs.isStopped(key), !Task.isCancelled else { return }
-                let point = model.live360Point(p)
-                let sketches = await Live360V2.captureSketches(point, scene: stage.scene, rig: rig, hidden: [], size: Live360V2.captureSize) { body in
-                    stage.withCaptureState(room: p.room, eye: point.eye) { body() }
+        // Точки — по `RenderSpeed.pointsInFlight` одновременно (сейчас по одной; свободная память меряется перед каждой
+        // точкой): снимок шести граней (на главном потоке — только SceneKit, по одному), затем ИИ по ним, пока следующая
+        // точка уже снимается и рисуется. Пока у дома нет «образца манеры», первая точка идёт одна (`RenderSpeed.lanes`).
+        // Эскизы граней отпускаются по мере проверки, готовый куб — из файлов (JPEG), а не полными картинками склейки.
+        // `last` — за этими точками других нет: сняты они — приложение можно свернуть.
+        func recipe360(_ feature: RenderFeature, _ point: Live360Point) -> RenderRecipe {
+            var recipe = RenderRecipe(feature: feature, view: point.view)
+            recipe.light = .day
+            recipe.outside = .sketch
+            return recipe
+        }
+        func renderPoints(_ points: [CapturePoint], feature: RenderFeature, last: Bool) async {
+            let lanes = RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())
+            let anchored = points.first.map { job.anchor(model.live360Point($0).view) != nil } ?? true
+            var finished = 0
+            var queue = points.indices[...]
+            var halted = false
+            // Точки, до которых очередь ещё не дошла, снимаются заранее и ждут запросами на диске: свернут приложение — уйдут все.
+            // Первую точку без «образца манеры» ждём: иначе остальные вышли бы в другой манере.
+            var started = Set<Int>()
+            let prepare = Task { @MainActor in
+                while !anchored, finished == 0 {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    if Task.isCancelled { return }
                 }
-                guard let sketches else {
-                    if failure == nil { failure = "Не удалось снять 3D для рендера.".tr }
-                    progressed(point.title, force: true)
-                    continue
+                for index in points.indices where !started.contains(index) {
+                    // Шесть видов 2K — сотни мегабайт: на iPhone, где памяти мало, снимаем, когда идущая точка её отпустит.
+                    while Live360V2.availableMemory() < RenderSpeed.memoryReserve + RenderSpeed.pointMemory {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        if Task.isCancelled { return }
+                    }
+                    if started.contains(index) { continue }
+                    let p = points[index], point = model.live360Point(points[index])
+                    let sketches = await Live360V2.captureSketches(point, scene: stage.scene, rig: rig, hidden: [], size: Live360V2.captureSize) { body in
+                        stage.withCaptureState(room: p.room, eye: point.eye) { body() }
+                    }
+                    if Task.isCancelled { return }
+                    guard let sketches, !started.contains(index) else { continue }
+                    let inside = !p.exterior
+                    await Live360V2.enlist(point, sketches: sketches, key: key, title: title, job: job, app: store, recipe: recipe360(feature, point),
+                                           composeOutside: inside && stage.outsideReady, outsidePlates: inside ? stage.plateFaces : nil, nonce: nonce)
                 }
-                var recipe = RenderRecipe(feature: feature, view: point.view)
-                recipe.light = .day
-                recipe.outside = .sketch
-                let inside = !p.exterior
-                do {
-                    let cube = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: recipe,
-                                                          composeOutside: inside && stage.outsideReady, outsidePlates: inside ? stage.plateFaces : nil,
-                                                          run: run, nonce: nonce, report: { _ in })
-                    // Копия с диска (JPEG, а не полные картинки склейки): чтение ждёт в очереди хранилища запись этой
-                    // точки, не держа главный поток; после него проверки готовности точки уже не ждут.
-                    let stored = await Live360V2.loadAsync(point.id, key: key)
-                    model.add360(stored ?? cube)
-                    if WalkthroughModel.needs360(p, key: key) { exact = true } else { done += 1 }
+                if last { prepared360 = true }
+            }
+            defer { prepare.cancel() }
+            // Готовые кубы — в коробке на главном потоке: результат задачи группы — только номер точки и ошибка (Sendable).
+            let cubes = Live360CubeBox()
+            await withTaskGroup(of: (Int, Error?).self) { group in
+                var running = 0
+                while true {
+                    while !halted, let index = queue.first,
+                          RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: finished),
+                                               availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.pointMemory) {
+                        guard !RenderJobs.isStopped(key), !Task.isCancelled, !unanswered else { halted = true; break }
+                        queue.removeFirst()
+                        started.insert(index)
+                        let p = points[index]
+                        let point = model.live360Point(p)
+                        let sketches = await Live360V2.captureSketches(point, scene: stage.scene, rig: rig, hidden: [], size: Live360V2.captureSize) { body in
+                            stage.withCaptureState(room: p.room, eye: point.eye) { body() }
+                        }
+                        guard let sketches else {
+                            if failure == nil { failure = "Не удалось снять 3D для рендера.".tr }
+                            progressed(point.title, force: true)
+                            continue
+                        }
+                        let inside = !p.exterior
+                        let compose = inside && stage.outsideReady
+                        let plates = inside ? stage.plateFaces : nil
+                        let sent = recipe360(feature, point)
+                        group.addTask { @MainActor in
+                            do {
+                                let cube = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: sent,
+                                                                      composeOutside: compose, outsidePlates: plates, run: run, nonce: nonce, report: { _ in })
+                                cubes.items[index] = cube
+                                return (index, nil)
+                            } catch {
+                                return (index, error)
+                            }
+                        }
+                        running += 1
+                    }
+                    guard let next = await group.next() else { break }
+                    let (index, error) = next
+                    let p = points[index]
+                    let point = model.live360Point(p)
+                    running -= 1
+                    finished += 1
+                    if error == nil, let cube = cubes.items.removeValue(forKey: index) {
+                        // Копия с диска (JPEG, а не полные картинки склейки): чтение ждёт в очереди хранилища запись этой
+                        // точки, не держа главный поток; после него проверки готовности точки уже не ждут.
+                        let stored = await Live360V2.loadAsync(point.id, key: key)
+                        model.add360(stored ?? cube)
+                        if WalkthroughModel.needs360(p, key: key) { exact = true } else { done += 1 }
+                    } else if let error {
+                        if failure == nil { failure = error.localizedDescription }
+                        // Кончились кредиты — сразу с кнопкой «Пополнить».
+                        if !unanswered, let cause = (error as? Live360Unanswered)?.underlying { HelperCenter.shared.offerTopUp(cause) }
+                        if error is Live360Unanswered { unanswered = true }
+                        if stopped(error) || unanswered { halted = true }
+                    }
                     progressed(point.title, force: true)
-                } catch {
-                    if failure == nil { failure = error.localizedDescription }
-                    progressed(point.title, force: true)
-                    if stopped(error) { return }
                 }
             }
         }
 
         // 2. Дом: кольцо улицы — потом его фото ложится на фасад и двор за окнами комнат.
         if !missing.ring.isEmpty {
-            await renderPoints(missing.ring, feature: .street360)
+            await renderPoints(missing.ring, feature: .street360, last: missing.rooms.isEmpty)
             let ring = await WalkthroughModel.loadCubes(graph.points.filter(\.exterior).map(\.id), key: key)
             if !ring.isEmpty { await stage.setStreet(ring) }
         }
@@ -3147,15 +3389,15 @@ struct WalkthroughView: View {
             if !upper.isEmpty { await stage.setStreet(upper) }
         }
         // 3. Комнаты — по ходу тура.
-        if !missing.rooms.isEmpty, !RenderJobs.isStopped(key) { await renderPoints(missing.rooms, feature: .live360) }
+        if !missing.rooms.isEmpty, !RenderJobs.isStopped(key) { await renderPoints(missing.rooms, feature: .live360, last: true) }
 
         if done == total {
             Haptics.success()
             store.registerMeaningfulAction()
             LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готовы — гуляйте" : "Фото 360° готовы — гуляйте").tr, action: "Гулять".tr)
-            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками."
+            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Жёлтые кольца на полу — переходы между точками."
         } else {
-            let text = String(format: "Готово %lld из %lld точек 360°. Нажмите «Фото 360°» ещё раз — дорисуем только недостающие.".tr, done, total)
+            let text = String(format: "Готово %lld из %lld точек обзора. Нажмите «Фото 360°» ещё раз — дорисуем только недостающие.".tr, done, total)
             // Точный 3D вместо грани показан, но не считается готовым: та же кнопка перерисует эти точки.
             let reason = failure ?? (exact ? GeometryLockedRender.fallbackNote.tr : nil)
             note = text + (reason.map { " " + $0 } ?? "")
@@ -3165,42 +3407,37 @@ struct WalkthroughView: View {
         refreshPrices()
     }
 
-    /// Готовые кадры и число ракурсов — считаются один раз при открытии (не на каждом кадре прогулки).
-    private var photoTourReady: Bool { tourInfo?.ready ?? false }
-    private var photoTourCount: Int { tourInfo?.count ?? 0 }
-
-    /// Цена фотореалистичной прогулки под кнопкой: «8 кадров · 16 кредитов» (готовые кадры — бесплатно).
-    private var photoTourPrice: String { prices.cine }
-
-    private var cinePrice: String {
-        if photoTourReady {
-            return cineReady ? "Готово — смотреть бесплатно".tr : "Кадры готовы — снять видео, ~1 мин, бесплатно".tr
-        }
-        let count = CineWalkPipeline.keyframes(for: model.map).count
-        guard let credits = CineWalkPipeline.price(map: model.map), BillingCenter.shared.me?.enabled == true else {
-            return AppLanguage.isRussian ? "ИИ · " + Self.framesText(count) + " и видео" : String(format: "ИИ · %lld кадров и видео".tr, count)
-        }
-        return (AppLanguage.isRussian ? "ИИ · " + Self.framesText(count) : String(format: "ИИ · %lld кадров".tr, count)) + " · " + CreditsText.estimate(approx: CineWalkPipeline.approx(map: model.map), max: credits)
-    }
-
     /// Два варианта рядом, выбранный подсвечен.
     private func segmented(_ left: String, _ right: String, icons: (String, String), right isRight: Bool, _ set: @escaping (Bool) -> Void) -> some View {
-        HStack(spacing: 0) {
-            segment(left, icon: icons.0, on: !isRight) { set(false) }
-            segment(right, icon: icons.1, on: isRight) { set(true) }
+        // Слева джойстик и «Стоп»: слова важнее значков — не помещаются вместе, остаются слова целиком.
+        ViewThatFits(in: .horizontal) {
+            segments(left, right, icons: icons, right: isRight, set).fixedSize()
+            segments(left, right, icons: nil, right: isRight, set).fixedSize()
+            segments(left, right, icons: nil, right: isRight, set)
         }
         .padding(3)
-        .glassSurface(in: Capsule(), tone: glassTone)
+        .glassSurface(in: MaketPlate(), tone: glassTone)
     }
 
-    private func segment(_ text: String, icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+    private func segments(_ left: String, _ right: String, icons: (String, String)?, right isRight: Bool, _ set: @escaping (Bool) -> Void) -> some View {
+        HStack(spacing: 0) {
+            segment(left, icon: icons?.0, on: !isRight) { set(false) }
+            segment(right, icon: icons?.1, on: isRight) { set(true) }
+        }
+    }
+
+    private func segment(_ text: String, icon: String?, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(text.tr, systemImage: icon).font(.caption.weight(.bold))
-                .lineLimit(1).minimumScaleFactor(0.85)
-                .foregroundStyle(on ? Theme.onAccent : model.hudInkSecondary)
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).accessibilityHidden(true) }
+                Text(text.tr)
+            }
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(on ? Theme.onChosen : model.hudInk)
                 .padding(.horizontal, 11).frame(minHeight: 38)   // + 3 + 3 рамки = 44 pt
-                .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-                .contentShape(Capsule())
+                .background(on ? Theme.chosen : Color.clear, in: MaketPlate())
+                .contentShape(MaketPlate())
         }
         .buttonStyle(.plain)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: on)
@@ -3226,12 +3463,12 @@ struct WalkthroughView: View {
                 Label(text.tr, systemImage: icon)
             }
             .font(.subheadline.weight(.semibold))
-            .lineLimit(1).fixedSize()
+            .modifier(WalkPillText(wraps: bigText))
             .foregroundStyle(filled ? Theme.onAccent : model.hudInk)
             .padding(.horizontal, 14).frame(minHeight: 44)
-            .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-            .glassSurface(in: Capsule(), tone: glassTone)
-            .contentShape(Capsule())
+            .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+            .glassSurface(in: MaketPlate(), tone: glassTone)
+            .contentShape(MaketPlate())
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -3239,7 +3476,7 @@ struct WalkthroughView: View {
     /// Большой план: касание — перейти в эту точку.
     private var bigPlan: some View {
         ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { withAnimation { bigMap = false } }
+            Theme.scene.opacity(0.35).ignoresSafeArea().onTapGesture { withAnimation { bigMap = false } }
             VStack(spacing: 12) {
                 GeometryReader { geo in
                     WalkMiniMapView(map: model.map, state: model.poseState, current: model.room, labels: true,
@@ -3255,7 +3492,11 @@ struct WalkthroughView: View {
                 }
                 .aspectRatio(1 / max(0.55, min(1.6, bigAspect)), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                Label("Коснитесь места на плане — перейдём туда", systemImage: "hand.tap.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                // Закрыть без перехода — видимой кнопкой (касание вокруг плана тоже закрывает).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { bigPlanHint; Spacer(minLength: 8); closePlanButton }
+                    VStack(spacing: 8) { bigPlanHint; closePlanButton }
+                }
             }
             .padding(12)
             .glassCard(radius: 28)
@@ -3264,21 +3505,27 @@ struct WalkthroughView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
 
-    private func exportOverlay(_ progress: Double) -> some View {
-        VStack(spacing: 14) {
-            ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
-            Text("Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.7))
-                .multilineTextAlignment(.center).padding(.horizontal, 30)
-            Button { Haptics.tap(); exportTask?.cancel() } label: {
-                Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 22).padding(.vertical, 11)
-                    .background(Color.white.opacity(0.16), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 6)
+    private var bigPlanHint: some View {
+        Label("Коснитесь места на плане — перейдём туда", systemImage: "hand.tap.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var closePlanButton: some View {
+        Button { Haptics.tap(); withAnimation { bigMap = false } } label: {
+            Label("Закрыть план", systemImage: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(Theme.accentTint, in: MaketPlate())
+                .contentShape(MaketPlate())
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+    }
+
+    private func exportOverlay(_ progress: Double) -> some View {
+        WaitCard(title: "Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %", clip: "reel", expected: 200, progress: progress,
+                 lines: [.init("iphone", "Снимает сам iPhone — бесплатно, 2–5 минут. Не сворачивайте приложение.")],
+                 onCancel: { exportTask?.cancel() })
+            .overScene()
     }
 
     // MARK: Видео и ИИ‑кадр
@@ -3303,9 +3550,9 @@ struct WalkthroughView: View {
         MyFiles.add(image, to: .photos, title: title)
         Task {
             if await MediaSaver.save(images: [image]) {
-                withAnimation { saved = SavedNotice(text: "Фото 4K сохранено в «Фото» и в «Мои файлы».".tr, files: [url]) }
+                UndoCenter.shared.saved("Сохранено в «Фото» и в «Фото и файлы».") { video = SharedFile(url: url) }
             } else {
-                note = "Нет доступа к «Фото» — фото есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
+                note = "Нет доступа к «Фото». Снимок сохранён в «Фото и файлы».".tr
                 video = SharedFile(url: url)
             }
         }
@@ -3323,7 +3570,9 @@ struct WalkthroughView: View {
         model.stop()
         model.paused = true
         exporting = 0
-        defer { exporting = nil; model.resume() }
+        // Съёмка идёт минуты: погасший экран обрывает запись видео.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { exporting = nil; model.resume(); UIApplication.shared.isIdleTimerDisabled = false }
         do {
             let url = try await WalkthroughVideo.render(map: model.map, bodies: model.bodies, shots: model.shots, after: model.after, evening: model.evening,
                                                         vertical: vertical, uhd: uhd, title: title, setting: model.setting) { exporting = $0 }
@@ -3333,9 +3582,9 @@ struct WalkthroughView: View {
             // Видео — в «Мои файлы» и сразу в «Фото»; отправить — кнопкой рядом с подтверждением.
             MyFiles.add(file: url, to: .videos, title: title)
             if await MediaSaver.save(videos: [url]) {
-                withAnimation { saved = SavedNotice(text: "Видео сохранено в «Фото» и в «Мои файлы».".tr, files: [url]) }
+                UndoCenter.shared.saved("Сохранено в «Фото» и в «Фото и файлы».") { video = SharedFile(url: url) }
             } else {
-                note = "Нет доступа к «Фото» — видео есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
+                note = "Нет доступа к «Фото». Видео сохранено в «Фото и файлы».".tr
                 video = SharedFile(url: url)
             }
         } catch is CancellationError {
@@ -3379,9 +3628,13 @@ struct WalkthroughView: View {
         request.library = .walks
         do {
             let result = try await GeometryLockedRender.render(request, job: RenderJobState.shared(model.lookKey), store: store)
+            aiShotTime = result.seconds.map { PerfText.done($0) }
             aiShot = result.image
-            if result.fallback { note = GeometryLockedRender.fallbackNote } else { Haptics.success() }
-        } catch { note = error.localizedDescription }
+            if result.fallback { note = result.fallbackMessage(" ") } else { Haptics.success() }
+        } catch {
+            note = Live360V2.isStop(error) ? nil : error.localizedDescription
+            HelperCenter.shared.noted(error, action: "Рендер этого вида")
+        }
     }
 }
 
@@ -3570,76 +3823,30 @@ extension WalkthroughView {
     }
 }
 
-struct WalkthroughHeroCard: View {
-    var subtitle: String
-    var body: some View {
-        HStack(spacing: 14) {
-            GradientIconTile("figure.walk", palette: .green, size: 54)
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Прогулка").font(.system(.title3, design: .default, weight: .heavy)).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) { chip("Видеоролик"); chip("Мини‑карта"); chip("3D") }
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.accent)
-                .symbolRenderingMode(.hierarchical)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
-    }
-    private func chip(_ text: String) -> some View {
-        Text(text.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
-            .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: Capsule())
-    }
-}
-
-
-/// «Как гулять?»: три способа — что каждый даёт, как ходить, сколько стоит и сколько ждать.
-struct WalkWaysSheet: View {
-    let rooms: String
-    let street: String?
-    let video: String
-    let roomMinutes: Int
-    @Environment(\.dismiss) private var dismiss
+/// Пояснение над кадрами прогулки, когда видео не собралось: что это за кадры и как получить видео. Закрывается крестиком.
+private struct PhotoTourNoticeBar: View {
+    let text: String
+    @State private var hidden = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    way("cube.fill", .green, "3D‑модель", ["Бесплатно · сразу".tr],
-                        "Ваш дом или квартира в 3D с дизайном. Ходите джойстиком куда угодно, тяните по экрану — смотрите вокруг. Вид — как в игре, не фото.")
-                    // Комнаты и улица — каждая цена своей строкой с подписью: длинная цена не рвётся посередине.
-                    way("sparkles", .violet, "Фото 360°", street.map { ["Комнаты: ".tr + rooms, "Улица: ".tr + $0] } ?? [rooms],
-                        String(format: "Фотореалистичный вид в точках съёмки: ИИ рисует каждую комнату (и улицу) по вашей 3D‑модели. Стоите в точке, смотрите вокруг, джойстиком идёте от точки к точке; держите джойстик — идёте дальше. Около %lld мин, один раз — потом бесплатно. Переключатель «3D‑модель / Фото 360°» справа.".tr, roomMinutes))
-                    way("film.stack", .orange, "Видеоролик прогулки", [video],
-                        "Готовое видео пролёта по дому или квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–3 минуты. В меню «Снять».")
+        if !hidden {
+            HStack(alignment: .top, spacing: 8) {
+                Text(text.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { Haptics.tap(); withAnimation { hidden = true } } label: {
+                    Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                        .frame(width: 22, height: 22)
+                        .tapArea(12)
                 }
-                .padding(18)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Закрыть")
             }
-            .screenBackground(mesh: false)
-            .navigationTitle("Как гулять?".tr)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Понятно".tr) { dismiss() } } }
+            .padding(12)
+            .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            // Ниже шапки кадров (подпись и крестик) и правее мини‑плана слева сверху.
+            .padding(.top, 62).padding(.leading, 136).padding(.trailing, 16)
+            .transition(.opacity)
         }
-        .presentationCornerRadius(Theme.Radius.sheet)
-    }
-
-    private func way(_ icon: String, _ palette: IconPalette, _ title: String, _ prices: [String], _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            GradientIconTile(icon, palette: palette, size: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
-                ForEach(prices.filter { !$0.isEmpty }, id: \.self) { price in
-                    // Одной строкой (чуть мельче, если не влезает): цена читается целиком.
-                    Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.accentDeep)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-                Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: Theme.Radius.card)
     }
 }

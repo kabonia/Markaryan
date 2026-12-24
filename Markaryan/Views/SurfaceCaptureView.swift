@@ -4,7 +4,7 @@ import RealityKit
 import AVFoundation
 import Combine
 
-// MARK: - «Измерить камерой»: обмер кривой или плоской поверхности в AR, в стиле AR‑рулетки (ARMeasureView):
+// MARK: - «Измерить камерой»: обмер кривой или плоской поверхности камерой, в стиле «Рулетки» (ARMeasureView):
 // тот же прицел, подсказка‑капсула, стеклянная панель, «Добавить точку», «Отменить точку», «Сбросить».
 // Шаги и подбор формы — Core/SurfaceCapture.swift; сетка лидара — только через SurfaceMeshAdapter.
 
@@ -31,6 +31,8 @@ enum SurfaceCaptureOutcome: Equatable {
     @Published var permission = false
     @Published var denied = false
     @Published var outcome: Result<SurfaceCaptureOutcome, Error>?
+    /// Камера остановилась с ошибкой: внизу — «Заново».
+    @Published private(set) var failed = false
     var arView: ARView?
     private var readinessTimer: AnyCancellable?
     private var anchors: [AnchorEntity] = []
@@ -55,9 +57,9 @@ enum SurfaceCaptureOutcome: Equatable {
 
     func checkExistingAccess() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: permission = true
+        case .authorized: permission = true; denied = false
         case .denied, .restricted: denied = true
-        default: break
+        default: denied = false
         }
     }
     func requestAccess() {
@@ -75,7 +77,9 @@ enum SurfaceCaptureOutcome: Equatable {
         config.planeDetection = [.horizontal, .vertical]
         // С лидаром прицел попадает и в кривую поверхность (сетка), без него — в найденные и оценённые плоскости.
         if lidar { config.sceneReconstruction = .mesh }
+        failed = false
         view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
+        readinessTimer?.cancel()
         readinessTimer = Timer.publish(every: 0.12, on: .main, in: .common).autoconnect().sink { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -85,6 +89,7 @@ enum SurfaceCaptureOutcome: Equatable {
         }
         status = step?.prompt ?? status
     }
+    func restart() { reset(); if let arView { start(arView) } }
     func stop() { readinessTimer?.cancel(); readinessTimer = nil; arView?.session.pause() }
 
     func centerHit() -> P3? {
@@ -99,7 +104,7 @@ enum SurfaceCaptureOutcome: Equatable {
 
     func addPoint() {
         guard let step else { return }
-        guard let hit = centerHit() else { status = "Сначала найдите поверхность: прицел должен стать зелёным."; return }
+        guard let hit = centerHit() else { status = "Сначала найдите поверхность: прицел должен стать жёлтым."; return }
         if allPoints.contains(where: { ($0 - hit).length < 0.02 }) { status = "Точки слишком близко: выберите другую точку."; return }
         marks[step.role, default: []].append(hit)
         placeMarker(hit)
@@ -141,7 +146,7 @@ enum SurfaceCaptureOutcome: Equatable {
             let outline = marks[.corner] ?? []
             let area = SurfaceMeshAdapter.area(chunks: SurfaceMeshAdapter.chunks(arView?.session.currentFrame), outline: outline)
             if area > 0.05 {
-                outcome = .success(.meshArea(area)); status = "Готово: площадь по сетке лидара"
+                outcome = .success(.meshArea(area)); status = "Готово: площадь посчитана"
             } else {
                 outcome = .failure(SurfaceCaptureError(message: "Сетки внутри контура почти нет. Обведите поверхность камерой со всех сторон и отметьте контур снова."))
                 status = "Сетка не найдена — обведите поверхность камерой"
@@ -152,11 +157,11 @@ enum SurfaceCaptureOutcome: Equatable {
         catch { outcome = .failure(error); status = "Не получилось — отмените точку или начните заново" }
     }
 
-    // Метки точек — маленькие шарики, как в AR‑рулетке.
+    // Метки точек — маленькие шарики, как в «Рулетке».
     private func placeMarker(_ p: P3) {
         guard let arView else { return }
         let anchor = AnchorEntity(world: SIMD3<Float>(Float(p.x), Float(p.y), Float(p.z)))
-        anchor.addChild(ModelEntity(mesh: .generateSphere(radius: 0.012), materials: [SimpleMaterial(color: UIColor(Theme.mint), isMetallic: false)]))
+        anchor.addChild(ModelEntity(mesh: .generateSphere(radius: 0.012), materials: [SimpleMaterial(color: Brand.markFill, isMetallic: false)]))
         arView.scene.addAnchor(anchor)
         anchors.append(anchor)
     }
@@ -171,8 +176,9 @@ enum SurfaceCaptureOutcome: Equatable {
         switch camera.trackingState {
         case .normal: normal = true; message = nil
         case .limited(.excessiveMotion): normal = false; message = "Двигайте iPhone медленнее"
-        case .limited(.insufficientFeatures): normal = false; message = "Мало ориентиров. Выберите освещённую фактурную поверхность"
-        default: normal = false; message = "Осматривайте поверхность: AR уточняет положение"
+        case .limited(.insufficientFeatures): normal = false; message = "Мало ориентиров: включите свет или наведите на что‑нибудь с рисунком"
+        case .limited(.relocalizing): normal = false; message = "Наведите камеру туда, где уже отмечали, — продолжим с того же места"
+        default: normal = false; message = "Осмотритесь камерой вокруг — она ищет пол и стены"
         }
         Task { @MainActor in
             self.trackingNormal = normal
@@ -180,14 +186,16 @@ enum SurfaceCaptureOutcome: Equatable {
         }
     }
     nonisolated func sessionWasInterrupted(_ session: ARSession) {
-        Task { @MainActor in self.ready = false; self.trackingNormal = false; self.status = "AR приостановлен. После возврата начните заново." }
+        Task { @MainActor in self.ready = false; self.trackingNormal = false }
     }
-    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
-        Task { @MainActor in self.reset(); if let view = self.arView { self.start(view) } }
-    }
+    /// Позвонили или свернули приложение: точки остаются, камера ищет прежнее место — как в «Рулетке».
+    nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         let message = error.localizedDescription
-        Task { @MainActor in self.status = String(format: "Камера недоступна: %@. Нажмите «Сбросить».".tr, message); self.ready = false; self.trackingNormal = false }
+        Task { @MainActor in
+            self.status = String(format: "Камера недоступна: %@. Нажмите «Заново».".tr, message)
+            self.ready = false; self.trackingNormal = false; self.failed = true
+        }
     }
 }
 
@@ -205,6 +213,7 @@ struct SurfaceCaptureView: View {
     let onDone: (SurfaceCaptureOutcome) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: SurfaceCaptureModel
+    @State private var confirmClose = false
     private var cameraOn: Bool { model.supported && model.permission }
 
     init(kind: SurfaceShapeKind, onDone: @escaping (SurfaceCaptureOutcome) -> Void) {
@@ -215,24 +224,25 @@ struct SurfaceCaptureView: View {
     var body: some View {
         ZStack {
             if cameraOn {
-                // Фон не задаём: ARView во весь экран сам тёмный до первого кадра (правило тем «День»/«Вечер» — без .black).
+                Color.black.ignoresSafeArea()
                 SurfaceCaptureCamera(model: model).ignoresSafeArea().hidesAssistantOrb()
-                reticle
+                // Крестик — в центре картинки: оттуда же идёт луч, которым ставится точка.
+                CameraReticle(ready: model.ready)
             } else {
-                MeshBackground()
+                Theme.background.ignoresSafeArea()
             }
             VStack(spacing: 12) {
                 topBar
                 if cameraOn {
-                    if model.lidar {
-                        PillSegmented(selection: $model.mode, segments: SurfaceCaptureModel.Mode.allCases.map {
-                            PillSegment($0.rawValue, value: $0, icon: $0 == .points ? "smallcircle.filled.circle" : "cube.transparent")
-                        })
-                        .padding(.horizontal, 16)
-                        .onChange(of: model.mode) { _, _ in model.reset() }
+                    // Смена способа стирает точки: пока они есть, переключателя нет.
+                    if model.lidar, model.allPoints.isEmpty {
+                        MaketSegments(selection: $model.mode, items: [(.points, "По точкам", nil), (.mesh, "Обвести целиком", nil)], fill: true)
+                            .padding(.horizontal, 12)
+                            .readableWidth(600)
+                            .onChange(of: model.mode) { _, _ in model.reset() }
                     }
-                    ScanCoachPill(text: model.status, icon: model.ready ? "scope" : "iphone.gen3.radiowaves.left.and.right", warning: false)
-                        .padding(.horizontal, 20)
+                    ScanCoachPill(text: model.status, icon: model.ready ? "scope" : "viewfinder", warning: false)
+                        .padding(.horizontal, 12)
                     Spacer()
                     controls
                 } else {
@@ -244,53 +254,45 @@ struct SurfaceCaptureView: View {
             .padding(.top, 8)
         }
         .onAppear { model.checkExistingAccess() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in if !model.permission { model.checkExistingAccess() } }
         .onDisappear { model.stop() }
-    }
-
-    /// Прицел как в AR‑рулетке: светлый (Theme.onAccent), мятный — когда поверхность найдена.
-    private var reticle: some View {
-        ZStack {
-            Circle().strokeBorder(model.ready ? Theme.mint : Theme.onAccent.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46)
-                .scaleEffect(model.ready ? 1 : 0.85)
-            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(model.ready ? Theme.mint : Theme.onAccent)
-        }
-        .shadow(color: Theme.darkGlass, radius: 3)
-        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.ready)
-        .accessibilityHidden(true)
     }
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            if cameraOn {
-                Text(model.kind.title.tr).font(.headline).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 16).frame(minHeight: 44)
-                    .glassSurface(in: Capsule(), tone: .dark)
-            } else {
-                KickerLabel("Измерить камерой", icon: "viewfinder")
-            }
+            CircleGlassButton("xmark", label: "Закрыть", tone: cameraOn ? .dark : .light) { if model.allPoints.isEmpty { dismiss() } else { confirmClose = true } }
+            Text(model.kind.title.tr).font(.headline).foregroundStyle(cameraOn ? Theme.onScene : Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .glassSurface(in: MaketPlate(), tone: cameraOn ? .dark : .light)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             if cameraOn { TorchButton() }
-            CircleGlassButton("xmark", label: "Закрыть", tone: cameraOn ? .dark : .light) { dismiss() }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 12)
+        .confirmationDialog("Закрыть? Отмеченные точки не сохранятся.", isPresented: $confirmClose, titleVisibility: .visible) {
+            Button("Закрыть", role: .destructive) { dismiss() }
+            Button("Остаться", role: .cancel) {}
+        }
     }
 
     private var intro: some View {
-        VStack(spacing: 20) {
-            GradientIconTile("viewfinder", palette: .blue, size: 92)
-            Text(model.supported ? "Измерим форму\nкамерой." : "AR недоступен на этом устройстве")
-                .font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            Text(model.supported ? "Приложение подскажет, куда навести: края, несколько точек по дуге, верх. Дугу, купол или шатёр оно подберёт само." : "Введите размеры вручную — расчёт по форме работает и без камеры.")
-                .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            if model.denied {
-                Text("Разрешите камеру в настройках iPhone, затем откройте AR снова.").font(.footnote).foregroundStyle(Theme.ink)
-                Link(destination: URL(string: UIApplication.openSettingsURLString)!) { SecondaryActionLabel(title: "Открыть настройки", icon: "gear") }
-            } else if model.supported {
-                PrimaryButton(title: "Включить камеру", icon: "camera") { model.requestAccess() }
+        VStack(spacing: 14) {
+            if model.supported {
+                MaketEmptyState(clip: "ruler", title: "Измерим форму камерой",
+                                text: "Приложение подскажет, куда навести: края, несколько точек по дуге, верх. Дугу, купол или шатёр оно подберёт само.",
+                                button: model.denied ? "Открыть настройки" : "Включить камеру", icon: "camera") {
+                    guard model.denied else { model.requestAccess(); return }
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                if model.denied { Text("Разрешите камеру в «Настройках» — потом продолжим отсюда же.").captionStyle() }
+                Text("Камера ничего не записывает. Перед закупкой проверьте размеры рулеткой.").captionStyle()
+            } else {
+                MaketEmptyState(clip: "ruler", title: "Камера здесь не меряет", text: "Введите размеры вручную — расчёт по форме работает и без камеры.",
+                                button: "Ввести вручную", icon: "pencil") { dismiss() }
             }
-            Text("Камера не записывается. AR-замеры приблизительны; перед закупкой перепроверьте размеры рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
         }
+        .multilineTextAlignment(.center)
         .padding(24)
         .readableWidth(560)
     }
@@ -298,61 +300,70 @@ struct SurfaceCaptureView: View {
     private var stepsProgress: some View {
         HStack(spacing: 6) {
             ForEach(Array(model.steps.enumerated()), id: \.offset) { index, _ in
-                Capsule().fill(index < model.stepIndex ? Theme.mint : (index == model.stepIndex ? Theme.accent : Theme.muted.opacity(0.3)))
+                MaketPlate().fill(index <= model.stepIndex ? Theme.fill : Theme.track)
                     .frame(height: 5)
             }
         }
         .accessibilityLabel(Text(String(format: "Шаг %d из %d".tr, min(model.stepIndex + 1, model.steps.count), model.steps.count)))
     }
 
-    var controls: some View {
-        VStack(spacing: 14) {
-            stepsProgress
+    /// Узкая полоса: шаги, «Добавить точку», «Отменить», «Дальше». Итог — здесь же, когда точки набраны и целиться уже не надо.
+    private var controls: some View {
+        CameraStrip {
+            if model.outcome == nil, !model.failed, model.steps.count > 1 { stepsProgress }
             switch model.outcome {
+            case nil where model.failed:
+                PrimaryButton(title: "Заново", icon: "arrow.counterclockwise") { model.restart() }
             case .success(let outcome):
                 outcomeView(outcome)
+                redo
             case .failure(let error):
-                Label(error.localizedDescription.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger)
-                    .multilineTextAlignment(.leading)
+                Text(error.localizedDescription.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                redo
             case nil:
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.allPoints.isEmpty) { model.undo() }
                     PrimaryButton(title: "Добавить точку", icon: "plus") { model.addPoint() }
                         .disabled(!model.ready || model.finished)
-                    if let step = model.step, model.count >= step.minPoints, step.maxPoints > step.minPoints {
-                        GlassChip("Дальше", icon: "arrow.right") { model.next() }
+                    if let step = model.step, step.maxPoints > step.minPoints {
+                        CameraStripButton(symbol: "arrow.right", title: "Дальше", enabled: model.count >= step.minPoints) { model.next() }
                     }
                 }
             }
-            HStack(spacing: 8) {
-                GlassChip("Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
-                    .disabled(model.allPoints.isEmpty).opacity(model.allPoints.isEmpty ? 0.5 : 1)
-                GlassChip("Сбросить", icon: "arrow.counterclockwise") { model.reset() }
-                Spacer(minLength: 0)
-            }
-            Text("Приблизительный замер. Перед закупкой перепроверьте пролёт и высоту рулеткой.").font(.caption2).foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
         }
-        .padding(18)
-        .glassCard(radius: 28)
-        .padding(.horizontal, 12).padding(.bottom, 8)
-        .readableWidth(600)
+    }
+
+    private var redo: some View {
+        HStack(spacing: 8) {
+            CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить") { model.undo() }
+            CameraStripButton(symbol: "arrow.counterclockwise", title: "Заново") { model.reset() }
+            Spacer(minLength: 0)
+            Text("Перед закупкой проверьте рулеткой").font(.footnote.weight(.medium)).foregroundStyle(Theme.onScene.opacity(0.85)).multilineTextAlignment(.trailing)
+        }
     }
 
     @ViewBuilder private func outcomeView(_ outcome: SurfaceCaptureOutcome) -> some View {
         switch outcome {
         case .meshArea(let area):
-            Text("≈ " + Units.area(area, digits: 2)).font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-            Text("Площадь реальной поверхности по 3D‑сетке внутри контура.").font(.caption).foregroundStyle(Theme.muted)
+            Text("≈ " + Units.area(area, digits: 2)).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
+            Text("Площадь поверхности внутри обведённого контура.").font(.subheadline).foregroundStyle(Theme.muted)
         case .shape(let result):
             if let measure = try? SurfaceGeometry.measure(result.kind, result.values, points: result.points.map { ($0.x, $0.y) }) {
-                Text("≈ " + Units.area(measure.area, digits: 2)).font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text("≈ " + Units.area(measure.area, digits: 2)).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
             }
             Text(summary(result)).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
             if let warning = result.warning {
-                Label(warning.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+                Label(warning.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
             }
         }
-        PrimaryButton(title: "Подставить размеры", icon: "checkmark") { onDone(outcome); dismiss() }
+        PrimaryButton(title: useTitle(outcome), icon: "checkmark") { onDone(outcome); dismiss() }
+    }
+
+    /// Подпись итоговой кнопки: по 3D‑скану подставляется площадь, по точкам — размеры формы. Русский ключ.
+    private func useTitle(_ outcome: SurfaceCaptureOutcome) -> String {
+        if case .meshArea = outcome { return "Подставить площадь" }
+        return "Подставить размеры"
     }
 
     /// «Пролёт 4,00 м · подъём 1,00 м · длина 6,00 м».

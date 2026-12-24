@@ -2,13 +2,11 @@ import SwiftUI
 import SceneKit
 import Metal
 
-// MARK: - «Снимок этого вида»: черновик (бесплатно, сразу), рендер HD (цена на кнопке), 360° и видеоролик прогулки
+// MARK: - «Рендер этого вида»: рендер от ИИ (цена на кнопке) и «Картинка 3D» — бесплатно, сразу
 //
 // Здесь — всё для рендера из студии: карточка под живым 3D (`StudioRenderCard`), рамка выбранной пропорции над 3D
-// (`StudioAspectFrame`), маленькая плашка хода (`StudioRenderProgress`), экран готового кадра (`StudioRenderResult`),
-// цены с кнопок (`StudioRenderPricing`), сам запрос HD (`StudioRenderRun`), бесплатная перерисовка (`StudioRedraw`)
-// и цена видеоролика прогулки по карте прогулки студии (`StudioLive360`). Где что стоит на экране и когда открывается —
-// решает ProStudio.swift.
+// (`StudioAspectFrame`), плашка хода (`StudioRenderProgress`), экран готового кадра (`StudioRenderResult`), цены с кнопок
+// (`StudioRenderPricing`), сам запрос (`StudioRenderRun`), бесплатная перерисовка (`StudioRedraw`). Где что стоит на экране и когда открывается — решает ProStudio.swift.
 
 /// Пропорция снимка: 4:3, 16:9, 9:16.
 enum StudioRenderAspect: String, CaseIterable, Identifiable {
@@ -20,6 +18,15 @@ enum StudioRenderAspect: String, CaseIterable, Identifiable {
         case .standard: return "4:3"
         case .wide: return "16:9"
         case .tall: return "9:16"
+        }
+    }
+
+    /// Для чего эта форма — русский ключ: строка под чипами «Форма кадра».
+    var purpose: String {
+        switch self {
+        case .standard: return "Обычное фото"
+        case .wide: return "Широкий кадр — для телевизора и ноутбука"
+        case .tall: return "Вертикальный кадр — для телефона и сторис"
         }
     }
 
@@ -76,41 +83,30 @@ enum StudioPrice: Equatable {
         }
     }
 
-    /// Короткая цена в строку кнопки («Видеоролик прогулки · 24»): число кредитов без слова, остальное — как `text`.
-    var short: String {
-        if case .credits(let n) = self { return "\(n)" }
-        return text
-    }
-
     var credits: Int? {
         if case .credits(let n) = self { return n }
         return nil
     }
 
     var isLoading: Bool { self == .loading }
+
+    /// Та же цена для запуска (`AILaunch`): дороже, чем на кнопке, сервер не спишет, а спросит.
+    var launch: AIPrice {
+        switch self {
+        case .loading: return .loading
+        case .free: return .free
+        case .credits(let n): return .credits(n)
+        case .pack: return .pack(after: 0)
+        }
+    }
 }
 
-/// Цены кнопок «Снимка этого вида» — из тех же источников, что и сами функции: кадр HD — `GeometryLockedRender.credits`
-/// (одна цена кадра по движку сервера), видеоролик прогулки — `CineWalkPipeline.price` по карте той прогулки, что откроет
-/// студия. Пакет функции — «Из пакета»; оплата выключена — «бесплатно». У «Фото 360°» цены на карточке нет:
-/// цену по числу точек показывает кнопка самой прогулки.
+/// Цена кадра на кнопке — из того же источника, что и сам рендер (`GeometryLockedRender.credits`, по движку сервера). Пакет
+/// функции — «Из пакета»; оплата выключена — «бесплатно». Видео и фото 360° показывают цену у себя, до запуска.
 @MainActor enum StudioRenderPricing {
     /// «Рендер HD»: один кадр.
     static func hd() -> StudioPrice {
         price(frames: 1, credits: GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit"))
-    }
-
-    /// 360° одной точки — шесть кадров (`Live360V2.price`). Карточка эту цену не показывает (см. `StudioRenderCard.live360`).
-    static func live360() -> StudioPrice? {
-        price(frames: 6, credits: Live360V2.price(points: 1))
-    }
-
-    /// «Видеоролик прогулки»: недостающие кадры по карте прогулки студии (готовые оплачены — 0 → «бесплатно»).
-    /// Без `studio` карты нет — цену покажет прогулка (nil).
-    static func cine(studio: ProStudioController? = nil) -> StudioPrice? {
-        guard let studio, let frames = StudioLive360.cineFrames(studio) else { return nil }
-        guard frames > 0 else { return BillingCenter.shared.me == nil && !billingUnavailable ? .loading : .free }
-        return price(frames: frames, credits: StudioLive360.cineCredits(studio))
     }
 
     /// Баланс в кредитах (nil — оплата выключена или ещё не пришла).
@@ -139,64 +135,29 @@ enum StudioPrice: Equatable {
     }
 }
 
-// MARK: - Карточка «Снимок этого вида»
+// MARK: - Карточка «Рендер этого вида»
 
-/// Карточка внизу под живым 3D (не системный лист: 3D, ползунок высоты и голос остаются доступны): заголовок
-/// и пропорции 4:3 | 16:9 | 9:16, «Черновик — бесплатно, сразу» и «Рендер HD — цена» рядом, «Фото 360°»
-/// и «Видеоролик прогулки · цена», внизу — обещание про перерисовку и цену. Действия выполняет студия.
-/// `studio` — посчитать цену видеоролика прогулки по карте прогулки студии;
+/// Карточка внизу под живым 3D (не системный лист: 3D, ползунок высоты и голос остаются доступны): «Рендер» и «Картинка 3D» с
+/// образцом у каждого, форма кадра и одна жёлтая кнопка с ценой. Карточка низкая — рамка кадра над ней крупнее. Ролик и фото
+/// 360° снимают не этот вид, поэтому живут в «Прогулке». Действия выполняет студия.
 /// `floating` — на iPad карточка плавает (все углы скруглены); `onHeight` — высота карточки для раскладки хрома.
 struct StudioRenderCard: View {
     @Binding var aspect: StudioRenderAspect
     let hd: StudioPrice
-    /// Цена 360° одной точки — карточка её не показывает (см. `live360Title`); параметр оставлен для прежних вызовов.
-    let live360: StudioPrice?
-    let cine: StudioPrice?
     let balance: Int?
     let busy: Bool
-    let showsWalks: Bool
     let draft: () -> Void
     let makeHD: () -> Void
-    let live360Here: () -> Void
-    let cineWalk: () -> Void
     let topUp: () -> Void
     let close: () -> Void
-    let studio: ProStudioController?
-    let floating: Bool
-    let onHeight: ((CGFloat) -> Void)?
+    /// Что сейчас в 3D — картинка у «Картинки 3D».
+    let sample: UIImage?
+    var floating = false
+    var onHeight: ((CGFloat) -> Void)? = nil
 
     @ObservedObject private var billing = BillingCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var pull: CGFloat = 0
-    /// Цена видеоролика прогулки по карте прогулки студии (считается при открытии карточки).
-    @State private var walk: WalkInfo?
-    @State private var refreshing = false
-
-    private struct WalkInfo: Equatable {
-        var cine: StudioPrice?
-    }
-
-    init(aspect: Binding<StudioRenderAspect>, hd: StudioPrice, live360: StudioPrice?, cine: StudioPrice?, balance: Int?, busy: Bool,
-         showsWalks: Bool, draft: @escaping () -> Void, makeHD: @escaping () -> Void, live360Here: @escaping () -> Void,
-         cineWalk: @escaping () -> Void, topUp: @escaping () -> Void, close: @escaping () -> Void,
-         studio: ProStudioController? = nil, floating: Bool = false, onHeight: ((CGFloat) -> Void)? = nil) {
-        _aspect = aspect
-        self.hd = hd
-        self.live360 = live360
-        self.cine = cine
-        self.balance = balance
-        self.busy = busy
-        self.showsWalks = showsWalks
-        self.draft = draft
-        self.makeHD = makeHD
-        self.live360Here = live360Here
-        self.cineWalk = cineWalk
-        self.topUp = topUp
-        self.close = close
-        self.studio = studio
-        self.floating = floating
-        self.onHeight = onHeight
-    }
 
     // MARK: Цены на экране
 
@@ -205,32 +166,33 @@ struct StudioRenderCard: View {
     private var shownBalance: Int? { balance ?? StudioRenderPricing.balance }
     /// Не хватает на HD: сколько нужно (кнопка зовёт «Пополнить»).
     private var hdShortfall: Int? { StudioRenderPricing.shortfall(hdPrice, balance: shownBalance) }
-    private var cinePrice: StudioPrice? { walk?.cine ?? cine }
+    /// Сервер предлагает и быстрый, и качественный движок — «Максимум качества» что‑то меняет.
+    private var qualityChoice: Bool { RenderSpeed.hasChoice(offered: store.offeredRenderEngines) }
+    /// HD нарисует быстрый движок (Nano Banana 3): 15–30 с с проверкой геометрии, а не около минуты.
+    private var fastHD: Bool { RenderSpeed.fast(maxQuality: maxQuality, offered: store.offeredRenderEngines) }
     /// Бесплатная перерисовка, обещанная внизу, есть на самом деле (сервер её даёт или оплата выключена).
     private var redrawPromised: Bool { StudioRedraw.supported || StudioRenderPricing.billingUnavailable }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            HStack(spacing: 10) {
-                draftButton
-                hdButton
+            VStack(spacing: 8) {
+                optionRow(.hd, title: "Рендер", detail: fastHD ? "картинка, похожая на фото · 15–30 с" : "картинка, похожая на фото · около минуты",
+                          picture: DemoRenders.image("demo-apt-0"), price: hdPrice.isLoading ? "цена…".tr : hdPrice.text)
+                optionRow(.draft, title: "Картинка 3D", detail: "то, что на экране, сразу", picture: sample, price: StudioPrice.free.text)
             }
-            if showsWalks {
-                HStack(spacing: 8) {
-                    walkButton(live360Title, enabled: true, accessibility: live360Title) {
-                        Haptics.tap()
-                        live360Here()
-                    }
-                    walkButton(cineTitle, enabled: cinePrice?.isLoading != true, accessibility: cineAccessibility) {
-                        Haptics.tap()
-                        cineWalk()
+            aspectRow
+            // Переключатель — только когда сервер предлагает оба движка: иначе он ничего бы не менял.
+            if qualityChoice, option == .hd {
+                Toggle(isOn: $maxQuality) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Максимум качества").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                        Text("медленнее · 30–60 с на кадр").maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     }
                 }
-                // Обе кнопки одной высоты, даже когда у ролика цена второй строкой.
-                .fixedSize(horizontal: false, vertical: true)
             }
-            footer
+            makeButton
+            if option == .hd { footer }
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -252,16 +214,7 @@ struct StudioRenderCard: View {
                     if value.translation.height > 70 || value.predictedEndTranslation.height > 160 { close() }
                 }
         )
-        .task {
-            if studio != nil {
-                await Task.yield()
-                updateWalk()
-            }
-            refreshing = true
-            await billing.refresh()
-            refreshing = false
-            if studio != nil { updateWalk() }
-        }
+        .task { await billing.refresh() }
         .accessibilityElement(children: .contain)
     }
 
@@ -279,33 +232,131 @@ struct StudioRenderCard: View {
         }
     }
 
+    // MARK: Способы
+
+    private enum Option: Hashable { case draft, hd }
+    @State private var option: Option = .hd
+    /// «Максимум качества»: Nano Banana Pro первым; выключено — быстрый Nano Banana 3 (`RenderSpeed`).
+    @AppStorage(RenderSpeed.maxQualityKey) private var maxQuality = false
+    @EnvironmentObject private var store: AppStore
+
+    private var aspectRow: some View {
+        HStack(spacing: 8) {
+            Text("Форма кадра").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            aspectChips
+        }
+    }
+
+    private func optionRow(_ value: Option, title: String, detail: String, picture: UIImage?, price: String) -> some View {
+        let on = option == value
+        return Button {
+            guard option != value else { return }
+            Haptics.selection()
+            if reduceMotion { option = value } else { withAnimation(.snappy(duration: 0.2)) { option = value } }
+        } label: {
+            HStack(spacing: 12) {
+                // Образец того, что получится: рендер — как фото, картинка 3D — ровно этот вид.
+                Group {
+                    if let picture { Image(uiImage: picture).resizable().scaledToFill() } else { Theme.panelRaised }
+                }
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink)
+                    Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Text(price).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
+                    .foregroundStyle(Theme.ink).lineLimit(1).layoutPriority(1)
+                MaketCheckMark(on: on)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(minHeight: 62)
+            .background(on ? Theme.accentTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? Theme.fill : Color.clear, lineWidth: 2))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// «Сделать · цена» — цена выбранного способа на самой кнопке, до запуска.
+    private var makeButton: some View {
+        let label: String
+        switch option {
+        case .draft:
+            label = String(format: "Сделать · %@".tr, StudioPrice.free.text)
+        case .hd:
+            if busy {
+                label = "Рисуем…".tr
+            } else if let short = hdShortfall {
+                label = "Пополнить".tr + " · " + String(format: "нужно %@".tr, CreditsText.count(short))
+            } else {
+                label = String(format: "Сделать · %@".tr, hdPrice.isLoading ? "цена…".tr : hdPrice.text)
+            }
+        }
+        // Картинка 3D снимается и пока рисуется рендер.
+        let isEnabled = option == .draft || !busy
+        return Button { run() } label: {
+            HStack(spacing: 8) {
+                if busy && option == .hd { ProgressView().controlSize(.small).tint(Theme.muted) }
+                Text(label).maketFont(19, .semibold).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .padding(.horizontal, 14)
+            .maketButtonPlate(.primary)
+        }
+        .buttonStyle(.pressScale)
+        .disabled(!isEnabled)
+    }
+
+    private func run() {
+        Haptics.tap()
+        switch option {
+        case .draft:
+            draft()
+        case .hd:
+            if hdPrice.isLoading {
+                Task { await billing.refresh() }
+            } else if hdShortfall != nil {
+                topUp()
+            } else {
+                makeHD()
+            }
+        }
+    }
+
     // MARK: Заголовок и пропорции
 
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text("Снимок этого вида")
-                .font(.system(size: 17, weight: .heavy)).tracking(-0.3)
+            Text("Рендер этого вида")
+                .maketFont(21, .semibold, relativeTo: .title3).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
-            aspectChips
             Button {
                 Haptics.tap()
                 close()
             } label: {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 30, height: 30)
-                    .background(Theme.panelRaised, in: Circle())
-                    .tapArea(7)
+                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44)
+                    .quietPlate(in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
         }
     }
 
-    /// Три чипа 52 × 36 в серой дорожке; выбранный — белый.
+    /// Три чипа 52 × 36 в серой дорожке; выбранный — жёлтый.
     private var aspectChips: some View {
         HStack(spacing: 0) {
             ForEach(StudioRenderAspect.allCases) { option in
@@ -316,20 +367,20 @@ struct StudioRenderCard: View {
                     if reduceMotion { aspect = option } else { withAnimation(.snappy(duration: 0.22)) { aspect = option } }
                 } label: {
                     Text(option.title)
-                        .font(.system(size: 13, weight: on ? .bold : .semibold))
+                        .maketFont(15, on ? .bold : .semibold, relativeTo: .subheadline)
                         .monospacedDigit()
-                        .foregroundStyle(on ? Theme.ink : Theme.segmentLabel)
-                        .frame(width: 52, height: 36)
+                        .foregroundStyle(on ? Theme.onChosen : Theme.segmentLabel)
+                        .frame(minWidth: 56, minHeight: 38)
                         .background {
                             if on {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.panel)
-                                    .shadow(color: Theme.cardShadowTight, radius: 2, x: 0, y: 1)
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.chosen)
                             }
                         }
-                        .tapArea(4, .vertical)
+                        .tapArea(3, .vertical)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(option.title))
+                .accessibilityHint(Text(LocalizedStringKey(option.purpose)))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -337,160 +388,18 @@ struct StudioRenderCard: View {
         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    // MARK: Черновик и HD
-
-    /// «Черновик — бесплатно, сразу»: кадр этого вида без ИИ.
-    private var draftButton: some View {
-        Button {
-            Haptics.tap()
-            draft()
-        } label: {
-            VStack(spacing: 2) {
-                Text("Черновик").font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.accentDeep)
-                Text("бесплатно, сразу").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.pressScale)
-    }
-
-    /// «Рендер HD — 4 кредита»: цена на самой кнопке. Не хватает кредитов — «Пополнить · нужно 4 кредита».
-    private var hdButton: some View {
-        let price = hdPrice
-        let short = hdShortfall
-        return Button {
-            Haptics.tap()
-            if price.isLoading {
-                Task {
-                    refreshing = true
-                    await billing.refresh()
-                    refreshing = false
-                }
-            } else if short != nil {
-                topUp()
-            } else {
-                makeHD()
-            }
-        } label: {
-            VStack(spacing: 2) {
-                if busy {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small).tint(Theme.onAccent)
-                        Text("Рисуем…").font(.system(size: 15, weight: .heavy))
-                    }
-                } else {
-                    Text((short != nil ? "Пополнить" : "Рендер HD").tr).font(.system(size: 15, weight: .heavy))
-                }
-                Group {
-                    if let short {
-                        Text(String(format: "нужно %@".tr, CreditsText.count(short)))
-                    } else if price.isLoading {
-                        HStack(spacing: 4) {
-                            if refreshing { ProgressView().controlSize(.mini).tint(Theme.onAccent) }
-                            Text("цена…")
-                        }
-                    } else {
-                        Text(price.text).monospacedDigit()
-                    }
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .opacity(0.92)
-            }
-            .foregroundStyle(Theme.onAccent)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .opacity(busy ? 0.7 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.pressScale)
-        .disabled(busy)
-        .accessibilityLabel(Text(hdAccessibility(price, short: short)))
-    }
-
-    private func hdAccessibility(_ price: StudioPrice, short: Int?) -> String {
-        if busy { return "Рендер HD".tr + ", " + "Рисуем…".tr }
-        if let short { return "Пополнить".tr + ", " + String(format: "нужно %@".tr, CreditsText.count(short)) }
-        return "Рендер HD".tr + ", " + (price.isLoading ? "цена…".tr : price.text)
-    }
-
-    // MARK: Фото 360° и видеоролик прогулки
-
-    /// «Фото 360°» — без цены: строка открывает прогулку, а цену 360° по числу точек показывает её кнопка
-    /// «Фото 360°» (цена одной точки здесь ввела бы в заблуждение).
-    private var live360Title: String { "Фото 360°".tr }
-
-    private var cineTitle: String {
-        let title = "Видеоролик прогулки".tr
-        guard let price = cinePrice else { return title }
-        // Цена — второй строкой: в одну строку рядом с «Фото 360°» подпись обрезалась («…прогулки · беспл…»).
-        if price == .free, billing.me?.enabled == true { return title + "\n" + "смотреть".tr }
-        return title + "\n" + price.short
-    }
-
-    private var cineAccessibility: String {
-        guard let price = cinePrice else { return "Видеоролик прогулки".tr }
-        return "Видеоролик прогулки".tr + ", " + price.text
-    }
-
-    private func walkButton(_ title: String, enabled: Bool, accessibility: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 13, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.85)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .frame(minHeight: 44)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.pressScale)
-        .disabled(!enabled)
-        .accessibilityLabel(Text(accessibility))
-    }
-
-    private func updateWalk() {
-        guard let studio, showsWalks else { return }
-        walk = WalkInfo(cine: StudioRenderPricing.cine(studio: studio))
-    }
-
     // MARK: Низ карточки
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text((redrawPromised ? "Не понравился рендер — перерисовка бесплатно. Цена всегда на кнопке, до запуска."
-                                 : "Цена всегда на кнопке, до запуска.").tr)
-                .font(.system(size: 12, weight: .medium))
+        VStack(alignment: .leading, spacing: 6) {
+            Label((redrawPromised ? "Не понравится — перерисуем бесплатно" : "Цена всегда на кнопке, до запуска.").tr,
+                  systemImage: redrawPromised ? "arrow.clockwise" : "info.circle")
+                .maketFont(13, .medium, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if hdShortfall != nil, let shownBalance {
-                Button {
-                    Haptics.tap()
-                    topUp()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(String(format: "На счёте: %@".tr, CreditsText.count(shownBalance)))
-                            .foregroundStyle(Theme.inkSecondary)
-                        Text("Пополнить").foregroundStyle(Theme.accentDeep)
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.accentDeep)
-                    }
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(minHeight: 32)
-                    .tapArea(6, .vertical)
-                }
-                .buttonStyle(.plain)
+                Text(String(format: "У вас %@".tr, CreditsText.count(shownBalance)))
+                    .maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
             }
         }
     }
@@ -498,7 +407,7 @@ struct StudioRenderCard: View {
 
 // MARK: - Рамка пропорции над 3D
 
-/// Рамка выбранной пропорции над живым 3D: вне рамки — притемнено. Что в рамке, то и в кадре черновика и HD
+/// Рамка выбранной пропорции над живым 3D: вне рамки — притемнено. Что в рамке, то и в кадре — рендера и картинки 3D
 /// (`StudioRenderRun` снимает ровно её). Ставится во весь экран поверх 3D (там же, где сам 3D‑вид, без полей
 /// безопасной зоны), `insets` — места, закрытые хромом (как `studio.stageInsets`): рамка встаёт в свободное.
 struct StudioAspectFrame: View {
@@ -539,7 +448,7 @@ struct StudioAspectFrame: View {
         GeometryReader { geo in
             let frame = Self.rect(aspect: aspect, in: geo.size, insets: insets)
             ZStack(alignment: .topLeading) {
-                Theme.ink.opacity(0.32)
+                Theme.photoTag.opacity(0.42)
                     .mask {
                         ZStack {
                             Rectangle()
@@ -551,15 +460,15 @@ struct StudioAspectFrame: View {
                         .compositingGroup()
                     }
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Theme.panel.opacity(0.95), lineWidth: 2)
+                    .strokeBorder(Theme.onScene, lineWidth: 3)
                     .frame(width: frame.width, height: frame.height)
                     .position(x: frame.midX, y: frame.midY)
-                    .shadow(color: Theme.ink.opacity(0.25), radius: 3)
+                    .shadow(color: Theme.photoTag.opacity(0.35), radius: 3)
                 Text(aspect.title)
-                    .font(.system(size: 11, weight: .heavy)).monospacedDigit()
+                    .maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Theme.panel.opacity(0.92), in: Capsule())
+                    .background(Theme.panel.opacity(0.92), in: MaketPlate())
                     .position(x: frame.minX + 26, y: frame.minY + 16)
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: frame)
@@ -579,6 +488,7 @@ struct StudioRenderProgress: View {
     private let stop: () -> Void
     @State private var started = Date()
     @State private var stopping = false
+    @State private var asking = false
 
     init(job: RenderJobState, stop: @escaping () -> Void) {
         _job = ObservedObject(wrappedValue: job)
@@ -594,11 +504,11 @@ struct StudioRenderProgress: View {
         HStack(spacing: 10) {
             ProgressView().controlSize(.small).tint(Theme.accent)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Рендер HD").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text("Рендер").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     let seconds = max(0, Int(context.date.timeIntervalSince(started)))
                     Text(stage + " · " + String(format: "%lld:%02lld", seconds / 60, seconds % 60))
-                        .font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
+                        .maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit()
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -607,11 +517,10 @@ struct StudioRenderProgress: View {
             Spacer(minLength: 4)
             Button {
                 Haptics.tap()
-                stopping = true
-                stop()
+                asking = true
             } label: {
                 Text("Остановить")
-                    .font(.system(size: 13, weight: .bold))
+                    .maketFont(15, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(stopping ? Theme.faint : Theme.danger)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -622,18 +531,26 @@ struct StudioRenderProgress: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
-        .frame(minHeight: 48)
-        .frame(maxWidth: 360)
-        .glassSurface(in: Capsule())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
+        .frame(minHeight: 52)
+        .frame(maxWidth: 380)
+        .glassSurface(in: MaketPlate())
+        .confirmationDialog("Остановить рендер?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Остановить", role: .destructive) {
+                stopping = true
+                stop()
+            }
+            Button("Продолжить", role: .cancel) {}
+        } message: {
+            Text("Кадр, который уже рисуется, будет оплачен. Новый запуск — по цене на кнопке.")
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 
 // MARK: - Готовый кадр
 
 /// Готовый кадр во весь экран (сверху место под строку студии с голосом): кадр можно приблизить двумя пальцами.
-/// Черновик → «Рендер HD · цена» того же вида; HD → «Поделиться», «Перерисовать бесплатно» (пока есть) или
+/// Картинка 3D → «Рендер · цена» того же вида; рендер → «Отправить», «Перерисовать бесплатно» (пока есть) или
 /// «Ещё вариант · цена»; ИИ исказил геометрию → точный 3D с пометкой и бесплатная перерисовка.
 /// `before` — точный 3D‑кадр того же вида (сравнение «3D / рендер»), `diary` — сохранить в фото‑дневник (true — сохранено).
 struct StudioRenderResult: View {
@@ -654,6 +571,10 @@ struct StudioRenderResult: View {
     let refunded: Int
     /// Списано за кадр по чеку сервера (`LockedRenderResult.chargedCredits`): «Списано: N» под кадром; nil — строки нет.
     let charged: Int?
+    /// Сколько шёл кадр (`LockedRenderResult.seconds`): «Готово за 58 с» под кадром; nil — строки нет.
+    let seconds: Double?
+    /// «Сохранено · Открыть «Фото и файлы»».
+    let openFiles: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var zoom: CGFloat = 1
@@ -666,7 +587,8 @@ struct StudioRenderResult: View {
     init(image: UIImage, kind: Kind, hdPrice: StudioPrice, busy: Bool,
          makeHD: @escaping () -> Void, redraw: (() -> Void)?, share: @escaping () -> Void, close: @escaping () -> Void,
          before: UIImage? = nil, diary: (() -> Bool)? = nil, topInset: CGFloat = StudioChromeMetrics.topReserve,
-         refunded: Int = 0, charged: Int? = nil) {
+         refunded: Int = 0, charged: Int? = nil, seconds: Double? = nil, openFiles: (() -> Void)? = nil) {
+        self.openFiles = openFiles
         self.image = image
         self.kind = kind
         self.hdPrice = hdPrice
@@ -680,14 +602,16 @@ struct StudioRenderResult: View {
         self.topInset = topInset
         self.refunded = refunded
         self.charged = charged
+        self.seconds = seconds
     }
 
     private var caption: String {
         switch kind {
-        case .draft: return "Черновик этого вида · сохранён в «Мои файлы»".tr
-        case .hd: return ["Рендер HD · сохранён в «Мои файлы»".tr, RenderCharge.note(charged: charged, refunded: 0)].compactMap { $0 }.joined(separator: "\n")
+        case .draft: return "Картинка 3D".tr
+        case .hd: return ["Рендер".tr, RenderCharge.note(charged: charged, refunded: 0),
+                          seconds.map { PerfText.done($0) }].compactMap { $0 }.joined(separator: "\n")
         case .fallback: return [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refunded),
-                                RenderCharge.note(charged: charged, refunded: refunded)].compactMap { $0 }.joined(separator: "\n")
+                                RenderCharge.note(charged: charged, refunded: refunded), seconds.map { PerfText.done($0) }].compactMap { $0 }.joined(separator: "\n")
         }
     }
 
@@ -695,19 +619,32 @@ struct StudioRenderResult: View {
 
     var body: some View {
         ZStack {
-            Theme.ink.ignoresSafeArea()
+            Theme.photoTag.ignoresSafeArea()
             VStack(spacing: 12) {
                 picture
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                Text(caption)
-                    .font(.system(size: 12.5, weight: .bold))
-                    .foregroundStyle(kind == .fallback ? Theme.ink : Theme.inkSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.meshPeach.opacity(kind == .fallback ? 0.33 : 0), in: Capsule())
-                    .background(Theme.panel.opacity(kind == .fallback ? 1 : 0.92), in: Capsule())
-                    .padding(.horizontal, 20)
+                VStack(spacing: 2) {
+                    Text(caption)
+                        .maketFont(15, .semibold, relativeTo: .subheadline)
+                        .foregroundStyle(kind == .fallback ? Theme.sceneAccent : Theme.onScene)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let openFiles {
+                        Button { Haptics.tap(); openFiles() } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
+                                Text("Сохранено · Открыть «Фото и файлы»").maketFont(15, .semibold, relativeTo: .subheadline)
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundStyle(Theme.sceneAccent)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
                 actions
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
@@ -733,7 +670,7 @@ struct StudioRenderResult: View {
                 .gesture(magnify)
                 .simultaneousGesture(panWhenZoomed)
                 .onTapGesture(count: 2) { toggleZoom() }
-                .accessibilityLabel(Text((kind == .draft ? "Черновик" : "Рендер HD").tr))
+                .accessibilityLabel(Text((kind == .draft ? "Картинка 3D" : "Рендер").tr))
                 .overlay(alignment: .bottomLeading) {
                     if kind != .draft { MadeByAIBadge().padding(10) }
                 }
@@ -789,39 +726,47 @@ struct StudioRenderResult: View {
             HStack(spacing: 8) {
                 switch kind {
                 case .draft, .fallback:
-                    secondary("Поделиться", icon: "square.and.arrow.up") { share() }
+                    secondary("Отправить", icon: "square.and.arrow.up") { share() }
                 case .hd:
-                    if let redraw {
+                    if busy {
+                        // Перерисовка идёт: видно, что работа есть (кнопка лишь гасла — казалось, что всё зависло).
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Перерисовываем…").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onScene)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    } else if let redraw {
                         secondary("Перерисовать бесплатно", icon: "arrow.triangle.2.circlepath", enabled: !busy) { redraw() }
                     } else {
-                        secondary(hdLine("Ещё вариант"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
+                        secondary(hdLine("Ещё вариант", mark: "\n"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
                     }
                 }
-                secondary("К 3D", icon: "cube") { close() }
-                more
+                secondary("В студию", icon: "chevron.backward") { close() }
             }
+            extras
         }
     }
 
-    /// Главная кнопка: после черновика — HD этого же вида; после HD — «Поделиться»; после точного 3D — перерисовка.
+    /// Главная кнопка: после картинки 3D — рендер этого же вида; после рендера — «Отправить»; после точного 3D — перерисовка.
     @ViewBuilder private var primary: some View {
         switch kind {
         case .draft:
-            primaryButton(busy ? "Рисуем…".tr : hdLine("Рендер HD"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
+            primaryButton(busy ? "Рисуем…".tr : hdLine("Рендер"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
         case .hd:
-            primaryButton("Поделиться".tr, icon: "square.and.arrow.up", enabled: true) { share() }
+            primaryButton("Отправить".tr, icon: "square.and.arrow.up", enabled: true) { share() }
         case .fallback:
             if let redraw {
                 primaryButton(busy ? "Рисуем…".tr : "Перерисовать бесплатно".tr, icon: "arrow.triangle.2.circlepath", enabled: !busy) { redraw() }
             } else {
-                primaryButton(busy ? "Рисуем…".tr : hdLine("Рендер HD"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
+                primaryButton(busy ? "Рисуем…".tr : hdLine("Рендер"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
             }
         }
     }
 
-    /// «Рендер HD · 4 кредита»: цена на кнопке.
-    private func hdLine(_ title: String) -> String {
-        title.tr + " · " + (price.isLoading ? "цена…".tr : price.text)
+    /// «Рендер · 4 кредита»: цена на кнопке.
+    /// `mark` — перенос строки на узкой кнопке: «·» в начале строки читается как ошибка.
+    private func hdLine(_ title: String, mark: String = " · ") -> String {
+        title.tr + mark + (price.isLoading ? "цена…".tr : price.text)
     }
 
     private func primaryButton(_ title: String, icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
@@ -831,18 +776,15 @@ struct StudioRenderResult: View {
         } label: {
             HStack(spacing: 8) {
                 if busy, kind != .hd {
-                    ProgressView().controlSize(.small).tint(Theme.onAccent)
+                    ProgressView().controlSize(.small).tint(enabled ? Theme.onAccent : Theme.muted)
                 } else {
-                    Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                    Image(systemName: icon).font(.system(size: 15, weight: .semibold))
                 }
-                Text(title).font(.system(size: 15.5, weight: .heavy)).monospacedDigit()
+                Text(title).maketFont(19, .semibold).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
-            .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Theme.accent, in: Capsule())
-            .opacity(enabled ? 1 : 0.6)
-            .contentShape(Capsule())
+            .padding(.horizontal, 14)
+            .maketButtonPlate(.primary)
         }
         .buttonStyle(.pressScale)
         .disabled(!enabled)
@@ -854,49 +796,37 @@ struct StudioRenderResult: View {
             action()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 13, weight: .bold))
-                Text(title.tr).font(.system(size: 13.5, weight: .bold)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(enabled ? Theme.paperInk : Theme.faint)
+            .foregroundStyle(enabled ? Theme.ink : Theme.faint)
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Theme.paper, in: Capsule())
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(Theme.panelRaised, in: MaketPlate())
+            .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)
         .disabled(!enabled)
     }
 
-    /// Редкое — под «⋯»: сравнить с 3D, в фото‑дневник проекта.
-    @ViewBuilder private var more: some View {
+    /// Третий ряд: «Сравнить с 3D» (ползунок «3D / рендер») и «Сохранить в объект» — видны сразу, если доступны.
+    @ViewBuilder private var extras: some View {
         if before != nil || diary != nil {
-            Menu {
+            HStack(spacing: 8) {
                 if before != nil {
-                    Button {
+                    secondary(comparing ? "Только рендер" : "Сравнить с 3D", icon: "rectangle.split.2x1") {
                         if reduceMotion { comparing.toggle() } else { withAnimation(.snappy(duration: 0.25)) { comparing.toggle() } }
-                    } label: {
-                        Label((comparing ? "Только рендер" : "Сравнить с 3D").tr, systemImage: "rectangle.split.2x1")
                     }
                 }
                 if let diary {
-                    Button {
+                    secondary(saved ? "Сохранено в объект" : "Сохранить в объект", icon: saved ? "checkmark" : "book.pages",
+                              enabled: !saved) {
                         saved = diary()
                         if saved { Haptics.success() } else { Haptics.warning() }
-                    } label: {
-                        Label((saved ? "Сохранено в фото‑дневник" : "В фото‑дневник проекта").tr, systemImage: saved ? "checkmark" : "book.pages")
                     }
-                    .disabled(saved)
                 }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Theme.paperInk)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.paper, in: Circle())
-                    .contentShape(Circle())
             }
-            .accessibilityLabel(Text("Ещё"))
         }
     }
 }
@@ -924,6 +854,8 @@ struct StudioRenderRun {
     let startedAt: Date
     /// Это уже бесплатная перерисовка (вторую сервер не даёт).
     var redrawn = false
+    /// «Ещё вариант»: какой по счёту — у каждого своё зерно, иначе ИИ нарисовал бы почти то же самое.
+    var variant = 0
 
     /// Задача на плашке («studio-1A2B3C4D»).
     var jobID: String { RenderJobKey.job(requestKey: requestKey) ?? "studio" }
@@ -961,6 +893,11 @@ struct StudioRenderRun {
             return StudioRenderRun(sketch: sketch, recipe: recipe, facts: twin.houseFacts, products: [], requestKey: key,
                                    look: "studio-outside-" + project, title: name, aspect: aspect, shot: .outside, startedAt: started)
         }
+
+        // Рецепт разреза просит светло‑серый фон — эскиз снимаем на нём и в вечерней теме.
+        let dark = studio.dark
+        studio.dark = false
+        defer { studio.dark = dark }
 
         if let index = eyeRoom(studio) {
             let room = studio.rooms[index]
@@ -1002,7 +939,7 @@ struct StudioRenderRun {
                                look: "studio-cutaway-" + project, title: name, aspect: aspect, shot: .cutaway, startedAt: started)
     }
 
-    /// «Черновик»: кадр этого вида без ИИ ровно в рамке пропорции (метка выбора и компас спрятаны) — бесплатно, сразу.
+    /// «Картинка 3D»: кадр этого вида без ИИ ровно в рамке пропорции (метка выбора и компас спрятаны) — бесплатно, сразу.
     @MainActor static func draft(studio: ProStudioController, aspect: StudioRenderAspect) -> UIImage? {
         if studio.mode == .outside, let twin = studio.twin {
             let screen = twin.cameraRig.view?.bounds.size ?? studio.view?.bounds.size ?? .zero
@@ -1056,6 +993,8 @@ struct StudioRenderRun {
 
     /// Дом снаружи: точные проходы с камеры вида в рамке пропорции (компас спрятан: ИИ превращает его в предмет).
     @MainActor private static func outsideSketch(_ twin: TwinSceneController, studio: ProStudioController, aspect: StudioRenderAspect) async -> SketchPasses? {
+        // Кадр для ИИ — с небом и травой участка, а не с бетоном вокруг макета.
+        twin.shootsPhoto = true; defer { twin.shootsPhoto = false }
         let screen = twin.cameraRig.view?.bounds.size ?? studio.view?.bounds.size ?? CGSize(width: 3, height: 4)
         let frame = StudioAspectFrame.rect(aspect: aspect, in: screen, insets: studio.stageInsets)
         if let device = MTLCreateSystemDefaultDevice(),
@@ -1150,10 +1089,13 @@ struct StudioRenderRun {
         let started = job.begin(frames: 1)
         job.report(nil)
         RenderJobs.clear(run.jobID)
-        let title = (run.redrawn ? "Перерисовка" : "Рендер HD").tr
+        let title = (run.redrawn ? "Перерисовка" : "Рендер").tr
         LiveProgress.shared.start(run.liveID, kind: "render", title: title, symbol: "sparkles",
-                                  stage: "Рисуем фотореалистичный рендер этого вида…".tr, place: run.title, expected: 45,
-                                  stop: { RenderJobs.stop(run.jobID) })
+                                  stage: "Рисуем рендер этого вида…".tr, place: run.title,
+                                  expected: RenderSpeed.hdSeconds(fast: store.renderFast),
+                                  stop: { RenderJobs.stop(run.jobID) },
+                                  // «Повторить» — тот же ключ кадра: дорисованный за время обрыва сервер отдаёт готовым.
+                                  retry: { Task { _ = try? await render(run, store: store, seedOffset: seedOffset, job: given) } })
         var request = LockedRenderRequest(sketch: run.sketch, recipe: run.recipe, facts: run.facts)
         request.products = run.products
         request.requestKey = run.requestKey
@@ -1161,7 +1103,8 @@ struct StudioRenderRun {
         request.libraryTitle = run.title.isEmpty ? nil : run.title
         // Отделку и мебель в студии меняют между рендерами: опорный кадр прошлого рендера тянул бы ИИ к старым материалам.
         request.useAnchor = false
-        request.seedOffset = seedOffset
+        // Повторы проверки идут зерном +0…+2, перерисовка — +7: варианты шагают через них.
+        request.seedOffset = seedOffset + run.variant * 20
         request.run = started
         do {
             let result = try await GeometryLockedRender.render(request, job: job, store: store)
@@ -1184,18 +1127,17 @@ struct StudioRenderRun {
         return false
     }
 
-    /// Ошибка рендера к человеку: понятный текст помощника, а не кончились кредиты — с кнопкой «Пополнить».
-    /// Остановку сами не показываем.
-    @MainActor static func failed(_ error: Error) {
-        guard !isStop(error) else { return }
-        HelperCenter.shared.failed(error, action: "Рендер HD".tr)
-        Haptics.warning()
+    /// «Ещё вариант» того же вида — новый оплаченный кадр: студию могли уже повернуть или поправить, а просят этот.
+    func another() -> StudioRenderRun {
+        let key = "render:studio-" + String(UUID().uuidString.prefix(8)) + ":0"
+        return StudioRenderRun(sketch: sketch, recipe: recipe, facts: facts, products: products, requestKey: key, look: look,
+                               title: title, aspect: aspect, shot: shot, startedAt: Date(), variant: variant + 1)
     }
 
     /// Тот же кадр как бесплатная перерисовка: ключ «<кадр>:r1» (сервер даёт её один раз в пределах 3 часов).
     func redrawRequest() -> StudioRenderRun {
         StudioRenderRun(sketch: sketch, recipe: recipe, facts: facts, products: products, requestKey: requestKey + ":r1", look: look,
-                        title: title, aspect: aspect, shot: shot, startedAt: startedAt, redrawn: true)
+                        title: title, aspect: aspect, shot: shot, startedAt: startedAt, redrawn: true, variant: variant)
     }
 }
 
@@ -1239,108 +1181,5 @@ struct StudioRenderRun {
             if !(StudioRenderRun.isStop(error) || error is URLError || error is RenderStop) { used.insert(previous.requestKey) }
             throw error
         }
-    }
-}
-
-// MARK: - Цена видеоролика прогулки
-
-/// Цена видеоролика прогулки для карточки «Снимок этого вида»: карта той прогулки, что откроет студия, и сколько опорных кадров
-/// в ней ещё нарисовать. Имя осталось от «360° здесь» (360° у камеры студии), которого сейчас нет.
-@MainActor enum StudioLive360 {
-    /// Карта прогулки, которую откроет студия (`ProStudioView.openWalk`): этаж дома, квартира или одна комната.
-    private struct Walk {
-        let map: WalkMap
-    }
-
-    /// Карта — по правке студии (`revision`) и этажу: собирается один раз, а не на каждой перерисовке.
-    private static var cache: (studio: ObjectIdentifier, revision: Int, level: Int, rooms: Int, walk: Walk)?
-    private static var cineCache: (studio: ObjectIdentifier, revision: Int, level: Int, at: Date, frames: Int, credits: Int?)?
-
-    private static func walk(_ studio: ProStudioController) -> Walk? {
-        guard !studio.rooms.isEmpty else { return nil }
-        let id = ObjectIdentifier(studio)
-        if let cache, cache.studio == id, cache.revision == studio.revision, cache.level == studio.level, cache.rooms == studio.rooms.count {
-            return cache.walk
-        }
-        let plans: [FloorPlan] = studio.rooms.map { room in
-            var plan = room.plan
-            if let proposal = room.proposal { plan.proposals = [proposal] }
-            return plan
-        }
-        var map: WalkMap?
-        // Дом в несколько этажей: прогулка по всему дому с открытого этажа (как `openWalk`).
-        if studio.levels.count > 1, let first = studio.plans.first {
-            var all = studio.plans
-            for plan in plans { if let i = all.firstIndex(where: { $0.id == plan.id }) { all[i] = plan } }
-            let apartment = Apartment(id: first.apartmentID ?? first.id, name: studio.title, rooms: all)
-            if let house = WalkHouse(apartment: apartment) {
-                let floor = house.floor(studio.level) ?? house.floors[0]
-                map = floor.map
-            }
-        }
-        if map == nil {
-            if plans.count > 1 {
-                map = WalkMap(layout: Apartment(id: plans[0].apartmentID ?? plans[0].id, name: studio.title, rooms: plans).layout)
-            } else {
-                map = WalkMap(layout: Apartment(id: plans[0].id, name: plans[0].name, rooms: [plans[0]]).layout)
-            }
-        }
-        guard let map else { return nil }
-        let walk = Walk(map: map)
-        cache = (id, studio.revision, studio.level, studio.rooms.count, walk)
-        return walk
-    }
-
-    /// Сколько опорных кадров нарисует видеоролик прогулки (0 — все готовы). nil — комнат нет.
-    static func cineFrames(_ studio: ProStudioController) -> Int? {
-        cine(studio)?.frames
-    }
-
-    /// Цена видеоролика прогулки в кредитах (`CineWalkPipeline.price`; nil — оплата выключена).
-    static func cineCredits(_ studio: ProStudioController) -> Int? {
-        cine(studio)?.credits
-    }
-
-    /// Кадры кино считаются по файлам на диске — заново не чаще раза в 20 секунд и после каждой правки.
-    private static func cine(_ studio: ProStudioController) -> (frames: Int, credits: Int?)? {
-        guard let walk = walk(studio) else { return nil }
-        let id = ObjectIdentifier(studio)
-        if let cached = cineCache, cached.studio == id, cached.revision == studio.revision, cached.level == studio.level,
-           Date().timeIntervalSince(cached.at) < 20 {
-            return (cached.frames, cached.credits)
-        }
-        let frames = CineWalkPipeline.redrawCount(map: walk.map)
-        let credits = CineWalkPipeline.price(map: walk.map)
-        cineCache = (id, studio.revision, studio.level, Date(), frames, credits)
-        return (frames, credits)
-    }
-}
-
-// MARK: - Прежний лист (для старых вызовов)
-
-/// Прежний системный лист «Снимок этого вида». Студия показывает `StudioRenderCard`; лист оставлен для совместимости.
-struct StudioRenderSheet: View {
-    @Binding var aspect: StudioRenderAspect
-    /// Цена рендера: «120 кредитов», «Из пакета»; nil — бесплатно.
-    let hdPrice: String?
-    /// Рендер уже рисуется.
-    let busy: Bool
-    /// Строки «Фото 360°» и «Видеоролик прогулки» (у комнат; снаружи их нет). Обе открывают прогулку.
-    let showsWalks: Bool
-    let draft: () -> Void
-    let hd: () -> Void
-    let live360: () -> Void
-    let cine: () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        StudioRenderCard(aspect: $aspect, hd: hdPrice.map { _ in StudioRenderPricing.hd() } ?? .free,
-                         live360: StudioRenderPricing.live360(), cine: nil, balance: StudioRenderPricing.balance, busy: busy,
-                         showsWalks: showsWalks, draft: draft, makeHD: hd, live360Here: live360, cineWalk: cine,
-                         topUp: { dismiss() }, close: { dismiss() })
-            .padding(.top, 8)
-            .presentationDetents([.height(320), .medium])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(StudioChromeMetrics.cardRadius)
     }
 }

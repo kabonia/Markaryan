@@ -1,0 +1,200 @@
+// CoreVideo, Accelerate, ImageIO
+class CVBuffer { }
+typealias CVImageBuffer = CVBuffer
+typealias CVPixelBuffer = CVImageBuffer
+class CVPixelBufferPool { }
+typealias CVReturn = Int32
+typealias OSType = UInt32
+struct CVPixelBufferLockFlags: OptionSet, Sendable { let rawValue: UInt64; init(rawValue: UInt64); static let readOnly: CVPixelBufferLockFlags }
+var kCVReturnSuccess: CVReturn { get }
+func CVPixelBufferCreate(_ a: CFAllocator?, _ width: Int, _ height: Int, _ format: OSType, _ attributes: CFDictionary?, _ out: UnsafeMutablePointer<CVPixelBuffer?>) -> CVReturn
+func CVPixelBufferPoolCreatePixelBuffer(_ a: CFAllocator?, _ pool: CVPixelBufferPool, _ out: UnsafeMutablePointer<CVPixelBuffer?>) -> CVReturn
+func CVPixelBufferLockBaseAddress(_ b: CVPixelBuffer, _ f: CVPixelBufferLockFlags) -> CVReturn
+func CVPixelBufferUnlockBaseAddress(_ b: CVPixelBuffer, _ f: CVPixelBufferLockFlags) -> CVReturn
+func CVPixelBufferGetWidth(_ b: CVPixelBuffer) -> Int
+func CVPixelBufferGetHeight(_ b: CVPixelBuffer) -> Int
+func CVPixelBufferGetBytesPerRow(_ b: CVPixelBuffer) -> Int
+func CVPixelBufferGetBaseAddress(_ b: CVPixelBuffer) -> UnsafeMutableRawPointer?
+func CVPixelBufferGetPixelFormatType(_ b: CVPixelBuffer) -> OSType
+func CVPixelBufferGetPlaneCount(_ b: CVPixelBuffer) -> Int
+func CVPixelBufferGetBaseAddressOfPlane(_ b: CVPixelBuffer, _ plane: Int) -> UnsafeMutableRawPointer?
+func CVPixelBufferGetWidthOfPlane(_ b: CVPixelBuffer, _ plane: Int) -> Int
+func CVPixelBufferGetHeightOfPlane(_ b: CVPixelBuffer, _ plane: Int) -> Int
+func CVPixelBufferGetBytesPerRowOfPlane(_ b: CVPixelBuffer, _ plane: Int) -> Int
+var kCVPixelFormatType_32BGRA: OSType { get }
+var kCVPixelFormatType_DepthFloat32: OSType { get }
+var kCVPixelFormatType_OneComponent8: OSType { get }
+var kCVPixelFormatType_OneComponent16Half: OSType { get }
+var kCVPixelFormatType_OneComponent32Float: OSType { get }
+let kCVPixelBufferPixelFormatTypeKey: CFString
+let kCVPixelBufferWidthKey: CFString
+let kCVPixelBufferHeightKey: CFString
+let kCVPixelBufferCGImageCompatibilityKey: CFString
+let kCVPixelBufferCGBitmapContextCompatibilityKey: CFString
+let kCVPixelBufferIOSurfacePropertiesKey: CFString
+typealias vImagePixelCount = UInt
+typealias vImage_Error = Int
+typealias vImage_Flags = UInt32
+@frozen struct vImage_Buffer { init(); init(data: UnsafeMutableRawPointer!, height: vImagePixelCount, width: vImagePixelCount, rowBytes: Int); var data: UnsafeMutableRawPointer!; var height: vImagePixelCount; var width: vImagePixelCount; var rowBytes: Int; func free() }
+var kvImageNoError: Int { get }
+var kvImageNoFlags: Int { get }
+func vImageConvert_PlanarFtoPlanar16F(_ src: UnsafePointer<vImage_Buffer>, _ dest: UnsafePointer<vImage_Buffer>, _ flags: vImage_Flags) -> vImage_Error
+func vImageConvert_Planar16FtoPlanarF(_ src: UnsafePointer<vImage_Buffer>, _ dest: UnsafePointer<vImage_Buffer>, _ flags: vImage_Flags) -> vImage_Error
+class CGImageDestination { }
+class CGImageMetadata { }
+class CGMutableImageMetadata: CGImageMetadata { }
+class CGImageMetadataTag { }
+func CGImageDestinationCreateWithURL(_ url: CFURL, _ type: CFString, _ count: Int, _ options: CFDictionary?) -> CGImageDestination?
+func CGImageDestinationCreateWithData(_ data: CFMutableData, _ type: CFString, _ count: Int, _ options: CFDictionary?) -> CGImageDestination?
+func CGImageDestinationAddImage(_ d: CGImageDestination, _ image: CGImage, _ properties: CFDictionary?)
+func CGImageDestinationAddImageAndMetadata(_ d: CGImageDestination, _ image: CGImage, _ metadata: CGImageMetadata?, _ options: CFDictionary?)
+func CGImageDestinationFinalize(_ d: CGImageDestination) -> Bool
+func CGImageMetadataCreateMutable() -> CGMutableImageMetadata
+func CGImageMetadataRegisterNamespaceForPrefix(_ m: CGMutableImageMetadata, _ xmlns: CFString, _ prefix: CFString, _ err: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Bool
+func CGImageMetadataSetValueWithPath(_ m: CGMutableImageMetadata, _ parent: CGImageMetadataTag?, _ path: CFString, _ value: CFTypeRef) -> Bool
+
+// Запись и чтение видео
+struct AVFileType: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); init(_ v: String); static let mp4: AVFileType; static let mov: AVFileType; static let m4v: AVFileType; static let m4a: AVFileType; static let caf: AVFileType; static let wav: AVFileType; static let mp3: AVFileType; static let jpg: AVFileType; static let heic: AVFileType }
+struct AVMediaType: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); init(_ v: String); static let video: AVMediaType; static let audio: AVMediaType; static let text: AVMediaType; static let metadata: AVMediaType; static let depthData: AVMediaType }
+struct AVVideoCodecType: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); static let h264: AVVideoCodecType; static let hevc: AVVideoCodecType; static let jpeg: AVVideoCodecType; static let hevcWithAlpha: AVVideoCodecType }
+let AVVideoCodecKey: String
+let AVVideoWidthKey: String
+let AVVideoHeightKey: String
+let AVVideoCompressionPropertiesKey: String
+let AVVideoAverageBitRateKey: String
+let AVVideoProfileLevelKey: String
+let AVVideoProfileLevelH264HighAutoLevel: String
+let AVVideoExpectedSourceFrameRateKey: String
+let AVVideoMaxKeyFrameIntervalKey: String
+let AVVideoColorPropertiesKey: String
+let AVVideoColorPrimariesKey: String
+let AVVideoColorPrimaries_ITU_R_709_2: String
+let AVVideoTransferFunctionKey: String
+let AVVideoTransferFunction_ITU_R_709_2: String
+let AVVideoYCbCrMatrixKey: String
+let AVVideoYCbCrMatrix_ITU_R_709_2: String
+class AVAssetWriter: NSObject { init(outputURL: URL, fileType: AVFileType) throws; convenience init(url: URL, fileType: AVFileType) throws; enum Status: Int, Sendable { case unknown, writing, completed, failed, cancelled }; var status: Status { get }; var error: (any Error)? { get }; var outputURL: URL { get }; var outputFileType: AVFileType { get }; var inputs: [AVAssetWriterInput] { get }; var shouldOptimizeForNetworkUse: Bool; func canAdd(_ i: AVAssetWriterInput) -> Bool; func add(_ i: AVAssetWriterInput); func startWriting() -> Bool; func startSession(atSourceTime: CMTime); func endSession(atSourceTime: CMTime); func cancelWriting(); @preconcurrency func finishWriting(completionHandler: @escaping @Sendable () -> Void); func finishWriting() async }
+class AVAssetWriterInput: NSObject { convenience init(mediaType: AVMediaType, outputSettings: [String: Any]?); init(mediaType: AVMediaType, outputSettings: [String: Any]?, sourceFormatHint: CMFormatDescription?); var mediaType: AVMediaType { get }; var outputSettings: [String: Any]? { get }; var transform: CGAffineTransform; var expectsMediaDataInRealTime: Bool; var isReadyForMoreMediaData: Bool { get }; func append(_ b: CMSampleBuffer) -> Bool; func markAsFinished(); @preconcurrency func requestMediaDataWhenReady(on: DispatchQueue, using: @escaping @Sendable () -> Void) }
+class AVAssetWriterInputPixelBufferAdaptor: NSObject { init(assetWriterInput: AVAssetWriterInput, sourcePixelBufferAttributes: [String: Any]? = nil); var assetWriterInput: AVAssetWriterInput { get }; var sourcePixelBufferAttributes: [String: any Sendable]? { get }; var pixelBufferPool: CVPixelBufferPool? { get }; func append(_ b: CVPixelBuffer, withPresentationTime: CMTime) -> Bool }
+class CMFormatDescription { }
+class CMSampleBuffer { }
+typealias CMPersistentTrackID = Int32
+var kCMPersistentTrackID_Invalid: CMPersistentTrackID { get }
+@frozen struct CMTimeRange: Equatable, Hashable, Sendable { init(); init(start: CMTime, duration: CMTime); init(start: CMTime, end: CMTime); var start: CMTime; var duration: CMTime; var end: CMTime { get }; var isValid: Bool { get }; var isEmpty: Bool { get }; func containsTime(_ t: CMTime) -> Bool; static let zero: CMTimeRange; static let invalid: CMTimeRange }
+class AVPartialAsyncProperty<Root>: NSObject { }
+class AVAsyncProperty<Root, Value>: AVPartialAsyncProperty<Root> { }
+extension AVPartialAsyncProperty where Root: AVAsset { static var duration: AVAsyncProperty<Root, CMTime> { get }; static var tracks: AVAsyncProperty<Root, [AVAssetTrack]> { get }; static var isPlayable: AVAsyncProperty<Root, Bool> { get }; static var isExportable: AVAsyncProperty<Root, Bool> { get }; static var isReadable: AVAsyncProperty<Root, Bool> { get }; static var preferredTransform: AVAsyncProperty<Root, CGAffineTransform> { get } }
+extension AVPartialAsyncProperty where Root: AVAssetTrack { static var naturalSize: AVAsyncProperty<Root, CGSize> { get }; static var preferredTransform: AVAsyncProperty<Root, CGAffineTransform> { get }; static var timeRange: AVAsyncProperty<Root, CMTimeRange> { get }; static var nominalFrameRate: AVAsyncProperty<Root, Float> { get } }
+protocol AVAsynchronousKeyValueLoading: NSObjectProtocol { }
+extension AVAsynchronousKeyValueLoading { func load<T>(_ p: AVAsyncProperty<Self, T>, isolation: isolated (any Actor)? = #isolation) async throws -> T; func load<A, B, each C>(_ a: AVAsyncProperty<Self, A>, _ b: AVAsyncProperty<Self, B>, _ c: repeat AVAsyncProperty<Self, each C>, isolation: isolated (any Actor)? = #isolation) async throws -> (A, B, repeat each C) }
+class AVAsset: NSObject, AVAsynchronousKeyValueLoading { convenience init(url: URL); @preconcurrency func loadTracks(withMediaType: AVMediaType, completionHandler: @escaping @Sendable ([AVAssetTrack]?, (any Error)?) -> Void); func loadTracks(withMediaType: AVMediaType) async throws -> [AVAssetTrack] }
+class AVURLAsset: AVAsset { init(url: URL, options: [String: Any]? = nil); var url: URL { get } }
+class AVAssetTrack: NSObject, AVAsynchronousKeyValueLoading { var asset: AVAsset? { get }; var trackID: CMPersistentTrackID { get }; var mediaType: AVMediaType { get } }
+class AVComposition: AVAsset { }
+class AVMutableComposition: AVComposition { init(); func addMutableTrack(withMediaType: AVMediaType, preferredTrackID: CMPersistentTrackID) -> AVMutableCompositionTrack?; func removeTrack(_ t: AVCompositionTrack); func removeTimeRange(_ r: CMTimeRange); func scaleTimeRange(_ r: CMTimeRange, toDuration: CMTime) }
+class AVCompositionTrack: AVAssetTrack { }
+class AVMutableCompositionTrack: AVCompositionTrack { func insertTimeRange(_ r: CMTimeRange, of: AVAssetTrack, at: CMTime) throws; func insertEmptyTimeRange(_ r: CMTimeRange); func removeTimeRange(_ r: CMTimeRange); func scaleTimeRange(_ r: CMTimeRange, toDuration: CMTime) }
+let AVAssetExportPresetPassthrough: String
+let AVAssetExportPresetHighestQuality: String
+let AVAssetExportPresetMediumQuality: String
+let AVAssetExportPreset1920x1080: String
+class AVAssetExportSession: NSObject { init?(asset: AVAsset, presetName: String); enum Status: Int, Sendable { case unknown, waiting, exporting, completed, failed, cancelled }; var presetName: String { get }; var status: Status { get }; var error: (any Error)? { get }; var progress: Float { get }; var outputURL: URL?; var outputFileType: AVFileType?; var timeRange: CMTimeRange; var shouldOptimizeForNetworkUse: Bool; @preconcurrency func exportAsynchronously(completionHandler: @escaping @Sendable () -> Void); func export() async; func cancelExport(); func export(to: URL, as: AVFileType, isolation: isolated (any Actor)? = #isolation) async throws }
+class AVAssetImageGenerator: NSObject { init(asset: AVAsset); struct ApertureMode: Hashable, Sendable { static let cleanAperture: ApertureMode; static let encodedPixels: ApertureMode; static let productionAperture: ApertureMode }; var asset: AVAsset { get }; var maximumSize: CGSize; var apertureMode: ApertureMode?; var appliesPreferredTrackTransform: Bool; var requestedTimeToleranceBefore: CMTime; var requestedTimeToleranceAfter: CMTime; func image(at: CMTime) async throws -> (image: CGImage, actualTime: CMTime); @preconcurrency func generateCGImageAsynchronously(for: CMTime, completionHandler: @escaping @Sendable (CGImage?, CMTime, (any Error)?) -> Void); func copyCGImage(at: CMTime, actualTime: UnsafeMutablePointer<CMTime>?) throws -> CGImage; func cancelAllCGImageGeneration() }
+
+// Звук: файлы, буферы, речь
+typealias AudioFormatID = UInt32
+var kAudioFormatMPEG4AAC: AudioFormatID { get }
+var kAudioFormatLinearPCM: AudioFormatID { get }
+var kAudioFormatMPEGLayer3: AudioFormatID { get }
+typealias AudioFormatFlags = UInt32
+@frozen struct AudioStreamBasicDescription { init(); init(mSampleRate: Double, mFormatID: AudioFormatID, mFormatFlags: AudioFormatFlags, mBytesPerPacket: UInt32, mFramesPerPacket: UInt32, mBytesPerFrame: UInt32, mChannelsPerFrame: UInt32, mBitsPerChannel: UInt32, mReserved: UInt32); var mSampleRate: Double; var mFormatID: AudioFormatID; var mFormatFlags: AudioFormatFlags; var mBytesPerPacket: UInt32; var mFramesPerPacket: UInt32; var mBytesPerFrame: UInt32; var mChannelsPerFrame: UInt32; var mBitsPerChannel: UInt32; var mReserved: UInt32 }
+@frozen struct AudioStreamPacketDescription { init(); init(mStartOffset: Int64, mVariableFramesInPacket: UInt32, mDataByteSize: UInt32); var mStartOffset: Int64; var mVariableFramesInPacket: UInt32; var mDataByteSize: UInt32 }
+typealias AVAudioPacketCount = UInt32
+typealias NSErrorPointer = UnsafeMutablePointer<NSError?>?
+class AVAudioCompressedBuffer: AVAudioBuffer { init(format: AVAudioFormat, packetCapacity: AVAudioPacketCount, maximumPacketSize: Int); init(format: AVAudioFormat, packetCapacity: AVAudioPacketCount); var packetCapacity: AVAudioPacketCount { get }; var packetCount: AVAudioPacketCount; var maximumPacketSize: Int { get }; var data: UnsafeMutableRawPointer { get }; var byteCapacity: UInt32 { get }; var byteLength: UInt32; var packetDescriptions: UnsafeMutablePointer<AudioStreamPacketDescription>? { get } }
+enum AVAudioConverterInputStatus: Int, Sendable { case haveData = 0, noDataNow = 1, endOfStream = 2 }
+enum AVAudioConverterOutputStatus: Int, Sendable { case haveData = 0, inputRanDry = 1, endOfStream = 2, error = 3 }
+typealias AVAudioConverterInputBlock = (AVAudioPacketCount, UnsafeMutablePointer<AVAudioConverterInputStatus>) -> AVAudioBuffer?
+class AVAudioConverter: NSObject { init?(from: AVAudioFormat, to: AVAudioFormat); func convert(to: AVAudioPCMBuffer, from: AVAudioPCMBuffer) throws; func convert(to: AVAudioBuffer, error: NSErrorPointer, withInputFrom: @escaping AVAudioConverterInputBlock) -> AVAudioConverterOutputStatus; func reset(); var inputFormat: AVAudioFormat { get }; var outputFormat: AVAudioFormat { get }; var channelMap: [NSNumber]; var magicCookie: Data?; var downmix: Bool; var dither: Bool; var sampleRateConverterQuality: Int; var bitRate: Int; var maximumOutputPacketSize: Int { get } }
+enum AVAudioEngineManualRenderingMode: Int, Sendable { case offline = 0, realtime = 1 }
+enum AVAudioEngineManualRenderingStatus: Int, Sendable { case error = -1, success = 0, insufficientDataFromInputNode = 1, cannotDoInCurrentContext = 2 }
+enum AVAudioPlayerNodeCompletionCallbackType: Int, Sendable { case dataConsumed = 0, dataRendered = 1, dataPlayedBack = 2 }
+struct AVAudioPlayerNodeBufferOptions: OptionSet, Sendable { let rawValue: UInt; init(rawValue: UInt); static var loops: AVAudioPlayerNodeBufferOptions { get }; static var interrupts: AVAudioPlayerNodeBufferOptions { get }; static var interruptsAtLoop: AVAudioPlayerNodeBufferOptions { get } }
+let AVFormatIDKey: String
+let AVSampleRateKey: String
+let AVNumberOfChannelsKey: String
+@frozen struct AudioBuffer { init(); init(mNumberChannels: UInt32, mDataByteSize: UInt32, mData: UnsafeMutableRawPointer?); var mNumberChannels: UInt32; var mDataByteSize: UInt32; var mData: UnsafeMutableRawPointer? }
+@frozen struct AudioBufferList { init(); init(mNumberBuffers: UInt32, mBuffers: AudioBuffer); var mNumberBuffers: UInt32; var mBuffers: AudioBuffer }
+struct UnsafeMutableAudioBufferListPointer { init(_ p: UnsafeMutablePointer<AudioBufferList>); init?(_ p: UnsafeMutablePointer<AudioBufferList>?); var count: Int { get nonmutating set }; var unsafePointer: UnsafePointer<AudioBufferList> { get }; var unsafeMutablePointer: UnsafeMutablePointer<AudioBufferList> }
+extension UnsafeMutableAudioBufferListPointer: MutableCollection, RandomAccessCollection { typealias Element = AudioBuffer; typealias Index = Int; typealias Indices = Range<Int>; var startIndex: Int { get }; var endIndex: Int { get }; subscript(i: Int) -> AudioBuffer { get nonmutating set } }
+class AVAudioPlayerNode: AVAudioNode { init(); @preconcurrency func scheduleBuffer(_ b: AVAudioPCMBuffer, completionHandler: (@Sendable () -> Void)? = nil); func scheduleBuffer(_ b: AVAudioPCMBuffer) async; @preconcurrency func scheduleBuffer(_ b: AVAudioPCMBuffer, at: AVAudioTime?, options: AVAudioPlayerNodeBufferOptions = [], completionHandler: (@Sendable () -> Void)? = nil); func scheduleBuffer(_ b: AVAudioPCMBuffer, at: AVAudioTime?, options: AVAudioPlayerNodeBufferOptions = []) async; @preconcurrency func scheduleBuffer(_ b: AVAudioPCMBuffer, completionCallbackType: AVAudioPlayerNodeCompletionCallbackType, completionHandler: (@Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void)? = nil); func scheduleBuffer(_ b: AVAudioPCMBuffer, completionCallbackType: AVAudioPlayerNodeCompletionCallbackType) async -> AVAudioPlayerNodeCompletionCallbackType; @preconcurrency func scheduleBuffer(_ b: AVAudioPCMBuffer, at: AVAudioTime?, options: AVAudioPlayerNodeBufferOptions = [], completionCallbackType: AVAudioPlayerNodeCompletionCallbackType, completionHandler: (@Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void)? = nil); @preconcurrency func scheduleFile(_ f: AVAudioFile, at: AVAudioTime?, completionHandler: (@Sendable () -> Void)? = nil); func scheduleFile(_ f: AVAudioFile, at: AVAudioTime?) async; @preconcurrency func scheduleSegment(_ f: AVAudioFile, startingFrame: AVAudioFramePosition, frameCount: AVAudioFrameCount, at: AVAudioTime?, completionHandler: (@Sendable () -> Void)? = nil); func nodeTime(forPlayerTime: AVAudioTime) -> AVAudioTime?; func playerTime(forNodeTime: AVAudioTime) -> AVAudioTime?; func prepare(withFrameCount: AVAudioFrameCount); func play(); func play(at: AVAudioTime?); func pause(); func stop(); var isPlaying: Bool { get }; var volume: Float; var pan: Float }
+class AVAudioFile: NSObject { init(forReading: URL) throws; init(forReading: URL, commonFormat: AVAudioCommonFormat, interleaved: Bool) throws; init(forWriting: URL, settings: [String: Any]) throws; init(forWriting: URL, settings: [String: Any], commonFormat: AVAudioCommonFormat, interleaved: Bool) throws; func read(into: AVAudioPCMBuffer) throws; func read(into: AVAudioPCMBuffer, frameCount: AVAudioFrameCount) throws; func write(from: AVAudioPCMBuffer) throws; func close(); var url: URL { get }; var fileFormat: AVAudioFormat { get }; var processingFormat: AVAudioFormat { get }; var length: AVAudioFramePosition { get }; var framePosition: AVAudioFramePosition }
+enum AVSpeechSynthesisVoiceQuality: Int, Sendable { case `default` = 1, enhanced, premium }
+enum AVSpeechSynthesisVoiceGender: Int, Sendable { case unspecified, male, female }
+enum AVSpeechBoundary: Int, Sendable { case immediate, word }
+let AVSpeechUtteranceMinimumSpeechRate: Float
+let AVSpeechUtteranceMaximumSpeechRate: Float
+let AVSpeechUtteranceDefaultSpeechRate: Float
+class AVSpeechSynthesisVoice: NSObject, @unchecked Sendable { init?(language: String?); init?(identifier: String); class func speechVoices() -> [AVSpeechSynthesisVoice]; class func currentLanguageCode() -> String; var identifier: String { get }; var name: String { get }; var language: String { get }; var quality: AVSpeechSynthesisVoiceQuality { get }; var gender: AVSpeechSynthesisVoiceGender { get }; struct Traits: OptionSet, Sendable { let rawValue: UInt; init(rawValue: UInt); static let isNoveltyVoice: Traits; static let isPersonalVoice: Traits }; var voiceTraits: Traits { get }; var audioFileSettings: [String: Any] { get } }
+class AVSpeechUtterance: NSObject { init(string: String); init(attributedString: NSAttributedString); init?(ssmlRepresentation: String); var voice: AVSpeechSynthesisVoice?; var speechString: String { get }; var attributedSpeechString: NSAttributedString { get }; var rate: Float; var pitchMultiplier: Float; var volume: Float; var prefersAssistiveTechnologySettings: Bool; var preUtteranceDelay: TimeInterval; var postUtteranceDelay: TimeInterval }
+protocol AVSpeechSynthesizerDelegate: NSObjectProtocol { optional func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance); optional func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance); optional func speechSynthesizer(_ s: AVSpeechSynthesizer, didPause u: AVSpeechUtterance); optional func speechSynthesizer(_ s: AVSpeechSynthesizer, didContinue u: AVSpeechUtterance); optional func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance); optional func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) }
+class AVSpeechSynthesizer: NSObject { init(); typealias BufferCallback = (AVAudioBuffer) -> Void; weak var delegate: (any AVSpeechSynthesizerDelegate)?; var isSpeaking: Bool { get }; var isPaused: Bool { get }; var usesApplicationAudioSession: Bool; func speak(_ u: AVSpeechUtterance); func write(_ u: AVSpeechUtterance, toBufferCallback: @escaping BufferCallback); func stopSpeaking(at: AVSpeechBoundary) -> Bool; func pauseSpeaking(at: AVSpeechBoundary) -> Bool; func continueSpeaking() -> Bool }
+
+// Камера: коды и повороты
+class AVCaptureConnection: NSObject { var output: AVCaptureOutput? { get }; var videoPreviewLayer: AVCaptureVideoPreviewLayer? { get }; var isEnabled: Bool; var isActive: Bool { get }; func isVideoRotationAngleSupported(_ a: CGFloat) -> Bool; var videoRotationAngle: CGFloat; var isVideoMirrored: Bool; var automaticallyAdjustsVideoMirroring: Bool }
+class AVMetadataObject: NSObject { struct ObjectType: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); static let aztec: ObjectType; static let code39: ObjectType; static let code39Mod43: ObjectType; static let code93: ObjectType; static let code128: ObjectType; static let dataMatrix: ObjectType; static let ean8: ObjectType; static let ean13: ObjectType; static let interleaved2of5: ObjectType; static let itf14: ObjectType; static let pdf417: ObjectType; static let qr: ObjectType; static let upce: ObjectType; static let face: ObjectType }; var type: ObjectType { get }; var bounds: CGRect { get }; var time: CMTime { get }; var duration: CMTime { get } }
+class AVMetadataMachineReadableCodeObject: AVMetadataObject { var stringValue: String? { get }; var corners: [CGPoint] { get } }
+protocol AVCaptureMetadataOutputObjectsDelegate: NSObjectProtocol { optional func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) }
+class AVCaptureMetadataOutput: AVCaptureOutput { init(); func setMetadataObjectsDelegate(_ d: (any AVCaptureMetadataOutputObjectsDelegate)?, queue: DispatchQueue?); var metadataObjectsDelegate: (any AVCaptureMetadataOutputObjectsDelegate)? { get }; var availableMetadataObjectTypes: [AVMetadataObject.ObjectType] { get }; var metadataObjectTypes: [AVMetadataObject.ObjectType]!; var rectOfInterest: CGRect }
+
+// VisionKit и Vision
+class VNDocumentCameraScan: NSObject { var pageCount: Int { get }; var title: String { get }; func imageOfPage(at: Int) -> UIImage }
+@MainActor @preconcurrency class VNDocumentCameraViewController: UIViewController { weak var delegate: (any VNDocumentCameraViewControllerDelegate)?; class var isSupported: Bool { get } }
+@MainActor @preconcurrency protocol VNDocumentCameraViewControllerDelegate: NSObjectProtocol { optional func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan); optional func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController); optional func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: any Error) }
+@MainActor @preconcurrency class DataScannerViewController: UIViewController { class var isSupported: Bool { get }; class var isAvailable: Bool { get }; class var supportedTextRecognitionLanguages: [String] { get }; enum ScanningUnavailable: Error { case unsupported, cameraRestricted }; enum TextContentType: Hashable, CaseIterable, Sendable { case dateTimeDuration, emailAddress, flightNumber, fullStreetAddress, shipmentTrackingNumber, telephoneNumber, URL, currency }; struct RecognizedDataType: Hashable, Sendable { static func text(languages: [String] = [], textContentType: TextContentType? = nil) -> RecognizedDataType; static func barcode(symbologies: [VNBarcodeSymbology] = []) -> RecognizedDataType }; enum QualityLevel: Hashable, Sendable { case balanced, fast, accurate }; init(recognizedDataTypes: Set<RecognizedDataType>, qualityLevel: QualityLevel = .balanced, recognizesMultipleItems: Bool = false, isHighFrameRateTrackingEnabled: Bool = true, isPinchToZoomEnabled: Bool = true, isGuidanceEnabled: Bool = true, isHighlightingEnabled: Bool = false); weak var delegate: (any DataScannerViewControllerDelegate)?; var isScanning: Bool { get }; func startScanning() throws; func stopScanning(); func capturePhoto() async throws -> UIImage; var recognizedItems: AsyncStream<[RecognizedItem]> { get }; var overlayContainerView: UIView { get }; var regionOfInterest: CGRect?; var zoomFactor: Double; var minZoomFactor: Double { get }; var maxZoomFactor: Double { get } }
+@MainActor @preconcurrency protocol DataScannerViewControllerDelegate: AnyObject { optional func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]); optional func dataScanner(_ dataScanner: DataScannerViewController, didUpdate updatedItems: [RecognizedItem], allItems: [RecognizedItem]); optional func dataScanner(_ dataScanner: DataScannerViewController, didRemove removedItems: [RecognizedItem], allItems: [RecognizedItem]); optional func dataScannerDidZoom(_ dataScanner: DataScannerViewController); optional func dataScanner(_ dataScanner: DataScannerViewController, didTapOn item: RecognizedItem); optional func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) }
+enum RecognizedItem: Identifiable, Sendable { struct Bounds: Sendable { var topLeft: CGPoint; var topRight: CGPoint; var bottomRight: CGPoint; var bottomLeft: CGPoint }; struct Text: Identifiable, Sendable { var id: UUID { get }; var transcript: String { get }; var bounds: Bounds { get } }; struct Barcode: Identifiable, Sendable { var id: UUID { get }; var payloadStringValue: String? { get }; var bounds: Bounds { get }; var observation: VNBarcodeObservation { get } }; case text(Text), barcode(Barcode); var id: UUID { get }; var bounds: Bounds { get } }
+struct VNBarcodeSymbology: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); static let aztec: VNBarcodeSymbology; static let codabar: VNBarcodeSymbology; static let code39: VNBarcodeSymbology; static let code93: VNBarcodeSymbology; static let code128: VNBarcodeSymbology; static let dataMatrix: VNBarcodeSymbology; static let ean8: VNBarcodeSymbology; static let ean13: VNBarcodeSymbology; static let itf14: VNBarcodeSymbology; static let i2of5: VNBarcodeSymbology; static let microQR: VNBarcodeSymbology; static let pdf417: VNBarcodeSymbology; static let qr: VNBarcodeSymbology; static let upce: VNBarcodeSymbology }
+struct VNImageOption: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); static let cameraIntrinsics: VNImageOption; static let ciContext: VNImageOption; static let properties: VNImageOption }
+typealias VNRequestCompletionHandler = (VNRequest, (any Error)?) -> Void
+class VNObservation: NSObject { var uuid: UUID { get }; var confidence: Float { get } }
+class VNDetectedObjectObservation: VNObservation { var boundingBox: CGRect { get } }
+class VNRectangleObservation: VNDetectedObjectObservation { var topLeft: CGPoint { get }; var topRight: CGPoint { get }; var bottomLeft: CGPoint { get }; var bottomRight: CGPoint { get } }
+class VNBarcodeObservation: VNRectangleObservation { var symbology: VNBarcodeSymbology { get }; var payloadStringValue: String? { get } }
+class VNRequest: NSObject { init(); init(completionHandler: VNRequestCompletionHandler? = nil); var completionHandler: VNRequestCompletionHandler? { get }; func cancel() }
+class VNImageBasedRequest: VNRequest { var regionOfInterest: CGRect }
+class VNDetectBarcodesRequest: VNImageBasedRequest { var symbologies: [VNBarcodeSymbology]; func supportedSymbologies() throws -> [VNBarcodeSymbology]; var results: [VNBarcodeObservation]? { get } }
+class VNImageAlignmentObservation: VNObservation {}
+class VNImageHomographicAlignmentObservation: VNImageAlignmentObservation { var warpTransform: simd_float3x3 { get } }
+class VNHomographicImageRegistrationRequest: VNImageBasedRequest { init(targetedCGImage: CGImage, options: [VNImageOption: Any] = [:]); init(targetedCGImage: CGImage, options: [VNImageOption: Any], completionHandler: VNRequestCompletionHandler? = nil); var results: [VNImageHomographicAlignmentObservation]? { get } }
+class VNImageRequestHandler: NSObject { init(cgImage: CGImage, options: [VNImageOption: Any] = [:]); init(cgImage: CGImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(ciImage: CIImage, options: [VNImageOption: Any] = [:]); init(ciImage: CIImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(cvPixelBuffer: CVPixelBuffer, options: [VNImageOption: Any] = [:]); init(cvPixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(data: Data, options: [VNImageOption: Any] = [:]); init(url: URL, options: [VNImageOption: Any] = [:]); func perform(_ r: [VNRequest]) throws }
+
+// CoreML
+enum MLComputeUnits: Int, Sendable { case cpuOnly, cpuAndGPU, all, cpuAndNeuralEngine }
+class MLModelConfiguration: NSObject { init(); var computeUnits: MLComputeUnits; var allowLowPrecisionAccumulationOnGPU: Bool; var preferredMetalDevice: (any MTLDevice)?; var modelDisplayName: String? }
+protocol MLFeatureProvider: AnyObject { var featureNames: Set<String> { get }; func featureValue(for name: String) -> MLFeatureValue? }
+class MLDictionaryFeatureProvider: NSObject, MLFeatureProvider { init(dictionary: [String: Any]) throws; var dictionary: [String: MLFeatureValue] { get }; subscript(_ name: String) -> MLFeatureValue? { get }; var featureNames: Set<String> { get }; func featureValue(for name: String) -> MLFeatureValue? }
+class MLFeatureValue: NSObject { convenience init(int64: Int64); convenience init(double: Double); convenience init(string: String); convenience init(multiArray: MLMultiArray); convenience init(pixelBuffer: CVPixelBuffer); var int64Value: Int64 { get }; var doubleValue: Double { get }; var stringValue: String { get }; var multiArrayValue: MLMultiArray? { get }; var imageBufferValue: CVPixelBuffer? { get } }
+enum MLMultiArrayDataType: Int, Sendable { case double, float32, float16, int32, int8; static var float: MLMultiArrayDataType { get }; static var float64: MLMultiArrayDataType { get } }
+class MLMultiArray: NSObject { init(shape: [NSNumber], dataType: MLMultiArrayDataType) throws; var dataPointer: UnsafeMutableRawPointer { get }; var dataType: MLMultiArrayDataType { get }; var shape: [NSNumber] { get }; var strides: [NSNumber] { get }; var count: Int { get }; subscript(_ i: Int) -> NSNumber { get set }; subscript(_ k: [NSNumber]) -> NSNumber { get set } }
+class MLPredictionOptions: NSObject { init(); var outputBackings: [String: Any] }
+class MLModel: NSObject { convenience init(contentsOf: URL) throws; convenience init(contentsOf: URL, configuration: MLModelConfiguration) throws; class func load(contentsOf: URL, configuration: MLModelConfiguration = MLModelConfiguration()) async throws -> MLModel; class func compileModel(at: URL) async throws -> URL; var configuration: MLModelConfiguration { get }; func prediction(from: any MLFeatureProvider) throws -> any MLFeatureProvider; func prediction(from: any MLFeatureProvider, options: MLPredictionOptions) throws -> any MLFeatureProvider; func prediction(from: any MLFeatureProvider, options: MLPredictionOptions = MLPredictionOptions()) async throws -> any MLFeatureProvider }
+
+// Metal: текстуры
+@frozen struct MTLOrigin: Sendable { init(); init(x: Int, y: Int, z: Int); var x: Int; var y: Int; var z: Int }
+@frozen struct MTLSize: Sendable { init(); init(width: Int, height: Int, depth: Int); var width: Int; var height: Int; var depth: Int }
+@frozen struct MTLRegion: Sendable { init(); init(origin: MTLOrigin, size: MTLSize); var origin: MTLOrigin; var size: MTLSize }
+func MTLRegionMake2D(_ x: Int, _ y: Int, _ width: Int, _ height: Int) -> MTLRegion
+enum MTLPixelFormat: UInt, Sendable { case invalid = 0, r8Unorm = 10, r16Float = 25, r32Float = 55, rgba8Unorm = 70, rgba8Unorm_srgb = 71, bgra8Unorm = 80, bgra8Unorm_srgb = 81, rgba16Float = 115, rgba32Float = 125, depth32Float = 252 }
+struct MTLTextureUsage: OptionSet, Sendable { let rawValue: UInt; init(rawValue: UInt); static let shaderRead: MTLTextureUsage; static let shaderWrite: MTLTextureUsage; static let renderTarget: MTLTextureUsage; static let pixelFormatView: MTLTextureUsage }
+enum MTLStorageMode: UInt, Sendable { case shared = 0, `private` = 2, memoryless = 3 }
+class MTLTextureDescriptor: NSObject { init(); class func texture2DDescriptor(pixelFormat: MTLPixelFormat, width: Int, height: Int, mipmapped: Bool) -> MTLTextureDescriptor; class func textureCubeDescriptor(pixelFormat: MTLPixelFormat, size: Int, mipmapped: Bool) -> MTLTextureDescriptor; var pixelFormat: MTLPixelFormat; var width: Int; var height: Int; var depth: Int; var mipmapLevelCount: Int; var usage: MTLTextureUsage; var storageMode: MTLStorageMode }
+protocol MTLResource: NSObjectProtocol { var label: String? { get set }; var device: any MTLDevice { get }; var storageMode: MTLStorageMode { get } }
+protocol MTLTexture: MTLResource { var width: Int { get }; var height: Int { get }; var pixelFormat: MTLPixelFormat { get }; var mipmapLevelCount: Int { get }; func replace(region: MTLRegion, mipmapLevel: Int, withBytes: UnsafeRawPointer, bytesPerRow: Int); func replace(region: MTLRegion, mipmapLevel: Int, slice: Int, withBytes: UnsafeRawPointer, bytesPerRow: Int, bytesPerImage: Int); func getBytes(_ p: UnsafeMutableRawPointer, bytesPerRow: Int, from: MTLRegion, mipmapLevel: Int) }
+
+// Сборка модели по фото
+class PhotogrammetrySession { static var isSupported: Bool { get }; convenience init(input: URL, configuration: Configuration = Configuration()) throws; struct Configuration { init(); init(checkpointDirectory: URL); var isObjectMaskingEnabled: Bool; var checkpointDirectory: URL?; enum SampleOrdering: Hashable, Sendable { case unordered, sequential }; enum FeatureSensitivity: Hashable, Sendable { case normal, high }; var sampleOrdering: SampleOrdering; var featureSensitivity: FeatureSensitivity }; enum Request: Hashable { enum Detail: Hashable, Sendable { case preview, reduced, medium, full, raw, custom }; struct Geometry: Hashable { }; case modelFile(url: URL, detail: Detail = .reduced, geometry: Geometry? = nil), modelEntity(detail: Detail = .reduced, geometry: Geometry? = nil), bounds, pointCloud, poses }; enum Result { case modelFile(URL), modelEntity(ModelEntity), bounds(BoundingBox) }; enum Output { struct ProgressInfo { let estimatedRemainingTime: TimeInterval? }; case processingComplete, processingCancelled, inputComplete, stitchingIncomplete, automaticDownsampling, requestError(Request, any Error), requestComplete(Request, Result), requestProgress(Request, fractionComplete: Double), requestProgressInfo(Request, ProgressInfo), invalidSample(id: Int, reason: String), skippedSample(id: Int) }; struct Outputs: AsyncSequence { typealias Element = Output; struct Iterator: AsyncIteratorProtocol { typealias Element = Output; mutating func next() async throws -> Output? }; func makeAsyncIterator() -> Iterator }; var outputs: Outputs { get }; var isProcessing: Bool { get }; func process(requests: [Request]) throws; func cancel() }
+
+// Системный звук
+typealias SystemSoundID = UInt32
+func AudioServicesPlayAlertSound(_ inSystemSoundID: SystemSoundID)

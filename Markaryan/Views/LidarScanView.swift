@@ -87,6 +87,7 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         lastFrameTime = nil
         lastForward = nil
         lastPosition = nil
+        failure = nil
         phase = .scanning
     }
 
@@ -421,13 +422,15 @@ struct LidarScanView: View {
     var demo = false
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = LidarScanModel()
+    @StateObject private var buzz = ScanBuzz()
     @State private var confirmEarly = false
     @State private var showGuide = false
     /// Закрыть посреди съёмки — снятое пропадёт: спросить.
     @State private var confirmClose = false
 
     private var title: String {
-        String(format: "LiDAR‑скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
+        // Имя новой модели; уже сохранённые («LiDAR‑скан …») не переименовываем.
+        String(format: "Быстрый скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
     }
 
     var body: some View {
@@ -440,17 +443,17 @@ struct LidarScanView: View {
             }
             if model.building {
                 VStack(spacing: 14) {
-                    ProgressView().tint(Theme.mint).controlSize(.large)
+                    ProgressView().tint(Theme.fill).controlSize(.large)
                     Text("Собираем 3D‑модель с цветом…").font(.headline).foregroundStyle(.white)
-                    Text("Обычно до минуты. Не закрывайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.75))
+                    Text("Обычно до минуты. Не закрывайте приложение.").font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.85))
                     Button {
                         model.cancelBuild()
                         model.stop()
                         dismiss()
                     } label: {
                         Text("Отменить и выйти").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 16).frame(minHeight: 40)
-                            .glassSurface(in: Capsule(), tone: .dark)
+                            .padding(.horizontal, 16).frame(minHeight: 44)
+                            .glassSurface(in: MaketPlate(), tone: .dark)
                     }
                     .buttonStyle(.pressScale)
                 }
@@ -474,6 +477,7 @@ struct LidarScanView: View {
             #endif
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .holdsScreen(model.hasCapture)
         .confirmationDialog("Закрыть скан? Снятое не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Закрыть", role: .destructive) { model.stop(); dismiss() }
             Button("Продолжить съёмку", role: .cancel) {}
@@ -482,9 +486,17 @@ struct LidarScanView: View {
             Button("Собрать модель сейчас") { model.finish(title: title) }
             Button("Продолжить съёмку", role: .cancel) {}
         } message: {
-            Text(String(format: "Стены сняты на %lld %%%@%@. Модель будет с дырами в этих местах.".tr, Int((model.walls * 100).rounded()),
-                        model.floorDone ? "" : ", пол — нет".tr, model.ceilingDone ? "" : ", потолок — нет".tr))
+            Text(earlyMessage)
         }
+    }
+
+    /// Текст вопроса «Снято не всё»: что не снято и подсказка для предмета или фасада.
+    private var earlyMessage: String {
+        let walls: Int = Int((model.walls * 100).rounded())
+        let floor: String = model.floorDone ? "" : ", пол — нет".tr
+        let ceiling: String = model.ceilingDone ? "" : ", потолок — нет".tr
+        let missing: String = String(format: "Стены сняты на %lld %%%@%@. Модель будет с дырами в этих местах.".tr, walls, floor, ceiling)
+        return missing + "\n\n" + "Снимаете не комнату, а предмет или фасад? Тогда пол и потолок не нужны — собирайте модель.".tr
     }
 
     // MARK: Инструкция перед съёмкой
@@ -494,8 +506,8 @@ struct LidarScanView: View {
                       onStart: { model.begin() }, onManual: nil) {
             HStack(alignment: .top, spacing: 14) {
                 GradientIconTile("square.dashed", palette: .slate, size: 42)
-                Text("Нужен чистый план с размерами стен, окон и дверей — используйте «Скан комнаты»; этот скан делает 3D‑модель с цветом как есть.")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Нужен план с размерами стен, окон и дверей — это «Скан комнаты». Здесь получится только 3D‑модель как есть.")
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
         }
@@ -510,23 +522,22 @@ struct LidarScanView: View {
 
     private var scanning: some View {
         VStack(spacing: 12) {
-            ScanHUDTopBar(title: model.phase == .paused ? "Пауза" : "LiDAR‑скан",
+            ScanHUDTopBar(title: model.phase == .paused ? "Пауза" : "Быстрый скан",
                           subtitle: String(format: "%lld:%02lld · снято %lld%%".tr, model.seconds / 60, model.seconds % 60, Int((progress * 100).rounded())),
                           recording: model.phase == .scanning, progress: progress, onClose: { closeScan() }) {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showGuide = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showGuide = true }
             }
             if let hint = model.hint, model.phase == .scanning {
                 ScanCoachPill(text: hint, icon: "exclamationmark", warning: true).transition(.move(edge: .top).combined(with: .opacity))
             } else {
-                ScanCoachPill(text: model.phase == .paused ? "Пауза. Продолжите с того же места — наведите камеру туда, где снимали." : model.nextStep,
-                              icon: model.complete ? "checkmark" : "arrow.right")
+                ScanCoachPill(text: coachText, icon: model.complete ? "checkmark" : "arrow.right")
                     .transition(.opacity)
             }
             Spacer()
             if let failure = model.failure {
                 Text(failure).font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Theme.danger.opacity(0.85), in: Capsule())
+                    .background(Theme.Day.danger, in: MaketPlate())
             }
             HStack(spacing: 8) {
                 ScanPercentChip(title: "Стены", value: model.walls, icon: "square.grid.3x3.fill")
@@ -557,6 +568,16 @@ struct LidarScanView: View {
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         .readableWidth(620)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.hint)
+        .onChange(of: model.hint) { _, hint in if let hint, model.phase == .scanning { buzz.feel(hint, warning: true) } }
+        .onChange(of: model.complete) { _, whole in if whole { buzz.feel("готово", warning: false, done: true) } }
+    }
+
+    /// Что делать сейчас. Пока снято мало, «Готово» серая — говорим почему.
+    private var coachText: String {
+        if model.phase == .paused { return "Пауза. Продолжите с того же места — наведите камеру туда, где снимали." }
+        // Первые секунды — сама инструкция, потом, если «Готово» всё ещё серая, — причина.
+        if !model.canFinish && !model.building && model.seconds >= 6 { return "Снято пока мало — поводите камерой ещё немного, и «Готово» включится." }
+        return model.nextStep
     }
 
     private func closeScan() {
@@ -565,14 +586,14 @@ struct LidarScanView: View {
 
     private func doneChip(_ title: String, done: Bool, icon: String) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: done ? "checkmark" : icon).font(.caption.weight(.bold)).foregroundStyle(.white)
+            Image(systemName: done ? "checkmark" : icon).font(.caption.weight(.semibold)).foregroundStyle(done ? Theme.onAccent : Theme.onScene)
                 .frame(width: 26, height: 26)
-                .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.2)), in: Circle())
+                .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.2)), in: MaketPlate())
                 .symbolEffect(.bounce, value: done)
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .glassSurface(in: Capsule(), tone: .dark)
+        .glassSurface(in: MaketPlate(), tone: .dark)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(done ? "Снят" : "Ещё нет"))
     }

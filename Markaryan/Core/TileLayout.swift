@@ -52,7 +52,7 @@ struct TileLayout {
     var whole: Int { pieces.filter(\.whole).count }
     var cut: Int { pieces.count - whole }
     var narrowestCut: Double? { pieces.filter { !$0.whole }.map(\.narrowest).min() }
-    var toBuy: Int { Int((Double(pieces.count) * (1 + reserve)).rounded(.up)) }
+    var toBuy: Int { Int((Double(pieces.count) * (1 + reserve) - 1e-9).rounded(.up)) }
     var buyArea: Double { Double(toBuy) * tile.width * tile.length }
 
     /// Is this floor tiled: tile, porcelain, stone or concrete in the finish, a bathroom without a finish.
@@ -145,11 +145,11 @@ struct TileLayout {
 
     /// One wall from the floor up to `height`: rows start from the floor with whole tiles (the cut row is under the
     /// ceiling), columns where the cuts at the corners and the openings come out widest. `holes` — doors and windows
-    /// as (from, bottom, to, top) in metres along the wall and up from the floor.
-    static func wall(length: Double, height: Double, holes: [(Double, Double, Double, Double)], tile: TileSize = .wall, joint: Double = 0.002) -> TileLayout {
+    /// as (from, bottom, to, top) in metres along the wall and up from the floor. `offset` — where the person put a tile corner.
+    static func wall(length: Double, height: Double, holes: [(Double, Double, Double, Double)], tile: TileSize = .wall, joint: Double = 0.002, offset: Double? = nil) -> TileLayout {
         var xs: [(position: Double, roomAfter: Bool)] = [(0, true), (length, false)]
         for hole in holes { xs.append((hole.0, false)); xs.append((hole.2, true)) }
-        let ox = bestOffset(xs, size: tile.width, joint: joint, center: length / 2)
+        let ox = offset ?? bestOffset(xs, size: tile.width, joint: joint, center: length / 2)
         let mx = tile.width + joint, my = tile.length + joint
         var pieces: [Piece] = []
         var area = length * height

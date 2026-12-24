@@ -1,354 +1,285 @@
 import SwiftUI
 
-// MARK: - Вкладка «Деньги»: смета и калькуляторы, траты, покупки и платежи
-// Всё, что было во вкладке «Смета» (сметы дома и квартиры, по документам, полная смета, мои расчёты, счёт по фото,
-// прайс работ, калькуляторы и поиск по ним), — раздел «Смета». Бюджет объекта и траты, список покупок и платежи по
-// договору — свои разделы; «Откуда цифры», проверка сметы, чек в траты и сохранённые материалы — ссылками ниже.
-
-/// Разделы вкладки «Деньги»; последний открытый запоминается.
-enum MoneyHubSection: String, CaseIterable, Identifiable {
-    case estimate, spending, shopping, payments
-
-    /// Открыть «Деньги» сразу на этом разделе: вкладка помнит последний открытый, а «Смета» и «Бюджет» ведут к своему.
-    @MainActor func open(in store: AppStore) {
-        UserDefaults.standard.set(rawValue, forKey: "moneyHub.section")
-        store.tab = 1
-    }
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .estimate: return "Смета"
-        case .spending: return "Траты"
-        case .shopping: return "Покупки"
-        case .payments: return "Платежи"
-        }
-    }
-}
+// MARK: - Вкладка «Деньги»: сколько ушло, одно дело, четыре плитки и расчёты
+// Сверху — «Осталось» баком, пока трат нет — «Ремонт обойдётся», пока пусто — «Посчитайте ремонт». Под карточкой «Снять чек» и
+// «Записать», ближайший платёж или купленное без записи, четыре плитки и что можно вернуть. Счёт и слова — Core/MoneyLedger+App.swift.
 
 struct MoneyHubView: View {
     @EnvironmentObject private var store: AppStore
-    @AppStorage("moneyHub.section") private var sectionRaw = MoneyHubSection.estimate.rawValue
-    /// Поиск по калькуляторам (как на прежнем экране «Смета»): пока ищут — результаты вместо разделов.
-    @State private var search = ""
+    @ObservedObject private var smetas = DocEstimateCenter.shared
+    @ObservedObject private var links = ObjectLinks.shared
+    @Environment(\.openPlace) private var open
+    /// «Ремонт обойдётся от … до …»: считает комнаты, поэтому в `.task`, а не при перерисовке.
+    @State private var range: MoneyRange?
+    @State private var sheet: Window?
+    /// Закупку поправили на другой вкладке или на другом iPhone: пересчитать плитку и дело.
+    @State private var listTick = 0
 
-    private var section: Binding<MoneyHubSection> {
-        Binding(get: { MoneyHubSection(rawValue: sectionRaw) ?? .estimate }, set: { sectionRaw = $0.rawValue })
+    private enum Window: Identifiable {
+        case limit, spend
+        case record(PurchaseDraft)
+        case back([Leftover])
+
+        var id: String {
+            switch self {
+            case .limit: return "limit"
+            case .spend: return "spend"
+            case .back: return "back"
+            case .record(let draft): return "record-" + draft.id.uuidString
+            }
+        }
     }
 
-    private var searching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private struct CountKey: Equatable {
+        let rooms: Int
+        let entry: SmetaEntry
+    }
 
     var body: some View {
+        let entry = store.smetaEntry, _ = listTick
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if !searching {
-                    MoneyMaketHeader()
-                    HubSectionPicker(selection: section, segments: MoneyHubSection.allCases.map { PillSegment($0.title, value: $0) })
-                }
-                content
-                    .transition(.opacity)
-                if !searching {
-                    MoneyHubLinks(showsEstimateTools: section.wrappedValue != .estimate)
-                }
+            VStack(alignment: .leading, spacing: 14) {
+                // Файла сметы здесь нет, а у другого участника есть: его сумма и дата, а не другая цифра.
+                if let object = store.activeProjectID { HostEstimateCard(object: object) }
+                if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
+                content(store.moneyTop(isEstimated: entry != .ask), entry)
+                reference
             }
-            .padding(20)
-            .readableWidth()
+            .tabRootColumn()
         }
-        .scrollDismissesKeyboard(.immediately)
-        .background { Theme.background.ignoresSafeArea() }
-        .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
-        .navigationTitle("Деньги").helperScreen("Деньги")
-        .navigationBarTitleDisplayMode(.large)
+        .scrollIndicators(.hidden)
+        .screenBackground()
+        .helperScreen("Деньги")
+        .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
+        .task(id: CountKey(rooms: store.quoteKey, entry: entry)) { range = store.smetaRange() }
+        .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.changed)) { _ in listTick += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { _ in listTick += 1 }
+        .sheet(item: $sheet) { window($0) }
         // Голосом — те же действия, что в сводке объекта: оплата этапов договора и задачи по названию.
         .assistantScreen("object", title: store.projectDisplayName, tools: ObjectDashboard.assistantTools,
                          details: { ObjectDashboard.assistantDetails(store: store) },
                          handle: { action in ObjectDashboard.voiceHandle(action, store: store) })
     }
 
-    @ViewBuilder private var content: some View {
-        switch searching ? MoneyHubSection.estimate : section.wrappedValue {
-        case .estimate: CalculatorsContent(search: search, tucksCaption: false)
-        case .spending: MoneySpendingSection()
-        case .shopping: MoneyShoppingSection()
-        case .payments: MoneyPaymentsSection()
-        }
-    }
-}
-
-// MARK: - «Траты»: бюджет объекта и быстрые траты по статьям
-
-private struct MoneySpendingSection: View {
-    @EnvironmentObject private var store: AppStore
-    /// Статья, к которой добавляют трату (окно «Добавить трату»).
-    @State private var spending: ProjectBudgetItem?
-    @State private var amountText = ""
-
-    /// Встроенные статьи переводим, названия пользователя показываем как есть.
-    private static let builtInTitles = Set(ProjectKind.allCases.flatMap(\.budgetTitles))
-
-    private var items: [ProjectBudgetItem] { store.budgetItems.filter(\.included) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ObjectMoneyCard()
-            itemsCard
-            BudgetLiveActivityToggle()
-        }
-        .alert("Добавить трату", isPresented: Binding(get: { spending != nil }, set: { if !$0 { spending = nil } })) {
-            TextField("Сумма", text: $amountText).keyboardType(.numberPad)
-            Button("Добавить") { addSpend() }
-            Button("Отмена", role: .cancel) { spending = nil }
-        } message: {
-            Text(spending.map { displayTitle($0) } ?? "")
+    @ViewBuilder private func content(_ top: MoneyTop, _ entry: SmetaEntry) -> some View {
+        switch top {
+        case .empty:
+            TabWords(tab: .money)
+            start(entry)
+        case .estimate:
+            estimated
+            record
+            deal
+            tiles
+            leftovers
+            own
+            tools
+        case .spent:
+            spent
+            record
+            deal
+            tiles
+            leftovers
+            own
+            tools
         }
     }
 
-    private var itemsCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DashHeader(title: "Статьи и траты", link: "Открыть") { ProjectBudgetTrackerView() }
-            if items.isEmpty {
-                Text("План, факт и остаток по каждому этапу").font(.caption).foregroundStyle(Theme.muted)
-                    .padding(.top, 4)
-            }
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { Divider() }
-                itemRow(item)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
-    }
-
-    private func itemRow(_ item: ProjectBudgetItem) -> some View {
-        let over = item.planned > 0 && item.actual > item.planned
-        let title = displayTitle(item)
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                Text(amounts(item)).font(.caption.weight(.medium)).monospacedDigit()
-                    .foregroundStyle(over ? Theme.danger : Theme.muted)
-                    .lineLimit(2).minimumScaleFactor(0.85)
-                if item.planned > 0 {
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.panelRaised)
-                            Capsule().fill(over ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient))
-                                .frame(width: max(4, geometry.size.width * min(1, item.actual / item.planned)))
-                        }
-                    }
-                    .frame(height: 6)
-                    .accessibilityHidden(true)
-                }
-            }
-            Spacer(minLength: 8)
-            Button {
-                Haptics.tap()
-                amountText = ""
-                spending = item
-            } label: {
-                Image(systemName: "plus")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.accentTint, in: Circle())
-            }
-            .buttonStyle(.pressScale)
-            .accessibilityLabel(Text("Добавить трату".tr + ": " + title))
-        }
-        .padding(.vertical, 8)
-    }
-
-    /// «План 300 000 ₽ · потрачено 120 000 ₽» — без плана только траты.
-    private func amounts(_ item: ProjectBudgetItem) -> String {
-        let spent = String(format: "потрачено %@".tr, CalculationEngine.money(item.actual))
-        guard item.planned > 0 else { return item.actual > 0 ? spent : "—" }
-        return String(format: "План %@".tr, CalculationEngine.money(item.planned)) + " · " + spent
-    }
-
-    private func displayTitle(_ item: ProjectBudgetItem) -> String {
-        Self.builtInTitles.contains(item.title) ? item.title.tr : item.title
-    }
-
-    /// Сумма — к факту статьи; 5 секунд «Отменить» вернут прежний факт.
-    private func addSpend() {
-        let store = self.store
-        guard let item = spending else { return }
-        spending = nil
-        let typed = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
-        amountText = ""
-        guard let value = SpokenNumber.parse(typed), value.isFinite, value > 0, value < 1e12,
-              let index = store.budgetItems.firstIndex(where: { $0.id == item.id }) else { return }
-        let object = store.activeProjectID
-        let previous = store.budgetItems[index].actual
-        withAnimation(.snappy) { store.budgetItems[index].actual = previous + value }
-        Haptics.success()
-        UndoCenter.shared.offer("Трата записана".tr) {
-            guard store.activeProjectID == object, let i = store.budgetItems.firstIndex(where: { $0.id == item.id }) else { return }
-            withAnimation(.snappy) { store.budgetItems[i].actual = previous }
+    @ViewBuilder private func window(_ window: Window) -> some View {
+        switch window {
+        case .limit: BudgetLimitSheet()
+        case .spend: SpendSheetView(sheet: .new(article: nil))
+        case .back(let list): LeftoversSheet(list: list)
+        case .record(let draft): SavedListPurchaseSheet(draft: draft)
         }
     }
-}
 
-// MARK: - «Покупки»: список покупок объекта
+    // MARK: Пусто
 
-private struct MoneyShoppingSection: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var totals: ShoppingTotals?
-    /// Строк закупки из расчётов комнат и калькуляторов — пока список ещё не открывали.
-    @State private var purchaseCount = 0
-    @State private var openList = false
-
-    private var listKey: String { (store.activeProjectID ?? AppStore.looseWorkID).uuidString }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            summaryCard
-            NearbyStoresButton()
-        }
-        .navigationDestination(isPresented: $openList) { ShoppingListView() }
-        // Список хранится файлом: читаем в фоне при появлении (и после возврата из списка) и при смене объекта.
-        .task(id: listKey) { await load() }
-    }
-
-    private var summaryCard: some View {
+    private func start(_ entry: SmetaEntry) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                GradientIconTile("cart.fill", palette: .orange, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Список покупок").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text(progressLine).font(.caption).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                if let totals, !totals.isEmpty {
-                    ProgressRing(progress: totals.progress, size: 52, caption: "куплено")
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Посчитайте ремонт за 2 минуты").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.onHero)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Сумма «от и до» по ценам вашего города").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
+                PrimaryButton(title: "Посчитать бесплатно", icon: "arrow.right") { open(.price) }
+            }
+            .maketHero()
+            limitLink
+            MaketActionGroup {
+                PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "quoteCheck")
+                PlaceRow(.calculators, "function", "Калькуляторы", "плитка, краска, бетон", clip: "calc")
+                PlaceRow(.countPhoto, "camera.viewfinder", "Посчитать штуки", "по фото: трубы, доски, арматура", clip: "count", price: "vision")
+                PlaceRow(.spending, "chart.bar", "Ремонт уже идёт?", "Впишите траты — увидите, на что ушло", clip: "passport", last: true)
+            }
+            SectionHeader("Когда начнётся ремонт").padding(.top, 8)
+            MaketClipShelf(items: shelf(entry))
+        }
+    }
+
+    /// Бюджет известен раньше сметы — вписать его можно сразу.
+    @ViewBuilder private var limitLink: some View {
+        if store.moneyGauge.limit <= 0 {
+            Button { Haptics.tap(); sheet = .limit } label: {
+                Text("Знаю, сколько готов потратить").font(.body.weight(.semibold)).maketWordLink()
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+    }
+
+    // MARK: Карточка
+
+    @ViewBuilder private var spent: some View {
+        let gauge = store.moneyGauge
+        Button { Haptics.tap(); open(.spending) } label: {
+            // Сравнить не с чем или уже перерасход — остатка нет, показываем траты.
+            if gauge.cap > 0, gauge.left > 0 { MoneyTankCard(gauge: gauge) } else { MoneyGaugeCard(gauge: gauge) }
+        }
+            .buttonStyle(PressScaleStyle(scale: 0.99))
+            .accessibilityHint(Text("На что ушло"))
+        // Сравнить не с чем — предложить вписать бюджет.
+        if gauge.verdictText == nil { limitLink }
+    }
+
+    private var estimated: some View {
+        Button { Haptics.tap(); open(.estimate) } label: {
+            VStack(spacing: 8) {
+                Text("Ремонт обойдётся").font(.body).foregroundStyle(Theme.muted)
+                Text(verbatim: range.map { $0.high < 1 ? "У комнат нет размеров".tr : MoneyText.fromTo($0.low, $0.high) } ?? "Считаем…".tr)
+                    .maketFont(42, .light, relativeTo: .largeTitle, digits: true).tracking(-1.8).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                Text("Начнёте тратить — здесь будет видно, сколько уже ушло").font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.99))
+        .accessibilityHint(Text("Смета"))
+    }
+
+    // MARK: Одно дело
+
+    /// Записать трату: чеком или руками.
+    private var record: some View {
+        MaketButtonRow {
+            MaketButton(title: "Снять чек", icon: "camera") { open(.scanReceipt) }
+            MaketButton(title: "Записать", icon: "pencil", primary: false) { sheet = .spend }
+        }
+    }
+
+    /// Ближайший платёж или купленное без записи; «Снять чек» и так стоит кнопкой выше.
+    @ViewBuilder private var deal: some View {
+        let next = store.moneyNext
+        if case .scanReceipt = next {} else {
+            MaketPictureDeal(caption: next.texts.caption, title: next.texts.title, button: next.texts.button, clip: clip(next), isLate: isLate(next)) {
+                switch next {
+                case .payment(let line): open(.payment(line.id))
+                case .recordPurchase(let draft): sheet = .record(draft)
+                case .scanReceipt: open(.scanReceipt)
                 }
             }
-            if let totals, !totals.isEmpty, totals.planned > 0 {
-                VStack(spacing: 8) {
-                    amountRow("План", totals.planned)
-                    amountRow("Потрачено", totals.spent)
-                    amountRow("Остаток", totals.remaining)
-                }
-            }
-            PrimaryButton(title: "Открыть список покупок", icon: "cart") { openList = true }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
-    }
-
-    private var progressLine: String {
-        if let totals, !totals.isEmpty {
-            return String(format: "Куплено %lld из %lld".tr, totals.bought, totals.items)
-        }
-        return purchaseCount == 0 ? "Появится после расчёта материалов".tr : String(format: "Куплено %lld из %lld".tr, 0, purchaseCount)
-    }
-
-    private func amountRow(_ title: String, _ value: Double) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
-            Spacer(minLength: 8)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
-    @MainActor private func load() async {
-        purchaseCount = ObjectPurchase.lines(store: store).count
-        let key = listKey
-        let next = await Task.detached(priority: .utility) { ShoppingListStore().load(key)?.totals() }.value
-        guard !Task.isCancelled else { return }
-        if next != totals { totals = next }
-    }
-}
+    // MARK: Вернуть лишнее
 
-// MARK: - «Платежи»: график платежей по договору
-
-private struct MoneyPaymentsSection: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if store.inObject {
-                PaymentStagesCard()
-            } else {
-                InfoNote(text: "Платежи по договору ведутся в объекте: выберите или добавьте его во вкладке «Работы».")
+    @ViewBuilder private var leftovers: some View {
+        let list = store.activeProjectID.flatMap { ShoppingListStore().current($0.uuidString) }.map { Leftover.list($0.items, reserve: $0.reservePercent / 100) } ?? []
+        let sum = Leftover.total(list)
+        if sum > 0 {
+            MoneyBackCard(sum: MoneyText.short(sum), note: list.compactMap(\.until).min().map { String(format: "можно вернуть за лишнее, до %@".tr, $0.mwShort) } ?? "можно вернуть за лишнее".tr) {
+                sheet = .back(list)
             }
         }
     }
-}
 
-// MARK: - Ссылки ниже разделов
+    /// Мой бюджет, на что ушло, кто сколько внёс, гарантии.
+    private var own: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "rublesign", title: "Мой бюджет", detail: store.moneyGauge.limit > 0 ? MoneyText.short(store.moneyGauge.limit) : "сколько готовы потратить", separator: true) { sheet = .limit }
+            PlaceRow(.spending, "chart.pie", "На что ушло", "работа, материалы, мебель")
+            PlaceRow(.contributions, "person.2", "Кто сколько внёс", "если платите вдвоём")
+            PlaceRow(.warranties, "checkmark.seal", "Гарантии", "сроки и чеки на технику и работы", last: true)
+        }
+    }
 
-/// «Откуда цифры», смета по документам, сохранённые материалы, проверка сметы, чек в траты, бюджет объекта. Вне раздела
-/// «Смета» — и остальные входы прежней вкладки «Смета»: сметы дома и квартиры, полная смета, мои расчёты, счёт по фото,
-/// прайс работ (в разделе «Смета» они уже на экране).
-private struct MoneyHubLinks: View {
-    @EnvironmentObject private var store: AppStore
-    let showsEstimateTools: Bool
-    @State private var explainPrices = false
+    private func clip(_ next: MoneyNext) -> String {
+        switch next {
+        case .payment: return "home-contract"
+        case .recordPurchase: return "home-cart"
+        case .scanReceipt: return "home-receipt"
+        }
+    }
 
-    var body: some View {
+    private func isLate(_ next: MoneyNext) -> Bool {
+        if case .payment(let line) = next { return line.isOverdue() }
+        return false
+    }
+
+    // MARK: Плитки
+
+    private var tiles: some View {
+        MaketIconTiles {
+            PlaceLink(place: .payments) { MaketIconTile(symbol: "calendar.badge.clock", title: "Платежи") }
+            PlaceLink(place: .shopping) { MaketIconTile(symbol: "cart", title: "Закупка") }
+            PlaceLink(place: .receipts) { MaketIconTile(symbol: "doc.text", title: "Чеки") }
+            PlaceLink(place: .estimate) { MaketIconTile(symbol: "plus.forwardslash.minus", title: "Смета") }
+        }
+    }
+
+    private func shelf(_ entry: SmetaEntry) -> [MaketGlassFunction] {
+        let progress = store.activeProjectID.flatMap { ShoppingListStore().progress($0.uuidString) }
+        let checks = store.objectMoney.receiptsTotal
+        return [
+            .place(.estimate, "smeta", "Смета", note: estimateNote(entry), open: open),
+            .place(.shopping, "cart", "Закупка", note: progress?.text ?? "собрать список", open: open),
+            .place(.receipts, "receipt", "Чеки", note: checks > 0 ? MoneyText.short(checks) : "пока нет", open: open),
+            .place(.payments, "pay", "Платежи", note: PaymentLine.tileText(store.paymentLines) ?? "составить", open: open)
+        ]
+    }
+
+    /// Сумма или русский ключ.
+    private func estimateNote(_ entry: SmetaEntry) -> String {
+        switch entry {
+        case .saved(_, let total): return MoneyText.short(total)
+        case .rooms: return range.map { $0.high < 1 ? "посчитать" : MoneyText.short($0.typical) } ?? "Считаем…"
+        case .ask: return "посчитать"
+        }
+    }
+
+    // MARK: Строки
+
+    private var tools: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader("Ещё о деньгах")
-            LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                Button { Haptics.tap(); explainPrices = true } label: {
-                    HubLinkTile(icon: "questionmark.circle.fill", palette: .blue, title: "Откуда цифры",
-                                subtitle: "Как считаем цены в вашем городе")
-                }
-                NavigationLink { DocEstimateHubView() } label: {
-                    HubLinkTile(icon: "doc.text.magnifyingglass", palette: .blue, title: "Смета по документам",
-                                subtitle: "Чертежи, ТЗ или готовая смета — расчёт ИИ‑сметчиками", priceKind: "smeta")
-                }
-                NavigationLink { UserMaterialsView() } label: {
-                    HubLinkTile(icon: "photo.on.rectangle.angled", palette: .amber, title: "Сохранённые материалы",
-                                subtitle: "своя плитка, обои и ламинат")
-                }
-                NavigationLink { QuoteCheckView() } label: {
-                    HubLinkTile(icon: "checkmark.shield.fill", palette: .violet, title: "Проверка сметы",
-                                subtitle: "Фото сметы подрядчика → где завышено, переплата и что забыли.", priceKind: "vision")
-                }
-                NavigationLink { ReceiptScanView() } label: {
-                    HubLinkTile(icon: "receipt.fill", palette: .orange, title: "Чек → в траты",
-                                subtitle: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", priceKind: "vision")
-                }
-                NavigationLink { ProjectBudgetTrackerView() } label: {
-                    HubLinkTile(icon: "chart.line.uptrend.xyaxis", palette: .green, title: "Бюджет объекта",
-                                subtitle: "План, факт и остаток по каждому этапу")
-                }
-                if showsEstimateTools {
-                    NavigationLink { HouseEstimateParamsView() } label: {
-                        HubLinkTile(icon: "house.fill", palette: .green, title: "Смета дома",
-                                    subtitle: "Фундамент, коробка, кровля, инженерия и отделка — по ценам вашего города")
-                    }
-                    NavigationLink { ApartmentEstimateHubView() } label: {
-                        HubLinkTile(icon: "sofa.fill", palette: .violet, title: "Смета квартиры",
-                                    subtitle: "Ремонт по дизайну комнат: материалы и работы по рыночным ценам")
-                    }
-                    NavigationLink { FullEstimateHubView() } label: {
-                        HubLinkTile(icon: "house.and.flag.fill", palette: .green, title: "Полная смета объекта",
-                                    subtitle: "Дом, навес, ангар, забор — с техникой и доставкой")
-                    }
-                    NavigationLink { CalculationHistoryView() } label: {
-                        HubLinkTile(icon: "clock.arrow.circlepath", palette: .amber, title: "Мои расчёты",
-                                    subtitle: store.calculations.isEmpty ? "Пока пусто" : "Сохранено".tr + ": " + "\(store.calculations.count)")
-                    }
-                    NavigationLink { PhotoCountView() } label: {
-                        HubLinkTile(icon: "camera.viewfinder", palette: .pink, title: "Счёт по фото",
-                                    subtitle: "Арматура, трубы, доски", priceKind: "vision")
-                    }
-                    NavigationLink { WorksPriceListView() } label: {
-                        HubLinkTile(icon: "list.bullet.rectangle", palette: .violet, title: "Прайс работ",
-                                    subtitle: "Цены за работу, без материалов — и ваши цены")
-                    }
-                }
+            SectionHeader("Посчитать и проверить")
+            MaketActionGroup {
+                PlaceRow(.price, "house", "Сколько стоит ремонт", "квартира, дом, навес, по документам", clip: "apartment")
+                PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "quoteCheck")
+                PlaceRow(.comparePrices, "person.2", "Сравнить цены мастеров", "разошлём и сведём в таблицу", clip: "crew")
+                PlaceRow(.compareShops, "bag", "Сравнить магазины", "где список выйдет дешевле", clip: "bag")
+                PlaceRow(.calculators, "function", "Калькуляторы", "плитка, краска, бетон", clip: "calc")
+                PlaceRow(.countPhoto, "camera.viewfinder", "Посчитать штуки", "по фото: трубы, доски, арматура", clip: "count", price: "vision", last: true)
             }
-            .buttonStyle(PremiumCardPressStyle())
         }
-        .sheet(isPresented: $explainPrices) { PriceRegionExplainer().environmentObject(store) }
+        .padding(.top, 8)
+    }
+
+    private var reference: some View {
+        let saved = store.calculations.count
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Справочно")
+            MaketActionGroup {
+                PlaceRow(.priceSources, "building.columns", "Откуда цены", "город, источники и дата", clip: "docs")
+                PlaceRow(.myCalculations, "clock.arrow.circlepath", "Мои расчёты", "всё, что вы посчитали", clip: "archive", value: saved > 0 ? "\(saved)" : nil)
+                PlaceRow(.priceList, "list.bullet.rectangle", "Прайс работ", "расценки и ваши цены", clip: "roller")
+                PlaceRow(.proposal, "doc.richtext", "Предложение заказчику", "если вы мастер", clip: "send", last: true)
+            }
+        }
+        .padding(.top, 8)
     }
 }

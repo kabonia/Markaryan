@@ -10,7 +10,7 @@ struct QuickActionsWidget: Widget {
             QuickActionsWidgetView()
         }
         .configurationDisplayName("Быстрые действия")
-        .description("Голосовой помощник, скан комнаты, смета и «Дом в соснах» — в одно касание.")
+        .description("Ника, скан комнаты, смета и пример — в одно касание.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
         .contentMarginsDisabled()
     }
@@ -61,19 +61,11 @@ private enum QuickLink {
     static let demo = URL(string: "smetapro://demo")!
 }
 
-/// Фирменные цвета без файлов приложения: изумрудный градиент #19B48C → #0E8F6E → #0A6B53.
+/// Фирменные цвета без файлов приложения: графит #17181A и жёлтый #FFC400 («Площадка»).
 private enum QuickPalette {
-    static let mint = Color(red: 0x19 / 255, green: 0xB4 / 255, blue: 0x8C / 255)
-    static let emerald = Color(red: 0x0E / 255, green: 0x8F / 255, blue: 0x6E / 255)
-    static let deep = Color(red: 0x0A / 255, green: 0x6B / 255, blue: 0x53 / 255)
-    static let ink = Color(red: 0.08, green: 0.13, blue: 0.12)
-    static let violet = Color(red: 0.42, green: 0.32, blue: 0.92)
-    static let blue = Color(red: 0.16, green: 0.50, blue: 0.95)
-    static let amber = Color(red: 0.95, green: 0.58, blue: 0.10)
-
-    static var gradient: LinearGradient {
-        LinearGradient(colors: [mint, emerald, deep], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    static let graphite = Color(red: 0x17 / 255, green: 0x18 / 255, blue: 0x1A / 255)
+    static let card = Color(red: 0x2B / 255, green: 0x2D / 255, blue: 0x31 / 255)
+    static let signal = Color(red: 1, green: 0xC4 / 255, blue: 0)
 }
 
 struct QuickActionsWidgetView: View {
@@ -94,63 +86,62 @@ struct QuickActionsWidgetView: View {
     private var small: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(verbatim: QuickBrand.name).font(.caption.weight(.heavy))
+                Text(verbatim: QuickBrand.name).font(.footnote.weight(.heavy))
                 Spacer(minLength: 0)
-                Image(systemName: "sparkles").font(.caption.weight(.bold))
+                Image(systemName: "mic.fill").font(.footnote.weight(.bold)).foregroundStyle(QuickPalette.signal)
             }
             .foregroundStyle(Color.white.opacity(0.92))
             Spacer(minLength: 4)
             QuickOrb(size: 54)
             Spacer(minLength: 4)
             Text("Сказать…").font(.headline.weight(.heavy)).foregroundStyle(Color.white)
-            Text("Трата, задача, вопрос").font(.caption2.weight(.medium)).foregroundStyle(Color.white.opacity(0.8))
+            Text("Трата, задача, вопрос").font(.footnote.weight(.medium)).foregroundStyle(Color.white.opacity(0.85))
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) { QuickPalette.gradient }
+        .containerBackground(for: .widget) { QuickPalette.graphite }
         .widgetURL(QuickLink.voice)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("Голосовой помощник"))
+        .accessibilityLabel(Text("Ника"))
     }
 
     /// Средний: четыре большие плитки.
     private var medium: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(verbatim: QuickBrand.name).font(.caption.weight(.heavy))
+                Text(verbatim: QuickBrand.name).font(.footnote.weight(.heavy))
                 Spacer(minLength: 0)
-                Text("Быстрые действия").font(.caption.weight(.semibold)).opacity(0.85)
+                Text("Быстрые действия").font(.footnote.weight(.semibold)).opacity(0.85)
             }
             .foregroundStyle(Color.white)
             HStack(spacing: 8) {
-                tile(QuickLink.voice, "mic.fill", "Голос", QuickPalette.violet)
-                tile(QuickLink.scan, "camera.metering.matrix", "Скан", QuickPalette.blue)
-                tile(QuickLink.estimate, "doc.text.fill", "Смета", QuickPalette.amber)
-                tile(QuickLink.demo, "house.lodge.fill", "Дом в соснах", QuickPalette.emerald)
+                tile(QuickLink.voice, "mic.fill", "Ника", main: true)
+                tile(QuickLink.scan, "camera.metering.matrix", "Скан комнаты")
+                tile(QuickLink.estimate, "doc.text.fill", "Смета")
+                tile(QuickLink.demo, "house.lodge.fill", "Пример")
             }
             .frame(maxHeight: .infinity)
         }
         .padding(14)
-        .containerBackground(for: .widget) { QuickPalette.gradient }
+        .containerBackground(for: .widget) { QuickPalette.graphite }
         .widgetURL(QuickLink.voice)
     }
 
-    private func tile(_ url: URL, _ symbol: String, _ title: LocalizedStringKey, _ color: Color) -> some View {
-        Link(destination: url) {
+    /// Плитка действия: главная — жёлтая с чёрным, остальные — графитовые карточки с белым.
+    private func tile(_ url: URL, _ symbol: String, _ title: LocalizedStringKey, main: Bool = false) -> some View {
+        let ink = main ? QuickPalette.graphite : Color.white
+        return Link(destination: url) {
             VStack(spacing: 7) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(LinearGradient(colors: [color.opacity(0.85), color], startPoint: .top, endPoint: .bottom))
-                    Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.white)
-                }
-                .frame(width: 36, height: 36)
-                Text(title).font(.caption2.weight(.bold)).foregroundStyle(QuickPalette.ink)
+                Image(systemName: symbol).font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(main ? QuickPalette.graphite : QuickPalette.signal)
+                    .frame(width: 36, height: 34)
+                Text(title).font(.footnote.weight(.bold)).foregroundStyle(ink)
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 2)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(main ? QuickPalette.signal : QuickPalette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -164,7 +155,7 @@ struct QuickActionsWidgetView: View {
         .widgetAccentable()
         .containerBackground(for: .widget) { Color.clear }
         .widgetURL(QuickLink.voice)
-        .accessibilityLabel(Text("Голосовой помощник"))
+        .accessibilityLabel(Text("Ника"))
     }
 
     private var rectangular: some View {
@@ -181,13 +172,13 @@ struct QuickActionsWidgetView: View {
     }
 }
 
-/// Шар помощника: конический градиент, блик и волны.
+/// Шар помощника: янтарный, с бликом и волнами — как в приложении.
 private struct QuickOrb: View {
     let size: CGFloat
     private let bars: [CGFloat] = [0.22, 0.38, 0.52, 0.38, 0.22]
-    private let colors: [Color] = [Color(red: 0.55, green: 0.92, blue: 0.80), Color(red: 0.30, green: 0.70, blue: 0.98),
-                                   Color(red: 0.30, green: 0.27, blue: 0.85), Color(red: 0.89, green: 0.25, blue: 0.49),
-                                   Color(red: 0.91, green: 0.58, blue: 0.0), Color(red: 0.55, green: 0.92, blue: 0.80)]
+    private let colors: [Color] = [Color(red: 1, green: 0.886, blue: 0.541), Color(red: 1, green: 0.769, blue: 0),
+                                   Color(red: 0.96, green: 0.55, blue: 0.05), Color(red: 1, green: 0.769, blue: 0),
+                                   Color(red: 1, green: 0.886, blue: 0.541)]
 
     var body: some View {
         ZStack {
@@ -196,12 +187,12 @@ private struct QuickOrb: View {
                 .padding(size * 0.06)
             HStack(spacing: size * 0.05) {
                 ForEach(0..<bars.count, id: \.self) { i in
-                    Capsule().fill(Color.white).frame(width: size * 0.06, height: size * bars[i])
+                    Capsule().fill(QuickPalette.graphite).frame(width: size * 0.06, height: size * bars[i])
                 }
             }
         }
         .frame(width: size, height: size)
-        .overlay(Circle().strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5))
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.18), radius: 8, x: 0, y: 4)
     }
 }

@@ -5,6 +5,13 @@ import Foundation
 // Смету удалили — настройки удаляются вместе с ней (DocEstimateCenter.delete → remove); prune по DocEstimateCenter.hasResult
 // при следующей загрузке добирает то, что осталось (например, от старых версий).
 
+/// Своя строка в готовой смете: «Вывоз мусора — 12 000 ₽».
+struct SmetaOwnLine: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var sum: Double
+}
+
 struct SmetaWorkspace: Codable, Equatable {
     var rules = SupplyRules()
     /// Ключ материала → кто покупает (выбрано вручную).
@@ -15,6 +22,14 @@ struct SmetaWorkspace: Codable, Equatable {
     var stageDays: [String: Int] = [:]
     /// Поставки уже предложены из закупки (чтобы удалённые не возвращались).
     var deliveriesSeeded = false
+    /// Состав сметы: что в итоге, что опцией, что «не надо», и налоговый режим пересчёта (`EstimateScope`).
+    var scope = EstimateScope()
+    /// «Добавить» в «На что обратить внимание» и свои работы.
+    var ownLines: [SmetaOwnLine] = []
+    /// Свои цены за единицу: по счёту поставщика или знакомого мастера. Ключ — `SmetaPriceKey`.
+    var ownPrices: [String: Double] = [:]
+    /// «Не нужно»: `EstimateCheck.id` — этих замечаний больше не показываем.
+    var dismissedChecks: [String] = []
 
     var dayOverrides: [SmetaStage: Int] {
         Dictionary(uniqueKeysWithValues: stageDays.compactMap { key, value in SmetaStage(rawValue: key).map { ($0, value) } })
@@ -31,7 +46,26 @@ struct SmetaWorkspace: Codable, Equatable {
         deliveries = (try? c.decode([Delivery].self, forKey: .deliveries)) ?? []
         stageDays = (try? c.decode([String: Int].self, forKey: .stageDays)) ?? [:]
         deliveriesSeeded = (try? c.decode(Bool.self, forKey: .deliveriesSeeded)) ?? false
+        scope = (try? c.decode(EstimateScope.self, forKey: .scope)) ?? EstimateScope()
+        ownLines = (try? c.decode([SmetaOwnLine].self, forKey: .ownLines)) ?? []
+        ownPrices = (try? c.decode([String: Double].self, forKey: .ownPrices)) ?? [:]
+        dismissedChecks = (try? c.decode([String].self, forKey: .dismissedChecks)) ?? []
     }
+}
+
+extension SmetaWorkspace {
+    /// Человек изменил саму смету: своя строка, своя цена, «не считаем» или другой налог. Рядом с итогом — «Вернуть как было».
+    var changesEstimate: Bool { !ownLines.isEmpty || !ownPrices.isEmpty || !scope.isEmpty }
+
+    /// «Вернуть как было»: смета снова такая, как её посчитали. Закупка, договор и поставки остаются.
+    mutating func resetEstimate() {
+        ownLines = []
+        ownPrices = [:]
+        scope = EstimateScope()
+    }
+
+    /// Замечания, которые ещё не закрыли «Не нужно». Добавили свою строку — замечание уходит само: проверка её видит.
+    func open(_ checks: [EstimateCheck]) -> [EstimateCheck] { checks.filter { !dismissedChecks.contains($0.id) } }
 }
 
 enum SmetaWorkspaceStore {

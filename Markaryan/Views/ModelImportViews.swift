@@ -15,10 +15,10 @@ final class ModelImportStage {
     private let person: SCNNode
 
     init() {
-        scene.background.contents = UIColor(white: 0.93, alpha: 1)
+        scene.background.contents = UIColor(Theme.background)
         let floor = SCNFloor()
         floor.reflectivity = 0
-        floor.firstMaterial?.diffuse.contents = UIColor(white: 0.86, alpha: 1)
+        floor.firstMaterial?.diffuse.contents = UIColor(Theme.panelRaised)
         scene.rootNode.addChildNode(SCNNode(geometry: floor))
         let body = SCNCapsule(capRadius: 0.18, height: 1.75)
         body.firstMaterial?.diffuse.contents = UIColor(red: 0.86, green: 0.64, blue: 0.32, alpha: 1)
@@ -49,7 +49,21 @@ final class ModelImportStage {
 /// «Модель из файла»: модель крутится пальцем рядом с человеком, единицы файла, «Поставить ровно», «Передом ко мне»,
 /// где стоит (пол, стена, потолок, ковёр) — и в комнату в реальном размере. Модель остаётся в «Моих 3D‑моделях».
 struct ModelImportSheet: View {
+    /// Куда ставим: от этого — слова на кнопке.
+    enum Use {
+        case room, yard, library
+        var button: String {
+            switch self {
+            case .room: return "Поставить в комнату"
+            case .yard: return "Поставить на участок"
+            case .library: return "Сохранить модель"
+            }
+        }
+        var icon: String { self == .library ? "checkmark" : "plus" }
+    }
+
     let url: URL
+    var use = Use.room
     var onPlace: (ImportedModels.Meta) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var source: SCNScene?
@@ -66,8 +80,19 @@ struct ModelImportSheet: View {
 
     static let units: [(Double, String)] = [(1, "м"), (0.01, "см"), (0.001, "мм"), (0.0254, "дюймы")]
 
-    init(url: URL, onPlace: @escaping (ImportedModels.Meta) -> Void) {
+    /// Где стоит модель — одной строкой (русский ключ).
+    static func mountNote(_ mount: ImportedModels.Mount) -> String {
+        switch mount {
+        case .floor: return "Стоит на полу, как мебель"
+        case .wall: return "Висит на стене: бра, полка, картина"
+        case .ceiling: return "Висит под потолком, как люстра"
+        case .flat: return "Лежит плоско на полу, мебель встаёт сверху"
+        }
+    }
+
+    init(url: URL, use: Use = .room, onPlace: @escaping (ImportedModels.Meta) -> Void) {
         self.url = url
+        self.use = use
         self.onPlace = onPlace
         _name = State(initialValue: url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " "))
     }
@@ -77,7 +102,7 @@ struct ModelImportSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 ZStack {
                     SceneView(scene: stage.scene, pointOfView: stage.camera, options: [.allowsCameraControl, .autoenablesDefaultLighting])
-                    if source == nil && failure == nil { ProgressView().controlSize(.large).tint(Theme.paperInk) }
+                    if source == nil && failure == nil { ProgressView().controlSize(.large) }
                     if let failure {
                         VStack(spacing: 10) {
                             GradientIconTile("exclamationmark.triangle.fill", palette: .amber, size: 48)
@@ -91,7 +116,7 @@ struct ModelImportSheet: View {
                             HStack {
                                 Label(dimensions, systemImage: "ruler").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                                     .contentTransition(.numericText())
-                                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                                 Spacer()
                             }
                         }
@@ -102,39 +127,46 @@ struct ModelImportSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
                 .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
                 if source != nil {
-                    Text("Рядом — человек 1,75 м. Модель крошечная или огромная — поменяйте единицы файла; лежит на боку — «Поставить ровно».")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text("Рядом — человек 1,75 м. Модель крошечная или огромная — поменяйте «В чём размеры в файле»; лежит на боку — «Поставить ровно».")
+                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Название").font(.captionMedium).foregroundStyle(Theme.muted)
+                        Text("Название").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                         TextField("Название", text: $name).font(.body).foregroundStyle(Theme.ink).padding(14).fieldSurface(14)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Единицы файла").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                        Text("В чём размеры в файле").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                         PillSegmented(selection: $unit, segments: Self.units.map { PillSegment($0.1, value: $0.0) }, style: .neutral)
                     }
-                    HStack(spacing: 8) {
-                        Button { tilt = (tilt + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Поставить ровно", icon: "rotate.3d") }
-                            .buttonStyle(PremiumPressStyle())
-                        Button { turn = (turn + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Передом ко мне", icon: "arrow.triangle.2.circlepath") }
-                            .buttonStyle(PremiumPressStyle())
+                    VStack(alignment: .leading, spacing: 6) {
+                        MaketButtonRow {
+                            Button { tilt = (tilt + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Поставить ровно", icon: "rotate.3d") }
+                                .buttonStyle(PremiumPressStyle())
+                            Button { turn = (turn + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Передом ко мне", icon: "arrow.triangle.2.circlepath") }
+                                .buttonStyle(PremiumPressStyle())
+                        }
+                        Text("Каждое нажатие поворачивает на четверть оборота").font(.subheadline).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Где стоит").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                         PillSegmented(selection: $mount, segments: ImportedModels.Mount.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
+                        // Чем места отличаются — меняется вместе с выбором.
+                        Text(Self.mountNote(mount).tr).font(.subheadline).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .animation(nil, value: mount)
                     }
-                    PrimaryButton(title: "Поставить в комнату", icon: "plus.circle") { save() }
-                        .disabled(saving)
-                    Text("Модель сохранится в «Моих 3D‑моделях» — её можно ставить в любую комнату. В 3D, на плане, в рендере и на прогулке — она сама, в реальном размере.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text("Модель сохранится в «Моих 3D‑моделях» (экран «Предмет в 3D») — её можно ставить в любую комнату и на участок.")
+                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(20)
             .readableWidth(620)
         }
         .scrollIndicators(.hidden)
-        .screenBackground(mesh: false)
-        .navigationTitle("Модель из файла").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        .modifier(HousePinned(bar: source == nil ? nil : AnyView(PrimaryButton(title: use.button, icon: use.icon) { save() }.disabled(saving))))
+        .screenBackground()
+        .pageTitle("Модель из файла")
+        .windowBar("Отмена") { dismiss() }
         .onChange(of: unit) { _, _ in rebuild() }
         .task { await load() }
     }

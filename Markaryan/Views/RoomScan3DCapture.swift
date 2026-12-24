@@ -14,15 +14,6 @@ import ImageIO
 //    оранжевым видно, что ещё не снято, красным — что закрывал человек; помощник говорит, куда повернуться и что мешает.
 // 3. После проверки скана модель собирается в фоне по сохранённому плану (`RoomScan3DJobs`).
 
-/// Что снимает «Скан комнаты».
-enum RoomScanVariant: String {
-    /// Только план с размерами.
-    case plan
-    /// План и цветная 3D‑модель комнаты как есть.
-    case model
-    static let key = "roomScanVariant"
-}
-
 /// Кадр для 3D‑модели: камера, глубина лидара, маска людей и картинка (JPEG, как на датчике — без поворота).
 struct RoomScan3DFrame: @unchecked Sendable {
     var view: RoomModelView
@@ -280,13 +271,16 @@ enum RoomScan3DSession {
 }
 
 /// Сетка лидара и маска людей прямо во время скана RoomPlan: к конфигурации его сессии добавляется то, чего в ней нет.
-/// Работает — комната снимается в цвете уже за первый проход, досъёмке остаётся закрыть пропуски. Страховка:
-/// RoomPlan после смены конфигурации молчит 15 с — возвращается его конфигурация. Неудачей это считается, только если
-/// со своей конфигурацией RoomPlan тут же ожил (иначе он молчал просто потому, что камера не видела стен). Две неудачи
-/// (в том числе вылет приложения посреди попытки) — больше не пробуем, модель снимается досъёмкой после скана.
+/// Включается, когда RoomPlan уже прислал первую модель комнаты (он точно работает). Работает — комната снимается в цвете
+/// уже за первый проход, досъёмке остаётся закрыть пропуски. Страховка: RoomPlan после смены конфигурации молчит 15 с —
+/// возвращается его конфигурация. Неудачей это считается, только если со своей конфигурацией RoomPlan тут же ожил
+/// (иначе он молчал просто потому, что камера не видела стен). Две неудачи (в том числе вылет приложения посреди
+/// попытки) — в этой версии приложения больше не пробуем, модель снимается досъёмкой после скана; новая версия
+/// пробует снова.
 @MainActor final class RoomScan3DUpgrade {
     private static let pendingKey = "roomScan3D.upgrade.pending"
     private static let strikesKey = "roomScan3D.upgrade.strikes"
+    private static let buildKey = "roomScan3D.upgrade.build"
     private var original: ARConfiguration?
     private(set) var applied = false
     private var appliedAt = Date.distantPast
@@ -302,6 +296,13 @@ enum RoomScan3DSession {
         healthy = false
         revertedAt = nil
         let defaults = UserDefaults.standard
+        // Неудачи прошлой версии приложения не в счёт: в новой сетку во время скана пробуем снова.
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        if defaults.string(forKey: Self.buildKey) != build {
+            defaults.set(build, forKey: Self.buildKey)
+            defaults.set(0, forKey: Self.strikesKey)
+            defaults.set(false, forKey: Self.pendingKey)
+        }
         if defaults.bool(forKey: Self.pendingKey) {
             defaults.set(false, forKey: Self.pendingKey)
             defaults.set(defaults.integer(forKey: Self.strikesKey) + 1, forKey: Self.strikesKey)
@@ -389,6 +390,8 @@ enum RoomScan3DSession {
     let frames = RoomScan3DFrames()
     weak var session: ARSession?
     private let upgrade = RoomScan3DUpgrade()
+    /// RoomPlan начал скан, но модели комнаты ещё не прислал: сетка ещё не включена.
+    private var waitingForRoom = false
     private var room: RoomModelRoom?
     private var lastPose: (time: TimeInterval, forward: SIMD3<Float>, position: SIMD3<Float>)?
     private var lastCoverage: TimeInterval = 0
@@ -408,6 +411,7 @@ enum RoomScan3DSession {
     /// Новая комната.
     func beginRoom() {
         epoch += 1
+        waitingForRoom = false
         stage = .scanning
         room = nil
         planReady = false
@@ -426,18 +430,28 @@ enum RoomScan3DSession {
         frames.start()
     }
 
-    /// RoomPlan начал скан комнаты.
+    /// RoomPlan начал скан комнаты: сетку включим, когда он пришлёт первую модель комнаты.
     func sessionStarted() {
-        guard stage == .scanning, let session else { return }
-        upgrade.apply(to: session)
+        guard stage == .scanning else { return }
+        waitingForRoom = true
     }
 
-    func roomUpdated() { upgrade.roomUpdated() }
+    /// RoomPlan прислал модель комнаты (не чаще раза в секунду). Первая — он работает со своей конфигурацией:
+    /// включаем сетку лидара; дальше — знак, что с сеткой он работает.
+    func roomUpdated() {
+        if waitingForRoom {
+            waitingForRoom = false
+            if stage == .scanning, let session { upgrade.apply(to: session) }
+            return
+        }
+        upgrade.roomUpdated()
+    }
 
     /// Скан RoomPlan остановлен, AR‑сессия работает дальше: досъёмка в тех же координатах. `meshFound` — сетка лидара
     /// была уже во время скана (иначе кадры первого прохода не в счёт: предметы должны попасть и в сетку).
     func beginColor(meshFound: Bool) {
         guard stage == .scanning else { return }
+        waitingForRoom = false
         upgrade.finished()
         stage = .color
         if !meshFound { frames.clear() }
@@ -491,6 +505,7 @@ enum RoomScan3DSession {
 
     private func end(pause: Bool) {
         epoch += 1
+        waitingForRoom = false
         upgrade.finished()
         stage = .idle
         room = nil
@@ -779,18 +794,19 @@ struct RoomCoverageRing: View {
             Task { @MainActor in
                 RoomScan3DJobs.shared.progress[id] = nil
                 defer { time.end() }
-                guard var current = store.floorPlans.first(where: { $0.id == id }), current.scan3D?.folder == link.folder, saved else {
+                // Комнату ищем во всех объектах: пока модель собиралась, человек мог открыть другой.
+                guard var current = store.planInAnyObject(id), current.scan3D?.folder == link.folder, saved else {
                     // Комнату удалили или пересняли, пока модель собиралась, — её файлы не нужны.
                     RoomScan3DStore.remove(link.folder)
-                    if var current = store.floorPlans.first(where: { $0.id == id }), current.scan3D?.folder == link.folder {
+                    if var current = store.planInAnyObject(id), current.scan3D?.folder == link.folder {
                         current.scan3D = nil
-                        store.savePlan(current)
+                        store.updatePlanInAnyObject(current)
                     }
                     return
                 }
                 current.scan3D?.seen = seen
                 current.scan3D?.items = items
-                store.savePlan(current)
+                store.updatePlanInAnyObject(current)
                 Haptics.success()
             }
         }

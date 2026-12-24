@@ -48,7 +48,7 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
     /// Что делать сейчас — одной фразой.
     var instruction: String {
         if phase == .paused { return "Пауза. Нажмите «Продолжить», когда будете готовы." }
-        if rings[0] < Self.ringSizes[0] { return "Наведите белое кольцо на золотую точку и замрите — кадр снимется сам. Стрелка покажет, куда дальше." }
+        if rings[0] < Self.ringSizes[0] { return "Наведите белое кольцо на жёлтую точку и замрите — кадр снимется сам. «Готово» включится после круга по горизонту (12 кадров)." }
         if rings[1] < Self.ringSizes[1] || rings[2] < Self.ringSizes[2] { return "Горизонт готов! Снимите точки выше и ниже — или нажмите «Готово»." }
         return "Всё снято — нажмите «Готово»."
     }
@@ -284,18 +284,18 @@ struct PanoramaCaptureView: View {
             } else if demo {
                 Color(white: 0.25).ignoresSafeArea()
                 if model.phase != .intro { aim.allowsHitTesting(false) }
-            } else {
-                Text("Этот iPhone не поддерживает съёмку панорам.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(14).glassCard(radius: 18)
+            } else if !showsSteps {
+                unsupported
             }
-            if model.phase == .intro { intro } else { controls }
+            // Снимать нечем — вместо советов и «Начать» одна причина: раньше она выглядывала из‑под карточки с советами.
+            if model.phase != .intro { controls } else if showsSteps { intro }
             if model.processing {
                 VStack(spacing: 12) {
-                    ProgressView().tint(Theme.mint).controlSize(.large)
-                    Text("Склеиваем панораму…").font(.headline).foregroundStyle(.white)
+                    ProgressView().tint(Theme.fill).controlSize(.large)
+                    Text("Склеиваем панораму…").font(.headline).foregroundStyle(Theme.onScene)
                     Button("Отменить и выйти") { model.cancelFinish(); model.stop(); dismiss() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 10).glassSurface(in: Capsule(), tone: .dark)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                        .padding(.horizontal, 16).frame(minHeight: 44).glassSurface(in: MaketPlate(), tone: .dark)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.75))
             }
@@ -311,6 +311,7 @@ struct PanoramaCaptureView: View {
             #endif
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .holdsScreen(model.captured > 0)
         .confirmationDialog("Прервать съёмку? Снятые кадры пропадут.", isPresented: $confirmCancel, titleVisibility: .visible) {
             Button("Прервать", role: .destructive) { model.stop(); dismiss() }
             Button("Продолжить съёмку", role: .cancel) {}
@@ -321,10 +322,10 @@ struct PanoramaCaptureView: View {
     private var aim: some View {
         ZStack {
             Circle().strokeBorder(.white, lineWidth: 3).frame(width: 70, height: 70).shadow(radius: 4)
-            Circle().trim(from: 0, to: model.hold).stroke(Theme.goldLight, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+            Circle().trim(from: 0, to: model.hold).stroke(Theme.fill, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .frame(width: 64, height: 64).rotationEffect(.degrees(-90))
             if let arrow = model.arrow {
-                Image(systemName: "arrow.right").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.goldLight).shadow(radius: 4)
+                Image(systemName: "arrow.right").font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.fill).shadow(radius: 4)
                     .rotationEffect(.radians(arrow))
                     .offset(x: CGFloat(cos(arrow)) * 82, y: CGFloat(sin(arrow)) * 82)
                     .animation(.easeOut(duration: 0.15), value: arrow)
@@ -332,29 +333,57 @@ struct PanoramaCaptureView: View {
         }
     }
 
+    /// Советы и «Начать» — там, где снять получится; снимкам экрана камера не нужна.
+    private var showsSteps: Bool {
+        #if DEBUG
+        if ScreenshotRoute.current != nil { return true }
+        #endif
+        return ARWorldTrackingConfiguration.isSupported || demo
+    }
+
+    private var unsupported: some View {
+        VStack {
+            HStack { Spacer(); cancelButton }.padding(.horizontal, 16).padding(.top, 8)
+            Spacer()
+            Text("Этот iPhone не поддерживает съёмку панорам.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center).padding(14).glassCard(radius: 18).padding(.horizontal, 16)
+            Spacer()
+        }
+    }
+
     private var intro: some View {
         VStack {
             HStack { Spacer(); cancelButton }.padding(.horizontal, 16).padding(.top, 8)
             Spacer()
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Как снять панораму 360°").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
-                step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
-                step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
-                step("scope", "Наведите белое кольцо на золотую точку и замрите — кольцо заполнится, кадр снимется сам.")
-                step("arrow.right.circle", "Стрелка покажет, куда повернуться дальше. Сначала круг по горизонту, потом выше и ниже.")
-                PrimaryButton(title: "Начать", icon: "camera.fill") { model.begin() }
+            // Крупный шрифт на маленьком экране: карточка не помещается — прокручивается, заголовок цел.
+            ViewThatFits(in: .vertical) {
+                introCard
+                ScrollView { introCard }.scrollIndicators(.hidden)
             }
-            .padding(20)
-            .glassCard(radius: 28)
-            .readableWidth(560)
-            .padding(16)
+            .layoutPriority(1)
         }
+    }
+
+    private var introCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Как снять панораму 360°").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
+            step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
+            step("scope", "Наведите белое кольцо на жёлтую точку и замрите — кольцо заполнится, кадр снимется сам.")
+            step("arrow.right.circle", "Стрелка покажет, куда повернуться дальше. Сначала круг по горизонту, потом выше и ниже.")
+            PrimaryButton(title: "Начать", icon: "camera.fill") { model.begin() }
+        }
+        .padding(20)
+        .glassCard(radius: 28)
+        .readableWidth(560)
+        .padding(16)
     }
 
     private func step(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            GradientIconTile(icon, palette: .teal, size: 34)
-            Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: icon).font(.headline).foregroundStyle(Theme.ink).frame(width: 34, height: 28)
+            Text(text.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).wholeWords(text.tr)
         }
         .accessibilityElement(children: .combine)
     }
@@ -364,7 +393,7 @@ struct PanoramaCaptureView: View {
             if model.captured > 0 { confirmCancel = true } else { model.stop(); dismiss() }
         }
         .font(.headline).foregroundStyle(Theme.ink)
-            .padding(.horizontal, 14).padding(.vertical, 9).glassSurface(in: Capsule())
+            .padding(.horizontal, 14).frame(minHeight: 44).glassSurface(in: MaketPlate())
     }
 
     private var controls: some View {
@@ -373,32 +402,32 @@ struct PanoramaCaptureView: View {
                 cancelButton
                 Spacer()
                 Text(String(format: "Кадры: %lld из %lld".tr, model.captured, model.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(Theme.ink).padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                    .foregroundStyle(Theme.ink).padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
             }
             .padding(.horizontal, 16).padding(.top, 8)
             HStack(spacing: 6) {
                 ForEach(0..<PanoramaCaptureModel.ringSizes.count, id: \.self) { i in
                     let done = model.rings[i] >= PanoramaCaptureModel.ringSizes[i]
                     Text("\(PanoramaCaptureModel.ringTitles[i].tr) \(model.rings[i])/\(PanoramaCaptureModel.ringSizes[i])")
-                        .font(.caption2.weight(.bold)).monospacedDigit()
+                        .font(.footnote.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(done ? Theme.onAccent : Theme.ink)
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-                        .glassSurface(in: Capsule())
+                        .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+                        .glassSurface(in: MaketPlate())
                         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: done)
                 }
             }
             if let hint = model.hint {
-                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.danger.opacity(0.85), in: Capsule())
+                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onStatus)
+                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.danger, in: MaketPlate())
                     .padding(.horizontal, 16)
             }
             Spacer()
             VStack(spacing: 10) {
                 Text(model.instruction.tr)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     .padding(12).glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.onScene).padding(.horizontal, 12).padding(.vertical, 7).background(Theme.Day.danger, in: MaketPlate()) }
                 HStack(spacing: 10) {
                     Button {
                         Haptics.tap()
@@ -406,14 +435,16 @@ struct PanoramaCaptureView: View {
                     } label: {
                         Label(model.phase == .paused ? "Продолжить" : "Пауза", systemImage: model.phase == .paused ? "play.fill" : "pause.fill")
                             .font(.headline).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(15)
-                            .glassSurface(in: Capsule())
+                            .glassSurface(in: MaketPlate())
                     }
                     Button { model.finish(title: "Панорама".tr + " " + Date().formatted(date: .abbreviated, time: .shortened)) } label: {
-                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity).padding(15).background(Theme.accentGradient, in: Capsule())
+                        // Поверх камеры: пока рано — графитовая плашка с белым, готово — жёлтая.
+                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline.weight(.semibold))
+                            .foregroundStyle(model.canFinish ? Theme.onAccent : Theme.onScene)
+                            .frame(maxWidth: .infinity).padding(15)
+                            .background(model.canFinish ? Theme.fill : Theme.darkGlass, in: MaketPlate())
                     }
                     .disabled(!model.canFinish || model.processing)
-                    .opacity(model.canFinish ? 1 : 0.5)
                 }
             }
             .padding(16)
@@ -482,51 +513,60 @@ struct PanoramaSphereView: UIViewRepresentable {
 }
 
 struct PanoramaScreen: View {
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     let item: PanoramaItem
+    /// Открыта из «Мои панорамы» — вести туда же незачем.
+    var fromList = false
     var onDelete: () -> Void = {}
     @State private var share: SharedFile?
-    @State private var confirmDelete = false
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.scene.ignoresSafeArea()
             if let image = UIImage(contentsOfFile: PanoramaStore.image(item.id).path) {
                 PanoramaSphereView(image: image).ignoresSafeArea()
+            } else {
+                Text("Файла панорамы нет на этом iPhone.").font(.headline).foregroundStyle(Theme.onScene)
             }
-            VStack {
-                HStack {
-                    Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                        .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
-                    Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
-                    }
-                    .accessibilityLabel("Закрыть")
-                }
-                .padding(.horizontal, 16).padding(.top, 8)
-                Spacer()
-                Text("Ведите пальцем — смотрите вокруг, щипок — ближе.").font(.caption).foregroundStyle(Theme.inkSecondary)
-                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule())
+            VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    Button { share = SharedFile(url: named()) } label: {
-                        Label("Поделиться 360°", systemImage: "square.and.arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
-                            .shadow(color: Theme.accent.opacity(0.3), radius: 12, y: 6)
+                    Text(item.title.tr).font(.headline).foregroundStyle(Theme.onScene).lineLimit(1)
+                        .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.darkGlass, in: MaketPlate())
+                    Spacer(minLength: 0)
+                    icon("trash", "Удалить") {
+                        dismiss()
+                        UndoCenter.shared.delete(.panorama(item.id), title: item.title.tr, store: store) { onDelete() }
                     }
-                    Button { confirmDelete = true } label: {
-                        Label("Удалить", systemImage: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: Capsule())
+                    icon("xmark", "Закрыть") { dismiss() }
+                }
+                .padding(.top, 8)
+                Spacer()
+                Text("Ведите пальцем — смотреть вокруг, щипок — ближе").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.darkGlass, in: MaketPlate())
+                HStack(spacing: 10) {
+                    Button { Haptics.tap(); share = SharedFile(url: named()) } label: { MaketButtonFace(title: "Отправить", icon: "square.and.arrow.up") }
+                    if !fromList {
+                        Button { Haptics.tap(); dismiss(); open(.panorama) } label: { MaketButtonFace(title: "Мои панорамы", icon: "folder", kind: .second) }
                     }
                 }
-                .padding(.bottom, 24)
+                .buttonStyle(PressScaleStyle(scale: 0.97))
+                .padding(.bottom, 16)
             }
+            .padding(.horizontal, 16)
         }
         .statusBarHidden()
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
-        .confirmationDialog("Удалить панораму?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { PanoramaStore.delete(item.id); onDelete(); dismiss() }
+    }
+
+    private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.onScene).frame(width: 44, height: 44).background(Theme.darkGlass, in: MaketPlate())
         }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(Text(label.tr))
     }
 
     /// Копия с понятным именем; в файле — пометка 360°, соцсети покажут её сферой.
@@ -538,66 +578,79 @@ struct PanoramaScreen: View {
     }
 }
 
-/// «Панорама 360°» в разделе «Скан предметов и участка»: снять и список своих.
-struct PanoramaSection: View {
+/// «Панорама»: снять из одной точки и свои панорамы. Снять можно на любом iPhone, бесплатно.
+struct PanoramaPage: View {
+    @EnvironmentObject private var store: AppStore
     @State private var items: [PanoramaItem] = []
-    @StateObject private var undo = UndoDeleteQueue()
     @State private var capturing = false
     @State private var opened: PanoramaItem?
+    @State private var share: SharedFile?
+
+    private var supported: Bool { ARWorldTrackingConfiguration.isSupported }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { capturing = true } label: {
-                SecondaryActionLabel(title: "Панорама 360°: комната или двор из одной точки", icon: "pano")
-            }
-            .buttonStyle(PremiumPressStyle())
-            .disabled(!ARWorldTrackingConfiguration.isSupported)
-            if !items.isEmpty {
-                Text("МОИ ПАНОРАМЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(items.filter { !undo.hidden.contains($0.id.uuidString) }) { item in
-                            Button { opened = item } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Group {
-                                        if let thumb = UIImage(contentsOfFile: PanoramaStore.thumb(item.id).path) { Image(uiImage: thumb).resizable().scaledToFill() }
-                                        else { Theme.panelRaised }
-                                    }
-                                    .frame(width: 220, height: 124).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                    .overlay(alignment: .topLeading) {
-                                        Label("360°", systemImage: "pano.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
-                                            .padding(.horizontal, 8).padding(.vertical, 4).glassSurface(in: Capsule()).padding(8)
-                                    }
-                                    Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                        .frame(width: 204, alignment: .leading).padding(.horizontal, 8).padding(.bottom, 8)
-                                }
-                                .softCard(radius: 18)
-                            }
-                            .buttonStyle(.pressScale)
-                            .appearStagger(index: items.firstIndex(where: { $0.id == item.id }) ?? 0)
-                            .contextMenu {
-                                ShareLink(item: PanoramaStore.image(item.id)) { Label("Отправить", systemImage: "square.and.arrow.up") }
-                                Button(role: .destructive) {
-                                    undo.delete(id: item.id.uuidString, title: item.title.tr) {
-                                        PanoramaStore.delete(item.id)
-                                        items = PanoramaStore.list()
-                                    }
-                                } label: { Label("Удалить", systemImage: "trash") }
-                            }
-                        }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if items.isEmpty {
+                    MaketEmptyState(clip: "scan", title: "Комната или двор целиком",
+                                    text: "Стойте на месте и поворачивайтесь — кадры снимаются сами, а iPhone склеит их в одну картинку вокруг вас. Удобно показать мастеру, покупателю, семье.")
+                } else {
+                    SectionHeader("Мои панорамы")
+                    ForEach(items) { item in card(item) }
                 }
-                .scrollClipDisabled()
+            }
+            .padding(20)
+            .readableWidth()
+        }
+        .screenBackground()
+        .pageTitle("Панорама")
+        .helperScreen("Панорама")
+        .maketPinned {
+            VStack(spacing: 8) {
+                PrimaryButton(title: "Снять панораму", icon: "pano") { capturing = true }
+                    .maketDisabled(supported ? nil : "Этот iPhone не поддерживает съёмку панорам.", dims: false)
+                if supported { Text("Бесплатно · 12–30 кадров, 2–3 минуты").captionStyle().frame(maxWidth: .infinity) }
             }
         }
-        .onAppear { items = PanoramaStore.list() }
-        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in items = PanoramaStore.list() }
-        .undoDeleteToast(undo)
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in reload() }
         .fullScreenCover(isPresented: $capturing) {
-            PanoramaCaptureView { item in items = PanoramaStore.list(); opened = item }
+            PanoramaCaptureView { item in reload(); opened = item }
         }
-        .fullScreenCover(item: $opened) { item in
-            PanoramaScreen(item: item) { items = PanoramaStore.list() }
+        .fullScreenCover(item: $opened) { item in PanoramaScreen(item: item, fromList: true) { reload() } }
+        .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
+    }
+
+    private func reload() { items = PanoramaStore.list() }
+
+    private func card(_ item: PanoramaItem) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { Haptics.tap(); opened = item } label: {
+                Group {
+                    if let thumb = UIImage(contentsOfFile: PanoramaStore.thumb(item.id).path) { Color.clear.overlay { Image(uiImage: thumb).resizable().scaledToFill() }.clipped() } else { Theme.panelRaised }
+                }
+                .frame(height: 170).frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                .overlay(alignment: .topLeading) { MaketTag("360°", kind: .photo).padding(10) }
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .accessibilityLabel(Text(verbatim: "Открыть".tr + ": " + item.title.tr))
+            Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+            HStack(spacing: 8) {
+                action("Отправить", "square.and.arrow.up", Theme.ink) { share = SharedFile(url: PanoramaStore.image(item.id)) }
+                action("Удалить", "trash", Theme.danger) {
+                    UndoCenter.shared.delete(.panorama(item.id), title: item.title.tr, store: store) { reload() }
+                }
+            }
         }
+        .padding(12).softCard()
+    }
+
+    private func action(_ title: String, _ icon: String, _ tint: Color, run: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); run() } label: {
+            Label(title.tr, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+                .frame(maxWidth: .infinity).frame(minHeight: 44).quietPlate()
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 }

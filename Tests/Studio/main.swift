@@ -62,8 +62,8 @@ let voronezh = RegionPriceFactor.factor(regionName: "Воронежская об
 check(voronezh == 0.8, "Воронеж — миллионник 0,8")
 check(RegionPriceFactor.factor(regionName: "Тамбовская область", city: "Тамбов") == 0.7, "остальные — 0,7")
 check(RegionPriceFactor.factor(regionName: nil, city: nil) == 1, "без города — Москва")
-check(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж") == "Цены: Воронеж, ориентир ×0,8", "чип: \(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж"))")
-check(RegionPriceFactor.label(regionName: nil, city: nil) == "Цены: ориентир по Москве, 2026", "чип без города")
+check(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж") == "Цены: Воронеж · работы на 20\u{00A0}% дешевле, чем в Москве", "чип: \(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж"))")
+check(RegionPriceFactor.label(regionName: nil, city: nil) == "Город не выбран — цены по Москве", "чип без города")
 let rooms = [(plan: room, proposal: proposal)]
 let moscowEstimate = StudioEstimate.make(rooms, options: StudioEstimate.Options())
 check(abs(moscowEstimate.total - estimate.total) < 0.01, "коэффициент 1 не меняет итог")
@@ -87,6 +87,10 @@ WorksPriceBook.market = { code in code == "finish.paint" ? 500 : nil }
 check(WorksPriceBook.price("finish.paint", factor: 0.8).value == 500 && WorksPriceBook.price("finish.paint").source == .market, "рынок города")
 let own = WorkPriceOverride(code: "finish.paint", title: "Покраска", unit: "м²", labor: 420, material: nil)
 let mine = WorksPriceBook.price("finish.paint", factor: 0.8, overrides: ["finish.paint": own])
+let covered = WorksPriceBook.coverage(factor: 0.8, overrides: ["finish.paint": own])
+check(covered.all == WorksPriceBook.base.count && covered.own == 1 && covered.city + covered.own < covered.all && covered.share > 0, "сколько цен города и ваших: \(covered)")
+check([780.0, 783, 1_150, 16_000, 195, 0].map { WorksPriceBook.nudged($0, up: true) } == [790, 790, 1_200, 16_100, 200, 5]
+      && [780.0, 783, 1_150, 5, 0].map { WorksPriceBook.nudged($0, up: false) } == [770, 780, 1_100, 0, 0], "«−» и «+» ведут по круглым ценам")
 check(mine.value == 420 && mine.source == .user, "ваша цена важнее рынка")
 WorksPriceBook.market = nil
 let ownWalls = StudioEstimate.make(rooms, options: StudioEstimate.Options(overrides: ["finish.paint": WorkPriceOverride(code: "finish.paint", title: "", unit: "м²", labor: 1_000, material: nil)]))
@@ -174,6 +178,13 @@ let byTitle = WorksPriceCSV.importRows(WorksPriceCSV.parse("Покраска с�
 check(byTitle.overrides.first?.code == "finish.paint" && byTitle.overrides.first?.labor == 1_200.5, "цена по названию")
 let exported = WorksPriceCSV.export(rates: [WorksPriceBook.rate("finish.paint")!], overrides: [:], factor: 1)
 check(exported.hasPrefix("\u{FEFF}код;работа") && exported.contains("finish.paint;Покраска стен в 2 слоя;м²;380"), "выгрузка CSV")
+// Архив «Выгрузить всё»: только своё. Вернули файл — вернулись свои цены, а ориентир остался ориентиром.
+let archiveRates = [WorksPriceBook.rate("finish.paint")!, WorksPriceBook.rate("log.cleaning")!]
+let archivedPrices = WorksPriceCSV.own(rates: archiveRates + imported.added, overrides: ["finish.paint": WorkPriceOverride(code: "finish.paint", title: "", unit: "м²", labor: 512)])
+let restoredPrices = WorksPriceCSV.importRows(WorksPriceCSV.parse(archivedPrices ?? ""), rates: archiveRates)
+check(restoredPrices.overrides.map(\.code) == ["finish.paint"] && restoredPrices.overrides.first?.labor == 512, "своя цена вернулась, чужая своей не стала \(restoredPrices.overrides)")
+check(restoredPrices.added.map(\.id) == imported.added.map(\.id) && restoredPrices.added.first?.typical == 900, "своя работа вернулась")
+check(WorksPriceCSV.own(rates: archiveRates, overrides: [:]) == nil, "своих цен нет — и файла нет")
 
 // График: демонтаж → электрика и сантехника → черновые (с высыханием) → отделка; только рабочие дни.
 let monday = Date(timeIntervalSince1970: 1_767_571_200)   // 5 января 2026, понедельник
@@ -296,5 +307,35 @@ if let shopRoom = FloorPlanBuilder.manual(name: "Гостиная", width: 4, de
 } else {
     check(false, "комната для «встанет ли» не построилась")
 }
+
+// «Уложиться в сумму»: пол, стены и уровень под деньги.
+check(RoomBudget.floor(0, now: "oak") == "oak-light" && RoomBudget.floor(3, now: "") == "loft" && RoomBudget.floor(9, now: "oak") == "loft", "дерево по ступеням")
+check(RoomBudget.floor(0, now: "tile-azulejo") == "tile-white" && RoomBudget.floor(3, now: "marble") == "marble", "в ванной остаётся плитка")
+check(RoomBudget.floor(1, now: "user-1") == nil && RoomBudget.walls(0, now: "user-1") == nil, "свой материал не трогаем")
+check(RoomBudget.walls(0, now: "") == nil && RoomBudget.walls(0, now: "panel-oak") == "" && RoomBudget.walls(3, now: "panel-oak") == nil
+      && RoomBudget.walls(0, now: "tile-marble") == "tile-square", "стены по ступеням")
+check(RoomBudget.choices(tier: nil, canChangeTier: true).count == 15 && RoomBudget.choices(tier: .economy, canChangeTier: true).count == 15
+      && RoomBudget.choices(tier: nil, canChangeTier: false).count == 5, "сколько вариантов считаем")
+let budgetOptions = RoomBudget.choices(tier: nil, canChangeTier: true).map { choice -> RoomBudget.Option in
+    var options = StudioEstimate.Options()
+    options.tier = choice.tier
+    return RoomBudget.Option(choice: choice, total: StudioEstimate.make([(plan: room, proposal: RoomBudget.design(proposal, step: choice.step))], options: options).total)
+}
+let budgetNow = budgetOptions.first { $0.choice == .now }?.total ?? 0
+check(abs(budgetNow - estimate.total) < 0.5, "«как сейчас» — та же смета")
+check(RoomBudget.pick(budgetOptions, under: budgetNow)?.choice == .now, "денег ровно на нынешнее — ничего не меняем")
+var lastTotal = 0.0
+if let range = RoomBudget.range(budgetOptions) {
+    check(range.contains(budgetNow), "нынешняя сумма на ползунке")
+    for sum in stride(from: range.lowerBound, through: range.upperBound, by: 5_000) {
+        guard let option = RoomBudget.pick(budgetOptions, under: sum) else { check(false, "вариант на \(sum)"); continue }
+        check(option.total <= sum + 0.5 && option.total >= lastTotal * 0.97, "сумма \(sum): \(option.total)")
+        lastTotal = option.total
+    }
+    check(RoomBudget.pick(budgetOptions, under: range.upperBound)?.choice.tier == .premium, "денег с запасом — самый дорогой")
+} else { check(false, "границы ползунка") }
+let cheapest = budgetOptions.map(\.total).min() ?? 0
+check(RoomBudget.pick(budgetOptions, under: cheapest - 50_000)?.total == cheapest, "мало денег — самый дешёвый, а не пусто")
+check(RoomBudget.pick([], under: 100) == nil && RoomBudget.range([]) == nil, "считать нечего")
 
 if failures == 0 { print("Studio: all checks passed") } else { print("Studio: \(failures) failed"); exit(1) }

@@ -1,0 +1,218 @@
+import Foundation
+
+// Предложение заказчику: правки переживают закрытый лист и пересчитанную смету, выданное можно изменить и выдать заново.
+
+var failed = 0, passed = 0
+func check(_ ok: Bool, _ what: String, line: Int = #line) {
+    if ok { passed += 1 } else { failed += 1; print("НЕТ (\(line)): \(what)") }
+}
+func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.005 }
+
+let folder = FileManager.default.temporaryDirectory.appendingPathComponent("proposal-tests-\(UUID().uuidString)", isDirectory: true)
+ProposalRecord.baseOverride = folder
+defer { try? FileManager.default.removeItem(at: folder) }
+func files(_ path: String = "") -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: ProposalRecord.folder.appendingPathComponent(path).path)) ?? []).filter { $0 != "Drafts" }.sorted()
+}
+
+// MARK: Смета
+
+func price(_ x: Double) -> DocPrice { DocPrice(low: x, typical: x, high: x) }
+func work(_ id: String, _ section: String, _ name: String, _ unit: String, _ quantity: Double, _ rate: Double, _ material: Double = 0) -> DocWork {
+    let stuff = material > 0 ? [DocResource(name: name + " — материал", unit: unit, quantity: quantity, price: price(material), sum: quantity * material)] : []
+    return DocWork(id: id, section: section, name: name, unit: unit, quantity: quantity, price: price(rate), materials: stuff, laborSum: quantity * rate, sum: quantity * (rate + material))
+}
+func estimate(_ sections: [(String, [DocWork])], title: String = "Квартира") -> DocEstimateResult {
+    let made = sections.map { title, items -> DocSection in
+        let labor = items.reduce(0) { $0 + ($1.laborSum ?? 0) }, stuff = items.flatMap(\.materials).reduce(0) { $0 + ($1.sum ?? 0) }
+        return DocSection(title: title, works: DocRange(low: labor, typical: labor, high: labor), materials: DocRange(low: stuff, typical: stuff, high: stuff), machines: DocRange(), items: items)
+    }
+    let labor = made.reduce(0) { $0 + $1.works.typical }, stuff = made.reduce(0) { $0 + $1.materials.typical }
+    let totals = DocTotals(works: labor, materials: stuff, machines: 0, delivery: 0, contingency: 0, subtotal: labor + stuff, vat: 0, total: labor + stuff)
+    return DocEstimateResult(title: title, city: "Тестоград", createdAt: "2026-12-23", sections: made, totals: .init(typical: totals, low: totals, high: totals))
+}
+let tile = work("1.1", "Отделка", "Укладка плитки", "м²", 20, 1_500, 1_200)
+let paint = work("1.2", "Отделка", "Покраска стен", "м²", 60, 300, 90)
+let socket = work("2.1", "Электрика", "Установка розетки", "шт", 12, 450)
+let first = estimate([("Отделка", [tile, paint]), ("Электрика", [socket])])
+let nextNumber = "КП-2026-0007"
+let clean = ProposalDraft(details: ProposalDetails(number: "", client: "Иванов", paymentStages: [PaymentStage(title: "Аванс", percent: 30), PaymentStage(title: "Остальное", percent: 70)]))
+func open(_ r: DocEstimateResult, _ key: String = "job-1", next: String = nextNumber, taken: @escaping (String) -> Bool = { _ in false }) -> ProposalForm {
+    ProposalForm(r, key: key, clean: clean, saved: ProposalDraftStore.load(key), next: next, taken: taken)
+}
+
+// MARK: Правка → закрыли → открыли — на месте
+
+do {
+    var form = open(first)
+    check(form.details.number == nextNumber && form.details.client == "Иванов" && !form.isChanged, "чистый лист: следующий номер, заказчик из прошлого")
+    form.save()
+    check(files("Drafts").isEmpty, "ничего не меняли — черновика нет")
+    form.edits.markup = 10
+    form.edits.update(ProposalEdits.key(section: 0, item: 1)) { $0.price = 350; $0.quantity = 55; $0.name = "Покраска стен в два слоя" }
+    form.details.client = "Петров"
+    form.details.term = "45 рабочих дней"
+    form.details.detailed = false
+    form.details.taxMode = .selfEmployed
+    form.details.schedule = ProposalSchedule.suggested(for: form.current)
+    form.details.schedule?.crew = 5
+    let total = form.current.totals.typical.total
+    let tiles: Double = 20 * 2_700 * 1.1, walls: Double = 55 * 350, wallStuff: Double = 55 * 90 * 1.1, sockets: Double = 12 * 450 * 1.1
+    check(near(total, tiles + walls + wallStuff + sockets), "наценка — на всё, кроме своей цены: \(total)")
+    check(form.save() && files("Drafts") == ["job-1.json"], "черновик записан")
+    let again = open(first)
+    check(again.details == form.details && again.edits == form.edits && again.waiting.isEmpty && again.current == form.current, "открыли снова — всё на месте")
+    check(open(first, "job-2").details.client == "Иванов", "у другой сметы — свой лист")
+
+    // Пока лист закрыт, выдали другое предложение: прежний номер уже занят.
+    check(open(first, next: "КП-2026-0008").details.number == "КП-2026-0008", "номер — следующий, а не тот, что был при записи")
+    form.details.number = "45/2026"
+    form.save()
+    check(open(first).details.number == "45/2026", "свой номер остаётся")
+    check(open(first, taken: { $0 == "45/2026" }).details.number == nextNumber, "а если под ним уже выдали — следующий")
+    form.details.number = nextNumber
+    form.save()
+}
+
+// MARK: Смету пересчитали — правка едет за своей строкой
+
+do {
+    let form = open(first)
+    let plaster = work("1.1", "Отделка", "Штукатурка стен", "м²", 60, 500, 200)
+    let more = estimate([("Демонтаж", [work("1.1", "Демонтаж", "Снос перегородок", "м²", 5, 900)]), ("Отделка", [plaster, tile, paint]), ("Электрика", [socket])])
+    let moved = open(more)
+    check(moved.edits.items == [ProposalEdits.key(section: 1, item: 2): form.edits.items[ProposalEdits.key(section: 0, item: 1)]!], "строка сдвинулась — правка с ней: \(moved.edits.items.keys)")
+    check(moved.current.sections[1].items[2].name == "Покраска стен в два слоя" && moved.current.sections[0].items[0].name == "Снос перегородок", "чужая строка не тронута")
+    check(moved.edits.markup == 10 && moved.details.client == "Петров", "наценка и заказчик — те же")
+
+    // «Не считаем»: строки в смете нет. Правка ждёт, закрытый лист её не стирает; строку вернули — вернулась и она.
+    var without = open(estimate([("Отделка", [tile]), ("Электрика", [socket])]))
+    check(without.edits.items.isEmpty && without.waiting.map(\.name) == ["Покраска стен"], "строки нет — правка ждёт")
+    without.edits.update(ProposalEdits.key(section: 1, item: 0)) { $0.price = 500 }
+    without.save()
+    let back = open(first)
+    check(back.waiting.isEmpty && back.edits.items[ProposalEdits.key(section: 0, item: 1)]?.price == 350 && back.edits.items[ProposalEdits.key(section: 1, item: 0)]?.price == 500, "вернули строку — обе правки на месте")
+
+    // Раздел назвали иначе; две одинаковые строки не путаем.
+    check(open(estimate([("Отделочные работы", [tile, paint]), ("Электрика", [socket])])).edits.items[ProposalEdits.key(section: 0, item: 1)]?.price == 350, "раздел назвали иначе — строка та же")
+    let twins = estimate([("Отделка", [tile, paint, paint, paint]), ("Электрика", [socket])])
+    var pair = open(twins, "job-twins")
+    pair.edits.update(ProposalEdits.key(section: 0, item: 2)) { $0.price = 400 }
+    pair.save()
+    check(open(twins, "job-twins").edits.items.mapValues(\.price) == [ProposalEdits.key(section: 0, item: 2): 400], "вторая из трёх одинаковых — снова вторая")
+    let unsure = open(estimate([("Стены", [paint, paint]), ("Электрика", [socket])]), "job-twins")
+    check(unsure.edits.items.isEmpty && unsure.waiting.count == 1, "похожих несколько — чужой цену не даём")
+}
+
+// MARK: «Начать заново»
+
+do {
+    var form = open(first, "job-restart")
+    form.edits.markup = -5
+    form.details.client = "Сидоров"
+    form.save()
+    form = open(first, "job-restart")
+    check(form.isChanged, "есть что сбросить")
+    form.restart()
+    check(!form.isChanged && form.details.client == "Иванов" && form.details.number == nextNumber && form.edits == ProposalEdits() && !files("Drafts").contains("job-restart.json"), "чистый лист, черновик стёрт")
+}
+
+// MARK: Выдали → «Изменить и выдать новое», «Сделать копию»
+
+func temp(_ name: String, _ text: String) -> URL {
+    let url = folder.appendingPathComponent(name)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? Data(text.utf8).write(to: url)
+    return url
+}
+var records: [ProposalRecord] = []
+func issue(_ form: inout ProposalForm, pdf: String? = nil, table: String? = nil) -> ProposalRecord {
+    let record = ProposalRecord.issued(form, pdf: pdf.map { temp("a.pdf", $0) }, table: table.map { temp("a.csv", $0) }, before: records)
+    let list = ProposalRecord.adding(record, to: records, limit: 200)
+    ProposalRecord.sweep(records, kept: list)
+    records = list
+    form.issued()
+    return record
+}
+func text(_ url: URL?) -> String? { url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
+
+do {
+    var form = open(first)
+    let total = form.current.totals.typical.total
+    var record = issue(&form, pdf: "первое")
+    check(record.number == nextNumber && near(record.total, total) && record.customer.name == "Петров" && record.source == "job-1", "запись: номер, итог, заказчик, смета")
+    check(text(record.pdfURL) == "первое" && record.tableURL == nil && record.draft?.base == first, "рядом — PDF и чем изменить")
+    check(files("Drafts").contains("job-1.json") && open(first, next: "КП-2026-0008", taken: { $0 == nextNumber }).edits == form.edits, "у сметы правки остались, номер — следующий")
+
+    // Таблица к тому же предложению — та же запись.
+    let id = record.id
+    record = issue(&form, table: "таблица")
+    check(records.count == 1 && record.id == id && text(record.pdfURL) == "первое" && text(record.tableURL) == "таблица" && record.files.count == 3, "таблица — к той же записи")
+
+    // Смета с тех пор другая, а «Изменить» открывает то, что видел заказчик.
+    var next = record.reopened(next: "КП-2026-0008")!
+    check(next.result == first && next.edits == form.edits && next.details.client == "Петров" && next.details.number == "КП-2026-0008" && !next.isChanged, "«Изменить»: та же смета и правки, номер новый")
+    check(next.current.totals.typical == form.current.totals.typical, "и та же сумма")
+    next.edits.markup = 0
+    next.save()
+    check(record.reopened(next: "КП-2026-0008")?.edits.markup == 0, "закрыли посередине — скидка не потерялась")
+    let second = issue(&next, pdf: "второе")
+    check(records.map(\.number) == ["КП-2026-0008", nextNumber] && second.total < record.total && second.source == "job-1", "новое — первым, прежнее на месте")
+    check(text(record.pdfURL) == "первое" && record.reopened(next: "КП-2026-0009")?.edits.markup == 10, "прежнее не изменилось")
+
+    var copy = record.reopened(copy: true, next: "КП-2026-0009")!
+    check(copy.details.customer.isEmpty && copy.edits == form.edits && copy.details.paymentStages == form.details.paymentStages, "копия: всё, кроме заказчика")
+    copy.details.client = "Кузнецова"
+    copy.save()
+    check(record.reopened(next: "КП-2026-0009")?.details.client == "Петров", "черновик копии — не черновик «Изменить»")
+
+    // Поменяли и выдали под тем же номером: прежние файлы не остаются на диске, таблица от старых цен не прилипает к новому.
+    let before = files().count
+    form.edits.markup = 20
+    record = issue(&form, pdf: "исправленное")
+    check(records.count == 2 && records[0].id != id && text(record.pdfURL) == "исправленное" && record.tableURL == nil && files().count == before - 1, "тот же номер — вместо прежнего: \(files())")
+    check(!files("Drafts").contains { $0.hasPrefix("copy-") || $0.hasPrefix("issued-") }, "рабочие черновики ушедшей записи — тоже")
+
+    // Удалили из «Выданных» — на диске пусто.
+    ProposalRecord.sweep(records, kept: [])
+    check(files().isEmpty, "на диске ничего не осталось: \(files())")
+    check(ProposalRecord.adding(record, to: (0..<200).map { ProposalRecord(number: "\($0)", estimateTitle: "", customer: ProposalCustomer(), total: 0) }, limit: 200).count == 200, "журнал не растёт без конца")
+}
+
+// MARK: Старое открывается
+
+do {
+    let old = #"[{"id":"5B0C7E0A-8B0C-4C62-9B0B-3D3F3E0A0001","number":"КП-2026-0003","date":780000000,"estimateTitle":"Квартира","customer":{"name":"Иванов"},"total":100000,"pdfFile":"x.pdf"}]"#
+    let list = (try? JSONDecoder().decode([ProposalRecord].self, from: Data(old.utf8))) ?? []
+    check(list.count == 1 && list[0].pdfFile == "x.pdf" && list[0].draft == nil && list[0].reopened(next: "1") == nil && list[0].source == nil, "старая запись — только PDF")
+    let own = ProposalRecord(number: "8", estimateTitle: "Квартира", customer: ProposalCustomer(name: "Другой"), total: 1)
+    var mine = own
+    mine.source = "job-9"
+    check(ProposalRecord.customer(in: [mine] + list, title: "Квартира", source: "job-1")?.name == "Иванов", "смета с тем же названием, но другая — её заказчика не берём")
+    check(ProposalRecord.customer(in: list + [mine], title: "Квартира", source: "job-9")?.name == "Другой", "своя запись важнее старой")
+    // Ответ заказчика: ждём, молчит, согласен; напоминаем тому, кто молчит дольше.
+    let today = Date(timeIntervalSince1970: 1_790_000_000), day = 86_400.0
+    func sent(_ days: Double, _ name: String, _ answer: ProposalRecord.Answer? = nil) -> ProposalRecord {
+        var record = ProposalRecord(number: name, date: today.addingTimeInterval(-days * day), estimateTitle: "Кухня", customer: ProposalCustomer(name: name), total: 1)
+        record.answer = answer
+        return record
+    }
+    check(sent(0, "А").stage(now: today) == .waiting(0) && sent(4, "А").stage(now: today) == .waiting(4) && sent(6, "А").stage(now: today) == .silent(6), "ждём и молчит")
+    check(sent(9, "А", .accepted).stage(now: today) == .accepted && sent(9, "А", .declined).stage(now: today) == .declined, "ответил")
+    check(ProposalRecord.toRemind([sent(6, "А"), sent(9, "Б"), sent(12, "В", .accepted), sent(20, ""), sent(90, "Г")], now: today)?.record.number == "Б", "кому напомнить")
+    check(ProposalRecord.toRemind([sent(1, "А")], now: today) == nil, "рано напоминать")
+    check((try? JSONDecoder().decode(ProposalRecord.self, from: JSONEncoder().encode(sent(1, "А", .accepted))))?.answer == .accepted, "ответ сохраняется")
+
+    let back = (try? JSONEncoder().encode([mine])).flatMap { try? JSONDecoder().decode([ProposalRecord].self, from: $0) }
+    check(back?.first == mine, "запись читается обратно")
+
+    let bare = try? JSONDecoder().decode(ProposalDraft.self, from: Data(#"{"details":{"client":"А","schedule":{"stages":[{"title":"Стены"}]},"taxMode":"новый режим"},"markup":"?"}"#.utf8))
+    check(bare?.details.client == "А" && bare?.details.detailed == true && bare?.details.taxMode == nil && bare?.markup == 0 && bare?.details.schedule?.crew == 3 && bare?.details.schedule?.stages.first?.title == "Стены", "чего в черновике нет — по умолчанию")
+    try? Data("не черновик".utf8).write(to: ProposalRecord.folder.appendingPathComponent("Drafts/job-1.json"))
+    check(open(first).edits == ProposalEdits(), "испорченный файл — чистый лист, а не падение")
+    check(ProposalDraftStore.save(clean, "../../x/y") && files("Drafts").contains("------x-y.json"), "имя сметы — не путь: \(files("Drafts"))")
+    check(ProposalDraftStore.save(clean, "Гостиная") && ProposalDraftStore.load("Квартира") == nil, "у сметы без номера вместо имени — название: разные не путаются")
+}
+
+print(failed == 0 ? "Proposal tests passed: \(passed)" : "Proposal: не прошло \(failed) из \(passed + failed)")
+exit(failed == 0 ? 0 : 1)

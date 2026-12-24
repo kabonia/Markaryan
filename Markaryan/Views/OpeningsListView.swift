@@ -19,9 +19,12 @@ struct OpeningsListView: View {
 
     @State private var editing: OpeningEditTarget? = nil
     @State private var applyRequest: OpeningApplyRequest? = nil
+    /// Страницей (PlaceScreen): стек и «Назад» уже есть; листом — свой стек и «Готово».
+    private let embedded: Bool
 
     init(plans: [FloorPlan], onEdit: ((UUID, UUID) -> Void)? = nil, onSave: ((FloorPlan) -> Void)? = nil,
-         onTwin: ((FloorPlan) -> Void)? = nil) {
+         onTwin: ((FloorPlan) -> Void)? = nil, embedded: Bool = false) {
+        self.embedded = embedded
         self.plans = plans
         self.onEdit = onEdit
         self.onSave = onSave
@@ -29,9 +32,9 @@ struct OpeningsListView: View {
     }
 
     var body: some View {
-        let model = OpeningsListModel(plans: current, factor: factor)
+        let model = OpeningsListModel(plans: current) { store.openingLines($0).lines }
         let entrance = entranceIDs
-        return NavigationStack {
+        return SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if model.rooms.isEmpty {
@@ -50,8 +53,8 @@ struct OpeningsListView: View {
                 .padding(20)
             }
             .background(Theme.background)
-            .navigationTitle("Окна и двери").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .pageTitle("Окна и двери")
+            .windowBar(shown: !embedded) { dismiss() }
             .sheet(item: $editing) { target in
                 OpeningTypeSheet(plan: binding(target), segmentID: target.segmentID, onTwin: { other in writeTwin(other) })
             }
@@ -74,12 +77,8 @@ struct OpeningsListView: View {
         return plans.map { plan in store.floorPlans.first { $0.id == plan.id } ?? plan }
     }
 
-    private var factor: Double {
-        RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
-    }
-
     private var regionLabel: String {
-        RegionPriceFactor.label(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        store.priceCity.note
     }
 
     private var address: String { store.passport.address.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -110,18 +109,18 @@ struct OpeningsListView: View {
     // MARK: Экран
 
     private var empty: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "window.vertical.closed").font(.system(size: 40, weight: .semibold)).foregroundStyle(Theme.faint)
-            Text("В этих комнатах нет окон и дверей. Добавьте их на плане — здесь появятся типы, цены и ведомость для замерщика.")
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+        MaketEmptyState(symbol: "window.vertical.closed", title: plans.isEmpty ? "Сначала добавьте комнату" : "Окон и дверей ещё нет",
+                        text: plans.isEmpty ? "Окна и двери комнат соберутся здесь: виды, цены и список для замерщика."
+                                            : "Добавьте их на плане комнаты — здесь появятся виды, цены и список для замерщика.",
+                        button: plans.isEmpty ? "Добавить комнату" : (plans.count == 1 ? "Открыть комнату" : "Все комнаты"), icon: plans.isEmpty ? "plus" : "arrow.right") {
+            if !embedded { dismiss() }
+            AppNavigator.shared.open(plans.isEmpty ? .addRoom : (plans.count == 1 ? .room(plans[0].id, .dims) : .allRooms))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
     }
 
     private func roomSection(_ room: OpeningsListModel.Room, entrance: Set<UUID>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(room.name.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(room.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             ForEach(room.rows) { row in
                 OpeningsListRowView(row: row) { edit(row) }
@@ -166,7 +165,7 @@ struct OpeningsListView: View {
                 Image(systemName: "square.on.square").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(detail).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer(minLength: 8)
             }
@@ -303,6 +302,9 @@ struct OpeningsListView: View {
                         door.threshold = false
                         if let twinID = twinOf[target.id], let twinDoor = before[twinID]?.door {
                             door.opensOut = (twinDoor.kind == .sliding || twinDoor.kind == .pocket) ? false : !twinDoor.opensOut
+                        } else if let out = target.scanOpensOut ?? twinOf[target.id].flatMap({ before[$0]?.scanOpensOut }).map({ !$0 }) {
+                            // Лидар видел открытое полотно (из этой комнаты или из соседней) — открывание как на скане.
+                            door.opensOut = out
                         } else {
                             // Обе стороны без типа: в первую комнату дверь открывается внутрь, значит из второй — наружу.
                             door.opensOut = twinOf[target.id] != nil && !firstSides.contains(target.id)
@@ -344,7 +346,7 @@ struct OpeningsListView: View {
         } else if let city = city?.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty {
             lines += ["", String(format: "Город: %@".tr, city)]
         }
-        lines += ["", "Размеры по скану iPhone (±3 см), нужен точный замер.".tr]
+        lines += ["", String(format: "Размеры предварительные: %@. Нужен точный замер.".tr, model.measured)]
         return lines.joined(separator: "\n")
     }
 
@@ -453,7 +455,11 @@ struct OpeningsListModel {
     var doorsTotal: Double { lines.filter { $0.group == "Двери" }.reduce(0) { $0 + $1.total } }
     var total: Double { lines.reduce(0) { $0 + $1.total } }
 
-    init(plans: [FloorPlan], factor: Double) {
+    /// Чем обмерили комнаты — строкой для замерщика: «скан, ±2–3 см; по рулетке».
+    let measured: String
+
+    /// `price` — строки цены проёма: одни и те же в списке, карточке и смете.
+    init(plans: [FloorPlan], price: (PlanSegment) -> [OpeningPriceLine]) {
         // Общая дверь двух комнат: считается одна сторона, как в `OpeningCatalog.lines(for: plans)` — с выбранным
         // типом (обе с типом или обе без — первая); другая — дубль (её цена и счёт — там), марка — общая.
         var duplicateOf: [UUID: UUID] = [:]
@@ -488,6 +494,7 @@ struct OpeningsListModel {
         var marks: [UUID: String] = [:]
         var rooms: [Room] = []
         var windows = 0, doors = 0, untyped = 0
+        var lines: [OpeningPriceLine] = []
         for plan in plans {
             let openings = plan.segments.filter { $0.kind != .wall }
                 .enumerated().sorted { (order($0.element.kind), $0.offset) < (order($1.element.kind), $1.offset) }.map(\.element)
@@ -504,10 +511,9 @@ struct OpeningsListModel {
                 }
                 marks[segment.id] = mark
                 let duplicate = duplicateOf[segment.id]
-                let price = duplicate == nil && segment.kind != .opening
-                    ? OpeningCatalog.lines(for: segment, wallThickness: OpeningTwins.wallThickness(of: segment.id, in: plans) ?? 0, factor: factor).reduce(0) { $0 + $1.total }
-                    : 0
-                rows.append(Row(id: segment.id, planID: plan.id, roomName: plan.name, mark: mark, segment: segment, price: price,
+                let cost = duplicate == nil && segment.kind != .opening ? price(segment) : []
+                lines += cost
+                rows.append(Row(id: segment.id, planID: plan.id, roomName: plan.name, mark: mark, segment: segment, price: cost.reduce(0) { $0 + $1.total },
                                 sharedWith: duplicate.flatMap { roomOf[$0] }))
                 if duplicate == nil {
                     if segment.kind == .window { windows += 1; if segment.window == nil { untyped += 1 } }
@@ -517,7 +523,13 @@ struct OpeningsListModel {
             if !rows.isEmpty { rooms.append(Room(id: plan.id, name: plan.name, rows: rows)) }
         }
         self.rooms = rooms
-        self.lines = OpeningCatalog.lines(for: plans, factor: factor)
+        self.lines = lines
+        var words: [String] = []
+        for plan in plans where plan.segments.contains(where: { $0.kind != .wall }) {
+            let word = MeasureWords.short(plan)
+            if !words.contains(word) { words.append(word) }
+        }
+        self.measured = words.joined(separator: "; ")
         self.windowsCount = windows
         self.doorsCount = doors
         self.untypedCount = untyped
@@ -537,19 +549,19 @@ private struct OpeningsSummaryCard: View {
                 tile("Двери", icon: "door.left.hand.closed", count: model.doorsCount, total: model.doorsTotal)
             }
             HStack(alignment: .firstTextBaseline) {
-                Text("Всего, ориентир".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                Text("Всего, примерно".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                 Spacer(minLength: 8)
                 Text(model.total > 0 ? "≈ " + CalculationEngine.money(model.total) : "—")
-                    .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             if model.untypedCount > 0 {
                 Label(String(format: "Без типа: %lld шт. Нажмите на строку — выберите тип, и цена станет точнее.".tr, model.untypedCount),
                       systemImage: "hand.tap")
                     .font(.footnote).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
             }
-            Text(OpeningCatalog.priceNote.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(OpeningCatalog.priceNote.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if !regionLabel.isEmpty {
-                Label(regionLabel, systemImage: "mappin.and.ellipse").font(.caption).foregroundStyle(Theme.muted)
+                Label(regionLabel, systemImage: "mappin.and.ellipse").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(16)
@@ -559,8 +571,8 @@ private struct OpeningsSummaryCard: View {
 
     private func tile(_ title: String, icon: String, count: Int, total: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text("\(count) " + "шт".tr).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+            Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text("\(count) " + "шт".tr).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             Text(total > 0 ? "≈ " + CalculationEngine.money(total) : "—").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
         }
         .padding(12)
@@ -579,21 +591,21 @@ private struct OpeningsListRowView: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 12) {
-                Text(row.mark).font(.caption.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent)
+                Text(row.mark).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.accent)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 8).padding(.vertical, 5)
                     .frame(minWidth: 52)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).monospacedDigit()
                     Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 if row.price > 0 {
-                    Text("≈ " + CalculationEngine.money(row.price)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text("≈ " + CalculationEngine.money(row.price)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .lineLimit(1).fixedSize()
                 }
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -632,13 +644,13 @@ private struct OpeningsMeasureCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Замер и монтаж".tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Кто поставит".tr).font(.headline).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Окна и двери заказывают после замера: мастер проверит проёмы, откосы и подоконники. Отправьте ему ведомость — цену по смете в сообщение не ставим.")
+            Text("Перед заказом мастер приедет и замерит точно. Отправьте ему список — без ваших цен.")
                 .font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-            CallMasterButton(scope: scope, title: "Отправить ведомость замерщику")
+            CallMasterButton(scope: scope, title: "Отправить список замерщику")
             HStack(spacing: 10) {
-                ShareLink(item: text) { SecondaryActionLabel(title: "Поделиться", icon: "square.and.arrow.up") }
+                ShareLink(item: text) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                     .buttonStyle(PremiumPressStyle())
                 Button {
                     UIPasteboard.general.string = text
@@ -649,10 +661,12 @@ private struct OpeningsMeasureCard: View {
                 }
                 .buttonStyle(PremiumPressStyle())
             }
+            PlaceLink(place: .findMaster) { SecondaryActionLabel(title: "Найти мастера", icon: "person.crop.circle.badge.plus") }
+                .buttonStyle(PremiumPressStyle())
             if hasWindows { NearbyStoresButton(query: "пластиковые окна", title: "Оконные компании рядом") }
             if hasDoors { NearbyStoresButton(query: "межкомнатные двери", title: "Двери рядом") }
             Text("Компании рядом — из Apple Карт: звоните и стройте маршрут прямо из списка.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

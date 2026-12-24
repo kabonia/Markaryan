@@ -155,8 +155,7 @@ enum MaterialRecognizer {
         guard let jpeg = source.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": "Студия комнаты: поставить предмет или отделку", "room": room,
-                                                                       "requestKey": UUID().uuidString])
+        request.httpBody = try Self.body(["image": jpeg.base64EncodedString(), "screen": "Студия комнаты: поставить предмет или отделку", "room": room])
         let (data, response) = try await Self.load(request)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
@@ -172,12 +171,23 @@ enum MaterialRecognizer {
                          tileWidthCM: number(tile, "width", 30), tileHeightCM: number(tile, "height", 30))
     }
 
-    /// Запрос с ключом повтора: оборвалась связь — один повтор с тем же телом (сервер не спишет второй раз).
+    /// Тело запроса: с экрана с ценой — от имени его запуска (`AILaunch`), иначе со своим ключом повтора.
+    private static func body(_ fields: [String: Any]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: AILaunch.current?.signed(fields) ?? fields.merging(["requestKey": UUID().uuidString]) { own, _ in own })
+    }
+
+    /// Запрос с ключом повтора: оборвалась связь — один повтор с тем же телом (сервер не спишет второй раз). Цена вышла выше той,
+    /// что на кнопке, — `AIPayNeeded`: ничего не списано, экран спросит.
     private static func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        func once() async throws -> (Data, URLResponse) {
+            let answer = try await URLSession.shared.data(for: request)
+            if let need = AIPayNeeded(answer.0, status: (answer.1 as? HTTPURLResponse)?.statusCode ?? 0) { throw need }
+            return answer
+        }
         do {
-            return try await URLSession.shared.data(for: request)
+            return try await once()
         } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
-            return try await URLSession.shared.data(for: request)
+            return try await once()
         }
     }
 
@@ -187,8 +197,7 @@ enum MaterialRecognizer {
         // Из файла (PDF, документ) уходит и его текст — в окне это «документы».
         guard await AIConsent.require(item.fileText.isEmpty ? .photo : .document) else { throw AIConsentDeclined() }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": screen, "room": room, "fileName": item.fileName, "text": item.fileText,
-                                                                       "requestKey": UUID().uuidString])
+        request.httpBody = try Self.body(["image": jpeg.base64EncodedString(), "screen": screen, "room": room, "fileName": item.fileName, "text": item.fileText])
         let (data, response) = try await Self.load(request)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
@@ -231,12 +240,12 @@ struct MaterialReferencesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("СВОИ МАТЕРИАЛЫ И ТОВАРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Свои материалы и товары").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 Spacer()
-                if !items.isEmpty { Text("\(items.count) из \(Self.limit)").font(.caption).foregroundStyle(Theme.muted) }
+                if !items.isEmpty { Text("\(items.count) из \(Self.limit)").font(.footnote).foregroundStyle(Theme.muted) }
             }
             Text("Плитка, фасад, унитаз, раковина, обои, ламинат, светильник — пришлите фото или файл, ИИ узнает, что это, спросит, куда и как, и поставит именно это.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             ForEach(rows: $items) { $item in MaterialReferenceCard(item: $item, retry: { recognize(item.id) }, remove: { items.removeAll { $0.id == item.id } }) }
             if items.count < Self.limit {
                 HStack(spacing: 8) {
@@ -249,7 +258,7 @@ struct MaterialReferencesSection: View {
                 // ИИ узнаёт материал сразу после добавления — цена видна до того, как фото выбрано.
                 if BillingCenter.shared.credits(for: "vision") != nil {
                     HStack(spacing: 6) {
-                        Text("Распознать одно фото:").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Распознать одно фото:").font(.footnote).foregroundStyle(Theme.muted)
                         PaidNote(kind: "vision")
                     }
                 }
@@ -272,7 +281,7 @@ struct MaterialReferencesSection: View {
     private func addPhotos(_ list: [PhotosPickerItem]) async {
         guard !list.isEmpty else { return }
         for item in list {
-            if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { add(image, name: "") }
+            if let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) { add(image, name: "") }
         }
         picked = []
     }
@@ -285,7 +294,7 @@ struct MaterialReferencesSection: View {
             let bounds = page.bounds(for: .mediaBox)
             let scale = 1400 / max(bounds.width, bounds.height, 1)
             add(page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox), name: name, text: String((document.string ?? "").prefix(4000)))
-        } else if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+        } else if let data = try? Data(contentsOf: url), let image = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) {
             add(image, name: name)
         }
     }
@@ -329,11 +338,11 @@ struct MaterialReferenceCard: View {
                     if item.recognizing {
                         HStack(spacing: 8) { ProgressView(); Text("ИИ распознаёт…").font(.subheadline).foregroundStyle(Theme.muted) }
                     } else if let failure = item.failure {
-                        Text(failure).font(.caption).foregroundStyle(Theme.danger)
-                        Button("Повторить", action: retry).font(.caption.weight(.semibold))
+                        Text(failure).font(.footnote).foregroundStyle(Theme.danger)
+                        Button("Повторить", action: retry).font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                     } else {
                         Text(AppLanguage.isRussian || item.english.isEmpty ? item.title.tr : item.english).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        Text(item.question.tr).font(.caption).foregroundStyle(Theme.orange)
+                        Text(item.question.tr).font(.footnote).foregroundStyle(Theme.orange)
                     }
                 }
                 Spacer(minLength: 4)
@@ -341,11 +350,11 @@ struct MaterialReferenceCard: View {
             }
             if !item.recognizing && item.failure == nil {
                 if !item.placements.isEmpty {
-                    Text("Куда").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("Куда").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     choices(item.placements, selected: item.placement) { item.placement = $0 }
                 }
                 if item.methods.count > 1 {
-                    Text("Как").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("Как").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     choices(item.methods, selected: item.method) { item.method = $0 }
                 }
                 TextField("Уточнение: например, шов 2 мм графит, только нижняя половина стены", text: $item.note, axis: .vertical)
@@ -363,10 +372,10 @@ struct MaterialReferenceCard: View {
                 ForEach(list, id: \.self) { option in
                     let on = option == selected
                     Button { Haptics.tap(); pick(option) } label: {
-                        Text(AppLanguage.isRussian || option.en.isEmpty ? option.ru : option.en).font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 7).tapArea(7, .vertical)
-                            .background(on ? Theme.orange : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+                        Text(AppLanguage.isRussian || option.en.isEmpty ? option.ru : option.en).font(.footnote.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 7).tapArea(7, .vertical)
+                            .background(on ? Theme.fill : Theme.panel, in: MaketPlate()).overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                            .overlay(Capsule().strokeBorder(Theme.stroke))
+                            .overlay(MaketPlate().strokeBorder(Theme.stroke))
                     }
                     .buttonStyle(.plain)
                 }

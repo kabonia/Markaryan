@@ -4,9 +4,9 @@ import UIKit
 
 @MainActor enum HouseDrawings {
     private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
-    private static let ink = UIColor(red: 0.09, green: 0.14, blue: 0.12, alpha: 1)
-    private static let gold = UIColor(red: 0.58, green: 0.44, blue: 0.16, alpha: 1)
-    private static let accent = Brand.markGreenText
+    private static let ink = Brand.markInk
+    private static let quiet = UIColor(red: 0.33, green: 0.35, blue: 0.36, alpha: 1)
+    private static let accent = Brand.markInk
     /// Пунктов на метр при масштабе 1:N.
     private static func points(per denominator: Double) -> Double { 72 / 0.0254 / denominator }
     private static func m(_ v: Double, _ d: Int = 2) -> String { HouseTakeoff.fmt(v, d) }
@@ -61,14 +61,43 @@ import UIKit
         let box = CGRect(x: page.width - 300, y: page.height - 92, width: 270, height: 62)
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(0.8); cg.stroke(box)
         cg.move(to: CGPoint(x: box.minX, y: box.minY + 22)); cg.addLine(to: CGPoint(x: box.maxX, y: box.minY + 22)); cg.strokePath()
+        author(cg, left: box)
         text(title, at: CGPoint(x: box.minX + 8, y: box.minY + 11), size: 9, bold: true, in: cg)
         text(name, at: CGPoint(x: box.minX + 8, y: box.minY + 33), size: 8.5, bold: true, color: accent, in: cg)
         text(address.isEmpty ? "Адрес не указан" : address, at: CGPoint(x: box.minX + 8, y: box.minY + 46), size: 7, color: .darkGray, in: cg)
         text("Лист \(sheet) · \(scale) · \(Date().formatted(date: .abbreviated, time: .omitted))", at: CGPoint(x: box.minX + 8, y: box.minY + 56), size: 7, color: .darkGray, in: cg)
         let profile = ProposalProfileStore.shared.profile
         text("Обмер: 3D‑скан iPhone (лидар), точность ±2–3 см" + (profile.company.isEmpty ? "" : " · \(profile.company)"),
-             at: CGPoint(x: 30, y: page.height - 24), size: 7, color: gold, in: cg)
+             at: CGPoint(x: 30, y: page.height - 24), size: 7, color: quiet, in: cg)
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(1.2); cg.stroke(page.insetBy(dx: 20, dy: 16))
+    }
+
+    /// Кто выполнил чертёж — рамкой слева от штампа: организация, исполнитель, телефон и логотип из «Реквизитов». Не заполнено —
+    /// рамки нет: пустых строк и прочерков в штампе не бывает.
+    private static func author(_ cg: CGContext, left stamp: CGRect) {
+        let store = ProposalProfileStore.shared, logo = store.logo
+        let rows = [(store.profile.company, 9.0, true), (store.profile.signerName, 8.0, false), (store.profile.phone, 8.0, false)]
+            .map { ($0.0.trimmingCharacters(in: .whitespacesAndNewlines), CGFloat($0.1), $0.2) }.filter { !$0.0.isEmpty }
+        guard !rows.isEmpty || logo != nil else { return }
+        let box = CGRect(x: stamp.minX - 236, y: stamp.minY, width: 228, height: stamp.height)
+        cg.setStrokeColor(ink.cgColor); cg.setLineWidth(0.8); cg.stroke(box)
+        var x = box.minX + 8
+        if let logo, logo.size.width > 0, logo.size.height > 0 {
+            let place = CGSize(width: 56, height: box.height - 14)
+            let scale = min(place.width / logo.size.width, place.height / logo.size.height)
+            let size = CGSize(width: logo.size.width * scale, height: logo.size.height * scale)
+            logo.draw(in: CGRect(x: x, y: box.midY - size.height / 2, width: size.width, height: size.height))
+            x += size.width + 8
+        }
+        // Длинное название — с многоточием, а не за рамку.
+        let line = NSMutableParagraphStyle()
+        line.lineBreakMode = .byTruncatingTail
+        let step = box.height / CGFloat(max(1, rows.count))
+        for (index, row) in rows.enumerated() {
+            let font = row.2 ? UIFont.boldSystemFont(ofSize: row.1) : UIFont.systemFont(ofSize: row.1)
+            let rect = CGRect(x: x, y: box.minY + step * (CGFloat(index) + 0.5) - font.lineHeight / 2, width: box.maxX - 6 - x, height: font.lineHeight + 1)
+            (row.0 as NSString).draw(in: rect, withAttributes: [.font: font, .foregroundColor: ink, .paragraphStyle: line])
+        }
     }
 
     private static func dimension(_ a: CGPoint, _ b: CGPoint, offset: CGFloat, label: String, in cg: CGContext) {

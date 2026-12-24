@@ -383,10 +383,13 @@ final class AIActionLog: @unchecked Sendable {
 
     private func mutate<T>(_ change: (inout AIActionJournal) -> T) -> T {
         lock.lock()
+        let url = fileURL
+        // Журнал есть, а прочитать его пока нельзя (iPhone ещё не разблокировали) — пустой поверх не пишем.
+        let isClosed = journal == nil && StoreFiles.isClosed(url)
         var current = loadedJournal()
         let result = change(&current)
+        guard !isClosed else { lock.unlock(); return result }
         journal = current
-        let url = fileURL
         let data = try? current.encoded()
         // Очередь последовательная: запись не обгонит удаление файла, поставленное раньше, и наоборот.
         disk.async {
@@ -404,6 +407,7 @@ final class AIActionLog: @unchecked Sendable {
     private func loadedJournal() -> AIActionJournal {
         if let journal { return journal }
         let url = fileURL
+        guard !StoreFiles.isClosed(url) else { return AIActionJournal(now: now()) }
         let loaded = disk.sync { (try? Data(contentsOf: url)).map { AIActionJournal.decode($0, now: now()) } } ?? AIActionJournal(now: now())
         journal = loaded
         return loaded

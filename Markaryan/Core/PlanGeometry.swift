@@ -28,7 +28,16 @@ struct PlanSegment: Codable, Identifiable {
     var window: WindowSpec? = nil
     /// Тип двери (только у `.door`, проём без полотна типа не имеет). nil — тип не выбран: дверь не идёт в смету.
     var door: DoorSpec? = nil
+    /// Куда открывалась дверь на скане (лидар видел открытое полотно, `ScanDoors`): true — наружу, false — внутрь;
+    /// петли тогда — у `start`. nil — не видно. Выбранный тип двери (`door.opensOut`) важнее.
+    var scanOpensOut: Bool? = nil
     var length: Double { start.distance(to: end) }
+
+    /// Своя цена окна или двери по счёту; nil — примерная.
+    var ownPrice: OpeningOwnPrice? {
+        let price = kind == .window ? window?.ownPrice : kind == .door ? door?.ownPrice : nil
+        return price?.isEmpty == false ? price : nil
+    }
 }
 
 extension PlanSegment {
@@ -44,7 +53,11 @@ extension PlanSegment {
         elevation = try c.decodeIfPresent(Double.self, forKey: .elevation)
         window = (try? c.decodeIfPresent(WindowSpec.self, forKey: .window)) ?? nil
         door = (try? c.decodeIfPresent(DoorSpec.self, forKey: .door)) ?? nil
+        scanOpensOut = (try? c.decodeIfPresent(Bool.self, forKey: .scanOpensOut)) ?? nil
     }
+
+    /// Дверь открывается наружу (из комнаты): по выбранному типу, а без типа — как на скане.
+    var opensOutward: Bool { kind == .door && (door?.opensOut ?? scanOpensOut ?? false) }
 
     /// Окно в пол (французское, панорамное, балконный витраж): низ ниже 10 см. Подоконника у него нет, плинтус под ним не идёт.
     var isFloorWindow: Bool { kind == .window && (elevation ?? 0.85) < 0.1 }
@@ -161,6 +174,38 @@ enum WindowSash: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Цена окна или двери по счёту, ₽ за штуку: точная, вместо примерной.
+struct OpeningOwnPrice: Codable, Hashable {
+    /// Само изделие со всем, что выбрано: у окна — фурнитура, подоконник, откосы, отлив, сетки; у двери — полотно с коробкой,
+    /// наличники, доборы. nil — примерная цена. Ноль — тоже цена: уже куплено.
+    var item: Double? = nil
+    /// Установка. nil — примерная цена.
+    var install: Double? = nil
+
+    init(item: Double? = nil, install: Double? = nil) {
+        self.item = Self.clean(item)
+        self.install = Self.clean(install)
+    }
+
+    /// Как в счёте: «Окно» и «С установкой». Одна сумма «с установкой» — это и есть вся цена.
+    init(item: Double?, withInstall: Double?) {
+        guard let whole = Self.clean(withInstall) else { self.init(item: item); return }
+        let part = min(Self.clean(item) ?? whole, whole)
+        self.init(item: part, install: whole - part)
+    }
+
+    /// Поле «С установкой»; nil — установку считаем примерно.
+    var withInstall: Double? { install.map { $0 + (item ?? 0) } }
+    var isEmpty: Bool { item == nil && install == nil }
+
+    private static func clean(_ value: Double?) -> Double? { value.flatMap { $0.isFinite && (0...100_000_000).contains($0) ? $0 : nil } }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(item: (try? c.decodeIfPresent(Double.self, forKey: .item)) ?? nil, install: (try? c.decodeIfPresent(Double.self, forKey: .install)) ?? nil)
+    }
+}
+
 /// Тип окна: профиль, остекление, створки слева направо и комплектация.
 struct WindowSpec: Codable, Hashable {
     var profile: WindowProfile = .pvc
@@ -177,6 +222,11 @@ struct WindowSpec: Codable, Hashable {
     var ebb: Bool = true
     /// Москитные сетки на открывающиеся створки.
     var mosquitoNet: Bool = false
+    /// Своя цена по счёту; nil — примерная.
+    var ownPrice: OpeningOwnPrice? = nil
+
+    /// То же окно без цены: марку в чертеже и ведомости определяет тип, а не счёт.
+    var typeOnly: WindowSpec { var copy = self; copy.ownPrice = nil; return copy }
 
     /// Сколько створок открывается.
     var openingSashes: Int { sashes.filter(\.opens).count }
@@ -258,6 +308,7 @@ extension WindowSpec {
         slopes = value(.slopes, true)
         ebb = value(.ebb, true)
         mosquitoNet = value(.mosquitoNet, false)
+        ownPrice = (try? c.decodeIfPresent(OpeningOwnPrice.self, forKey: .ownPrice)) ?? nil
     }
 }
 
@@ -338,6 +389,11 @@ struct DoorSpec: Codable, Hashable {
     var extensionCm: Double? = nil
     /// Наличники с двух сторон (у входной — наличник и откосы изнутри).
     var trimBothSides: Bool = true
+    /// Своя цена по счёту; nil — примерная.
+    var ownPrice: OpeningOwnPrice? = nil
+
+    /// Та же дверь без цены — как `WindowSpec.typeOnly`.
+    var typeOnly: DoorSpec { var copy = self; copy.ownPrice = nil; return copy }
 
     /// Доборы считают планками по 100 мм шириной и 2070 мм длиной: две стойки и верх; шире 10 см — по две планки на место.
     var extensionPlanks: Int {
@@ -392,6 +448,7 @@ extension DoorSpec {
         threshold = value(.threshold, false)
         extensionCm = (try? c.decodeIfPresent(Double.self, forKey: .extensionCm)) ?? nil
         trimBothSides = value(.trimBothSides, true)
+        ownPrice = (try? c.decodeIfPresent(OpeningOwnPrice.self, forKey: .ownPrice)) ?? nil
     }
 }
 
@@ -520,7 +577,8 @@ struct PlanColumn: Codable, Identifiable, Hashable {
     /// Площадь, которую колонна занимает на полу, м².
     var area: Double { shape == .round ? .pi * width * width / 4 : width * depth }
 
-    /// Длина сторон, которые видно из комнаты (у пилона сторона у стены не считается) — для покраски и плинтуса, м.
+    /// Длина сторон самой колонны, которые видно из комнаты (у пилона сторона у стены не считается), м. Сколько колонны
+    /// прибавляют к стенам и плинтусу комнаты — `FloorPlan.columnsPerimeter`: полосы стен за ними не отделываются.
     var exposedPerimeter: Double {
         if shape == .round { return .pi * width }
         return attached ? width + depth * 2 : (width + depth) * 2

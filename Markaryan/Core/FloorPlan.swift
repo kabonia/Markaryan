@@ -6,6 +6,32 @@ import simd
 
 // MARK: - 2D floor plan (metres, x → right, y → down, origin at the top-left of the plan)
 
+/// Как обмерили комнату и какие стены сверили рулеткой. Лежит в самом плане: уходит в копию объекта и ко второму участнику.
+/// Слова, точность и «что сверить дальше» — `MeasureReport` (Core/RoomMeasure.swift).
+struct RoomMeasure: Codable, Equatable {
+    /// Стена сверена: номер стороны контура (0 — «Стена А»), длина по рулетке и когда. Стену потом подвинули — сверка не в счёт.
+    struct Check: Codable, Equatable {
+        var wall: Int
+        var length: Double
+        var date: Date
+    }
+
+    /// `MaketMeasureMethod.rawValue`; nil — способ не записан (комната из прежней версии).
+    var method: String? = nil
+    var checks: [Check] = []
+    /// Высоту потолка не меряли: стоит обычная, подписываем «примерно».
+    var ceilingGuessed: Bool? = nil
+}
+
+extension RoomMeasure {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        method = (try? c.decodeIfPresent(String.self, forKey: .method)) ?? nil
+        checks = (try? c.decodeIfPresent([Check].self, forKey: .checks)) ?? []
+        ceilingGuessed = (try? c.decodeIfPresent(Bool.self, forKey: .ceilingGuessed)) ?? nil
+    }
+}
+
 struct FloorPlan: Codable, Identifiable {
     enum Source: String, Codable { case lidar, contour }
     var id = UUID()
@@ -17,6 +43,8 @@ struct FloorPlan: Codable, Identifiable {
     var floorPolygon: [PlanPoint]
     var ceilingHeight: Double
     var modelFilename: String?
+    /// Варианты дизайна комнаты. Выбранный вариант — всегда ПОСЛЕДНИЙ в списке: читать — `chosenProposal`, менять —
+    /// `chooseProposal`, показывать списком — `designVariants` (порядок и номера там от выбора не зависят).
     var proposals: [DesignProposal] = []
     /// Apartment this room belongs to (several rooms scanned in one session). Nil for a separate room.
     var apartmentID: UUID? = nil
@@ -37,6 +65,11 @@ struct FloorPlan: Codable, Identifiable {
     var survey: RoomSurvey? = nil
     /// «3D‑модель как есть»: цветная модель комнаты по слоям (см. `RoomScan3D`, `RoomModelBuilder`). nil — не снималась.
     var scan3D: RoomScan3D? = nil
+    /// Способ обмера и сверка с рулеткой. nil — комната из прежней версии.
+    var measure: RoomMeasure? = nil
+    /// Тип комнаты, который выбрал человек («Переименовать» → «Тип комнаты»): `RoomKind.rawValue`. Главнее названия и
+    /// скана: «Комната Маши» остаётся детской. nil — не выбирал, узнаём сами (`RoomKind.fromScan`).
+    var kind: String? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
@@ -150,8 +183,48 @@ struct FloorPlan: Codable, Identifiable {
     var openingsArea: Double { (doors + windows + partitionOpenings).reduce(0) { $0 + $1.length * $1.height } }
     /// Пол под колоннами и пилонами, м² (внутри контура комнаты).
     var columnsFloorArea: Double { columns.reduce(0) { $0 + $1.area } }
-    /// Стороны колонн, видные из комнаты, м: добавляются к плинтусу и к стенам под отделку.
-    var columnsPerimeter: Double { columns.reduce(0) { $0 + $1.exposedPerimeter } }
+    /// Сколько колонны и пилоны прибавляют к стенам под отделку и к плинтусу, м: их стороны, видные из комнаты, минус
+    /// полосы стен, которые они закрывают (`columnWall`). Отдельная колонна — весь её обвод, пилон — две боковины
+    /// (лицевая сторона встаёт вместо полосы стены за ним), пилон в углу — ноль, круглая — окружность.
+    var columnsPerimeter: Double {
+        columns.reduce(0) { total, column in
+            guard column.shape != .round else { return total + .pi * column.width }
+            return total + (column.width + column.depth) * 2 - columnWall(column).reduce(0, +) * 2
+        }
+    }
+    /// Сколько каждой стороны прямоугольной колонны прижато к стене или перегородке, м, — по сторонам `rect.edges`
+    /// (задняя, правая, передняя, левая): сторона идёт вдоль стены (до 5°) не дальше 5 см от её линии. Задняя сторона
+    /// пилона прижата вся. У круглой — пусто: стены она касается одной линией.
+    func columnWall(_ column: PlanColumn) -> [Double] {
+        guard column.shape != .round else { return [] }
+        let lines = walls.map { ($0.start, $0.end) }
+        let parallel = sin(5 * Double.pi / 180)
+        return column.rect.edges.enumerated().map { index, edge in
+            let length = edge.0.distance(to: edge.1)
+            if index == 0 && column.attached { return length }
+            guard length > 1e-6 else { return 0 }
+            let along = (edge.1 - edge.0) * (1 / length)
+            var spans: [(Double, Double)] = []
+            for (a, b) in lines {
+                let d = b - a, wallLength = d.length
+                guard wallLength > 1e-6, abs(d.cross(along)) <= parallel * wallLength else { continue }
+                let normal = PlanPoint(x: -d.y / wallLength, y: d.x / wallLength)
+                guard abs((edge.0 - a).dot(normal)) <= 0.05, abs((edge.1 - a).dot(normal)) <= 0.05 else { continue }
+                let t0 = (a - edge.0).dot(along), t1 = (b - edge.0).dot(along)
+                let from = max(0, min(t0, t1)), to = min(length, max(t0, t1))
+                if to - from > 1e-6 { spans.append((from, to)) }
+            }
+            // Куски стены могут заходить друг на друга — каждый сантиметр стороны считается один раз.
+            spans.sort { $0.0 < $1.0 }
+            var covered = 0.0, reach = 0.0
+            for span in spans {
+                let from = max(span.0, reach)
+                if span.1 > from { covered += span.1 - from }
+                reach = max(reach, span.1)
+            }
+            return covered
+        }
+    }
     /// Что детали помещения (короба, ниши, балки, арки, ступени…) добавляют к расчёту — см. `PlanFeatures.extras`.
     var featureExtras: PlanFeatures.Extras { PlanFeatures.extras(self) }
     /// Пол без колонн, коробов и уступов у стен — для напольных покрытий, м².
@@ -192,9 +265,95 @@ extension FloorPlan {
         features = (try? c.decodeIfPresent([PlanFeature].self, forKey: .features)) ?? []
         survey = try? c.decodeIfPresent(RoomSurvey.self, forKey: .survey)
         scan3D = (try? c.decodeIfPresent(RoomScan3D.self, forKey: .scan3D)) ?? nil
+        measure = (try? c.decodeIfPresent(RoomMeasure.self, forKey: .measure)) ?? nil
+        kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
+    }
+}
+
+// MARK: - Выбранный вариант дизайна — один на всё приложение
+
+extension FloorPlan {
+    /// Выбранный вариант: его показывают прогулка, фото 360°, видеоролик, студия, макет, чертежи, сети и смета.
+    /// Хранится порядком: выбранный лежит последним, новый дизайн добавляется в конец — и сразу выбран. Отдельного поля
+    /// нет намеренно: прежние версии приложения и соавторы всегда брали последний вариант — выбор видят и они, а старые
+    /// данные открываются как есть.
+    var chosenProposal: DesignProposal? { proposals.last }
+
+    /// Выбрать вариант. false — такого варианта нет или он уже выбран (сохранять нечего). `editedAt` не трогаем:
+    /// комната не менялась, готовые картинки не устарели.
+    @discardableResult
+    mutating func chooseProposal(_ id: UUID) -> Bool {
+        guard let index = proposals.firstIndex(where: { $0.id == id }), index != proposals.count - 1 else { return false }
+        let picked = proposals.remove(at: index)
+        proposals.append(picked)
+        return true
+    }
+
+    /// Та же комната, как если бы выбрали этот вариант: посмотреть его в 3D или на прогулке, не меняя выбора.
+    func choosing(_ id: UUID?) -> FloorPlan {
+        var copy = self
+        if let id { copy.chooseProposal(id) }
+        return copy
+    }
+
+    /// Убрать вариант. Убрали выбранный — выбранным снова становится тот, что был выбран до него.
+    @discardableResult
+    mutating func removeProposal(_ id: UUID) -> DesignProposal? {
+        guard let index = proposals.firstIndex(where: { $0.id == id }) else { return nil }
+        return proposals.remove(at: index)
+    }
+
+    /// Обмер с двух телефонов. Способ прежняя версия приложения не знает и теряет — берём, где он есть. Сверки рулеткой
+    /// складываются по стенам: у каждой последняя, и только те, что подходят к этим размерам.
+    private func measured(with other: RoomMeasure?) -> RoomMeasure? {
+        guard var out = measure, let other else { return measure ?? other }
+        out.method = out.method ?? other.method
+        let outline = self.outline
+        var last: [Int: RoomMeasure.Check] = [:]
+        for check in out.checks + other.checks where outline.indices.contains(check.wall) && check.date > (last[check.wall]?.date ?? .distantPast) {
+            let length = outline[check.wall].distance(to: outline[(check.wall + 1) % outline.count])
+            if abs(length - check.length) < 0.015 { last[check.wall] = check }
+        }
+        out.checks = last.values.sorted { $0.wall < $1.wall }
+        return out
+    }
+
+    /// Комната, которую правили на двух телефонах: победила более поздняя правка (`self`), а варианты дизайна, которых она
+    /// не знала (`other`), не пропадают — за них платили. Выбранным остаётся вариант победителя. `mine` — комната этого
+    /// iPhone: рендеры лежат в нём, поэтому и запись о них своя. `alive` — вариант не удаляли.
+    func joining(_ other: FloorPlan, mine: FloorPlan, alive: (UUID) -> Bool) -> FloorPlan {
+        let known = Set(proposals.map(\.id))
+        var all = proposals.filter { alive($0.id) }
+        all.insert(contentsOf: other.proposals.filter { !known.contains($0.id) && alive($0.id) }, at: max(0, all.count - 1))
+        let records = Dictionary(mine.proposals.compactMap { item in item.presentation.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        var out = self
+        out.measure = measured(with: other.measure)
+        // Прежняя версия приложения о типе не знает и теряет его — берём, где он есть.
+        out.kind = kind ?? other.kind
+        out.proposals = all.map { proposal in
+            guard let own = records[proposal.id], own != proposal.presentation else { return proposal }
+            var kept = proposal
+            kept.presentation = own
+            return kept
+        }
+        return out
+    }
+
+    /// Свои цены окон и дверей после слияния: `known` — какая из двух верна (проём, здесь, у соавтора).
+    mutating func price(from mine: FloorPlan, _ theirs: FloorPlan, known: (UUID, OpeningOwnPrice?, OpeningOwnPrice?) -> OpeningOwnPrice?) {
+        func prices(_ plan: FloorPlan) -> [UUID: OpeningOwnPrice] {
+            Dictionary(plan.segments.compactMap { item in item.ownPrice.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        }
+        let here = prices(mine), there = prices(theirs)
+        guard !here.isEmpty || !there.isEmpty else { return }
+        for index in segments.indices {
+            let id = segments[index].id, price = known(id, here[id], there[id])
+            guard price != segments[index].ownPrice else { continue }
+            if segments[index].kind == .window { segments[index].window?.ownPrice = price } else { segments[index].door?.ownPrice = price }
+        }
     }
 }
 
@@ -264,10 +423,33 @@ enum FloorPlanBuilder {
         return normalize(FloorPlan(name: name, source: .contour, segments: segments, objects: [], floorPolygon: polygon, ceilingHeight: ceilingHeight, modelFilename: nil))
     }
 
+    /// Высота потолка по стенам скана (длина и высота каждой). Не среднее всех стен: низкая стенка (спинка кухонного
+    /// острова, перила, полустенка) и стены под скатом мансарды ниже 1,9 м потолок не опускают — берутся стены от 1,9 м
+    /// (если их хотя бы 10 % длины), их медиана по длине, затем среднее по длине стен в ±10 см от неё (стена, обрезанная
+    /// по низу балки, тоже не в счёт). Нет стен — nil.
+    static func ceilingHeight(walls: [(length: Double, height: Double)]) -> Double? {
+        let all = walls.filter { $0.length.isFinite && $0.length > 0.05 && $0.height.isFinite && $0.height > 0.3 && $0.height < 12 }
+        let total = all.reduce(0) { $0 + $1.length }
+        guard total > 0 else { return nil }
+        let tall = all.filter { $0.height >= 1.9 }
+        let pool = (tall.reduce(0) { $0 + $1.length } >= 0.1 * total ? tall : all).sorted { $0.height < $1.height }
+        let poolTotal = pool.reduce(0) { $0 + $1.length }
+        var sum = 0.0, median = pool[pool.count - 1].height
+        for item in pool {
+            sum += item.length
+            if sum >= 0.5 * poolTotal - 1e-9 { median = item.height; break }
+        }
+        let near = pool.filter { abs($0.height - median) <= 0.1 }
+        let weight = near.reduce(0) { $0 + $1.length }
+        return weight > 0 ? near.reduce(0) { $0 + $1.height * $1.length } / weight : median
+    }
+
     /// Plan from an AR floor contour (works on any iPhone with ARKit).
     static func fromContour(_ points: [SIMD3<Float>], name: String, ceilingHeight: Double = 2.7) -> FloorPlan? {
         guard points.count >= 3 else { return nil }
-        let polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        var polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        // Углы обходили в любую сторону; хранится контур по часовой стрелке, как у остальных комнат.
+        if PlanMath.signedArea2(polygon) < 0 { polygon.reverse() }
         var segments: [PlanSegment] = []
         for index in polygon.indices {
             segments.append(PlanSegment(kind: .wall, start: polygon[index], end: polygon[(index + 1) % polygon.count], height: ceilingHeight))
@@ -315,8 +497,7 @@ enum FloorPlanBuilder {
             let axis = object.transform.columns.0
             return PlanObject(name: objectName(object.category), center: flat(c), width: Double(object.dimensions.x), depth: Double(object.dimensions.z), rotation: atan2(Double(axis.z), Double(axis.x)), height: Double(object.dimensions.y))
         }
-        let heights = room.walls.map { Double($0.dimensions.y) }
-        let height = heights.isEmpty ? 2.7 : heights.reduce(0, +) / Double(heights.count)
+        let height = Self.ceilingHeight(walls: room.walls.map { (length: Double($0.dimensions.x), height: Double($0.dimensions.y)) }) ?? 2.7
         return normalize(FloorPlan(name: name, source: .lidar, segments: segments, objects: objects, floorPolygon: polygon, ceilingHeight: height, modelFilename: modelFilename))
     }
 

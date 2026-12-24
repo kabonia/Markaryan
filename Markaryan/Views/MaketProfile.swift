@@ -1,637 +1,259 @@
 import SwiftUI
-import UserNotifications
-import Security
 
-// MARK: - «Макет · Профиль и поддержка»: профиль, настройки, данные и аккаунт (выгрузка архивом, удаление),
-// уведомления по важности. Прежний подробный профиль — «Все настройки».
-
-// MARK: Уведомления по важности
-
-/// Что приходит уведомлением. «Ждут вас» — со звуком (платежи, приёмка, доставки), «Для сведения» — без звука.
-enum NotifyKind: String, CaseIterable, Identifiable {
-    case payments, acceptance, deliveries, photoOfDay, crew, nika
-
-    var id: String { rawValue }
-
-    /// Русские ключи.
-    var title: String {
-        switch self {
-        case .payments: "Платежи и акты"
-        case .acceptance: "Приёмка"
-        case .deliveries: "Доставки"
-        case .photoOfDay: "Фото дня от бригады"
-        case .crew: "Сообщения бригады"
-        case .nika: "Советы Ники"
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .payments: "за день до срока и в день"
-        case .acceptance: "когда бригада закончила этап"
-        case .deliveries: "перенос, «везут сегодня»"
-        case .photoOfDay: "в 19:00 — одним уведомлением"
-        case .crew: ""
-        case .nika: "не чаще раза в день"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .payments: "banknote"
-        case .acceptance: "checkmark.shield"
-        case .deliveries: "truck.box"
-        case .photoOfDay: "photo.on.rectangle"
-        case .crew: "bubble.left"
-        case .nika: "sparkles"
-        }
-    }
-
-    /// Со звуком.
-    var important: Bool { self == .payments || self == .acceptance || self == .deliveries }
-}
-
-enum NotifyPrefs {
-    private static func key(_ kind: NotifyKind) -> String { "notify." + kind.rawValue }
-    static let quietKey = "notify.quiet"
-    static let quietFrom = 22
-    static let quietTo = 8
-
-    static func isOn(_ kind: NotifyKind) -> Bool {
-        let defaults = UserDefaults.standard
-        guard defaults.object(forKey: key(kind)) != nil else { return kind != .nika }
-        return defaults.bool(forKey: key(kind))
-    }
-
-    static func set(_ kind: NotifyKind, _ on: Bool) { UserDefaults.standard.set(on, forKey: key(kind)) }
-
-    static var quiet: Bool {
-        get { UserDefaults.standard.object(forKey: quietKey) == nil ? true : UserDefaults.standard.bool(forKey: quietKey) }
-        set { UserDefaults.standard.set(newValue, forKey: quietKey) }
-    }
-
-    /// Тихие часы 22:00–8:00 (кроме «везут сегодня»).
-    static func isQuiet(_ date: Date, calendar: Calendar = .current) -> Bool {
-        let hour = calendar.component(.hour, from: date)
-        return hour >= quietFrom || hour < quietTo
-    }
-
-    /// Звук и важность уведомления по его виду; false — этот вид выключен в «Уведомлениях».
-    @discardableResult
-    static func configure(_ content: UNMutableNotificationContent, _ kind: NotifyKind, at date: Date? = nil) -> Bool {
-        let silent = !kind.important || (quiet && kind != .deliveries && date.map { isQuiet($0) } == true)
-        content.sound = silent ? nil : .default
-        content.interruptionLevel = silent ? .passive : .timeSensitive
-        content.threadIdentifier = kind.rawValue
-        return isOn(kind)
-    }
-}
-
-// MARK: Профиль
+// MARK: - «Профиль»: одно окно из плитки с буквой
+// Кто вы, кредиты точками, четыре частых раздела, «Простой вид» и остальное строками. Настройки, уведомления и разрешения —
+// SettingsViews.swift, данные и удаление — DataAccountView.swift, версия и служебное — AboutView.swift. Имя — одно на приложение
+// (`UserName`), меняют его в «Имя и реквизиты».
 
 struct MaketProfileView: View {
     @EnvironmentObject private var store: AppStore
-    @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var support = SupportCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
-    @ObservedObject private var contacts = ContactsBook.shared
+    @ObservedObject private var login = LoginCenter.shared
+    @AppStorage(MaketUserName.key) private var ownName = ""
+    @AppStorage(HomeSimple.key) private var simple = false
 
-    private var name: String {
-        let p = company.profile
-        if !p.signerName.isEmpty { return p.signerName }
-        if !p.company.isEmpty { return p.company }
-        return "Мой профиль".tr
-    }
-
-    private var initials: String {
-        let words = name.split(separator: " ").prefix(2)
-        let letters = words.compactMap { $0.first.map(String.init) }.joined().uppercased()
-        return letters.isEmpty ? "?" : letters
-    }
+    private var name: String? { UserName.shown(own: ownName, signer: company.profile.signerName) }
+    private var letter: String { UserName.letter(own: ownName, signer: company.profile.signerName) ?? "" }
 
     var body: some View {
-        let unread = support.tickets.first { support.isUnread($0) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 14) {
-                    Text(initials).font(.title2.weight(.bold)).foregroundStyle(.white)
-                        .frame(width: 64, height: 64).background(Theme.accent, in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(String(format: "Объектов: %lld".tr, store.objects.count)).font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                }
-                creditsCard
-                group {
-                    link("house", "Мои объекты", nil, "\(store.objects.count)") { ProjectsTabView() }
-                    link("person.2", "Мастера и магазины", nil, "\(contacts.contacts.count)") { ContactsBookView() }
-                    link("folder", "Мои файлы", "акты, чеки, PDF", "\(store.projectPhotos.count)") { ObjectMediaView() }
-                }
-                group {
-                    link("gearshape", "Настройки", "регион, единицы, тема, Ника", nil) { MaketSettingsView() }
-                    link("bell", "Уведомления", "платежи, доставки, фото дня", nil) { MaketNotificationsView() }
-                    link("lock", "Данные и аккаунт", "выгрузить, удалить", nil) { MaketDataAccountView() }
-                }
-                group {
-                    link("headphones", "Поддержка", unread.map { String(format: "ответ по обращению №%lld".tr, $0.number) }, nil, dot: unread != nil) { SupportView() }
-                    link("questionmark.circle", "Что умеет приложение", nil, nil) { MaketCapabilitiesView() }
-                    link("slider.horizontal.3", "Все настройки", "подробный профиль, как раньше", nil) { ProfileTabView() }
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                person
+                signIn
+                ProfileCreditsCard().padding(.top, 4)
+                tiles
+                simpleRow
+                rows
             }
-            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .readableWidth(720)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(Text("Профиль"))
-        .navigationBarTitleDisplayMode(.inline)
+        .screenBackground()
+        .pageTitle(Text("Профиль"))
         .helperScreen("Профиль")
         .task { await support.refresh() }
+        .task { await login.refresh() }
     }
 
-    private var creditsCard: some View {
-        let credits = billing.me?.enabled == true ? billing.me?.credits : nil
-        let design = MaketPrice.credits(.photoDesign) ?? 0
-        return HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("КРЕДИТЫ").font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(.white.opacity(0.85))
-                Text(credits.map { "\($0)" } ?? "—").font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
-                if let credits, design > 0 {
-                    Text(String(format: "хватит на %lld дизайнов по фото".tr, credits / design)).font(.caption).foregroundStyle(.white.opacity(0.85))
+    /// Буква и имя; имени ещё нет — тем же касанием спрашиваем его.
+    private var person: some View {
+        PlaceLink(place: .requisites) {
+            HStack(spacing: 14) {
+                MaketAvatarTile(letter: letter, size: 72)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: name ?? "Как к вам обращаться?".tr).maketFont(27, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                    Text(verbatim: second).font(.subheadline).foregroundStyle(Theme.muted)
+                        .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "pencil").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44).background(Theme.panel, in: Circle()).accessibilityHidden(true)
             }
-            Spacer()
-            NavigationLink { MaketCreditsView() } label: {
-                Text("Пополнить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 16).padding(.vertical, 10).background(.white, in: Capsule())
-            }
+            .contentShape(Rectangle())
         }
-        .padding(16)
-        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.25), radius: 12, x: 0, y: 6)
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("Изменить имя и реквизиты"))
     }
 
-    private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
-            .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
+    /// Гостю — вход, вошедшему — его номер или почта. Сервер вход не включил — строки нет.
+    @ViewBuilder private var signIn: some View {
+        if let me = login.me {
+            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.checkmark", "Аккаунт", me.shown(.phone) ?? me.shown(.email) ?? "", last: true) }
+        } else if login.state.works {
+            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.plus", "Войти в аккаунт", "объекты и кредиты — на всех ваших телефонах", last: true) }
+        }
     }
 
-    private func link<Destination: View>(_ symbol: String, _ title: String, _ detail: String?, _ value: String?, dot: Bool = false,
-                                         @ViewBuilder destination: @escaping () -> Destination) -> some View {
-        NavigationLink { destination() } label: { MaketProfileRow(symbol: symbol, title: title, detail: detail, value: value, dot: dot) }
-            .buttonStyle(.plain)
+    /// Компания, если она вписана; имени нет — зачем оно; иначе сколько объектов.
+    private var second: String {
+        let firm = company.profile.company.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !firm.isEmpty { return firm }
+        return name == nil ? "имя — для приветствия и ваших документов".tr : String(format: "Объектов: %lld".tr, store.objects.count)
     }
-}
 
-struct MaketProfileRow: View {
-    let symbol: String
-    /// Русский ключ.
-    let title: String
-    /// Уже переведено или русский ключ.
-    var detail: String? = nil
-    var value: String? = nil
-    var dot = false
+    private var tiles: some View {
+        MaketIconTiles {
+            PlaceLink(place: .settings) { MaketIconTile(symbol: "gearshape", title: "Настройки") }
+            PlaceLink(place: .help) { MaketIconTile(symbol: "questionmark.circle", title: "Помощь") }
+            PlaceLink(place: .myFiles) { MaketIconTile(symbol: "folder", title: "Файлы") }
+            ShareLink(item: AppLink.invite) { MaketIconTile(symbol: "paperplane", title: "Другу") }
+                .accessibilityLabel(Text("Отправить другу"))
+        }
+    }
 
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol).font(.body).foregroundStyle(Theme.ink)
-                .frame(width: 34, height: 34).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    /// «Простой вид»: на «Доме» остаётся одно дело и крупные кнопки.
+    private var simpleRow: some View {
+        Toggle(isOn: $simple.animation(.snappy)) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                if let detail, !detail.isEmpty { Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
+                Text("Простой вид").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("крупные кнопки на главном").font(.subheadline).foregroundStyle(Theme.muted)
             }
-            Spacer(minLength: 6)
-            if dot { Circle().fill(Theme.danger).frame(width: 8, height: 8) }
-            if let value { Text(value).font(.subheadline).foregroundStyle(Theme.muted) }
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(minHeight: 68)
+        .softCard(radius: 22)
+        .onChange(of: simple) { _, _ in Haptics.selection() }
+    }
+
+    private var rows: some View {
+        MaketActionGroup {
+            contact
+            PlaceRow(.requisites, "person.text.rectangle", "Имя и реквизиты", "для предложений, договоров и актов", clip: "passport")
+            PlaceRow(.siri, "mic", "Siri и виджеты", "записать трату, не открывая приложение", clip: "voice")
+            PlaceRow(.privacy, "lock", "Данные и аккаунт", "согласие на ИИ, выгрузить, удалить", clip: "shield")
+            PlaceRow(.about, "info.circle", "О приложении", "версия, отправить другу, оценить", last: true)
+        }
+    }
+
+    /// Оператор ответил — строка ведёт прямо в этот разговор.
+    @ViewBuilder private var contact: some View {
+        if let answered = support.tickets.first(where: support.isUnread) {
+            PlaceLink(place: .ticket(answered.id)) {
+                MaketActionRowLabel(symbol: "bubble.left", title: "Написать нам", detail: String(format: "ответ по обращению №%lld".tr, answered.number),
+                                    value: "новый ответ".tr, valueKind: .warning, separator: true)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+        } else {
+            PlaceRow(.support, "bubble.left", "Написать нам", "ответит живой человек")
+        }
     }
 }
 
-// MARK: Кредиты: на что хватит (цены до запуска), пополнение — экран оплаты App Store
-
-struct MaketCreditsView: View {
+/// Остаток точками и словами, на что хватит; касание — «Кредиты». Загрузка — без «0» и прочерка.
+private struct ProfileCreditsCard: View {
     @ObservedObject private var billing = BillingCenter.shared
 
+    private var off: Bool { billing.me?.enabled == false }
+
     var body: some View {
-        let credits = billing.me?.enabled == true ? billing.me?.credits : nil
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(spacing: 2) {
-                    Text(credits.map { "\($0)" } ?? "—").font(.system(size: 64, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                    Text("кредитов на балансе").font(.subheadline).foregroundStyle(Theme.muted)
+        PlaceLink(place: off ? .creditsHistory : .credits) {
+            VStack(alignment: .leading, spacing: 12) {
+                if !off, let credits = billing.shownCredits, credits > 0 { CreditDots(count: credits) }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: billing.balance.text).maketFont(24, .semibold, relativeTo: .title2, digits: true).tracking(-0.7)
+                        .foregroundStyle(Theme.ink).contentTransition(.numericText()).lineLimit(2).minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity)
-                HStack {
-                    Text("На что хватит").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Text("цена — всегда до запуска").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    price("Дизайн по фото", MaketPrice.credits(.photoDesign))
-                    price("План по фото", MaketPrice.credits(.planPhoto))
-                    price("Рендер HD", MaketPrice.credits(.renderHD))
-                    price("Кино‑прогулка", MaketPrice.cine(frames: 4), from: true)
-                }
-                .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                NavigationLink { BillingView() } label: {
-                    Text("Пополнить").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity, minHeight: 52).background(Theme.accentGradient, in: Capsule())
-                }
-                NavigationLink { CreditsHistoryView(filter: .all) } label: {
-                    MaketProfileRow(symbol: "clock.arrow.circlepath", title: "На что ушли кредиты")
-                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                Text("Не получилось — кредиты вернутся сами. Вопросы Нике, скан, рулетка и калькуляторы — бесплатно.")
-                    .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                if let line { Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.muted) }
             }
-            .padding(16)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
         }
-        .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(Text("Кредиты"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await billing.refresh() }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .task { if billing.me == nil { await billing.refreshBalance() } }
     }
 
-    private func price(_ title: String, _ credits: Int?, from: Bool = false) -> some View {
-        HStack {
-            Text(title.tr).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-            Spacer()
-            Text((from && credits != nil ? "от ".tr : "") + MaketPrice.label(credits)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
-        }
-        .padding(.vertical, 6)
+    private var line: String? {
+        guard !off else { return "На что ушли".tr }
+        guard let credits = billing.shownCredits else { return nil }
+        return CreditGift.line(billing.me) ?? CreditBuys.line(credits, me: billing.me)
     }
 }
 
-// MARK: Настройки
+// MARK: Выбор темы
 
-struct MaketSettingsView: View {
-    @EnvironmentObject private var store: AppStore
-    @ObservedObject private var appearance = AppearanceCenter.shared
-    @ObservedObject private var memory = AssistantMemory.shared
-    @State private var imperial = Units.imperial
-    @State private var pickRegion = false
+/// Выбор темы — три карточки с видом экрана: «Чёрный», «Светлый» и «Авто» (по солнцу).
+/// Цвета карточек постоянные — каждая показывает свою тему, какая бы ни стояла сейчас.
+struct MaketThemeChooser: View {
+    @Binding var mode: AppearanceMode
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header("Цены и единицы")
-                card {
-                    Button { pickRegion = true } label: {
-                        MaketProfileRow(symbol: "globe", title: "Регион и цены", detail: "для сметы и закупки", value: store.userRegion?.city ?? store.projectCity)
-                    }
-                    .buttonStyle(.plain)
-                    HStack(spacing: 14) {
-                        icon("ruler")
-                        Text("Единицы").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Spacer()
-                        Picker("Единицы", selection: $imperial) {
-                            Text("м, м²").tag(false)
-                            Text("ft").tag(true)
+        HStack(spacing: 10) {
+            ForEach(AppearanceMode.allCases) { item in
+                swatch(item)
+            }
+        }
+    }
+
+    private func swatch(_ item: AppearanceMode) -> some View {
+        let selected = item == mode
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return Button {
+            guard item != mode else { return }
+            Haptics.selection()
+            mode = item
+        } label: {
+            VStack(spacing: 7) {
+                preview(item)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 76)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(selected ? Theme.fill : Theme.stroke, lineWidth: selected ? 2.5 : 1))
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.body.weight(.semibold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(Theme.onAccent, Theme.fill)
+                                .padding(6)
+                                .transition(.scale.combined(with: .opacity))
                         }
-                        .pickerStyle(.segmented).frame(width: 130)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    Button { openSettings() } label: {
-                        MaketProfileRow(symbol: "character.bubble", title: "Язык", value: Locale.current.localizedString(forLanguageCode: AppLanguage.code) ?? AppLanguage.code)
-                    }
-                    .buttonStyle(.plain)
-                }
-                header("Вид")
-                card {
-                    HStack(spacing: 14) {
-                        icon("sun.max")
-                        Text("Тема").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Spacer()
-                        Picker("Тема", selection: $appearance.mode) {
-                            ForEach(AppearanceMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
-                        }
-                        .pickerStyle(.segmented).frame(width: 190)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    Button { openSettings() } label: {
-                        MaketProfileRow(symbol: "textformat.size", title: "Крупный текст", detail: "как в настройках iPhone")
-                    }
-                    .buttonStyle(.plain)
-                    NavigationLink { MaketPermissionsView() } label: {
-                        MaketProfileRow(symbol: "hand.raised", title: "Разрешения", detail: "что приложение может")
-                    }
-                    .buttonStyle(.plain)
-                }
-                header("Ника")
-                card {
-                    NavigationLink { AssistantSettingsView() } label: {
-                        MaketProfileRow(symbol: "waveform", title: "Голос и ответы Ники")
-                    }
-                    .buttonStyle(.plain)
-                    NavigationLink { AssistantSettingsView() } label: {
-                        MaketProfileRow(symbol: "brain", title: "Что помнит и что видит", value: "\(memory.memory.facts.count)")
-                    }
-                    .buttonStyle(.plain)
-                }
+                Text(item.title.tr)
+                    .font(.footnote.weight(selected ? .bold : .semibold))
+                    .foregroundStyle(selected ? Theme.ink : Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
-            .padding(16)
+            .contentShape(Rectangle())
+            .animation(.snappy(duration: 0.25), value: selected)
         }
-        .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(Text("Настройки"))
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $pickRegion) { RegionPickerView() }
-        .onChange(of: imperial) { _, value in Units.imperial = value; Haptics.selection() }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityLabel(Text(item.title.tr))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func header(_ title: String) -> some View {
-        Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 4)
-    }
-
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
-            .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-    }
-
-    private func icon(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.body).foregroundStyle(Theme.ink)
-            .frame(width: 34, height: 34).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func openSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-    }
-}
-
-// MARK: Уведомления
-
-struct MaketNotificationsView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var states: [NotifyKind: Bool] = [:]
-    @State private var quiet = NotifyPrefs.quiet
-    @State private var denied = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Label("Только то, что ждёт вас. Остальное — в ленте объекта, без звука.", systemImage: "bell")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-                if denied {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    } label: {
-                        Label("Уведомления выключены в настройках iPhone — включить", systemImage: "exclamationmark.triangle")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
-                    }
-                }
-                section("Ждут вас", "со звуком", kinds: NotifyKind.allCases.filter(\.important))
-                section("Для сведения", "без звука", kinds: NotifyKind.allCases.filter { !$0.important })
-                Text("Тихие часы").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                HStack(spacing: 14) {
-                    Image(systemName: "moon").font(.body).foregroundStyle(Theme.ink)
-                        .frame(width: 34, height: 34).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Не беспокоить").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("кроме «везут сегодня»").font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Text(verbatim: "22:00–8:00").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Toggle("", isOn: $quiet).labelsHidden().tint(Theme.accent)
-                }
-                .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    @ViewBuilder
+    private func preview(_ item: AppearanceMode) -> some View {
+        switch item {
+        case .day: ThemeSwatchFace(day: true)
+        case .evening: ThemeSwatchFace(day: false)
+        case .auto:
+            HStack(spacing: 0) {
+                ThemeSwatchFace(day: true, showsPlate: false).frame(maxWidth: .infinity).clipped()
+                ThemeSwatchFace(day: false, showsPlate: false).frame(maxWidth: .infinity).clipped()
             }
-            .padding(16)
-        }
-        .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(Text("Уведомления"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            for kind in NotifyKind.allCases { states[kind] = NotifyPrefs.isOn(kind) }
-        }
-        .task {
-            let settings = await UNUserNotificationCenter.current().notificationSettings()
-            denied = settings.authorizationStatus == .denied
-        }
-        .onChange(of: quiet) { _, value in NotifyPrefs.quiet = value }
-    }
-
-    private func section(_ title: String, _ note: String, kinds: [NotifyKind]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                Spacer()
-                Text(note.tr).font(.footnote).foregroundStyle(Theme.muted)
+            .overlay {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(8)
+                    .background(Theme.fill, in: MaketPlate())
             }
-            VStack(spacing: 0) {
-                ForEach(kinds) { kind in
-                    HStack(spacing: 14) {
-                        Image(systemName: kind.symbol).font(.body).foregroundStyle(Theme.ink)
-                            .frame(width: 34, height: 34).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(kind.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                            if !kind.detail.isEmpty { Text(kind.detail.tr).font(.footnote).foregroundStyle(Theme.muted) }
-                        }
-                        Spacer()
-                        Toggle("", isOn: Binding(get: { states[kind] ?? NotifyPrefs.isOn(kind) },
-                                                 set: { value in states[kind] = value; NotifyPrefs.set(kind, value); Haptics.selection() }))
-                            .labelsHidden().tint(Theme.accent)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                }
-            }
-            .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 }
 
-// MARK: Данные и аккаунт
-
-/// Выгрузить всё одним архивом (zip) и удалить данные приложения. Входа по логину нет — «аккаунт» это данные этой установки:
-/// объекты, фото, сметы, ID установки с кредитами. Удаление стирает их при следующем запуске, до чтения данных.
-enum AccountData {
-    static let wipeKey = "account.wipePending"
-
-    /// Папки с данными приложения.
-    static var folders: [URL] {
-        let fm = FileManager.default
-        return [fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
-                fm.urls(for: .documentDirectory, in: .userDomainMask).first].compactMap { $0 }
-    }
-
-    /// Сколько места занимают данные, байт.
-    static func size() -> Int64 {
-        var total: Int64 = 0
-        for folder in folders {
-            guard let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { continue }
-            for case let url as URL in items {
-                total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-            }
-        }
-        return total
-    }
-
-    /// Архив всех данных: копия папок → zip средствами системы (NSFileCoordinator .forUploading).
-    static func archive() throws -> URL {
-        let fm = FileManager.default
-        let stamp = Date().formatted(.iso8601.year().month().day())
-        let root = fm.temporaryDirectory.appendingPathComponent("Export-\(UUID().uuidString)", isDirectory: true)
-        let folder = root.appendingPathComponent(Brand.name.replacingOccurrences(of: " ", with: "-") + "-" + stamp, isDirectory: true)
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        for source in folders where fm.fileExists(atPath: source.path) {
-            try? fm.copyItem(at: source, to: folder.appendingPathComponent(source.lastPathComponent, isDirectory: true))
-        }
-        var result: URL?
-        var failure: Error?
-        var coordinationError: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &coordinationError) { zipped in
-            let target = root.appendingPathComponent(folder.lastPathComponent + ".zip")
-            do {
-                try fm.copyItem(at: zipped, to: target)
-                result = target
-            } catch {
-                failure = error
-            }
-        }
-        try? fm.removeItem(at: folder)
-        if let coordinationError { throw coordinationError }
-        if let failure { throw failure }
-        guard let result else { throw CocoaError(.fileWriteUnknown) }
-        return result
-    }
-
-    /// Стереть всё при следующем запуске (из `MarkaryanApp.init`, до чтения данных).
-    static func scheduleWipe() { UserDefaults.standard.set(true, forKey: wipeKey) }
-
-    /// Вызывается до создания AppStore: папки, настройки, связка ключей приложения.
-    static func wipeIfPending() {
-        guard UserDefaults.standard.bool(forKey: wipeKey) else { return }
-        let fm = FileManager.default
-        for folder in folders + [fm.urls(for: .cachesDirectory, in: .userDomainMask).first].compactMap({ $0 }) {
-            for item in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { try? fm.removeItem(at: item) }
-        }
-        for kind in [kSecClassGenericPassword, kSecClassInternetPassword, kSecClassKey] {
-            SecItemDelete([kSecClass as String: kind] as CFDictionary)
-        }
-        if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-    }
-}
-
-struct MaketDataAccountView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var size: Int64 = 0
-    @State private var archive: URL?
-    @State private var preparing = false
-    @State private var error: String?
-    @State private var confirmDelete = false
-    @State private var deleted = false
+/// Лицо карточки темы: страница темы, на ней карточка с «Аа» и жёлтой кнопкой.
+private struct ThemeSwatchFace: View {
+    let day: Bool
+    var showsPlate = true
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Ваши данные").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                card {
-                    if let archive {
-                        ShareLink(item: archive) {
-                            MaketProfileRow(symbol: "square.and.arrow.up", title: "Отправить архив", detail: archive.lastPathComponent)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Button { Task { await prepare() } } label: {
-                            HStack {
-                                MaketProfileRow(symbol: "arrow.down.doc", title: "Выгрузить всё", detail: "планы, сметы, фото, акты — архивом")
-                                if preparing { ProgressView().padding(.trailing, 12) }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(preparing)
-                    }
-                    NavigationLink { ObjectMediaView() } label: {
-                        MaketProfileRow(symbol: "photo.on.rectangle", title: "Фото и файлы",
-                                        detail: ByteCountFormatter.string(fromByteCount: size, countStyle: .file) + " · " + String(format: "%lld фото".tr, store.projectPhotos.count))
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let error { Text(error).font(.footnote).foregroundStyle(Theme.danger) }
-                Label("Фото уходят в ИИ только для вашей задачи — с ценой до запуска. Мастера видят только своё.", systemImage: "lock")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+        ZStack {
+            page
+            if showsPlate {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Без входа тоже можно").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text("Всё хранится на этом iPhone и переезжает на новый вместе с резервной копией iCloud. Вход через Apple или по номеру — скоро: тогда семья и бригада зайдут по ссылке.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                    Text(verbatim: "Аа").font(.system(size: 17, weight: .semibold)).foregroundStyle(ink)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.fill).frame(width: 44, height: 12)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                Text("Документы").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                card {
-                    if let privacy = BillingView.privacyURL {
-                        Link(destination: privacy) { MaketProfileRow(symbol: "doc.text", title: "Политика конфиденциальности") }.buttonStyle(.plain)
-                    }
-                    Link(destination: BillingView.termsURL) { MaketProfileRow(symbol: "doc.text", title: "Условия использования") }.buttonStyle(.plain)
-                }
-                card {
-                    Button { confirmDelete = true } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "trash").font(.body).foregroundStyle(Theme.danger)
-                                .frame(width: 34, height: 34).background(Theme.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Удалить аккаунт").font(.body.weight(.semibold)).foregroundStyle(Theme.danger)
-                                Text("сначала предложим выгрузить всё").font(.footnote).foregroundStyle(Theme.muted)
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 10)
-                    }
-                    .buttonStyle(.plain)
-                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .padding(16)
         }
-        .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(Text("Данные и аккаунт"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task { size = await Task.detached(priority: .utility) { AccountData.size() }.value }
-        .confirmationDialog("Удалить аккаунт?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            if archive == nil {
-                Button("Сначала выгрузить всё") { Task { await prepare() } }
-            }
-            Button("Удалить всё", role: .destructive) {
-                AccountData.scheduleWipe()
-                deleted = true
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Удалятся объекты, фото, сметы, кредиты на балансе и настройки на этом iPhone. Вернуть будет нельзя. Подписку отменяют в настройках App Store.")
-        }
-        .alert("Аккаунт удалён", isPresented: $deleted) {
-            Button("Закрыть приложение", role: .destructive) { exit(0) }
-        } message: {
-            Text("Данные сотрутся при следующем запуске — приложение откроется как новое.")
-        }
+        .accessibilityHidden(true)
     }
 
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
-            .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-    }
-
-    private func prepare() async {
-        preparing = true
-        error = nil
-        defer { preparing = false }
-        do {
-            archive = try await Task.detached(priority: .userInitiated) { try AccountData.archive() }.value
-            Haptics.success()
-        } catch {
-            self.error = "Не удалось собрать архив: ".tr + error.localizedDescription
-        }
-    }
+    private var page: Color { Theme.rgb(day ? 0xECECE9 : 0x0B0B0C) }
+    private var card: Color { Theme.rgb(day ? 0xFFFFFF : 0x1A1A1C) }
+    private var ink: Color { Theme.rgb(day ? 0x17181A : 0xF5F5F2) }
 }

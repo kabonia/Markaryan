@@ -1,371 +1,624 @@
 import SwiftUI
+import UIKit
 
-// Дизайн‑система светлой темы «в духе Planner»: фон‑меш, стекло, белые карточки с мягкой тенью, объёмные
-// иконки‑плитки, капсулы‑переключатели, герои с фото и движение. Цвета и радиусы — в `Theme` (Core/Brand.swift).
-// Всё работает с iOS 17; Liquid Glass включается только на iOS 26.
+// Дизайн‑система вида «Площадка»: ровный бетонный фон, белые карточки с короткой тенью, графитовые плашки и один
+// сигнальный жёлтый для действия и выбранного. Цвета и скругления — в `Theme` (Core/Brand.swift). Имена деталей прежние
+// (Glass…, Mesh…) — экраны собираются как были, стекла, пятен и бликов в них больше нет. Всё работает с iOS 17.
 
 // MARK: - Шрифты
 
-extension Font {
-    /// Крупный заголовок экрана: 34 heavy (largeTitle, растёт с Dynamic Type). Трекинг −1.1 — `.screenTitleStyle()`.
-    static var screenTitle: Font { .largeTitle.weight(.heavy) }
-    /// Заголовок секции: 22 heavy (title2). Трекинг −0.6 — `.sectionTitleStyle()`.
-    static var sectionTitle: Font { .title2.weight(.heavy) }
-    /// Заголовок карточки: 17 semibold (headline).
-    static var cardTitle: Font { .headline }
-    /// Заголовок маленькой карточки или строки: 15 semibold.
-    static var cardTitleSmall: Font { .subheadline.weight(.semibold) }
-    /// Подпись: 13 medium (цвет — `Theme.muted`).
-    static var captionMedium: Font { .footnote.weight(.medium) }
-    /// Мелкая подпись: 12 medium.
-    static var captionSmall: Font { .caption.weight(.medium) }
-    /// Подпись кнопки: 16 bold.
-    static var buttonLabel: Font { .callout.weight(.bold) }
-    /// Крупное число в карточке (сумма, площадь): 22 heavy с моноширинными цифрами.
-    static var metric: Font { .title2.weight(.heavy).monospacedDigit() }
+/// Размер по правилам вида, который растёт вместе с «Крупным шрифтом» iPhone. Обычный `.system(size:)` не растёт —
+/// поэтому числа из макетов ставим через `.maketFont(15, .semibold)`.
+struct MaketFontModifier: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    private let weight: Font.Weight
+    private let digits: Bool
+
+    init(_ size: CGFloat, weight: Font.Weight, relativeTo style: Font.TextStyle, digits: Bool) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+        self.weight = weight
+        self.digits = digits
+    }
+
+    func body(content: Content) -> some View {
+        let font = Font.system(size: size, weight: weight)
+        return content.font(digits ? font.monospacedDigit() : font)
+    }
 }
 
 extension View {
-    /// Крупный заголовок экрана: 34 heavy, трекинг −1.1, цвет ink.
+    /// Шрифт точного размера, который растёт с настройкой iPhone. Текст не мельче 13; цена, ошибка, причина — 15.
+    /// `digits` — цифры одинаковой ширины (суммы, проценты).
+    func maketFont(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body,
+                   digits: Bool = false) -> some View {
+        modifier(MaketFontModifier(size, weight: weight, relativeTo: style, digits: digits))
+    }
+}
+
+extension Font {
+    /// Крупный заголовок экрана: 34, самый жирный. Трекинг −1.1 — `.screenTitleStyle()`.
+    static var screenTitle: Font { .largeTitle.weight(.semibold) }
+    /// Заголовок раздела: 22, самый жирный. Трекинг −0.6 — `.sectionTitleStyle()`.
+    static var sectionTitle: Font { .title2.weight(.semibold) }
+    /// Заголовок карточки: 17 bold.
+    static var cardTitle: Font { .headline.weight(.semibold) }
+    /// Заголовок маленькой карточки или строки: 15 bold.
+    static var cardTitleSmall: Font { .subheadline.weight(.semibold) }
+    /// Подпись: 13 medium (цвет — `Theme.muted`). Мельче 13 в приложении ничего нет.
+    static var captionMedium: Font { .footnote.weight(.medium) }
+    static var captionSmall: Font { .footnote.weight(.medium) }
+    /// Подпись кнопки в строке: 17 heavy.
+    static var buttonLabel: Font { .headline.weight(.semibold) }
+    /// Крупное число в карточке (сумма, площадь): 22 с моноширинными цифрами.
+    static var metric: Font { .title2.weight(.semibold).monospacedDigit() }
+}
+
+extension View {
+    /// Крупный заголовок экрана: 34, самый жирный и плотный, цвет ink.
     func screenTitleStyle() -> some View { font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink) }
-    /// Заголовок секции: 22 heavy, трекинг −0.6, цвет ink.
+    /// Название листа снизу: 27, одной строкой — лист уже экрана, а справа от названия крестик. Длинное сжимается до 0,8,
+    /// на самом крупном шрифте приложения (xxxLarge) — до 0,7, чтобы не обрезалось на узком iPhone.
+    func windowTitleStyle(lines: Int = 1) -> some View { modifier(MaketWindowTitle(lines: lines)) }
+    /// Заголовок раздела: 22, самый жирный и плотный, цвет ink.
     func sectionTitleStyle() -> some View { font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink) }
-    /// Подпись под заголовком или в карточке: 13 medium, цвет muted.
-    func captionStyle() -> some View { font(.captionMedium).foregroundStyle(Theme.muted) }
+    /// Подпись под заголовком или в карточке: 15, цвет muted.
+    func captionStyle() -> some View { font(.subheadline).foregroundStyle(Theme.muted) }
+}
+
+/// Название листа — см. `windowTitleStyle()`.
+private struct MaketWindowTitle: ViewModifier {
+    let lines: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content
+            .maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
+            .lineLimit(typeSize.isAccessibilitySize ? max(lines, 2) : lines)
+            .minimumScaleFactor(typeSize >= .xxxLarge ? 0.7 : 0.8)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension String {
+    /// Сколько строк дать надписи плитки: одному слову — одну (оно сожмётся), а не две — иначе система рвёт его по слогам.
+    var wordLines: Int { contains { $0.isWhitespace || $0 == "-" || $0 == "‑" || $0 == "/" } ? 2 : 1 }
+}
+
+extension View {
+    /// Слова в узкой строке целиком, без переноса по слогам. Своего выключателя у SwiftUI нет: переносы он берёт из словаря
+    /// языка набора, поэтому называем язык с другим алфавитом — в нём этих слов нет. Китайский не трогаем: там от языка
+    /// зависит начертание. `spoken` — тот же текст: VoiceOver читает его на языке приложения.
+    /// Только у `Text(verbatim: "…".tr)`: строка‑ключ `Text("…")` несёт язык перевода с собой, и слова всё равно рвутся.
+    func wholeWords(_ spoken: String) -> some View {
+        let code = AppLanguage.code
+        return typesettingLanguage(Locale.Language(identifier: code.hasPrefix("ru") ? "en" : "ru"), isEnabled: !code.hasPrefix("zh"))
+            .accessibilityLabel(Text(verbatim: spoken))
+    }
+}
+
+extension View {
+    /// Содержимое чёрной плашки (`Theme.bar`). Она чёрная и в светлой теме, а обычные цвета там тоже тёмные: без этого текст,
+    /// значки и выбранный пункт на ней не видны. Ставится перед `.background(Theme.bar)`.
+    func onDarkBar() -> some View { environment(\.colorScheme, .dark) }
+}
+
+// MARK: - Форма плашек
+
+/// Форма кнопок, чипов, меток и плашек вида: низкие — капсула, высокие (плитка, карточка) — скругление не больше `limit × 2`.
+/// Чип 44 pt и кнопка 56 pt — капсула, плитка 70 pt — 28.
+struct MaketPlate: InsettableShape {
+    var limit: CGFloat = 14
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let box = rect.insetBy(dx: inset, dy: inset)
+        guard box.width > 0, box.height > 0 else { return Path() }
+        let radius = max(0, min(limit * 2, min(rect.width, rect.height) / 2) - inset)
+        return Path(roundedRect: box, cornerRadius: radius, style: .continuous)
+    }
+
+    func inset(by amount: CGFloat) -> MaketPlate {
+        var copy = self
+        copy.inset += amount
+        return copy
+    }
+}
+
+/// Форма кнопок шапки — одна на всё приложение: значок стоит в круге, слово («Ещё», «Отправить») — в капсуле той же высоты.
+/// Свой тип, а не `Circle` и `Capsule`: те в `glassSurface` и `glassPanel` нарочно становятся плашками (`MaketShapes`).
+struct MaketRound: InsettableShape {
+    /// Высота и наименьшая ширина кнопки шапки — как у системных кнопок iOS 26.
+    static let side: CGFloat = 44
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let box = rect.insetBy(dx: inset, dy: inset)
+        guard box.width > 0, box.height > 0 else { return Path() }
+        return Path(roundedRect: box, cornerRadius: min(box.width, box.height) / 2, style: .circular)
+    }
+
+    func inset(by amount: CGFloat) -> MaketRound {
+        var copy = self
+        copy.inset += amount
+        return copy
+    }
 }
 
 // MARK: - Фон
 
-/// Фон‑«меш» светлой темы: мягкие цветные пятна поверх #F5F6FA — голубое слева вверху, персиковое справа вверху,
-/// мятное внизу, сиреневое справа. Ставьте на корни вкладок и онбординг: `.screenBackground()` или
-/// `.background { MeshBackground() }`. Сам заходит под безопасные зоны и не ловит касания.
+/// Фон экрана — ровный бетон `Theme.background` (вечером графит), без пятен и движения. Ставьте на корни экранов:
+/// `.screenBackground()` или `.background { MeshBackground() }`. Сам заходит под безопасные зоны и не ловит касания.
 struct MeshBackground: View {
-    /// Сила пятен: 1 — как на макетах, 0.5 — спокойнее.
+    /// Прежние настройки пятен — на ровный фон не влияют.
     var intensity: Double = 1
+    var drifting = true
 
     var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            let scale = min(max(size.width / 390, 1), 2.2)
-            ZStack {
-                Theme.meshBase
-                spot(Theme.meshBlue, 0.30, radii: CGSize(width: 420, height: 320), at: CGPoint(x: -0.10, y: -0.05), size: size, scale: scale)
-                spot(Theme.meshPeach, 0.28, radii: CGSize(width: 380, height: 300), at: CGPoint(x: 1.10, y: 0.08), size: size, scale: scale)
-                spot(Theme.meshMint, 0.28, radii: CGSize(width: 520, height: 420), at: CGPoint(x: 0.40, y: 1.05), size: size, scale: scale)
-                spot(Theme.meshLilac, 0.22, radii: CGSize(width: 300, height: 260), at: CGPoint(x: 1.00, y: 0.70), size: size, scale: scale)
-            }
-            .frame(width: size.width, height: size.height)
-            .clipped()
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    /// Одно пятно: эллипс с радиусами `radii`, к 62 % радиуса цвет растворяется (как radial-gradient на макете).
-    private func spot(_ color: Color, _ opacity: Double, radii: CGSize, at point: CGPoint, size: CGSize, scale: CGFloat) -> some View {
-        EllipticalGradient(
-            stops: [
-                Gradient.Stop(color: color.opacity(opacity * intensity), location: 0),
-                Gradient.Stop(color: color.opacity(0), location: 0.62)
-            ],
-            center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5
-        )
-        .frame(width: radii.width * 2 * scale, height: radii.height * 2 * scale)
-        .position(x: point.x * size.width, y: point.y * size.height)
+        Theme.background
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
 extension View {
-    /// Фон экрана: `MeshBackground` (корни вкладок, онбординг) или ровный `Theme.background` (плотные экраны).
+    /// Фон экрана: ровный бетон. `mesh` оставлен для старых вызовов — фон один и тот же.
     func screenBackground(mesh: Bool = true) -> some View {
-        background {
-            if mesh { MeshBackground() } else { Theme.background.ignoresSafeArea() }
+        background { MeshBackground() }
+    }
+
+    /// Системная прокрутка (`Form`, `List`) на фоне приложения вместо серого фона iPhone. Обычно хватает `MaketForm` и
+    /// `MaketList` — там это уже стоит вместе с цветом строк.
+    func maketForm() -> some View { modifier(MaketFormModifier()) }
+}
+
+/// Окно‑анкета: как `Form`, но на странице «Площадки» и с её карточками‑строками (вечером #26282B, а не чёрные iPhone).
+/// Новые анкеты — только так: фон и строки не забудутся.
+struct MaketForm<Content: View>: View {
+    @Environment(\.colorScheme) private var scheme
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        Form { MaketFormRows(evening: scheme == .dark) { content } }
+            .maketForm()
+    }
+}
+
+/// Список строк (`List`) в том же виде — см. `MaketForm`.
+struct MaketList<Content: View>: View {
+    @Environment(\.colorScheme) private var scheme
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        List { MaketFormRows(evening: scheme == .dark) { content } }
+            .maketForm()
+    }
+}
+
+/// Заголовок раздела анкеты — тот же, что над карточками на обычных страницах.
+struct MaketFormHeader: View {
+    private let title: String
+
+    /// Русский ключ.
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).textCase(nil)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Цвет строк сразу всем секциям. Днём строки и так белые — оставляем системные: у них видно нажатие.
+private struct MaketFormRows<Content: View>: View {
+    let evening: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Group { content() }
+            .listRowBackground(evening ? Theme.panel : nil)
+    }
+}
+
+/// Фон окна‑анкеты — см. `maketForm()`.
+private struct MaketFormModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            // iPad: анкета — той же колонкой, что и остальные экраны, а не во всю ширину.
+            .readableWidth()
+            .background { MeshBackground() }
+            .toggleStyle(MaketToggleStyle())
+            .tint(Theme.accent)
+    }
+}
+
+// MARK: - Переключатель
+
+/// Переключатель вида: включён — жёлтый, в обеих темах. Ставится у корня приложения (`appearanceRoot`), поэтому отдельно
+/// красить каждый `Toggle` не нужно.
+struct MaketToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .tint(Theme.fill)
+    }
+}
+
+/// Ход со значением — линейкой (`MaketRuler`) на любом экране: `ProgressView(value: 0.4)` ничего больше не нужно.
+/// Без значения — обычное системное колёсико. Ставится у корня приложения (`appearanceRoot`).
+/// Поверх тёмной сцены или затемнения — `.environment(\.colorScheme, .dark)`: деления и пустая часть станут светлыми.
+struct MaketProgressStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        if let fraction = configuration.fractionCompleted {
+            VStack(alignment: .leading, spacing: 6) {
+                configuration.label
+                MaketRuler(progress: fraction, marks: 5, minor: 4, height: 14)
+                configuration.currentValueLabel
+            }
+        } else {
+            ProgressView(configuration).progressViewStyle(.circular)
         }
     }
 }
 
-// MARK: - Стекло
+// MARK: - Плашки поверх сцен
 
-/// Тон стекла.
+/// Тон плашки: где она стоит.
 enum GlassTone {
-    /// Светлое стекло и тёмный текст — по умолчанию; подходит и для кнопок поверх камеры и 3D.
+    /// Светлая карточка и тёмный текст — по умолчанию; кнопки на странице и поверх светлой 3D‑сцены.
     case light
-    /// Тёмное стекло и белый текст — HUD поверх камеры и тёмных сцен.
+    /// Графит и белый текст — поверх камеры и тёмных сцен.
     case dark
-    /// Полупрозрачное белое стекло поверх фото героя, белый текст.
+    /// Графит и белый текст — поверх фото.
     case photo
 }
 
-/// Стекло в любой форме. На iOS 26 — Liquid Glass (`glassEffect`), раньше — `.ultraThinMaterial`
-/// с белой обводкой и мягкой тенью. Удобнее через `.glassCard()` и `.glassSurface(in:)`.
+/// Плашка в любой форме: ровная заливка по тону и короткая тень. Капсулы и кружки прежнего вида становятся плашками
+/// `MaketPlate` — вид кнопок один на всех экранах. Удобнее через `.glassCard()` и `.glassSurface(in:)`.
 struct GlassSurfaceModifier<S: Shape>: ViewModifier {
     let shape: S
     var tone: GlassTone = .light
     var interactive = false
-    /// «Вечер»: светлое стекло становится тёмным — текст на нём (`Theme.ink`) вечером светлый.
-    @Environment(\.colorScheme) private var scheme
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            // Форма стекла — зона касания: кнопка нажимается по всей плашке, а не только по тексту и значку.
-            content.glassEffect(liquidGlass, in: shape).contentShape(shape)
-        } else {
-            content.background { fallback }
-        }
+    func body(content: Content) -> some View {
+        let plate = MaketShapes.plate(shape)
+        return content
+            .background { MaketCardSurface(shape: plate, fill: fill, raised: tone == .light) }
+            // Форма плашки — зона касания: кнопка нажимается по всей плашке, а не только по тексту и значку.
+            .contentShape(plate)
     }
 
-    @available(iOS 26.0, *)
-    private var liquidGlass: Glass {
-        let base: Glass
-        switch tone {
-        // Светлое стекло подкрашено белым, чтобы и над тёмной камерой оставаться светлым (тёмный текст читается).
-        case .light: base = Glass.regular.tint(Theme.panel.opacity(0.35))
-        case .dark: base = Glass.regular.tint(Color.black.opacity(0.35))
-        case .photo: base = Glass.regular.tint(Color.black.opacity(0.16))
-        }
-        // `.interactive()` не включаем: на iOS 26 такое стекло само забирает касание, и кнопка под ним срабатывала
-        // не с первого раза. Отклик на нажатие даёт стиль кнопки (утопление), так что вид не меняется.
-        return base
-    }
+    private var fill: Color { tone == .light ? Theme.panel : Theme.darkGlass }
+}
 
-    /// iOS 17–25: материал + лёгкая заливка тона + обводка + тень (тень — от формы, не от текста).
-    private var fallback: some View {
-        ZStack {
-            shape.fill(.ultraThinMaterial)
-                .environment(\.colorScheme, tone == .light ? scheme : .dark)
-                .shadow(color: tone == .light ? Theme.glassShadow : Color.black.opacity(0.12), radius: tone == .light ? 14 : 8, x: 0, y: tone == .light ? 8 : 4)
-            shape.fill(tintFill)
-            shape.stroke(strokeColor, lineWidth: 1)
-        }
-    }
-
-    private var tintFill: Color {
-        switch tone {
-        case .light: return Theme.panel.opacity(scheme == .dark ? 0.5 : 0.38)
-        case .dark: return Theme.darkGlass
-        case .photo: return Color.white.opacity(0.12)
-        }
-    }
-
-    private var strokeColor: Color {
-        switch tone {
-        case .light: return Theme.glassStroke
-        case .dark: return Color.white.opacity(0.16)
-        case .photo: return Color.white.opacity(0.35)
-        }
+/// Замена прежних капсул и кружков на плашки вида.
+enum MaketShapes {
+    static func plate<S: Shape>(_ shape: S) -> AnyShape {
+        if shape is Capsule || shape is Circle { return AnyShape(MaketPlate()) }
+        return AnyShape(shape)
     }
 }
 
 extension View {
-    /// Стеклянная карточка (скругление 22 по умолчанию) — для блоков поверх 3D, фото и фона‑меша.
+    /// Карточка поверх 3D, фото и страницы (скругление до 18).
     func glassCard(radius: CGFloat = Theme.Radius.card, tone: GlassTone = .light) -> some View {
-        modifier(GlassSurfaceModifier(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), tone: tone))
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.fit(radius), style: .continuous)
+        return modifier(GlassSurfaceModifier(shape: shape, tone: tone))
     }
 
-    /// Стекло в заданной форме: `.glassSurface(in: Capsule())`, `.glassSurface(in: Circle(), tone: .dark)`.
-    /// `interactive` — на iOS 26 стекло откликается на касание (для кнопок).
+    /// Плашка в заданной форме: `.glassSurface(in: MaketPlate())`, `.glassSurface(in: MaketPlate(), tone: .dark)`.
     func glassSurface<S: Shape>(in shape: S, tone: GlassTone = .light, interactive: Bool = false) -> some View {
         modifier(GlassSurfaceModifier(shape: shape, tone: tone, interactive: interactive))
     }
 }
 
+// MARK: - Подложка карточек и плашек на странице
+
+/// Ровная подложка карточки или плашки (прежнее имя — от стеклянной панели). `raised` — плавает над содержимым,
+/// `chip` — мелкая плашка: кнопка, чип.
+struct GlassPanelBackground<S: Shape>: View {
+    let shape: S
+    var raised = false
+    var chip = false
+    var fill: Color = Theme.panel
+
+    var body: some View {
+        MaketCardSurface(shape: MaketShapes.plate(shape), fill: fill, raised: raised)
+    }
+}
+
+extension View {
+    /// Подложка в форме `shape` — вместо `.background(Theme.panel, in: shape)`. `chip: true` — для мелких плашек.
+    func glassPanel<S: Shape>(in shape: S, chip: Bool = false, raised: Bool = false) -> some View {
+        background { GlassPanelBackground(shape: shape, raised: raised, chip: chip) }
+    }
+}
+
 // MARK: - Карточки
 
-/// Белая карточка с мягкой двухслойной тенью и волосяной линией — без «прокруточной» анимации `panelCard`.
-/// `raised: true` — приподнятая (тень сильнее): всплывающие панели, выбранная карточка.
+/// Белая карточка с короткой тенью. `raised: true` — плавает над содержимым: столбик кнопок, всплывающая плашка.
 struct SoftCardModifier: ViewModifier {
     let radius: CGFloat
     var raised = false
     var fill: Color = Theme.panel
 
     func body(content: Content) -> some View {
-        content.background {
-            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-            shape.fill(fill)
-                .shadow(color: raised ? Theme.raisedShadowTight : Theme.cardShadowTight, radius: raised ? 4 : 1, x: 0, y: raised ? 2 : 1)
-                .shadow(color: raised ? Theme.raisedShadow : Theme.cardShadow, radius: raised ? 20 : 12, x: 0, y: raised ? 18 : 8)
-                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.75))
-        }
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.fit(radius), style: .continuous)
+        return content.background { MaketCardSurface(shape: shape, fill: fill, raised: raised) }
     }
 }
 
 extension View {
-    /// Белая карточка (скругление 22) с мягкой тенью. В длинных прокрутках можно и `panelCard(_:)`.
+    /// Белая карточка (скругление 18) с короткой тенью.
     func softCard(radius: CGFloat = Theme.Radius.card, raised: Bool = false, fill: Color = Theme.panel) -> some View {
         modifier(SoftCardModifier(radius: radius, raised: raised, fill: fill))
     }
+
+    /// Главная тёмная карточка экрана: готовность, потраченное, баланс. Внутри — «вечерние» цвета `Theme`: `ink` белый,
+    /// `muted` светло‑серый, `accent` жёлтый — в обеих темах. Одна на экран.
+    func maketHero(radius: CGFloat = Theme.Radius.card, padding: CGFloat = 16) -> some View {
+        modifier(MaketHeroModifier(radius: radius, padding: padding))
+    }
 }
 
-// MARK: - Объёмные иконки
+/// Подложка главной тёмной карточки — см. `maketHero()`.
+private struct MaketHeroModifier: ViewModifier {
+    let radius: CGFloat
+    let padding: CGFloat
 
-/// Восемь палитр объёмных иконок‑плиток (градиент 150°: светлый верх → насыщенный низ).
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(Theme.onHero)
+            .environment(\.colorScheme, .dark)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.Radius.fit(radius), style: .continuous).fill(Theme.heroPanel)
+            }
+    }
+}
+
+// MARK: - Линейка: ход, траты, загрузка
+
+/// Полоска‑линейка — фирменная полоска хода: деления сверху, жёлтая заливка снизу. Одна на весь путь: готовность
+/// объекта, траты из бюджета, загрузка, шаги. `marks` — сколько крупных отрезков (6 этапов — 6), `minor` — мелких
+/// в каждом. `over` — перерасход: заливка красная.
+/// Деления берут `Theme.ink`: на тёмной карточке `maketHero()` они сами белые.
+struct MaketRuler: View {
+    var progress: Double
+    var marks: Int = 6
+    var minor: Int = 5
+    var over = false
+    /// Высота всей полоски: 24 — в карточке, 14 — в строке или на картинке.
+    var height: CGFloat = 24
+    /// Свой цвет делений (на фото — белый); nil — `Theme.ink`.
+    var tint: Color? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var value: Double {
+        guard progress.isFinite else { return 0 }
+        return min(max(progress, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { box in
+            let ticks = MaketRulerTicks(marks: max(marks, 1), minor: max(minor, 1), wide: height >= 20)
+            ZStack(alignment: .leading) {
+                ticks.fill((tint ?? Theme.ink).opacity(0.3))
+                ticks.fill(over ? Theme.danger : Theme.accent)
+                    .mask(alignment: .leading) { Rectangle().frame(width: box.size.width * CGFloat(value)) }
+            }
+        }
+        .frame(height: height)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.5), value: value)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Готово"))
+        .accessibilityValue(Text(verbatim: "\(Int((value * 100).rounded())) %"))
+    }
+}
+
+/// Деления линейки: крупные во всю высоту, мелкие — вполовину ниже и тоньше.
+private struct MaketRulerTicks: Shape {
+    let marks: Int
+    let minor: Int
+    let wide: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let total = marks * minor
+        guard total > 0, rect.width > 0 else { return path }
+        let thick: CGFloat = wide ? 2.5 : 2
+        let thin: CGFloat = wide ? 1.25 : 1
+        let step = (rect.width - thick) / CGFloat(total)
+        for index in 0...total {
+            let big = index % minor == 0
+            let width = big ? thick : thin
+            let tall = big ? rect.height : rect.height * 0.5
+            let x = rect.minX + CGFloat(index) * step + (big ? 0 : (thick - thin) / 2)
+            path.addRect(CGRect(x: x, y: rect.minY, width: width, height: tall))
+        }
+        return path
+    }
+}
+
+// MARK: - Метки и цена
+
+/// Метка на картинке и в карточке. `.dark` — «бесплатно» (днём чёрная, вечером светлая), `.photo` — на картинке («Смета»,
+/// «В 3D»: графит в обеих темах), `.action` — цена и «ИИ» (жёлтая с чёрным), `.quiet` — тихая, `.danger` — красная.
+struct MaketTag: View {
+    enum Kind { case dark, photo, action, quiet, danger }
+
+    /// Русский ключ (уже переведённая строка тоже годится).
+    let title: String
+    var kind: Kind = .dark
+    var icon: String? = nil
+    /// Крупная — 15 pt и выше, на главной картинке; обычная — 13 pt.
+    var large = false
+    /// Цена: 15 pt, но плашка не выше обычной — важное читается и в строке, и на плитке.
+    var price = false
+
+    init(_ title: String, kind: Kind = .dark, icon: String? = nil, large: Bool = false, price: Bool = false) {
+        self.title = title
+        self.kind = kind
+        self.icon = icon
+        self.large = large
+        self.price = price
+    }
+
+    var body: some View {
+        let font: Font = large || price ? .subheadline : .footnote
+        HStack(spacing: 5) {
+            if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
+            Text(title.tr).font(font.weight(.semibold)).lineLimit(1)
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, large ? 12 : 8)
+        .frame(minHeight: large ? 34 : (price ? 28 : 26))
+        .background(fill, in: MaketPlate(limit: large ? 10 : Theme.Radius.tag))
+        .fixedSize()
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var ink: Color {
+        switch kind {
+        case .dark: return Theme.onTag
+        case .photo: return Theme.onScene
+        case .action: return Theme.onAccent
+        case .quiet: return Theme.inkSecondary
+        case .danger: return Theme.onStatus
+        }
+    }
+
+    private var fill: Color {
+        switch kind {
+        case .dark: return Theme.tag
+        case .photo: return Theme.photoTag
+        case .action: return Theme.fill
+        case .quiet: return Theme.panelRaised
+        case .danger: return Theme.danger
+        }
+    }
+}
+
+/// Цена словами: чёрная метка «бесплатно» или жёлтая «4 кредита». `credits` — nil или 0 — бесплатно.
+struct MaketPriceTag: View {
+    let credits: Int?
+    var large = false
+
+    var body: some View {
+        let paid = (credits ?? 0) > 0
+        MaketTag(MaketPriceTag.words(credits), kind: paid ? .action : .dark, large: large, price: true)
+    }
+
+    /// «бесплатно», «1 кредит», «4 кредита» — переведено; для строк и подписей кнопок («Сделать · 4 кредита»).
+    static func words(_ credits: Int?) -> String {
+        guard let credits, credits > 0 else { return "бесплатно".tr }
+        return CreditsText.count(credits)
+    }
+}
+
+// MARK: - Значки: ролик функции или один спокойный вид
+
+/// Восемь прежних палитр значков. Сами плитки больше не разноцветные (см. `GradientIconTile`); цвета палитр остались для
+/// графиков и схем, где цвет различает (виды работ, комнаты на плане): спокойные тона стройки.
 enum IconPalette: String, CaseIterable, Hashable, Sendable {
     case blue, orange, violet, green, pink, teal, amber, slate
 
-    /// Светлый цвет (верх).
+    /// Светлый тон — подложка полоски или комнаты.
     var light: Color {
         switch self {
-        case .blue: return Color(red: 0.490, green: 0.702, blue: 1.000)    // #7DB3FF
-        case .orange: return Color(red: 1.000, green: 0.745, blue: 0.478)  // #FFBE7A
-        case .violet: return Color(red: 0.757, green: 0.663, blue: 1.000)  // #C1A9FF
-        case .green: return Color(red: 0.306, green: 0.867, blue: 0.702)   // #4EDDB3
-        case .pink: return Color(red: 1.000, green: 0.651, blue: 0.796)    // #FFA6CB
-        case .teal: return Color(red: 0.475, green: 0.902, blue: 0.933)    // #79E6EE
-        case .amber: return Color(red: 1.000, green: 0.851, blue: 0.471)   // #FFD978
-        case .slate: return Color(red: 0.682, green: 0.722, blue: 0.784)   // #AEB8C8
+        case .blue: return Color(red: 0.788, green: 0.843, blue: 0.894)    // #C9D7E4
+        case .orange: return Color(red: 0.941, green: 0.827, blue: 0.745)  // #F0D3BE
+        case .violet: return Color(red: 0.847, green: 0.847, blue: 0.871)  // #D8D8DE
+        case .green: return Color(red: 0.812, green: 0.875, blue: 0.827)   // #CFDFD3
+        case .pink: return Color(red: 0.902, green: 0.824, blue: 0.808)    // #E6D2CE
+        case .teal: return Color(red: 0.804, green: 0.867, blue: 0.871)    // #CDDDDE
+        case .amber: return Color(red: 1.000, green: 0.898, blue: 0.600)   // #FFE599
+        case .slate: return Color(red: 0.835, green: 0.843, blue: 0.855)   // #D5D7DA
         }
     }
 
-    /// Насыщенный цвет (низ) — он же цвет тени под плиткой.
+    /// Плотный тон — заливка полоски и линия; белый текст на нём читается (не меньше 4,5:1).
     var deep: Color {
         switch self {
-        case .blue: return Color(red: 0.184, green: 0.420, blue: 1.000)    // #2F6BFF
-        case .orange: return Color(red: 0.949, green: 0.404, blue: 0.122)  // #F2671F
-        case .violet: return Color(red: 0.455, green: 0.267, blue: 1.000)  // #7444FF
-        case .green: return Color(red: 0.043, green: 0.541, blue: 0.412)   // #0B8A69
-        case .pink: return Color(red: 0.894, green: 0.247, blue: 0.494)    // #E43F7E
-        case .teal: return Color(red: 0.075, green: 0.624, blue: 0.710)    // #139FB5
-        case .amber: return Color(red: 0.906, green: 0.580, blue: 0.000)   // #E79400
-        case .slate: return Color(red: 0.365, green: 0.420, blue: 0.510)   // #5D6B82
+        case .blue: return Color(red: 0.212, green: 0.388, blue: 0.557)    // #36638E
+        case .orange: return Color(red: 0.659, green: 0.333, blue: 0.188)  // #A85530
+        case .violet: return Color(red: 0.341, green: 0.357, blue: 0.400)  // #575B66
+        case .green: return Color(red: 0.231, green: 0.459, blue: 0.322)   // #3B7552
+        case .pink: return Color(red: 0.569, green: 0.302, blue: 0.267)    // #914D44
+        case .teal: return Color(red: 0.200, green: 0.443, blue: 0.467)    // #337177
+        case .amber: return Color(red: 0.525, green: 0.388, blue: 0.000)   // #866300
+        case .slate: return Color(red: 0.388, green: 0.408, blue: 0.439)   // #636870
         }
     }
 
-    /// Градиент плитки 150°.
-    var gradient: LinearGradient {
-        LinearGradient(colors: [light, deep], startPoint: UnitPoint(x: 0.25, y: 0.07), endPoint: UnitPoint(x: 0.75, y: 0.93))
-    }
+    /// Ровная заливка плотным тоном (прежний градиент плитки).
+    var gradient: LinearGradient { LinearGradient(colors: [deep, deep], startPoint: .top, endPoint: .bottom) }
 
-    /// Палитра по номеру — для сеток, где у каждой плитки свой цвет.
+    /// Цвет слова в подписи: просто текст — разноцветных слов в списках больше нет.
+    var ink: Color { Theme.ink }
+
+    /// Палитра по номеру — для графиков и схем, где у каждой строки свой цвет.
     static func cycle(_ index: Int) -> IconPalette {
         let all = IconPalette.allCases
         return all[((index % all.count) + all.count) % all.count]
     }
 }
 
-/// Объёмная иконка‑плитка: градиент палитры 150°, глянцевый блик сверху, внутренняя тень, цветная тень снизу и белый
-/// SF Symbol с лёгкой тенью. 52 pt по умолчанию (радиус 17 — пропорционально размеру).
-/// `selected` — белое и изумрудное кольца вокруг (выбранный стиль, каталог).
+/// Значок функции или строки: у функций с роликом — сам ролик (живой, на том же месте и того же размера), у остальных —
+/// один спокойный вид: чёрный значок на светлой плитке (вечером светлый на графитовой). `palette` оставлен для старых
+/// вызовов и на вид не влияет. `selected` — жёлтая плитка с чёрным значком.
 struct GradientIconTile: View {
     let symbol: String
     var palette: IconPalette = .green
     var size: CGFloat = 52
     var selected = false
+    /// Свой ролик («render», «docs»), если у символа ролика нет или он от другой функции.
+    var ownClip: String? = nil
 
-    init(_ symbol: String, palette: IconPalette = .green, size: CGFloat = 52, selected: Bool = false) {
+    init(_ symbol: String, palette: IconPalette = .green, size: CGFloat = 52, selected: Bool = false, clip: String? = nil) {
         self.symbol = symbol
         self.palette = palette
         self.size = size
         self.selected = selected
+        self.ownClip = clip
     }
 
-    @Environment(\.tilePressed) private var pressed
-    @Environment(\.tileFeatured) private var featured
-    @Environment(\.tileScope) private var scope
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Появление пружинкой уже было (или не нужно).
-    @State private var popDone = false
-    /// Счётчик прохода блика: появление, нажатие, «вздох».
-    @State private var gloss = 0
-    /// Счётчик «вздоха» значка (общие часы `TileIdleHighlight`).
-    @State private var breath = 0
-
-    private var popKey: String { scope + "|" + symbol + "|" + palette.rawValue }
+    /// Ролик показываем там, где его видно: от 34 pt.
+    private var clip: String? {
+        guard size >= Icon3D.minSize else { return nil }
+        if let ownClip, MaketShelfClip.exists(ownClip) { return ownClip }
+        return MaketShelfClip.forSymbol(symbol)
+    }
 
     var body: some View {
-        let radius = size * 17 / 52
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        // Появление — только в сетках функций с `.tileScope(…)`; остальные ~200 плиток приложения сразу на месте.
-        let hidden = !popDone && !reduceMotion && !scope.isEmpty && TilePopRegistry.wouldPop(popKey)
+        let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
         ZStack {
-            base(shape)
-            glyph
+            if let clip {
+                MaketShelfClipIcon(name: clip, size: size, playing: true, radius: size * 0.26)
+            } else {
+                shape.fill(selected ? Theme.fill : Theme.panelRaised)
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
+            }
         }
         .frame(width: size, height: size)
-        .modifier(TileGlossSweep(shape: shape, trigger: gloss))
-        .scaleEffect(hidden ? TileFX.popScale : 1)
-        .opacity(hidden ? 0 : 1)
-        .modifier(TileIdleBeatModifier(tile: true, active: featured) { breathe() })
-        .onAppear(perform: appear)
-        .onChange(of: pressed) { _, now in
-            if now && !reduceMotion { gloss += 1 }
+        .overlay {
+            // Выбранная плитка с роликом: графитовая (вечером жёлтая) рамка — ролик остаётся виден.
+            if selected && clip != nil { shape.strokeBorder(Theme.accent, lineWidth: 3) }
         }
-        .background {
-            if selected {
-                ZStack {
-                    RoundedRectangle(cornerRadius: radius + 5, style: .continuous).fill(Theme.accent).padding(-5)
-                    RoundedRectangle(cornerRadius: radius + 3, style: .continuous).fill(Theme.panel).padding(-3)
-                }
-            }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: selected)
+        .animation(.easeOut(duration: 0.15), value: selected)
         .accessibilityHidden(true)
-    }
-
-    /// Объём: градиент 150°, светлая кромка сверху и глубина снизу (внутренние тени), блик‑пятно слева сверху,
-    /// глянец на верхней половине, волосяная кромка; цветная тень — в два слоя и только от формы (без лишних проходов).
-    private func base(_ shape: RoundedRectangle) -> some View {
-        ZStack {
-            shape.fill(palette.gradient
-                .shadow(.inner(color: Color.white.opacity(0.55), radius: 0, x: 0, y: 1))
-                .shadow(.inner(color: palette.deep.opacity(0.35), radius: size * 0.09, x: 0, y: -size * 0.06)))
-                .shadow(color: palette.deep.opacity(0.26), radius: size * 0.04, x: 0, y: size * 0.03)
-                .shadow(color: palette.deep.opacity(0.34), radius: size * 0.16, x: 0, y: size * 0.15)
-            shape.fill(RadialGradient(colors: [Color.white.opacity(0.42), Color.white.opacity(0)],
-                                      center: UnitPoint(x: 0.28, y: 0.1), startRadius: 0, endRadius: size * 0.62))
-            shape.fill(LinearGradient(
-                stops: [
-                    Gradient.Stop(color: Color.white.opacity(0.30), location: 0),
-                    Gradient.Stop(color: Color.white.opacity(0.08), location: 0.46),
-                    Gradient.Stop(color: Color.white.opacity(0), location: 0.56)
-                ],
-                startPoint: .top, endPoint: .bottom
-            ))
-            shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.6), Color.white.opacity(0.06), palette.deep.opacity(0.3)],
-                                              startPoint: .top, endPoint: .bottom),
-                               lineWidth: max(0.5, size / 70))
-        }
-    }
-
-    /// 3D‑объект набора `Icon3D`, если картинка есть и плитка ≥ 34 pt; иначе белый SF Symbol с цветной тенью.
-    /// «Вздох»: у 3D — покачивание с подскоком (`Icon3DGlyph`), у символа — эффект символа (iOS 18 — покачивание, iOS 17 — подскок).
-    @ViewBuilder private var glyph: some View {
-        if let asset = Icon3D.asset(for: symbol, size: size) {
-            Icon3DGlyph(asset: asset, palette: palette, size: size, breath: breath)
-        } else {
-            let image = Image(systemName: symbol)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .shadow(color: palette.deep.opacity(0.45), radius: 1, x: 0, y: 1)
-            if #available(iOS 18.0, *) {
-                image.symbolEffect(.wiggle, value: breath)
-            } else {
-                image.symbolEffect(.bounce, value: breath)
-            }
-        }
-    }
-
-    private func appear() {
-        guard !popDone else { return }
-        guard !reduceMotion, !scope.isEmpty, let delay = TilePopRegistry.claim(popKey) else {
-            popDone = true
-            return
-        }
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.66).delay(delay)) { popDone = true }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64((delay + 0.14) * 1_000_000_000))
-            gloss += 1
-        }
-    }
-
-    private func breathe() {
-        guard !reduceMotion else { return }
-        breath += 1
-        gloss += 1
     }
 }
 
-/// Плитка‑кнопка сетки («Новый проект», функции): белая карточка 22, объёмная иконка 52 и подпись до двух строк.
+/// Плитка‑кнопка сетки: карточка, значок‑ролик 52 и подпись до двух строк.
 /// `lead` + `caption` — короткая польза под названием (`TileCaption`): «2 мин · точный план».
 struct IconTileButton: View {
     let title: String
@@ -373,9 +626,9 @@ struct IconTileButton: View {
     var palette: IconPalette = .green
     var lead: String? = nil
     var caption: String? = nil
-    /// Выделенная плитка (рекомендованный шаг): раз в 6–8 с «вздыхает» (одна на экране за раз).
+    /// Выделенная плитка (рекомендованный шаг).
     var featured = false
-    /// Метка в углу: «НОВОЕ», «ИИ» — с мягким бликом; плитка с меткой тоже выделенная.
+    /// Метка в углу: «НОВОЕ», «ИИ».
     var badge: String? = nil
     let action: () -> Void
 
@@ -396,7 +649,7 @@ struct IconTileButton: View {
             IconTileLabel(title: title, symbol: symbol, palette: palette, lead: lead, caption: caption,
                           featured: featured, badge: badge)
         }
-        .buttonStyle(TiltPressStyle())
+        .buttonStyle(PressScaleStyle())
     }
 }
 
@@ -413,86 +666,154 @@ struct IconTileLabel: View {
     private var hasCaption: Bool { !(caption ?? "").isEmpty || !(lead ?? "").isEmpty }
 
     var body: some View {
-        VStack(spacing: hasCaption ? 7 : 9) {
+        VStack(spacing: 8) {
             GradientIconTile(symbol, palette: palette)
-                .background { halo }
-                .tileFeatured(featured || badge != nil)
             Text(title.tr)
-                .font(.caption.weight(.bold)).tracking(-0.15)
+                .font(.footnote.weight(.semibold)).tracking(-0.2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.ink)
-                .lineLimit(2).minimumScaleFactor(0.85)
+                .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
             if hasCaption {
-                TileCaption(caption ?? "", lead: lead, tint: palette.ink, style: .tile)
+                TileCaption(caption ?? "", lead: lead, style: .tile)
             }
         }
-        .padding(.top, 13).padding(.bottom, 11).padding(.horizontal, 5)
+        .padding(.top, 12).padding(.bottom, 12).padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: hasCaption ? 146 : nil, alignment: .top)
-        .background { wash }
         .overlay(alignment: .topTrailing) {
-            if let badge { TileBadge(badge, size: 8).padding(7).allowsHitTesting(false) }
+            if let badge { TileBadge(badge).padding(6).allowsHitTesting(false) }
         }
         .softCard()
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
+}
 
-    /// Мягкое цветное сияние палитры под плиткой (радиальный градиент — без размытия, дёшево в прокрутке).
-    private var halo: some View {
-        RadialGradient(colors: [palette.light.opacity(0.32), palette.light.opacity(0)], center: .center, startRadius: 8, endRadius: 40)
-            .frame(width: 80, height: 80)
-            .allowsHitTesting(false)
+/// Плитка способа или функции: ролик сверху, под ним название и пояснение, в углу — цена словами.
+/// `credits`: nil — без метки, 0 — «бесплатно», больше — «4 кредита». Ролик — `DemoRenders/<clip>.mp4`.
+struct MaketTile: View {
+    /// Имя ролика целиком: «tile-scan», «shelf-house».
+    let clip: String
+    /// Русские ключи.
+    let title: String
+    let note: String
+    var credits: Int? = nil
+    /// Своя метка вместо цены («ИИ»).
+    var tag: String? = nil
+    var playing = true
+    /// Ростом с соседку в ряду (`TilePairs`): у одной имя в строку, у другой в две — низ всё равно ровный.
+    var fills = false
+    let action: () -> Void
+
+    var body: some View {
+        Button { Haptics.tap(); action() } label: { face }
+            .buttonStyle(PressScaleStyle())
     }
 
-    /// Едва заметный оттенок палитры сверху карточки — у каждой плитки свой «характер», белая карточка остаётся белой.
-    private var wash: some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-            .fill(LinearGradient(colors: [palette.light.opacity(0.12), palette.light.opacity(0)], startPoint: .top, endPoint: .center))
-            .allowsHitTesting(false)
+    private var face: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MaketClipPicture(clip: clip, playing: playing)
+                .frame(height: 104)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .overlay(alignment: .topLeading) { label.padding(8) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
+                Text(note.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
+                    .lineLimit(note.tr.wordLines).minimumScaleFactor(0.85)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .softCard(radius: 16)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var label: some View {
+        if let tag {
+            MaketTag(tag, kind: .action)
+        } else if let credits {
+            MaketPriceTag(credits: credits)
+        }
+    }
+}
+
+/// Плитка «добавить» в той же сетке: пунктирный край, плюс и название («Добавить комнату»).
+struct MaketAddTile: View {
+    /// Русский ключ.
+    let title: String
+    var minHeight: CGFloat = 166
+    var fills = false
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).accessibilityHidden(true)
+                Text(title.tr).font(.headline.weight(.semibold)).multilineTextAlignment(.center)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: fills ? .infinity : nil)
+            .overlay { shape.strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 2, dash: [7, 6])) }
+            .contentShape(shape)
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+}
+
+/// Ролик в картинке плитки: сам играет, пока на экране; при «Уменьшении движения» и энергосбережении стоит на кадре.
+struct MaketClipPicture: View {
+    let clip: String
+    var playing = true
+
+    var body: some View {
+        ZStack {
+            Theme.panelRaised
+            if playing {
+                TileClipView(clip) { still }
+            } else {
+                still
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var still: some View {
+        // Снимок из каталога или файл рядом с роликами («carousel-item.jpg»): имя с расширением iOS держит в своей памяти.
+        if UIImage(named: clip) != nil {
+            Image(clip).resizable().scaledToFill()
+        } else if let photo = UIImage(named: clip + ".jpg") {
+            Image(uiImage: photo).resizable().scaledToFill()
+        }
     }
 }
 
 // MARK: - Подписи под плашками
 
 extension Theme {
-    /// Текст подписей под плашками: темнее `muted` (контраст ≈ 7:1 на белом), но тише `ink` и `inkSecondary`.
-    static let captionInk = Theme.adaptive(Color(red: 0.322, green: 0.337, blue: 0.373),   // #52565F
-                                           Color(red: 0.710, green: 0.729, blue: 0.765))   // #B5BAC3 — «Вечер»
+    /// Текст подписей под плашками.
+    static let captionInk = Theme.muted
 }
 
-extension IconPalette {
-    /// Цвет палитры для текста на карточке (ведущее слово подписи): насыщенный, но читаемый. «Вечер» — светлый цвет палитры.
-    var ink: Color { Theme.adaptive(dayInk, light) }
-
-    private var dayInk: Color {
-        switch self {
-        case .blue: return Color(red: 0.137, green: 0.357, blue: 0.890)    // #235BE3
-        case .orange: return Color(red: 0.820, green: 0.322, blue: 0.055)  // #D1520E
-        case .violet: return Color(red: 0.400, green: 0.220, blue: 0.890)  // #6638E3
-        case .green: return Color(red: 0.039, green: 0.490, blue: 0.373)   // #0A7D5F
-        case .pink: return Color(red: 0.812, green: 0.180, blue: 0.431)    // #CF2E6E
-        case .teal: return Color(red: 0.035, green: 0.494, blue: 0.573)    // #097E92
-        case .amber: return Color(red: 0.690, green: 0.400, blue: 0.000)   // #B06600
-        case .slate: return Color(red: 0.302, green: 0.353, blue: 0.439)   // #4D5A70
-        }
-    }
-}
-
-/// Описание под плашкой: цветное «ведущее» слово (сколько/как быстро/что получите) + коротко польза.
-/// «**2 мин** · точный план». Не длиннее двух строк, растёт с Dynamic Type.
-/// `style`: `.tile` — по центру, мелко (сетки плиток); `.card` — слева, с цветной точкой (карточки, строки);
-/// `.row` — слева без точки (строки списков с картинкой).
+/// Описание под плашкой: жирное «ведущее» слово (сколько, как быстро, что получите) и коротко польза.
+/// «**2 мин** · точный план». Не длиннее двух строк, растёт с «Крупным шрифтом».
+/// `style`: `.tile` — по центру (сетки плиток); `.card` и `.row` — слева (карточки и строки).
 struct TileCaption: View {
     enum Style { case tile, card, row }
 
     let text: String
     var lead: String? = nil
-    var tint: Color = Theme.accent
+    var tint: Color = Theme.ink
     var style: Style = .card
     var lines: Int = 2
 
-    init(_ text: String, lead: String? = nil, tint: Color = Theme.accent, style: Style = .card, lines: Int = 2) {
+    init(_ text: String, lead: String? = nil, tint: Color = Theme.ink, style: Style = .card, lines: Int = 2) {
         self.text = text
         self.lead = lead
         self.tint = tint
@@ -501,27 +822,18 @@ struct TileCaption: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if style == .card {
-                Circle().fill(tint)
-                    .frame(width: 5, height: 5)
-                    .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + 2 }
-            }
-            Text(styled)
-                .font(font)
-                .multilineTextAlignment(style == .tile ? .center : .leading)
-                .lineLimit(style == .tile ? max(lines, 3) : lines)
-                .minimumScaleFactor(style == .tile ? 0.9 : 1)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: style == .tile ? .center : .leading)
+        Text(styled)
+            .font(font)
+            .multilineTextAlignment(style == .tile ? .center : .leading)
+            .lineLimit(style == .tile ? max(lines, 3) : lines)
+            .minimumScaleFactor(style == .tile ? 0.9 : 1)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: style == .tile ? .center : .leading)
     }
 
-    private var font: Font {
-        style == .tile ? Font.caption2.weight(.medium) : Font.caption.weight(.medium)
-    }
+    private var font: Font { style == .tile ? .footnote.weight(.medium) : .subheadline }
 
-    /// «Ведущее» слово — жирное, цвета палитры; разделитель — тихая точка; остальное — `Theme.captionInk`.
+    /// «Ведущее» слово — жирное; разделитель — тихая точка; остальное — `Theme.captionInk`.
     private var styled: AttributedString {
         let bodyColor: Color = Theme.captionInk
         var rest = AttributedString(text.tr)
@@ -554,90 +866,95 @@ struct PillSegment<Value: Hashable>: Identifiable {
     }
 }
 
-/// Переключатель‑капсулы. `.accent` — выбранный сегмент в изумрудном градиенте с белым текстом на стеклянной
-/// дорожке (редактор, каталог); `.neutral` — белый выбранный на серой дорожке во всю ширину (как системный).
-/// Выбор переезжает с пружинкой и щелчком Haptics.
+/// Переключатель: графитовая плашка, выбранное слово — на светлой, вкладка со значком — жёлтая. `.accent` — по ширине подписей
+/// (поверх 3D и на странице), `.neutral` — во всю ширину; четыре вкладки со значками — значок над словом, чтобы слова
+/// не обрезались. Выбор переезжает с пружинкой и щелчком Haptics.
 struct PillSegmented<Value: Hashable>: View {
     enum Style { case accent, neutral }
 
     @Binding var selection: Value
     let segments: [PillSegment<Value>]
     var style: Style = .accent
+    /// Значок над словом и при двух‑трёх вкладках.
+    var tall = false
     @Namespace private var namespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(selection: Binding<Value>, segments: [PillSegment<Value>], style: Style = .accent) {
+    init(selection: Binding<Value>, segments: [PillSegment<Value>], style: Style = .accent, tall: Bool = false) {
         _selection = selection
         self.segments = segments
         self.style = style
+        self.tall = tall
     }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(segments) { segment in
-                segmentButton(segment)
+        Group {
+            if style == .neutral {
+                ViewThatFits(in: .horizontal) {
+                    SegmentRow { buttons(stacked ? 13 : 15) }
+                    SegmentRow { buttons(stacked ? 12.5 : 14) }
+                    SegmentRow { buttons(stacked ? 12 : 13) }
+                }
+            } else {
+                HStack(spacing: 2) { buttons(15) }
             }
         }
-        .padding(4)
-        .background { track }
+        .padding(5)
+        .onDarkBar()
+        .background(Theme.bar, in: MaketPlate(limit: 15))
         .sensoryFeedback(.selection, trigger: selection)
     }
 
-    private func segmentButton(_ segment: PillSegment<Value>) -> some View {
+    private func buttons(_ size: CGFloat) -> some View {
+        ForEach(segments) { segment in segmentButton(segment, size) }
+    }
+
+    private var sidePadding: CGFloat { stacked ? 3 : (style == .neutral ? 8 : 14) }
+
+    /// Значок над словом: во всю ширину, от четырёх вкладок со значками.
+    private var stacked: Bool {
+        style == .neutral && (tall || segments.count > 3) && segments.contains { $0.icon != nil }
+    }
+
+    @ViewBuilder private func segmentFace(_ segment: PillSegment<Value>, _ size: CGFloat) -> some View {
+        if stacked {
+            VStack(spacing: 3) {
+                if let icon = segment.icon { Image(systemName: icon).font(.body.weight(.semibold)) }
+                Text(segment.title.tr).maketFont(size, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.75)
+            }
+        } else {
+            HStack(spacing: 5) {
+                if let icon = segment.icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
+                Text(segment.title.tr).maketFont(size, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    private func segmentButton(_ segment: PillSegment<Value>, _ size: CGFloat) -> some View {
         let on = segment.value == selection
         return Button {
             withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { selection = segment.value }
         } label: {
-            HStack(spacing: 5) {
-                if let icon = segment.icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
-                Text(segment.title.tr).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(labelColor(on))
-            .padding(.horizontal, 14)
-            .frame(minHeight: 32)
-            .frame(maxWidth: style == .neutral ? .infinity : nil)
-            .background {
-                if on { selectedCapsule }
-            }
-            .contentShape(Capsule())
+            segmentFace(segment, size)
+                .foregroundStyle(on ? (stacked ? Theme.onAccent : Theme.onChosen) : Theme.onBar)
+                .padding(.horizontal, sidePadding)
+                .frame(minHeight: stacked ? 56 : 44)
+                .frame(maxWidth: style == .neutral ? .infinity : nil)
+                .background {
+                    if on {
+                        MaketPlate(limit: 11).fill(stacked ? Theme.fill : Theme.chosen)
+                            .matchedGeometryEffect(id: "pill", in: namespace)
+                    }
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
-
-    private func labelColor(_ on: Bool) -> Color {
-        switch style {
-        case .accent: return on ? Theme.onAccent : Theme.segmentLabel
-        case .neutral: return on ? Theme.ink : Theme.inkSecondary
-        }
-    }
-
-    @ViewBuilder private var selectedCapsule: some View {
-        switch style {
-        case .accent:
-            Capsule()
-                .fill(Theme.accentGradient.shadow(.inner(color: Color.white.opacity(0.35), radius: 0, x: 0, y: 1)))
-                .shadow(color: Theme.accent.opacity(0.45), radius: 7, x: 0, y: 6)
-                .matchedGeometryEffect(id: "pill", in: namespace)
-        case .neutral:
-            Capsule()
-                .fill(Theme.segmentThumb)
-                .shadow(color: Color.black.opacity(0.12), radius: 3, x: 0, y: 2)
-                .matchedGeometryEffect(id: "pill", in: namespace)
-        }
-    }
-
-    @ViewBuilder private var track: some View {
-        switch style {
-        case .accent: Color.clear.glassSurface(in: Capsule())
-        case .neutral: Capsule().fill(Theme.segmentTrack)
-        }
-    }
 }
 
-/// Чип‑капсула 38 pt: значок и подпись. Выбранный — изумрудный градиент и белый текст, обычный — светлое стекло.
-/// С `palette` значок рисуется маленькой объёмной плиткой (фильтры каталога).
+/// Чип‑фильтр 44 pt: значок и подпись. Выбранный — жёлтый с чёрным текстом, обычный — белая плашка.
+/// С `palette` значок — маленькая плитка (фильтры каталога).
 struct GlassChip: View {
     let title: String
     var icon: String? = nil
@@ -655,38 +972,69 @@ struct GlassChip: View {
 
     var body: some View {
         Button { Haptics.selection(); action() } label: {
-            HStack(spacing: 5) {
-                if let icon, let palette {
-                    GradientIconTile(icon, palette: palette, size: 26)
-                } else if let icon {
-                    Image(systemName: icon).font(.footnote.weight(.bold))
-                        .foregroundStyle(selected ? Theme.onAccent : Theme.accent)
-                }
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
                 Text(title.tr).lineLimit(1)
             }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
-            .padding(.leading, icon == nil ? 13 : 9).padding(.trailing, 13)
-            .frame(minHeight: 38)
-            .background { chipBackground }
-            .contentShape(Capsule())
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(selected ? Theme.onChosen : Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background { MaketChoicePlate(selected: selected) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
+        .animation(.easeOut(duration: 0.15), value: selected)
     }
+}
 
-    @ViewBuilder private var chipBackground: some View {
+/// Подложка выбора — одна на чипы и вкладки: выбрано — светлая плашка (в светлом виде — графит), нет — тихая заливка.
+/// Текст поверх: выбрано — `Theme.onChosen`, нет — `Theme.ink`.
+struct MaketChoicePlate: View {
+    let selected: Bool
+    var limit: CGFloat = 12
+
+    var body: some View {
+        let shape = MaketPlate(limit: limit)
         if selected {
-            Capsule().fill(Theme.accentGradient).shadow(color: Theme.accent.opacity(0.35), radius: 6, x: 0, y: 4)
+            shape.fill(Theme.chosen)
         } else {
-            Color.clear.glassSurface(in: Capsule())
+            shape.fill(Theme.secondPlate).overlay(shape.strokeBorder(Theme.outline, lineWidth: 1))
         }
     }
 }
 
-/// Круглая стеклянная кнопка 44 pt со значком (назад, закрыть, поиск, настройки).
-/// `label` — подпись для VoiceOver (русский ключ). `tone: .dark` — над камерой, `.photo` — над фото героя.
+extension View {
+    /// Кнопка шапки со словом: капсула 44 рядом с кругами «назад» и «закрыть». Шрифт — снаружи.
+    func maketHeaderPill(tone: GlassTone = .light) -> some View {
+        foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(minWidth: MaketRound.side, minHeight: MaketRound.side)
+            .glassSurface(in: MaketRound(), tone: tone)
+            .contentShape(Rectangle())
+    }
+
+    /// Вид выбора для своих кнопок: жёлтая заливка и чёрный текст у выбранного, карточка у остальных.
+    func maketChoice(_ selected: Bool, limit: CGFloat = 12) -> some View {
+        foregroundStyle(selected ? Theme.onChosen : Theme.ink)
+            .background { MaketChoicePlate(selected: selected, limit: limit) }
+    }
+
+    /// Тихая кнопка внутри карточки или листа — крестик, готовый вариант, плитка действия, строка со стрелкой: светлая
+    /// заливка и тонкая линия. Без линии светлое на белом не видно, и непонятно, что это нажимается. Цвет надписи — свой.
+    /// На самой странице вместо неё — белая плашка: `.glassPanel(in: MaketPlate(), chip: true)`.
+    func quietPlate<S: InsettableShape>(in shape: S) -> some View {
+        background { shape.fill(Theme.panelRaised).overlay(shape.strokeBorder(Theme.outline, lineWidth: 1)) }
+    }
+
+    func quietPlate() -> some View { quietPlate(in: MaketPlate()) }
+}
+
+/// Круглая кнопка со значком 44 pt: назад, закрыть, «?», настройки. Такой же круг ставит в шапку сама iOS 26 — свои кнопки
+/// рядом с системными выглядят одной семьёй, и на iOS 17–18 вид тот же.
+/// `label` — подпись для VoiceOver (русский ключ). `tone: .dark` — над камерой, `.photo` — над фото.
 struct CircleGlassButton: View {
     let symbol: String
     let label: String
@@ -706,47 +1054,300 @@ struct CircleGlassButton: View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(tone == .light ? Theme.ink : Color.white)
+                .foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
                 .frame(width: size, height: size)
-                .glassSurface(in: Circle(), tone: tone, interactive: true)
-                .contentShape(Circle())
+                .glassSurface(in: MaketRound(), tone: tone)
+                .contentShape(Rectangle())
+                .tapArea(max(0, (48 - size) / 2)) // цель касания — 48 pt: в перчатках круг 44 мал
         }
-        .buttonStyle(PressScaleStyle(scale: 0.9))
+        .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text(label.tr))
     }
 }
 
-/// Стеклянная панель‑капсула для кнопок поверх 3D, фото и камеры: `GlassToolbar { CircleGlassButton(…) … }`.
-struct GlassToolbar<Content: View>: View {
-    var tone: GlassTone = .light
-    var spacing: CGFloat = 4
-    let content: Content
+// MARK: - Кнопки
 
-    init(tone: GlassTone = .light, spacing: CGFloat = 4, @ViewBuilder content: () -> Content) {
-        self.tone = tone
-        self.spacing = spacing
-        self.content = content()
-    }
+/// Вид кнопки: главная — жёлтая с чёрной надписью, вторая — белая с графитовой линией 1,5 (вечером — карточка со
+/// светлой линией), опасная — белая с красной надписью. Недоступная — тихая заливка и серая надпись, без прозрачности.
+enum MaketButtonKind { case primary, second, danger }
+
+/// Лицо кнопки «Площадки»: `wide` — во всю ширину, 60 pt и надпись 18; иначе — кнопка в строке, 56 pt и надпись 17.
+/// Нужна для `NavigationLink`, `ShareLink` и `Menu`; обычные кнопки — `PrimaryButton` и `MaketButton`.
+///
+/// Подпись — одной строкой. `lineLimit(2)` вместе с `minimumScaleFactor` этого не даёт: SwiftUI сначала переносит слово и только
+/// потом сжимает. Поэтому варианты перебираем сами: 18, чуть мельче, 0,85, то же без значка; две строки — последнее средство
+/// для самого крупного шрифта и имён, которых мы не знаем заранее.
+struct MaketButtonFace: View {
+    /// Русский ключ.
+    let title: String
+    var icon: String? = nil
+    var kind: MaketButtonKind = .primary
+    var wide = true
+
+    /// Внутри `MaketButtonRow` все кнопки одной высоты, а надпись 17.
+    @Environment(\.maketButtonRow) private var inRow
+
+    private var fills: Bool { wide || inRow }
+    private var size: CGFloat { wide && !inRow ? 18 : 17 }
 
     var body: some View {
-        HStack(spacing: spacing) { content }
-            .padding(.horizontal, 6).padding(.vertical, 5)
-            .glassSurface(in: Capsule(), tone: tone)
+        label
+            .padding(.horizontal, fills ? 12 : 18)
+            .maketButtonPlate(kind, wide: fills)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    @ViewBuilder private var label: some View {
+        if fills {
+            ViewThatFits(in: .horizontal) {
+                line(1)
+                line(0.92)
+                line(0.85)
+                if icon != nil { line(0.85, bare: true) }
+                wrapped
+            }
+        } else {
+            line(1).minimumScaleFactor(0.75)
+        }
+    }
+
+    private func line(_ scale: CGFloat, bare: Bool = false) -> some View {
+        HStack(spacing: 7) {
+            if let icon, !bare {
+                Image(systemName: icon).maketFont(size * scale, .semibold).accessibilityHidden(true)
+            }
+            words(scale).lineLimit(1)
+        }
+    }
+
+    private var wrapped: some View {
+        words(0.85).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
+    }
+
+    private func words(_ scale: CGFloat) -> some View {
+        Text(title.tr).maketFont(size * scale, .semibold).tracking(-0.2)
+    }
+}
+
+private struct MaketButtonRowKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Кнопка стоит в `MaketButtonRow` — ставит сам ряд.
+    fileprivate(set) var maketButtonRow: Bool {
+        get { self[MaketButtonRowKey.self] }
+        set { self[MaketButtonRowKey.self] = newValue }
+    }
+}
+
+/// Кнопки рядом: ширина — по длине подписи, а не поровну; не помещаются (узкий экран, крупный шрифт) — столбиком.
+/// `MaketButtonRow { MaketButton(title: "Открыть в 3D", …) { … }; MaketButton(title: "Прогулка", primary: false) { … } }`
+struct MaketButtonRow<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        MaketButtonRowLayout(spacing: spacing) { content() }
+            .environment(\.maketButtonRow, true)
+    }
+}
+
+/// Раскладка ряда кнопок; сколько кому — `ButtonRow.widths`.
+private struct MaketButtonRowLayout: Layout {
+    let spacing: CGFloat
+
+    private func widths(_ available: CGFloat?, _ subviews: Subviews) -> [CGFloat]? {
+        let ideal: [CGFloat] = subviews.map { $0.sizeThatFits(.unspecified).width }
+        return ButtonRow.widths(ideal: ideal, available: available ?? .infinity, spacing: spacing)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        if let row = widths(proposal.width, subviews) {
+            let total = row.reduce(0, +) + spacing * CGFloat(row.count - 1)
+            return CGSize(width: total, height: rowHeight(row, subviews))
+        }
+        let width = proposal.width ?? 0
+        let heights: [CGFloat] = subviews.map { height($0, width) }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(heights.count - 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        if let row = widths(bounds.width, subviews) {
+            var x = bounds.minX
+            for (index, view) in subviews.enumerated() {
+                view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: row[index], height: bounds.height))
+                x += row[index] + spacing
+            }
+            return
+        }
+        var y = bounds.minY
+        for view in subviews {
+            let side = height(view, bounds.width)
+            view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: side))
+            y += side + spacing
+        }
+    }
+
+    private func height(_ view: LayoutSubview, _ width: CGFloat) -> CGFloat {
+        view.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+    }
+
+    private func rowHeight(_ row: [CGFloat], _ subviews: Subviews) -> CGFloat {
+        var tallest: CGFloat = 0
+        for (index, view) in subviews.enumerated() { tallest = max(tallest, height(view, row[index])) }
+        return tallest
+    }
+}
+
+/// Подложка, высота и цвет надписи кнопки — для своих подписей (цена, ход, две строки).
+private struct MaketButtonPlateModifier: ViewModifier {
+    let kind: MaketButtonKind
+    let wide: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+        return content
+            .foregroundStyle(ink)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: wide ? 60 : 56)
+            .background { shape.fill(plate) }
+            .overlay { shape.strokeBorder(line, lineWidth: 1.5) }
+            .contentShape(shape)
+            // Стоит внизу экрана, а не в прокрутке, — шар Ники встанет над ней сам.
+            .nikaOrbAvoidsUnlessScrolled()
+    }
+
+    private var ink: Color {
+        guard isEnabled else { return Theme.muted }
+        switch kind {
+        case .primary: return Theme.onAccent
+        case .second: return Theme.ink
+        case .danger: return Theme.danger
+        }
+    }
+
+    private var plate: Color {
+        guard isEnabled else { return Theme.panelRaised }
+        return kind == .primary ? Theme.fill : Theme.secondPlate
+    }
+
+    private var line: Color {
+        guard isEnabled, kind != .primary else { return Color.clear }
+        return kind == .danger ? Theme.danger : Theme.outline
+    }
+}
+
+extension View {
+    /// Цвета своей небольшой жёлтой кнопки: доступна — жёлтая с чёрным, нет — светло‑серая с плотным серым текстом.
+    /// Прозрачностью кнопку не гасим: надпись должна читаться и когда нажать нельзя.
+    func maketActionPlate(_ enabled: Bool = true, limit: CGFloat = 14) -> some View {
+        foregroundStyle(enabled ? Theme.onAccent : Theme.muted)
+            .background(enabled ? Theme.fill : Theme.panelRaised, in: MaketPlate(limit: limit))
+    }
+
+    /// Подложка кнопки вида для своей подписи: `Label(…).padding(.horizontal, 16).maketButtonPlate(.second)`.
+    func maketButtonPlate(_ kind: MaketButtonKind = .primary, wide: Bool = true) -> some View {
+        modifier(MaketButtonPlateModifier(kind: kind, wide: wide))
+    }
+
+    /// Закреплённый низ экрана: главная кнопка всегда на виду, под ней ничего не прячется. Кладут сюда одну главную
+    /// кнопку и, если нужно, причину или цену под ней.
+    func maketPinned<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        modifier(MaketPinnedModifier(bar: bar()))
+    }
+}
+
+/// Низ экрана с главной кнопкой — см. `maketPinned`.
+private struct MaketPinnedModifier<Bar: View>: ViewModifier {
+    let bar: Bar
+
+    func body(content: Content) -> some View {
+        content
+        // Плашка Ники стоит над кнопками: последняя строка выезжает из‑под неё.
+        .safeAreaInset(edge: .bottom, spacing: 0) { NikaPinnedRoom() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) { bar }
+                // Шар Ники встаёт над закреплёнными кнопками, а не на них.
+                .nikaOrbAvoids()
+                .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 10)
+                .frame(maxWidth: .infinity)
+                .readableWidth()
+                .background { Theme.background.ignoresSafeArea(edges: .bottom) }
+                // Без жёсткой черты: содержимое тает, подходя к кнопке.
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 22).offset(y: -22).allowsHitTesting(false).accessibilityHidden(true)
+                }
+        }
+    }
+}
+
+// MARK: - Лист по содержимому
+
+/// Содержимое листа, который открывается ровно по своей высоте: пустоты под последней строкой нет. Выросло («Ещё способы»,
+/// крупный шрифт) — лист подрастает сам; выше экрана — во весь рост с прокруткой. Для окон без следующих страниц внутри.
+/// `guess` — высота первого кадра, пока содержимое не измерено.
+struct MaketFitSheet<Content: View>: View {
+    var guess: CGFloat = 480
+    @ViewBuilder let content: () -> Content
+    @State private var height: CGFloat?
+    @State private var screen: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content()
+                .frame(maxWidth: .infinity)
+                .background { ruler }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .screenBackground()
+        .presentationDetents(detents)
+        .onAppear { screen = Self.screenHeight }
+    }
+
+    private var detents: Set<PresentationDetent> {
+        let wanted = height ?? guess
+        return SheetFit.isFull(wanted, screen: screen) ? [.large] : [.height(wanted)]
+    }
+
+    private var ruler: some View {
+        GeometryReader { box in
+            Color.clear
+                .onAppear { measured(box.size) }
+                .onChange(of: box.size) { _, size in measured(size) }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func measured(_ size: CGSize) {
+        guard let fresh = SheetFit.height(content: size, now: height) else { return }
+        height = fresh
+    }
+
+    private static var screenHeight: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow }
+        return window?.bounds.height ?? 0
     }
 }
 
 // MARK: - Подписи, метки, статусы
 
-/// Заголовок секции: 22 heavy (трекинг −0.6) и действие справа цвета акцента со стрелкой («Все способы ›»).
-/// `inCard: true` — уменьшенный (20 pt) для заголовков внутри карточек.
+/// Заголовок раздела: 22, самый жирный; справа — короткая сводка `note` («комнат: 4») или ссылка «Все способы ›».
+/// `inCard: true` — 20 pt, для заголовков внутри карточек.
 struct SectionHeader: View {
     let title: String
+    /// Уже переведённая сводка справа.
+    var note: String? = nil
     var actionTitle: String? = nil
     var inCard = false
     var action: (() -> Void)? = nil
 
-    init(_ title: String, actionTitle: String? = nil, inCard: Bool = false, action: (() -> Void)? = nil) {
+    init(_ title: String, note: String? = nil, actionTitle: String? = nil, inCard: Bool = false, action: (() -> Void)? = nil) {
         self.title = title
+        self.note = note
         self.actionTitle = actionTitle
         self.inCard = inCard
         self.action = action
@@ -755,34 +1356,75 @@ struct SectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title.tr)
-                .font(inCard ? Font.title3.weight(.heavy) : Font.sectionTitle)
-                .tracking(inCard ? -0.4 : -0.6)
+                .font(inCard ? Font.title3.weight(.semibold) : Font.sectionTitle)
+                .tracking(-0.6)
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let actionTitle, let action {
-                Button { Haptics.tap(); action() } label: {
-                    HStack(spacing: 3) {
-                        Text(actionTitle.tr)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold))
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-                }
-                .buttonStyle(.plain)
+                MaketLink(actionTitle, action: action)
+            } else if let note, !note.isEmpty {
+                Text(note).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
         }
         .padding(.horizontal, 2)
     }
 }
 
-/// «Кикер» над заголовком: капсом, 12 heavy, трекинг 0.6, изумруд на изумрудной подложке 10 % (онбординг, листы).
+/// Ссылка‑действие в строке («График работ ›»): 15 bold цвета действия, нажимается на 44 pt, вид прежний.
+struct MaketLink: View {
+    /// Русский ключ.
+    let title: String
+    var chevron = true
+    let action: () -> Void
+
+    init(_ title: String, chevron: Bool = true, action: @escaping () -> Void) {
+        self.title = title
+        self.chevron = chevron
+        self.action = action
+    }
+
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 4) {
+                Text(title.tr).lineLimit(1).minimumScaleFactor(0.8)
+                if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).accessibilityHidden(true) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .maketWordLink(dotted: !chevron)
+            .tapArea(12)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Слово, которое нажимается: вечером оно жёлтое, а днём цвет действия — графит, и слово не отличить от текста рядом. Поэтому
+/// днём под ним точки; со стрелкой точки не нужны. Для слова с плашкой есть `.buttonStyle(.quiet)`.
+private struct MaketWordLinkModifier: ViewModifier {
+    let dotted: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isEnabled ? Theme.accent : Theme.muted)
+            .underline(dotted && scheme == .light && isEnabled, pattern: .dot, color: Theme.muted)
+    }
+}
+
+extension View {
+    /// Вид слова‑ссылки: `Text("Все функции").font(…).maketWordLink()`. Нажатие и отступ касания — снаружи.
+    func maketWordLink(dotted: Bool = true) -> some View { modifier(MaketWordLinkModifier(dotted: dotted)) }
+}
+
+/// Подпись над заголовком (онбординг, листы): обычными буквами, полужирно, на тихой жёлтой подложке.
 struct KickerLabel: View {
     let title: String
     var icon: String? = nil
-    var color: Color = Theme.accent
+    var color: Color = Theme.accentDeep
 
-    init(_ title: String, icon: String? = nil, color: Color = Theme.accent) {
+    init(_ title: String, icon: String? = nil, color: Color = Theme.accentDeep) {
         self.title = title
         self.icon = icon
         self.color = color
@@ -791,16 +1433,16 @@ struct KickerLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             if let icon { Image(systemName: icon) }
-            Text(title.tr).textCase(.uppercase).tracking(0.6)
+            Text(title.tr)
         }
-        .font(.caption.weight(.heavy))
+        .font(.footnote.weight(.semibold))
         .foregroundStyle(color)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(color.opacity(0.10), in: Capsule())
+        .background(Theme.accentTint, in: MaketPlate(limit: Theme.Radius.tag))
     }
 }
 
-/// Короткий статус‑ярлык в карточках и списках: цветная капсула с точкой или значком («В работе», «Готово»).
+/// Короткий статус‑ярлык в карточках и списках: плашка с точкой или значком («В работе», «Готово»).
 struct StatusTag: View {
     enum Kind { case accent, success, warning, danger, info, neutral, assistant }
 
@@ -817,66 +1459,79 @@ struct StatusTag: View {
     var body: some View {
         HStack(spacing: 5) {
             if let icon {
-                Image(systemName: icon).font(.caption2.weight(.heavy))
+                Image(systemName: icon).font(.caption.weight(.semibold))
             } else {
                 Circle().frame(width: 6, height: 6)
             }
-            Text(title.tr).font(.caption.weight(.bold)).lineLimit(1)
+            Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1)
         }
-        .foregroundStyle(color)
+        .foregroundStyle(kind.ink)
         .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(color.opacity(0.12), in: Capsule())
+        .background(kind.plate, in: MaketPlate(limit: Theme.Radius.tag))
     }
+}
 
-    private var color: Color {
-        switch kind {
-        case .accent: return Theme.accent
+extension StatusTag.Kind {
+    /// Цвет слова и значка статуса.
+    var ink: Color {
+        switch self {
+        case .accent, .assistant: return Theme.accentDeep
         case .success: return Theme.success
-        case .warning: return Theme.warning   // #B86E00 днём — янтарь, читаемый на белом; вечером светлее
+        case .warning: return Theme.warning
         case .danger: return Theme.danger
         case .info: return Theme.sky
-        case .neutral: return Theme.muted
-        case .assistant: return Theme.assistant
+        case .neutral: return Theme.inkSecondary
+        }
+    }
+
+    /// Подложка статуса.
+    var plate: Color {
+        switch self {
+        case .accent, .assistant: return Theme.accentTint
+        case .neutral: return Theme.panelRaised
+        case .success: return Theme.successTint
+        case .warning: return Theme.warningTint
+        case .danger: return Theme.dangerTint
+        case .info: return Theme.skyTint
         }
     }
 }
 
-/// «Живая» точка статуса: мятная с полупрозрачным ореолом (идёт работа, онлайн, «продолжить»).
+/// «Живая» точка статуса: жёлтая с полупрозрачным ореолом (идёт работа, онлайн, «продолжить»).
 struct LiveDot: View {
-    var color: Color = Theme.mint
+    var color: Color = Theme.fill
     var size: CGFloat = 7
 
     var body: some View {
         Circle().fill(color)
             .frame(width: size, height: size)
-            .background(Circle().fill(color.opacity(0.3)).padding(-3))
+            .background(Circle().fill(color.opacity(0.35)).padding(-3))
             .accessibilityHidden(true)
     }
 }
 
-/// Кольцо прогресса (0…1) с процентом в центре и подписью («готово»). `onPhoto: true` — белое на стекле поверх фото.
-/// Процент меняется «счётчиком» (numericText).
+/// Кольцо прогресса (0…1) с процентом в центре и подписью («готово»). `onPhoto: true` — на графитовой плашке поверх фото.
 struct ProgressRing: View {
     var progress: Double
     var size: CGFloat = 60
-    var lineWidth: CGFloat = 4
+    var lineWidth: CGFloat = 5
     var caption: String? = nil
     var onPhoto = false
 
     var body: some View {
         let value = min(max(progress, 0), 1)
         ZStack {
-            Circle().stroke(onPhoto ? Color.white.opacity(0.3) : Theme.accent.opacity(0.14), lineWidth: lineWidth)
+            Circle().stroke(onPhoto ? Color.white.opacity(0.28) : Theme.track, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: value)
-                .stroke(progressStyle, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(Theme.fill, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: -1) {
                 Text(value, format: .percent.precision(.fractionLength(0)))
-                    .font(.system(size: size * 0.23, weight: .heavy).monospacedDigit())
+                    .font(.system(size: max(13, size * 0.25), weight: .semibold).monospacedDigit())
                     .contentTransition(.numericText(value: value))
-                if let caption {
-                    Text(caption.tr).font(.system(size: size * 0.15, weight: .semibold)).opacity(0.9)
+                if let caption, size >= 76 {
+                    Text(caption.tr).font(.system(size: 13, weight: .semibold)).opacity(0.9)
                 }
             }
             .foregroundStyle(onPhoto ? Color.white : Theme.ink)
@@ -884,26 +1539,161 @@ struct ProgressRing: View {
             .minimumScaleFactor(0.7)
             .padding(lineWidth * 1.5)
         }
-        .padding(onPhoto ? 4 : 0)
+        .padding(onPhoto ? 6 : 0)
         .frame(width: size, height: size)
         .background {
-            if onPhoto { Color.clear.glassSurface(in: Circle(), tone: .photo) }
+            if onPhoto { Circle().fill(Theme.darkGlass) }
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.85), value: value)
         .accessibilityElement(children: .combine)
     }
+}
 
-    private var progressStyle: AnyShapeStyle {
-        if onPhoto { return AnyShapeStyle(Color.white) }
-        return AnyShapeStyle(AngularGradient(colors: [Theme.orangeSoft, Theme.accent, Theme.accentDeep, Theme.orangeSoft], center: .center, startAngle: .degrees(0), endAngle: .degrees(360)))
+// MARK: - Числа и шаги
+
+/// Числа в ряд на одной карточке: «18,4 — площадь, м²», «17,2 — периметр, м». До четырёх, между ними тонкие линии.
+/// Значения и подписи — уже переведённые строки.
+struct MaketNumbers: View {
+    let items: [(value: String, label: String)]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(items.indices, id: \.self) { index in
+                if index > 0 { Rectangle().fill(Theme.hairline).frame(width: 1.5, height: 48) }
+                VStack(spacing: 1) {
+                    Text(items[index].value).maketFont(23, .semibold, relativeTo: .title2, digits: true).tracking(-0.8)
+                        .foregroundStyle(Theme.ink)
+                    // Подпись из двух слов («замечаний открыто») — в две строки, а не вдвое мельче соседних.
+                    Text(items[index].label).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        .lineLimit(items[index].label.wordLines).minimumScaleFactor(0.75).multilineTextAlignment(.center)
+                }
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.vertical, 14)
+        .softCard()
     }
 }
 
-// MARK: - Герой с фото
+/// Шаг внутри одного дела: жёлтая плитка с номером, заголовок и пояснение («1. Проверьте», «2. Подпишите акт»).
+struct MaketStep<Content: View>: View {
+    let number: Int
+    /// Русские ключи.
+    let title: String
+    var text: String = ""
+    let content: Content
 
-/// Карточка‑герой с большим фото: скругление 30, тёмный градиент снизу, белые заголовок (28 heavy) и подпись, метка
-/// слева сверху (`tag`), свой элемент справа сверху (например, `ProgressRing(progress:onPhoto: true)`) и ряд кнопок
-/// `HeroButton` внизу. В прокрутке фото слегка «плывёт» (параллакс). Нажатие на всю карточку — оберните в Button.
+    init(_ number: Int, title: String, text: String = "", @ViewBuilder content: () -> Content) {
+        self.number = number
+        self.title = title
+        self.text = text
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 13) {
+            Text(verbatim: "\(number)").font(.system(size: 21, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 44, height: 44)
+                .background(Theme.fill, in: MaketPlate(limit: 13))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title.tr).maketFont(19, .semibold, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if !text.isEmpty {
+                    Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                content
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .softCard()
+    }
+}
+
+extension MaketStep where Content == EmptyView {
+    init(_ number: Int, title: String, text: String = "") {
+        self.init(number, title: title, text: text) { EmptyView() }
+    }
+}
+
+// MARK: - Пустое состояние
+
+/// Пустой экран или раздел: ролик функции, заголовок, одна фраза и одна жёлтая кнопка. Вместо серого значка iPhone
+/// (`ContentUnavailableView`). Строки — русские ключи. `clip` — имя ролика полки: "cart", "docs", "photo"…;
+/// ролика нет — `symbol`. `page` — на весь экран (раздел удалён, ещё ничего нет).
+struct MaketEmptyState: View {
+    var clip: String? = nil
+    var symbol: String = "tray"
+    let title: String
+    var text: String = ""
+    var button: String? = nil
+    var icon: String? = nil
+    /// Без карточки — когда пустое состояние уже стоит внутри своей.
+    var plain = false
+    /// Единственное содержимое экрана: по центру, на фоне страницы.
+    var page = false
+    var action: (() -> Void)? = nil
+
+    /// «Ничего не найдено» — общий ответ пустого поиска.
+    static func nothingFound(_ query: String = "") -> MaketEmptyState {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = clean.isEmpty ? "Ничего не найдено".tr : String(format: "Нет ничего про «%@»".tr, clean)
+        return MaketEmptyState(symbol: "magnifyingglass", title: title,
+                               text: "Проверьте, как написано, или попробуйте другое слово.", plain: true)
+    }
+
+    var body: some View {
+        if page {
+            card.padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { MeshBackground() }
+        } else {
+            card
+        }
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let clip {
+            MaketShelfClipIcon(name: clip, size: 104, playing: true)
+        } else {
+            GradientIconTile(symbol, size: 72)
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: 14) {
+            picture
+            VStack(spacing: 6) {
+                Text(verbatim: title.tr.held).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if !text.isEmpty { Text(verbatim: text.tr.held).font(.subheadline).foregroundStyle(Theme.muted) }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            if let button, let action {
+                PrimaryButton(title: button, icon: icon ?? "arrow.right", action: action)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .background {
+            if !plain {
+                MaketCardSurface(shape: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            }
+        }
+    }
+}
+
+// MARK: - Карточка с большим фото
+
+/// Карточка с большим фото: скругление 18, затемнение снизу, белые заголовок и подпись, метка слева сверху (`tag`),
+/// свой элемент справа сверху (например, `ProgressRing(progress:onPhoto: true)`) и ряд кнопок `HeroButton` внизу.
+/// Нажатие на всю карточку — оберните в Button.
 struct HeroImageCard<Accessory: View, Actions: View>: View {
     let image: Image
     let title: String
@@ -925,39 +1715,33 @@ struct HeroImageCard<Accessory: View, Actions: View>: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .background { photo }
             .overlay { shade }
             .overlay(alignment: .topLeading) {
-                if let tag { HeroTag(title: tag).padding(14) }
+                if let tag { HeroTag(title: tag).padding(12) }
             }
-            .overlay(alignment: .topTrailing) { accessory.padding(.top, 12).padding(.trailing, 14) }
+            .overlay(alignment: .topTrailing) { accessory.padding(.top, 12).padding(.trailing, 12) }
             .overlay(alignment: .bottomLeading) { texts }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            .clipShape(shape)
             // Фото «заливкой» шире карточки: касания — только внутри скругления, не по соседям.
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-            .shadow(color: Color(red: 0.078, green: 0.157, blue: 0.235).opacity(0.30), radius: 20, x: 0, y: 22)
-            .shadow(color: Color.black.opacity(0.06), radius: 3, x: 0, y: 2)
+            .contentShape(shape)
             .accessibilityElement(children: .contain)
     }
 
     private var photo: some View {
         image.resizable().scaledToFill()
-            .scrollTransition(.interactive) { content, phase in
-                content
-                    .scaleEffect(1 + abs(phase.value) * 0.06)
-                    .offset(y: phase.value * 18)
-            }
             .accessibilityHidden(true)
     }
 
     private var shade: some View {
         LinearGradient(
             stops: [
-                Gradient.Stop(color: Theme.heroShade.opacity(0), location: 0.38),
-                Gradient.Stop(color: Theme.heroShade, location: 1)
+                Gradient.Stop(color: Theme.heroShade.opacity(0), location: 0.34),
+                Gradient.Stop(color: Theme.heroShade, location: 0.96)
             ],
             startPoint: .top, endPoint: .bottom
         )
@@ -965,17 +1749,16 @@ struct HeroImageCard<Accessory: View, Actions: View>: View {
     }
 
     private var texts: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title.tr)
-                    .font(.title.weight(.heavy)).tracking(-0.9)
+                    .font(.title2.weight(.semibold)).tracking(-0.7)
                     .foregroundStyle(Color.white)
-                    .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
                     .lineLimit(2)
                 if let subtitle {
                     Text(subtitle.tr)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.92))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.onHeroMuted)
                         .lineLimit(2)
                 }
             }
@@ -987,7 +1770,7 @@ struct HeroImageCard<Accessory: View, Actions: View>: View {
 }
 
 extension HeroImageCard where Accessory == EmptyView {
-    /// Герой без элемента справа сверху.
+    /// Карточка без элемента справа сверху.
     init(image: Image, title: String, subtitle: String? = nil, tag: String? = nil, height: CGFloat = 322,
          @ViewBuilder actions: () -> Actions) {
         self.init(image: image, title: title, subtitle: subtitle, tag: tag, height: height, accessory: { EmptyView() }, actions: actions)
@@ -995,202 +1778,26 @@ extension HeroImageCard where Accessory == EmptyView {
 }
 
 extension HeroImageCard where Accessory == EmptyView, Actions == EmptyView {
-    /// Герой только с фото, заголовком, подписью и меткой.
+    /// Карточка только с фото, заголовком, подписью и меткой.
     init(image: Image, title: String, subtitle: String? = nil, tag: String? = nil, height: CGFloat = 322) {
         self.init(image: image, title: title, subtitle: subtitle, tag: tag, height: height, accessory: { EmptyView() }, actions: { EmptyView() })
     }
 }
 
-/// Кнопка героя (48 pt): `primary` — белая с тёмным текстом, иначе — стекло на фото с белым текстом.
-struct HeroButton: View {
-    let title: String
-    let icon: String
-    var primary = false
-    /// Насколько можно ужать подпись, прежде чем обрезать её «…» (две длинные кнопки рядом на узком герое — меньше).
-    var minScale: CGFloat = 0.8
-    let action: () -> Void
-
-    init(_ title: String, icon: String, primary: Bool = false, minScale: CGFloat = 0.8, action: @escaping () -> Void) {
-        self.title = title
-        self.icon = icon
-        self.primary = primary
-        self.minScale = minScale
-        self.action = action
-    }
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                Text(title.tr).lineLimit(1).minimumScaleFactor(minScale)
-            }
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(primary ? Theme.Day.ink : Color.white)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background { buttonBackground }
-            .tilePressGloss(RoundedRectangle(cornerRadius: 16, style: .continuous), color: primary ? Theme.mint : .white, intensity: primary ? 0.3 : 0.45)
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(TiltPressStyle(scale: 0.96, maxTilt: 5))
-    }
-
-    @ViewBuilder private var buttonBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        if primary {
-            shape.fill(Color.white)
-        } else {
-            Color.clear.glassSurface(in: shape, tone: .photo)
-        }
-    }
-}
-
-/// Метка на фото: стеклянная капсула, белый текст 12.5 bold и «живая» мятная точка.
+/// Метка на фото: чёрная плашка с белым текстом; `dot` — жёлтая «живая» точка.
 struct HeroTag: View {
     let title: String
     var dot = true
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 7) {
             if dot { LiveDot() }
-            Text(title.tr).font(.caption.weight(.bold)).foregroundStyle(Color.white).lineLimit(1)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(1)
         }
-        .padding(.leading, dot ? 8 : 11).padding(.trailing, 11).padding(.vertical, 6)
-        .glassSurface(in: Capsule(), tone: .photo)
-    }
-}
-
-// MARK: - Нижний док инструментов
-
-/// Инструмент нижнего дока: подпись (русский ключ), значок, «включён» и действие.
-struct DockItem: Identifiable {
-    let id: String
-    let title: String
-    let icon: String
-    var isOn = false
-    var isEnabled = true
-    let action: () -> Void
-
-    init(_ title: String, icon: String, id: String? = nil, isOn: Bool = false, isEnabled: Bool = true, action: @escaping () -> Void) {
-        self.id = id ?? title + "|" + icon
-        self.title = title
-        self.icon = icon
-        self.isOn = isOn
-        self.isEnabled = isEnabled
-        self.action = action
-    }
-}
-
-/// Нижний док инструментов (редактор плана, студия): стеклянная плашка 72 pt по 12 pt от краёв, инструменты со
-/// значком и подписью; по центру — большая изумрудная кнопка `primary`, приподнятая над доком.
-/// Ставьте на экране с `.hidesFloatingTabBar()`: `.safeAreaInset(edge: .bottom) { BottomDockBar(items: …, primary: …) }`.
-struct BottomDockBar: View {
-    let items: [DockItem]
-    var primary: DockItem? = nil
-    var tone: GlassTone = .light
-
-    var body: some View {
-        let half = primary == nil ? items.count : (items.count + 1) / 2
-        HStack(spacing: 0) {
-            ForEach(items.prefix(half)) { tool($0) }
-            if let primary { fab(primary) }
-            ForEach(items.dropFirst(half)) { tool($0) }
-        }
-        .padding(.horizontal, 4)
-        .frame(height: 72)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 28, style: .continuous), tone: tone)
-        .padding(.horizontal, 12)
-        .padding(.top, primary == nil ? 6 : 24)
-        .padding(.bottom, 8)
-    }
-
-    private func tool(_ item: DockItem) -> some View {
-        Button { Haptics.tap(); item.action() } label: {
-            VStack(spacing: 4) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(height: 24)
-                Text(item.title.tr)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .foregroundStyle(item.isOn ? Theme.accent : (tone == .light ? Theme.inkSecondary : Color.white))
-            .frame(maxWidth: .infinity, minHeight: 60)
-            .background {
-                if item.isOn {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accent.opacity(0.10))
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.92))
-        .disabled(!item.isEnabled)
-        .opacity(item.isEnabled ? 1 : 0.4)
-        .accessibilityAddTraits(item.isOn ? .isSelected : [])
-    }
-
-    private func fab(_ item: DockItem) -> some View {
-        Button { Haptics.tap(); item.action() } label: {
-            VStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Theme.accentGradient.shadow(.inner(color: Color.white.opacity(0.4), radius: 0, x: 0, y: 1)))
-                    .frame(width: 66, height: 66)
-                    .overlay {
-                        Image(systemName: item.icon).font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.onAccent)
-                    }
-                    .background(RoundedRectangle(cornerRadius: 29, style: .continuous).fill(Theme.panel.opacity(0.9)).padding(-5))
-                    .shadow(color: Theme.accent.opacity(0.45), radius: 13, x: 0, y: 14)
-                Text(item.title.tr)
-                    .font(.system(size: 10.5, weight: .heavy))
-                    .foregroundStyle(tone == .light ? Theme.accent : Color.white)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .frame(width: 80)
-            .offset(y: -18)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .disabled(!item.isEnabled)
-        .opacity(item.isEnabled ? 1 : 0.5)
-    }
-}
-
-// MARK: - Профиль в шапке
-
-/// Аватар профиля в шапке (Главная, Проект): стеклянный круг 38 pt; красный значок с числом — новые ответы
-/// поддержки. Нажатие открывает профиль (`store.tab = 4`: на iPhone — лист, на iPad — раздел боковой панели).
-struct ProfileAvatarButton: View {
-    var size: CGFloat = 38
-    @EnvironmentObject private var store: AppStore
-    @ObservedObject private var support = SupportCenter.shared
-
-    var body: some View {
-        let unread = support.unread
-        Button { Haptics.tap(); store.tab = 4 } label: {
-            Image(systemName: "person.fill")
-                .font(.system(size: size * 0.45, weight: .semibold))
-                .foregroundStyle(Theme.inkSecondary)
-                .frame(width: size, height: size)
-                .glassSurface(in: Circle(), interactive: true)
-                .overlay(alignment: .topTrailing) {
-                    if unread > 0 {
-                        Text(verbatim: unread > 99 ? "99+" : String(unread))
-                            .font(.caption2.weight(.heavy).monospacedDigit())
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 18, minHeight: 18)
-                            .background(Theme.danger, in: Capsule())
-                            .overlay(Capsule().stroke(Theme.panel, lineWidth: 1.5))
-                            .offset(x: 5, y: -4)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.9))
-        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: unread)
-        .accessibilityLabel(Text("Профиль"))
-        .accessibilityValue(unread > 0 ? Text("Новых ответов поддержки: \(unread)") : Text(verbatim: ""))
+        .padding(.leading, dot ? 11 : 12).padding(.trailing, 12)
+        .frame(minHeight: 34)
+        .background(Theme.photoTag, in: MaketPlate(limit: 10))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
@@ -1214,6 +1821,37 @@ extension ButtonStyle where Self == PressScaleStyle {
     static var pressScale: PressScaleStyle { PressScaleStyle() }
 }
 
+/// Тихое действие словом внутри карточки или у заголовка: «Изменить», «Повторить», «Все». Днём цвет действия — графит, как у
+/// обычного текста, и без плашки не видно, что слово нажимается. Размер надписи — снаружи: `.font(…).buttonStyle(.quiet)`.
+struct MaketQuietStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Face(content: configuration.label, pressed: configuration.isPressed)
+    }
+
+    private struct Face<Content: View>: View {
+        let content: Content
+        let pressed: Bool
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            content
+                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                .foregroundStyle(isEnabled ? Theme.ink : Theme.muted)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 36)
+                .quietPlate()
+                .tapArea(4, .vertical)
+                .scaleEffect(pressed ? 0.97 : 1)
+                .animation(.spring(response: 0.28, dampingFraction: 0.7), value: pressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == MaketQuietStyle {
+    /// `.buttonStyle(.quiet)` — тихое действие словом: светлая плашка с тонкой линией, 36 pt (зона касания 44).
+    static var quiet: MaketQuietStyle { MaketQuietStyle() }
+}
+
 /// Мерцание загрузки: светлая полоса пробегает только по непрозрачным частям содержимого. Без движения при
 /// «Уменьшении движения».
 struct ShimmerModifier: ViewModifier {
@@ -1227,7 +1865,7 @@ struct ShimmerModifier: ViewModifier {
                 if active && !reduceMotion {
                     GeometryReader { proxy in
                         let width = proxy.size.width
-                        LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(0.7), Color.white.opacity(0)],
+                        LinearGradient(colors: [Theme.panel.opacity(0), Theme.panel.opacity(0.7), Theme.panel.opacity(0)],
                                        startPoint: .leading, endPoint: .trailing)
                             .frame(width: max(width * 0.45, 60))
                             .offset(x: moving ? width * 1.1 : -max(width * 0.45, 60))

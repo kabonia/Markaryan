@@ -34,6 +34,10 @@ struct LockedRenderRequest {
     var useAnchor = true
     /// Попыток на кадр (1…3).
     var maxAttempts = 3
+    /// Общий срок кадра со всеми попытками, секунды (nil — срок каждой попытки `RenderPolicy.jobLimit`, как раньше).
+    /// Вышел — новая попытка не начинается, идущая обрывается: берётся лучшая готовая, а без неё — ошибка
+    /// `RenderStop.timedOut` (грань 360° тогда показывает точный 3D, и точка не ждёт одну грань десятки минут).
+    var timeBudget: TimeInterval? = nil
     /// Запуск функции, к которому относится кадр (`RenderJobState.begin`): его запас перерисовок. nil — последний
     /// начатый запуск этого дома.
     var run: RenderRun? = nil
@@ -66,10 +70,12 @@ struct LockedRenderResult {
     /// Списано за кадр по ответам сервера — сумма всех попыток (перерисовки после проверки сервер не берёт, если
     /// `redrawsFree`). nil — хоть по одной попытке сервер суммы не сообщил, оплата выключена или кадр не рисовали.
     var chargedCredits: Int? = nil
+    /// Сколько шёл кадр со всеми попытками, секунд («Готово за 42 с» под результатом).
+    var seconds: Double? = nil
 }
 
 extension LockedRenderResult {
-    /// Пометка к точному 3D‑кадру, уже переведённая: «ИИ исказил геометрию…» и, если сервер вернул кредиты за кадр,
+    /// Пометка к точному 3D‑кадру, уже переведённая: «ИИ нарисовал неточно…» и, если сервер вернул кредиты за кадр,
     /// «Кредиты за кадр возвращены: N». Для плашки хода — через « · », для подписи под кадром — с новой строки.
     func fallbackMessage(_ separator: String = "\n") -> String {
         [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refundedCredits), chargeNote].compactMap { $0 }.joined(separator: separator)
@@ -106,11 +112,12 @@ enum RenderRefund {
         let reason: String?
     }
 
-    /// nil — сервера нет или он не ответил вовремя: тогда кадр остаётся как есть, возврата просто нет.
-    static func reject(requestKey: String) async -> Result? {
+    /// nil — сервера нет или он не ответил вовремя: тогда кадр остаётся как есть, возврата просто нет. `design` — это ключ не
+    /// кадра, а дизайна, в котором в комнату не встал ни один предмет (прежний сервер за него не возвращает — тоже nil).
+    static func reject(requestKey: String, design: Bool = false) async -> Result? {
         guard let base = AIServerConfig.baseURL else { return nil }
-        var request = AIServerConfig.request(base, "v1/ai/render/reject", method: "POST", timeout: 10)
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["requestKey": requestKey, "reason": "geometry"])
+        var request = AIServerConfig.request(base, design ? "v1/ai/json/reject" : "v1/ai/render/reject", method: "POST", timeout: 10)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["requestKey": requestKey, "reason": design ? "empty" : "geometry"])
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
@@ -239,39 +246,37 @@ enum RenderRefund {
     }
 }
 
+/// Подготовка эскиза к проверке — один раз на кадр, а не на каждую попытку: карта классов (у вида снаружи фасад
+/// проверяется как геометрия) и карта рёбер эскиза из одной картинки (`GeometryCheck`). Создаётся вне главного потока.
+private struct LockedVerifyPrep: Sendable {
+    let classes: [UInt8]?
+    let geometry: GeometryCheck.Reference?
+}
+
 @MainActor enum GeometryLockedRender {
-    /// Запас на перерисовки — четверть кадров задачи: цена на экране подтверждения включает его.
-    nonisolated static let retryShare = 0.25
+    /// Меньше этого на попытку не остаётся смысла: кадр 2K у движков — 10–95 с плюс отправка и проверка.
+    nonisolated static let minAttemptTime: TimeInterval = 30
     /// Пометка у кадра, где показан точный 3D (экран показывает через .tr).
-    static let fallbackNote: String = "ИИ исказил геометрию — показан точный 3D‑кадр"
+    static let fallbackNote: String = "ИИ нарисовал неточно — показываем вид из 3D"
 
     /// Перерисовок на задачу из `frames` кадров: четверть кадров, округлённая вверх, но не меньше одной.
     /// Тот же запас и в цене (`credits`), и в работе (`RenderJobState.begin`) — списать больше показанного нельзя.
-    nonisolated static func retryBudget(frames: Int) -> Int {
-        max(1, Int((Double(max(1, frames)) * retryShare).rounded(.up)))
-    }
+    nonisolated static func retryBudget(frames: Int) -> Int { BillingMe.retryBudget(frames: frames) }
 
     /// Наибольшая цена задачи из `frames` кадров (nil — оплата выключена, 0 — рисовать нечего). Больше этого задача
     /// не списывает. Перерисовки после проверки геометрии сервер делает за свой счёт (`redrawsFree`): цена — только
     /// кадры. Сервер без этого (старый) берёт за перерисовку как за кадр — тогда в цене и запас `retryBudget`.
     static func credits(frames: Int, resolution: String = "2K", engine: String? = nil) -> Int? {
-        guard let frame = BillingCenter.shared.frameCredits(resolution: resolution, engine: engine) else { return nil }
-        guard frames > 0 else { return 0 }
-        let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
         // Верхняя граница: сервер берёт за кадр не больше его целой цены, а дробь кредита копится между кадрами,
         // поэтому обычно выходит меньше. Точная цена (`frameCreditsExact`) — только как «≈», не как «до/не больше»:
         // если ответил запасной движок, кадры честно стоят дороже оценки, и «до N» по точной цене было бы превышено.
-        return count * frame
+        BillingCenter.shared.me?.framesCredits(frames, resolution: resolution, engine: engine)?.top
     }
 
     /// Ожидаемая цена той же задачи по точной цене кадра (дробь кредита копится между кадрами) — для «≈ N».
     /// nil — точной цены нет или она не меньше верхней границы (тогда показываем только «до M»).
     static func approxCredits(frames: Int, resolution: String = "2K", engine: String? = nil) -> Int? {
-        guard frames > 0, let top = credits(frames: frames, resolution: resolution, engine: engine),
-              let exact = BillingCenter.shared.frameCreditsExact(resolution: resolution, engine: engine), exact > 0 else { return nil }
-        let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
-        let approx = max(1, Int((Double(count) * exact - 1e-6).rounded(.up)))
-        return approx < top ? approx : nil
+        BillingCenter.shared.me?.framesCredits(frames, resolution: resolution, engine: engine)?.approx
     }
 
     /// Проверка одной попытки.
@@ -290,15 +295,61 @@ enum RenderRefund {
         let verdict: Verdict
     }
 
+    /// Что уходит на сервер в одной попытке кадра.
+    private struct Call {
+        var recipe: RenderRecipe
+        var references: [(role: RenderRole, image: UIImage)]
+        var products: [MaterialReference]
+        var engine: String?
+        var seed: Int
+    }
+
+    private static func call(_ request: LockedRenderRequest, attempt: Int, fix: String?, useAuto: Bool, job: RenderJobState, store: AppStore) -> Call {
+        var recipe = request.recipe
+        recipe.attempt = attempt
+        recipe.fix = fix
+        var references: [(role: RenderRole, image: UIImage)] = []
+        if let lines = request.sketch.lines { references.append((role: .lines, image: lines)) }
+        if let plate = request.outsidePlate { references.append((role: .outside, image: plate)) }
+        if request.useAnchor, let anchor = job.anchor(recipe.view) { references.append((role: .anchor, image: anchor)) }
+        let products = Array(request.products.filter { $0.ready }.prefix(max(0, 8 - references.count)))
+        recipe.roles = references.map { $0.role } + products.map { _ in RenderRole.product }
+        // Медленный движок, закреплённый в прошлых запусках, без «Максимума качества» не держим (`RenderSpeed.pinned`).
+        let engine = useAuto ? nil : RenderSpeed.pinned(job.engine, maxQuality: RenderSpeed.maxQuality, prefer: store.renderPrefer)
+        let seed = (job.seed + max(0, request.seedOffset) + attempt - 1) % 2_147_483_648
+        return Call(recipe: recipe, references: references, products: products, engine: engine, seed: seed)
+    }
+
+    /// Первая попытка кадра — готовым запросом на диск: свернут приложение, и его отправит сама iOS (Core/FrameQueue.swift).
+    /// `render` потом получит тот же ответ по тому же ключу. `title` — имя работы для уведомления.
+    static func enlist(_ request: LockedRenderRequest, title: String, job: RenderJobState, store: AppStore) async {
+        guard let baseKey = paidKey(request, store: store), let base = AIServerConfig.baseURL, !store.aiCapabilities.imageEngines.isEmpty else { return }
+        defer { RecipeImageCache.shared.drop(sketch: request.sketch.beauty) }
+        let call = Self.call(request, attempt: 1, fix: nil, useAuto: false, job: job, store: store)
+        guard let body = try? await ServerAIClient(base: base).recipeBody(request.sketch.beauty, recipe: call.recipe, facts: request.facts,
+                                                                          references: call.references, products: call.products,
+                                                                          engine: call.engine ?? "auto", prefer: call.engine == nil ? store.renderPrefer : nil,
+                                                                          seed: call.seed, requestKey: baseKey + ":a1"),
+              !Task.isCancelled else { return }
+        // Кадр, ушедший без приложения, подписан тем же запуском: цена с кнопки держит и его.
+        let box = HouseBuildBox(value: AILaunch.current?.signed(body) ?? body), pace = store.renderPace
+        await Task.detached(priority: .utility) {
+            guard let data = try? JSONSerialization.data(withJSONObject: box.value) else { return }
+            FrameCourier.shared.enlist(key: baseKey + ":a1", title: title, body: data, pace: pace)
+        }.value
+    }
+
     /// Нарисовать кадр по эскизу с проверкой геометрии. Сам ведёт этапы кадра на плашке задачи (по ключу запроса)
     /// и сам повторяет при обрыве связи (`RenderRetry`) — оборачивать вызов в `RenderRetry.run` не нужно.
     static func render(_ request: LockedRenderRequest, job: RenderJobState, store: AppStore, report: ((RenderStep?) -> Void)? = nil) async throws -> LockedRenderResult {
         let sketch = request.sketch
-        let baseKey = request.requestKey
-        let jobID = baseKey.flatMap { RenderJobKey.job(requestKey: $0) }
-        let item = baseKey.flatMap { RenderJobKey.item(requestKey: $0) }
+        // Прошлый раз за этот кадр заплатили, а увидеть не успели (приложение закрыли) — просим его прежним ключом (FrameKeys).
+        // Ход на плашке и «Остановить» — всегда по ключу этого запуска.
+        let baseKey = paidKey(request, store: store)
+        let jobID = request.requestKey.flatMap { RenderJobKey.job(requestKey: $0) }
+        let item = request.requestKey.flatMap { RenderJobKey.item(requestKey: $0) }
         let context = RenderContext(job: jobID, item: item, title: "")
-        context.adopt(requestKey: baseKey)
+        context.adopt(requestKey: request.requestKey)
         func step(_ value: RenderStep?) {
             RenderJobs.report(context, value)
             job.report(value)
@@ -323,28 +374,45 @@ enum RenderRefund {
         // Этот кадр идёт движками сервера по порядку, не закреплённым (сбой закреплённого или два его промаха подряд).
         var useAuto = false
         var pinnedMisses = 0
+        // Подготовка эскиза к проверке — при первой проверке, дальше та же (`LockedVerifyPrep`).
+        var prep: LockedVerifyPrep? = nil
+        // Сжатые эскиз и образцы держатся для повторов этого кадра — после кадра не нужны (`RecipeImageCache`).
+        defer { RecipeImageCache.shared.drop(sketch: sketch.beauty) }
         var attempt = 1
+        // Общий срок кадра на все попытки (`RenderPolicy.frameLimit`): перерисовки не растягивают кадр на полчаса.
+        let started = Date()
+        // Журнал скорости: когда пришёл первый ответ ИИ.
+        var firstAnswer: Date?
+        func perf(_ outcome: PerfOutcome, engine: String?) {
+            // Движок — названием («Seedream 4»), как в списке моделей, а не номером сервера.
+            let title = engine.map { id in store.imageEngines.first { $0.id == id }?.title ?? id }
+            PerfTrack.frameFinished(job: jobID, feature: request.recipe.feature, started: started, firstAnswer: firstAnswer, attempts: made,
+                                    engine: title, credits: chargeUnknown ? nil : charged, outcome: outcome)
+        }
         step(.drawing)
         do {
             attempts: while attempt <= maxAttempts {
                 if RenderJobs.isStopped(jobID) { throw RenderStop.cancelled }
+                // Срок кадра: на новую попытку нужно хоть полминуты; не хватает — лучшая готовая или ошибка срока.
+                var attemptLimit = RenderPolicy.jobLimit
+                if let budget = request.timeBudget {
+                    let remaining = budget - Date().timeIntervalSince(started)
+                    if remaining < Self.minAttemptTime {
+                        if best != nil { break attempts }
+                        if attempt > 1 || remaining <= 0 { throw RenderStop.timedOut }
+                    }
+                    attemptLimit = min(attemptLimit, max(Self.minAttemptTime, remaining))
+                }
                 try Task.checkCancellation()
-                var recipe = request.recipe
-                recipe.attempt = attempt
-                recipe.fix = fix
-                var references: [(role: RenderRole, image: UIImage)] = []
-                if let lines = sketch.lines { references.append((role: .lines, image: lines)) }
-                if let plate = request.outsidePlate { references.append((role: .outside, image: plate)) }
-                if request.useAnchor, let anchor = job.anchor(recipe.view) { references.append((role: .anchor, image: anchor)) }
-                let products = Array(request.products.filter { $0.ready }.prefix(max(0, 8 - references.count)))
-                recipe.roles = references.map { $0.role } + products.map { _ in RenderRole.product }
+                guard let limit = RenderPolicy.attemptLimit(spent: Date().timeIntervalSince(started), hasResult: best != nil) else { break attempts }
+                attemptLimit = min(attemptLimit, limit)
+                let call = Self.call(request, attempt: attempt, fix: fix, useAuto: useAuto, job: job, store: store)
+                let recipe = call.recipe, references = call.references, products = call.products, engine = call.engine, seed = call.seed
                 let key = baseKey.map { "\($0):a\(attempt)" }
-                let engine = useAuto ? nil : job.engine
-                let seed = (job.seed + max(0, request.seedOffset) + attempt - 1) % 2_147_483_648
                 let sent = recipe, roles = references, beauty = sketch.beauty, facts = request.facts
                 let rendered: RenderedImage
                 do {
-                    rendered = try await RenderRetry.run(job: jobID, item: item, title: context.title, track: false) {
+                    rendered = try await RenderRetry.run(limit: attemptLimit, job: jobID, item: item, title: context.title, track: false) {
                         try await store.recipeRender(beauty, recipe: sent, facts: facts, references: roles, products: products,
                                                      engine: engine, seed: seed, library: nil, requestKey: key)
                     }
@@ -363,11 +431,17 @@ enum RenderRefund {
                     throw error
                 }
                 made += 1
+                if firstAnswer == nil { firstAnswer = Date() }
                 if billed {
                     if let cost = rendered.chargedCredits { charged = (charged ?? 0) + max(0, cost) } else { chargeUnknown = true }
                 }
                 step(.checking)
-                let verdict = await verify(rendered.image, sketch: sketch, checkOutside: checkOutside, view: request.recipe.view)
+                let ready: LockedVerifyPrep
+                if let prep { ready = prep } else {
+                    ready = await prepareCheck(sketch, view: request.recipe.view)
+                    prep = ready
+                }
+                let verdict = await verify(rendered.image, sketch: sketch, prep: ready, checkOutside: checkOutside, view: request.recipe.view)
                 let current = Attempt(image: rendered.image, engine: rendered.engine, verdict: verdict)
                 // Движок дома закрепляется только по кадру, прошедшему строгую проверку: запасной движок, нарисовавший
                 // после сбоя первого (часто тот, что сильнее всех перекраивает кадр), облик дома не задаёт.
@@ -389,8 +463,13 @@ enum RenderRefund {
             }
         } catch {
             step(nil)
+            perf(Self.isStop(error) ? .stopped : .failed, engine: nil)
+            // Обрыв, «Остановить», отказ на перерисовке — кадр мог быть уже оплачен: ключ остаётся, повтор отдаст его бесплатно.
+            // Негодный ответ сервер отдал бы и второй раз — следующий кадр с новым ключом.
+            if case ClaudeError.badResponse = error { FrameKeys.shared.done(baseKey) }
             throw error
         }
+        FrameKeys.shared.done(baseKey)
 
         let chosen = accepted ?? best.flatMap { $0.verdict.soft ? $0 : nil }
         guard let chosen else {
@@ -405,8 +484,10 @@ enum RenderRefund {
                 else if refunded > 0 { Task { await BillingCenter.shared.refresh() } }
             }
             step(.done)
+            perf(.best, engine: best?.engine)
             return LockedRenderResult(image: sketch.beauty, verified: false, fallback: true, score: best?.verdict.score,
-                                      engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: chargeUnknown ? nil : charged)
+                                      engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: chargeUnknown ? nil : charged,
+                                      seconds: Date().timeIntervalSince(started))
         }
         // Якорь манеры — только у кадров, что его посылают (`useAnchor`), и только дневной/закатный: вечерний кадр
         // передал бы сумерки дневным кадрам дома. Хранится сжатым (JPEG до 1536 px — столько и уходит образцом),
@@ -417,12 +498,35 @@ enum RenderRefund {
         let image = finished.image
         if keepsAnchor, let anchor = finished.anchor { job.keepAnchor(anchor, for: request.recipe.view) }
         if let library = request.library {
-            let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Визуализация".tr)
-            Task.detached(priority: .utility) { MyFiles.add(image, to: library, title: title) }
+            let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Рендер".tr)
+            let task = request.requestKey.flatMap(RenderJobKey.job(requestKey:))
+            Task.detached(priority: .utility) {
+                guard let file = MyFiles.add(image, to: library, title: title), let task else { return }
+                // «Смотреть» на плашке готового — к этой картинке.
+                await TaskCenter.shared.attach(ResultAddress(.file, id: MyFileKey.from(file)), job: task)
+            }
         }
         step(.done)
+        perf(chosen.verdict.strict ? .done : .best, engine: chosen.engine)
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
-                                  engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged)
+                                  engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged,
+                                  seconds: Date().timeIntervalSince(started))
+    }
+
+    /// С каким ключом кадр уходит на самом деле: за него могли уже заплатить, а увидеть не успеть (FrameKeys). Отправить кадр можно
+    /// по‑разному — сейчас или фоном, когда приложение свёрнуто, — а ключ у него один: с двумя его оплатили бы дважды.
+    static func paidKey(_ request: LockedRenderRequest, store: AppStore) -> String? {
+        request.requestKey.map { FrameKeys.shared.begin($0, mark: frameMark(request, engine: store.renderPrefer)) }
+    }
+
+    /// Какой это кадр: рецепт, факты сцены, товары и грубый отпечаток эскиза. Включили «Максимум качества» или сменили размер —
+    /// уже другой: по прежнему ключу сервер отдал бы прежнюю картинку.
+    private static func frameMark(_ request: LockedRenderRequest, engine: String?) -> String {
+        let recipe = (try? JSONSerialization.data(withJSONObject: request.recipe.json, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let pixels = RenderSketch.rgba(request.sketch.beauty, width: 12, height: 9) ?? []
+        let goods = request.products.map { $0.title + " " + $0.english }
+        let look = [recipe, request.recipe.aspect, request.recipe.resolution, engine ?? ""]
+        return FrameKeyBook.mark(words: look + [request.facts, String(request.seedOffset)] + goods, pixels: pixels)
     }
 
     private static func isStop(_ error: Error) -> Bool {
@@ -434,17 +538,24 @@ enum RenderRefund {
 
     // MARK: Проверка
 
+    private static func prepareCheck(_ sketch: SketchPasses, view: RenderView) async -> LockedVerifyPrep {
+        let rawClasses = sketch.classes, beauty = sketch.beauty, exterior = view == .exterior
+        return await Task.detached(priority: .userInitiated) {
+            LockedVerifyPrep(classes: exterior ? rawClasses.map { RenderVerifier.exteriorClasses($0) } : rawClasses,
+                       geometry: rawClasses == nil ? GeometryCheck.reference(beauty) : nil)
+        }.value
+    }
+
     /// Проверка кадра ИИ против эскиза (вне главного потока).
     /// Вид снаружи: фасад, крыша и двери дома проверяются как геометрия (блики, выдуманное), природа и небо — как мир снаружи.
-    private static func verify(_ image: UIImage, sketch: SketchPasses, checkOutside: Bool, view: RenderView) async -> Verdict {
-        let reference = sketch.reference, sketchGray = sketch.sketchGray, rawClasses = sketch.classes
+    private static func verify(_ image: UIImage, sketch: SketchPasses, prep: LockedVerifyPrep, checkOutside: Bool, view: RenderView) async -> Verdict {
+        let reference = sketch.reference, sketchGray = sketch.sketchGray, rawClasses = sketch.classes, classes = prep.classes
         let exterior = view == .exterior
         let w = reference.width, h = reference.height
         let failed = RenderScore(recall: 0, invented: 1, glare: 1, outsideMatch: nil, dx: 0, dy: 0, scale: 1, density: 0)
         // Пиксели кадра ИИ и вся проверка — вне главного потока.
         let measured = await Task.detached(priority: .userInitiated) { () -> RenderScore? in
             guard w > 0, h > 0, let pixels = RenderSketch.rgba(image, width: w * 2, height: h * 2) else { return nil }
-            let classes = exterior ? rawClasses.map { RenderVerifier.exteriorClasses($0) } : rawClasses
             let candidate = RenderVerifier.luminance(rgba: pixels, width: w * 2, height: h * 2, longSide: max(w, h))
             return RenderVerifier.score(reference: reference, sketch: sketchGray, candidate: candidate, classes: classes,
                                         checkOutside: checkOutside, exterior: exterior)
@@ -458,8 +569,8 @@ enum RenderRefund {
         }
         // Эскиз из одной картинки (фото, скан): геометрию сверяет `GeometryCheck` по картам рёбер,
         // блики и сдвиг кадра — пределы `RenderVerifier`.
-        let beauty = sketch.beauty
-        let geometry = await Task.detached(priority: .userInitiated) { GeometryCheck.score(reference: beauty, candidate: image) }.value
+        let edges = prep.geometry
+        let geometry = await Task.detached(priority: .userInitiated) { edges.map { GeometryCheck.score($0, candidate: image) } ?? 0 }.value
         func within(_ limits: RenderVerifier.Limits, _ threshold: Double) -> Bool {
             geometry >= threshold && score.glare <= limits.glare && abs(score.dx) <= limits.shift && abs(score.dy) <= limits.shift
                 && abs(score.scale - 1) <= limits.scale + 1e-9
@@ -493,5 +604,14 @@ enum RenderRefund {
             let kept = anchor ? ServerAIClient.jpeg(result, maxSide: maxSide, quality: 0.9).flatMap { UIImage(data: $0) } : nil
             return (result, kept)
         }.value
+    }
+}
+
+extension FrameKeys {
+    /// «Правка рендера» идёт мимо `GeometryLockedRender`: ту же правку той же картинки (`picture` — до отметки, `place` — доли
+    /// ширины и высоты), за которую уже могли заплатить, просим прежним ключом. Дошла или ответ негодный — `done(ключ)`.
+    func beginEdit(_ key: String, of picture: UIImage, text: String, at place: CGPoint, goods: [String] = [], engine: String?) -> String {
+        let pixels = RenderSketch.rgba(picture, width: 12, height: 9) ?? []
+        return begin(key, mark: FrameKeyBook.edit(text: text, at: place, goods: goods, engine: engine, pixels: pixels))
     }
 }

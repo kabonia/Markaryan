@@ -42,293 +42,216 @@ enum FinishCatalog {
     ]
 }
 
+/// «Примерить отделку»: на фото комнаты или на стене своего макета.
+struct TryFinishPage: View {
+    /// Комната, со страницы которой пришли: стены — её, фото ляжет к ней, а смета возьмёт её размеры, без платной оценки по фото.
+    var planID: UUID? = nil
+    @State private var onWall = false
+
+    var body: some View {
+        Group {
+            if onWall { MaketMaterialEntry(embedded: true, room: planID) } else { FinishTryOnView(planID: planID) }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            MaketSegments(selection: $onWall, items: [(false, "На фото", "photo"), (true, "На моей стене", "square.split.bottomrightquarter")], fill: true)
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .background(Theme.background)
+        }
+        .pageTitle("Примерить отделку")
+    }
+}
+
+/// На фото: снимок → краска, пол и потолок → результат. Считает сам iPhone, бесплатно.
 struct FinishTryOnView: View {
     @EnvironmentObject private var store: AppStore
-    var title = "Примерка отделки"
+    @Environment(\.openPlace) private var open
+    /// Комната, из которой пришли: фото и смета — её.
+    var planID: UUID? = nil
     /// Фото, открытое сразу (проверки и скриншоты).
     var initialSource: UIImage? = nil
     var autoTryOn = false
     @State private var source: UIImage?
-    @State private var wall: FinishSwatch? = FinishCatalog.walls[3]
-    @State private var floor: FinishFloor? = FinishCatalog.floors[0]
+    @State private var wall: FinishSwatch?
+    @State private var floor: FinishFloor?
+    @State private var ceiling: FinishSwatch?
     @ObservedObject private var materials = UserMaterialStore.shared
     @State private var addingMaterial = false
-    @State private var ceiling: FinishSwatch?
     @State private var result: UIImage?
-    @State private var progress: Double?
+    /// Только что готово: шторка один раз открывается сама.
+    @State private var fresh = false
+    @State private var working: Date?
     @State private var stage = ""
     @State private var error: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
+    @State private var showGallery = false
     @State private var captured: UIImage?
     @State private var share: SharedFile?
-    @State private var saved = false
-    @State private var addedToProject = false
+    @State private var viewing: PhotoSheetItem?
+    @State private var savedToPhotos = false
+    @State private var savedToFiles = false
     /// Проверка фото до примерки: тёмное, пересвеченное, смазанное, маленькое (PhotoQuality).
     @State private var quality: PhotoQuality.Report?
     @State private var checkingQuality = false
     @State private var qualityAccepted = false
     @State private var qualityNudge = 0
+    /// Отделка, которая правда на картинке (образцы могли сменить уже после «Примерить»).
+    @State private var applied: Applied?
 
-    private var nothingChosen: Bool { wall == nil && floor == nil && ceiling == nil }
+    private struct Applied: Equatable {
+        var wall: FinishSwatch?
+        var floor: FinishFloor?
+        var ceiling: FinishSwatch?
+        var isEmpty: Bool { wall == nil && floor == nil && ceiling == nil }
 
-    private var chosenSummary: String {
-        var parts: [String] = []
-        if let wall { parts.append("Стены".tr + ": " + wall.name.tr) }
-        if let floor { parts.append("Пол".tr + ": " + floor.name.tr) }
-        if let ceiling { parts.append("Потолок".tr + ": " + ceiling.name.tr) }
-        return parts.joined(separator: " · ")
+        /// Краска и пол — в смету новой комнаты. Имена русские: по ним каталог находит цену.
+        var wish: RoomWish { RoomWish(wall: wall?.name ?? "", wallColor: wall?.hex ?? "", floor: floor?.name ?? "") }
+
+        /// «Стены: Шалфей · Пол: Орех».
+        var summary: String {
+            [wall.map { "Стены".tr + ": " + $0.name.tr }, floor.map { "Пол".tr + ": " + $0.name.tr }, ceiling.map { "Потолок".tr + ": " + $0.name.tr }]
+                .compactMap { $0 }.joined(separator: " · ")
+        }
     }
 
+    private static let top = "now"
+    private var chosen: Applied { Applied(wall: wall, floor: floor, ceiling: ceiling) }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                StepsBar(steps: ["Фото", "Отделка", "Результат"], current: source == nil ? 0 : (result == nil ? 1 : 2),
-                         hint: source == nil ? "сфотографируйте комнату с порога" : (result == nil ? "выберите стены, пол и потолок — затем «Примерить»" : "сравните «до» и «после», сохраните фото"))
-                photoCard
-                if source != nil {
-                    choices
-                    qualityBanner
-                    PrimaryButton(title: result == nil ? "Примерить" : "Примерить этот вариант", icon: "paintbrush.pointed.fill") { Task { await tryOn() } }
-                        .disabled(progress != nil || nothingChosen)
-                        .opacity(nothingChosen ? 0.5 : 1)
-                    if let cost { Text(cost).font(.caption).foregroundStyle(Theme.muted) }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let source { work(source) } else { start }
                 }
-                if let progress { progressCard(progress) }
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-                if let source, let result { resultCard(before: source, after: result) }
-                if source == nil { FinishTryOnPromo(compact: false) }
+                .padding(20)
+                .readableWidth()
             }
-            .padding(20)
-            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: result != nil)
-            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: source != nil)
-            .readableWidth()
+            .onChange(of: working == nil) { _, _ in toTop(proxy) }
+            .onChange(of: error) { _, now in if now != nil { toTop(proxy) } }
         }
         .screenBackground()
-        .navigationTitle(title.tr).navigationBarTitleDisplayMode(.inline)
+        .maketPinned { bar }
+        .pageTitle("Примерить отделку")
+        .helperScreen("Примерить отделку")
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
+        .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
         .onChange(of: captured) { _, image in
             guard let image else { return }
             captured = nil
-            start(with: image)
+            take(image)
         }
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
+        .sheet(isPresented: $addingMaterial) {
+            UserMaterialEditor(use: .floor) { material in floor = FinishFloor(id: material.key, name: material.name) }
+        }
+        .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: applied?.summary ?? "Примерить отделку", origin: .photo) }
         .task {
             guard let initialSource, source == nil else { return }
-            start(with: initialSource)
+            take(initialSource)
+            wall = FinishCatalog.walls[3]
+            floor = FinishCatalog.floors[0]
             if autoTryOn { await tryOn() }
         }
     }
 
-    /// Примерка считается на iPhone — бесплатно и без интернета.
-    private var cost: String? { "Бесплатно: считает сам iPhone, фото никуда не отправляется.".tr }
+    private func toTop(_ proxy: ScrollViewProxy) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(Self.top, anchor: .top) } }
+    }
 
-    // MARK: Части экрана
+    // MARK: Фото ещё нет
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            KickerLabel("Фото комнаты → новая отделка", icon: "paintbrush.pointed.fill")
-            Text("Примерьте краску и пол\nв своей комнате").font(.system(.title, design: .default, weight: .heavy)).tracking(-0.8)
-                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            Text("Снимите комнату — выберите цвет стен, пол и потолок. Нейросеть сама найдёт стены, пол и потолок, а свет, тени и мебель оставит как на фото.")
-                .font(.subheadline).foregroundStyle(Theme.muted)
+    @ViewBuilder private var start: some View {
+        BeforeAfterWipe()
+            .frame(height: 250)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay(alignment: .topLeading) { MaketTag("Было и стало", kind: .photo).padding(12) }
+            .accessibilityHidden(true)
+        Text("Краска и пол в вашей комнате").screenTitleStyle()
+        Text("Снимите комнату с порога, чтобы были видны стены и пол. Свет, тени и мебель останутся как на фото.")
+            .captionStyle().fixedSize(horizontal: false, vertical: true)
+        if let error { DesignFailureCard(text: error) }
+    }
+
+    // MARK: Фото есть
+
+    @ViewBuilder private func work(_ source: UIImage) -> some View {
+        Group {
+            if let working {
+                WaitCard(title: stage.isEmpty ? "Примеряем" : stage, picture: source, startedAt: working, expected: 6,
+                         lines: [.init("iphone", "Обычно несколько секунд. Считает сам iPhone.")])
+            } else if let result {
+                resultCard(before: source, after: result)
+            } else {
+                SourcePhotoCard(image: source, camera: { showCamera = true }, gallery: { showGallery = true })
+            }
+        }
+        .id(Self.top)
+        if let error { DesignFailureCard(text: error) }
+        if result == nil { qualityBanner }
+        if let result, working == nil { next(before: source, after: result) }
+        samples
+    }
+
+    @ViewBuilder private var samples: some View {
+        row("Стены", value: wall?.name) {
+            keep(on: wall == nil) { wall = nil }
+            ForEach(FinishCatalog.walls) { item in swatch(item.name, on: wall == item) { item.color } pick: { wall = item } }
+        }
+        row("Пол", value: floor?.name) {
+            keep(on: floor == nil) { floor = nil }
+            Button { Haptics.tap(); addingMaterial = true } label: { AddUserMaterialTile(size: Self.side) }.buttonStyle(PressScaleStyle(scale: 0.96))
+            ForEach(materials.items(for: .floor)) { material in
+                floorSwatch(FinishFloor(id: material.key, name: material.name))
+            }
+            ForEach(FinishCatalog.floors) { item in floorSwatch(item) }
+        }
+        row("Потолок", value: ceiling?.name) {
+            keep(on: ceiling == nil) { ceiling = nil }
+            ForEach(FinishCatalog.ceilings) { item in swatch(item.name, on: ceiling == item) { item.color } pick: { ceiling = item } }
         }
     }
 
-    private var photoCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let source {
-                Image(uiImage: source).resizable().scaledToFill()
-                    .frame(maxWidth: .infinity).frame(height: 260).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        Text("ВАШЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
-                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
-                    }
-                    .transition(.scale(scale: 0.97).combined(with: .opacity))
-            }
-            HStack(spacing: 10) {
-                Button { showCamera = true } label: {
-                    Label(source == nil ? "Снять комнату" : "Другое фото", systemImage: "camera.fill").font(.buttonLabel)
-                        .frame(maxWidth: .infinity).frame(minHeight: 52).foregroundStyle(Theme.onAccent)
-                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                }
-                .buttonStyle(PremiumPressStyle())
-                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Label("Из галереи", systemImage: "photo.on.rectangle").font(.buttonLabel)
-                        .frame(maxWidth: .infinity).frame(minHeight: 52).foregroundStyle(Theme.accent)
-                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-            if source == nil {
-                Label("Лучше снимать с порога, держа телефон ровно: видно стены и пол.", systemImage: "lightbulb")
-                    .font(.caption).foregroundStyle(Theme.muted)
-            }
-        }
-        .padding(16)
-        .softCard()
-    }
+    private static let side: CGFloat = 72
 
-    private var choices: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            row(title: "Стены", icon: "paintbrush.fill", palette: .pink, value: wall?.name) {
-                keepChip(selected: wall == nil) { wall = nil }
-                ForEach(FinishCatalog.walls) { item in colorChip(item, selected: wall == item) { wall = item } }
-            }
-            row(title: "Пол", icon: "square.grid.3x3.fill", palette: .amber, value: floor?.name) {
-                keepChip(selected: floor == nil) { floor = nil }
-                ForEach(FinishCatalog.floors) { item in floorChip(item, selected: floor == item) { floor = item } }
-                ForEach(materials.items(for: .floor)) { material in
-                    let item = FinishFloor(id: material.key, name: material.name)
-                    floorChip(item, selected: floor == item) { floor = item }
-                }
-                Button { addingMaterial = true } label: { AddUserMaterialTile(size: 46) }.buttonStyle(.plain)
-            }
-            row(title: "Потолок", icon: "light.recessed", palette: .blue, value: ceiling?.name) {
-                keepChip(selected: ceiling == nil) { ceiling = nil }
-                ForEach(FinishCatalog.ceilings) { item in colorChip(item, selected: ceiling == item) { ceiling = item } }
-            }
-        }
-        .padding(16)
-        .softCard()
-        .sheet(isPresented: $addingMaterial) {
-            UserMaterialEditor(use: .floor) { material in floor = FinishFloor(id: material.key, name: material.name) }
-        }
-    }
-
-    private func row<Content: View>(title: String, icon: String, palette: IconPalette, value: String?, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                GradientIconTile(icon, palette: palette, size: 30)
-                Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-                Spacer()
-                Text((value ?? "Как есть").tr).font(.subheadline).foregroundStyle(Theme.muted)
-                    .contentTransition(.opacity)
-                    .animation(.easeInOut(duration: 0.2), value: value)
-            }
+    private func row<Content: View>(_ title: String, value: String?, @ViewBuilder content: () -> Content) -> some View {
+        let items = content()
+        return DesignBlock(title: title, value: value ?? "как сейчас") {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) { content() }.padding(.vertical, 4).padding(.horizontal, 2)
+                HStack(alignment: .top, spacing: 10) { items }.padding(.vertical, 4)
             }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .padding(.horizontal, -16)
         }
     }
 
-    private func keepChip(selected: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Image(systemName: "nosign").font(.title3).foregroundStyle(Theme.muted)
-                .frame(width: 46, height: 46).background(Theme.panelRaised, in: Circle())
-                .overlay(Circle().strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 3 : 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Оставить как есть")
+    private func floorSwatch(_ item: FinishFloor) -> some View {
+        swatch(item.name, on: floor == item) {
+            if let image = item.image { Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped() } else { Theme.panelRaised }
+        } pick: { floor = item }
     }
 
-    private func colorChip(_ item: FinishSwatch, selected: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Circle().fill(item.color).frame(width: 46, height: 46)
-                .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
-                .overlay(Circle().strokeBorder(selected ? Theme.accent : .clear, lineWidth: 3).padding(-4))
-                .scaleEffect(selected ? 1.06 : 1)
-                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
+    /// Образец с подписью: название видно всегда, а не после нажатия.
+    private func swatch<Face: View>(_ name: String, on: Bool, @ViewBuilder face: () -> Face, pick: @escaping () -> Void) -> some View {
+        let picture = face()
+        return Button { Haptics.selection(); pick() } label: {
+            VStack(spacing: 6) {
+                picture.frame(width: Self.side, height: Self.side).modifier(StyleTileFrame(on: on))
+                Text(name.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
+                    .frame(width: Self.side + 12)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.name.tr)
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityLabel(Text(name.tr))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func floorChip(_ item: FinishFloor, selected: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Group {
-                if let image = item.image { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
-            }
-            .frame(width: 46, height: 46)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(selected ? Theme.accent : .clear, lineWidth: 3).padding(-4))
-            .scaleEffect(selected ? 1.06 : 1)
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.name.tr)
+    private func keep(on: Bool, _ pick: @escaping () -> Void) -> some View {
+        swatch("Как сейчас", on: on) {
+            ZStack { Theme.panelRaised; Image(systemName: "photo").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink) }
+        } pick: { pick() }
     }
 
-    private func progressCard(_ value: Double) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                GradientIconTile("wand.and.stars", palette: .violet, size: 34)
-                    .symbolEffect(.pulse, isActive: true)
-                Text(stage.isEmpty ? "Нейросеть работает".tr : stage).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            }
-            ProgressView(value: value).tint(Theme.accent)
-            Text("Обычно несколько секунд.").font(.caption).foregroundStyle(Theme.muted)
-        }
-        .padding(16)
-        .softCard(radius: 18)
-    }
-
-    private func resultCard(before: UIImage, after: UIImage) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            BeforeAfterSlider(before: before, after: after)
-                .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Text(chosenSummary).font(.caption).foregroundStyle(Theme.muted)
-            HStack(spacing: 10) {
-                Button { save(after) } label: {
-                    Label(saved ? "Сохранено" : "В Фото", systemImage: saved ? "checkmark" : "square.and.arrow.down").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.accent)
-                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.plain)
-                Button { shareImage(after) } label: {
-                    Label("Поделиться", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.accent)
-                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-            nextSteps(before: before, after: after)
-        }
-        .padding(16)
-        .softCard()
-    }
-
-    /// Пол из плитки считает калькулятор плитки; остальные полы — по размерам комнаты.
-    private var tileFloorChosen: Bool { floor?.id.hasPrefix("tile") ?? false }
-
-    /// Что дальше после примерки: посчитать материал для выбранной отделки и положить фото в проект.
-    private func nextSteps(before: UIImage, after: UIImage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            KickerLabel("Что дальше", icon: "arrow.right.circle.fill")
-            if wall != nil {
-                NavigationLink { CalculatorView(kind: .paint) } label: {
-                    SecondaryActionLabel(title: "Посчитать краску для стен", icon: "paintbrush.fill")
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
-            if tileFloorChosen {
-                NavigationLink { CalculatorView(kind: .tiles) } label: {
-                    SecondaryActionLabel(title: "Посчитать плитку для пола", icon: "square.grid.3x3.fill")
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
-            if wall == nil && !tileFloorChosen {
-                NavigationLink { PhotoRoomView(initialPhotos: [before]) } label: {
-                    SecondaryActionLabel(title: "Размеры и материалы по этому фото", icon: "ruler")
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
-            Button { addToProject(after) } label: {
-                SecondaryActionLabel(title: addedToProject ? "В проекте" : "В проект", icon: addedToProject ? "checkmark" : "folder.badge.plus")
-            }
-            .buttonStyle(PremiumPressStyle())
-            .disabled(addedToProject)
-        }
-        .padding(.top, 4)
-    }
-
-    /// Предупреждение о качестве фото — над кнопкой «Примерить».
     private var qualityBanner: some View {
         let retake: (() -> Void)? = UIImagePickerController.isSourceTypeAvailable(.camera) ? { showCamera = true } : nil
         return PhotoQualityBanner(report: qualityAccepted ? nil : quality, checking: checkingQuality, nudge: qualityNudge,
@@ -336,24 +259,77 @@ struct FinishTryOnView: View {
                                   onContinue: { withAnimation(.snappy) { qualityAccepted = true } })
     }
 
+    // MARK: Результат
+
+    private func resultCard(before: UIImage, after: UIImage) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .id(ObjectIdentifier(after))
+            Text(verbatim: applied?.summary ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
+        }
+        .padding(12).softCard()
+    }
+
+    /// Пол из плитки считает калькулятор плитки; остальные полы — по размерам комнаты.
+    private var tiled: Bool { applied?.floor?.id.hasPrefix("tile") ?? false }
+
+    private func next(before: UIImage, after: UIImage) -> some View {
+        MaketActionGroup {
+            if applied?.wall != nil {
+                PlaceRow(.calculator(CalculationKind.paint.rawValue), "paintbrush.fill", "Посчитать краску", "сколько банок на стены", clip: "roller")
+            }
+            if tiled { PlaceRow(.calculator(CalculationKind.tiles.rawValue), "square.grid.3x3.fill", "Посчитать плитку", "сколько пачек на пол", clip: "tiles") }
+            NavigationLink { DesignEstimate.screen(before: before, after: after, wish: applied?.wish ?? RoomWish(), planID: planID) } label: {
+                MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Посчитать смету", detail: "сколько стоит такой ремонт",
+                                    priceKind: planID == nil ? "vision" : nil, separator: true, clip: "smeta")
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            MaketActionRow(symbol: savedToPhotos ? "checkmark" : "square.and.arrow.down", title: savedToPhotos ? "Сохранено в «Фото»" : "Сохранить в «Фото»",
+                           detail: "в полном качестве", separator: true) { toPhotos(after) }
+            MaketActionRow(symbol: savedToFiles ? "checkmark" : "folder", title: savedToFiles ? "Сохранено в «Фото и файлы»" : "В «Фото и файлы»",
+                           detail: savedToFiles ? "открыть" : "к фото этого объекта") { savedToFiles ? open(.files) : toFiles(after) }
+        }
+    }
+
+    // MARK: Закреплённый низ
+
+    @ViewBuilder private var bar: some View {
+        if source == nil {
+            PhotoStartBar(title: "Сфотографировать комнату", note: "Бесплатно. Фото остаётся на iPhone.".tr, camera: { showCamera = true }, gallery: { showGallery = true })
+        } else if result != nil, applied == chosen {
+            PrimaryButton(title: "Отправить", icon: "paperplane") { send() }
+            Text("Выберите другой образец ниже — примерим ещё раз.").captionStyle()
+        } else {
+            PrimaryButton(title: working == nil ? "Примерить · бесплатно" : "Примеряем…", icon: "paintbrush.pointed") { Task { await tryOn() } }
+                .maketDisabled(chosen.isEmpty ? "Выберите краску, пол или потолок." : nil, dims: false)
+                .disabled(working != nil)
+        }
+    }
+
     // MARK: Действия
 
-    private func start(with image: UIImage) {
+    private func take(_ image: UIImage) {
         source = image
         result = nil
+        applied = nil
         error = nil
-        saved = false
-        addedToProject = false
-        quality = nil
+        fresh = false
+        clearSaved()
         qualityAccepted = false
+        check(image)
+    }
+
+    private func clearSaved() { savedToPhotos = false; savedToFiles = false }
+
+    private func check(_ image: UIImage) {
+        quality = nil
         checkingQuality = true
         Task {
             let report = await PhotoQuality.assess(image)
             guard source === image else { return }
-            withAnimation(.snappy) {
-                quality = report
-                checkingQuality = false
-            }
+            withAnimation(.snappy) { quality = report; checkingQuality = false }
         }
     }
 
@@ -365,137 +341,87 @@ struct FinishTryOnView: View {
         Task {
             let lighter = await PhotoQuality.brightened(image)
             guard source === image else { return }
-            start(with: lighter)
+            source = lighter
+            check(lighter)
         }
-    }
-
-    private func addToProject(_ image: UIImage) {
-        do {
-            try store.addProjectPhoto(image, caption: "Примерка отделки".tr + ": " + chosenSummary)
-            addedToProject = true
-            Haptics.success()
-        } catch { self.error = error.localizedDescription }
     }
 
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
-        defer { pickerItem = nil }
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self),
-                  let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
-                error = "Не удалось открыть фото.".tr
-                return
-            }
-            start(with: image)
-        } catch { self.error = error.localizedDescription }
+        pickerItem = nil
+        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+            error = "Это фото не открылось. Выберите другое."
+            return
+        }
+        take(image)
     }
 
     private func tryOn() async {
-        guard let source, progress == nil else { return }
-        // Фото с замечанием: сначала ответ на предупреждение над кнопкой.
-        if quality?.hasIssues == true && !qualityAccepted {
+        guard let source, working == nil, !chosen.isEmpty else { return }
+        // Фото с замечанием: сначала ответ на предупреждение.
+        if quality?.hasIssues == true, !qualityAccepted, result == nil {
             qualityNudge += 1
             Haptics.warning()
             return
         }
         error = nil
-        saved = false
-        addedToProject = false
-        progress = 0.02
-        stage = "Нейросеть находит стены, пол и потолок".tr
+        clearSaved()
+        stage = ""
+        let started = Date(), asked = chosen
+        working = started
         UIApplication.shared.isIdleTimerDisabled = true
-        defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        defer { working = nil; UIApplication.shared.isIdleTimerDisabled = false }
         var choice = FinishChoice()
-        choice.wall = wall.flatMap { FinishChoice.linear(hex: $0.hex) }
-        choice.ceiling = ceiling.flatMap { FinishChoice.linear(hex: $0.hex) }
-        choice.floor = floor?.id
+        choice.wall = asked.wall.flatMap { FinishChoice.linear(hex: $0.hex) }
+        choice.ceiling = asked.ceiling.flatMap { FinishChoice.linear(hex: $0.hex) }
+        choice.floor = asked.floor?.id
         do {
-            let output = try await FinishEngine.apply(source, choice: choice) { value, text in
-                progress = value
-                stage = text
-            }
-            withAnimation(.snappy) { result = output.image }
+            let output = try await FinishEngine.apply(source, choice: choice) { _, text in stage = text }
+            // Пока примеряли, выбрали другое фото — прежний результат к нему не прикладываем.
+            guard self.source === source else { return }
+            let seconds = Date().timeIntervalSince(started)
+            PerfLog.record(kind: .finishTryOn, seconds: seconds, firstFrame: seconds, started: started)
+            applied = asked
+            fresh = true
+            result = output.image
             var missing: [String] = []
-            if wall != nil && !output.found.walls { missing.append("стены".tr) }
-            if floor != nil && !output.found.floor { missing.append("пол".tr) }
-            if ceiling != nil && !output.found.ceiling { missing.append("потолок".tr) }
-            if !missing.isEmpty { error = "На этом фото не видно: ".tr + missing.joined(separator: ", ") + "." }
+            if choice.wall != nil && !output.found.walls { missing.append("стены".tr) }
+            if choice.floor != nil && !output.found.floor { missing.append("пол".tr) }
+            if choice.ceiling != nil && !output.found.ceiling { missing.append("потолок".tr) }
+            if !missing.isEmpty { error = String(format: "На этом фото не видно: %@. Снимите с порога, чтобы они попали в кадр.".tr, missing.joined(separator: ", ")) }
             Haptics.success()
             store.registerMeaningfulAction()
         } catch {
+            PerfLog.record(kind: .finishTryOn, seconds: Date().timeIntervalSince(started), outcome: .failed, started: started)
             self.error = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Примерка отделки")
         }
     }
 
-    private func save(_ image: UIImage) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else {
-                DispatchQueue.main.async { error = "Разрешите приложению сохранять изображения в Фото.".tr }
-                return
-            }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAsset(from: image)
-            } completionHandler: { success, saveError in
-                DispatchQueue.main.async {
-                    if success { saved = true; Haptics.success() } else { error = saveError?.localizedDescription ?? "Не удалось сохранить изображение.".tr }
-                }
-            }
+    private func toPhotos(_ image: UIImage) {
+        Task {
+            if await PictureActions.toPhotos(image) { savedToPhotos = true; error = nil; Haptics.success() } else { error = PictureActions.noAccess }
         }
     }
 
-    private func shareImage(_ image: UIImage) {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\("Примерка отделки".tr).jpg")
-        guard let data = image.jpegData(compressionQuality: 0.92), (try? data.write(to: url)) != nil else { return }
+    private func toFiles(_ image: UIImage) {
+        do {
+            _ = try store.addProjectPhoto(image, caption: "Примерка отделки".tr + ": " + (applied?.summary ?? ""), roomID: planID, wall: nil, hidden: nil)
+            savedToFiles = true
+            Haptics.success()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func send() {
+        guard let result, let url = PictureActions.file(result, name: "Примерка отделки".tr) else { return }
         share = SharedFile(url: url)
-    }
-}
-
-/// Витрина «Примерки отделки»: было → стало на примере спальни (ползунок двигается сам).
-struct FinishTryOnPromo: View {
-    var compact = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if BeforeAfterWipe.available {
-                BeforeAfterWipe()
-                    .frame(height: compact ? 170 : 240)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(alignment: .topLeading) {
-                        Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 9).padding(.vertical, 5)
-                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
-                    }
-                    .accessibilityHidden(true)
-            }
-            if compact {
-                HStack(alignment: .top, spacing: 12) {
-                    GradientIconTile("paintbrush.pointed.fill", palette: .pink, size: 42)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Примерка отделки").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                        Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.caption).foregroundStyle(Theme.muted)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer()
-                    StatusTag("Новое", kind: .accent)
-                }
-            }
-        }
-        .padding(compact ? 14 : 0)
-        .background {
-            if compact {
-                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.panel)
-                    .shadow(color: Theme.cardShadowTight, radius: 1, y: 1)
-                    .shadow(color: Theme.cardShadow, radius: 12, y: 8)
-            }
-        }
     }
 }
 
 /// «Было → стало» на примере спальни: ползунок ходит сам (витрина примерки отделки).
 struct BeforeAfterWipe: View {
     var paused = false
-    private static let before = Bundle.main.url(forResource: "finish-demo-before", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
-    private static let after = Bundle.main.url(forResource: "finish-demo-after", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
+    private static let before = UIImage(named: "room-before")
+    private static let after = UIImage(named: "room-after")
     static var available: Bool { before != nil && after != nil }
 
     var body: some View {

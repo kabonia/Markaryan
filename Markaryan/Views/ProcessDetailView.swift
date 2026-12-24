@@ -1,10 +1,10 @@
 import SwiftUI
 
 // MARK: - «Что сейчас происходит»: подробности долгого процесса (смета по документам, рендеры, дом и улица в 360°,
-// кино‑прогулка). Открывается касанием плашки задачи в приложении или карточки процесса в Dynamic Island / на экране
-// блокировки. Видно, какая функция идёт и где она живёт (вкладка → функция · объект), крупные проценты и шкала, сколько
-// идёт и сколько осталось, шаги с текущим, кадры в работе (у рендеров — каждый со своим этапом), журнал последних этапов
-// и кнопки «Открыть», «Остановить», «Повторить», «Скрыть». Несколько процессов — переключатель сверху и листание.
+// видеоролик прогулки). Открывается касанием плашки задачи в приложении или карточки процесса в Dynamic Island / на экране
+// блокировки. Сверху — что делается, крупные проценты, линейка и сколько осталось; под ними — можно ли уйти и где искать
+// готовое; ниже шаги, кадры в работе и журнал. Внизу закреплено одно главное: готово — «Смотреть», не вышло — «Повторить»,
+// идёт — «Остановить». Несколько задач — переключатель сверху и листание.
 
 struct ProcessDetailView: View {
     /// С какого процесса начать; nil — с самого свежего.
@@ -30,8 +30,8 @@ struct ProcessDetailView: View {
         NavigationStack {
             Group {
                 if items.isEmpty {
-                    ContentUnavailableView("Процессов нет", systemImage: "checkmark.circle",
-                                           description: Text("Новые процессы появятся на плашке внизу экрана и в Dynamic Island."))
+                    MaketEmptyState(clip: "ai", title: "Сейчас ничего не делается",
+                                    text: "Запустите рендер, смету или прогулку — здесь будет видно, сколько осталось.", page: true)
                 } else {
                     VStack(spacing: 0) {
                         if items.count > 1 { switcher(items) }
@@ -48,10 +48,10 @@ struct ProcessDetailView: View {
                     }
                 }
             }
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Что сейчас происходит")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .screenBackground()
+            .pageTitle("Что сейчас происходит")
+            // Не «Готово»: рядом с идущей задачей это слово читалось бы как её итог.
+            .windowBar { dismiss() }
             .modifier(StopTaskConfirmation(item: $stopping))
             .onAppear { pick(items.map(\.id)) }
             .onChange(of: items.map(\.id)) { _, ids in if !ids.contains(selection) { selection = ids.first ?? "" } }
@@ -78,22 +78,14 @@ struct ProcessDetailView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: function.known ? function.function.glyph : item.symbol)
-                                    .font(.caption.weight(.bold))
-                                Text(verbatim: item.title).lineLimit(1)
+                                    .font(.caption.weight(.semibold))
+                                Text(item.title.tr).lineLimit(1)
                                 Text(verbatim: item.finished ? (item.failed ? "!" : "✓") : "\(ProcessDetailPage.percent(item)) %")
                                     .monospacedDigit().opacity(0.8)
                             }
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background {
-                                if on {
-                                    Capsule().fill(function.function.look.fill)
-                                } else {
-                                    Capsule().fill(Theme.panel)
-                                }
-                            }
-                            .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: on ? 0 : 1))
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .maketChoice(on)
                         }
                         .buttonStyle(PremiumPressStyle())
                         .id(item.id)
@@ -108,15 +100,11 @@ struct ProcessDetailView: View {
 
     // MARK: Действия
 
-    /// «Открыть»: лист закрывается, затем — экран процесса (или его вкладка, если приложение перезапускали).
+    /// «Открыть»: сам результат. Что лежит поверх вкладок, навигатор закроет сам и дождётся занятого экрана.
     private func open(_ item: TaskCenter.Item) {
         let id = item.id, kind = item.kind
-        let known = center.items.contains { $0.id == id }
         dismiss()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            if known { TaskCenter.shared.open(id) } else { TaskCenter.shared.openKind?(kind) }
-        }
+        TaskCenter.shared.open(id, section: kind)
     }
 
     private func retry(_ item: TaskCenter.Item) {
@@ -153,7 +141,6 @@ private struct ProcessDetailPage: View {
 
     private var resolved: (function: ProcessFunction, known: Bool) { ProcessFunction.resolve(id: item.id, kind: item.kind) }
     private var function: ProcessFunction { resolved.function }
-    private var look: ProcessLook { function.look }
 
     static func percent(_ item: TaskCenter.Item) -> Int {
         let value = item.finished && !item.failed ? 1 : min(1, max(0, item.progress))
@@ -163,130 +150,153 @@ private struct ProcessDetailPage: View {
     private var fraction: Double { item.finished && !item.failed ? 1 : min(1, max(0, item.progress)) }
 
     var body: some View {
+        // Нечего нажать (задача идёт, остановить нельзя, открыть нечего) — и полосы под кнопки нет.
+        if item.finished || opensScreen || canStop { page.maketPinned { buttons } } else { page }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header
                 progressCard
-                nowCard
-                if !item.steps.isEmpty { stepsCard }
+                if let work, !item.finished { waitCard(work) }
                 if !frames.isEmpty && !item.finished { framesCard }
-                if !item.log.isEmpty { logCard }
-                buttons
+                if !item.steps.isEmpty { stepsCard }
+                if item.log.count > 1 { logCard }
             }
-            .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
+            .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 24)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
     }
 
-    // MARK: Функция и где она
+    // MARK: Что это и сколько осталось
+
+    private var work: AIWait? { AIWait(task: item.id) }
 
     /// «Смета по документам» у сметы (её название — имя документа), у остальных — название задачи.
     private var titleText: String {
-        function == .smeta && resolved.known ? function.displayName.tr : item.title
+        function == .smeta && resolved.known ? function.displayName.tr : item.title.tr
     }
 
-    /// «Вкладка «Дизайн» → Кино‑прогулка · Квартира на Ленина».
-    private var whereText: String {
-        let what: String
-        let place: String?
-        if function == .smeta && resolved.known {
-            what = function.displayName.tr
-            place = item.title
-        } else {
-            what = item.title
-            place = item.place?.tr
-        }
-        var text = String(format: "Вкладка «%@»".tr, function.tabTitle.tr) + " → " + what
-        if let place, !place.isEmpty, place != what { text += " · " + place }
-        return text
+    /// Чьё это: документ, комната или объект.
+    private var placeText: String? {
+        let place = function == .smeta && resolved.known ? item.title : item.place?.tr
+        guard let place, !place.isEmpty, place != titleText else { return nil }
+        return place
     }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            ZStack {
-                Circle().fill(look.sheen)
-                Image(systemName: resolved.known ? function.glyph : item.symbol)
-                    .font(.title3.weight(.bold)).foregroundStyle(Color.white)
-            }
-            .frame(width: 54, height: 54)
-            .shadow(color: look.deep.opacity(0.35), radius: 10, x: 0, y: 5)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: titleText)
-                    .font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Label {
-                    Text(verbatim: whereText).fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "mappin.and.ellipse")
-                }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 4)
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: Ход
 
     private var progressCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 14) {
+                GradientIconTile(resolved.known ? function.glyph : item.symbol, size: 60, clip: work?.clip)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: titleText).maketFont(21, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let placeText {
+                        Text(verbatim: placeText).font(.subheadline).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            if item.finished { outcome } else { going }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    private var going: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: "\(Self.percent(item)) %")
-                    .font(.system(size: 52, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(item.failed ? Theme.danger : Theme.ink)
+                    .maketFont(46, .semibold, relativeTo: .largeTitle, digits: true)
+                    .foregroundStyle(Theme.ink)
                     .contentTransition(.numericText(value: fraction))
                     .animation(.snappy, value: fraction)
                 Spacer(minLength: 8)
-                status
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panelRaised)
-                    Capsule().fill(item.failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(look.fill))
-                        .frame(width: max(10, geo.size.width * CGFloat(fraction)))
-                        .animation(.easeOut(duration: 0.5), value: fraction)
+                if let remaining = item.remaining {
+                    Text(verbatim: remaining).font(.cardTitle).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
                 }
             }
-            .frame(height: 10)
-            .accessibilityHidden(true)
-            HStack(spacing: 6) {
-                Image(systemName: "clock").imageScale(.small)
-                if item.finished {
-                    Text(verbatim: String(format: "Заняло %@".tr, Self.duration(item.updatedAt.timeIntervalSince(item.startedAt))))
-                } else {
-                    Text("Идёт")
-                    Text(item.startedAt, style: .timer).monospacedDigit().fixedSize()
-                }
-                Spacer(minLength: 6)
-                if !item.finished, let remaining = item.remaining {
-                    Text(verbatim: remaining).lineLimit(1).fixedSize()
-                }
+            MaketRuler(progress: fraction)
+            Text(verbatim: (item.detail ?? item.stage).tr).font(.cardTitle).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if item.detail != nil {
+                Text(verbatim: item.stage.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Theme.inkSecondary)
+            HStack(spacing: 5) {
+                Image(systemName: "clock").imageScale(.small).accessibilityHidden(true)
+                Text("Идёт")
+                Text(item.startedAt, style: .timer).monospacedDigit()
+            }
+            .font(.subheadline).foregroundStyle(Theme.muted)
+            if orphan {
+                Text("Приложение перезапускалось: показываем последний известный ход. Когда придёт ответ, он появится сам.")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(16)
-        .softCard(radius: 22)
     }
 
-    private var status: some View {
-        let text: Text
-        let color: Color
-        if !item.finished {
-            text = Text("Идёт"); color = look.deep
-        } else if item.failed {
-            text = Text("Не вышло"); color = Theme.danger
-        } else {
-            text = Text("Готово"); color = Theme.success
+    private var outcome: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label {
+                Text(item.failed ? "Не получилось" : "Готово").maketFont(21, .semibold, relativeTo: .title3)
+            } icon: {
+                Image(systemName: item.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").font(.title3.weight(.semibold))
+            }
+            .foregroundStyle(item.failed ? Theme.danger : Theme.success)
+            // «Готово» уже сказано — этап повторяем, только если в нём есть подробность или причина.
+            if item.failed || item.stage.tr != "Готово".tr {
+                Text(verbatim: item.stage.tr).font(.cardTitle).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(verbatim: advice).font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            let took = item.updatedAt.timeIntervalSince(item.startedAt)
+            // У готового из прошлого запуска начало неизвестно — времени не показываем.
+            if took >= 1 {
+                Text(verbatim: String(format: "Заняло %@".tr, Self.duration(took))).font(.subheadline).foregroundStyle(Theme.muted)
+            }
         }
-        return text
-            .font(.caption.weight(.heavy))
-            .foregroundStyle(color)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(color.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Что нажать дальше.
+    private var advice: String {
+        guard item.failed else { return String(format: "Нажмите «%@» внизу.".tr, openTitle.tr) }
+        return (item.retryable ? "Готовое сохранено — «Повторить» продолжит с того же места." : "Откройте экран функции и запустите ещё раз.").tr
+    }
+
+    // MARK: Можно ли уйти и где искать
+
+    private func waitCard(_ work: AIWait) -> some View {
+        let words = work.text(tr: { $0.tr })
+        return VStack(alignment: .leading, spacing: 10) {
+            // Незнакомый номер (новая функция): своими словами её не описать, чужими — неправда.
+            if resolved.known {
+                Text(verbatim: function.about.tr).font(.subheadline).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            waitLine("arrow.turn.up.left", words.leave)
+            waitLine("iphone", words.app)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func waitLine(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 22)
+                .accessibilityHidden(true)
+            Text(verbatim: text).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// «3:12» / «1:02:40».
@@ -294,42 +304,6 @@ private struct ProcessDetailPage: View {
         let total = max(0, Int(seconds.rounded()))
         let hours = total / 3600, minutes = (total % 3600) / 60, rest = total % 60
         return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
-    }
-
-    // MARK: Сейчас
-
-    private var nowCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(item.finished ? Text("Итог") : Text("Сейчас"), icon: item.finished ? "flag.checkered" : "waveform.path.ecg")
-            Text(verbatim: item.detail ?? item.stage)
-                .font(.headline).foregroundStyle(item.failed ? Theme.danger : Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            if item.detail != nil, !item.finished {
-                Text(verbatim: item.stage)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Text(verbatim: explanation)
-                .font(.footnote).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            if orphan {
-                Label("Приложение перезапускалось — показываем то, что видит карточка в Dynamic Island.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
-    }
-
-    /// Простыми словами: что делает функция (а в конце — что дальше).
-    private var explanation: String {
-        if item.finished {
-            if item.failed { return (item.retryable ? "Готовое сохранено — «Повторить» продолжит с того же места." : "Откройте экран функции и запустите ещё раз.").tr }
-            return "Готово — «Открыть» покажет результат.".tr
-        }
-        return function.about.tr
     }
 
     // MARK: Шаги
@@ -345,83 +319,74 @@ private struct ProcessDetailPage: View {
     private var stepsCard: some View {
         let current = currentStep
         return VStack(alignment: .leading, spacing: 4) {
-            sectionTitle(Text("Шаги"), icon: "list.number")
-                .padding(.bottom, 4)
+            sectionTitle(Text("Шаги")).padding(.bottom, 4)
             ForEach(Array(item.steps.enumerated()), id: \.offset) { index, title in
                 let done = index < current
                 let now = index == current && !item.finished
                 let failedHere = index == current && item.failed
                 HStack(spacing: 12) {
                     ZStack {
-                        Circle().fill(done ? AnyShapeStyle(look.fill) : AnyShapeStyle(now ? look.mid.opacity(0.18) : Theme.panelRaised))
+                        Circle().fill(done ? Theme.fill : (now ? Theme.accentTint : Theme.panelRaised))
                         if done {
-                            Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Color.white)
+                            Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         } else if failedHere {
-                            Image(systemName: "exclamationmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.danger)
+                            Image(systemName: "exclamationmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                         } else {
-                            Text(verbatim: "\(index + 1)").font(.caption2.weight(.heavy).monospacedDigit())
-                                .foregroundStyle(now ? look.deep : Theme.faint)
+                            Text(verbatim: "\(index + 1)").font(.footnote.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(now ? Theme.accentDeep : Theme.faint)
                         }
                     }
-                    .frame(width: 24, height: 24)
+                    .frame(width: 28, height: 28)
                     Text(verbatim: title)
-                        .font(now ? Font.subheadline.weight(.bold) : Font.subheadline)
+                        .font(now ? Font.cardTitle : Font.body)
                         .foregroundStyle(done || now ? Theme.ink : Theme.muted)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 6)
                     if now {
                         Text("сейчас")
-                            .font(.caption2.weight(.heavy)).foregroundStyle(look.deep)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(look.mid.opacity(0.18), in: Capsule())
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(now ? look.mid.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(now ? Theme.panelRaised : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
+        .softCard()
     }
 
     // MARK: Кадры в работе
 
     private var framesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(Text(verbatim: String(format: "В работе: %lld".tr, frames.count)), icon: "square.stack.3d.up")
+        VStack(alignment: .leading, spacing: 14) {
+            sectionTitle(Text(verbatim: String(format: "В работе: %lld".tr, frames.count)))
             ForEach(Array(frames.enumerated()), id: \.offset) { _, frame in
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Image(systemName: Self.icon(frame.step)).font(.footnote.weight(.bold)).foregroundStyle(look.deep)
-                            .frame(width: 20)
+                    HStack(spacing: 10) {
+                        Image(systemName: Self.icon(frame.step)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .frame(width: 22)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: frame.title.isEmpty ? "Кадр".tr : frame.title.tr)
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                            Text(verbatim: frame.title.isEmpty ? "Картинка".tr : frame.title.tr)
+                                .font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(1)
                             Text(verbatim: frame.step.title.tr)
-                                .font(.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                                .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 6)
                         Text(verbatim: "\(Int((frame.fraction * 100).rounded())) %")
-                            .font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
+                            .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                     }
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.panelRaised)
-                            Capsule().fill(look.fill)
-                                .frame(width: max(6, geo.size.width * CGFloat(min(1, max(0, frame.fraction)))))
-                                .animation(.easeOut(duration: 0.4), value: frame.fraction)
-                        }
-                    }
-                    .frame(height: 5)
+                    MaketRuler(progress: max(0.02, frame.fraction), height: 14)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
+        .softCard()
     }
 
     private static func icon(_ step: RenderStep) -> String {
@@ -441,76 +406,72 @@ private struct ProcessDetailPage: View {
 
     // MARK: Журнал
 
+    /// Свёрнут: нужен, когда что‑то идёт не так, а не каждому.
     private var logCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(Text("Журнал"), icon: "clock.arrow.circlepath")
-            let entries = Array(item.log.reversed())
-            ForEach(entries) { entry in
-                let latest = entry.id == entries.first?.id
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: entry.time.formatted(.dateTime.hour().minute().second()))
-                        .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-                        .frame(minWidth: 58, alignment: .leading)
-                    Text(verbatim: entry.text)
-                        .font(latest ? Font.footnote.weight(.semibold) : Font.footnote)
-                        .foregroundStyle(latest ? Theme.ink : Theme.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(item.log.reversed())) { entry in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(verbatim: entry.time.formatted(.dateTime.hour().minute().second()))
+                            .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
+                            .frame(minWidth: 58, alignment: .leading)
+                        Text(verbatim: entry.text).font(.footnote).foregroundStyle(Theme.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
             }
+            .padding(.top, 10)
+        } label: {
+            sectionTitle(Text("Подробно по времени")).frame(minHeight: 44)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
+        .tint(Theme.accent)
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .softCard()
     }
 
     // MARK: Кнопки
 
-    private var buttons: some View {
-        VStack(spacing: 10) {
-            if item.retryable && !orphan {
-                PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { retry() }
+    /// Кнопка называет то, что откроется: «Смотреть», «Открыть смету».
+    private var openTitle: String { item.action ?? item.address?.button ?? "Открыть" }
+
+    /// Одно главное дело: готово — открыть, не вышло — повторить. Пока идёт, главного нет — только «Открыть» и «Остановить».
+    @ViewBuilder private var buttons: some View {
+        if !item.finished {
+            MaketButtonRow {
+                if opensScreen { plain("Открыть", "arrow.up.forward", .second, open) }
+                if canStop { plain("Остановить", "stop.fill", .danger, stop) }
             }
-            if opensScreen {
-                if item.retryable && !orphan {
-                    Button { Haptics.tap(); open() } label: { SecondaryActionLabel(title: "Открыть", icon: "arrow.up.forward.app") }
-                        .buttonStyle(PremiumPressStyle())
-                } else {
-                    PrimaryButton(title: item.finished ? (item.action ?? "Открыть") : "Открыть", icon: "arrow.up.forward.app") { open() }
-                }
-            }
-            if item.stoppable && !item.finished && !orphan {
-                Button { Haptics.tap(); stop() } label: {
-                    Label("Остановить", systemImage: "stop.fill")
-                        .font(.headline).foregroundStyle(Theme.danger)
-                        .frame(maxWidth: .infinity).frame(minHeight: 50)
-                        .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
-            Button { Haptics.tap(); hide() } label: {
-                Text("Скрыть")
-                    .font(.headline).foregroundStyle(Theme.inkSecondary)
-                    .frame(maxWidth: .infinity).frame(minHeight: 46)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PremiumPressStyle())
-            if !item.finished && !orphan {
-                Text("Процесс продолжится и после «Скрыть» — ход виден на плашке и в Dynamic Island.")
-                    .font(.caption).foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            }
+        } else if item.retryable && !orphan {
+            PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { retry() }
+            if opensScreen { plain("Открыть", "arrow.up.forward", .second, open) }
+            hideLink
+        } else {
+            if opensScreen { PrimaryButton(title: openTitle, icon: "arrow.up.forward") { open() } }
+            hideLink
         }
-        .padding(.top, 4)
     }
 
-    private func sectionTitle(_ title: Text, icon: String) -> some View {
-        Label { title } icon: { Image(systemName: icon) }
-            .font(.caption.weight(.heavy))
-            .textCase(.uppercase)
-            .foregroundStyle(Theme.muted)
+    private var canStop: Bool { item.stoppable && !orphan }
+
+    private func plain(_ title: String, _ icon: String, _ kind: MaketButtonKind, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: { MaketButtonFace(title: title, icon: icon, kind: kind) }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    /// Убрать с плашки: сам результат остаётся на своём месте.
+    private var hideLink: some View {
+        Button { Haptics.tap(); hide() } label: {
+            Text("Скрыть").font(.headline).foregroundStyle(Theme.inkSecondary)
+                .frame(maxWidth: .infinity).frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PremiumPressStyle())
+    }
+
+    private func sectionTitle(_ title: Text) -> some View {
+        title.sectionTitleStyle().accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -521,30 +482,27 @@ extension ProcessFunction {
     var displayName: String {
         switch self {
         case .smeta: return "Смета по документам"
-        case .render: return "Рендер комнаты"
+        case .render: return "Рендер"
         case .design: return "Дизайн‑презентация"
         case .house360: return "Дом в 360°"
-        case .housephotos: return "Фотореализм дома"
+        case .housephotos: return "Картинки дома"
         case .walk: return "Видеоролик прогулки"
         case .live360: return "Фото 360°"
         case .street360: return "Улица в 360°"
         }
     }
 
-    /// Вкладка, где функция живёт (та же, что открывает «Открыть» без своего экрана: смета → «Смета», остальное → «Дизайн»).
-    var tabTitle: String { self == .smeta ? "Смета" : "Дизайн" }
-
     /// Что функция делает — простыми словами.
     var about: String {
         switch self {
-        case .smeta: return "ИИ читает листы проекта, считает объёмы, подбирает нормы и рыночные цены, затем аудитор проверяет смету."
-        case .render: return "ИИ рисует фотореалистичный кадр по точной 3D‑модели комнаты, а iPhone сверяет, что стены и мебель на своих местах."
-        case .design: return "ИИ рисует фото комнаты с нескольких ракурсов по точной модели — из них собирается дизайн‑презентация."
-        case .house360: return "ИИ рисует круговые панорамы вокруг дома — из каждой точки можно осмотреться на 360°."
-        case .housephotos: return "ИИ превращает кадры 3D‑модели дома в фотореалистичные снимки фасада."
-        case .walk: return "ИИ дорисовывает кадры прогулки по комнатам, затем iPhone снимает из них видео."
-        case .live360: return "ИИ рисует панорамы 360° в точках прогулки — по ним можно ходить и осматриваться."
-        case .street360: return "ИИ рисует панорамы улицы вокруг дома — вид из окон и с участка."
+        case .smeta: return "ИИ читает листы проекта, считает объёмы, подбирает цены и проверяет итог второй раз."
+        case .render: return "ИИ рисует картинку, похожую на фото, а iPhone сверяет, что стены и мебель на своих местах."
+        case .design: return "ИИ рисует комнату с нескольких сторон — из картинок соберётся презентация."
+        case .house360: return "ИИ рисует круговые картинки вокруг дома — из каждой точки можно осмотреться."
+        case .housephotos: return "ИИ рисует дом снаружи по его макету — картинки, похожие на фото."
+        case .walk: return "ИИ рисует прогулку по комнатам, а iPhone собирает из картинок видео."
+        case .live360: return "ИИ рисует круговые картинки комнат — по ним можно ходить и осматриваться."
+        case .street360: return "ИИ рисует улицу вокруг дома — вид из окон и с участка."
         }
     }
 }

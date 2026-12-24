@@ -8,25 +8,51 @@ import SceneKit
 // Новая прогулка (CineWalkPipeline): ИИ рисует опорные кадры в точных позах на пути тура строго по 3D (с проверкой
 // геометрии), камера видео идёт по тому же пути, а кадры проецируются на точную 3D‑геометрию — без растяжек и разрывов.
 
-/// Видео без звука по кругу; текущее время — для мини‑карты и подписей (всё на главном потоке).
+/// Видео без звука по кругу; текущее время — для мини‑карты, подписей и полосы (всё на главном потоке).
 final class CineVideoModel: ObservableObject {
     let player = AVQueuePlayer()
     @Published private(set) var time: Double = 0
+    @Published private(set) var duration: Double = 0
+    /// Поставил на паузу сам человек.
+    @Published private(set) var held = false
     private var looper: AVPlayerLooper?
     private var observer: Any?
 
     init(url: URL, loop: Bool = true) {
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = true
-        let item = AVPlayerItem(url: url)
-        if loop { looper = AVPlayerLooper(player: player, templateItem: item) } else { player.insert(item, after: nil) }
+        load(url, loop: loop)
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in
-            self?.time = t.seconds.isFinite ? t.seconds : 0
+            guard let self else { return }
+            time = t.seconds.isFinite ? t.seconds : 0
+            if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0, length != duration { duration = length }
         }
     }
 
-    func play() { player.play() }
+    /// Другое видео в том же окне (ролик пересобрали).
+    func load(_ url: URL, loop: Bool = true) {
+        looper?.disableLooping()
+        looper = nil
+        player.removeAllItems()
+        let item = AVPlayerItem(url: url)
+        if loop { looper = AVPlayerLooper(player: player, templateItem: item) } else { player.insert(item, after: nil) }
+    }
+
+    func play() { if !held { player.play() } }
     func pause() { player.pause() }
+
+    /// Касание по видео: пауза и снова пуск.
+    func toggle() {
+        held.toggle()
+        held ? player.pause() : player.play()
+    }
+
+    /// Ведут по полосе: показать этот момент.
+    func seek(to seconds: Double) {
+        time = max(0, min(duration, seconds))
+        player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: CMTime(value: 1, timescale: 15), toleranceAfter: CMTime(value: 1, timescale: 15))
+    }
+
     deinit {
         if let observer { player.removeTimeObserver(observer) }
         player.pause()
@@ -69,8 +95,8 @@ struct CineWalkPlayer: View {
     var letterbox = false
 
     init(url: URL, track: CineTrack?, map: WalkMap?, frames: [PhotoTourFrame], showMap: Bool = true, captions: Bool = true,
-         paused: Bool = false, letterbox: Bool = false) {
-        _video = StateObject(wrappedValue: CineVideoModel(url: url))
+         paused: Bool = false, letterbox: Bool = false, video: CineVideoModel? = nil) {
+        _video = StateObject(wrappedValue: video ?? CineVideoModel(url: url))
         self.track = track
         self.map = map
         self.poses = frames.map(\.pose)
@@ -85,14 +111,14 @@ struct CineWalkPlayer: View {
         let state = track?.state(at: video.time, poses: poses)
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                Color.black
+                Theme.scene
                 if letterbox {
                     CineVideoLayer(player: video.player, fill: true).blur(radius: 28).opacity(0.55).allowsHitTesting(false)
                     CineVideoLayer(player: video.player, fill: false)
                 } else {
                     CineVideoLayer(player: video.player, fill: true)
                 }
-                if showMap, let map, let state { minimap(map, state: state) }
+                if showMap, let map, let state { minimap(map, state: state).padding(.top, geo.safeAreaInsets.top) }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .bottomLeading) {
@@ -103,6 +129,8 @@ struct CineWalkPlayer: View {
         .onAppear { paused ? video.pause() : video.play() }
         .onDisappear { video.pause() }
         .onChange(of: paused) { _, stop in stop ? video.pause() : video.play() }
+        // Свёрнутое приложение iOS ставит на паузу — после возврата ролик идёт дальше.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in if !paused { video.play() } }
         .accessibilityHidden(true)
     }
 
@@ -128,9 +156,9 @@ struct CineWalkPlayer: View {
         if let map, rooms.indices.contains(state.shot), let r = rooms[state.shot], map.rooms.indices.contains(r) {
             let room = map.rooms[r]
             Text(room.name + " · " + Units.area(room.area))
-                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                .font(.system(.subheadline, design: .default, weight: .semibold)).foregroundStyle(Theme.onScene)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .glassSurface(in: Capsule())
+                .background(Theme.darkGlass, in: MaketPlate())
                 .padding(12)
                 .opacity(captionOpacity(state))
         }
@@ -151,22 +179,45 @@ struct CineWalkScreen: View {
     var key: String?
     /// Следующий шаг после просмотра (например, смета этого дизайна): экран закроется, затем вызовется действие.
     var onNext: (() -> Void)?
-    var nextTitle = "Смета этого дизайна"
+    var nextTitle = "Цена этого дизайна"
     /// Дом снаружи или комнаты (старые вызовы; видео 4K теперь снимается по точной 3D‑сцене или по готовым кадрам).
     var exterior: Bool?
+    /// Комнаты кадров, когда плана нет (ролик из «Фото и файлы»).
+    var roomNames: [String] = []
+    @Environment(\.openPlace) private var open
+    @StateObject private var player: CineVideoModel
+    @State private var linking = false
+    /// Ведут пальцем по полосе; ролик шёл — после отпускания пойдёт дальше.
+    @State private var scrubbing = false
     @State private var busy: String?
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
+    /// «Видео сохранено в „Фото“» после кнопки «В „Фото“».
     /// Видео и кадры после перерисовки (nil — как пришли).
     @State private var current: Shown?
     /// Сколько опорных кадров нарисует перерисовка (0 — нечего или нет открытой прогулки этого проекта).
     @State private var redraw = 0
-    @State private var redrawPrice: Int?
+    @State private var redrawPrice = WalkPrice()
     /// У прогулки нет кадров, сверенных с 3D (старый фото‑тур): перерисовка снимет её заново по точной 3D‑модели.
     @State private var legacy = false
     @State private var confirmRedraw = false
     @State private var redrawTask: Task<Void, Never>?
+
+    init(video: URL, track: CineTrack?, map: WalkMap? = nil, frames: [PhotoTourFrame], title: String, key: String? = nil,
+         onNext: (() -> Void)? = nil, nextTitle: String = "Смета этого дизайна", exterior: Bool? = nil, roomNames: [String] = []) {
+        self.video = video
+        self.track = track
+        self.map = map
+        self.frames = frames
+        self.title = title
+        self.key = key
+        self.onNext = onNext
+        self.nextTitle = nextTitle
+        self.exterior = exterior
+        self.roomNames = roomNames
+        _player = StateObject(wrappedValue: CineVideoModel(url: video))
+    }
 
     private struct Shown {
         let video: URL
@@ -182,45 +233,51 @@ struct CineWalkScreen: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black.ignoresSafeArea()
-                CineWalkPlayer(url: shownVideo, track: shownTrack, map: map, frames: shownFrames, paused: busy != nil,
-                               letterbox: geo.size.height > geo.size.width)
-                    .id(current?.revision ?? 0)
+                Theme.scene.ignoresSafeArea()
+                CineWalkPlayer(url: shownVideo, track: shownTrack, map: map, frames: shownFrames, captions: false, paused: busy != nil || scrubbing,
+                               letterbox: geo.size.height > geo.size.width, video: player)
                     .ignoresSafeArea()
-                controls
-                if let busy {
-                    VStack(spacing: 14) {
-                        ProgressView().tint(Theme.goldLight).controlSize(.large)
-                        Text(busy).font(.headline).foregroundStyle(.white).multilineTextAlignment(.center).monospacedDigit()
-                        if let task = redrawTask {
-                            Button { Haptics.tap(); task.cancel() } label: {
-                                Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 22).padding(.vertical, 11)
-                                    .background(Color.white.opacity(0.16), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.top, 6)
-                        }
-                    }
-                    .padding(.horizontal, 30)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8))
+                    .contentShape(Rectangle())
+                    .onTapGesture { if busy == nil { Haptics.tap(); player.toggle() } }
+                if player.held, busy == nil {
+                    Image(systemName: "play.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.onScene)
+                        .frame(width: 84, height: 84).background(Theme.darkGlass, in: Circle())
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
+                controls
+                if let busy { waiting(busy) }
             }
         }
+        .showsResult(key.map { ResultAddress(.film, id: $0) })
         .statusBarHidden()
         .onAppear { refreshRedraw() }
         .onDisappear { redrawTask?.cancel() }
+        .onChange(of: current?.revision) { _, _ in player.load(shownVideo); player.play() }
+        .sheet(isPresented: $linking) {
+            WalkLinkSheet(source: .frames(shownFrames, rooms: shownFrames.indices.map { roomName($0) }), title: title)
+        }
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: Binding(get: { shareImages != nil }, set: { if !$0 { shareImages = nil } })) {
             ActivityShareSheet(items: shareImages ?? [])
         }
         .confirmationDialog(redrawQuestion, isPresented: $confirmRedraw, titleVisibility: .visible) {
-            Button(legacy ? "Снять по 3D‑модели".tr : "Перерисовать".tr) { startRedraw() }
+            Button(legacy ? "Переснять ролик".tr : "Дорисовать".tr) { startRedraw() }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text(legacy ? "ИИ нарисует опорные кадры на пути камеры строго по 3D‑модели, с проверкой геометрии, и видео снимется заново — без растяжек и «плывущих» стен.".tr
-                 : "В этих кадрах ИИ исказил геометрию, поэтому там показан точный 3D. Нарисуем их заново, остальные кадры не меняются.".tr)
+            Text(legacy ? "ИИ нарисует кадры заново по вашей 3D‑модели, и ролик соберётся снова — стены встанут ровно.".tr
+                 : "В этих кадрах ИИ сдвинул стены или мебель, поэтому там показана 3D‑модель. Нарисуем их заново, остальные не изменятся.".tr)
         }
+    }
+
+    /// ИИ дорисовывает кадры или iPhone собирает файл: та же карточка, что у остальных ожиданий.
+    private func waiting(_ stage: String) -> some View {
+        let redrawing = redrawTask != nil
+        let line = redrawing ? "Не сворачивайте приложение: без него ИИ остановится и продолжит, когда вернётесь."
+            : "Собирает сам iPhone — бесплатно. Не сворачивайте приложение."
+        let stop: () -> Void = { redrawTask?.cancel() }
+        return WaitCard(title: stage, clip: "reel", expected: redrawing ? 100 : 60, lines: [.init("iphone", line)],
+                        onCancel: redrawing ? stop : nil)
+            .overScene()
     }
 
     // MARK: Перерисовка кадров точного 3D (и старых прогулок — по точной 3D‑модели)
@@ -237,23 +294,171 @@ struct CineWalkScreen: View {
         let saved = CineWalkPipeline.savedRecords(key, keys: keys)
         redraw = CineWalkPipeline.toRender(keys, saved: saved).count
         legacy = saved.isEmpty
-        redrawPrice = BillingCenter.shared.me?.enabled == true ? CineWalkPipeline.price(map: live.map) : nil
+        redrawPrice = WalkPrice.of(CineWalkPipeline.redrawCount(map: live.map), count: redraw, minutes: 1)
     }
 
     private var redrawQuestion: String {
-        if let redrawPrice { return String(format: "Нарисовать %lld кадров — %lld кредитов".tr, redraw, redrawPrice) }
-        return String(format: "Нарисовать %lld кадров".tr, redraw)
+        let head = (legacy ? "Переснять ролик" : "Дорисовать").tr + ": " + WalkthroughView.framesText(redraw)
+        return head + " · " + redrawPrice.line
+    }
+
+    /// Подпись кнопки перерисовки: сколько кадров ИИ не нарисовал и цена до нажатия (без оплаты — без цены).
+    private var redrawTitle: String {
+        let head: String = legacy ? "Переснять ролик точнее".tr
+            : String(format: "%@ ИИ не нарисовал — дорисовать".tr, WalkthroughView.framesText(redraw))
+        return [head, redrawPrice.short].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var redrawButton: some View {
-        Button { Haptics.tap(); confirmRedraw = true } label: {
-            Label(legacy ? "Снять точнее по 3D‑модели".tr : String(format: "Перерисовать кадры точного 3D: %lld".tr, redraw), systemImage: "wand.and.stars")
-                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .glassSurface(in: Capsule())
+        VStack(alignment: .leading, spacing: 10) {
+            if !legacy {
+                Text("В этих местах сейчас показана 3D‑модель вместо фото.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button { Haptics.tap(); confirmRedraw = true } label: {
+                Label(redrawTitle, systemImage: "wand.and.stars").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// Пример «Дом в соснах»: что это и как сделать свой ролик.
+    private var demoBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Это пример — «Дом в соснах». Свой ролик снимается в прогулке по вашей комнате с дизайном.").font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.onScene).fixedSize(horizontal: false, vertical: true)
+            Button { Haptics.tap(); dismiss(); open(.addRoom) } label: { MaketButtonFace(title: "Добавить свою комнату", icon: "plus") }
+                .buttonStyle(PressScaleStyle(scale: 0.97))
+        }
+        .padding(14).background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// 4K можно отправить, если оно уже собрано или открыта прогулка этого объекта (есть из чего собрать).
+    private var can4K: Bool {
+        guard let key else { return false }
+        return CineWalkStore.video4K(key) != nil || liveStage != nil
+    }
+
+    /// Готовый ролик: отправить (ссылкой, видео, кадрами) и в «Фото».
+    private var actionRow: some View {
+        HStack(spacing: 10) {
+            Menu { sendItems } label: { MaketButtonFace(title: "Отправить", icon: "square.and.arrow.up", kind: key == nil ? .second : .primary) }
+            Button { Haptics.tap(); Task { await saveVideo() } } label: { MaketButtonFace(title: "В «Фото»", icon: "square.and.arrow.down", kind: .second) }
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .disabled(busy != nil)
+    }
+
+    @ViewBuilder private var sendItems: some View {
+        if shownFrames.count > 1 {
+            Button { linking = true } label: { Label("Ссылка клиенту — откроется в браузере, 60 дней", systemImage: "link") }
+        }
+        Button { share = SharedFile(url: named(shownVideo, "1080p")) } label: { Label("Обычное видео — для мессенджеров", systemImage: "paperplane") }
+        if !shownFrames.isEmpty {
+            Button { redrawTask = Task { await makeVertical(); redrawTask = nil } } label: { Label("Вертикальное видео — для телефона", systemImage: "rectangle.portrait") }
+        }
+        if can4K {
+            Button { if redrawTask == nil { redrawTask = Task { await share4K(); redrawTask = nil } } } label: {
+                Label("Лучшее качество, 4K — ТВ, объявление", systemImage: "4k.tv")
+            }
+        }
+        Button { shareFrames() } label: { Label("Кадры — картинками", systemImage: "photo.on.rectangle") }
+    }
+
+    /// Вертикальное видео — из тех же кадров, бесплатно: горизонтальный ролик на телефоне остаётся узкой полоской.
+    private func makeVertical() async {
+        guard busy == nil else { return }
+        note = nil
+        busy = "Собираем вертикальное видео…".tr
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { busy = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        do {
+            let url = try await PhotoTourVideo.render(frames: shownFrames, map: map, vertical: true, title: title) { value in
+                busy = "Собираем вертикальное видео…".tr + " \(Int(value * 100)) %"
+            }
+            MyFiles.add(file: url, to: .videos, title: title)
+            store.registerMeaningfulAction()
+            Haptics.success()
+            share = SharedFile(url: url)
+        } catch {
+            if !(error is CancellationError) { note = error.localizedDescription }
+        }
+    }
+
+    // MARK: Полоса ролика
+
+    private func roomName(_ frame: Int) -> String {
+        if let map, shownFrames.indices.contains(frame), let r = shownFrames[frame].room, map.rooms.indices.contains(r) { return map.rooms[r].name }
+        return roomNames.indices.contains(frame) ? roomNames[frame] : ""
+    }
+
+    /// Комната этого момента.
+    private var roomNow: String {
+        guard let track = shownTrack else { return "" }
+        let state = track.state(at: player.time, poses: shownFrames.map(\.pose))
+        return roomName(state.mix > 0.5 ? min(state.shot + 1, shownFrames.count - 1) : state.shot)
+    }
+
+    /// Тонкая полоса: ведите пальцем — ролик на этом месте; под ней — комната и время, засечки — где начинается следующая.
+    private var scrubber: some View {
+        VStack(spacing: 2) {
+            GeometryReader { geo in
+                let width: CGFloat = geo.size.width
+                let share: CGFloat = player.duration > 0 ? CGFloat(min(1, player.time / player.duration)) : 0
+                let knob: CGFloat = scrubbing ? 24 : 16
+                let filled: CGFloat = width * share
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.onScene.opacity(0.35)).frame(height: 5)
+                    Capsule().fill(Theme.fill).frame(width: max(5, filled), height: 5)
+                    ForEach(ticks, id: \.self) { at in Rectangle().fill(Theme.scene).frame(width: 2, height: 5).offset(x: width * at - 1) }
+                    Circle().fill(Theme.fill).frame(width: knob, height: knob).offset(x: filled - knob / 2)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        scrubbing = true
+                        let at = Double(max(0, min(1, value.location.x / max(1, width))))
+                        player.seek(to: player.duration * at)
+                    }
+                    .onEnded { _ in scrubbing = false })
+            }
+            .frame(height: 44)
+            HStack {
+                Text(verbatim: roomNow).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(verbatim: AIWait.clock(player.time) + " / " + AIWait.clock(player.duration)).monospacedDigit()
+            }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+        }
+        .padding(.horizontal, 14).padding(.bottom, 10)
+        .background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Перемотка")
+        .accessibilityValue(Text(verbatim: roomNow + ", " + AIWait.clock(player.time)))
+        .accessibilityAdjustableAction { direction in player.seek(to: player.time + (direction == .increment ? 5 : -5)) }
+    }
+
+    private var ticks: [CGFloat] {
+        guard let track = shownTrack, player.duration > 0 else { return [] }
+        let length = player.duration
+        return track.shotStarts.dropFirst().filter { $0 > 0 && $0 < length }.map { CGFloat($0 / length) }
+    }
+
+    /// Видео — в «Фото»: 4K, если оно уже собрано, иначе снятое.
+    private func saveVideo() async {
+        let file: URL = key.flatMap { CineWalkStore.video4K($0) } ?? shownVideo
+        if await MediaSaver.save(videos: [file]) {
+            Haptics.success()
+            note = nil
+            UndoCenter.shared.saved("Сохранено в «Фото».")
+        } else {
+            Haptics.warning()
+            note = "Нет доступа к «Фото». Разрешите в Настройках iPhone или отправьте видео себе.".tr
+        }
     }
 
     /// Кадры дорисовывает тот же конвейер, что снимал прогулку (свежий ключ запуска — сервер не вернёт прежнюю попытку),
@@ -269,9 +474,13 @@ struct CineWalkScreen: View {
         let liveID = "walk-\(key)"
         let total = max(1, CineWalkPipeline.keyframes(for: map).count)
         let todo = max(1, redraw)
+        // Цена с кнопки «Дорисовать»: кадр дороже сервер не спишет, а спросит.
+        let demo = map.rooms.contains { $0.plan.apartmentID == DemoVilla.apartmentID }
+        let launch = redrawPrice.launch(.walkVideo, place: AIPlace(title: title, objectID: demo ? nil : store.activeProjectID))
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, total - todo, total), steps: [], place: title,
-                                  expected: Double((todo + 3) / 4) * 75 + 60, stop: { redrawTask?.cancel() })
+                                  expected: RenderSpeed.walkSeconds(frames: todo, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
+                                                                    pace: store.renderPace), stop: { redrawTask?.cancel() })
         redrawTask = Task {
             defer {
                 busy = nil
@@ -284,8 +493,8 @@ struct CineWalkScreen: View {
             // Съёмка видео — своя часть задачи: «осталось» на ней считается по её ходу.
             var filmStarted: Date?
             do {
-                let output = try await CineWalkPipeline.run(stage: live, map: map, lookKey: lookKey, key: key, title: title, store: store) { status in
-                    let filming = status.title == "Камера проходит по комнатам".tr
+                let output = try await launch.run { try await CineWalkPipeline.run(stage: live, map: map, lookKey: lookKey, key: key, title: title, store: store) { status in
+                    let filming = status.filming
                     if busy != nil {
                         busy = filming ? status.title + " · \(status.done) %"
                             : String(format: "Готово кадров: %lld из %lld".tr, status.done, status.total)
@@ -305,7 +514,7 @@ struct CineWalkScreen: View {
                     }
                     LiveProgress.shared.update(liveID, stage: text, progress: filming ? 0.9 + progress * 0.1 : progress * 0.9,
                                                step: filming ? nil : status.done, remaining: remaining)
-                }
+                } }
                 store.registerMeaningfulAction()
                 if let video = output.video {
                     current = Shown(video: video, track: output.track, frames: output.frames, revision: (current?.revision ?? 0) + 1)
@@ -315,7 +524,7 @@ struct CineWalkScreen: View {
                     if let failure = output.failure {
                         note = failure
                     } else if output.exact > 0 {
-                        note = String(format: "В %lld кадрах ИИ снова не удержал геометрию — там точный 3D. Можно перерисовать ещё раз.".tr, output.exact)
+                        note = String(format: "В %lld кадрах ИИ снова сдвинул стены — там показана 3D‑модель. Можно нарисовать ещё раз.".tr, output.exact)
                     }
                 } else {
                     LiveProgress.shared.finish(liveID, stage: "Кадры готовы — видео снимем в следующий раз".tr, action: "Открыть".tr)
@@ -332,40 +541,35 @@ struct CineWalkScreen: View {
     }
 
     private var controls: some View {
-        VStack {
-            HStack {
-                Label("Видеоролик прогулки", systemImage: "film.stack").font(.headline).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
-                Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
-                }
-                .accessibilityLabel("Закрыть")
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Text((key == nil ? "Пример ролика" : "Видеоролик прогулки").tr).font(.headline).foregroundStyle(Theme.onScene).lineLimit(2)
+                    .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.darkGlass, in: MaketPlate())
+                Spacer(minLength: 0)
+                CircleGlassButton("xmark", label: "Закрыть", size: 44, tone: .photo) { dismiss() }
             }
-            .padding(.horizontal, 16).padding(.top, 8)
+            .padding(.top, 8)
             .padding(.leading, map == nil ? 0 : 120)
             Spacer()
-            if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
-            if redraw > 0, busy == nil, liveStage != nil { redrawButton }
-            HStack(spacing: 10) {
-                Menu {
-                    if key != nil { Button { if redrawTask == nil { redrawTask = Task { await share4K(); redrawTask = nil } } } label: { Label("Видео 4K — для ТВ, YouTube, объявления", systemImage: "4k.tv") } }
-                    Button { share = SharedFile(url: named(shownVideo, "1080p")) } label: { Label("Видео 1080p — для мессенджеров", systemImage: "paperplane") }
-                } label: {
-                    Label("Поделиться видео", systemImage: "square.and.arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
+            if let note {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(note.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { withAnimation { self.note = nil } } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene).tapArea(14) }
+                        .buttonStyle(.plain).accessibilityLabel("Закрыть")
                 }
-                Button { shareFrames() } label: {
-                    Label("Кадры", systemImage: "photo.on.rectangle").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: Capsule())
-                }
+                .padding(14).background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .padding(.bottom, onNext == nil ? 24 : 10)
+            if redraw > 0, busy == nil, liveStage != nil { redrawButton }
+            scrubber
+            if key == nil { demoBlock }
+            actionRow
             if let onNext { nextButton(onNext) }
         }
+        .padding(.horizontal, 16).padding(.bottom, 14)
     }
 
-    /// Что дальше: одна понятная кнопка под «Поделиться».
+    /// Что дальше: одна понятная кнопка под «Отправить» и «В «Фото»».
     private func nextButton(_ action: @escaping () -> Void) -> some View {
         Button {
             Haptics.tap()
@@ -373,20 +577,16 @@ struct CineWalkScreen: View {
             dismiss()
         } label: {
             HStack(spacing: 6) {
-                Text("Дальше:")
                 Text(nextTitle.tr)
                 Image(systemName: "chevron.right")
             }
-            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-            .padding(.horizontal, 16).padding(.vertical, 11)
-            .glassSurface(in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1))
+            .font(.headline).foregroundStyle(Theme.onScene)
+            .padding(.horizontal, 16).frame(minHeight: 44).background(Theme.darkGlass, in: MaketPlate())
         }
         .buttonStyle(.plain)
-        .padding(.bottom, 20)
     }
 
-    /// Копия с понятным именем для «Поделиться».
+    /// Копия с понятным именем для «Отправить».
     private func named(_ url: URL, _ suffix: String) -> URL {
         let safe = title.replacingOccurrences(of: "/", with: "-")
         let target = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \("видеоролик прогулки".tr) \(suffix).mp4")
@@ -401,13 +601,13 @@ struct CineWalkScreen: View {
         // Перерисовка удаляет прежнее 4K до съёмки нового видео, так что готовое 4K всегда по текущим кадрам.
         if let ready = CineWalkStore.video4K(key) { share = SharedFile(url: named(ready, "4K")); return }
         guard let live = CineWalkPipeline.liveStage, PhotoTourStore.key(live.map) == key else {
-            note = "Видео 4K снимается, пока открыта прогулка по этому проекту. Отправляем видео 1080p.".tr
+            note = "Отправляем обычное видео: 4K собирается из открытой прогулки этого объекта.".tr
             share = SharedFile(url: named(shownVideo, "1080p"))
             return
         }
         // 4K снимается только проекцией кадров, сверенных с 3D; старые кадры на геометрию не ложатся.
         guard CineWalkPipeline.canProject(key: key, map: live.map) else {
-            note = "Видео 4K снимается по кадрам, сверенным с 3D‑моделью, — у этой прогулки их ещё нет. Отправляем видео 1080p.".tr
+            note = "У этой прогулки старые кадры — 4K из них не собрать. Отправляем обычное видео.".tr
             share = SharedFile(url: named(shownVideo, "1080p"))
             return
         }
@@ -525,31 +725,22 @@ extension CineWalkStore {
     }
 }
 
-/// Полоса прогресса «iPhone снимает» поверх экрана.
+/// «iPhone собирает ролик» поверх экрана.
 struct CineWalkProgressOverlay: View {
     let progress: Double
     let stage: String
-    /// «Отмена» — если съёмку можно остановить.
+    /// «Остановить» — если съёмку можно остановить.
     var onCancel: (() -> Void)?
+
+    private var lines: [WaitCard.Line] {
+        let own = WaitCard.Line("iphone", "Около минуты, бесплатно. Собирает сам iPhone — не сворачивайте приложение.")
+        return stage.isEmpty ? [own] : [.init("film", stage), own]
+    }
+
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "film.stack").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.goldLight)
-            ProgressView(value: progress).tint(Theme.goldLight).frame(width: 230)
-            Text("Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text(stage).font(.subheadline).foregroundStyle(.white.opacity(0.75))
-            Text("Около минуты, бесплатно. Снимает сам iPhone — не закрывайте экран.").font(.footnote).foregroundStyle(.white.opacity(0.6))
-                .multilineTextAlignment(.center).padding(.horizontal, 34)
-            if let onCancel {
-                Button { Haptics.tap(); onCancel() } label: {
-                    Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 22).padding(.vertical, 11)
-                        .background(Color.white.opacity(0.16), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 6)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.88))
+        WaitCard(title: "Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %", clip: "reel", expected: 60, progress: progress,
+                 lines: lines, onCancel: onCancel)
+            .overScene()
     }
 }
 
@@ -560,6 +751,10 @@ struct CineWalkProgressOverlay: View {
         var done: Int
         var total: Int
         var title: String
+        /// Виды всех кадров сняты: приложение можно свернуть, кадры дорисуются без него (Core/FrameCourier.swift).
+        var prepared = false
+        /// Камера уже идёт по комнатам: iPhone собирает ролик.
+        var filming = false
     }
 
     /// Итог съёмки: фото‑тур, видео (nil — не вышло, кадры сохранены), трек камеры; сколько кадров осталось точным 3D
@@ -591,30 +786,24 @@ struct CineWalkProgressOverlay: View {
     /// Опорный кадр: 2K, 16:9 (как кадр видео, 90° по горизонтали).
     static let keySize = CGSize(width: 2048, height: 1152)
     static let videoSize = CGSize(width: 1920, height: 1080)
-    /// Сколько кадров ИИ рисуется одновременно.
-    static let inFlight = 4
+    /// Сколько кадров ИИ рисуется одновременно: 4 (`RenderSpeed.walkInFlight`).
+    static var inFlight: Int { RenderSpeed.walkInFlight(availableMemory: Live360V2.availableMemory()) }
+    /// Срок одного опорного кадра со всеми попытками. Без него кадр мог ждать до 3 попыток × 10 минут, и 24 кадра
+    /// по 4 одновременно шли часами; теперь кадр, не успевший за срок, — «не готов», остальные сохраняются,
+    /// а повторный запуск дорисует только недостающие (оплаченный ответ сервер отдаст из кэша по ключу запуска).
+    static let frameBudget: TimeInterval = 180
+    static func pendingID(_ key: String, _ index: Int) -> String { "walk:\(key):k\(index)" }
 
     static func keyframes(for map: WalkMap) -> [CineKeyframe] { CinePath.keyframes(shots: map.tour()) }
 
-    /// Цена следующего запуска — наибольшая, какую он может списать (кадры и запас на перерисовки): недостающие кадры
-    /// и кадры, где остался запасной точный 3D. Уже нарисованные ИИ оплачены и не рисуются заново. nil — без оплаты.
-    static func price(map: WalkMap) -> Int? {
-        let count = redrawCount(map: map)
-        guard let full = GeometryLockedRender.credits(frames: max(1, count)) else { return nil }
-        return count == 0 ? 0 : full
-    }
-
-    /// Ожидаемая цена недостающих кадров (по точной цене кадра) — для «≈ N · не больше M».
-    static func approx(map: WalkMap) -> Int? {
-        let count = redrawCount(map: map)
-        return count == 0 ? nil : GeometryLockedRender.approxCredits(frames: count)
-    }
-
     /// Сколько опорных кадров нарисует следующий запуск: которых нет и где остался запасной точный 3D‑кадр.
     static func redrawCount(map: WalkMap) -> Int {
-        let keys = keyframes(for: map)
-        return toRender(keys, saved: savedRecords(PhotoTourStore.key(map), keys: keys)).count
+        let keys = keyframes(for: map), key = PhotoTourStore.key(map)
+        return toRender(keys, saved: savedRecords(key, keys: keys)).filter { !paid($0.index, key: key) }.count
     }
+
+    /// Кадр дорисовался, пока приложение было закрыто: он уже оплачен и ждёт на диске.
+    static func paid(_ index: Int, key: String) -> Bool { FrameCourier.shared.isAnswered(prefix: "walk:\(key):k\(index)-") }
 
     /// Какие опорные кадры рисовать: которых нет, и те, где в прошлый раз остался запасной точный 3D‑кадр (ИИ исказил
     /// геометрию). Проверенные и мягко принятые кадры не перерисовываются.
@@ -820,6 +1009,29 @@ struct CineWalkProgressOverlay: View {
         let exposures = shotExposures(stage: stage, rig: rig, keys: keys, shots: shots, wanted: Set(missing.map(\.shot)), saved: records)
 
         let analysis = SketchGate()
+        // Кредиты кончились — новые кадры не начинаем (каждый получил бы тот же отказ).
+        let credits = CreditsFlag()
+        // Запрос кадра по его эскизу — один и тот же сейчас и для «свернули приложение».
+        let makeRequest: @MainActor (CineKeyframe, SketchPasses) -> LockedRenderRequest = { k, passes in
+            var recipe = RenderRecipe(feature: .walk, view: Self.view(of: k, map: map), fov: CinePath.keyFOV, aspect: "16:9", resolution: "2K")
+            recipe.light = .day
+            recipe.outside = .sketch
+            let plan: FloorPlan? = map.rooms.indices.contains(k.room) ? map.rooms[k.room].plan : nil
+            var facts = plan.map { Room3DBuilder.facts(plan: $0, proposal: $0.proposals.last) } ?? ""
+            let context = stage.promptContext
+            if !context.isEmpty { facts += (facts.isEmpty ? "" : " ") + context }
+            var request = LockedRenderRequest(sketch: passes, recipe: recipe, facts: facts)
+            request.products = FurniturePhotos.references(for: plan?.proposals.last?.furniture ?? [])
+            // Кадр, оборванный на полпути (срок, сбой связи, «Стоп»), дорисовывается с прежней меткой: ответ, который сервер
+            // успел нарисовать и списать, придёт из его кэша, а не будет оплачен второй раз. Метка снимается, когда кадр сохранён.
+            let launch = Live360Pending.nonce(Self.pendingID(key, k.index), fresh: nonce)
+            request.requestKey = "walk:\(key):k\(k.index)-\(launch)"
+            request.run = run
+            request.library = nil
+            request.composeOutside = stage.outsideReady
+            request.timeBudget = Self.frameBudget
+            return request
+        }
         let render: @MainActor (CineKeyframe) async -> Outcome = { k in
             // Разбор эскиза 2K — вне главного потока и по одному (четыре кадра в полёте не держат вчетверо больше буферов).
             let passes = await analysis.run { () async -> SketchPasses? in
@@ -833,37 +1045,69 @@ struct CineWalkProgressOverlay: View {
                 return Outcome(index: k.index, image: nil, exposure: nil, verified: false, fallback: false, score: nil, engine: nil,
                                error: "Не получилось снять 3D‑эскиз кадра.".tr)
             }
-            var recipe = RenderRecipe(feature: .walk, view: Self.view(of: k, map: map), fov: CinePath.keyFOV, aspect: "16:9", resolution: "2K")
-            recipe.light = .day
-            recipe.outside = .sketch
-            let plan: FloorPlan? = map.rooms.indices.contains(k.room) ? map.rooms[k.room].plan : nil
-            var facts = plan.map { Room3DBuilder.facts(plan: $0, proposal: $0.proposals.last) } ?? ""
-            let context = stage.promptContext
-            if !context.isEmpty { facts += (facts.isEmpty ? "" : " ") + context }
-            var request = LockedRenderRequest(sketch: passes, recipe: recipe, facts: facts)
-            request.products = FurniturePhotos.references(for: plan?.proposals.last?.furniture ?? [])
-            request.requestKey = "walk:\(key):k\(k.index)-\(nonce)"
-            request.run = run
-            request.library = nil
-            request.composeOutside = stage.outsideReady
+            let request = makeRequest(k, passes)
             do {
                 let result = try await GeometryLockedRender.render(request, job: job, store: store)
                 return Outcome(index: k.index, image: result.image, exposure: passes.exposure, verified: result.verified,
                                fallback: result.fallback, score: result.score, engine: result.engine, error: nil)
             } catch {
+                // Кредиты кончились (сказать один раз, с «Пополнить») или цена выросла — остальные кадры получили бы тот же отказ.
+                if !credits.out, (error as? ClaudeError)?.needsTopUp == true || error is AIPayNeeded {
+                    credits.out = true
+                    HelperCenter.shared.offerTopUp(error)
+                }
+                // Срок кадра — не «10 минут» общего сторожа, а свой.
+                let text = (error as? RenderStop) == .timedOut ? "ИИ не успел нарисовать кадр за 3 минуты.".tr : error.localizedDescription
                 return Outcome(index: k.index, image: nil, exposure: passes.exposure, verified: false, fallback: false, score: nil,
-                               engine: nil, error: error is CancellationError ? nil : error.localizedDescription)
+                               engine: nil, error: error is CancellationError ? nil : text)
             }
         }
 
         var failure: String?
+        var failedInRow = 0
         var pending = missing[...]
+        let lanes = Self.inFlight
+        // Пока у дома нет «образца манеры», первый кадр идёт один (`RenderSpeed.lanes`): иначе первая волна (до 8 кадров)
+        // рисуется без образца и выходит в разной манере. Память меряется перед каждым кадром (`RenderSpeed.canStart`).
+        let anchored = missing.first.map { job.anchor(Self.view(of: $0, map: map)) != nil } ?? true
+        var running = 0, completed = 0
+        // Виды кадров, до которых очередь ещё не дошла, снимаются заранее и ждут запросами на диске: свернут приложение —
+        // уйдут все разом. Пока у дома нет «образца манеры», ждём первый кадр, иначе остальные вышли бы в другой манере.
+        var prepared = missing.count <= 1
+        var started = Set<Int>()
+        let prepare = Task { @MainActor in
+            while !anchored, completed == 0 {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                if Task.isCancelled { return }
+            }
+            for k in missing where !started.contains(k.index) {
+                let passes = await analysis.run { () async -> SketchPasses? in
+                    guard !Task.isCancelled, !started.contains(k.index) else { return nil }
+                    return await stage.sketchAsync(k.pose, room: k.room, fov: CinePath.keyFOV, size: Self.keySize, rig: rig, exposure: exposures[k.shot])
+                }
+                if Task.isCancelled { return }
+                guard let passes else { continue }
+                await GeometryLockedRender.enlist(makeRequest(k, passes), title: "Видеоролик прогулки".tr, job: job, store: store)
+            }
+            prepared = true
+            progress(Status(done: finished, total: keys.count, title: "", prepared: true))
+        }
+        defer {
+            prepare.cancel()
+            FrameCourier.shared.stop(key)
+        }
         await withTaskGroup(of: Outcome.self) { group in
-            for _ in 0..<inFlight {
-                guard let k = pending.popFirst() else { break }
+            while let k = pending.first,
+                  RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                       availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
+                pending.removeFirst()
+                started.insert(k.index)
                 group.addTask { await render(k) }
+                running += 1
             }
             for await outcome in group {
+                running -= 1
+                completed += 1
                 let k = keys[outcome.index]
                 // Запасной точный 3D‑кадр тоже сохраняется (он точен; экспозиция — общая для кадра тура), но помечен:
                 // следующий запуск перерисует его со свежим ключом.
@@ -877,11 +1121,24 @@ struct CineWalkProgressOverlay: View {
                     engine = job.engine
                     writeFile(KeyFile(v: 1, engine: engine, keys: keys.compactMap { records[$0.index] }), key: key)
                     DataLedger.record(.walk, key: key)
-                } else if failure == nil, let error = outcome.error {
-                    failure = error
+                    Live360Pending.clear(pendingID(key, outcome.index))
+                    failedInRow = 0
+                } else if let error = outcome.error {
+                    if failure == nil { failure = error }
+                    failedInRow += 1
                 }
-                progress(Status(done: finished, total: keys.count, title: roomName(k.room)))
-                if !Task.isCancelled, let next = pending.popFirst() { group.addTask { await render(next) } }
+                progress(Status(done: finished, total: keys.count, title: roomName(k.room), prepared: prepared))
+                // Сервер не отвечает (целая волна кадров подряд без единого готового) или кредиты кончились — новые кадры
+                // не начинаем: каждый ждал бы тот же срок впустую. Готовые сохранены, повторный запуск продолжит с недостающих.
+                let serverDown = credits.out || failedInRow >= lanes
+                while !Task.isCancelled, !serverDown, let next = pending.first,
+                      RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                           availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
+                    pending.removeFirst()
+                    started.insert(next.index)
+                    group.addTask { await render(next) }
+                    running += 1
+                }
             }
         }
         try Task.checkCancellation()
@@ -915,13 +1172,14 @@ struct CineWalkProgressOverlay: View {
         let trackFile = folder.appendingPathComponent("track.json")
         try? FileManager.default.removeItem(at: trackFile)
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("walk-4k.mp4"))
-        progress(Status(done: 0, total: 100, title: "Камера проходит по комнатам".tr))
+        prepare.cancel()
+        progress(Status(done: 0, total: 100, title: "Камера проходит по комнатам".tr, filming: true))
         let projector = CineProjector(stage: stage, device: device)
         let path = CineProjector.Path(map: map, shots: shots, keys: keys, frameOf: frameOf,
                                       source: source(stage: stage, rig: rig, key: key, keys: keys, records: records))
         do {
             let track = try await projector.film(path, size: videoSize, overlays: false, title: title, to: video) { value in
-                progress(Status(done: Int((value * 100).rounded()), total: 100, title: "Камера проходит по комнатам".tr))
+                progress(Status(done: Int((value * 100).rounded()), total: 100, title: "Камера проходит по комнатам".tr, filming: true))
             }
             if let data = try? JSONEncoder().encode(track) { try? data.write(to: trackFile, options: .atomic) }
             return Output(frames: frames, video: video, track: track, exact: exact, failure: failure)
@@ -954,6 +1212,11 @@ struct CineWalkProgressOverlay: View {
                                       source: source(stage: stage, rig: rig, key: key, keys: keys, records: records))
         return try await projector.film(path, size: size, overlays: overlays, title: title, to: url, progress: progress)
     }
+}
+
+/// Кредиты кончились на одном из кадров (кадры рисуются параллельно, флаг общий).
+@MainActor private final class CreditsFlag {
+    var out = false
 }
 
 /// Очередь разбора эскизов: один разбор кадра 2K за раз (≈115 МБ буферов на кадр), остальные ждут своей очереди.

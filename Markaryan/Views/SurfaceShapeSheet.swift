@@ -25,12 +25,12 @@ struct SurfaceShapeEntry: View {
             Button { camera = true } label: {
                 Label("Измерить арку камерой", systemImage: "viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.quiet)
             .fullScreenCover(isPresented: $camera) {
                 SurfaceCaptureView(kind: .vault) { outcome in
                     guard case .shape(let result) = outcome else { return }
                     for id in ["span", "rise", "length"] {
-                        if let value = result.values[id] { write(id, CalculationEngine.format((value * 100).rounded() / 100)) }
+                        if let value = result.values[id] { write(id, CalculationEngine.inputText((value * 100).rounded() / 100)) }
                     }
                 }
             }
@@ -51,8 +51,9 @@ struct SurfaceShapeButton: View {
                 Label("Не прямоугольник? Посчитать по форме", systemImage: "skew")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 Text("Арка, навес, купол, колонна, изогнутая стена, клумба — можно мерить с земли")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Посчитать площадь кривой или не прямоугольной поверхности"))
@@ -75,6 +76,8 @@ struct SurfaceShapeSheet: View {
     @State private var camera = false
     /// Предупреждение обмера камерой (точки разбросаны, не полукруг…).
     @State private var captureNote: String?
+    /// «Ввести точки вручную» открыто.
+    @State private var typing = false
     /// Площадь по сетке лидара — показывается вместо расчёта по размерам, пока их не поменяли.
     @State private var meshArea: Double?
 
@@ -88,7 +91,7 @@ struct SurfaceShapeSheet: View {
     /// Начальное значение поля в единицах человека: в футах — пересчёт метров с одним знаком.
     private func initialText(_ param: SurfaceParam) -> String {
         guard imperial, isLength(param), let meters = CalculationEngine.parse(param.initial) else { return param.initial }
-        return CalculationEngine.format((meters / Self.foot * 10).rounded() / 10)
+        return CalculationEngine.inputText((meters / Self.foot * 10).rounded() / 10)
     }
     /// Число из поля в метрах (или как есть — для градусов и штук).
     private func number(_ param: SurfaceParam) -> Double? {
@@ -104,7 +107,7 @@ struct SurfaceShapeSheet: View {
         let numbers = currentNumbers
         let points = kind == .polygon ? (pointsInMeters ?? []) : []
         if kind == .polygon && pointsInMeters == nil {
-            return .failure(SurfaceShapeError(message: "Не разобрать точки: пишите пары «x y» через точку с запятой."))
+            return .failure(SurfaceShapeError(message: "Точки не разобрать. Пишите по два числа на угол, между углами — точка с запятой."))
         }
         return Result { try SurfaceGeometry.measure(kind, numbers, points: points) }
     }
@@ -113,39 +116,44 @@ struct SurfaceShapeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    ParamCard("Зачем это", icon: "questionmark.circle", palette: .slate) {
-                        Text(SurfaceGuide.purpose.tr).font(.subheadline).foregroundStyle(Theme.ink)
-                        ForEach(Array(SurfaceGuide.steps.enumerated()), id: \.offset) { index, step in
-                            Label { Text(step.tr).font(.caption) } icon: { Text("\(index + 1)").font(.caption.weight(.bold)) }
-                                .foregroundStyle(Theme.muted)
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(SurfaceGuide.purpose.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                            ForEach(Array(SurfaceGuide.steps.enumerated()), id: \.offset) { index, step in
+                                Label { Text(step.tr).font(.subheadline) } icon: { Text("\(index + 1)").font(.subheadline.weight(.semibold)) }
+                                    .foregroundStyle(Theme.muted)
+                            }
                         }
+                        .padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
+                    } label: {
+                        Text("Зачем это").font(.headline).foregroundStyle(Theme.ink).frame(minHeight: 44)
                     }
-                    ParamCard("Кривые поверхности", icon: "rainbow", palette: .blue) {
-                        OptionChips(SurfaceShapeKind.allCases.filter(\.isCurved).map { ($0.rawValue, $0.title) }, selection: kindBinding)
-                    }
-                    ParamCard("Плоские фигуры", icon: "triangle", palette: .slate) {
-                        OptionChips(SurfaceShapeKind.allCases.filter { !$0.isCurved }.map { ($0.rawValue, $0.title) }, selection: kindBinding)
-                    }
+                    .tint(Theme.muted)
+                    .padding(.horizontal, 16).padding(.vertical, 6).softCard()
+                    shapes("Кривые поверхности", curved: true)
+                    shapes("Плоские фигуры", curved: false)
                     ParamCard(kind.title, icon: kind.icon, palette: .teal) {
-                        Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(kind.summary.tr).font(.subheadline).foregroundStyle(Theme.muted)
                         if kind.canSag {
-                            OptionChips([("up", "Дугой вверх"), ("down", "Прогибом вниз")],
-                                        selection: Binding(get: { downward ? "down" : "up" }, set: { downward = $0 == "down" }))
+                            PillSegmented(selection: $downward, segments: [PillSegment("Дугой вверх", value: false), PillSegment("Прогибом вниз", value: true)], style: .neutral)
                         }
-                        if SurfaceCapture.steps(for: kind) != nil && ARWorldTrackingConfiguration.isSupported {
+                        if cameraReady {
                             Button { camera = true } label: { SecondaryActionLabel(title: "Измерить камерой", icon: "viewfinder") }
-                                .buttonStyle(PremiumPressStyle())
+                                .buttonStyle(PressScaleStyle(scale: 0.98))
                         }
-                        if let captureNote { Label(captureNote.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
+                        if let captureNote { Label(captureNote.tr, systemImage: "exclamationmark.triangle").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger) }
                         SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers,
                                               points: kind == .polygon ? (pointsInMeters ?? []) : [], downward: downward && kind.canSag)
                             .frame(height: 120).frame(maxWidth: .infinity)
-                        Label(SurfaceGuide.fromGround(kind).tr, systemImage: "figure.stand").font(.caption).foregroundStyle(Theme.muted)
+                        Label(SurfaceGuide.fromGround(kind).tr, systemImage: "figure.stand").font(.subheadline).foregroundStyle(Theme.muted)
                         if kind == .polygon {
-                            Text(imperial ? "Точки контура по порядку обхода, футы: «x y; x y; …»" : "Точки контура по порядку обхода, метры: «x y; x y; …»")
-                                .font(.caption).foregroundStyle(Theme.muted)
-                            TextField("0 0; 6 0; 6 4", text: $pointsText, axis: .vertical).lineLimit(2...6)
-                                .font(.body.monospacedDigit()).padding(12).fieldSurface(14).focused($focused, equals: "points")
+                            // Камерой проще всего; точки числами — для тех, у кого есть чертёж.
+                            Button { withAnimation(.snappy) { typing.toggle() } } label: {
+                                Label("Ввести точки вручную", systemImage: typing ? "chevron.down" : "chevron.right").font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.accent).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if typing || !cameraReady { typedPoints }
                         } else {
                             ForEach(kind.params) { param in
                                 NumberInputField(title: "\(param.title.tr), \(unitLabel(param))", text: textBinding(param), id: param.id, focused: $focused)
@@ -156,13 +164,51 @@ struct SurfaceShapeSheet: View {
                 }
                 .padding(20)
             }
-            .background(Theme.background)
-            .navigationTitle(Text("Площадь по форме"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .screenBackground()
+            .helperScreen("Площадь по форме")
+            .pageTitle(Text("Площадь по форме"))
+            .windowBar { dismiss() }
             .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind) { apply($0) } }
             .onChange(of: texts) { _, _ in meshArea = nil; captureNote = nil }
             .onChange(of: pointsText) { _, _ in meshArea = nil }
+        }
+    }
+
+    private var cameraReady: Bool { SurfaceCapture.steps(for: kind) != nil && ARWorldTrackingConfiguration.isSupported }
+
+    @ViewBuilder private var typedPoints: some View {
+        Text(LocalizedStringKey(imperial
+             ? "Обойдите фигуру по углам. Для каждого — два числа: сколько футов вправо от первого угла и сколько вверх. Прямоугольник 6 × 4: «0 0; 6 0; 6 4; 0 4»."
+             : "Обойдите фигуру по углам. Для каждого — два числа: сколько метров вправо от первого угла и сколько вверх. Прямоугольник 6 × 4: «0 0; 6 0; 6 4; 0 4»."))
+            .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        TextField("0 0; 6 0; 6 4", text: $pointsText, axis: .vertical).lineLimit(2...6)
+            .font(.body.monospacedDigit()).padding(12).fieldSurface(14).focused($focused, equals: "points")
+            .keyboardType(.numbersAndPunctuation)
+    }
+
+    /// Фигуры — картинками: узнают по виду, а не по названию.
+    private func shapes(_ title: String, curved: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10, alignment: .top)], spacing: 10) {
+                ForEach(SurfaceShapeKind.allCases.filter { $0.isCurved == curved }) { item in
+                    let on = item == kind
+                    Button { Haptics.selection(); kindBinding.wrappedValue = item.rawValue } label: {
+                        VStack(spacing: 6) {
+                            SurfaceProfilePreview(kind: item, measure: nil, values: [:], points: [(0, 0), (6, 0), (6, 4), (3, 6), (0, 4)])
+                                .frame(height: 64)
+                            Text(item.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .background(Theme.panel)
+                        .modifier(StyleTileFrame(on: on))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
         }
     }
 
@@ -179,7 +225,7 @@ struct SurfaceShapeSheet: View {
             for param in result.kind.params {
                 guard let meters = result.values[param.id] else { continue }
                 let value = isLength(param) && imperial ? meters / Self.foot : meters
-                filled[param.id] = CalculationEngine.format((value * 100).rounded() / 100)
+                filled[param.id] = CalculationEngine.inputText((value * 100).rounded() / 100)
             }
             texts = filled
             if result.kind == .polygon { pointsText = SurfaceCapture.pointsText(result.points, feet: imperial) }
@@ -190,11 +236,11 @@ struct SurfaceShapeSheet: View {
 
     @ViewBuilder private var resultCard: some View {
         if let meshArea {
-            ParamCard("По 3D‑сетке лидара", icon: "cube.transparent", palette: .green) {
-                row("Площадь поверхности", Units.area(meshArea, digits: 2))
-                Text("Реальная поверхность внутри отмеченного контура. Измените размеры выше — посчитаем по форме.").font(.caption).foregroundStyle(Theme.muted)
+            ParamCard("По 3D‑скану", icon: "cube.transparent", palette: .green) {
+                row("Площадь самой поверхности", Units.area(meshArea, digits: 2))
+                Text("Настоящая поверхность внутри обведённого контура. Измените размеры выше — посчитаем по форме.").font(.footnote).foregroundStyle(Theme.muted)
                 PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
-                    onUse(CalculationEngine.format((meshArea * 100).rounded() / 100))
+                    onUse(CalculationEngine.inputText((meshArea * 100).rounded() / 100))
                 }
             }
         } else {
@@ -208,26 +254,26 @@ struct SurfaceShapeSheet: View {
             Label(error.localizedDescription.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger)
         case .success(let m):
             ParamCard("Результат", icon: "equal", palette: .green) {
-                row("Площадь поверхности (развёртка)", Units.area(m.area, digits: 2))
+                row("Площадь самой поверхности", Units.area(m.area, digits: 2))
                 if kind.isCurved {
-                    Text(SurfaceGuide.areaHint.tr).font(.caption).foregroundStyle(Theme.muted)
-                    row("Площадь в плане", Units.area(m.projection, digits: 2))
-                    Text(SurfaceGuide.projectionHint.tr).font(.caption).foregroundStyle(Theme.muted)
+                    row("Площадь её тени на земле", Units.area(m.projection, digits: 2))
+                    Text("Поверхность — для материала (плитка, краска, кровля). Тень на земле — для фундамента и участка.")
+                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
-                if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Образующая" : "Длина дуги"), Units.length(arc)) }
+                if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Длина ската" : "Длина дуги"), Units.length(arc)) }
                 if let ends = m.endsArea { row(sags ? "Два торца над прогибом" : "Два торца под дугой", Units.area(ends, digits: 2)) }
                 row("Периметр по краю", Units.length(m.perimeter))
                 if let volume = m.volume { row(sags ? "Объём прогиба" : "Объём под поверхностью", Units.volume(volume)) }
                 if let r = m.radius { row("Радиус", Units.length(r)) }
                 if kind.isCurved {
-                    Toggle("Подставить площадь в плане, а не развёртку", isOn: $useProjection).font(.caption)
+                    Toggle("Подставить площадь тени, а не самой поверхности", isOn: $useProjection).font(.subheadline).tint(Theme.fill)
                 }
                 if imperial {
-                    Text("Калькулятор считает в м²: площадь подставится в квадратных метрах.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Калькулятор считает в м²: площадь подставится в квадратных метрах.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
                     let value = useProjection && kind.isCurved ? m.projection : m.area
-                    onUse(CalculationEngine.format((value * 100).rounded() / 100))
+                    onUse(CalculationEngine.inputText((value * 100).rounded() / 100))
                 }
             }
         }
@@ -271,8 +317,8 @@ struct SurfaceProfilePreview: View {
     var body: some View {
         Canvas { context, size in
             let path = profile(in: CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 12))
-            context.fill(path, with: .color(Theme.accent.opacity(0.15)))
-            context.stroke(path, with: .color(Theme.accent), lineWidth: 2.5)
+            context.fill(path, with: .color(Theme.fill.opacity(0.22)))
+            context.stroke(path, with: .color(Theme.pick), lineWidth: 2.5)
         }
         .scaleEffect(x: 1, y: downward ? -1 : 1)
         .accessibilityHidden(true)

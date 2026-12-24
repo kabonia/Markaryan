@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Согласие на обработку нейросетью: окно перед первым запросом и экран «Конфиденциальность»
-// (Профиль → Голосовой помощник → Конфиденциальность). Логика — Core/AIConsent.swift.
+// MARK: - Согласие на обработку нейросетью: окно перед первым запросом и экран «Согласие на ИИ»
+// (Профиль → Данные и аккаунт). Логика — Core/AIConsent.swift.
 // Окно — в своём UIWindow поверх всего: над листами приложения и над панелью помощника (её окно — normal+50).
 // Так показ не зависит от того, что сейчас открывается или закрывается (камера, выбор фото, «Файлы»), и чужой код,
 // закрывающий листы приложения, окно согласия не уберёт.
@@ -171,19 +171,36 @@ struct AIConsentSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 14) {
                     GradientIconTile("hand.raised.fill", palette: .violet, size: 50)
-                    Text("Обработка нейросетью").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Обработка нейросетью").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 8)
+                // Коротко и простыми словами — до юридического текста.
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Коротко").font(.headline).foregroundStyle(Theme.ink)
+                    plain("sparkles", "Функции с ИИ — дизайн, рендер, распознавание фото и документов, умная Ника — работают на внешних нейросетях.")
+                    plain("arrow.up.doc", "Чтобы они сработали, мы отправим нейросети ваш запрос — фото, документ или вопрос — и данные объекта, с которым вы работаете.")
+                    plain("hand.thumbsup", "Разрешаете один раз — для всех функций с ИИ. Передумаете — отзовите: Профиль → Данные и аккаунт.")
+                    plain("checkmark.shield", "Без согласия работают калькуляторы, обычные сметы и проекты.")
+                    // Первый разговор с Никой: одно окно — и человек знает, какие два вопроса будут следом.
+                    if kind == .voice, AIConsent.shared.record == nil {
+                        plain("mic.fill", "Дальше iPhone спросит про микрофон и распознавание речи.")
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .softCard(fill: Theme.accentTint)
+                Text("Полностью").font(.headline).foregroundStyle(Theme.ink).padding(.top, 4)
                 VStack(alignment: .leading, spacing: 12) {
                     Text(String(format: "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ‑сервисам — OpenRouter, Anthropic, Google, OpenAI, DeepSeek и другим (весь список — в «Подробнее»). Большинство из них находится за пределами России: в США, Германии, Китае и Сингапуре.".tr, kind.what.tr))
                     Text("Вместе с запросом могут уйти последние реплики разговора и данные объекта или сметы, с которыми вы работаете, а от голосового помощника — ещё описание открытого экрана, краткая сводка ваших объектов и то, что он о вас запомнил. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.")
                 }
+                .font(.subheadline)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .panelCard()
-                InfoNote(text: "Согласие даётся один раз и действует для всех функций с ИИ — для фото, планов, документов, текста и голоса, — пока вы его не отзовёте: Профиль → Голосовой помощник → Конфиденциальность. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и макет дома снаружи, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.")
+                InfoNote(text: "Согласие даётся один раз и действует для всех функций с ИИ — для фото, планов, документов, текста и голоса, — пока вы его не отзовёте: Профиль → Данные и аккаунт → Согласие на ИИ. Без согласия не работают чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и макет дома снаружи, а голосовой помощник понимает только простые команды. Калькуляторы, обычные сметы с рыночными ценами и проекты работают как обычно.")
                 Button { withAnimation(.snappy) { details.toggle() } } label: {
                     SecondaryActionLabel(title: details ? "Скрыть подробности" : "Подробнее", icon: details ? "chevron.up" : "list.bullet.rectangle")
                 }
@@ -206,6 +223,10 @@ struct AIConsentSheet: View {
                     Text("Не сейчас").font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(minHeight: 44)
                 }
                 .buttonStyle(PremiumPressStyle())
+                Text("«Не сейчас» — этот запрос не выполнится, остальное приложение работает.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 24)
             .padding(.top, 12)
@@ -216,39 +237,55 @@ struct AIConsentSheet: View {
         }
         .screenBackground(mesh: false)
     }
+
+    /// Строка «Коротко»: значок и одна мысль.
+    private func plain(_ symbol: String, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accentDeep)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            Text(text).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }
 
-/// Что, зачем, кому и как отозвать — в окне («Подробнее») и на экране «Конфиденциальность».
+/// Что, зачем, кому и как отозвать — в окне («Подробнее») и на экране «Согласие на ИИ».
 struct AIConsentDetails: View {
+    /// Открыто на самом экране «Согласие на ИИ»: отозвать — кнопкой ниже, а не по адресу.
+    var here = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             row("Что передаётся", "Фото помещений и дома, кадры сканов, планы, документы (сметы, договоры, акты), текст вопросов и голосовых команд с последними репликами разговора, название и данные объекта или сметы, город и адрес объекта, если вы его указали. От голосового помощника — ещё описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, бюджет, задачи и этапы) и то, что он о вас запомнил: имя, обращение, тип объекта, вкусы.")
             row("Зачем", "Чтобы распознать, посчитать и нарисовать то, что вы просите: смету по документам, дизайн и рендер, ответ помощника.")
             row("Кому", "Через наш сервер — OpenRouter (США), а через него модели Anthropic, Google, OpenAI (США), DeepSeek, Black Forest Labs FLUX (Германия) и ByteDance Seedream (Китай, Сингапур), если вы выбрали Seedream; поиск цен в интернете — встроенный поиск Anthropic и Exa (США). Ответы помощника в чате и в «СтройПомощнике», перевод ваших пожеланий к дизайну, рендеру и правке плана на английский и разбор текста документов для сметы может готовить наш ИИ‑агент на модели DeepSeek (Китай). А также GigaChat (Сбер) и Яндекс (YandexGPT, YandexART) в России. Ответы голосового помощника озвучивают ElevenLabs и Microsoft (через OpenRouter) или Яндекс SpeechKit.")
             row("Без согласия", "Рыночные цены для обычной сметы ИИ ищет и без согласия: он получает только названия и количество работ и материалов и город — без фото и документов.")
-            row("Как отозвать", "Профиль → Голосовой помощник → Конфиденциальность → «Отозвать согласие».")
+            row("Как отозвать", here ? "Здесь же, кнопкой ниже." : "Профиль → Данные и аккаунт → Согласие на ИИ.")
             if let url = BillingView.privacyURL {
-                Link("Политика конфиденциальности", destination: url).font(.subheadline.weight(.semibold))
+                Link("Политика конфиденциальности", destination: url).font(.subheadline.weight(.semibold)).maketWordLink()
             }
         }
     }
 
     private func row(_ title: LocalizedStringKey, _ text: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(text).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-// MARK: - Профиль → Голосовой помощник → Конфиденциальность
+// MARK: - «Согласие на ИИ» (Профиль → Данные и аккаунт)
 
 struct AIConsentSettingsView: View {
     @ObservedObject private var consent = AIConsent.shared
     @State private var confirmRevoke = false
 
     var body: some View {
-        List {
+        MaketList {
             Section {
                 HStack(spacing: 12) {
                     Label("Обработка нейросетью", systemImage: "hand.raised.fill").foregroundStyle(Theme.ink)
@@ -257,27 +294,21 @@ struct AIConsentSettingsView: View {
                 }
                 if let record = consent.record {
                     Text(String(format: Self.caption(record).tr, record.at.formatted(date: .abbreviated, time: .shortened)))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
             } footer: {
                 Text("Фото, документы, планы, текст запросов и голосовых команд и то, что помощник о вас запомнил, уходят сторонним ИИ‑сервисам только с вашего согласия.")
             }
-            Section { AIConsentDetails().padding(.vertical, 4) }
-            Section {
-                if consent.isGranted {
-                    Button("Отозвать согласие", role: .destructive) { confirmRevoke = true }
-                } else {
-                    Button("Дать согласие") {
-                        consent.grant()
-                        Haptics.success()
-                    }
-                }
+            Section { AIConsentDetails(here: true).padding(.vertical, 4) }
+            if consent.isGranted {
+                Section { Button("Отозвать согласие", role: .destructive) { confirmRevoke = true }.frame(minHeight: 44) }
             }
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("Конфиденциальность")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(AIConsentGiveBar(shown: !consent.isGranted) { consent.grant(); Haptics.success() })
+        .pageTitle(Text("Согласие на ИИ"))
+        .helperScreen("Согласие на ИИ")
         .confirmationDialog("Отозвать согласие?", isPresented: $confirmRevoke, titleVisibility: .visible) {
             Button("Отозвать", role: .destructive) {
                 consent.revoke()
@@ -292,5 +323,15 @@ struct AIConsentSettingsView: View {
     static func caption(_ record: AIConsentRecord) -> String {
         if !record.granted { return "Отозвано %@" }
         return record.version < AIConsent.version ? "Дано %@ на прежний текст — нужно новое согласие" : "Дано %@"
+    }
+}
+
+/// «Дать согласие» — закреплено, пока согласия нет.
+private struct AIConsentGiveBar: ViewModifier {
+    let shown: Bool
+    let give: () -> Void
+
+    func body(content: Content) -> some View {
+        if shown { content.maketPinned { PrimaryButton(title: "Дать согласие", icon: "checkmark", action: give) } } else { content }
     }
 }

@@ -445,9 +445,10 @@ extension PlanFeature.Group {
 // MARK: - Деталь: подписи и место на плане
 
 extension PlanFeature {
-    /// Своё название, иначе название вида — в переводе.
+    /// Своё название, иначе название вида. Название, которое дало приложение («Газовый стояк» — по нему стояк узнаёт
+    /// схема сетей), хранится русским ключом и переводится; своё, набранное человеком, остаётся как есть.
     var displayTitle: String {
-        if let own = title?.trimmingCharacters(in: .whitespacesAndNewlines), !own.isEmpty { return own }
+        if let own = title?.trimmingCharacters(in: .whitespacesAndNewlines), !own.isEmpty { return FeatureText.tr(own) }
         return FeatureText.tr(kind.title)
     }
 
@@ -1086,6 +1087,47 @@ extension FloorPlan {
         let height = survey?.height.flatMap { $0.isFinite && $0 > 1 && abs($0 - ceilingHeight) <= 0.1 ? $0 : nil } ?? ceilingHeight
         let x = features.isEmpty ? PlanFeatures.Extras() : featureExtras
         return max(0, area * height - columnsFloorArea * height - x.volumeTaken + x.volumeAdded)
+    }
+
+    /// Высота стен «во всю высоту» — по самим стенам (`FloorPlanBuilder.ceilingHeight(walls:)`: без полустенок и стен
+    /// под скатом); стен нет — высота потолка плана. У старых планов высота потолка — простое среднее всех стен (с
+    /// мансардой оно ниже полных стен), поэтому стены сверяются с высотой полных стен, а не с высотой потолка.
+    var fullWallHeight: Double {
+        FloorPlanBuilder.ceilingHeight(walls: walls.map { (length: $0.length, height: $0.height) }) ?? ceilingHeight
+    }
+
+    /// Высота стены, когда потолок становится `ceiling`, а стены во всю высоту были `full`. Стена во всю высоту (от
+    /// `full` − 10 см до `full` + 30 см: потолок неровный, над стеной ниша) — до нового потолка. Низкая (под скатом
+    /// мансарды, полустенка, спинка острова) — как была, но не выше потолка. Высокая (фронтон, второй свет, проём
+    /// лестницы) — как была, но не ниже потолка.
+    static func wallHeight(_ height: Double, full: Double, ceiling: Double) -> Double {
+        if height < full - 0.1 { return min(height, ceiling) }
+        if height > full + 0.3 { return max(height, ceiling) }
+        return ceiling
+    }
+
+    /// Высота потолка по сетке лидара (`RoomSurvey.height`, ровная часть потолка) — в план: она точнее высоты стен
+    /// RoomPlan. Стены — по `wallHeight`, двери и окна — не выше потолка. Разница меньше 2 см или высота не похожа на
+    /// потолок (1,8…8 м) — план как был.
+    func withScannedCeiling(_ measured: Double?) -> FloorPlan {
+        guard let measured, measured.isFinite, measured >= 1.8, measured <= 8, abs(measured - ceilingHeight) >= 0.02 else { return self }
+        var plan = self
+        let full = fullWallHeight
+        plan.ceilingHeight = measured
+        plan.segments = segments.map { segment in
+            var s = segment
+            switch s.kind {
+            case .wall:
+                s.height = Self.wallHeight(s.height, full: full, ceiling: measured)
+            case .door, .opening:
+                s.height = min(s.height, measured - 0.05)
+            case .window:
+                let sill = s.elevation ?? 0.85
+                s.height = max(0.3, min(s.height, measured - 0.05 - sill))
+            }
+            return s
+        }
+        return plan
     }
 }
 

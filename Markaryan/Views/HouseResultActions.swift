@@ -1,5 +1,6 @@
 import SwiftUI
 import SceneKit
+import QuickLook
 
 /// Снимок 3D‑модели дома с текущего ракурса — основа для визуализации.
 final class SceneSnapshotter {
@@ -19,52 +20,15 @@ final class SceneSnapshotter {
 }
 
 extension HouseParams {
-    /// Смета по размерам обмера: длина, ширина, этажность по высоте карниза, крыша и покрытие с фото.
-    static func from(_ result: HouseResult) -> HouseParams {
-        var p = HouseParams()
-        if let length = result.footprint?.length?.value, let width = result.footprint?.gableWidth?.value {
-            p.length = max(length, width).rounded(toPlaces: 1)
-            p.width = min(length, width).rounded(toPlaces: 1)
+    /// Анкета сметы по обмеру (`init(measured:)`) с отделкой, которую человек выбрал у дома: она важнее той, что на фото.
+    static func from(_ result: HouseResult, finish: HouseFinish? = nil) -> HouseParams {
+        var p = HouseParams(measured: result)
+        if let finish {
+            p.facade = finish.estimateFacade
+            if !p.flatRoof { p.roofCover = finish.estimateCovering }
         }
-        if let eave = result.eaveHeight?.value {
-            p.floors = min(3, max(1, Int((eave / 2.9).rounded())))
-            let h = (min(8, max(2.2, eave / Double(p.floors))) * 10).rounded() / 10
-            p.floorHeights = [h, h, h]
-        }
-        switch result.roof?.type {
-        case "hip": p.setRoof("hip")
-        case "half_hip": p.setRoof("half_hip")
-        case "flat": p.setRoof("flat")
-        default: p.setRoof("gable")
-        }
-        if let pitch = result.roof?.pitchDeg?.value { p.pitch = min(60, max(10, (pitch / 5).rounded() * 5)) }
-        let covering = (result.roof?.byPhoto?.covering ?? "").lowercased()
-        if !p.flatRoof {
-            if covering.contains("гибк") || covering.contains("мягк") || covering.contains("shingle") { p.roofCover = "softroof" }
-            else if covering.contains("профн") || covering.contains("корруг") { p.roofCover = "profroof" }
-            else if covering.contains("фальц") || covering.contains("seam") { p.roofCover = "seamroof" }
-            else if covering.contains("керамич") || covering.contains("ceramic") || covering.contains("clay") { p.roofCover = "ceramic" }
-            else if covering.contains("цемент") || covering.contains("concrete") { p.roofCover = "cement" }
-            else if covering.contains("композит") || covering.contains("composite") { p.roofCover = "composite" }
-            else if covering.contains("ондулин") || covering.contains("ondulin") { p.roofCover = "ondulin" }
-            else { p.roofCover = "metaltile" }
-        }
-        let facade = (result.roof?.byPhoto?.facade ?? "").lowercased()
-        if facade.contains("клинкер") || facade.contains("clinker") { p.facade = "clinker" }
-        else if facade.contains("кирпич") || facade.contains("brick") { p.facade = "facing" }
-        else if facade.contains("металлосайдинг") || facade.contains("metal siding") { p.facade = "metal_siding" }
-        else if facade.contains("сайдинг") || facade.contains("siding") { p.facade = "siding" }
-        else if facade.contains("керамогранит") || facade.contains("porcelain") { p.facade = "porcelain" }
-        else if facade.contains("фиброцемент") || facade.contains("fibre") || facade.contains("fiber") { p.facade = "fibrocement" }
-        else if facade.contains("планкен") || facade.contains("дерев") || facade.contains("wood") { p.facade = "planken" }
-        else if facade.contains("краск") || facade.contains("окраш") || facade.contains("paint") { p.facade = "paint" }
-        else if facade.contains("штукатур") || facade.contains("plaster") { p.facade = "bark" }
         return p
     }
-}
-
-private extension Double {
-    func rounded(toPlaces places: Int) -> Double { let f = pow(10, Double(places)); return (self * f).rounded() / f }
 }
 
 /// Цвета для картинки дома — простые варианты.
@@ -122,157 +86,161 @@ struct HouseLook: Equatable {
     }
 }
 
-/// Под макетом дома: смета по этим размерам, картинка с выбранной отделкой и «Отправить» — без переходов.
-struct HouseNextSteps: View {
-    @EnvironmentObject private var store: AppStore
-    let result: HouseResult
-    let snapshotter: SceneSnapshotter
-    let hasModel: Bool
-    @State private var params: HouseParams
-    @State private var estimate: DocEstimateResult?
-    @State private var estimating = false
-    @State private var estimateError: String?
+// MARK: - «Посчитать»: смета дома по размерам скана
 
-    init(result: HouseResult, snapshotter: SceneSnapshotter, hasModel: Bool) {
-        self.result = result
-        self.snapshotter = snapshotter
-        self.hasModel = hasModel
-        _params = State(initialValue: HouseParams.from(result))
-    }
+/// Раздел «Посчитать»: какие размеры и отделка уйдут в смету и последняя сумма.
+struct HouseCountSection: View {
+    let result: HouseResult?
+    let page: HouseScanBook.Page?
+    let look: TwinLook
+    let changeFinish: () -> Void
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var estimates = DocEstimateCenter.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            estimateCard
-            HouseVisualCard(params: params, snapshotter: snapshotter, hasModel: hasModel)
-            ShareLink(item: shareText) { SecondaryActionLabel(title: estimate == nil ? "Отправить размеры" : "Отправить размеры и смету", icon: "square.and.arrow.up") }
-                .buttonStyle(PremiumPressStyle())
-        }
-        .onChange(of: params) { _, _ in estimate = nil }
-    }
-
-    // MARK: Смета
-
-    private var estimateCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            cardHeader("rublesign.circle.fill", .amber, "СМЕТА ПО ЭТИМ РАЗМЕРАМ")
-            Text("Дом \(CalculationEngine.format(params.length)) × \(CalculationEngine.format(params.width)) м, \(params.floors) эт., кровля \(Int(params.pitch))° — из макета дома. Выберите материалы:")
-                .font(.caption).foregroundStyle(Theme.muted)
-            OptionChips(HouseOptions.walls, selection: Binding(get: { params.walls }, set: { params.walls = $0; params.wallThick = 0 }), title: "Стены")
-            OptionChips(HouseOptions.facadeInsulation, selection: $params.facadeInsulation, title: "Утепление фасада")
-            OptionChips(HouseOptions.facade, selection: $params.facade, title: "Фасад")
-            OptionChips(params.flatRoof ? HouseOptions.flatCover : HouseOptions.roofCover, selection: $params.roofCover, title: "Кровля")
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Фундамент".tr).font(.caption).foregroundStyle(Theme.muted)
-                MultiOptionChips(HouseOptions.foundation, selected: params.foundations) { params.toggleFoundation($0) }
-            }
-            Toggle("Цокольный этаж", isOn: $params.basement).font(.subheadline).tint(Theme.accent)
-            OptionChips(HouseOptions.finish, selection: $params.finish, title: "Готовность")
-            Stepper("Этажей: \(params.floors)", value: $params.floors, in: 1...3).font(.subheadline)
-            if params.needsRigidBase {
-                Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(Theme.danger)
-            }
-            if let estimate {
-                estimateSummary(estimate)
-            } else if estimating {
-                HStack(spacing: 10) { ProgressView(); Text("Считаем объёмы и цены…").font(.subheadline).foregroundStyle(Theme.muted) }
-                    .frame(maxWidth: .infinity).padding(10)
-            } else {
-                PrimaryButton(title: "Посчитать смету", icon: "rublesign.circle") { Task { await calculate() } }
-                    .disabled(params.needsRigidBase)
-            }
-            if let estimateError { Label(estimateError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-        }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
-    }
-
-    private func estimateSummary(_ r: DocEstimateResult) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(CalculationEngine.money(r.totals.typical.total)).font(.system(size: 34, weight: .heavy)).tracking(-1).monospacedDigit()
-                .foregroundStyle(Theme.ink)
-                .contentTransition(.numericText(value: r.totals.typical.total))
-            Text("Диапазон рынка: \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total))")
-                .font(.caption).foregroundStyle(Theme.muted)
-            HStack {
-                PlanStat(value: CalculationEngine.money(r.totals.typical.materials), title: "Материалы")
-                PlanStat(value: CalculationEngine.money(r.totals.typical.works + r.totals.typical.machines), title: "Работа и техника")
-            }
-            sourcesBlock(r)
-            VariantsRow(low: r.totals.low.total, typical: r.totals.typical.total, high: r.totals.high.total)
-            EstimateToObjectButtons(result: r)
-            NavigationLink { DocEstimateResultView(result: r) } label: { SecondaryActionLabel(title: "Подробная смета по позициям", icon: "list.bullet.rectangle") }
-                .buttonStyle(PremiumPressStyle())
-        }
-    }
-
-    /// Откуда цены: сколько позиций со ссылками на реальные предложения и сами сайты.
-    private func sourcesBlock(_ r: DocEstimateResult) -> some View {
-        let prices = r.sections.flatMap(\.items).compactMap(\.price) + r.materials.compactMap(\.price)
-        let priced = prices.filter(\.hasPrice)
-        let linked = priced.filter { !($0.sources ?? []).isEmpty }
-        var seen = Set<String>()
-        let sites = linked.flatMap { $0.sources ?? [] }.compactMap { source -> (String, URL)? in
-            guard let url = URL(string: source.url), let host = url.host?.replacingOccurrences(of: "www.", with: ""), seen.insert(host).inserted else { return nil }
-            return (host, url)
-        }
-        return VStack(alignment: .leading, spacing: 6) {
-            Label("Цены: \(linked.count) из \(priced.count) позиций — реальные предложения \(r.city), остальные — ориентир", systemImage: "link")
-                .font(.caption).foregroundStyle(Theme.muted)
-            if !sites.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(sites.prefix(6), id: \.0) { site in
-                            Link(destination: site.1) {
-                                Text(site.0).font(.caption2.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 5)
-                                    .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.orange)
-                            }
-                        }
-                    }
-                }
+        if let kept = page.flatMap({ store.houseEstimate($0.scan.id) }) {
+            MaketActionGroup {
+                PlaceRow(.savedEstimate(kept.id), "doc.text", "Открыть смету",
+                         MoneyText.full(kept.total) + " · " + kept.date.formatted(.dateTime.day().month(.wide)), clip: "smeta", last: true)
             }
         }
-    }
-
-    private func cardHeader(_ symbol: String, _ palette: IconPalette, _ title: String) -> some View {
-        HStack(spacing: 10) {
-            GradientIconTile(symbol, palette: palette, size: 32)
-            Text(title.tr).font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+        if let result {
+            let p = HouseParams.from(result, finish: look.finish)
+            HouseCard("Смета дома") {
+                Text("Размеры возьмём из макета — вписывать их не нужно.").font(.subheadline).foregroundStyle(Theme.muted)
+                HouseFact("Размеры", Units.length(p.length) + " × " + Units.length(p.width))
+                HouseFact("Этажей", "\(p.floors)")
+                HouseFact("Уклон крыши", "\(Int(p.pitch))°")
+                HouseFact("Крыша", look.covering.title.tr)
+                HouseFact("Фасад", look.facade.title.tr)
+                Button("Изменить отделку", action: changeFinish).font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                Text("Фундамент, стены и инженерию выберете на следующем шаге. Бесплатно, по ценам вашего города.")
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            MaketEmptyState(clip: "smeta", title: "Смета дома", text: "Впишите размеры — посчитаем фундамент, стены, крышу и инженерию.")
         }
-    }
-
-    private func calculate() async {
-        estimating = true; estimateError = nil
-        defer { estimating = false }
-        do {
-            estimate = try await HouseEstimateAPI.estimate(params, city: store.projectCity, region: store.userRegion)
-            Haptics.success()
-        } catch {
-            estimateError = error.localizedDescription
-        }
-    }
-
-    // MARK: Отправить
-
-    private var shareText: String {
-        var lines = ["МАКЕТ ДОМА СНАРУЖИ"]
-        if let l = result.footprint?.length?.value, let w = result.footprint?.gableWidth?.value { lines.append("Размеры: \(Units.length(l)) × \(Units.length(w))") }
-        if let e = result.eaveHeight?.value { lines.append("Высота до карниза: \(Units.length(e))") }
-        if let r = result.roof?.ridgeHeight?.value { lines.append("Высота конька: \(Units.length(r))") }
-        if let p = result.roof?.pitchDeg?.value { lines.append("Уклон крыши: \(Int(p.rounded()))°") }
-        if let a = result.footprintArea { lines.append("Пятно застройки: \(Units.area(a))") }
-        if let a = result.roofArea { lines.append("Кровля: \(Units.area(a))") }
-        if let a = result.facadeNetArea ?? result.facadeArea { lines.append("Фасады: \(Units.area(a))") }
-        if let s = result.openingsSummary { lines.append("Окон: \(s.windows ?? 0), дверей: \(s.doors ?? 0)") }
-        if let r = estimate {
-            lines += ["", "СМЕТА · \(r.city)", "Итого: \(CalculationEngine.money(r.totals.typical.total)) (рынок \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total)))",
-                      "Материалы: \(CalculationEngine.money(r.totals.typical.materials))", "Работа и техника: \(CalculationEngine.money(r.totals.typical.works + r.totals.typical.machines))",
-                      "Цены — реальные предложения магазинов и подрядчиков города; ссылки — в подробной смете."]
-        }
-        lines += ["", Brand.shareFooter]
-        return lines.joined(separator: "\n")
     }
 }
 
+/// Вход в «Смету дома» с размерами и отделкой этого дома: посчитанная сумма вернётся на его страницу. Считают ещё раз — фундамент,
+/// стены, инженерия и свои цены остаются из прошлой сметы дома.
+struct HouseEstimateDoor: View {
+    let result: HouseResult?
+    var finish: HouseFinish? = nil
+    var page: HouseScanBook.Page? = nil
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        let kept = page.flatMap { store.houseEstimate($0.scan.id) }
+        HouseEstimateParamsView(prefill: answers(kept), house: page?.scan.id, date: page?.scan.date, from: kept?.id)
+    }
+
+    private func answers(_ kept: SavedEstimate?) -> HouseParams? {
+        guard let result else { return nil }
+        let measured = HouseParams.from(result, finish: finish)
+        guard let old = OwnEstimate.form(HouseParams.self, from: kept?.answers) else { return measured }
+        return measured.keepingAnswers(of: old)
+    }
+}
+
+// MARK: - «Отправить» и остальные окна страницы
+
+/// Что отдать из дома: размеры, чертежи, список материалов и 3D‑файл. Всё бесплатно.
+struct HouseSendSheet: View {
+    let scene: TwinSceneController
+    let result: HouseResult?
+    let lines: [TakeoffLine]
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var file: SharedFile?
+    @State private var problem: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    MaketActionGroup {
+                        if let result {
+                            ShareLink(item: HouseTexts.sizes(result)) { label("ruler", "Размеры", "текстом, в любое сообщение", clip: "ruler") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                        }
+                        ShareLink(item: HouseTexts.materials(lines, prices: nil, object: store.projectDisplayName)) { label("shippingbox", "Материалы", "список с количеством", clip: "mats") }
+                            .buttonStyle(PressScaleStyle(scale: 0.98))
+                        row("doc.richtext", "Чертежи", "план, фасады и крыша, PDF", clip: "docs") {
+                            HouseDrawings.pdf(scene.twin, title: store.inObject ? store.projectDisplayName : "Дом", address: store.passport.address)
+                        }
+                        row("arkit", "3D‑модель для iPhone и Mac", "файл USDZ", clip: "house") { scene.usdz(scale: 1) }
+                        row("cube", "3D‑модель для программ и сайтов", "файл GLB", clip: "box", last: true) { scene.glb() }
+                    }
+                    if let problem { MaketDisabledReason(problem, symbol: "exclamationmark.triangle") }
+                }
+                .padding(20).readableWidth()
+            }
+            .screenBackground()
+            .pageTitle("Отправить дом")
+            .windowBar { dismiss() }
+            .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func label(_ symbol: String, _ title: String, _ detail: String, clip: String, last: Bool = false) -> some View {
+        MaketActionRowLabel(symbol: symbol, title: title, detail: detail, separator: !last, clip: clip)
+    }
+
+    private func row(_ symbol: String, _ title: String, _ detail: String, clip: String, last: Bool = false, _ make: @escaping @MainActor () -> URL?) -> some View {
+        Button {
+            Haptics.tap()
+            if let url = make() { problem = nil; file = SharedFile(url: url) } else { problem = "Файл не собрался. Проверьте свободное место и попробуйте ещё раз." }
+        } label: { label(symbol, title, detail, clip: clip, last: last) }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+}
+
+/// Окна страницы дома — отдельным модификатором: иначе тело страницы компилятору не по силам.
+struct HouseWindows: ViewModifier {
+    @Binding var shareFile: SharedFile?
+    @Binding var arURL: URL?
+    @Binding var sending: Bool
+    @Binding var asScanned: Bool
+    @Binding var picking: Bool
+    @Binding var confirmDelete: Bool
+    @Binding var helping: Bool
+    @Binding var problem: String?
+    let page: HouseScanBook.Page?
+    let scene: TwinSceneController
+    let result: HouseResult?
+    let lines: [TakeoffLine]
+    let onDelete: () -> Void
+    @EnvironmentObject private var store: AppStore
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $shareFile) { ActivityShareSheet(items: [$0.url]) }
+            .quickLookPreview($arURL)
+            .sheet(isPresented: $sending) { HouseSendSheet(scene: scene, result: result, lines: lines) }
+            .sheet(isPresented: $asScanned) { if let page { HouseAsScanned(id: page.scan.id) } }
+            .sheet(isPresented: $helping) { FeatureIntroSheet(intro: .houseTwin) }
+            .sheet(isPresented: $picking) { if let page { picker(page.scan) } }
+            .confirmationDialog("Удалить макет дома? Размеры и 3D‑модель сотрутся.", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive, action: onDelete)
+                Button("Отмена", role: .cancel) {}
+            } message: { Text("Оплаченный макет останется в «Оплаченных».") }
+            .alert("Не получилось", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("Понятно", role: .cancel) {}
+            } message: { Text(verbatim: problem ?? "") }
+    }
+
+    private func picker(_ scan: HouseScanRemote) -> some View {
+        NavigationStack {
+            ObjectPickerSheet(title: "В какой объект", current: ObjectLinks.shared.object(of: .houseScan, id: scan.id), linkKind: .houseScan) { target in
+                ObjectLinks.shared.link(.houseScan, id: scan.id, to: target, title: "Дом снаружи".tr)
+                if target == store.activeProjectID { store.scheduleKindRefresh() }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
 
 /// «Дом с этой отделкой»: картинка по 3D‑модели (или по размерам) с фасадом и кровлей из сметы.
 struct HouseVisualCard: View {
@@ -284,6 +252,8 @@ struct HouseVisualCard: View {
     @State private var picture: UIImage?
     @State private var drawing = false
     @State private var pictureError: String?
+    /// «Готово за 52 с» под домом (только что нарисованным).
+    @State private var pictureTime: String?
     @State private var openedPicture = false
     @State private var before: UIImage?
 
@@ -298,22 +268,22 @@ struct HouseVisualCard: View {
     private var visualCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                GradientIconTile("wand.and.stars", palette: .violet, size: 32)
-                Text("ДОМ С ЭТОЙ ОТДЕЛКОЙ").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+                GradientIconTile("wand.and.stars", size: 32)
+                Text("Дом с этой отделкой").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             Text(hasModel ? "Нарисуем ваш дом по 3D‑модели — с фасадом и кровлей из сметы. Поверните модель выше, чтобы выбрать ракурс."
                           : "Нарисуем дом по вашим размерам — с фасадом и кровлей из сметы.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             OptionChips(HouseLook.wallColors, selection: $look.wallColor, title: "Цвет стен")
             if params.roof != "flat" { OptionChips(HouseLook.roofColors, selection: $look.roofColor, title: "Цвет кровли") }
             if let picture {
                 if let before {
                     BeforeAfterSlider(before: before, after: picture).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    Button("Открыть картинку") { openedPicture = true }.font(.caption.weight(.semibold))
+                    Button("Открыть картинку") { openedPicture = true }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 } else {
                     Button { openedPicture = true } label: {
                         Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                            .overlay(alignment: .topLeading) { HeroTag(title: "Фотореализм").padding(10) }
+                            .overlay(alignment: .topLeading) { HeroTag(title: "Рендер").padding(10) }
                             .overlay(alignment: .bottomLeading) { MadeByAIBadge().padding(10) }
                     }
                     .buttonStyle(PremiumCardPressStyle())
@@ -322,17 +292,16 @@ struct HouseVisualCard: View {
                     SecondaryActionLabel(title: "Отправить картинку", icon: "square.and.arrow.up")
                 }
                 .buttonStyle(PremiumPressStyle())
+                if let pictureTime { PerfDoneLabel(text: pictureTime) }
                 SavePictureToObjectButton(image: picture, title: "Дом с отделкой")
             }
             if drawing {
-                VStack(spacing: 10) {
-                    SkeletonBlock(height: 180, radius: Theme.Radius.card)
-                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Рисуем дом… около 1–2 минут").font(.subheadline).foregroundStyle(Theme.muted) }
-                }
-                .frame(maxWidth: .infinity)
+                AIWaitCard(.render, stage: "Рисуем дом", place: .here)
             } else {
-                PrimaryButton(title: picture == nil ? "Показать дом с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await draw() } }
-                LockedPriceNote(frames: 1)
+                // Без 3D‑модели картинка рисуется по словам — это другая работа со своей ценой.
+                HouseAIButton(work: snapshotter == nil ? .picture : .render, verb: picture == nil ? "Сделать рендер" : "Сделать ещё раз") { launch in
+                    Task { await launch.run { await draw() } }
+                }
             }
             if let pictureError { Label(pictureError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
@@ -340,7 +309,7 @@ struct HouseVisualCard: View {
     }
 
     private func draw() async {
-        drawing = true; pictureError = nil
+        drawing = true; pictureError = nil; pictureTime = nil
         defer { drawing = false }
         do {
             if let sketch = snapshotter?.sketch() {
@@ -358,8 +327,10 @@ struct HouseVisualCard: View {
                 let result = try await LockedShots.render(sketch, recipe: recipe, facts: look.facts(params), requestKey: requestKey, library: .renders,
                                                           useAnchor: false, job: job, store: store)
                 picture = result.image
-                before = sketch.beauty
-                if result.fallback { pictureError = GeometryLockedRender.fallbackNote }
+                pictureTime = result.seconds.map { PerfText.done($0) }
+                // Точный 3D‑кадр вместо искажённого: шторка «до/после» сравнивала бы один и тот же кадр.
+                before = result.fallback ? nil : sketch.beauty
+                if result.fallback { pictureError = result.fallbackMessage(" ") }
             } else {
                 let size = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. "
                 picture = try await store.pictureByDescription(size + look.prompt(params))
@@ -367,66 +338,8 @@ struct HouseVisualCard: View {
             Haptics.success()
         } catch {
             pictureError = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Визуализация дома")
+            HelperCenter.shared.noted(error, action: "Рендер")
         }
     }
 
-}
-
-/// «Мои макеты дома» прямо на странице обмера: статус обработки, готовый макет открывается здесь же.
-struct HouseScansInline: View {
-    @State private var scans: [HouseScanUploader.Remote] = []
-    @State private var opened: HouseScanUploader.Remote?
-    @State private var loaded = false
-    @State private var showAll = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !scans.isEmpty {
-                HStack {
-                    Text("МОИ МАКЕТЫ ДОМА").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
-                    Spacer()
-                    if scans.count > 3 { Button("Все") { showAll = true }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
-                }
-                ForEach(Array(scans.prefix(3).enumerated()), id: \.element.id) { index, scan in
-                    Group {
-                        if scan.status == "ready", scan.result != nil {
-                            Button { opened = scan } label: { HouseScanRow(scan: scan) }.buttonStyle(PremiumCardPressStyle())
-                        } else {
-                            HouseScanRow(scan: scan)
-                        }
-                    }
-                    .appearStagger(index: index)
-                }
-            }
-        }
-        .sheet(item: $opened) { scan in
-            NavigationStack {
-                HouseResultView(scan: scan)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Готово") { opened = nil } } }
-            }
-        }
-        .sheet(isPresented: $showAll) { HouseScansView() }
-        .task {
-            while !Task.isCancelled {
-                await refresh()
-                let busy = scans.contains { $0.status == "queued" || $0.status == "processing" }
-                try? await Task.sleep(for: .seconds(busy ? 8 : 60))
-            }
-        }
-    }
-
-    private func refresh() async {
-        guard let uploader = HouseScanUploader(), let all = try? await uploader.list() else { loaded = true; return }
-        // Удалённые человеком (вместе с объектом или с главной) — не показываем.
-        let hidden = DataLedger.hiddenKeys(.houseScan)
-        let fresh = all.filter { !hidden.contains($0.id) }
-        let wasBusy = Set(scans.filter { $0.status == "queued" || $0.status == "processing" }.map(\.id))
-        withAnimation { scans = fresh }
-        if let ready = fresh.first(where: { wasBusy.contains($0.id) && $0.status == "ready" && $0.result != nil }) {
-            Haptics.success()
-            opened = ready
-        }
-        loaded = true
-    }
 }

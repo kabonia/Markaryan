@@ -55,13 +55,20 @@ enum HouseScanHint: Equatable {
         case .findHouse: return "Наведите камеру на дом"
         case .lowLight: return "Мало света или деталей — наведите на стену с фактурой"
         case .slower: return "Медленнее — кадры смазываются"
-        case .stepBack: return "Отойдите — дом не помещается в кадр"
+        case .stepBack: return "Отойдите: до стены меньше 3 м"
         case .closer: return "Подойдите ближе — до стены больше 20 м"
         case .raiseCamera: return "Поднимите камеру — снимите крышу и фронтон"
         case .keepGoing: return "Хорошо! Идите дальше по кругу"
         case .gap(let side): return "Осталось снять:".tr + " " + side.tr
-        case .done: return "Дом снят со всех сторон — можно нажимать «Готово»"
+        case .done: return "Дом снят — нажмите «Готово»"
         case .hot: return "Телефон перегрелся — сделайте паузу на минуту в тени"
+        }
+    }
+    /// Что‑то не так: пока не поправить, снимается плохо. Остальное — просто что делать дальше.
+    var isWarning: Bool {
+        switch self {
+        case .lowLight, .slower, .stepBack, .closer, .hot: return true
+        case .findHouse, .raiseCamera, .keepGoing, .gap, .done: return false
         }
     }
     var icon: String {
@@ -227,8 +234,12 @@ struct HouseScanManifest: Codable {
         }
         // Иначе 4:3, наибольшее разрешение до 1920 по ширине — больше не нужно, а файлы растут.
         let formats = ARWorldTrackingConfiguration.supportedVideoFormats
-        if let best = formats.filter({ abs($0.imageResolution.width / $0.imageResolution.height - 4.0 / 3.0) < 0.01 && $0.imageResolution.width <= 1920 })
-            .max(by: { $0.imageResolution.width < $1.imageResolution.width }) {
+        let fourToThree = formats.filter { format in
+            let size = format.imageResolution
+            let ratio: CGFloat = size.width / size.height
+            return abs(ratio - 4.0 / 3.0) < 0.01 && size.width <= 1920
+        }
+        if let best = fourToThree.max(by: { $0.imageResolution.width < $1.imageResolution.width }) {
             config.videoFormat = best
         }
         return config
@@ -301,7 +312,7 @@ struct HouseScanManifest: Codable {
         if let arError = error as? ARError, arError.code == .cameraUnauthorized {
             message = "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone."
         } else {
-            message = "Камера AR остановилась: \(error.localizedDescription)"
+            message = String(format: "Камера AR остановилась: %@".tr, error.localizedDescription)
         }
         Task { @MainActor in
             self.recording = false
@@ -545,9 +556,11 @@ struct HouseScanManifest: Codable {
         while y < height - step {
             var x = step
             while x < width - step {
-                let c = Float(pixels[y * row + x]) * 4
-                let l = c - Float(pixels[y * row + x - step]) - Float(pixels[y * row + x + step])
-                    - Float(pixels[(y - step) * row + x]) - Float(pixels[(y + step) * row + x])
+                let here = y * row + x
+                let c = Float(pixels[here]) * 4
+                let left = Float(pixels[here - step]), right = Float(pixels[here + step])
+                let above = Float(pixels[(y - step) * row + x]), below = Float(pixels[(y + step) * row + x])
+                let l: Float = c - left - right - above - below
                 sum += l; sumSq += l * l; count += 1
                 x += step
             }
@@ -710,6 +723,12 @@ enum HouseScanStore {
         var frames: Int = 0
         var bytes: Int64 = 0
         var createdAt = Date()
+        /// Сервер был выключен: скан отправим сами, как только он заработает.
+        var sendWhenOn: Bool?
+        /// Сколько кредитов человек разрешил, нажав кнопку с ценой: досылая сами, больше не тратим.
+        var agreed: Int?
+        /// Объект, в котором снимали: туда ляжет макет.
+        var object: UUID?
         /// Ключ скана для сервера: повтор создания с тем же ключом возвращает тот же скан без второй оплаты.
         var clientKey: String?
     }
@@ -747,6 +766,8 @@ enum HouseScanStore {
         let folder: URL
         let state: State
         var id: URL { folder }
+        /// Отправим сами, без вопроса.
+        var goesByItself: Bool { HouseScanBook.goesByItself(status: state.status, promised: state.sendWhenOn == true, createdAt: state.createdAt, now: Date()) }
     }
 
     /// Удаляет кадры, глубину и архив отправленного скана, оставляя запись о нём.
@@ -765,7 +786,7 @@ enum HouseScanStore {
         }
     }
 
-    /// Сканы, которые ещё не дошли до сервера (новые сверху); отправленные смотрим в «Мои макеты дома».
+    /// Сканы, которые ещё не дошли до сервера (новые сверху); отправленные — в HouseScanCenter.
     static func pending() -> [Pending] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder in state(of: folder).map { Pending(folder: folder, state: $0) } }
@@ -841,36 +862,7 @@ private extension Data {
 
 /// Загрузка scan.zip частями по 8 МБ с докачкой (сервер помнит полученные части).
 struct HouseScanUploader {
-    struct Remote: Decodable, Identifiable {
-        let id: String
-        let status: String
-        let parts: Int
-        let partBytes: Int
-        let received: [Int]
-        let message: String?
-        var progress: Double?
-        var createdAt: String?
-        var queuePosition: Int?
-        var hasModel = false
-        /// Макет (house.json обработчика); разбирается мягко — новые поля сервера не ломают старое приложение.
-        var result: HouseResult?
-
-        private enum CodingKeys: String, CodingKey { case id, status, parts, partBytes, received, message, progress, createdAt, queuePosition, hasModel, result }
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = try c.decode(String.self, forKey: .id)
-            status = try c.decode(String.self, forKey: .status)
-            parts = (try? c.decode(Int.self, forKey: .parts)) ?? 0
-            partBytes = (try? c.decode(Int.self, forKey: .partBytes)) ?? 8 * 1_048_576
-            received = (try? c.decode([Int].self, forKey: .received)) ?? []
-            message = try? c.decode(String.self, forKey: .message)
-            progress = try? c.decode(Double.self, forKey: .progress)
-            createdAt = try? c.decode(String.self, forKey: .createdAt)
-            queuePosition = try? c.decode(Int.self, forKey: .queuePosition)
-            hasModel = (try? c.decode(Bool.self, forKey: .hasModel)) ?? false
-            result = try? c.decode(HouseResult.self, forKey: .result)
-        }
-    }
+    typealias Remote = HouseScanRemote
 
     private struct ScanList: Decodable { let scans: [Remote] }
 
@@ -883,16 +875,24 @@ struct HouseScanUploader {
         return try JSONDecoder().decode(ScanList.self, from: data).scans
     }
 
+    /// «Дождаться макета» одним запросом до конца (до 15 минут). Прежний сервер ответит отказом — тогда спрашиваем сами.
+    func waiting(_ id: String) -> URLRequest {
+        var ask = request("v1/ai/house/scans/\(id)/wait", method: "POST")
+        ask.timeoutInterval = 900
+        ask.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        ask.httpBody = Data(#"{"until":"end"}"#.utf8)
+        return ask
+    }
+
     func status(_ id: String) async throws -> Remote { try await call(request("v1/ai/house/scans/\(id)", method: "GET")) }
 
-    /// Удалить скан на сервере (пакет, макет, модель) и скачанную модель на iPhone.
+    /// Удалить скан на сервере (пакет, макет, модель). Скачанную модель сначала забирают в «Оплаченные» — HouseScanCenter.delete.
     func delete(_ id: String) async throws {
         let (data, response) = try await URLSession.shared.data(for: request("v1/ai/house/scans/\(id)", method: "DELETE"))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 || status == 404 else {
             throw ClaudeError.from(data, status: status, fallback: "Не удалось удалить скан.")
         }
-        try? FileManager.default.removeItem(at: HouseScanStore.root.appendingPathComponent("models/\(id).obj"))
     }
 
     /// 3D‑модель готового макета (OBJ) — скачивается один раз и хранится в телефоне.
@@ -929,6 +929,7 @@ struct HouseScanUploader {
             if status == 409, let message = json?["error"] as? String {
                 throw ResendParts(message: message, code: json?["code"] as? String)
             }
+            if let need = AIPayNeeded(data, status: status) { throw need }
             throw ClaudeError.from(data, status: status)
         }
         return try JSONDecoder().decode(Remote.self, from: data)
@@ -955,7 +956,7 @@ struct HouseScanUploader {
         if !FileManager.default.fileExists(atPath: zip.path) {
             // Архив — копия кадров: столько же места нужно ещё раз (плюс запас).
             if let free = HouseScanStore.freeBytes(), state.bytes > 0, free < state.bytes + 200_000_000 {
-                throw ClaudeError.api("Мало места в памяти iPhone: для упаковки скана нужно около \(Self.mb(state.bytes + 200_000_000)), свободно \(Self.mb(free)). Освободите место и нажмите «Отправить».")
+                throw ClaudeError.api(String(format: "Мало места в памяти iPhone: для упаковки скана нужно около %@, свободно %@. Освободите место и нажмите «Отправить».".tr, Self.mb(state.bytes + 200_000_000), Self.mb(free)))
             }
             await progress(0, "Упаковываем скан…")
             // Сначала во временный файл, потом переименование: если приложение упадёт посреди упаковки,
@@ -982,33 +983,33 @@ struct HouseScanUploader {
             HouseScanStore.save(state, in: folder)
             throw ClaudeError.api(existing.message ?? "Сервер не смог принять скан. Снимите дом ещё раз.")
         } else if let existing {
-            return existing // уже загружен раньше
+            // Уже загружен раньше, а ответ об этом до iPhone не дошёл: записать, иначе скан так и числился бы неотправленным.
+            finished(existing, state, in: folder)
+            return existing
         } else {
             var create = request("v1/ai/house/scans", method: "POST")
             create.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]]
             if let key = state.clientKey { payload["clientKey"] = key }
+            // Цена с кнопки — потолком: дороже сервер не спишет, а спросит.
+            if let shown = AILaunch.current?.maxCredits { payload["maxCredits"] = shown }
             let body = try JSONSerialization.data(withJSONObject: payload)
             remote = try await call(create, body: body)
             state.serverID = remote.id
             state.status = remote.status
             HouseScanStore.save(state, in: folder)
             // Повтор с тем же ключом: сервер вернул уже загруженный скан.
-            if remote.status != "uploading" { return remote }
+            if remote.status != "uploading" { finished(remote, state, in: folder); return remote }
         }
 
         // Части → «complete». Если сервер ответил 409 (пакет повредился или не хватает частей) — досылаем и повторяем.
         var rounds = 0
         while true {
             try await sendParts(remote, zip: zip, size: size, progress: progress)
+            guard await AIConsent.shared.isGranted else { throw AIConsentDeclined() }
             do {
                 let final = try await call(request("v1/ai/house/scans/\(remote.id)/complete", method: "POST"), body: Data("{}".utf8))
-                state.status = final.status
-                state.message = final.message
-                HouseScanStore.save(state, in: folder)
-                // Пакет целиком на сервере (SHA‑256 сошёлся) — кадры, глубину и архив с iPhone удаляем:
-                // это сотни мегабайт на каждый обмер. Остаётся только запись о скане (state.json).
-                if final.status != "uploading" { HouseScanStore.removeData(in: folder) }
+                finished(final, state, in: folder)
                 return final
             } catch let resend as ResendParts {
                 rounds += 1
@@ -1023,15 +1024,23 @@ struct HouseScanUploader {
                     throw ClaudeError.api(fresh.message ?? resend.message)
                 }
                 if fresh.status != "uploading" {
-                    state.status = fresh.status
-                    state.message = fresh.message
-                    HouseScanStore.save(state, in: folder)
-                    HouseScanStore.removeData(in: folder)
+                    finished(fresh, state, in: folder)
                     return fresh
                 }
                 remote = fresh
             }
         }
+    }
+
+    /// Записать, что сервер получил скан. Пакет там целиком (SHA‑256 сошёлся) — кадры, глубину и архив с iPhone удаляем: это сотни
+    /// мегабайт на каждый скан. Остаётся только запись о нём (state.json).
+    private func finished(_ remote: Remote, _ state: HouseScanStore.State, in folder: URL) {
+        var state = state
+        state.serverID = remote.id
+        state.status = remote.status
+        state.message = remote.message
+        HouseScanStore.save(state, in: folder)
+        if remote.status != "uploading" { HouseScanStore.removeData(in: folder) }
     }
 
     /// Отправляет части, которых у сервера ещё нет (`remote.received`).
@@ -1040,6 +1049,8 @@ struct HouseScanUploader {
         defer { try? handle.close() }
         var done = Set(remote.received)
         for part in 0..<remote.parts where !done.contains(part) {
+            // Согласие отозвали посреди загрузки — остальные кадры не уходят.
+            guard await AIConsent.shared.isGranted else { throw AIConsentDeclined() }
             try handle.seek(toOffset: UInt64(part * remote.partBytes))
             let chunk = try handle.read(upToCount: remote.partBytes) ?? Data()
             var put = request("v1/ai/house/scans/\(remote.id)/parts/\(part)", method: "PUT")
@@ -1054,7 +1065,7 @@ struct HouseScanUploader {
             }
             done.insert(part)
             let sent = Double(min(Int64(done.count * remote.partBytes), size))
-            await progress(sent / Double(max(size, 1)), "Загружаем \(Self.mb(Int64(sent))) из \(Self.mb(size))")
+            await progress(sent / Double(max(size, 1)), String(format: "Загружаем %@ из %@".tr, Self.mb(Int64(sent)), Self.mb(size)))
         }
     }
 

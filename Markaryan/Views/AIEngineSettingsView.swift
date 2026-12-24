@@ -10,12 +10,12 @@ struct AIEngineSettingsView: View {
     @State private var savedWorkspace = ClaudeClient.currentWorkspaceID
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 HStack(spacing: 14) {
                     GradientIconTile(store.usesClaude ? "sparkles" : "server.rack", palette: store.usesClaude ? .violet : .slate, size: 44)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Сейчас отвечает").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Сейчас отвечает").font(.footnote).foregroundStyle(Theme.muted)
                         Text(store.aiEngineTitle.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     }
                 }
@@ -72,10 +72,7 @@ struct AIEngineSettingsView: View {
             .font(.subheadline)
             .foregroundStyle(Theme.ink)
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.background)
         .tint(Theme.accent)
-        .navigationTitle("ИИ‑движок").helperScreen("ИИ‑движок")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle("ИИ‑движок").helperScreen("ИИ‑движок")
     }
 }

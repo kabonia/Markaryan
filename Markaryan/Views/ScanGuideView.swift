@@ -22,13 +22,26 @@ struct ScanGuideView<Extras: View>: View {
     var onClose: () -> Void
     var onStart: (() -> Void)?
     var onManual: (() -> Void)?
+    /// Свой заголовок вместо «Как снять комнату». Русский ключ.
+    var title: String? = nil
+    /// Картинка и шаги съёмки; `false` — когда эта инструкция к iPhone не подходит (нет датчика глубины).
+    var showsGuide = true
+    /// Выбор перед сканом (`extras`) — сразу под заголовком, до картинки и шагов.
+    var extrasFirst = false
+    /// Строка над кнопками: что выбрано перед стартом. Уже переведено.
+    var startNote: String? = nil
+    /// Подпись и значок кнопки рядом со стартом. Русский ключ.
+    var manualTitle = "Вручную"
+    var manualIcon = "pencil"
     let extras: Extras
 
     @State private var showVideo = false
     @State private var showSteps = false
 
     init(kind: Kind = .room, compact: Bool = false, hasLiDAR: Bool = true, backTitle: String? = nil, startTitle: String = "Начать скан",
-         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil, @ViewBuilder extras: () -> Extras) {
+         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil,
+         title: String? = nil, showsGuide: Bool = true, extrasFirst: Bool = false, startNote: String? = nil,
+         manualTitle: String = "Вручную", manualIcon: String = "pencil", @ViewBuilder extras: () -> Extras) {
         self.kind = kind
         self.compact = compact
         self.hasLiDAR = hasLiDAR
@@ -37,6 +50,12 @@ struct ScanGuideView<Extras: View>: View {
         self.onClose = onClose
         self.onStart = onStart
         self.onManual = onManual
+        self.title = title
+        self.showsGuide = showsGuide
+        self.extrasFirst = extrasFirst
+        self.startNote = startNote
+        self.manualTitle = manualTitle
+        self.manualIcon = manualIcon
         self.extras = extras()
     }
 
@@ -74,34 +93,58 @@ struct ScanGuideView<Extras: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 topBar
-                Text(kind == .room ? "Как снять комнату" : "Как снять 3D‑модель")
+                Text(screenTitle)
                     .screenTitleStyle()
                     .fixedSize(horizontal: false, vertical: true)
                     .appearStagger(index: 0)
-                illustration.appearStagger(index: 1)
-                stepsCard.appearStagger(index: 2)
-                extras
+                // Первый раз — три главных совета сразу под заголовком; выбор перед сканом — следом, картинка и шаги — ниже.
+                if kind == .room, showsGuide, !compact { tips }
+                if extrasFirst { extras }
+                if showsGuide {
+                    illustration.appearStagger(index: 1)
+                    stepsCard.appearStagger(index: 2)
+                }
+                if !extrasFirst { extras }
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             .readableWidth(620)
         }
         .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .maketPinned { bottomBar }
         .screenBackground()
         .sheet(isPresented: $showVideo) { FeatureIntroSheet(intro: .roomScan) }
         .onAppear { showSteps = !compact }
     }
 
+    /// Без чего скан не выйдет — тремя строками.
+    private var tips: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            tip("sun.max.fill", "Включите свет")
+            tip("figure.walk", "Идите вдоль стен по кругу")
+            tip("arrow.left.and.right", "Держитесь в 1–1,5 м от стен")
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    private func tip(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accentDeep)
+                .frame(width: 40, height: 40).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(text.tr).font(.headline).foregroundStyle(Theme.ink)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var screenTitle: String {
+        (title ?? (kind == .room ? "Как снять комнату" : "Как снять 3D‑модель")).tr
+    }
+
     private var topBar: some View {
         HStack {
-            if let backTitle {
-                Button { Haptics.tap(); onClose() } label: {
-                    Label(backTitle.tr, systemImage: "chevron.left").font(.headline).foregroundStyle(Theme.accent)
-                }
-                .buttonStyle(.pressScale)
-            }
+            // Крестик слева — как на всех шагах скана.
+            CircleGlassButton(backTitle == nil ? "xmark" : "chevron.left", label: backTitle ?? "Закрыть") { onClose() }
             Spacer()
-            CircleGlassButton("xmark", label: "Закрыть") { onClose() }
         }
         .padding(.top, 4)
     }
@@ -110,9 +153,28 @@ struct ScanGuideView<Extras: View>: View {
 
     private var illustration: some View {
         // Видеоурок — про скан комнаты; у 3D‑модели свои шаги ниже, ролик про комнату им противоречил.
-        ScanGuideIllustration(hasLiDAR: hasLiDAR, showColumn: kind == .room, onVideo: kind == .room ? { showVideo = true } : nil)
-            .frame(height: compact ? 240 : 320)
-            .softCard(radius: 30, raised: true)
+        VStack(alignment: .leading, spacing: 0) {
+            ScanGuideIllustration(showColumn: kind == .room)
+                .frame(height: compact ? 220 : 290)
+            HStack(spacing: 10) {
+                // Плашка под картинкой: на ней она закрывала подпись «пилон».
+                Label(deviceBadge.tr, systemImage: hasLiDAR ? "checkmark.circle.fill" : "info.circle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(hasLiDAR ? Theme.success : Theme.muted)
+                Spacer(minLength: 0)
+                if kind == .room {
+                    Button("Шаги по порядку") { showVideo = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                }
+            }
+            .padding(12)
+        }
+        .softCard()
+    }
+
+    /// Подходит ли это устройство: на iPad — про iPad, на iPhone — про iPhone.
+    private var deviceBadge: String {
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        if hasLiDAR { return pad ? "Этот iPad подходит" : "Этот iPhone подходит" }
+        return pad ? "Нужен iPad Pro" : "Нужен iPhone Pro"
     }
 
     // MARK: Шаги
@@ -128,7 +190,7 @@ struct ScanGuideView<Extras: View>: View {
                         GradientIconTile("list.bullet", palette: .slate, size: 40)
                         Text("Как снимать").font(.cardTitle).foregroundStyle(Theme.ink)
                         Spacer()
-                        Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                        Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                             .rotationEffect(.degrees(showSteps ? 180 : 0))
                     }
                     .padding(14).contentShape(Rectangle())
@@ -153,8 +215,8 @@ struct ScanGuideView<Extras: View>: View {
                 HStack(spacing: 6) {
                     Text(step.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     if step.isNew {
-                        Text("NEW").font(.caption2.weight(.heavy)).foregroundStyle(.white)
-                            .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.ink, in: Capsule())
+                        Text("Новое").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
+                            .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.photoTag, in: MaketPlate())
                     }
                 }
                 Text(step.text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -168,36 +230,36 @@ struct ScanGuideView<Extras: View>: View {
     // MARK: Низ
 
     private var bottomBar: some View {
-        HStack(spacing: 12) {
-            if let onManual {
-                Button { Haptics.tap(); onManual() } label: {
-                    Label("Вручную", systemImage: "pencil").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(minHeight: 54).padding(.horizontal, 18)
-                        .softCard(radius: 18)
+        VStack(spacing: 8) {
+            // Что выбрано выше — видно и тогда, когда карточки выбора ушли за край экрана.
+            if let startNote, onStart != nil {
+                Text(startNote).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity)
+            }
+            MaketButtonRow {
+                if let onManual {
+                    MaketButton(title: manualTitle, icon: manualIcon, primary: false) { onManual() }
                 }
-                .buttonStyle(PremiumPressStyle())
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            if let onStart {
-                PrimaryButton(title: startTitle, icon: "viewfinder") { onStart() }
-            } else {
-                PrimaryButton(title: "Понятно", icon: "checkmark") { onClose() }
+                if let onStart {
+                    PrimaryButton(title: startTitle, icon: "viewfinder") { onStart() }
+                } else {
+                    PrimaryButton(title: "Понятно", icon: "checkmark") { onClose() }
+                }
             }
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
-        .readableWidth(620)
-        .background {
-            LinearGradient(colors: [Theme.meshBase.opacity(0), Theme.meshBase.opacity(0.92), Theme.meshBase], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        }
+        .readableWidth(580)
     }
 }
 
 extension ScanGuideView where Extras == EmptyView {
     init(kind: Kind = .room, compact: Bool = false, hasLiDAR: Bool = true, backTitle: String? = nil, startTitle: String = "Начать скан",
-         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil) {
+         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil,
+         title: String? = nil, showsGuide: Bool = true, extrasFirst: Bool = false, startNote: String? = nil,
+         manualTitle: String = "Вручную", manualIcon: String = "pencil") {
         self.init(kind: kind, compact: compact, hasLiDAR: hasLiDAR, backTitle: backTitle, startTitle: startTitle,
-                  onClose: onClose, onStart: onStart, onManual: onManual) { EmptyView() }
+                  onClose: onClose, onStart: onStart, onManual: onManual, title: title, showsGuide: showsGuide,
+                  extrasFirst: extrasFirst, startNote: startNote, manualTitle: manualTitle, manualIcon: manualIcon) { EmptyView() }
     }
 }
 
@@ -230,10 +292,13 @@ struct RoomScanHelpExtras: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            tip("slider.horizontal.3", palette: .green,
+                "Что снимать — план или план + 3D — выбирается на первом экране, до старта. ИИ можно включить и выключить прямо во время скана: «Ещё».")
             tip("square.split.2x2", palette: .teal, "Квартира целиком: после комнаты нажмите «Следующая комната» и идите дальше")
-            tip("scope", palette: .blue, "«Отметить» — наведите крестик на деталь и выберите, что это. Колонна — там же.")
+            tip("scope", palette: .blue, "«Ещё» → «Отметить деталь»: наведите крестик на арку, короб или колонну и выберите, что это.")
+            tip("hand.tap", palette: .amber, "Подпись на камере можно нажать: «Верно», «Убрать» или «Выбрать другое».")
             tip("questionmark.bubble", palette: .violet,
-                "Лидар не уверен или ИИ видит другое — на камере появится вопрос. Ответьте одним касанием или пропустите: находка останется «проверить».")
+                "Датчик не уверен или ИИ видит другое — спросим после съёмки: на «Проверке скана» у таких мест стоит «?».")
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     GradientIconTile("questionmark", palette: .slate, size: 36)
@@ -262,9 +327,7 @@ struct RoomScanHelpExtras: View {
 /// Комната в изометрии: две стены с окном и дверью, пилон у стены, колонна посередине, точки лидара, путь телефона по кругу
 /// вокруг колонны и метка «1–1,5 м». Телефон медленно едет по пути (без движения при «Уменьшении движения»).
 struct ScanGuideIllustration: View {
-    var hasLiDAR = true
     var showColumn = true
-    var onVideo: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let length = 4.6   // вдоль x (правая стена)
@@ -277,15 +340,13 @@ struct ScanGuideIllustration: View {
         GeometryReader { geo in
             let iso = Iso(size: geo.size, length: Self.length, width: Self.width, height: Self.height)
             ZStack(alignment: .topLeading) {
-                LinearGradient(colors: [Theme.meshBlue.opacity(0.10), Theme.meshLilac.opacity(0.10), Theme.meshMint.opacity(0.14)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Theme.panelRaised
                 Canvas { context, _ in draw(&context, iso) }
                 if showColumn { labels(iso) }
                 phone(iso)
-                badges
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Схема: обойдите колонну по кругу в 1–1,5 м")
     }
@@ -318,11 +379,13 @@ struct ScanGuideIllustration: View {
         }
     }
 
-    private static let floorColor = Color(red: 0.937, green: 0.835, blue: 0.682)
-    private static let plankColor = Color(red: 0.851, green: 0.725, blue: 0.553)
-    private static let leftWall = Color(red: 0.925, green: 0.918, blue: 0.898)
-    private static let rightWall = Color(red: 0.973, green: 0.969, blue: 0.957)
-    private static let edge = Color(red: 0.780, green: 0.784, blue: 0.800)
+    // Комната — бетонная, как макеты приложения; дверь и телефон — жёлтые.
+    private static let floorColor = Theme.rgb(0xD3D2CE)
+    private static let plankColor = Theme.rgb(0xB4B3AE)
+    private static let leftWall = Theme.rgb(0xE9E8E4)
+    private static let rightWall = Theme.rgb(0xF7F6F3)
+    private static let edge = Theme.rgb(0xB9BABD)
+    private static let glassColor = Theme.rgb(0xC9D3DB)
 
     private func draw(_ context: inout GraphicsContext, _ iso: Iso) {
         let L = Self.length, W = Self.width, H = Self.height
@@ -340,11 +403,11 @@ struct ScanGuideIllustration: View {
         context.fill(iso.poly([(-0.14, W, 0), (0, W, 0), (0, W, H), (-0.14, W, H)]), with: .color(Self.edge))
         context.fill(iso.poly([(L, -0.14, 0), (L, 0, 0), (L, 0, H), (L, -0.14, H)]), with: .color(Self.edge))
         // Окно на правой стене, дверь на левой.
-        context.fill(iso.poly([(2.7, 0, 0.9), (3.9, 0, 0.9), (3.9, 0, 2.05), (2.7, 0, 2.05)]), with: .color(Color(red: 0.62, green: 0.80, blue: 0.97)))
+        context.fill(iso.poly([(2.7, 0, 0.9), (3.9, 0, 0.9), (3.9, 0, 2.05), (2.7, 0, 2.05)]), with: .color(Self.glassColor))
         context.stroke(iso.poly([(2.7, 0, 0.9), (3.9, 0, 0.9), (3.9, 0, 2.05), (2.7, 0, 2.05)]), with: .color(.white), lineWidth: 2.5)
         var mullion = Path(); mullion.move(to: iso(3.3, 0, 0.9)); mullion.addLine(to: iso(3.3, 0, 2.05))
         context.stroke(mullion, with: .color(.white), lineWidth: 2)
-        context.fill(iso.poly([(0, 3.0, 0), (0, 3.8, 0), (0, 3.8, 2.05), (0, 3.0, 2.05)]), with: .color(Color(red: 0.82, green: 0.73, blue: 0.62)))
+        context.fill(iso.poly([(0, 3.0, 0), (0, 3.8, 0), (0, 3.8, 2.05), (0, 3.0, 2.05)]), with: .color(Theme.fill))
         // Точки лидара на стенах.
         var dots = Path()
         for zi in stride(from: 0.35, to: H - 0.2, by: 0.38) {
@@ -369,9 +432,9 @@ struct ScanGuideIllustration: View {
             if i == 0 { ring.move(to: p) } else { ring.addLine(to: p) }
         }
         context.fill(ring, with: .color(Theme.orangeSoft.opacity(0.14)))
-        context.stroke(ring, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, dash: [7, 6]))
+        context.stroke(ring, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, dash: [7, 6]))
         var reach = Path(); reach.move(to: iso(cx, cy)); reach.addLine(to: iso(cx + Self.pathRadius, cy))
-        context.stroke(reach, with: .color(Theme.accent.opacity(0.7)), style: StrokeStyle(lineWidth: 1.2, dash: [2, 3]))
+        context.stroke(reach, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1.2, dash: [2, 3]))
         // Колонна посередине.
         box(&context, iso, x0: c.x, x1: c.x + c.size, y0: c.y, y1: c.y + c.size, z1: H, highlight: true)
     }
@@ -379,7 +442,7 @@ struct ScanGuideIllustration: View {
     /// Брусок с видимыми гранями: верх, грань x = x1 и грань y = y1.
     private func box(_ context: inout GraphicsContext, _ iso: Iso, x0: Double, x1: Double, y0: Double, y1: Double, z1: Double, highlight: Bool) {
         let fill = highlight ? Theme.accentTint.opacity(0.92) : Color.white.opacity(0.95)
-        let line = highlight ? Theme.accent : Theme.orangeSoft
+        let line = highlight ? Theme.pick : Theme.fill
         let faces = [
             iso.poly([(x1, y0, 0), (x1, y1, 0), (x1, y1, z1), (x1, y0, z1)]),
             iso.poly([(x0, y1, 0), (x1, y1, 0), (x1, y1, z1), (x0, y1, z1)]),
@@ -398,7 +461,7 @@ struct ScanGuideIllustration: View {
                     dots.addEllipse(in: CGRect(x: b.x - 1.5, y: b.y - 1.5, width: 3, height: 3))
                 }
             }
-            context.fill(dots, with: .color(Theme.accent))
+            context.fill(dots, with: .color(Theme.pick))
         }
     }
 
@@ -410,10 +473,10 @@ struct ScanGuideIllustration: View {
         return ZStack(alignment: .topLeading) {
             tag("пилон").position(offset(iso(0.14, 1.3, Self.height + 0.55), dy: 0))
             tag("колонна").position(offset(iso(cx, cy, Self.height + 0.35), dy: 0))
-            Text("1–1,5 м").font(.subheadline.weight(.heavy)).foregroundStyle(.white)
+            Text("1–1,5 м").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Theme.accentGradient, in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.35), radius: 6, x: 0, y: 3)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                 .position(offset(iso(cx + Self.pathRadius * 0.95, cy + Self.pathRadius * 0.55), dy: 10))
         }
     }
@@ -421,10 +484,10 @@ struct ScanGuideIllustration: View {
     private func offset(_ p: CGPoint, dy: CGFloat) -> CGPoint { CGPoint(x: p.x, y: p.y + dy) }
 
     private func tag(_ title: String) -> some View {
-        Text(title.tr).font(.caption.weight(.heavy)).foregroundStyle(Theme.accent)
+        Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.Day.accentDeep)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Color.white, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.orangeSoft, lineWidth: 1.5))
+            .background(Color.white, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.orangeSoft, lineWidth: 1.5))
     }
 
     private func phone(_ iso: Iso) -> some View {
@@ -435,47 +498,14 @@ struct ScanGuideIllustration: View {
             let angle = 2.1 + t * 0.45
             let p = iso(cx + cos(angle) * Self.pathRadius, cy + sin(angle) * Self.pathRadius, 0.9)
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.19, blue: 0.22), Color(red: 0.05, green: 0.07, blue: 0.09)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Theme.accent.opacity(0.85)).padding(3))
+                .fill(Theme.photoTag)
+                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Theme.fill).padding(3))
                 .frame(width: 20, height: 34)
                 .rotationEffect(.degrees(-18))
                 .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 3)
                 .position(p)
         }
         .allowsHitTesting(false)
-    }
-
-    private var badges: some View {
-        VStack {
-            HStack {
-                Spacer()
-                HStack(spacing: 7) {
-                    Image(systemName: hasLiDAR ? "checkmark.circle.fill" : "info.circle.fill")
-                        .font(.body.weight(.bold)).foregroundStyle(hasLiDAR ? Theme.success : Theme.muted)
-                    Text(hasLiDAR ? "LiDAR есть" : "Без LiDAR").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .glassSurface(in: Capsule())
-            }
-            Spacer()
-            HStack {
-                if let onVideo {
-                    Button { Haptics.tap(); onVideo() } label: {
-                        HStack(spacing: 9) {
-                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
-                                .frame(width: 30, height: 30).background(Theme.ink, in: Circle())
-                            Text("Видеоурок").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        }
-                        .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
-                        .glassSurface(in: Capsule(), interactive: true)
-                    }
-                    .buttonStyle(.pressScale)
-                    .accessibilityLabel("Видеоурок")
-                }
-                Spacer()
-            }
-        }
-        .padding(14)
     }
 }
 
@@ -504,20 +534,20 @@ struct ScanHUDTopBar<Trailing: View>: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { onClose() }
+                CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { onClose() }
                 HStack(spacing: 10) {
                     if recording { ScanRecDot() }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title.tr).font(.headline).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
                         if let subtitle {
-                            Text(subtitle).font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(.white.opacity(0.75))
+                            Text(subtitle).font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(.white.opacity(0.75))
                                 .lineLimit(1).contentTransition(.numericText())
                         }
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 52)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous), tone: .dark)
+                .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), tone: .dark)
                 trailing
             }
             if let progress { ScanProgressBar(progress: progress) }
@@ -548,14 +578,14 @@ struct ScanRecDot: View {
     }
 }
 
-/// Тонкая полоса прогресса над камерой: изумруд на белой дорожке.
+/// Тонкая полоса прогресса над камерой: жёлтая на белой дорожке.
 struct ScanProgressBar: View {
     let progress: Double
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.3))
-                Capsule().fill(LinearGradient(colors: [Theme.mint, Theme.orangeSoft], startPoint: .leading, endPoint: .trailing))
+                MaketPlate().fill(Color.white.opacity(0.3))
+                MaketPlate().fill(Theme.fill)
                     .frame(width: max(8, geo.size.width * min(1, max(0, progress))))
                     .animation(.spring(response: 0.5, dampingFraction: 0.85), value: progress)
             }
@@ -567,7 +597,7 @@ struct ScanProgressBar: View {
     }
 }
 
-/// Подсказка, что делать дальше: светлое стекло, круглая иконка и тёмный текст. `warning` — красная иконка.
+/// Подсказка, что делать дальше, поверх камеры: графитовая плашка, белый текст, жёлтый значок. `warning` — красный значок.
 struct ScanCoachPill: View {
     let text: String
     var icon = "arrow.right"
@@ -575,22 +605,83 @@ struct ScanCoachPill: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(warning ? Theme.onScene : Theme.onAccent)
                 .frame(width: 36, height: 36)
-                .background(warning ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+                .background(warning ? Theme.Day.danger : Theme.fill, in: MaketPlate())
                 .symbolEffect(.bounce, value: text)
-            Text(text.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(text.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
         }
-        .padding(.leading, 8).padding(.trailing, 18).padding(.vertical, 8)
-        .glassSurface(in: Capsule())
+        .padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
+        .glassSurface(in: MaketPlate(), tone: .dark)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: text)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Большая круглая кнопка «Готово» (затвор): белый круг с изумрудной подписью в стеклянном кольце.
+/// Крестик точки обмера: всегда в самом центре картинки с камеры — там же, откуда приложение меряет. Белый — поверхность ещё
+/// не найдена, жёлтый — можно ставить точку. Слой на весь экран: поля шапки и панелей его не сдвигают.
+struct CameraReticle: View {
+    let ready: Bool
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(ready ? Theme.sceneAccent : Theme.onScene.opacity(0.85), lineWidth: 2.5).frame(width: 46, height: 46)
+                .scaleEffect(ready ? 1 : 0.85)
+            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(ready ? Theme.sceneAccent : Theme.onScene)
+        }
+        .shadow(color: .black.opacity(0.45), radius: 3)
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: ready)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Узкая полоса внизу камеры: главное число и кнопки. Не выше четверти экрана — крестик над ней виден всегда, поэтому крупный
+/// шрифт здесь растёт до предела.
+struct CameraStrip<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 10) { content() }
+            .padding(12)
+            .glassCard(tone: .dark)
+            .environment(\.colorScheme, .dark)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .padding(.horizontal, 12).padding(.bottom, 8)
+            .readableWidth(600)
+    }
+}
+
+/// Кнопка‑значок в полосе камеры: 76 на 60, рядом с главной кнопкой.
+struct CameraStripButton: View {
+    let symbol: String
+    /// Русский ключ — подпись для VoiceOver и под значком.
+    let title: String
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.headline.weight(.semibold))
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(enabled ? Theme.onScene : Theme.onScene.opacity(0.45))
+            .frame(width: 76, height: 60)
+            .background(Color.white.opacity(enabled ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .disabled(!enabled)
+    }
+}
+
+/// Большая круглая кнопка «Готово» (затвор): жёлтый круг с чёрной подписью в белом кольце на графитовой плашке.
 struct ScanShutterButton: View {
     var title = "Готово"
     var size: CGFloat = 86
@@ -602,14 +693,13 @@ struct ScanShutterButton: View {
             ZStack {
                 Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 4)
                     .frame(width: size + 14, height: size + 14)
-                    .glassSurface(in: Circle(), tone: .dark)
-                Circle().fill(Color.white).frame(width: size, height: size)
-                    .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 6)
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.accent)
+                    .glassSurface(in: MaketPlate(), tone: .dark)
+                Circle().fill(Theme.fill).frame(width: size, height: size)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 8)
             }
             .frame(width: size + 14, height: size + 14)
-            .opacity(dimmed ? 0.55 : 1)
+            .opacity(dimmed ? 0.65 : 1)
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text(title.tr))
@@ -626,13 +716,13 @@ struct ScanHUDButton: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             Label(title.tr, systemImage: icon).font(.subheadline.weight(.semibold))
-                .foregroundStyle(highlighted ? Theme.accent : .white)
+                .foregroundStyle(highlighted ? Theme.onAccent : .white)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .padding(.horizontal, 10)
                 .background {
                     if highlighted {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.fill)
                     } else {
                         Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous), tone: .dark, interactive: true)
                     }

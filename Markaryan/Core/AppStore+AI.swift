@@ -52,6 +52,7 @@ extension AppStore {
         }
         aiCapabilities = caps
         AIFeatures.shared.update(caps.features)
+        SpeechCache.update(caps.voice, language: AssistantRequest.deviceLanguage)
     }
     func testClaude() async -> String {
         guard let claude = claudeClient else { return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение." }
@@ -85,6 +86,23 @@ extension AppStore {
         return engines + aiCapabilities.renderModels.filter { choice in !engines.contains { $0.id == choice.id } }
     }
 
+    /// Движки рендера, которые предлагает сервер (его порядок и выбор на шаге «Дизайн»), — ids «провайдер:модель».
+    var offeredRenderEngines: [String] { (aiCapabilities.imageEngines + aiCapabilities.renderModels).map(\.id) }
+
+    /// Движок, который сервер поставит первым для кадра по рецепту: быстрый (Nano Banana 3), с «Максимумом качества» —
+    /// Nano Banana Pro; nil — сервер не предлагает ни того ни другого (тогда его порядок).
+    var renderPrefer: String? { RenderSpeed.preferred(maxQuality: RenderSpeed.maxQuality, offered: offeredRenderEngines) }
+
+    /// Кадры нарисует быстрый движок (он есть на сервере, «Максимум качества» выключен) — для оценок времени на экране.
+    var renderFast: Bool { RenderSpeed.fast(maxQuality: RenderSpeed.maxQuality, offered: offeredRenderEngines) }
+
+    /// Кадров рендера в минуту (`RenderSpeed.pace`) — по пределу сервера для этой установки (с оплатой предел выше).
+    var renderPace: Int {
+        let billed = BillingCenter.shared.me?.enabled == true
+        let reported = billed ? aiCapabilities.rate.perMinutePaid : aiCapabilities.rate.perMinute
+        return RenderSpeed.pace(serverPerMinute: RenderSpeed.serverPerMinute(billed: billed, reported: reported))
+    }
+
     /// Something can turn the exact 3D render into a photo: the server, or a key in the owner's debug build.
     var photorealAvailable: Bool {
         !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured || OpenAIImageClient.isConfigured
@@ -93,9 +111,44 @@ extension AppStore {
     /// Image models understand English best: the AI translates the brief when it is available.
     func englishPrompt(_ text: String) async -> String {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, let claude = helperEngine else { return clean }
-        let translated = try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
-        return translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? clean
+        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, var claude = helperEngine else { return clean }
+        // Перевод — часть рендера, а не вопрос Нике. Прежний сервер считает его вопросом: бесплатные кончились — рендер идёт с русским
+        // текстом, кредит молча не тратим.
+        if var server = claude as? ServerAIClient { server.pay = .freeOnly; server.purpose = "prompt"; claude = server }
+        let translator = claude
+        // Перевод — подготовка к рендеру, а не рендер: медленный сервер не держит человека минутами до начала кадра.
+        // Не успел за 30 секунд — идёт русский текст (модели картинок его понимают, хоть и хуже).
+        let translated = await withTaskGroup(of: String?.self) { group -> String? in
+            group.addTask {
+                try? await translator.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: Self.translateLimit)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        let english = translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return english.isEmpty ? clean : english
+    }
+
+    /// Срок перевода пожеланий перед рендером (наносекунды).
+    nonisolated static let translateLimit: UInt64 = 30_000_000_000
+
+    /// Сервер приложения рисует картинки — его адрес. Возможности сервера ещё не пришли (запуск без сети, рендер
+    /// в первые секунды после запуска) — спросить сейчас; сервер не ответил — ошибка связи (её повторит `RenderRetry`),
+    /// а не «впишите ключ в AIServer.plist». nil — сервера в сборке нет: свои ключи на iPhone.
+    private func imageServer() async throws -> URL? {
+        guard let base = AIServerConfig.baseURL else { return nil }
+        func ready() -> Bool { !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty }
+        if ready() { return base }
+        await refreshAICapabilities(force: true)
+        if ready() { return base }
+        // Сервер ответил, но картинок не рисует — тогда свои ключи (если есть); иначе — нет связи с сервером.
+        if OpenRouterImageClient.configuredKey != nil || FluxClient.configuredKey != nil || OpenAIImageClient.configuredKey != nil { return nil }
+        throw URLError(.cannotConnectToHost)
     }
 
     /// Photoreal version of an image (the exact 3D render or a photo of the site).
@@ -105,7 +158,7 @@ extension AppStore {
     func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = [],
                          library: MyFiles.Section = .renders, requestKey: String? = nil) async throws -> RenderedImage {
         try Self.beginKeyedRender(requestKey)
-        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+        if let base = try await imageServer() {
             // A server before 1.3 knows only "flux" and "gpt".
             let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
             let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references, requestKey: requestKey)
@@ -153,9 +206,13 @@ extension AppStore {
         var plain = recipe
         plain.roles = []
         let result: RenderedImage
-        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+        if let base = try await imageServer() {
+            // Не чаще предела сервера в минуту: грани точек 360° и кадры прогулки идут параллельно (`RenderPacer`).
+            try await RenderPacer.shared.acquire(limit: renderPace)
+            // Без закреплённого движка — первым быстрый движок сервера (медленный — по «Максимуму качества»).
             result = try await ServerAIClient(base: base).editRecipe(image, recipe: recipe, facts: facts, references: references, products: products,
-                                                                     engine: engine ?? "auto", seed: seed, requestKey: requestKey)
+                                                                     engine: engine ?? "auto", prefer: engine == nil ? renderPrefer : nil,
+                                                                     seed: seed, requestKey: requestKey)
             track("recipe_server")
         } else if let key = OpenRouterImageClient.configuredKey {
             let order = engine.map { [$0.hasPrefix("openrouter:") ? String($0.dropFirst("openrouter:".count)) : $0] } ?? renderModel.order
@@ -195,6 +252,7 @@ extension AppStore {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.") }
         try Self.beginKeyedRender(requestKey)
         let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references, requestKey: requestKey)
+        PerfTrack.answer(requestKey: requestKey, engine: result.title, credits: result.chargedCredits)
         track("live360_pano")
         registerMeaningfulAction()
         let raw = result.image, title = "Рендер 360°".tr
@@ -241,7 +299,8 @@ extension AppStore {
     /// AI interior concept for a plan: the AI (app server, or Claude directly in the owner's debug builds) chooses
     /// the items, their real sizes and where they belong (wall, corner, next to what) and writes the finishes;
     /// `LayoutEngine` places everything by the rules. Without a working AI the built‑in designer does the same on the iPhone.
-    func generateDesign(for plan: FloorPlan, planImage: UIImage?, style: String, purpose: String, wishes: String) async throws -> DesignProposal {
+    /// `allowOffline: false` — правки словами: встроенный дизайнер их не понимает, честнее показать ошибку.
+    func generateDesign(for plan: FloorPlan, planImage: UIImage?, style: String, purpose: String, wishes: String, allowOffline: Bool = true) async throws -> DesignProposal {
         let room = DesignComposer.room(plan: plan, purpose: purpose)
         let request = """
         Помещение: \(purpose). Стиль: \(style).
@@ -259,27 +318,54 @@ extension AppStore {
             registerMeaningfulAction()
             return proposal
         }
-        guard claudeClient != nil else { return try offline() }
+        guard claudeClient != nil else {
+            guard allowOffline else { throw ClaudeError.noKey }
+            return try offline()
+        }
         do { return try await aiDesign(for: plan, planImage: planImage, purpose: purpose, request: request) }
-        catch { return try offline() }
+        catch {
+            // Цена вышла выше той, что на кнопке, — решает человек, а не встроенный дизайнер.
+            if !allowOffline || error is CancellationError || error is AIPayNeeded { throw error }
+            return try offline()
+        }
     }
 
     private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
         guard let claude = designEngine else { throw ClaudeError.noKey }
-        func ask(_ text: String) async throws -> DesignProposal {
-            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designPrompt(city: userRegion?.city), turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
-            var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)
+        // Ключ оплаченного запроса: по нему сервер делает бесплатный второй заход и возвращает кредиты.
+        let paid = AILaunch.current?.requestKey(["design_proposal", request]) ?? UUID().uuidString
+        /// nil — ответ пришёл, а дизайна в нём нет: ни один предмет не встал в комнату.
+        func ask(_ text: String, again: Bool = false) async throws -> DesignProposal? {
+            var engine = claude
+            if var server = claude as? ServerAIClient {
+                server.requestKey = again ? paid + "-2" : paid
+                server.redoOf = again ? paid : nil
+                // Чья это комната: приложение закроют раньше ответа — вариант всё равно ляжет к ней (PaidDelivery).
+                server.owner = PaidOwner(object: activeProjectID, plan: plan.id, note: purpose)
+                engine = server
+            }
+            let answer = try await engine.structuredAnswer(system: ClaudePrompts.designPrompt(city: userRegion?.city), turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
+            guard var proposal = try? DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose), !proposal.furniture.isEmpty else { return nil }
             // Which model made it: the one that answered, or the picked one when the engine does not say.
             proposal.designModel = answer.model
             return proposal
         }
         var proposal = try await ask(request)
-        if proposal.furniture.isEmpty {
-            // An empty layout gives an empty plan and an empty 3D model: ask once more, explicitly.
+        if proposal == nil {
+            // An empty layout gives an empty plan and an empty 3D model: ask once more, explicitly. За дизайн платят один раз:
+            // второй заход — за счёт сервера, а прежний сервер списал бы ещё раз — его не просим.
             let retry = request + "\n\nВАЖНО: в прошлом ответе не было предметов или ни один не поместился. Обязательно заполни items реальными предметами с размерами в метрах, которые помещаются в эту комнату."
-            if let second = try? await ask(retry), !second.furniture.isEmpty { proposal = second }
+            let me = BillingCenter.shared.me
+            if !(claude is ServerAIClient) || me?.question != nil || me?.enabled == false { proposal = try? await ask(retry, again: true) }
         }
-        guard !proposal.furniture.isEmpty else { throw ClaudeError.api("ИИ не прислал расстановку. Нажмите «Создать» ещё раз.") }
+        guard let proposal else {
+            var back = 0
+            if claude is ServerAIClient, BillingCenter.shared.me?.enabled == true, let refund = await RenderRefund.reject(requestKey: PaidAnswers.shared.sentKey(paid), design: true) {
+                back = refund.refunded
+                if let balance = refund.balance { BillingCenter.shared.setBalance(balance) }
+            }
+            throw ClaudeError.api(back > 0 ? "ИИ не смог расставить мебель, кредиты вернулись. Попробуйте ещё раз." : "ИИ не смог расставить мебель. Попробуйте ещё раз.")
+        }
         track("design_ai")
         registerMeaningfulAction()
         return proposal

@@ -255,7 +255,7 @@ struct HouseTwin {
         } else {
             pitchDeg = min(60, max(10, pitchDeg))
             ridge = eave + b * tan(pitchDeg * .pi / 180)
-            notes.append("Высота конька посчитана по уклону \(Int(pitchDeg.rounded()))°.")
+            notes.append("Высота конька посчитана по уклону крыши.")
         }
     }
 
@@ -501,6 +501,12 @@ enum TwinMath {
 // MARK: - Солнце (алгоритм NOAA, точность ~0,5°)
 
 enum TwinSun {
+    /// Ясный летний день: солнце с юго‑востока и высоко — освещены обе стены, на которые смотрит камера при открытии.
+    static func clear(longitude: Double) -> Date {
+        // 21 июня 2026, 00:00 по Гринвичу и 10:30 по солнцу этого места.
+        Date(timeIntervalSince1970: 1_782_000_000 + (10.5 - longitude / 15) * 3600)
+    }
+
     /// Азимут (0 — север, по часовой) и высота солнца над горизонтом, градусы.
     static func position(date: Date, latitude: Double, longitude: Double) -> (azimuth: Double, elevation: Double) {
         let rad = Double.pi / 180
@@ -646,6 +652,40 @@ enum SolarPlanner {
 
 // MARK: - Ведомость для кровельщика и фасадчика
 
+/// Надпись ведомости с подстановками: «конёк \(длина) м» хранится как ключ каталога «конёк %@ м» и значения, поэтому
+/// переводится на любой язык. Пишется обычной строкой в кавычках.
+struct TakeoffText: Hashable, ExpressibleByStringInterpolation {
+    private(set) var format: String
+    private(set) var args: [String] = []
+
+    init(stringLiteral value: String) { format = value }
+    init(stringInterpolation parts: StringInterpolation) { format = parts.format; args = parts.args }
+
+    struct StringInterpolation: StringInterpolationProtocol {
+        var format = ""
+        var args: [String] = []
+        init(literalCapacity: Int, interpolationCount: Int) {}
+        mutating func appendLiteral(_ literal: String) { format += literal }
+        mutating func appendInterpolation(_ value: String) { format += "%@"; args.append(value) }
+        mutating func appendInterpolation(_ value: Int) { appendInterpolation(String(value)) }
+    }
+
+    static func + (a: TakeoffText, b: TakeoffText) -> TakeoffText {
+        var sum = a
+        sum.format += b.format
+        sum.args += b.args
+        return sum
+    }
+
+    /// Текст: перевод формата и значений по порядку (число остаётся числом, название материала переводится).
+    func text(_ t: (String) -> String = { $0 }) -> String {
+        guard !format.isEmpty else { return "" }
+        var parts = t(format).components(separatedBy: "%@")
+        for (index, arg) in args.enumerated() where index + 1 < parts.count { parts[index] += t(arg) }
+        return parts.joined()
+    }
+}
+
 struct TakeoffLine: Identifiable, Hashable {
     var id: String { section + "|" + name }
     var section: String
@@ -653,6 +693,12 @@ struct TakeoffLine: Identifiable, Hashable {
     var quantity: Double
     var unit: String
     var note: String
+    /// Название и пояснение для перевода (`name` и `note` — они же по‑русски: по ним ищут цены).
+    var nameText: TakeoffText? = nil
+    var noteText: TakeoffText? = nil
+
+    func name(_ t: (String) -> String) -> String { nameText?.text(t) ?? t(name) }
+    func note(_ t: (String) -> String) -> String { noteText?.text(t) ?? t(note) }
 }
 
 enum TwinCovering: String, CaseIterable, Identifiable {
@@ -674,9 +720,9 @@ enum TwinFacade: String, CaseIterable, Identifiable {
 enum HouseTakeoff {
     static func lines(_ t: HouseTwin, covering: TwinCovering, facade: TwinFacade, parcelPerimeter: Double? = nil) -> [TakeoffLine] {
         var out: [TakeoffLine] = []
-        func add(_ section: String, _ name: String, _ q: Double, _ unit: String, _ note: String) {
+        func add(_ section: String, _ name: TakeoffText, _ q: Double, _ unit: String, _ note: TakeoffText) {
             guard q > 0.0001 else { return }
-            out.append(TakeoffLine(section: section, name: name, quantity: q, unit: unit, note: note))
+            out.append(TakeoffLine(section: section, name: name.text(), quantity: q, unit: unit, note: note.text(), nameText: name, noteText: note))
         }
         let roof = "Кровля", gutter = "Водосток и снег", wall = "Фасад", base = "Цоколь и отмостка"
         let e = t.edges, area = t.roofArea
@@ -693,7 +739,7 @@ enum HouseTakeoff {
                 add(roof, "\(covering.title): листы \(fmt(length, 2)) м", perSlope * 2, "шт", "по \(Int(perSlope)) на скат, полезная ширина \(fmt(useful, 2)) м")
                 add(roof, "\(covering.title): всего", perSlope * 2 * length * full, "м²", "к закупке")
             } else {
-                add(roof, covering.title, area * 1.22, "м²", "раскроем по месту, запас 22 % на треугольные скаты")
+                add(roof, "\(covering.title)", area * 1.22, "м²", "раскроем по месту, запас 22 % на треугольные скаты")
             }
             add(roof, "Саморезы кровельные 4,8×35", ceil(area * (covering == .seam ? 4 : 8) / 250), "уп. 250 шт", "\(covering == .seam ? 4 : 8) шт на м²")
             add(roof, "Обрешётка 25×100", area / (covering == .metaltile ? 0.35 : 0.5) * 1.1, "пог. м", "шаг \(covering == .metaltile ? "350" : "500") мм, запас 10 %")
@@ -824,12 +870,13 @@ enum HouseTakeoff {
         return out
     }
 
-    static func text(_ lines: [TakeoffLine], title: String) -> String {
+    /// Ведомость текстом (отправить мастеру); `t` — перевод названий и пояснений на язык интерфейса.
+    static func text(_ lines: [TakeoffLine], title: String, _ t: (String) -> String = { $0 }) -> String {
         var out = [title.uppercased()]
         var section = ""
         for l in lines {
-            if l.section != section { section = l.section; out.append("\n" + section.uppercased()) }
-            out.append(l.unit.isEmpty ? "• \(l.note)" : "• \(l.name): \(fmt(l.quantity, l.quantity < 20 ? 1 : 0)) \(l.unit) — \(l.note)")
+            if l.section != section { section = l.section; out.append("\n" + t(section).uppercased()) }
+            out.append(l.unit.isEmpty ? "• \(l.note(t))" : "• \(l.name(t)): \(fmt(l.quantity, l.quantity < 20 ? 1 : 0)) \(t(l.unit)) — \(l.note(t))")
         }
         return out.joined(separator: "\n")
     }
@@ -845,7 +892,7 @@ enum HouseTakeoff {
 
 // MARK: - Энергоаудит: теплопотери, стоимость отопления, что утеплить
 
-enum TwinWallKind: String, CaseIterable, Identifiable {
+enum TwinWallKind: String, CaseIterable, Identifiable, Codable {
     case gasblock300, gasblock400, brick510, frame150, timber200
     var id: String { rawValue }
     var title: String {
@@ -863,14 +910,14 @@ enum TwinWallKind: String, CaseIterable, Identifiable {
     }
 }
 
-enum TwinWindowKind: String, CaseIterable, Identifiable {
+enum TwinWindowKind: String, CaseIterable, Identifiable, Codable {
     case single, double, triple, energy
     var id: String { rawValue }
     var title: String { switch self { case .single: "Старые деревянные"; case .double: "Однокамерный стеклопакет"; case .triple: "Двухкамерный стеклопакет"; case .energy: "Энергосберегающий" } }
     var r: Double { switch self { case .single: 0.35; case .double: 0.38; case .triple: 0.55; case .energy: 0.75 } }
 }
 
-struct EnergyInputs: Equatable {
+struct EnergyInputs: Equatable, Codable {
     var walls: TwinWallKind = .gasblock400
     var wallInsulationMM = 0.0
     var atticInsulationMM = 150.0

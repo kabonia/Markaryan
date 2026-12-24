@@ -1,0 +1,281 @@
+import Foundation
+
+// MARK: - Напоминания: одна пересборка на всё приложение
+//
+// Задачи, замечания, платежи, закупка, приезды, фото дня и советы Ники собираются заново из того, что записано в объектах
+// сейчас: муж перенёс срок — у жены напоминание встаёт по новой дате, восстановили копию — напоминания вернулись, объект
+// убрали в архив — замолчал. iOS держит не больше 64 отложенных уведомлений на приложение: берём ближайшие, остальные
+// встанут, когда до них дойдёт. Только Foundation (Tests/Reminders); ставит и снимает ReminderCenter.
+
+/// Одно отложенное уведомление. Тексты уже переведены.
+struct Reminder: Equatable {
+    var id: String
+    var kind: NotifyKind
+    var date: Date
+    /// true — сам момент: «перезвонить в 18:30» и в другом часовом поясе тот же миг. false — час на часах: «в 9:00».
+    var isMoment = false
+    var title: String
+    var body: String
+    var link: ResultAddress?
+    /// Кому позвонить прямо из уведомления.
+    var phone: String?
+}
+
+/// Объект и то, что лежит рядом с ним.
+struct ReminderObject {
+    var workspace: ProjectWorkspace
+    var shopping: ShoppingList? = nil
+    /// «Без объекта»: в напоминаниях его имя не пишем.
+    var isLoose = false
+    /// В архиве, или доступ к чужому объекту закрыли: молчит.
+    var isSilent = false
+}
+
+enum ReminderPlan {
+    /// Больше iOS не держит.
+    static let limit = 64
+
+    /// Все напоминания, ближайшие первыми. `room` — сколько мест осталось: часть могут занимать чужие (запасное «Смета готова»).
+    /// `extra` — фото дня и советы: они уже собраны и делят те же места.
+    static func build(_ objects: [ReminderObject], extra: [Reminder] = [], room: Int = limit, now: Date, calendar: Calendar = .current,
+                      isOn: (NotifyKind) -> Bool) -> [Reminder] {
+        let live = objects.filter { !$0.isSilent }
+        let named = live.filter { !$0.isLoose }.count > 1
+        var all = extra
+        for object in live {
+            let name = named && !object.isLoose ? object.workspace.displayName : nil
+            all += tasks(object.workspace, name: name, now: now, calendar: calendar)
+            if !object.isLoose { all += payments(object.workspace, now: now, calendar: calendar) }
+            all += warranties(object.workspace, calendar: calendar)
+            if let list = object.shopping { all += purchase(list, now: now) }
+        }
+        var taken = Set<String>()
+        let wanted = all.filter { $0.date > now && isOn($0.kind) && taken.insert($0.id).inserted }
+        let sorted = wanted.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+        return Array(sorted.prefix(max(0, room)))
+    }
+
+    // MARK: Задачи, приезды и сроки замечаний
+
+    static func tasks(_ workspace: ProjectWorkspace, name: String?, now: Date, calendar: Calendar = .current) -> [Reminder] {
+        var out: [Reminder] = []
+        for task in workspace.tasks where task.status != .done {
+            // Мастер уже сдал эту задачу по ссылке: напоминать о сроке поздно, она ждёт приёмки.
+            guard workspace.works?.handover(task.id)?.waits != true else { continue }
+            let moments = TaskMoments.list(due: task.dueDate, remindAt: task.remindAt, timed: task.timed == true, since: task.timeSetAt ?? task.createdAt,
+                                           now: now, calendar: calendar)
+            out += moments.map { reminder(task, $0, name: name) }
+        }
+        for remark in workspace.works?.remarks ?? [] where !remark.isClosed && !remark.awaitsCheck {
+            guard let due = remark.due else { continue }
+            let title = String(format: "Замечание %lld: %@".tr, remark.number, remark.title)
+            let phone = (workspace.team ?? []).first { $0.id == remark.assigneeID }?.phone
+            let task = ProjectTask(id: remark.id, title: title, dueDate: due, createdAt: remark.editedAt ?? remark.createdAt, assigneePhone: phone)
+            let moments = TaskMoments.list(due: due, remindAt: nil, timed: false, since: task.createdAt, now: now, calendar: calendar)
+            out += moments.map { moment in
+                var one = reminder(task, moment, name: name)
+                one.link = ResultAddress(.remark, id: remark.id.uuidString, object: workspace.id)
+                return one
+            }
+        }
+        return out
+    }
+
+    /// Номера — как у прежних версий: их напоминания заменяются, а не приходят вторыми. У приезда напоминаний два, у второго свой.
+    private static func reminder(_ task: ProjectTask, _ moment: TaskMoment, name: String?) -> Reminder {
+        let hour = moment.kind == .hourBefore || moment.kind == .exact
+        return Reminder(id: "task-" + task.id.uuidString + (moment.kind == .hourBefore ? "-hour" : ""), kind: .tasks, date: moment.date, isMoment: hour,
+                        title: title(task, moment), body: [task.title, name].compactMap { $0 }.joined(separator: " · "),
+                        link: ResultAddress(.task, id: task.id.uuidString), phone: task.assigneePhone)
+    }
+
+    private static func title(_ task: ProjectTask, _ moment: TaskMoment) -> String {
+        let clock = task.clock.map { $0.formatted(date: .omitted, time: .shortened) }
+        switch moment.kind {
+        case .eve: return clock.map { String(format: "Завтра в %@".tr, $0) } ?? "Завтра срок задачи".tr
+        case .day: return "Сегодня срок задачи".tr
+        case .hourBefore: return clock.map { String(format: "Сегодня в %@".tr, $0) } ?? "Сегодня срок задачи".tr
+        case .exact:
+            // Слова общие: в общем объекте напоминание приходит и второму участнику, который его не ставил.
+            if task.remindAt == nil || task.remindAt == task.dueDate, let clock { return String(format: "Сегодня в %@".tr, clock) }
+            return "Напоминание".tr
+        }
+    }
+
+    // MARK: Гарантии
+
+    /// За месяц до конца гарантии, в 11:00: вещь ещё чинят бесплатно. Коротким гарантиям (до двух месяцев) — за неделю.
+    static func warranties(_ workspace: ProjectWorkspace, calendar: Calendar = .current) -> [Reminder] {
+        (workspace.works?.warranties ?? []).compactMap { item in
+            let ahead = item.months <= 2 ? 7 : 30
+            guard let day = calendar.date(byAdding: .day, value: -ahead, to: item.end(calendar)),
+                  let moment = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: day) else { return nil }
+            return Reminder(id: "warranty-" + item.id.uuidString, kind: .tasks, date: moment, title: String(format: "Гарантия кончается: %@".tr, item.title),
+                            body: "Проверьте вещь, пока ремонт бесплатный".tr, link: ResultAddress(.screen, id: "warranties", object: workspace.id))
+        }
+    }
+
+    // MARK: Платежи
+
+    /// Неоплаченные платежи с датой и «Напомнить»: накануне и в день оплаты.
+    static func payments(_ workspace: ProjectWorkspace, now: Date, calendar: Calendar = .current) -> [Reminder] {
+        let amounts = workspace.paymentAmounts
+        return (workspace.paymentStages ?? []).enumerated().flatMap { index, stage -> [Reminder] in
+            guard stage.remind, let due = stage.due, workspace.paymentPaid(stage) == nil else { return [] }
+            let full = index < amounts.count ? amounts[index] : 0
+            // К дате платят без удержанного до исправления замечаний.
+            let sum = full - (full * stage.hold / 100).rounded()
+            var body = workspace.displayName
+            if !stage.payee.isEmpty { body += " · " + stage.payee }
+            if sum > 0 { body += " — " + CalculationEngine.money(sum) }
+            return PaymentMoments.moments(due: due, now: now, calendar: calendar).map { moment in
+                Reminder(id: "payment-\(workspace.id.uuidString)-\(stage.id.uuidString)-" + moment.mark, kind: .payments, date: moment.date,
+                         title: String(format: "Оплата: %@".tr, stage.title.tr), body: body,
+                         link: ResultAddress(.payment, id: stage.id.uuidString, object: workspace.id))
+            }
+        }
+    }
+
+    // MARK: Закупка
+
+    /// Номер напоминания списка — как у прежней версии.
+    static func purchaseID(_ projectKey: String) -> String { "shopping-" + ShoppingListStore.fileName(for: projectKey) }
+
+    /// В тексте — то, что ещё не куплено; всё куплено или время прошло — напоминать не о чем.
+    static func purchase(_ list: ShoppingList, now: Date) -> [Reminder] {
+        let state = PurchaseMoment.state(reminder: list.reminder, isAllBought: !list.items.contains { !$0.isBought }, allowed: true, isKindOn: true, now: now)
+        guard case .on(let date) = state else { return [] }
+        return [Reminder(id: purchaseID(list.projectKey), kind: .deliveries, date: date, isMoment: true,
+                         title: list.reminderTitle + (list.title.isEmpty ? "" : " · " + list.title), body: list.reminderBody(),
+                         link: ResultAddress(.shopping, object: UUID(uuidString: list.projectKey)))]
+    }
+
+    // MARK: Когда
+
+    /// Время для системы. Час на часах — без пояса: уехали в другой город, перевели часы — «в 9:00» остаётся девятью утра.
+    /// Момент — с поясом: «перезвонить в 18:30» по Москве придёт тогда же, а не на час позже.
+    static func components(_ reminder: Reminder, calendar: Calendar = .current) -> DateComponents {
+        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.date)
+        if reminder.isMoment { parts.timeZone = calendar.timeZone }
+        return parts
+    }
+
+    // MARK: Что снять
+
+    /// Приставки номеров, которые ставит пересборка: стоящее с ними и не вошедшее в новый список — лишнее. «maket.nikaHint.» ставила
+    /// подсказка прежней версии — вторым уведомлением о той же задаче.
+    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, "maket.nikaHint."]
+    static func isOurs(_ id: String) -> Bool { prefixes.contains(where: id.hasPrefix) }
+
+    /// Уведомление уже пришло, а дела больше нет: сделали, оплатили, купили — на этом телефоне или на другом. Его убираем.
+    static func isOver(_ id: String, _ objects: [ReminderObject]) -> Bool {
+        guard ["task-", "payment-", "shopping-"].contains(where: id.hasPrefix), let address = ResultAddress.notification(id: id, link: nil) else { return false }
+        let live = objects.filter { !$0.isSilent }
+        switch address.place {
+        case .task:
+            return !live.contains { object in
+                object.workspace.tasks.contains { $0.id.uuidString == address.id && $0.status != .done }
+                    || (object.workspace.works?.remarks ?? []).contains { $0.id.uuidString == address.id && !$0.isClosed && !$0.awaitsCheck }
+            }
+        case .payment:
+            guard let space = live.first(where: { $0.workspace.id == address.object })?.workspace else { return true }
+            return !(space.paymentStages ?? []).contains { $0.id.uuidString == address.id && space.paymentPaid($0) == nil }
+        case .shopping:
+            guard let list = live.first(where: { $0.workspace.id == address.object })?.shopping else { return true }
+            return !list.items.contains { !$0.isBought }
+        default: return false
+        }
+    }
+}
+
+// MARK: - Фото дня: одним уведомлением в 19:00
+
+/// Мастера за день прислали фото — в семь вечера одно уведомление на всё. Снимки, о которых уже рассказали или которые
+/// посмотрели (отчёт принят, на этом телефоне или на другом), не считаются.
+struct PhotoDay: Codable, Equatable {
+    static let hour = 19
+    static let prefix = "photos-"
+
+    /// Отчёт → о скольких его фото уже знают.
+    var told: [UUID: Int] = [:]
+    /// Что объявит уведомление, которое сейчас стоит: пришло его время — это уже рассказано.
+    var planned: [UUID: Int] = [:]
+    var at: Date?
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        told = (try? c.decodeIfPresent([UUID: Int].self, forKey: .told)) ?? [:]
+        planned = (try? c.decodeIfPresent([UUID: Int].self, forKey: .planned)) ?? [:]
+        at = (try? c.decodeIfPresent(Date.self, forKey: .at)) ?? nil
+    }
+
+    private enum CodingKeys: String, CodingKey { case told, planned, at }
+
+    /// Фото мастеров, которые хозяин ещё не смотрел: отчёт → сколько.
+    static func waiting(_ objects: [ReminderObject]) -> [UUID: Int] {
+        var out: [UUID: Int] = [:]
+        for object in objects where !object.isSilent {
+            for report in object.workspace.works?.reports ?? [] where report.crew != nil && report.awaitsAccept && !report.photos.isEmpty {
+                out[report.id] = report.photos.count
+            }
+        }
+        return out
+    }
+
+    /// Первый запуск этой версии: всё, что уже лежит в объекте, — не новость.
+    mutating func settle(_ objects: [ReminderObject]) { told = Self.waiting(objects); planned = [:]; at = nil }
+
+    /// Уведомление на ближайшие 19:00; nil — рассказывать не о чем. Запоминает, о чём оно.
+    mutating func plan(_ objects: [ReminderObject], now: Date, calendar: Calendar = .current) -> Reminder? {
+        if let at, at <= now {
+            for (id, count) in planned { told[id] = max(told[id] ?? 0, count) }
+            planned = [:]
+        }
+        at = nil
+        let current = Self.waiting(objects)
+        // Отчёта больше нет или его посмотрели — помнить о нём незачем; пришлют ещё фото — придут все заново посчитанные.
+        told = told.filter { current[$0.key] != nil }
+        let fresh = current.filter { $0.value > told[$0.key] ?? 0 }
+        planned = fresh
+        guard !fresh.isEmpty, let date = Self.next(after: now, calendar: calendar) else { return nil }
+        at = date
+        let count = fresh.reduce(0) { $0 + $1.value - (told[$1.key] ?? 0) }
+        let from = objects.filter { object in !object.isSilent && (object.workspace.works?.reports ?? []).contains { fresh[$0.id] != nil } }
+        let reports = from.flatMap { $0.workspace.works?.reports ?? [] }.filter { fresh[$0.id] != nil }
+        var names: [String] = []
+        for name in reports.map(\.author) + from.map(\.workspace.displayName) where !name.isEmpty && !names.contains(name) { names.append(name) }
+        // Отчёт один — открываем его, несколько — фото объекта.
+        let object = from.count == 1 ? from.first?.workspace.id : nil
+        let link = reports.count == 1 ? ResultAddress(.report, id: reports[0].id.uuidString, object: object) : ResultAddress(.photos, object: object)
+        let day = calendar.dateComponents([.year, .month, .day], from: date)
+        let id = Self.prefix + [day.year, day.month, day.day].compactMap { $0.map(String.init) }.joined(separator: "-")
+        return Reminder(id: id, kind: .photoOfDay, date: date, title: String(format: "Фото за день: %lld".tr, count), body: names.joined(separator: " · "), link: link)
+    }
+
+    static func next(after now: Date, calendar: Calendar) -> Date? {
+        calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime)
+    }
+}
+
+// MARK: - «Утро за 30 секунд»
+
+/// Каждое утро в 8:00. Ставим на неделю вперёд: приложением пользуются — неделя сдвигается, забыли о нём — замолчит само.
+enum MorningCall {
+    static let prefix = "morning-"
+    static let hour = 8
+    static let days = 7
+
+    static func plan(now: Date, calendar: Calendar = .current) -> [Reminder] {
+        var out: [Reminder] = [], from = now
+        for _ in 0..<days {
+            guard let date = calendar.nextDate(after: from, matching: DateComponents(hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime) else { break }
+            let day = calendar.dateComponents([.year, .month, .day], from: date)
+            let id = prefix + [day.year, day.month, day.day].compactMap { $0.map(String.init) }.joined(separator: "-")
+            out.append(Reminder(id: id, kind: .morning, date: date, title: "Утро за 30 секунд".tr, body: "Что сегодня, сколько платить и что решить вам.".tr, link: ResultAddress(.screen, id: "morning")))
+            from = date
+        }
+        return out
+    }
+}

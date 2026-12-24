@@ -265,11 +265,19 @@ enum RoomModelBuilder {
         var low = SIMD2<Float>(repeating: .greatestFiniteMagnitude), high = SIMD2<Float>(repeating: -.greatestFiniteMagnitude)
         for p in polygon { low = pointwiseMin(low, p); high = pointwiseMax(high, p) }
         let reach = options.recess + 0.4
+        // Дальние куски в модель не идут, но за зеркалом сетка — отражение комнаты на всю её глубину: их смотрит только
+        // проверка зеркал (шаг 4), и только если она понадобится.
+        var distant: [(chunk: LidarChunk, m: [Float])] = []
         for chunk in chunks where chunk.transform.count == 16 {
             let m = RoomModelGeometry.multiply(room.worldToRoom, chunk.transform)
             if let box = bounds(of: chunk.vertices, through: m),
                box.max.x < low.x - reach || box.min.x > high.x + reach || box.max.z < low.y - reach || box.min.z > high.y + reach
-                || box.max.y < -reach || box.min.y > room.height + reach { continue }
+                || box.max.y < -reach || box.min.y > room.height + reach {
+                let far: Float = 7.5
+                if box.max.x > low.x - far, box.min.x < high.x + far, box.max.z > low.y - far, box.min.z < high.y + far,
+                   box.max.y > -reach, box.min.y < room.height + reach { distant.append((chunk, m)) }
+                continue
+            }
             var local = [Int32](repeating: 0, count: chunk.vertices.count)
             for (i, vertex) in chunk.vertices.enumerated() {
                 let p = LidarMesher.apply(m, vertex)
@@ -351,6 +359,7 @@ enum RoomModelBuilder {
 
         // 3. Каждый треугольник: на плоскости плана (заменяется ею), внутри комнаты (остаётся) или за стеной (остаётся, если это ниша).
         var fate = [UInt8](repeating: 0, count: count)          // 0 — нет, 1 — внутри, 2 — ниша или проём
+        var flat = [Bool](repeating: false, count: count)       // на плоскости плана (стена, пол, потолок)
         var attach = [UInt8](repeating: 0, count: positions.count) // 1 — пол, 2 — потолок, 4 — стена
         var behindPlane = [Int32](repeating: -1, count: count)
         var behindCell = [Int32](repeating: 0, count: count)
@@ -376,6 +385,7 @@ enum RoomModelBuilder {
                 break
             }
             if onPlane >= 0 {
+                flat[t] = true
                 let bit: UInt8 = planes[onPlane].surface.kind == .floor ? 1 : planes[onPlane].surface.kind == .ceiling ? 2 : 4
                 attach[ia] |= bit; attach[ib] |= bit; attach[ic] |= bit
                 continue
@@ -399,6 +409,61 @@ enum RoomModelBuilder {
         progress?(0.2)
 
         // 4. Отверстия в стенах: проёмы плана и ниши — места, где на плоскости сетки нет, а за ней есть.
+        //    Кроме зеркала: лидар не видит его поверхность, а за стеной видит отражение комнаты. Оно остаётся стеной
+        //    (на снимке — отражение, как в жизни), отражённое за ним в модель не идёт.
+        var mirrorData: (room: ScanMirrors.Room, outside: [SurfacePoint])?
+        func surfacePoint(_ t: Int) -> SurfacePoint {
+            SurfacePoint(p: SIMD3(Double(centroid[t].x), Double(centroid[t].z), Double(centroid[t].y)),
+                         n: SIMD3(Double(normal[t].x), Double(normal[t].z), Double(normal[t].y)), a: Double(area[t]))
+        }
+        /// Место стены `k` (клетки c0…c1, r0…r1) — зеркало: настоящих откосов нет, а то, что видно за ним, после отражения
+        /// ложится на поверхности комнаты. `opening` — место проёма плана (там порог строже).
+        func mirror(_ k: Int, c0: Int, c1: Int, r0: Int, r1: Int, opening: Bool) -> Bool {
+            let surface = planes[k].surface
+            let o = surface.origin + surface.normal * planes[k].offset
+            let plane = ScanMirrors.Plane(origin: SIMD3(Double(o.x), Double(o.z), 0), along: SIMD3(Double(surface.u.x), Double(surface.u.z), 0),
+                                          normal: SIMD3(Double(surface.normal.x), Double(surface.normal.z), 0))
+            let s0 = Double(c0) * Double(options.cell), s1 = Double(c1 + 1) * Double(options.cell)
+            let h0 = Double(surface.height) - Double(r1 + 1) * Double(options.cell), h1 = Double(surface.height) - Double(r0) * Double(options.cell)
+            var samples: [WallSample] = []
+            for t in 0..<count where area[t] > 0 {
+                let w = plane.sample(surfacePoint(t))
+                guard w.s >= s0 - 0.5, w.s <= s1 + 0.5, w.h >= h0 - 0.5, w.h <= h1 + 0.5, w.r >= -0.7, w.r <= 0.45 else { continue }
+                samples.append(w)
+            }
+            guard !ScanMirrors.reveals(samples, from: s0, to: s1, bottom: h0, top: h1, sill: false, reach: 0.15).real else { return false }
+            if mirrorData == nil {
+                var inRoom: [SurfacePoint] = [], outside: [SurfacePoint] = []
+                for t in 0..<count where area[t] > 0 {
+                    if flat[t] || fate[t] == 1 {
+                        if abs(normal[t].y) < 0.85 { inRoom.append(surfacePoint(t)) }
+                    } else {
+                        outside.append(surfacePoint(t))
+                    }
+                }
+                for (chunk, m) in distant {
+                    let world = chunk.vertices.map { LidarMesher.apply(m, $0) }
+                    var k = 0
+                    while k + 2 < chunk.faces.count {
+                        let ia = Int(chunk.faces[k]), ib = Int(chunk.faces[k + 1]), ic = Int(chunk.faces[k + 2])
+                        k += 3
+                        guard ia < world.count, ib < world.count, ic < world.count else { continue }
+                        let a = world[ia], b = world[ib], c = world[ic]
+                        let n = LidarMesher.cross(b - a, c - a)
+                        let l = (n * n).sum().squareRoot()
+                        guard l > 1e-12, l.isFinite else { continue }
+                        let g = (a + b + c) / 3, u = n / l
+                        outside.append(SurfacePoint(p: SIMD3(Double(g.x), Double(g.z), Double(g.y)), n: SIMD3(Double(u.x), Double(u.z), Double(u.y)),
+                                                    a: Double(l / 2)))
+                    }
+                }
+                mirrorData = (ScanMirrors.Room(inRoom), outside)
+            }
+            guard let data = mirrorData else { return false }
+            return ScanMirrors.reflection(data.outside, plane: plane, s0: s0, s1: s1, h0: h0, h1: h1, room: data.room)
+                .mirror(share: opening ? ScanMirrors.openingShare : ScanMirrors.voidShare,
+                        matched: opening ? ScanMirrors.openingMatched : ScanMirrors.voidMatched)
+        }
         for k in planes.indices where planes[k].cols > 0 {
             let cols = planes[k].cols, rows = planes[k].rows
             var candidate = [Bool](repeating: false, count: cols * rows)
@@ -426,6 +491,11 @@ enum RoomModelBuilder {
                 // Ниша — не уже трёх клеток и не меньше 0,05 м²; щели у краёв мебели и шум в отверстия не идут.
                 let big = Float(group.count) * options.cell * options.cell >= 0.05 && Swift.min(c1 - c0, r1 - r0) + 1 >= 3
                 guard forced || big else { continue }
+                if mirror(k, c0: c0, c1: c1, r0: r0, r1: r1, opening: forced) {
+                    // Проём плана на месте зеркала — тоже стена со снимком, как дверь или окно.
+                    for cell in group where planes[k].forced[cell] == 1 { planes[k].forced[cell] = -1 }
+                    continue
+                }
                 for cell in group { planes[k].hole[cell] = true }
                 if !forced {
                     // Внутри ниши сетка могла не достать до каждой клетки: всё в её рамке без сетки на плоскости — тоже отверстие.

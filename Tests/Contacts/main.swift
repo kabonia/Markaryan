@@ -227,6 +227,7 @@ check(!call.isFresh(now: t0.addingTimeInterval(-60)), "время назад —
 check(call.who == "Сергей (плиточник)", "кто: \(call.who)")
 let diary = CallRecap.diaryText(call, agreed: "плитка в санузле, начнёт после стяжки", price: 45_000, visit: t0, callBack: nil)
 check(diary.hasPrefix("Звонок: Сергей (плиточник) — плитка в санузле") && diary.contains("45") && diary.contains("приедет "), "запись в журнал: \(diary)")
+check(diary.range(of: #"приедет .+, \d{1,2}:\d{2}$"#, options: .regularExpression) != nil, "час, о котором договорились, — в журнале: \(diary)")
 check(CallRecap.diaryText(call, agreed: " ", price: nil, visit: nil, callBack: nil).hasSuffix("без договорённостей"), "пустой итог")
 check(CallRecap.visitTask(call) == "Приезд мастера: Сергей (плиточник)", "задача приезда")
 check(CallRecap.callBackTask(call) == "Перезвонить: Сергей (плиточник)", "задача перезвонить")
@@ -243,5 +244,61 @@ check(CraftText.fill("%2$@ и %1$@", ["а", "б"]) == "б и а", "номера 
 check(CraftText.fill("100%% и %@", ["x"]) == "100% и x", "знак процента")
 check(CraftText.fill("%@ %@", ["один"]) == "один ", "лишнее место пустое")
 check(CraftText.plural(21, "работа", "работы", "работ") == "работа" && CraftText.plural(12, "работа", "работы", "работ") == "работ", "склонение")
+
+// 11. Названные цены: исправить, удалить, вернуть, сравнить.
+func card(_ n: Int, _ name: String, _ phone: String?, _ trade: Trade, _ quotes: [CraftQuote] = []) -> CraftContact {
+    var c = CraftContact()
+    c.id = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))!
+    (c.name, c.phone, c.trades, c.quotes) = (name, phone, [trade], quotes.isEmpty ? nil : quotes)
+    return c
+}
+var sergey = card(1, "Сергей", "+79181234567", .tiler, [CraftQuote(amount: 450_000, trade: .tiler, scope: "санузел", date: t0), CraftQuote(amount: 60_000, scope: "кухня", date: t0 + 86_400)])
+check(sergey.datedQuotes.map(\.index) == [1, 0], "свежая цена сверху, а номер — свой")
+var typo = sergey.quotes![0]
+typo.amount = 45_000
+check(sergey.setQuote(typo, at: 0) && sergey.quotes![0].amount == 45_000 && !sergey.setQuote(typo, at: 5), "лишний ноль исправили")
+let wasQuotes = sergey.quotes
+let dropped = sergey.removeQuote(at: 0)!
+check(sergey.quotes?.count == 1 && sergey.removeQuote(at: 7) == nil, "удалили одну")
+sergey.insertQuote(dropped, at: 0)
+check(sergey.quotes == wasQuotes, "«Отменить» — на прежнем месте")
+var single = card(2, "Один", nil, .tiler, [typo])
+_ = single.removeQuote(at: 0)
+check(single.quotes == nil, "последнюю удалили — поля нет")
+let rows = PriceBoard.calls([sergey, card(3, "Пётр", "+79180000000", .tiler, [CraftQuote(amount: 40_000, scope: "санузел", date: t0)]), card(4, "Ноль", nil, .tiler, [CraftQuote(amount: 0)]),
+                             card(5, "Свет", nil, .electrician, [CraftQuote(amount: 90_000, trade: .electrician)])])
+check(rows.count == 4 && Set(rows.map(\.id)).count == 4, "нулевая цена — не цена")
+let byLink = MasterPrice(source: .offer(tender: "t1", bid: "b1"), name: "Пётр", phone: "8 918 000-00-00", amount: 40_000, scope: "Санузел", days: 5, date: t0, trades: [.tiler])
+let twoTrades = MasterPrice(source: .offer(tender: "t1", bid: "b2"), name: "Бригада", phone: nil, amount: 70_000, scope: "Санузел", days: nil, date: nil, trades: [.tiler, .electrician])
+let nobody = MasterPrice(source: .offer(tender: "t2", bid: "b3"), name: "Без специальности", phone: nil, amount: 10, scope: "", days: nil, date: nil, trades: [])
+let board = PriceBoard.groups(rows + [byLink, twoTrades, nobody])
+check(board.map(\.trade) == [.electrician, .tiler, nil], "по порядку работ, без специальности — последними")
+check(board[1].rows.map(\.amount) == [40_000, 45_000, 60_000, 70_000] && board[1].rows[0].source == byLink.source, "дешёвые сверху; сохранённое из ответа по ссылке — одной строкой")
+check(board[0].rows.count == 2 && PriceBoard.groups([]).isEmpty, "у кого две специальности — в обеих")
+
+// 12. Карточку поправили: копии в объектах едут следом.
+let before = [card(1, "Сергей", "+79181234567", .tiler), card(2, "Пётр", "+79180000000", .painter), card(3, "Анна", nil, .painter)]
+var after = before
+after[0].phone = "+79990001122"; after[0].telegram = "@sergey"
+after[2].note = "звонить после шести"
+var edits = ContactChange.list(from: before, to: after)
+check(edits.count == 1 && edits[0].old.phone == "+79181234567", "заметка — не повод трогать объекты")
+check(edits[0].concerns(contact: before[0].id, phone: nil, telegram: nil) && !edits[0].concerns(contact: before[1].id, phone: "+79181234567", telegram: nil), "по карточке")
+check(edits[0].concerns(contact: nil, phone: "8 918 123-45-67", telegram: nil) && !edits[0].concerns(contact: nil, phone: nil, telegram: nil), "по прежнему номеру")
+var copied = edits[0].applied(name: "Сергей", phone: "8 (918) 123-45-67", telegram: nil)
+check(copied.phone == "+79990001122" && copied.telegram == "@sergey" && copied.name == "Сергей", "новый номер — и в команде")
+copied = edits[0].applied(name: "Серёжа плиточник", phone: "+79185555555", telegram: "@other")
+check(copied.name == "Серёжа плиточник" && copied.phone == "+79185555555" && copied.telegram == "@other", "вписанное отдельно остаётся")
+after[0].name = "Сергей Петров"
+edits = ContactChange.list(from: before, to: after)
+check(edits[0].applied(name: " сергей ", phone: nil, telegram: nil).name == "Сергей Петров" && edits[0].applied(name: "Сергей", phone: nil, telegram: nil).phone == nil, "имя сменилось; пустой номер не дописываем")
+// Две карточки слили в одну: копии переходят к оставшейся. Карточку удалили — копии как были.
+edits = ContactChange.list(from: [before[0], card(9, "Сергей П.", "8 918 123 45 67", .tiler)], to: [card(9, "Сергей П.", "8 918 123 45 67", .tiler)])
+check(edits.count == 1 && edits[0].new.id == card(9, "", nil, .tiler).id && ContactChange.list(from: before, to: []).isEmpty, "слияние и удаление")
+var handle = before[1]
+handle.phone = nil; handle.telegram = "https://t.me/Petr"
+var renamed = handle
+renamed.name = "Пётр Иванов"
+check(ContactChange(old: handle, new: renamed).concerns(contact: nil, phone: nil, telegram: "@petr"), "без номера — по Telegram")
 
 print("Contacts tests passed: \(passed)")

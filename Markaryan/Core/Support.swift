@@ -31,7 +31,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         default: "Ждёт ответа"
         }
     }
-    var statusColor: Color { status == "answered" ? Theme.success : status == "closed" ? Theme.muted : Theme.gold }
+    var statusColor: Color { status == "answered" ? Theme.success : status == "closed" ? Theme.muted : Theme.warning }
     var lastManagerAt: String? { messages.last(where: \.isManager)?.at }
 
     static func parse(_ value: String) -> Date? {
@@ -52,8 +52,9 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         ("idea", "Предложение", "lightbulb.fill"),
         ("other", "Другое", "ellipsis.bubble.fill"),
     ]
-    static let features = ["Макет дома снаружи", "Дизайн‑проект комнаты", "Визуализация", "Счёт по фото", "Смета по документам",
-                           "Цены по рынку", "Вопрос ИИ", "Помощник", "Скан комнаты", "Калькуляторы и сметы", "Оплата и баланс", "Другое"]
+    /// О чём обращение — теми же словами, что на плитках.
+    static let features = ["Скан комнаты", "План по фото", "Дом снаружи", "Дизайн комнаты", "Рендер", "3D‑студия", "Прогулка", "Чертежи", "Смета", "Калькуляторы",
+                           "Закупка", "Работы", "Ника", "Кредиты", "Другое"]
 
     @Published private(set) var tickets: [SupportTicket] = []
     @Published private(set) var loading = false
@@ -72,10 +73,30 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         guard let at = t.lastManagerAt else { return false }
         return (seen[t.id] ?? "") < at
     }
+    /// Читал ли человек ответ оператора от этого времени.
+    func hasSeen(_ id: String, _ at: String) -> Bool { (seen[id] ?? "") >= at }
     func markSeen(_ t: SupportTicket) {
         var map = seen; map[t.id] = t.messages.last?.at ?? t.updatedAt
         seenRaw = (try? String(data: JSONEncoder().encode(map), encoding: .utf8)) ?? "{}"
+        TaskCenter.shared.dismiss(Self.replyID(t))
+        NewsCenter.read(ResultAddress(.ticket, id: t.id))
         objectWillChange.send()
+    }
+
+    private static func replyID(_ t: SupportTicket) -> String { "support-" + t.id }
+
+    /// Оператор ответил — на плашке: «Открыть» ведёт в само обращение. О каждом ответе — один раз: плашку закрыли, а число
+    /// непрочитанных остаётся в «Профиле».
+    private func tellReplies() {
+        let key = "supportTold"
+        var told = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+        for ticket in tickets where isUnread(ticket) && told[ticket.id] != ticket.lastManagerAt {
+            told[ticket.id] = ticket.lastManagerAt
+            let words = ticket.messages.last(where: \.isManager)?.text ?? ""
+            TaskCenter.shared.ready(Self.replyID(ticket), kind: "support", title: "Оператор ответил".tr, symbol: "bubble.left.and.bubble.right.fill",
+                                    stage: String(words.prefix(120)), place: nil, address: ResultAddress(.ticket, id: ticket.id))
+        }
+        UserDefaults.standard.set(told, forKey: key)
     }
     private var seen: [String: String] { (try? JSONDecoder().decode([String: String].self, from: Data(seenRaw.utf8))) ?? [:] }
 
@@ -85,13 +106,15 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         guard let (data, response) = try? await URLSession.shared.data(for: request(base, "v1/support/tickets")),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return }
         struct List: Decodable { var tickets: [SupportTicket] }
-        if let list = try? JSONDecoder().decode(List.self, from: data) { tickets = list.tickets }
+        guard let list = try? JSONDecoder().decode(List.self, from: data), list.tickets != tickets else { return }  // без лишней перерисовки RootView
+        tickets = list.tickets
+        tellReplies()
     }
 
     /// Новое обращение. Возвращает созданное или nil (текст ошибки — в `error`). `screen` — экран для менеджера
     /// (по умолчанию тот, что открыт сейчас).
     func create(topic: String, feature: String?, text: String, contact: String, photo: UIImage?, screen: String? = nil) async -> SupportTicket? {
-        let place = String((screen ?? HelperCenter.shared.screen).prefix(80))
+        let place = String((screen ?? HelperCenter.shared.workScreen).prefix(80))
         var body: [String: Any] = ["topic": topic, "text": text, "contact": contact, "screen": place,
                                    "appVersion": Brand.appVersion, "device": UIDevice.current.model, "language": AppLanguage.code]
         if let feature { body["feature"] = feature }
@@ -99,19 +122,34 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         // Операция прикладывается сама: последнее списание за двое суток и версия — оператору не нужно переспрашивать.
         let attachment = await operationNote()
         body["operation"] = attachment
-        body["text"] = String((text + "\n\n" + attachment).prefix(2000))
-        let ticket = await post("v1/support/tickets", body)
-        if let ticket { upsert(ticket); markSeen(ticket) }
+        // Письмо о Нике — с её последними переходами (без слов человека): видно, что меняло экран.
+        body["text"] = String((text + "\n\n" + attachment + NikaDiary.shared.letter(about: text, feature: feature)).prefix(2000))
+        var ticket = await post("v1/support/tickets", body)
+        if ticket == nil { ticket = await landed(text) }
+        if let ticket { error = nil; upsert(ticket); markSeen(ticket) }
         return ticket
     }
 
-    /// «Приложено: операция 13:01 · −4 кр. («Примерка»), версия 3.2 (180)» — без фото и цен.
+    /// Ответ сервера потерялся, а письмо дошло (связь пропала на полпути): вторым обращением его не шлём.
+    private func landed(_ text: String, in id: String? = nil) async -> SupportTicket? {
+        await refresh()
+        let start = Self.letters(text)
+        return tickets.first { ticket in
+            guard id == nil || ticket.id == id, let last = ticket.messages.last(where: { !$0.isManager }) else { return false }
+            guard let date = last.date, abs(date.timeIntervalSinceNow) < 180 else { return false }
+            return Self.letters(last.text).hasPrefix(start)
+        }
+    }
+
+    private static func letters(_ text: String) -> String { String(text.filter { $0.isLetter || $0.isNumber }.prefix(80)) }
+
+    /// «Приложено: операция 13:01 · −4 кредита («Примерка»), версия 3.2 (180)» — без фото и цен.
     func operationNote() async -> String {
         let billing = BillingCenter.shared
         if billing.history.isEmpty, billing.me?.enabled == true { await billing.loadHistory() }
         if let op = billing.history.first(where: { $0.isSpend }), Date().timeIntervalSince(op.date) < 2 * 86_400 {
-            return String(format: "Приложено: операция %@ · −%lld кр. («%@»), версия %@".tr,
-                          op.date.formatted(date: .abbreviated, time: .shortened), op.credits, op.title, Brand.appVersion)
+            return String(format: "Приложено: операция %@ · −%@ («%@»), версия %@".tr,
+                          op.date.formatted(date: .abbreviated, time: .shortened), CreditsText.count(op.credits), op.title, Brand.appVersion)
         }
         return String(format: "Приложено: версия %@".tr, Brand.appVersion)
     }
@@ -119,7 +157,10 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
     func reply(_ ticket: SupportTicket, text: String, photo: UIImage?) async -> Bool {
         var body: [String: Any] = ["text": text]
         if let jpeg = photo.flatMap(Self.jpeg) { body["photo"] = jpeg.base64EncodedString() }
-        guard let updated = await post("v1/support/tickets/\(ticket.id)/messages", body) else { return false }
+        var updated = await post("v1/support/tickets/\(ticket.id)/messages", body)
+        if updated == nil { updated = await landed(text, in: ticket.id) }
+        guard let updated else { return false }
+        error = nil
         upsert(updated); markSeen(updated)
         return true
     }
@@ -159,6 +200,26 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
             if let data = resized.jpegData(compressionQuality: quality), data.count < 1_400_000 { return data }
         }
         return nil
+    }
+}
+
+/// Недописанное «Написать нам»: закрыли окно — текст ждёт; отправили — стёрся.
+struct SupportDraft: Codable {
+    var topic: String
+    var feature: String?
+    var text: String
+
+    static let key = "support.draft"
+    /// Как связаться — одно на все обращения: второй раз не набирать.
+    static let contactKey = "support.contact"
+
+    static func read() -> SupportDraft? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(SupportDraft.self, from: $0) }
+    }
+
+    static func keep(_ draft: SupportDraft?) {
+        guard let draft, let data = try? JSONEncoder().encode(draft) else { UserDefaults.standard.removeObject(forKey: key); return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }
 
@@ -280,32 +341,34 @@ extension SupportCenter {
         return "howto"
     }
 
-    /// Функция из списка поддержки: по словам человека, для оплаты — «Оплата и баланс», иначе по экрану, где был вопрос.
+    /// Функция из списка поддержки: по словам человека, для оплаты — «Кредиты», иначе по экрану, где был вопрос.
     static func operatorFeature(_ texts: [String], screen: String, topic: String) -> String? {
         if let named = featureNamed(in: texts.joined(separator: " ")) { return named }
-        if topic == "payment" || topic == "paid" { return features.first { $0.lowercased().hasPrefix("оплата") } }
+        if topic == "payment" || topic == "paid" { return "Кредиты" }
         return featureNamed(in: screen)
     }
 
-    /// Функция из списка поддержки, о которой говорит текст (nil — непонятно).
+    /// Функция из `features`, о которой говорит текст (nil — непонятно). Порядок — от точного к общему.
     private static func featureNamed(in text: String) -> String? {
         let t = text.lowercased()
-        func pick(_ prefix: String) -> String? { features.first { $0.lowercased().hasPrefix(prefix) } }
-        let rules: [([String], String)] = [
-            (["макет дома", "дом снаружи", "обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan"], "3d"),
-            (["счёт по фото", "счет по фото", "в пачке", "посчитать по фото", "photo count"], "счёт по фото"),
-            (["по документам", "чертеж", "чертёж", "drawings"], "смета по документам"),
-            (["цены по рынку", "рыночн", "market price"], "цены по рынку"),
-            (["визуализ", "рендер", "render"], "визуализация"),
-            (["дизайн", "design"], "дизайн"),
-            (["скан", "лидар", "lidar", "scan"], "скан комнаты"),
-            (["калькулятор", "смет", "calculator", "estimate"], "калькуляторы"),
-            (["помощник", "голос", "assistant", "voice"], "помощник"),
+        let rules: [(words: [String], feature: String)] = [
+            (["дом снаружи", "макет дома", "обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan", "house exterior"], "Дом снаружи"),
+            (["план по фото", "фото плана", "floor plan"], "План по фото"),
+            (["визуализ", "рендер", "render"], "Рендер"),
+            (["прогулк", "3d‑тур", "3d-тур", "360", "walkthrough"], "Прогулка"),
+            (["студи", "studio"], "3D‑студия"),
+            (["чертеж", "чертёж", "drawing"], "Чертежи"),
+            (["дизайн", "design"], "Дизайн комнаты"),
+            (["скан", "лидар", "lidar", "scan"], "Скан комнаты"),
+            (["закупк", "снять чек", "receipt", "shopping"], "Закупка"),
+            (["калькулятор", "calculator"], "Калькуляторы"),
+            (["смет", "цены", "estimate", "quote"], "Смета"),
+            (["приёмк", "приемк", "замечан", "график работ", "бригад", "acceptance"], "Работы"),
+            (["помощник", "голосов", "nika", "assistant"], "Ника"),
         ]
-        for (words, prefix) in rules where words.contains(where: { t.contains($0) }) {
-            if let feature = pick(prefix) { return feature }
-        }
-        return nil
+        if let rule = rules.first(where: { $0.words.contains(where: t.contains) }) { return rule.feature }
+        // «Ника» — отдельным словом: иначе она находится в «технике» и «никогда».
+        return Set(t.split { !$0.isLetter }.map(String.init)).isDisjoint(with: ["ника", "нику", "нике", "ники", "никой"]) ? nil : "Ника"
     }
 
     /// Одна строка без лишних пробелов, не длиннее `limit` (с «…»).

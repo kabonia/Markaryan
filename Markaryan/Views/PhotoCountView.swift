@@ -1,495 +1,608 @@
 import SwiftUI
-import PhotosUI
 import AVFoundation
+import UIKit
 
-/// Counting materials by a photo of their ends: rebar, pipes, boards, timber.
-/// AI marks every end, the user corrects (tap empty spot = add, tap a mark = remove),
-/// the app converts the count into tonnes, metres or cubic metres.
-enum CountMaterial: String, CaseIterable, Identifiable {
-    case rebar, pipe, board, timber, other
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .rebar: return "Арматура"
-        case .pipe: return "Трубы"
-        case .board: return "Доски"
-        case .timber: return "Брус"
-        case .other: return "Любое"
-        }
-    }
-    var icon: String {
-        switch self {
-        case .rebar: return "circle.grid.3x3.fill"
-        case .pipe: return "circle.circle"
-        case .board: return "rectangle.split.3x1"
-        case .timber: return "square.grid.3x3.square"
-        case .other: return "number.circle"
-        }
-    }
-    var aiObject: String {
-        switch self {
-        case .rebar: return "пачка арматуры, торцы круглых стержней"
-        case .pipe: return "пачка труб, круглые торцы труб"
-        case .board: return "штабель досок, прямоугольные торцы досок"
-        case .timber: return "штабель бруса, квадратные или прямоугольные торцы бруса"
-        case .other: return "предметы"
-        }
-    }
-    var usesSection: Bool { self == .board || self == .timber }
-}
+// «Посчитать штуки»: ИИ ставит метки на снимок, человек поправляет касанием, приложение переводит штуки в тонны, метры и кубы.
+// Что считаем и формат — Core/PhotoCount.swift; съёмка, платный счёт и сохранение — Core/PhotoCount+App.swift: счёт живёт дольше
+// экрана и лежит в «Прошлых счетах» и в «Фото и файлах».
 
-// MARK: - Counting session (several parts: live camera shots and/or gallery photos)
-
-struct CountPart: Identifiable {
-    enum Status: Equatable { case counting, done, failed(String) }
-    let id = UUID()
-    let image: UIImage
-    var points: [CGPoint] = []
-    var history: [[CGPoint]] = []
-    var status: Status = .counting
-    var note = ""
-}
-
-/// Keeps every part of a big pile: each photo is counted by the AI in the background
-/// while the user keeps shooting the next part; the total is the sum of all parts.
-@MainActor final class CountSession: ObservableObject {
-    @Published var parts: [CountPart] = []
-    @Published var selectedID: UUID?
-    @Published var autoDetect = true
-    @Published var material: CountMaterial = .rebar
-    @Published var customObject = ""
-    @Published var detectedName = ""
-
-    var total: Int { parts.reduce(0) { $0 + $1.points.count } }
-    var countingCount: Int { parts.filter { $0.status == .counting }.count }
-    var selectedIndex: Int? { parts.firstIndex { $0.id == selectedID } ?? (parts.isEmpty ? nil : parts.count - 1) }
-
-    /// What the AI should look for. After the first part is recognised, the next parts count the same thing.
-    private var aiObject: String? {
-        if autoDetect { return detectedName.isEmpty ? nil : detectedName }
-        guard material == .other else { return material.aiObject }
-        let clean = customObject.trimmingCharacters(in: .whitespacesAndNewlines)
-        return clean.isEmpty ? "все одинаковые предметы на фото (гайки, болты, кирпичи, мешки и т.п.); каждый предмет — одна точка" : "\(clean); каждый отдельный предмет — одна точка"
-    }
-
-    func add(_ image: UIImage, store: AppStore) {
-        // Снимок камеры (~12 Мп, ~48 МБ в памяти) уменьшаем до 2 400 px: точки нормированы, ИИ получает 1 568 px —
-        // точность та же, а 10–15 частей большой кучи больше не роняют приложение по памяти.
-        let part = CountPart(image: Self.fitted(image, maxSide: 2400))
-        parts.append(part)
-        selectedID = part.id
-        count(part.id, store: store)
-    }
-
-    func retry(_ id: UUID, store: AppStore) {
-        guard let index = parts.firstIndex(where: { $0.id == id }) else { return }
-        parts[index].status = .counting
-        parts[index].points = []
-        parts[index].history = []
-        count(id, store: store)
-    }
-
-    func remove(_ id: UUID) {
-        parts.removeAll { $0.id == id }
-        if selectedID == id { selectedID = parts.last?.id }
-        if parts.isEmpty { detectedName = "" }
-    }
-
-    func reset() { parts = []; selectedID = nil; detectedName = "" }
-
-    static func fitted(_ image: UIImage, maxSide: CGFloat) -> UIImage {
-        let side = max(image.size.width, image.size.height)
-        guard side > maxSide else { return image }
-        let scale = maxSide / side
-        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-    }
-
-    private func count(_ id: UUID, store: AppStore) {
-        guard let image = parts.first(where: { $0.id == id })?.image else { return }
-        let object = aiObject
-        Task {
-            do {
-                let result = try await store.countObjectsOnPhoto(image, object: object)
-                guard let index = parts.firstIndex(where: { $0.id == id }) else { return }
-                withAnimation(.snappy) {
-                    parts[index].points = result.points
-                    parts[index].note = result.note
-                    parts[index].status = .done
-                    if autoDetect && detectedName.isEmpty {
-                        material = CountMaterial(rawValue: result.kind) ?? .other
-                        detectedName = result.name
-                        if material == .other { customObject = result.name }
-                    }
-                }
-                Haptics.success()
-            } catch {
-                if let index = parts.firstIndex(where: { $0.id == id }) { parts[index].status = .failed(error.localizedDescription) }
-                Haptics.warning()
-            }
-        }
-    }
-
-    func tap(at location: CGPoint) {
-        guard let index = selectedIndex, parts[index].status == .done else { return }
-        parts[index].history.append(parts[index].points)
-        if parts[index].history.count > 50 { parts[index].history.removeFirst() }
-        let radius: CGFloat = 0.025
-        let points = parts[index].points
-        if let nearest = points.indices.min(by: { hypot(points[$0].x - location.x, points[$0].y - location.y) < hypot(points[$1].x - location.x, points[$1].y - location.y) }),
-           hypot(points[nearest].x - location.x, points[nearest].y - location.y) < radius {
-            parts[index].points.remove(at: nearest)
-        } else {
-            parts[index].points.append(location)
-        }
-        Haptics.tap()
-    }
-
-    func undo() {
-        guard let index = selectedIndex, let last = parts[index].history.popLast() else { return }
-        parts[index].points = last
-    }
-}
-
-// MARK: - Main screen
+// MARK: - Экран
 
 struct PhotoCountView: View {
-    @EnvironmentObject private var store: AppStore
-    @StateObject private var session = CountSession()
-    @State private var items: [PhotosPickerItem] = []
-    @State private var showLiveCamera = false
-    @State private var diameter = "12"
-    @State private var thickness = "50"
-    @State private var width = "150"
-    @State private var length = "6"
-    @State private var price = ""
-    @State private var shareBundle: ShareBundle?
-    @State private var error: String?
-    @ObservedObject private var billing = BillingCenter.shared
-    /// Фото из галереи с замечаниями (PhotoQuality) ждут ответа, прежде чем уйти на платный счёт.
-    @State private var pending: [UIImage] = []
-    @State private var pendingReport: PhotoQuality.Report?
-    @State private var checkingPhotos = false
+    /// Счёт на экране: новый или открытый из списка.
+    @MainActor private final class Holder: ObservableObject {
+        @Published var session: CountSession
+        init(_ open: UUID?) { session = open.flatMap(CountSession.open) ?? CountSession() }
+    }
+    @StateObject private var holder: Holder
 
-    private var material: CountMaterial { session.material }
-    private var count: Int { session.total }
-    private var lengthM: Double { CalculationEngine.parse(length) ?? 0 }
-    private var totalLength: Double { Double(count) * lengthM }
-    private var massKg: Double {
-        let d = (CalculationEngine.parse(diameter) ?? 0) / 1000
-        return Double.pi * d * d / 4 * 7850 * totalLength
+    init(open: UUID? = nil) { _holder = StateObject(wrappedValue: Holder(open)) }
+
+    var body: some View {
+        CountScreen(session: holder.session) { id in holder.session = CountSession.open(id) ?? CountSession() }
+            .id(ObjectIdentifier(holder.session))
+            .pageTitle("Посчитать штуки")
+            .helperScreen("Посчитать штуки")
+            .hidesFloatingTabBar()
     }
-    private var volumeM3: Double {
-        let t = (CalculationEngine.parse(thickness) ?? 0) / 1000, w = (CalculationEngine.parse(width) ?? 0) / 1000
-        return t * w * totalLength
-    }
-    private var cost: Double? {
-        guard let value = CalculationEngine.parse(price), value > 0 else { return nil }
-        switch material {
-        case .rebar: return massKg / 1000 * value
-        case .pipe: return totalLength * value
-        case .board, .timber: return volumeM3 * value
-        case .other: return Double(count) * value
-        }
-    }
-    private var priceUnit: String {
-        switch material { case .rebar: return "₽/т"; case .pipe: return "₽/м"; case .board, .timber: return "₽/м³"; case .other: return "₽/шт." }
-    }
-    private var countTitle: String {
-        if !session.detectedName.isEmpty { return session.detectedName }
-        let custom = session.customObject.trimmingCharacters(in: .whitespaces)
-        return material == .other ? (custom.isEmpty ? "Предметы" : custom) : material.title
-    }
+}
+
+private struct CountScreen: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject var session: CountSession
+    /// Открыть счёт из списка.
+    let show: (UUID) -> Void
+    @ObservedObject private var billing = BillingCenter.shared
+    @Environment(\.openPlace) private var open
+
+    @State private var camera = false
+    @State private var source: PhotoSource?
+    /// Фото из галереи ждут кнопки с ценой.
+    @State private var pending: [UIImage] = []
+    @State private var report: PhotoQuality.Report?
+    @State private var checking = false
+    @State private var share: ShareBundle?
+    @State private var sending = false
+    @State private var again: UUID?
+    @State private var past: [PhotoCountRecord] = []
+    @FocusState private var typing: Bool
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
-                    KickerLabel("Счёт по камере", icon: "camera.viewfinder")
-                    Text("Наведите камеру —\nИИ посчитает").screenTitleStyle().fixedSize(horizontal: false, vertical: true)
-                }
-                StepsBar(steps: ["Снимите", "Проверьте метки", "Итог"], current: session.parts.isEmpty ? 0 : 1,
-                         hint: session.parts.isEmpty ? "наведите камеру на пачку с торца или выберите фото" : "поправьте метки касанием — итог и цена внизу")
-                FeatureGuideCard(.photoCount)
-                Text("Снимайте прямо с камеры или загружайте фото. Большую пачку снимайте по частям — итог сложится сам.").font(.subheadline).foregroundStyle(Theme.muted)
-
-                Button { showLiveCamera = true } label: {
-                    HStack(spacing: 16) {
-                        GradientIconTile("camera.viewfinder", palette: .pink, size: 58)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Считать камерой").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(.white)
-                            Text("Снимайте часть за частью — счёт идёт сразу").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.82))
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.85))
-                    }
-                    .padding(18)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-                    .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-
-                PhotosPicker(selection: $items, maxSelectionCount: 12, matching: .images) {
-                    SecondaryActionLabel(title: "Загрузить фото (можно несколько частей)", icon: "photo.on.rectangle.angled")
-                }
-                .buttonStyle(PremiumPressStyle())
-                if billing.me?.enabled == true {
-                    HStack(spacing: 6) {
-                        Text("Каждый снимок:").font(.caption).foregroundStyle(Theme.muted)
-                        PaidNote(kind: "vision")
-                    }
-                }
-                qualityBanner
-
-                Toggle(isOn: $session.autoDetect.animation(.snappy)) { Label("ИИ сам определит, что на фото", systemImage: "sparkles") }
-                    .foregroundStyle(Theme.ink).tint(Theme.accent).padding(14).softCard(radius: 18)
-                if !session.autoDetect {
-                    Picker("Материал", selection: $session.material) { ForEach(CountMaterial.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.segmented)
-                    if session.material == .other {
-                        TextField("Что считать: гайки М12, кирпич, мешки цемента…", text: $session.customObject).padding(14).fieldSurface(14)
-                    }
-                }
-
-                if session.parts.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("Снимайте прямо, перпендикулярно пачке или сверху на кучу", systemImage: "camera.metering.center.weighted")
-                        Label("Части не должны перекрываться — каждый предмет только в одном кадре", systemImage: "square.split.2x2")
-                        Label("Мелочь (гайки, болты) рассыпьте в один слой на контрастном фоне", systemImage: "circle.grid.3x3")
-                    }
-                    .font(.footnote).foregroundStyle(Theme.ink.opacity(0.85))
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-                } else {
-                    totalCard
-                    if let index = session.selectedIndex { partCard(session.parts[index]) }
-                    parameters
-                    summary
-                }
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-                InfoNote(text: "Счёт по фото — быстрая проверка поставки, а не замена приёмки. При плотной укладке ИИ может пропустить или задвоить предметы: проверьте метки и поправьте касанием.")
+            VStack(alignment: .leading, spacing: 14) {
+                if !pending.isEmpty || checking { queue }
+                if session.parts.isEmpty { if pending.isEmpty { start } } else { result }
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .screenBackground(mesh: false)
-        .navigationTitle("Счёт по фото").helperScreen("Счёт по фото").featureIntro(.photoCount)
-        .navigationBarTitleDisplayMode(.inline)
+        .screenBackground()
+        .modifier(PinnedBar(shown: !pending.isEmpty || !session.parts.isEmpty) { bar })
         .toolbar {
-            if !session.parts.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { Button("Сбросить") { session.reset() } }
-            }
+            if !session.parts.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Новый счёт") { fresh() } } }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { typing = false } }
         }
-        .fullScreenCover(isPresented: $showLiveCamera) { LiveCountCameraView(session: session) }
-        .sheet(item: $shareBundle) { bundle in ActivityShareSheet(items: bundle.urls) }
-        .onChange(of: items) { _, selected in
-            guard !selected.isEmpty else { return }
-            Task {
-                var images: [UIImage] = []
-                for item in selected {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = PhotoQuality.downsample(data) ?? UIImage(data: data) { images.append(image) }
+        .fullScreenCover(isPresented: $camera) { LiveCountCameraView(session: session) }
+        .photoSource($source, limit: 12) { picked in Task { await admit(picked.map(\.image)) } }
+        .sheet(item: $share) { ActivityShareSheet(items: $0.urls) }
+        .confirmationDialog("Посчитать этот снимок заново?", isPresented: Binding(get: { again != nil }, set: { if !$0 { again = nil } }), titleVisibility: .visible) {
+            Button(billing.gate(.photoCount).button("Посчитать заново")) { recount(again) }
+            Button("Отмена", role: .cancel) {}
+        } message: { Text("Прежние метки вернёт «Отменить».") }
+        .showsResult(session.recordID.map { ResultAddress(.saved, id: FileEntry.id(.savedResult, SavedResultKind.count.key($0))) })
+        .task { reload() }
+        .onReceive(NotificationCenter.default.publisher(for: SavedResults.changed)) { _ in reload() }
+    }
+
+    private func reload() { past = PhotoCountRecord.all().filter { $0.id != session.recordID } }
+
+    /// Прежний счёт сохранён и остаётся в списке.
+    private func fresh() {
+        Haptics.tap()
+        withAnimation(.snappy) { pending = []; report = nil; session.reset() }
+        reload()
+    }
+
+    /// На кнопке «Пополнить» — значит, пополнить: без кредитов сервер всё равно не посчитает.
+    private func recount(_ part: UUID?) {
+        switch billing.gate(.photoCount).action {
+        case .topUp: open(.credits)
+        case .retry: Task { await billing.refreshBalance() }
+        case .run, .wait: if let part { paid { session.retry(part, store: store) } }
+        }
+    }
+
+    /// Платный запуск: дороже цены с кнопки не спишется. `several` — снимков несколько: пакета может хватить не на все, остальные — по
+    /// цене снимка, она на кнопке уже сложена.
+    private func paid(several: Bool = false, _ run: @escaping () -> Void) {
+        let one = several ? billing.credits(for: "vision").map { AIPrice.credits($0) } : nil
+        let launch = AILaunch(.photoCount, price: one ?? billing.price(.photoCount))
+        Task { await launch.run { run() } }
+    }
+
+    // MARK: Низ
+
+    @ViewBuilder private var bar: some View {
+        if !pending.isEmpty {
+            AIGateBox(.photoCount, items: pending.count, verb: String(format: "Посчитать фото: %lld".tr, pending.count),
+                      blocked: checking ? "Проверяем фото…" : nil) { _ in countPending() }
+        } else {
+            PrimaryButton(title: sending ? "Готовим файлы…" : "Отправить", icon: "paperplane") { send() }
+                .disabled(sending || session.total == 0)
+            if session.total == 0, session.countingCount == 0 { MaketDisabledReason("Отправить можно, когда есть хотя бы одна метка") }
+        }
+    }
+
+    private func countPending() {
+        let images = pending
+        withAnimation(.snappy) { pending = []; report = nil }
+        for image in images { paid(several: images.count > 1) { session.add(image, store: store) } }
+    }
+
+    // MARK: Начало
+
+    @ViewBuilder private var start: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                MaketShelfClipIcon(name: "count", size: 84, playing: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Снимите пачку с торца").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: "ИИ отметит каждую штуку. Большую пачку снимайте частями — итог сложится сам.".tr).wholeWords("ИИ отметит каждую штуку. Большую пачку снимайте частями — итог сложится сам.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                items = []
-                await admit(images)
+                Spacer(minLength: 0)
+            }
+            shootButtons(first: true)
+            if let price = shotPrice { Text(verbatim: price).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted) }
+        }
+        .padding(16).softCard()
+        .featureIntro(.photoCount)
+        what
+        tips
+        if !past.isEmpty {
+            SectionHeader("Прошлые счета")
+            SavedList(items: past.map { record in
+                SavedList.Item(id: record.id, title: record.title(.app), note: record.headline(.app), date: record.editedAt,
+                               picture: record.parts.first.map { SavedResults.file($0.photo, .count, record.id) },
+                               busy: (CountSession.live(record.id)?.countingCount ?? 0) > 0)
+            }, open: show, remove: remove)
+        }
+    }
+
+    private func remove(_ id: UUID) {
+        guard let record = past.first(where: { $0.id == id }) else { return }
+        SavedRemoval.remove(.count, id, title: record.title(.app) + " · " + record.headline(.app)) { CountSession.delete(id) }
+        reload()
+    }
+
+    /// «1 снимок — 3 кредита».
+    private var shotPrice: String? {
+        guard billing.me?.enabled == true else { return nil }
+        return String(format: "1 снимок — %@".tr, billing.price(.photoCount).text)
+    }
+
+    @ViewBuilder private func shootButtons(first: Bool) -> some View {
+        if PhotoSource.hasCamera {
+            if first {
+                PrimaryButton(title: "Считать камерой", icon: "camera.viewfinder") { camera = true }
+                MaketButton(title: "Из галереи", icon: "photo", primary: false, fill: true) { source = .gallery }
+            } else {
+                MaketButtonRow {
+                    MaketButton(title: "Камерой", icon: "camera.viewfinder", primary: false) { camera = true }
+                    MaketButton(title: "Из галереи", icon: "photo", primary: false) { source = .gallery }
+                }
+            }
+        } else {
+            MaketButton(title: "Из галереи", icon: "photo", primary: first, fill: true) { source = .gallery }
+        }
+    }
+
+    /// Что считать — одной строкой: чаще всего ИИ поймёт сам.
+    private var what: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Menu {
+                Button { session.autoDetect = true } label: { choice("ИИ определит сам", session.autoDetect) }
+                ForEach(CountMaterial.allCases) { material in
+                    Button { session.autoDetect = false; session.material = material } label: { choice(material.title, !session.autoDetect && session.material == material) }
+                }
+            } label: {
+                MaketActionRowLabel(symbol: "square.stack.3d.up", title: "Что считать",
+                                    detail: session.autoDetect ? "ИИ определит сам" : session.material.title)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            if !session.autoDetect, session.material == .other {
+                TextField("Гайки М12, кирпич, мешки цемента…", text: $session.customObject).focused($typing).submitLabel(.done)
+                    .padding(14).fieldSurface(14)
             }
         }
+        .padding(.horizontal, 14).padding(.vertical, 6).softCard()
     }
 
-    // MARK: Photo check before the paid count
+    @ViewBuilder private func choice(_ title: String, _ on: Bool) -> some View {
+        if on { Label(title.tr, systemImage: "checkmark") } else { Text(title.tr) }
+    }
 
-    /// Предупреждение о фото из галереи: «Переснять», «Осветлить» (тёмные), «Всё равно продолжить».
-    private var qualityBanner: some View {
-        let retake: () -> Void = {
-            withAnimation(.snappy) { pending = []; pendingReport = nil }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) { showLiveCamera = true }
+    private var tips: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            tip("camera.metering.center.weighted", "Снимайте прямо: пачку — с торца, кучу — сверху")
+            tip("square.split.2x2", "Каждый предмет — только на одном снимке")
+            tip("circle.grid.3x3", "Гайки и болты рассыпьте в один слой")
         }
-        return PhotoQualityBanner(report: pendingReport, checking: checkingPhotos, onRetake: retake,
-                                  onBrighten: { brightenPending() }, onContinue: { continuePending() })
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
-    /// Хорошие фото сразу считаются; с замечаниями — ждут ответа на предупреждение.
+    private func tip(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent).frame(width: 28).accessibilityHidden(true)
+            Text(text.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Фото из галереи: проверка до платного счёта
+
+    private var queue: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !pending.isEmpty { PageStrip(images: pending) { index in withAnimation(.snappy) { _ = pending.remove(at: index); if pending.isEmpty { report = nil } } } }
+            PhotoQualityBanner(report: report, checking: checking, onRetake: retake, onBrighten: brighten) { withAnimation(.snappy) { report = nil } }
+        }
+        .padding(16).softCard()
+    }
+
+    private func retake() {
+        withAnimation(.snappy) { pending = []; report = nil }
+        if PhotoSource.hasCamera { camera = true } else { source = .gallery }
+    }
+
+    /// Тёмное, смазанное или мелкое фото ИИ посчитает плохо — говорим до оплаты.
     private func admit(_ images: [UIImage]) async {
         guard !images.isEmpty else { return }
-        checkingPhotos = true
-        var doubtful: [UIImage] = []
-        var report: PhotoQuality.Report?
+        withAnimation(.snappy) { pending += images }
+        checking = true
+        var found: PhotoQuality.Report?
         for image in images {
-            let found = await PhotoQuality.assess(image)
-            if found.hasIssues {
-                doubtful.append(image)
-                report = report.map { $0.merged(with: found) } ?? found
-            } else {
-                session.add(image, store: store)
-            }
+            let one = await PhotoQuality.assess(image)
+            guard one.hasIssues else { continue }
+            found = found.map { $0.merged(with: one) } ?? one
         }
-        checkingPhotos = false
-        guard let report else { return }
-        withAnimation(.snappy) {
-            pending += doubtful
-            pendingReport = pendingReport.map { $0.merged(with: report) } ?? report
-        }
+        checking = false
+        if let found, !pending.isEmpty { withAnimation(.snappy) { report = report.map { $0.merged(with: found) } ?? found } }
     }
 
-    private func continuePending() {
+    private func brighten() {
+        guard !checking else { return }
         let images = pending
-        withAnimation(.snappy) { pending = []; pendingReport = nil }
-        for image in images { session.add(image, store: store) }
-    }
-
-    private func brightenPending() {
-        let images = pending
-        guard !images.isEmpty, !checkingPhotos else { return }
-        Haptics.tap()
-        withAnimation(.snappy) { pending = []; pendingReport = nil }
-        checkingPhotos = true
+        withAnimation(.snappy) { pending = []; report = nil }
+        checking = true
         Task {
             var lighter: [UIImage] = []
             for image in images { lighter.append(await PhotoQuality.brightened(image)) }
             await admit(lighter)
-            checkingPhotos = false
         }
     }
 
-    // MARK: Total and parts
+    // MARK: Итог
 
-    private var totalCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !session.detectedName.isEmpty { Text(session.detectedName.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.sky) }
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("\(count)").font(.system(size: 52, weight: .heavy)).tracking(-1.4).monospacedDigit().contentTransition(.numericText(value: Double(count))).foregroundStyle(Theme.accent)
-                            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: count)
-                        Text("шт.").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                    }
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("частей: \(session.parts.count)").font(.caption.weight(.semibold))
-                    if session.countingCount > 0 { HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("считаем \(session.countingCount)").font(.caption) }.foregroundStyle(Theme.muted) }
-                }
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(session.parts.enumerated()), id: \.element.id) { index, part in
-                        PartThumbnail(part: part, number: index + 1, selected: session.selectedIndex == index)
-                            .onTapGesture { Haptics.tap(); session.selectedID = part.id }
-                    }
-                }
-            }
-        }
-        .padding(14).softCard()
-    }
-
-    private func partCard(_ part: CountPart) -> some View {
+    @ViewBuilder private var result: some View {
+        total
+        if session.saveFailed { FailureNote(.noSpace) }
+        if !session.waiting.isEmpty { left }
+        if let index = session.selectedIndex { CountPartCard(session: session, part: session.parts[index], number: index + 1) { again = $0 } }
+        sizes
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Часть \((session.parts.firstIndex(where: { $0.id == part.id }) ?? 0) + 1) · \(part.points.count) шт.").font(.headline)
-                Spacer()
-                Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").padding(9).background(Theme.panelRaised, in: Circle()).tapArea(5) }
-                    .disabled(part.history.isEmpty).accessibilityLabel("Отменить правку")
-                Button { session.retry(part.id, store: store) } label: { Image(systemName: "arrow.clockwise").padding(9).background(Theme.panelRaised, in: Circle()).tapArea(5) }
-                    .disabled(part.status == .counting).accessibilityLabel("Посчитать заново")
-                Button(role: .destructive) { withAnimation(.snappy) { session.remove(part.id) } } label: { Image(systemName: "trash").padding(9).background(Theme.panelRaised, in: Circle()) }
-                    .accessibilityLabel("Удалить часть")
-            }
-            MarkedPhoto(image: part.image, points: part.points) { location in session.tap(at: location) }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay {
-                    if part.status == .counting {
-                        VStack(spacing: 8) { ProgressView().tint(.white); Text("ИИ считает…").font(.caption.weight(.semibold)) }
-                            .padding(14).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
-                    }
-                }
-            switch part.status {
-            case .failed(let message): Label(message.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
-            case .done: Text("Касание пустого места — добавить метку, касание метки — убрать.").font(.caption).foregroundStyle(Theme.muted)
-            case .counting: EmptyView()
-            }
-            if !part.note.isEmpty { Label(part.note.tr, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.muted) }
+            Text("Добавить ещё часть").font(.cardTitle).foregroundStyle(Theme.ink)
+            shootButtons(first: false)
+            if let price = shotPrice { Text(verbatim: price).font(.subheadline).foregroundStyle(Theme.muted) }
         }
-        .padding(14).softCard()
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        Text("Счёт по фото — быстрая проверка поставки. В плотной пачке ИИ может пропустить или задвоить: проверьте метки.")
+            .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
     }
 
-    // MARK: Parameters and result
+    private var total: some View {
+        let record = session.record
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: "\(session.total)").maketFont(56, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.6).foregroundStyle(Theme.ink)
+                    .contentTransition(.numericText(value: Double(session.total)))
+                Text("шт.").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            Text(verbatim: record.title(.app)).font(.title3.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+            if session.countingCount > 0 {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(String(format: "Считаем снимков: %lld. Можно уйти — счёт сохранится.".tr, session.countingCount)).font(.subheadline).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if session.parts.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(Array(session.parts.enumerated()), id: \.element.id) { index, part in
+                            Button { Haptics.selection(); session.selectedID = part.id } label: {
+                                PartThumbnail(part: part, number: index + 1, selected: session.selectedIndex == index)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
 
-    private var parameters: some View {
+    /// Снимки без ответа: приложение закрыли, пропала связь, не хватило кредитов.
+    private var left: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text(String(format: "Не посчитано снимков: %lld".tr, session.waiting.count)).font(.cardTitle).foregroundStyle(Theme.ink)
+            AIGateBox(.photoCount, items: session.waiting.count, verb: "Посчитать оставшиеся", secondary: true) { _ in
+                let parts = session.waiting
+                for part in parts { paid(several: parts.count > 1) { session.retry(part.id, store: store) } }
+            }
+        }
+        .padding(16).softCard()
+    }
+
+    // MARK: Размеры и цена
+
+    private var sizes: some View {
+        let record = session.record, material = record.countMaterial
+        return VStack(alignment: .leading, spacing: 12) {
             if material != .other {
-                HStack(spacing: 10) {
+                Text("Размеры").font(.cardTitle).foregroundStyle(Theme.ink)
+                HStack(alignment: .top, spacing: 10) {
                     if material.usesSection {
-                        field("Толщина, мм", $thickness)
-                        field("Ширина, мм", $width)
+                        field("Толщина, мм", $session.sizes.thickness)
+                        field("Ширина, мм", $session.sizes.width)
                     } else {
-                        field("Диаметр, мм", $diameter)
+                        field("Диаметр, мм", $session.sizes.diameter)
                     }
-                    field("Длина, м", $length)
+                    field("Длина, м", $session.sizes.length)
                 }
             }
-            field("Цена, \(priceUnit) (необязательно)", $price)
-        }
-    }
-
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("ИТОГО · \(countTitle.uppercased())").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.muted)
-            row("Количество", "\(count) шт.")
-            if material != .other { row("Общая длина", "\(CalculationEngine.format((totalLength * 10).rounded() / 10)) м") }
-            switch material {
-            case .rebar: row("Масса (теоретическая)", "\(CalculationEngine.format(massKg.rounded())) кг · \(CalculationEngine.format(massKg.rounded() / 1000)) т")
-            case .pipe, .other: EmptyView()
-            case .board, .timber: row("Объём", "\(CalculationEngine.format((volumeM3 * 1000).rounded() / 1000)) м³")
+            field(String(format: "Ваша цена, %@".tr, priceUnit(material).tr), $session.sizes.price)
+            VStack(spacing: 0) {
+                if material != .other { PriceRow("Общая длина", text: number(record.totalLength, 1) + " " + "м".tr, separator: material != .pipe || record.cost != nil) }
+                if material == .rebar { PriceRow("Масса", text: number(record.massKg, 0) + " " + "кг".tr, separator: record.cost != nil) }
+                if material.usesSection { PriceRow("Объём", text: number(record.volume, 3) + " " + "м³".tr, separator: record.cost != nil) }
+                if let cost = record.cost { PriceRow("Стоимость", text: CalculationEngine.money(cost), mark: .own, separator: false) }
             }
-            if let cost { Divider(); row("Стоимость по вашей цене", CalculationEngine.money(cost)) }
-            Button { share() } label: { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
-                .padding(.top, 4)
         }
-        .padding(18).softCard()
+        .padding(16).softCard()
     }
 
-    private func row(_ title: String, _ value: String) -> some View {
-        HStack { Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted); Spacer(); Text(value).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink) }
+    private func number(_ value: Double, _ digits: Int) -> String {
+        let scale = pow(10, Double(digits))
+        return CalculationEngine.format((value * scale).rounded() / scale)
+    }
+
+    private func priceUnit(_ material: CountMaterial) -> String {
+        switch material {
+        case .rebar: return "₽/т"
+        case .pipe: return "₽/м"
+        case .board, .timber: return "₽/м³"
+        case .other: return "₽/шт."
+        }
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit()).padding(12).fieldSurface(12)
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            TextField("0", text: text).keyboardType(.decimalPad).focused($typing).font(.headline.monospacedDigit())
+                .padding(.horizontal, 12).frame(minHeight: 48).fieldSurface(12)
+                .accessibilityLabel(Text(title.tr))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var reportText: String {
-        var lines = ["СЧЁТ ПО ФОТО · \(countTitle.uppercased())", "Количество: \(count) шт. (частей: \(session.parts.count))"]
-        if material != .other { lines.append("Длина: \(length) м, общая длина \(CalculationEngine.format((totalLength * 10).rounded() / 10)) м") }
-        switch material {
-        case .rebar: lines.append("Диаметр \(diameter) мм, масса ≈ \(CalculationEngine.format(massKg.rounded())) кг")
-        case .pipe, .other: break
-        case .board, .timber: lines.append("Сечение \(thickness)×\(width) мм, объём ≈ \(CalculationEngine.format((volumeM3 * 1000).rounded() / 1000)) м³")
+    // MARK: Отправить
+
+    /// Счёт словами и снимки с метками.
+    private func send() {
+        guard !sending else { return }
+        sending = true
+        let record = session.record, parts = session.parts
+        Task { @MainActor in
+            defer { sending = false }
+            // Кнопка успевает показать «Готовим файлы…»: десяток снимков рисуется не мгновенно.
+            try? await Task.sleep(for: .milliseconds(60))
+            var urls: [URL] = []
+            let folder = FileManager.default.temporaryDirectory
+            let text = folder.appendingPathComponent(String(format: "Счёт — %lld шт.".tr, record.total) + ".txt")
+            if (try? (record.report(.app) + "\n\n" + Brand.shareFooter).write(to: text, atomically: true, encoding: .utf8)) != nil { urls.append(text) }
+            for (index, part) in parts.enumerated() where !part.lost {
+                let height = 1200 * part.image.size.height / max(1, part.image.size.width)
+                let face = MarkedPhoto(image: part.image, points: part.points).frame(width: 1200, height: height).environment(\.colorScheme, .light)
+                let renderer = ImageRenderer(content: face)
+                renderer.scale = 1
+                guard let image = renderer.uiImage, let data = BrandGraphics.watermarked(image).jpegData(compressionQuality: 0.85) else { continue }
+                let url = folder.appendingPathComponent(String(format: "Счёт — часть %lld, %lld шт.".tr, index + 1, part.points.count) + ".jpg")
+                if (try? data.write(to: url, options: .atomic)) != nil { urls.append(url) }
+                await Task.yield()
+            }
+            if urls.isEmpty {
+                HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "count-share", title: "Файлы не подготовились".tr,
+                                                   text: "Проверьте свободное место на iPhone и попробуйте ещё раз.".tr, buttons: [], at: Date()))
+            } else { share = ShareBundle(urls: urls) }
         }
-        if let cost { lines.append("Стоимость: \(CalculationEngine.money(cost))") }
-        lines += ["Подсчёт по фото с проверкой вручную, ориентировочно.", "", Brand.shareFooter]
-        return lines.joined(separator: "\n")
+    }
+}
+
+// MARK: - Один снимок с метками
+
+private struct CountPartCard: View {
+    @ObservedObject var session: CountSession
+    let part: CountPart
+    let number: Int
+    /// «Заново» — платно: сначала вопрос с ценой.
+    let again: (UUID) -> Void
+
+    private var ratio: CGFloat { max(0.5, min(2.2, part.image.size.width / max(1, part.image.size.height))) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(String(format: "Часть %lld · %lld шт.".tr, number, part.points.count)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 4)
+                Text("касание — метка").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            CountMarksView(image: part.image, points: part.points, enabled: part.status == .done) { place, zoom in
+                session.selectedID = part.id
+                session.tap(at: place, radius: 0.025 / zoom)
+            }
+            .aspectRatio(ratio, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .overlay { if part.status == .counting { counting } }
+            words
+            HStack(spacing: 8) {
+                tool("arrow.uturn.backward", "Отменить", on: !part.history.isEmpty) { session.selectedID = part.id; session.undo() }
+                if !part.lost { tool("arrow.clockwise", "Заново", on: part.status != .counting) { again(part.id) } }
+                tool("trash", "Удалить", on: true) { withAnimation(.snappy) { UndoCenter.shared.deleteCount(part.id, in: session) } }
+            }
+        }
+        .padding(16).softCard()
     }
 
-    @MainActor private func share() {
-        var urls: [URL] = []
-        for (index, part) in session.parts.enumerated() {
-            let renderer = ImageRenderer(content: MarkedPhoto(image: part.image, points: part.points, onTap: nil).frame(width: 1200, height: 1200 * part.image.size.height / max(1, part.image.size.width))
-                .environment(\.colorScheme, .light))
-            renderer.scale = 1
-            guard let image = renderer.uiImage, let data = BrandGraphics.watermarked(image).jpegData(compressionQuality: 0.85) else { continue }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Счёт-часть\(index + 1)-\(part.points.count)шт-\(Int(Date().timeIntervalSince1970)).jpg")
-            if (try? data.write(to: url, options: .atomic)) != nil { urls.append(url) }
+    private func tool(_ symbol: String, _ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(.headline)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(on ? Theme.ink : Theme.faint)
+            .frame(maxWidth: .infinity, minHeight: 56).quietPlate()
         }
-        let textURL = FileManager.default.temporaryDirectory.appendingPathComponent("Счёт-итог-\(count)шт.txt")
-        if (try? reportText.write(to: textURL, atomically: true, encoding: .utf8)) != nil { urls.insert(textURL, at: 0) }
-        guard !urls.isEmpty else { error = "Не удалось подготовить файлы."; return }
-        shareBundle = ShareBundle(urls: urls)
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .disabled(!on)
+    }
+
+    private var counting: some View {
+        VStack(spacing: 8) {
+            ProgressView().tint(Theme.onScene)
+            Text("ИИ считает…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+        }
+        .padding(16).background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+    }
+
+    @ViewBuilder private var words: some View {
+        if part.lost { hint("Снимка больше нет на iPhone — метки остались.") }
+        switch part.status {
+        case .failed(let message): FailureNote(SavedFailure(message))
+        case .done: hint("Пустое место — добавить метку, сама метка — убрать. Мелкое приблизьте двумя пальцами.")
+        case .counting: EmptyView()
+        }
+        if !part.note.isEmpty { hint(part.note) }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Снимок с метками: приблизить двумя пальцами, подвинуть, касание — метка. Метки рисуются поверх, а не внутри снимка: номер
+/// всегда читается, а при увеличении соседние метки расходятся.
+struct CountMarksView: UIViewRepresentable {
+    let image: UIImage
+    let points: [CGPoint]
+    var enabled = true
+    /// Место в долях снимка и увеличение.
+    let onTap: (CGPoint, CGFloat) -> Void
+
+    final class Marks: UIView {
+        var points: [CGPoint] = []
+        var area = CGRect.zero
+
+        override func draw(_ rect: CGRect) {
+            guard area.width > 0 else { return }
+            let side = min(30, max(9, area.width / 34)), numbers = side >= 22
+            let font = UIFont.systemFont(ofSize: 13, weight: .heavy)
+            let words: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(Theme.onAccent)]
+            for (index, point) in points.enumerated() {
+                let place = CGPoint(x: area.minX + point.x * area.width, y: area.minY + point.y * area.height)
+                let box = CGRect(x: place.x - side / 2, y: place.y - side / 2, width: side, height: side)
+                guard box.intersects(rect) else { continue }
+                let dot = UIBezierPath(ovalIn: box)
+                UIColor(Theme.fill).setFill()
+                dot.fill()
+                UIColor(Theme.onAccent).setStroke()
+                dot.lineWidth = 1.5
+                dot.stroke()
+                guard numbers else { continue }
+                let text = NSString(string: "\(index + 1)"), size = text.size(withAttributes: words)
+                text.draw(at: CGPoint(x: place.x - size.width / 2, y: place.y - size.height / 2), withAttributes: words)
+            }
+        }
+    }
+
+    final class Host: UIView, UIScrollViewDelegate {
+        let scroll = UIScrollView()
+        let picture = UIImageView()
+        let marks = Marks()
+        var onTap: ((CGPoint, CGFloat) -> Void)?
+        private var laidOut = CGSize.zero
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            clipsToBounds = true
+            scroll.delegate = self
+            scroll.minimumZoomScale = 1
+            scroll.maximumZoomScale = 8
+            scroll.showsHorizontalScrollIndicator = false
+            scroll.showsVerticalScrollIndicator = false
+            scroll.contentInsetAdjustmentBehavior = .never
+            // Не приближено — страница прокручивается, даже если палец на снимке.
+            scroll.isScrollEnabled = false
+            picture.contentMode = .scaleAspectFit
+            scroll.addSubview(picture)
+            addSubview(scroll)
+            marks.isUserInteractionEnabled = false
+            marks.backgroundColor = .clear
+            addSubview(marks)
+            scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap(_:))))
+        }
+        required init?(coder: NSCoder) { nil }
+
+        func show(_ image: UIImage) {
+            guard picture.image !== image else { return }
+            picture.image = image
+            laidOut = .zero
+            setNeedsLayout()
+        }
+
+        func mark(_ points: [CGPoint]) {
+            guard marks.points != points else { return }
+            marks.points = points
+            marks.setNeedsDisplay()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            scroll.frame = bounds
+            marks.frame = bounds
+            guard bounds.size != laidOut, let size = picture.image?.size, size.width > 0, size.height > 0, bounds.width > 0 else { return }
+            laidOut = bounds.size
+            scroll.zoomScale = 1
+            let scale = min(bounds.width / size.width, bounds.height / size.height)
+            picture.frame = CGRect(origin: .zero, size: CGSize(width: size.width * scale, height: size.height * scale))
+            scroll.contentSize = picture.frame.size
+            moved()
+        }
+
+        private func moved() {
+            let top = max(0, (bounds.height - picture.frame.height) / 2), left = max(0, (bounds.width - picture.frame.width) / 2)
+            scroll.contentInset = UIEdgeInsets(top: top, left: left, bottom: 0, right: 0)
+            marks.area = scroll.convert(picture.frame, to: marks)
+            marks.setNeedsDisplay()
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            scroll.isScrollEnabled = scroll.zoomScale > 1.01
+            moved()
+        }
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            marks.area = scroll.convert(picture.frame, to: marks)
+            marks.setNeedsDisplay()
+        }
+
+        @objc private func tap(_ gesture: UITapGestureRecognizer) {
+            let at = gesture.location(in: picture), box = picture.bounds
+            guard box.width > 0, box.contains(at) else { return }
+            onTap?(CGPoint(x: at.x / box.width, y: at.y / box.height), max(1, scroll.zoomScale))
+        }
+    }
+
+    func makeUIView(context: Context) -> Host { Host() }
+
+    func updateUIView(_ host: Host, context: Context) {
+        host.show(image)
+        host.mark(points)
+        host.onTap = enabled ? onTap : nil
+        host.isAccessibilityElement = true
+        host.accessibilityTraits = .image
+        host.accessibilityLabel = String(format: "Фото с отметками: %lld".tr, points.count)
     }
 }
 
@@ -509,12 +622,12 @@ struct PartThumbnail: View {
             Group {
                 switch part.status {
                 case .counting: ProgressView().tint(.white).controlSize(.small)
-                case .done: Text("\(part.points.count)").font(.subheadline.bold()).monospacedDigit()
-                case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
+                case .done: Text("\(part.points.count)").font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.onScene)
+                case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.sceneDanger)
                 }
             }
             .padding(6)
-            Text("\(number)").font(.caption2.bold()).padding(4).background(.black.opacity(0.6), in: Circle()).padding(4)
+            Text("\(number)").font(.footnote.bold()).foregroundStyle(Theme.onScene).padding(4).background(.black.opacity(0.6), in: MaketPlate()).padding(4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .frame(width: 78, height: 78)
@@ -530,8 +643,10 @@ struct LiveCountCameraView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var session: CountSession
+    @ObservedObject private var billing = BillingCenter.shared
     @StateObject private var camera = CountCameraController()
     @State private var flash = false
+    @State private var shooting = false
 
     var body: some View {
         ZStack {
@@ -542,35 +657,32 @@ struct LiveCountCameraView: View {
                 VStack(spacing: 14) {
                     Text("Нет доступа к камере").font(.title3.bold()).foregroundStyle(.white)
                     Link("Открыть настройки", destination: URL(string: UIApplication.openSettingsURLString)!)
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 18).padding(.vertical, 11).background(.white, in: Capsule())
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 18).padding(.vertical, 11).background(Theme.fill, in: MaketPlate())
                 }
             }
             Color.white.opacity(flash ? 0.6 : 0).ignoresSafeArea().allowsHitTesting(false)
-            // Framing guide
-            RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [8, 6]))
-                .padding(.horizontal, 24).padding(.vertical, 170).allowsHitTesting(false)
-
             VStack(spacing: 12) {
                 HStack {
                     CircleGlassButton("xmark", label: "Закрыть камеру", tone: .dark) { dismiss() }
                     if camera.authorized { TorchButton() }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(session.detectedName.isEmpty ? "ИТОГО" : session.detectedName.uppercased()).font(.caption2.weight(.bold)).tracking(1)
+                        Text(session.detectedName.isEmpty ? "Итого".tr : session.detectedName).font(.footnote.weight(.semibold))
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(session.total)").font(.system(size: 34, weight: .bold, design: .default)).monospacedDigit().contentTransition(.numericText())
+                            Text("\(session.total)").font(.system(size: 34, weight: .semibold, design: .default)).monospacedDigit().contentTransition(.numericText())
                             Text("шт.").font(.subheadline.weight(.semibold))
                         }
-                        if session.countingCount > 0 { HStack(spacing: 5) { ProgressView().controlSize(.mini).tint(.white); Text("считаем \(session.countingCount)").font(.caption2) } }
+                        if session.countingCount > 0 { HStack(spacing: 5) { ProgressView().controlSize(.mini).tint(.white); Text("считаем \(session.countingCount)").font(.footnote) } }
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous), tone: .dark)
                 }
                 .padding(.horizontal, 16)
-                Text(session.parts.isEmpty ? "Наведите на пачку или кучу и сделайте снимок" : "Сдвиньтесь к следующей части без перекрытия и снимите ещё").font(.footnote.weight(.medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: Capsule(), tone: .dark)
+                Text(hint.tr).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+                    .foregroundStyle(Theme.onScene)
+                    .padding(.horizontal, 14).padding(.vertical, 10).glassSurface(in: MaketPlate(), tone: .dark)
+                    .padding(.horizontal, 16)
                 Spacer()
                 if !session.parts.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -581,6 +693,10 @@ struct LiveCountCameraView: View {
                         }
                         .padding(.horizontal, 16)
                     }
+                }
+                if billing.me?.enabled == true {
+                    Text(verbatim: String(format: "1 снимок — %@".tr, billing.price(.photoCount).text)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                        .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.darkGlass, in: MaketPlate())
                 }
                 HStack {
                     Spacer().frame(width: 70)
@@ -595,7 +711,7 @@ struct LiveCountCameraView: View {
                     .accessibilityLabel("Снять часть")
                     Spacer()
                     Button { dismiss() } label: {
-                        Text("Готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 76, height: 44).background(Theme.accentGradient, in: Capsule())
+                        Text("Готово").font(.headline).foregroundStyle(Theme.onAccent).frame(width: 84, height: 48).background(Theme.fill, in: MaketPlate())
                     }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 24)
@@ -603,16 +719,34 @@ struct LiveCountCameraView: View {
             .padding(.top, 8)
         }
         .onAppear {
-            camera.onPhoto = { image in session.add(image, store: store) }
+            camera.onPhoto = { image in
+                // Дороже показанного снимок не спишется.
+                let launch = AILaunch(.photoCount, price: billing.price(.photoCount))
+                Task { await launch.run { session.add(image, store: store) } }
+            }
             camera.start()
         }
         .onDisappear { camera.stop() }
     }
 
+    /// Одна подсказка за раз: сначала то, что мешает считать.
+    private var hint: String {
+        if session.needsTopUp { return "Не хватает кредитов — снимки сохранятся, посчитаете после пополнения" }
+        return session.parts.isEmpty ? "Наведите на пачку или кучу и сделайте снимок" : "Сдвиньтесь к следующей части без перекрытия и снимите ещё"
+    }
+
+    /// Снимок платный: дрогнувший палец не должен сделать два подряд.
     private func shoot() {
+        guard !shooting else { return }
+        shooting = true
         Haptics.tap()
         withAnimation(.easeOut(duration: 0.08)) { flash = true }
-        Task { try? await Task.sleep(for: .milliseconds(140)); withAnimation(.easeIn(duration: 0.2)) { flash = false } }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(140))
+            withAnimation(.easeIn(duration: 0.2)) { flash = false }
+            try? await Task.sleep(for: .milliseconds(560))
+            shooting = false
+        }
         camera.capture()
     }
 }
@@ -724,9 +858,9 @@ struct MarkedPhoto: View {
                     ZStack {
                         ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                             ZStack {
-                                Circle().fill(Theme.orange.opacity(0.85))
+                                Circle().fill(Theme.fill)
                                 Circle().stroke(.white, lineWidth: 1.5)
-                                if points.count <= 200 { Text("\(index + 1)").font(.system(size: dot * 0.42, weight: .bold)).foregroundStyle(Theme.onAccent).minimumScaleFactor(0.5) }
+                                if points.count <= 200 { Text("\(index + 1)").font(.system(size: dot * 0.42, weight: .semibold)).foregroundStyle(Theme.onAccent).minimumScaleFactor(0.5) }
                             }
                             .frame(width: dot, height: dot)
                             .position(x: point.x * size.width, y: point.y * size.height)
