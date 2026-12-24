@@ -124,6 +124,22 @@ private extension KeyedDecodingContainer {
     }
 }
 
+/// Что должно быть готово до начала работы: отмечает человек.
+enum WorkPrep: String, Codable, CaseIterable, Identifiable {
+    case material, master, place
+
+    var id: String { rawValue }
+
+    /// Ключ каталога строк.
+    var title: String {
+        switch self {
+        case .material: return "Материал на объекте"
+        case .master: return "Мастер подтвердил"
+        case .place: return "Место свободно"
+        }
+    }
+}
+
 /// Работа или событие графика: даты, состояние, доля готовности.
 struct WorkItem: Codable, Identifiable, Equatable {
     enum Status: String, Codable, CaseIterable { case waiting, inProgress, done }
@@ -147,6 +163,8 @@ struct WorkItem: Codable, Identifiable, Equatable {
     /// Из какого этапа сметы собрана (`WorkStage.rawValue`): по нему «Добавить недостающее» не задваивает работу,
     /// даже если её переименовали. Пусто — добавлена вручную.
     var source: String = ""
+    /// Что уже готово к началу (`WorkPrep.rawValue`): материал, мастер, место. Новые слова старая версия не теряет.
+    var prep: [String] = []
 
     init(id: UUID = UUID(), title: String, place: String = "", start: Date, end: Date, status: Status = .waiting,
          progress: Double = 0, kind: Kind = .work, note: String = "", assigneeID: UUID? = nil, assignee: String = "", source: String = "") {
@@ -169,10 +187,18 @@ struct WorkItem: Codable, Identifiable, Equatable {
         assigneeID = (try? c.decodeIfPresent(UUID.self, forKey: .assigneeID)) ?? nil
         assignee = (try? c.decodeIfPresent(String.self, forKey: .assignee)) ?? ""
         source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? ""
+        prep = (try? c.decodeIfPresent([String].self, forKey: .prep)) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, place, start, end, status, progress, kind, note, assigneeID, assignee, source
+        case id, title, place, start, end, status, progress, kind, note, assigneeID, assignee, source, prep
+    }
+
+    func has(_ thing: WorkPrep) -> Bool { prep.contains(thing.rawValue) }
+
+    mutating func set(_ thing: WorkPrep, _ on: Bool) {
+        prep.removeAll { $0 == thing.rawValue }
+        if on { prep.append(thing.rawValue) }
     }
 
     /// Идёт в этот день (по календарным дням).

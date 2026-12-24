@@ -25,13 +25,18 @@ struct WorkScheduleMaketView: View {
                 if items.isEmpty {
                     MaketEmptyState(clip: "cal", title: "Графика пока нет", text: "Соберём его из сметы комнат: этапы и сроки встанут сами. Или добавьте работы вручную.")
                 } else {
-                    numbers(items)
+                    ScheduleHeadline(items: items)
                     moved(items)
                     VStack(alignment: .leading, spacing: 12) {
-                        WorkGantt(items: items) { open(.work($0.id)) }
+                        WorkGantt(items: items, moveIn: store.passport.moveIn, open: { open(.work($0.id)) }, move: { ScheduleMove.apply($0.id, $1, store: store) })
                         legend
                     }
                     .padding(16).softCard()
+                    if items.contains(where: { $0.kind == .work && $0.status != .done }) {
+                        Text("Подержите полосу и тяните: остальные подвинутся сами").font(.footnote).foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                    }
+                    numbers(items)
                 }
                 MaketActionGroup {
                     MaketActionRow(symbol: "clock", title: "Сколько займёт", detail: "мастера, субботы и дата начала", separator: true, clip: "calc") { step = .duration }
@@ -303,31 +308,56 @@ private struct ScheduleFillSheet: View {
 // MARK: - Диаграмма
 
 /// Строки работ: название и мастер — над полосой, во всю ширину; сверху столько дат, сколько помещается; линия — «сегодня».
+/// Полосу подержали и потянули — работа переехала, остальные за ней.
 struct WorkGantt: View {
     let items: [WorkItem]
+    /// Переезд — зелёной чертой, если он недалеко от конца работ.
+    var moveIn: Date? = nil
     var open: (WorkItem) -> Void
+    /// Перенести работу на столько дней; nil — только смотреть.
+    var move: ((WorkItem, Int) -> Void)? = nil
+    @GestureState private var pull: Pull?
     @ScaledMetric(relativeTo: .subheadline) private var row: CGFloat = 66
     @ScaledMetric(relativeTo: .footnote) private var label: CGFloat = 56
 
     private let head: CGFloat = 24
 
-    var body: some View {
+    private struct Pull: Equatable { let id: UUID; var days: Int }
+
+    /// Как станет, если отпустить сейчас.
+    private var shown: [WorkItem] {
+        guard let pull else { return items }
+        return ScheduleShift.move(items, id: pull.id, days: pull.days).items
+    }
+
+    /// Шкала — по графику до переноса: пока тянут, даты под пальцем не ползут.
+    private func scale(_ width: CGFloat) -> Chart {
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: items.map(\.start).min() ?? Date())
         let last = calendar.startOfDay(for: items.map(\.end).max() ?? Date())
         let week = calendar.date(byAdding: .day, value: 6, to: start) ?? last
-        let finish = max(last, week)
+        var finish = max(last, week)
+        let far = calendar.date(byAdding: .day, value: 45, to: last) ?? last
+        if let moveIn, moveIn > finish, moveIn < far { finish = calendar.startOfDay(for: moveIn) }
+        return Chart(start: start, finish: finish, width: width)
+    }
+
+    var body: some View {
+        let shown = self.shown
         GeometryReader { proxy in
-            let chart = Chart(start: start, finish: finish, width: proxy.size.width)
+            let chart = scale(proxy.size.width)
             ZStack(alignment: .topLeading) {
+                breaks(chart)
                 grid(chart)
                 VStack(spacing: 0) {
                     Color.clear.frame(height: head)
-                    ForEach(items) { item in line(item, chart) }
+                    ForEach(shown) { item in line(item, chart) }
                 }
                 today(chart)
+                goal(chart)
             }
         }
+        .sensoryFeedback(.selection, trigger: pull?.days)
         .frame(height: CGFloat(items.count) * row + head)
         .accessibilityElement(children: .contain)
     }
@@ -357,6 +387,31 @@ struct WorkGantt: View {
         .accessibilityHidden(true)
     }
 
+    /// Новогодние и другие праздники подряд: в эти дни не работают.
+    @ViewBuilder private func breaks(_ chart: Chart) -> some View {
+        if AppLanguage.isRussian {
+            let spans = ScheduleShift.breaks(from: chart.start, to: chart.finish, isHoliday: ProposalSchedule.isHoliday)
+            ForEach(spans, id: \.lowerBound) { span in
+                let x = chart.x(span.lowerBound), width = chart.x(span.upperBound) - x + chart.perDay
+                Rectangle().fill(Theme.panelRaised).frame(width: width, height: CGFloat(items.count) * row).offset(x: x, y: head)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder private func goal(_ chart: Chart) -> some View {
+        if let moveIn, moveIn >= chart.start, Calendar.current.startOfDay(for: moveIn) <= chart.finish {
+            Path { path in
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: 0, y: CGFloat(items.count) * row + 4))
+            }
+            .stroke(Theme.success, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 5]))
+            .frame(width: 2, height: CGFloat(items.count) * row + 4)
+            .offset(x: chart.x(moveIn) + chart.perDay / 2, y: head - 4)
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+
     @ViewBuilder private func today(_ chart: Chart) -> some View {
         let now = Calendar.current.startOfDay(for: Date())
         if now >= chart.start, now <= chart.finish {
@@ -366,21 +421,57 @@ struct WorkGantt: View {
     }
 
     private func line(_ item: WorkItem, _ chart: Chart) -> some View {
-        let late = item.isLate()
-        return Button { Haptics.tap(); open(item) } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                (Text(item.titleWithPlace).font(.subheadline.weight(.semibold)).foregroundStyle(late ? Theme.danger : Theme.ink)
-                    + Text(item.assignee.isEmpty ? "" : " · " + item.assignee).font(.subheadline).foregroundStyle(Theme.muted))
-                    .lineLimit(1).minimumScaleFactor(0.85)
-                bar(item, width: chart.length(item)).offset(x: chart.x(item.start))
-                Text(caption(item, late: late)).font(.footnote).foregroundStyle(late ? Theme.danger : Theme.muted).lineLimit(1)
-            }
-            .frame(width: chart.width, height: row, alignment: .leading)
-            .background(Theme.panel.opacity(0.001))
-            .contentShape(Rectangle())
+        let late = item.isLate(), pulled = pull?.id == item.id
+        return VStack(alignment: .leading, spacing: 5) {
+            (Text(item.titleWithPlace).font(.subheadline.weight(.semibold)).foregroundStyle(late ? Theme.danger : Theme.ink)
+                + Text(item.assignee.isEmpty ? "" : " · " + item.assignee).font(.subheadline).foregroundStyle(Theme.muted))
+                .lineLimit(1).minimumScaleFactor(0.85)
+            bar(item, width: chart.length(item))
+                .scaleEffect(y: pulled ? 1.4 : 1)
+                .padding(.vertical, 8).contentShape(Rectangle())
+                .gesture(pulling(item, chart), including: movable(item) ? .all : .subviews)
+                .padding(.vertical, -8)
+                .offset(x: chart.x(item.start))
+            Text(caption(item, late: late)).font(.footnote).foregroundStyle(pulled ? Theme.accent : late ? Theme.danger : Theme.muted).lineLimit(1)
         }
-        .buttonStyle(.plain)
+        .frame(width: chart.width, height: row, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { Haptics.tap(); open(item) }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .modifier(MoveActions(on: movable(item)) { move?(item, $0) })
+    }
+
+    private func movable(_ item: WorkItem) -> Bool { move != nil && item.kind == .work && item.status != .done }
+
+    /// Подержать и тянуть: без удержания палец листает страницу.
+    private func pulling(_ item: WorkItem, _ chart: Chart) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.22).sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($pull) { value, state, _ in
+                guard case .second(true, let drag) = value else { return }
+                state = Pull(id: item.id, days: days(drag, chart))
+            }
+            .onEnded { value in
+                guard case .second(true, let drag) = value else { return }
+                let shift = days(drag, chart)
+                if shift != 0 { move?(item, shift) }
+            }
+    }
+
+    private func days(_ drag: DragGesture.Value?, _ chart: Chart) -> Int {
+        Int(((drag?.translation.width ?? 0) / max(chart.perDay, 1)).rounded())
+    }
+
+    /// VoiceOver: перенести без жеста.
+    private struct MoveActions: ViewModifier {
+        let on: Bool
+        let move: (Int) -> Void
+
+        func body(content: Content) -> some View {
+            if on {
+                content.accessibilityAction(named: Text("На день позже")) { move(1) }.accessibilityAction(named: Text("На день раньше")) { move(-1) }
+            } else { content }
+        }
     }
 
     private func caption(_ item: WorkItem, late: Bool) -> String {
@@ -565,6 +656,7 @@ struct WorkItemDetailView: View {
                 CrewDoneCard(id: item.id, titled: false)
                 state(item)
                 if item.kind == .work { worker(item) }
+                if item.status != .done { WorkStartCard(item: item) { thing, on in update { $0.set(thing, on) } } }
                 photos(item)
                 linked(item)
             }

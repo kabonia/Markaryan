@@ -963,6 +963,8 @@ struct MaketA2Route: View {
             } else {
                 switch route {
                 case "docs": NavigationStack { DocumentsView() }
+                case "plan": PlaceRoute(place: .schedule)
+                case "plan-work": PlaceRoute(place: store.objectWorks.schedule.first { $0.status == .waiting }.map { .work($0.id) } ?? .schedule)
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "flat": PlaceRoute(place: .objectMap)
                 case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
@@ -989,6 +991,7 @@ struct MaketA2Route: View {
                 MaketObjectArchive.shared.trash(store.addObject(name: name, kind: kind), at: Date().addingTimeInterval(-days * 86_400))
             }
         case "advice": AllFunctionsView.startsAdvising = true
+        case "plan", "plan-work": fillSchedule()
         case "hands-step": HomeDemo.sheet = "hands"
         case "nika-log":
             AIActionLog.shared.record(source: .voice, tool: "spend", title: "Трата 5 400 ₽ — краска", said: "запиши краску, пять четыреста", project: store.activeProjectID)
@@ -1003,6 +1006,23 @@ struct MaketA2Route: View {
         case "nothing": AppSearchView.startQuery = "ъъъ"
         default: break
         }
+    }
+
+    /// График на полтора месяца: сделанное, идущее, ждущее, доставка и день переезда.
+    private func fillSchedule() {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: Date())
+        func day(_ shift: Int) -> Date { calendar.date(byAdding: .day, value: shift, to: today) ?? today }
+        store.updateWorks { book in
+            book.schedule = [
+                WorkItem(title: "Электрика", start: day(-12), end: day(-7), status: .done, progress: 1, assignee: "Марат"),
+                WorkItem(title: "Паркет", place: "гостиная", start: day(-2), end: day(3), status: .inProgress, progress: 0.6, assignee: "Ильдар"),
+                WorkItem(title: "Привезут плитку", start: day(4), end: day(4), kind: .event),
+                WorkItem(title: "Плитка", place: "ванная", start: day(5), end: day(10), assignee: "Николай"),
+                WorkItem(title: "Покраска", start: day(16), end: day(22), assignee: "Лена"),
+                WorkItem(title: "Кухня и двери", start: day(24), end: day(30)),
+            ]
+        }
+        store.passport.moveIn = day(39)
     }
 
     /// Пример кладётся как объект целиком (`replaceWorkspace`) — как при загрузке объекта, без системного вопроса

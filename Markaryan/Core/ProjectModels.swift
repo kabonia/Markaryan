@@ -26,11 +26,13 @@ struct ObjectPassport: Codable, Equatable {
     /// Точка объекта на карте (адрес выбран из подсказок); nil — не известна.
     var latitude: Double? = nil
     var longitude: Double? = nil
+    /// Когда переезд: от него график считает запас дней.
+    var moveIn: Date? = nil
 
     // Чтение — поле за полем (init(from:) в расширении ниже): неизвестный тип объекта из новой версии не теряет паспорт.
     fileprivate enum CodingKeys: String, CodingKey {
         case name, address, stage, area, notes, kind, kindSource, kindConfidence, kindAsked, kindAskShown, floor, floorsInBuilding, outlook
-        case latitude, longitude
+        case latitude, longitude, moveIn
     }
 }
 
@@ -639,6 +641,7 @@ extension ObjectPassport {
         outlook = LossyDecoding.optional(c, .outlook)
         latitude = LossyDecoding.optional(c, .latitude)
         longitude = LossyDecoding.optional(c, .longitude)
+        moveIn = LossyDecoding.optional(c, .moveIn)
     }
 }
 
@@ -1118,6 +1121,8 @@ extension ProjectWorkspace {
             }
         }
         if mode != .restore {
+            // У нового объекта свой переезд.
+            out.passport.moveIn = nil
             out.milestones = milestones.map { milestone in
                 var reset = milestone
                 reset.completed = false

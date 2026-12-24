@@ -429,6 +429,36 @@ check(filled.fill(estimate, .addMissing) == 0, "переименованная �
 check(filled.fill(estimate, .replace) == 2 && filled.schedule.map(\.kind).filter { $0 == .event }.count == 1, "заменили, доставка осталась")
 check(filled.fill([], .replace) == 0 && filled.schedule.count == 3, "из пустой сметы график не стираем")
 
+// Перенести работу: остальные едут за ней, сделанное и доставки — на месте.
+
+var route: [WorkItem] = [WorkItem(id: id(501), title: "Электрика", start: t0 - 9 * day, end: t0 - 5 * day, status: .done),
+                        WorkItem(id: id(502), title: "Паркет", start: t0 - day, end: t0 + 2 * day, status: .inProgress),
+                        WorkItem(id: id(503), title: "Привезут плитку", start: t0 + 4 * day, end: t0 + 4 * day, kind: .event),
+                        WorkItem(id: id(504), title: "Плитка", start: t0 + 5 * day, end: t0 + 8 * day),
+                        WorkItem(id: id(505), title: "Покраска", start: t0 + 12 * day, end: t0 + 15 * day)]
+func starts(_ items: [WorkItem]) -> [Int] { items.map { Int(($0.start.timeIntervalSince(t0) / day).rounded()) } }
+func shift(_ who: Int, _ days: Int) -> ScheduleShift.Result { ScheduleShift.move(route, id: id(who), days: days, today: t0, calendar: utc) }
+check(starts(shift(504, 3).items) == [-9, -1, 4, 8, 15] && shift(504, 3).others == 1, "плитка на три дня позже — покраска за ней, доставка на месте")
+check(starts(shift(502, 1).items) == [-9, 0, 4, 6, 13] && shift(502, 1).others == 2, "идущую работу продлили — едет всё, что за ней")
+check(shift(502, -1).days == 0 && shift(501, 2).days == 0 && shift(599, 2).days == 0, "начатую назад и сделанную не двигаем")
+check(shift(504, -1).days == -1 && starts(shift(504, -9).items) == [-9, -1, 4, 3, 10], "раньше — не раньше, чем закончат паркет")
+check(starts(shift(505, -30).items).last == 9 && shift(505, 0).items == route, "покраска не налезает на плитку; ноль — ничего")
+check(ScheduleShift.room([route[3]], route[3], today: t0, calendar: utc) == 5, "перед работой пусто — можно начать сегодня")
+check(ScheduleShift.before(route, route[4], calendar: utc).map(\.title) == ["Плитка", "Паркет"] && ScheduleShift.before(route, route[1], calendar: utc).isEmpty, "чего ждёт работа")
+check(ScheduleShift.spare(route, moveIn: t0 + 24 * day, calendar: utc) == 9 && ScheduleShift.spare(route, moveIn: t0 + 12 * day, calendar: utc) == -3
+      && ScheduleShift.spare([], moveIn: t0, calendar: utc) == nil, "запас до переезда")
+route.append(WorkItem(title: "Диван", start: t0 + 40 * day, end: t0 + 40 * day, kind: .event))
+check(ScheduleShift.spare(route, moveIn: t0 + 24 * day, calendar: utc) == 9, "доставка после ремонта конец работ не отодвигает")
+let holidays = ScheduleShift.breaks(from: t0, to: t0 + 20 * day, isHoliday: { let n = Int($0.timeIntervalSince(utc.startOfDay(for: t0)) / day); return (3...6).contains(n) || n == 10 }, calendar: utc)
+check(holidays.count == 1 && holidays[0].upperBound.timeIntervalSince(holidays[0].lowerBound) == 3 * day, "праздники полосой, одинокий день не рисуем")
+var prepared = route[3]
+prepared.set(.material, true); prepared.set(.master, true); prepared.set(.master, false); prepared.set(.material, true)
+let reread = try! JSONDecoder().decode(WorkItem.self, from: JSONEncoder().encode(prepared))
+check(prepared.prep == ["material"] && reread == prepared && !reread.has(.place), "что нужно к началу — хранится")
+var mould = ObjectWorks()
+mould.schedule = [prepared]
+check(mould.template.schedule[0].prep.isEmpty, "у нового объекта по шаблону отметок нет")
+
 // Дела одного мастера: по участнику, а вписанного руками — по имени.
 var crew = ObjectWorks()
 crew.schedule = [WorkItem(title: "Плитка", start: t0, end: t0, assigneeID: id(201), assignee: "Иван"), WorkItem(title: "Свет", start: t0, end: t0, assignee: " иван "),

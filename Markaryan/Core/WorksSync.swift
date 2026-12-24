@@ -320,6 +320,7 @@ extension ObjectWorks {
             var reset = item
             reset.status = .waiting
             reset.progress = 0
+            reset.prep = []
             return reset
         }
         return clean
