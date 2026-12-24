@@ -673,6 +673,7 @@
 		C16B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift */; };
 		C13953200FBDB1F48B5B4B97 /* Markaryan/Views/SpendingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23953200FBDB1F48B5B4B97 /* Markaryan/Views/SpendingView.swift */; };
 		C15C8810771799C8276CC0C9 /* Markaryan/Views/MoneyKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25C8810771799C8276CC0C9 /* Markaryan/Views/MoneyKit.swift */; };
+		C1B80F5DB438B0EAE1BB1647 /* Markaryan/Views/TabCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B80F5DB438B0EAE1BB1647 /* Markaryan/Views/TabCards.swift */; };
 		C1927A7352620428D52CE524 /* Markaryan/Views/SmetaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2927A7352620428D52CE524 /* Markaryan/Views/SmetaView.swift */; };
 		C1721A457ADFE9FCA960044E /* Markaryan/Views/SmetaSectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2721A457ADFE9FCA960044E /* Markaryan/Views/SmetaSectionsView.swift */; };
 		C1DC6D19353CE0E8FCEBDBAA /* Markaryan/Views/SmetaResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DC6D19353CE0E8FCEBDBAA /* Markaryan/Views/SmetaResultView.swift */; };
@@ -1396,6 +1397,7 @@
 		C26B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SpendSheets.swift; sourceTree = "<group>"; };
 		C23953200FBDB1F48B5B4B97 /* Markaryan/Views/SpendingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SpendingView.swift; sourceTree = "<group>"; };
 		C25C8810771799C8276CC0C9 /* Markaryan/Views/MoneyKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MoneyKit.swift; sourceTree = "<group>"; };
+		C2B80F5DB438B0EAE1BB1647 /* Markaryan/Views/TabCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/TabCards.swift; sourceTree = "<group>"; };
 		C2927A7352620428D52CE524 /* Markaryan/Views/SmetaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SmetaView.swift; sourceTree = "<group>"; };
 		C2721A457ADFE9FCA960044E /* Markaryan/Views/SmetaSectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SmetaSectionsView.swift; sourceTree = "<group>"; };
 		C2DC6D19353CE0E8FCEBDBAA /* Markaryan/Views/SmetaResultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SmetaResultView.swift; sourceTree = "<group>"; };
@@ -2225,6 +2227,7 @@
 				C26B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift */,
 				C23953200FBDB1F48B5B4B97 /* Markaryan/Views/SpendingView.swift */,
 				C25C8810771799C8276CC0C9 /* Markaryan/Views/MoneyKit.swift */,
+				C2B80F5DB438B0EAE1BB1647 /* Markaryan/Views/TabCards.swift */,
 				C2927A7352620428D52CE524 /* Markaryan/Views/SmetaView.swift */,
 				C2721A457ADFE9FCA960044E /* Markaryan/Views/SmetaSectionsView.swift */,
 				C2DC6D19353CE0E8FCEBDBAA /* Markaryan/Views/SmetaResultView.swift */,
@@ -3460,6 +3463,7 @@
 				C16B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift in Sources */,
 				C13953200FBDB1F48B5B4B97 /* Markaryan/Views/SpendingView.swift in Sources */,
 				C15C8810771799C8276CC0C9 /* Markaryan/Views/MoneyKit.swift in Sources */,
+				C1B80F5DB438B0EAE1BB1647 /* Markaryan/Views/TabCards.swift in Sources */,
 				C1927A7352620428D52CE524 /* Markaryan/Views/SmetaView.swift in Sources */,
 				C1721A457ADFE9FCA960044E /* Markaryan/Views/SmetaSectionsView.swift in Sources */,
 				C1DC6D19353CE0E8FCEBDBAA /* Markaryan/Views/SmetaResultView.swift in Sources */,

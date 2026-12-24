@@ -387,8 +387,8 @@ struct NikaFloatingOrb: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let touch = OrbPlacement.touch   // зона нажатия: графитовая подложка
-    private let orb: CGFloat = 54     // янтарный шар в ней
+    static let touch = OrbPlacement.touch   // зона нажатия вокруг шара
+    private let orb: CGFloat = 58     // янтарный шар в ней
     static let edge = OrbPlacement.edge     // отступ от края после прилипания
     private var touch: CGFloat { Self.touch }
 
@@ -412,8 +412,8 @@ struct NikaFloatingOrb: View {
 
             NikaOrb(size: orb * scale, isOff: isOff)
                 .frame(width: touch * scale, height: touch * scale)
-                // Графит — тот же, что у плашки: шар в неё и превращается.
-                .background { NikaPlate(shape: Circle()).shadow(color: Color.black.opacity(0.28), radius: 10, x: 0, y: 5) }
+                // Без тёмной подложки: на экране сам золотой шар со своим свечением и мягкой тенью под ним.
+                .background { Circle().fill(Color.black.opacity(0.32)).frame(width: orb * scale, height: orb * scale).blur(radius: 9).offset(y: 7) }
                 .contentShape(Circle())
                 .scaleEffect(dragging ? 1.1 : 1)
                 .background(GeometryReader { frame in

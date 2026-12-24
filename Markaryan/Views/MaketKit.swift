@@ -593,6 +593,8 @@ struct MaketIconTile: View {
     let title: String
     /// На плашке, а не на странице: чуть светлее неё.
     var raised = false
+    /// За плиткой что‑то просрочено: красная точка.
+    var alarm = false
 
     var body: some View {
         VStack(spacing: 7) {
@@ -602,8 +604,10 @@ struct MaketIconTile: View {
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: 78)
         .background(raised ? Theme.panelRaised : Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(alignment: .topTrailing) { if alarm { Circle().fill(Theme.danger).frame(width: 9, height: 9).padding(10) } }
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(alarm ? "просрочено" : ""))
     }
 }
 

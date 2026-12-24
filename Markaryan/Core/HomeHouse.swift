@@ -68,6 +68,68 @@ enum HomePanes {
     }
 }
 
+/// Что за каким окном сейчас: свои комнаты, а на свободных окнах — возможности приложения, в которые ещё не заглядывали.
+/// Окно, на которое можно нажать, всегда отмечено точкой: ночью тёмное стекло на тёмном доме иначе не разглядеть.
+struct HomeWindows: Equatable {
+    /// Комнаты по порядку: какие окна чьи.
+    let groups: [[Int]]
+    /// Окно → возможность, которую ещё не смотрели.
+    let fresh: [Int: Int]
+    /// Окно без комнаты → возможность, которую уже смотрели: в нём горит свет.
+    let known: [Int: Int]
+    /// Сколько возможностей впереди.
+    let left: Int
+
+    init(rooms: Int, seen: Set<Int>, features: Int = HomePanes.windows) {
+        groups = HomePanes.groups(rooms)
+        let taken = Set(groups.flatMap { $0 })
+        let all = Array(0..<features), unseen = all.filter { !seen.contains($0) }
+        let free = all.filter { !taken.contains($0) }
+        fresh = Self.placed(unseen, on: free)
+        let dark = fresh
+        known = Dictionary(uniqueKeysWithValues: free.filter { dark[$0] == nil }.map { ($0, $0) })
+        left = unseen.count
+    }
+
+    /// Возможность стоит на своём месте, пока оно свободно; остальные занимают освободившиеся по порядку.
+    static func placed(_ unseen: [Int], on free: [Int]) -> [Int: Int] {
+        var out: [Int: Int] = [:]
+        for item in unseen where free.contains(item) { out[item] = item }
+        var rest = unseen.filter { out[$0] == nil }
+        for place in free where out[place] == nil && !rest.isEmpty { out[place] = rest.removeFirst() }
+        return out
+    }
+
+    /// Окно комнаты, на котором стоит её точка, — среднее.
+    func middle(_ room: Int) -> Int { groups[room][groups[room].count / 2] }
+
+    enum Look: Equatable { case room(Int), feature(Int), empty }
+    /// Что откроет касание окна.
+    func look(_ pane: Int) -> Look {
+        if let room = groups.firstIndex(where: { $0.contains(pane) }) { return .room(room) }
+        return (fresh[pane] ?? known[pane]).map { .feature($0) } ?? .empty
+    }
+}
+
+/// Точки на снимке комнаты — у квартиры вместо дома. Координаты на снимке шириной 390 и высотой 306.
+enum HomeFlatSpots {
+    static let points: [HomePanes.Point] = [(62, 205), (195, 236), (345, 160), (300, 226), (118, 150), (252, 158)].map { HomePanes.Point(x: $0.0, y: $0.1) }
+
+    /// Место → возможность, которую ещё не смотрели.
+    static func fresh(seen: Set<Int>, features: Int = HomePanes.windows) -> [Int: Int] {
+        HomeWindows.placed((0..<features).filter { !seen.contains($0) }, on: Array(points.indices))
+    }
+
+    /// Какой точки коснулись.
+    static func spot(x: Double, y: Double, reach: Double = 40) -> Int? {
+        let near = points.indices.map { index -> (index: Int, far: Double) in
+            let dx = points[index].x - x, dy = points[index].y - y
+            return (index, (dx * dx + dy * dy).squareRoot())
+        }.min { $0.far < $1.far }
+        return near.flatMap { $0.far <= reach ? $0.index : nil }
+    }
+}
+
 /// Свет в окне комнаты.
 enum HouseLight: Equatable {
     case dark, dim, on
@@ -141,7 +203,7 @@ struct FirstEvening: Equatable {
         var title: String {
             switch self {
             case .room: return "Снять комнату"
-            case .style: return "Увидеть её в новом стиле"
+            case .style: return "Увидеть новый стиль"
             case .price: return "Узнать цену ремонта"
             }
         }
@@ -158,7 +220,7 @@ struct FirstEvening: Equatable {
         var note: String {
             switch self {
             case .room: return "2 минуты, бесплатно"
-            case .style: return "около минуты, за кредиты"
+            case .style: return "минута, за кредиты"
             case .price: return "сразу, бесплатно"
             }
         }
@@ -195,22 +257,25 @@ struct FirstEvening: Equatable {
         done = rooms == 0 ? 0 : (!styled ? 1 : (!priced ? 2 : 3))
     }
 
-    /// Слова над делами.
-    var title: String {
+    /// Слова над делами. `flat` — квартира: дома с окнами у неё нет.
+    func title(flat: Bool) -> String {
         switch done {
-        case 0: return "Дом пока тёмный"
-        case 1: return "Свет зажёгся"
+        case 0: return flat ? "Начнём с комнаты" : "Дом пока тёмный"
+        case 1: return "Первая комната есть"
         case 2: return "Вот какой она станет"
         default: return "Вы освоились"
         }
     }
 
-    var note: String {
+    /// `room` — «Гостиная, 18 м²», уже переведено.
+    func note(flat: Bool, room: String?) -> String {
         switch done {
-        case 0: return "Три дела на первый вечер, всего минут пять"
-        case 1: return "Комната снята: план и размеры готовы"
-        case 2: return "Новый стиль сохранён. Осталось узнать цену"
-        default: return "Теперь каждое окно — ваша комната. Готова — горит, ждёт вас — мигает"
+        case 0: return "Три дела на вечер, минут пять".tr
+        case 1:
+            guard let room else { return "План и размеры готовы".tr }
+            return room + ". " + (flat ? "План и размеры готовы" : "В доме загорелось окно").tr
+        case 2: return "Стиль сохранён, осталось узнать цену".tr
+        default: return (flat ? "Всё нужное теперь на главном экране" : "Тёмные окна откроете, когда захочется").tr
         }
     }
 }

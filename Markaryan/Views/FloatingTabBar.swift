@@ -246,6 +246,7 @@ struct FloatingTabBar: View {
     /// Вкладка панели: страница и значок; подпись — `AppTab.name`.
     struct Item: Identifiable {
         let id: AppTab
+        /// Для крупной подписи по долгому касанию: рисованный значок туда не поставить.
         let icon: String
     }
 
@@ -335,6 +336,7 @@ struct FloatingTabBar: View {
     @ObservedObject private var state = FloatingTabBarState.shared
     /// Сколько раз выбирали вкладку — от этого подпрыгивает её значок.
     @State private var bounces: [AppTab: Int] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Ширина экрана: от неё — поля и размер плашки поиска.
     @State private var width: CGFloat = 390
     @Namespace private var namespace
@@ -410,10 +412,12 @@ struct FloatingTabBar: View {
             withAnimation(MaketMotion.tab) { tap(item.id) }
         } label: {
             VStack(spacing: 2) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 21, weight: .semibold))
-                    .symbolEffect(.bounce, value: bounces[item.id] ?? 0)
-                    .frame(height: 26)
+                TabGlyph(tab: item.id)
+                    .stroke(style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                    .frame(width: 25, height: 25)
+                    .phaseAnimator([CGFloat(1), 1.18], trigger: reduceMotion ? 0 : bounces[item.id] ?? 0) { glyph, scale in
+                        glyph.scaleEffect(scale)
+                    } animation: { _ in .spring(duration: 0.2) }
                 Text(verbatim: item.id.name)
                     .maketFont(13, .semibold, relativeTo: .footnote)
                     .lineLimit(1)
@@ -451,6 +455,46 @@ struct FloatingTabBar: View {
         .accessibilityLabel(Text("Поиск"))
         .accessibilityAddTraits(searching ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label("Поиск", systemImage: "magnifyingglass") }
+    }
+}
+
+// MARK: - Значки вкладок
+
+/// Значки как в макете, одной линией на сетке 24×24: дом, валик, рубль и каска.
+struct TabGlyph: Shape {
+    let tab: AppTab
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        func lines(_ points: [(CGFloat, CGFloat)], closed: Bool = false) {
+            path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
+            if closed { path.closeSubpath() }
+        }
+        switch tab {
+        case .design:
+            path.addRect(CGRect(x: 4, y: 4.5, width: 13, height: 5))
+            lines([(17, 7), (20, 7), (20, 12), (12, 12), (12, 15)])
+            path.addRect(CGRect(x: 10.5, y: 15, width: 3, height: 6.5))
+        case .money:
+            path.move(to: CGPoint(x: 9, y: 20))
+            path.addLine(to: CGPoint(x: 9, y: 5))
+            path.addLine(to: CGPoint(x: 14, y: 5))
+            path.addArc(center: CGPoint(x: 14, y: 9), radius: 4, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+            path.addLine(to: CGPoint(x: 6.5, y: 13))
+            lines([(6.5, 16.5), (14, 16.5)])
+        case .works:
+            path.move(to: CGPoint(x: 4, y: 16))
+            path.addArc(center: CGPoint(x: 12, y: 16), radius: 8, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+            lines([(2.5, 16), (21.5, 16)])
+            lines([(9.5, 13), (9.5, 8.5)])
+            path.addCurve(to: CGPoint(x: 14.5, y: 8.5), control1: CGPoint(x: 10, y: 6), control2: CGPoint(x: 14, y: 6))
+            path.addLine(to: CGPoint(x: 14.5, y: 13))
+        default:
+            lines([(4, 11), (12, 4.5), (20, 11), (20, 19.5), (4, 19.5)], closed: true)
+            lines([(10, 19.5), (10, 14.5), (14, 14.5), (14, 19.5)])
+        }
+        let scale = min(rect.width, rect.height) / 24
+        return path.applying(CGAffineTransform(translationX: rect.midX - 12 * scale, y: rect.midY - 12 * scale).scaledBy(x: scale, y: scale))
     }
 }
 

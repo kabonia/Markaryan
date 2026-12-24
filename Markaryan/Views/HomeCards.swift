@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Слова по центру под снимком.
 struct HomeWords: View {
-    /// Русские ключи.
+    /// Русский ключ или уже переведённые слова.
     let title: String
     let note: String
 
@@ -26,25 +26,35 @@ struct HomeWords: View {
 
 struct HomeSteps: View {
     let evening: FirstEvening
+    /// Все три сделаны: что получилось — числами вместо списка.
+    var numbers: [(value: String, label: String)] = []
     /// Все три сделаны — «к моему дому»: карточка уходит навсегда.
     var finish: () -> Void = {}
     let open: (FirstEvening.Step) -> Void
     @Environment(\.openPlace) private var place
 
-    init(evening: FirstEvening, finish: @escaping () -> Void = {}, open: @escaping (FirstEvening.Step) -> Void) {
+    init(evening: FirstEvening, numbers: [(value: String, label: String)] = [], finish: @escaping () -> Void = {}, open: @escaping (FirstEvening.Step) -> Void) {
         self.evening = evening
+        self.numbers = numbers
         self.finish = finish
         self.open = open
     }
 
     var body: some View {
-        VStack(spacing: 4) {
-            MaketRuler(progress: Double(evening.done) / 3, marks: 3, height: 18).padding(.horizontal, 10).padding(.bottom, 6)
-            ForEach(FirstEvening.Step.allCases) { row($0) }
-            button.padding(.top, 8)
+        if evening.isOver {
+            VStack(spacing: 14) {
+                if !numbers.isEmpty { MaketNumbers(items: numbers) }
+                button
+            }
+        } else {
+            VStack(spacing: 4) {
+                MaketRuler(progress: Double(evening.done) / 3, marks: 3, minor: 20, height: 18).padding(.horizontal, 10).padding(.bottom, 6)
+                ForEach(FirstEvening.Step.allCases) { row($0) }
+                button.padding(.top, 8)
+            }
+            .padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 10)
+            .softCard()
         }
-        .padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 10)
-        .softCard()
     }
 
     private func row(_ step: FirstEvening.Step) -> some View {
@@ -92,30 +102,21 @@ struct HomeSteps: View {
 
 struct HomeNextCard: View {
     let choice: NextStep.Choice
-    /// Стены ещё открыты, а труб и проводов на снимках нет.
-    let pipes: Bool
     @Environment(\.openPlace) private var open
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var step: NextStep { choice.step }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(spacing: 0) {
-                // Карточка целиком ведёт туда же, куда жёлтая кнопка: в перчатке по кнопке можно и не попасть.
-                Button { Haptics.tap(); open(step.open) } label: { deal }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                    .accessibilityElement(children: .combine)
-                links
-            }
-            .padding(10)
-            .softCard()
-            if pipes {
-                MaketActionGroup {
-                    MaketActionRow(symbol: "camera", title: HiddenWorksHint.text, detail: "Скрытые работы", clip: "photo") { open(.files) }
-                }
-            }
+        VStack(spacing: 0) {
+            // Карточка целиком ведёт туда же, куда жёлтая кнопка: в перчатке по кнопке можно и не попасть.
+            Button { Haptics.tap(); open(step.open) } label: { deal }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .accessibilityElement(children: .combine)
+            links
         }
+        .padding(10)
+        .softCard()
     }
 
     private var deal: some View {
@@ -163,45 +164,6 @@ struct HomeFinished: View {
             Button { Haptics.tap(); open(.newObject) } label: { MaketButtonFace(title: "Начать новый объект", kind: .second) }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         }
-    }
-}
-
-// MARK: - Этап ремонта
-
-struct HomeStage: View {
-    let readiness: ObjectReadiness
-    @Environment(\.openPlace) private var open
-
-    var body: some View {
-        Button { Haptics.tap(); open(.repairPath) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) { title; Spacer(minLength: 0); note }
-                    VStack(alignment: .leading, spacing: 2) { title; note }
-                }
-                MaketRuler(progress: readiness.ruler).accessibilityHidden(true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.99))
-        .accessibilityHint(Text("Путь ремонта"))
-        .padding(.horizontal, 2)
-    }
-
-    private var title: some View {
-        Text(verbatim: readiness.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-            .lineLimit(2).multilineTextAlignment(.leading)
-    }
-
-    /// Срок или «работ сделано 40 %»; сказать нечего — куда ведёт касание.
-    private var note: some View {
-        HStack(spacing: 4) {
-            Text(verbatim: readiness.note() ?? "Путь ремонта".tr).lineLimit(1)
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-        }
-        .font(.subheadline).foregroundStyle(readiness.isLate() ? Theme.danger : Theme.muted)
     }
 }
 

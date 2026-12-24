@@ -113,12 +113,6 @@ enum AppCatalog {
 
     // MARK: Полки: ровно по четыре функции, имя и ролик — из каталога
 
-    /// «Измерить» на «Доме» — по типу объекта и телефону: что на этом iPhone не работает, на полку не ставим.
-    static func measureShelf(_ kind: ProjectKind, pro: Bool) -> [AppSpot] {
-        let third: AppSpot = kind == .house && pro ? .houseOutside : .planPhoto
-        return [.scanRoom, .ruler, third, pro ? .item3D : .roomBySize]
-    }
-
     /// «Всё об объекте».
     static let objectShelf: [AppSpot] = [.files, .documents, .passport, .send]
 

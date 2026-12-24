@@ -24,8 +24,10 @@ struct HouseScene: View {
     var lights: [Int: HouseLight] = [:]
     /// Дом готов: горит всё, и узкие окна сбоку тоже.
     var allLit = false
-    /// Окна с белой точкой: сюда можно нажать, а внутри ещё не были.
+    /// Окна с белой точкой: внутри ещё не были.
     var dots: [Int] = []
+    /// Окна с жёлтой точкой: за ними свои комнаты.
+    var rooms: [Int] = []
     var zoom: Int?
     /// Насколько поднять снимок: в карточке пониже сразу видно окна, а не сосны.
     var lift: Double = 0
@@ -80,7 +82,8 @@ struct HouseScene: View {
             if !dim.isEmpty { lit(dim).opacity(HouseLight.dim.strength) }
             if !full.isEmpty { lit(full) }
             if !waiting.isEmpty { Pulse(calm: reduceMotion) { PanesShape(panes: waiting).stroke(Theme.sceneAccent, style: StrokeStyle(lineWidth: 9 * k, lineJoin: .round)) } }
-            ForEach(dots, id: \.self) { pane in dot(HomePanes.center(pane), k) }
+            ForEach(dots, id: \.self) { pane in dot(HomePanes.center(pane), k, own: false) }
+            ForEach(rooms, id: \.self) { pane in dot(HomePanes.center(pane), k, own: true) }
         }
         .frame(width: HomePanes.width * k, height: HomePanes.height * k)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.7), value: lights)
@@ -91,11 +94,60 @@ struct HouseScene: View {
         Image(time.pictures.lit).resizable().mask { PanesShape(panes: panes) }.transition(.opacity)
     }
 
-    private func dot(_ at: HomePanes.Point, _ k: Double) -> some View {
-        Circle().fill(Theme.onScene.opacity(0.92))
-            .frame(width: 15, height: 15)
-            .background { Circle().fill(Theme.onScene.opacity(0.24)).frame(width: 28, height: 28) }
-            .position(x: at.x * k, y: at.y * k)
+    private func dot(_ at: HomePanes.Point, _ k: Double, own: Bool) -> some View {
+        SceneDot(own: own, calm: reduceMotion).position(x: at.x * k, y: at.y * k)
+    }
+}
+
+/// Точка «сюда можно нажать»: белая дышит — ещё не смотрели, жёлтая стоит — своя комната.
+struct SceneDot: View {
+    let own: Bool
+    let calm: Bool
+    @State private var small = false
+
+    var body: some View {
+        let tint = own ? Theme.sceneAccent : Theme.onScene
+        Circle().fill(tint.opacity(own ? 1 : 0.95))
+            .frame(width: 17, height: 17)
+            .background { Circle().fill(tint.opacity(0.28)).frame(width: 31, height: 31) }
+            .scaleEffect(small ? 0.68 : 1)
+            .opacity(small ? 0.7 : 1)
+            .animation(calm || own ? nil : .easeInOut(duration: 1.15).repeatForever(autoreverses: true), value: small)
+            .onAppear { if !calm, !own { small = true } }
+    }
+}
+
+/// Квартира: снимок комнаты вместо дома. Точки — возможности, в которые ещё не заглядывали; остальной снимок — своя квартира.
+struct FlatScene: View {
+    /// Стиль уже выбран: вместо голых стен — какой она станет.
+    let styled: Bool
+    let dots: [Int]
+    let onSpot: (Int) -> Void
+    let onPicture: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { box in
+            let k = box.size.width / 390
+            // В карточке пониже точки поднимаются вместе с кадром.
+            let up = max(0, 306 * k - box.size.height)
+            ZStack(alignment: .topLeading) {
+                Color.clear.overlay {
+                    if styled { MaketClipPicture(clip: "home-living") } else { Image("room-before").resizable().scaledToFill() }
+                }
+                .clipped()
+                ForEach(dots, id: \.self) { spot in
+                    SceneDot(own: false, calm: reduceMotion)
+                        .position(x: HomeFlatSpots.points[spot].x * k, y: HomeFlatSpots.points[spot].y * k - up)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { point in
+                if let spot = HomeFlatSpots.spot(x: point.x / k, y: (point.y + up) / k), dots.contains(spot) { onSpot(spot) } else { onPicture() }
+            }
+        }
+        .clipped()
+        .accessibilityHidden(true)
     }
 }
 
@@ -179,9 +231,9 @@ struct HomeHero<Scene: View>: View {
     @ViewBuilder private var shade: some View {
         if bleeds {
             ZStack {
-                LinearGradient(stops: [.init(color: Color.black.opacity(0.72), location: 0), .init(color: Color.black.opacity(0.5), location: 0.22), .init(color: Color.black.opacity(0), location: 0.5)],
+                LinearGradient(stops: [.init(color: Color.black.opacity(0.62), location: 0), .init(color: Color.black.opacity(0.4), location: 0.2), .init(color: Color.black.opacity(0), location: 0.42)],
                                startPoint: .top, endPoint: .bottom)
-                LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.6), .init(color: Theme.background, location: 1)],
+                LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.68), .init(color: Theme.background, location: 1)],
                                startPoint: .top, endPoint: .bottom)
             }
         } else if chip != nil || pages > 1 {

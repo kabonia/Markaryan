@@ -1,9 +1,9 @@
 import SwiftUI
 
 // MARK: - Вкладка «Дом»: мой объект
-// Сверху дом с окнами (у квартиры — её макет), под ним одно дело. Пусто — «Три дела на вечер»; есть хоть что‑то — новости мастеров,
-// «Часто берёте», этап, комнаты и две полки. Сам снимок и «окно крупно» — HomeHouseScene.swift, карточки — HomeCards.swift.
-// Что показать, считают Core/RepairPath (этап и срок), Core/NextStep («Дальше»), Core/RoomWorkState и Core/AppCatalog (полки).
+// Сверху дом с окнами (у квартиры — её снимок с точками), под ним одно дело. Пусто — «Три дела на вечер»; есть хоть что‑то —
+// «Часто берёте», комнаты и полка объекта. Новости мастеров, незаконченное и готовое живут в «Работах», рост цен — в «Деньгах». Сам снимок и «окно крупно» — HomeHouseScene.swift, карточки — HomeCards.swift.
+// Что показать, считают Core/RepairPath (что уже сделано), Core/NextStep («Дальше»), Core/RoomWorkState и Core/AppCatalog (полки).
 
 struct HomeRootView: View {
     @EnvironmentObject private var store: AppStore
@@ -11,7 +11,6 @@ struct HomeRootView: View {
     @Environment(\.openPlace) private var open
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var width
-    @State private var unsentScans = 0
     /// «Ваши объекты теперь здесь» — один раз и только тем, у кого объекты уже были: вкладки «Объекты» больше нет.
     @AppStorage("hint.objectsInHeader") private var hintSeen = false
     @State private var showsHint = false
@@ -30,7 +29,7 @@ struct HomeRootView: View {
     var body: some View {
         let path = MaketPath.active(store)
         let states = RoomWorkState.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks)
-        PhotoTabPage(tab: .home, shows: !simple) { hero(states) } column: {
+        PhotoTabPage(tab: .home, shows: !simple) { hero(states, styled: path.designs > 0) } column: {
             if showsHint { MovedObjectsHint { withAnimation(.snappy) { showsHint = false } } }
             if simple {
                 HomeSimple(choice: NextStep.active(store)) { withAnimation(.snappy) { simple = false } }
@@ -42,7 +41,6 @@ struct HomeRootView: View {
         .helperScreen("Дом")
         // Потянули вниз — цены, возможности ИИ и остаток кредитов сразу; что обновилось, говорит плашка.
         .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
-        .task { await countScans() }
         // Этап «Закупка», «Дальше» и «пуст ли объект» знают о покупках только отсюда: список лежит файлом.
         .task(id: store.activeProjectID) { await PurchaseFacts.shared.refresh(store) }
         .fullScreenCover(item: $peek) { item in
@@ -58,9 +56,6 @@ struct HomeRootView: View {
             hintSeen = true
             showsHint = !store.isFreshStart
         }
-        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
-            unsentScans = HouseScanStore.pending().count
-        }
     }
 
     private var began: String { (store.activeProjectID ?? AppStore.looseWorkID).uuidString }
@@ -73,45 +68,36 @@ struct HomeRootView: View {
     /// Квартиру или помещение назвали сами — вместо дома стоит их макет.
     private var isFlat: Bool { store.objectKind != .house && !store.isKindGuess }
 
-    @ViewBuilder private func hero(_ states: [UUID: RoomWorkState]) -> some View {
+    @ViewBuilder private func hero(_ states: [UUID: RoomWorkState], styled: Bool) -> some View {
         let objects = store.listedObjects
         let page = objects.firstIndex { $0.id == store.activeProjectID } ?? 0
-        let groups = HomePanes.groups(windowRooms.count)
-        let lights = lit(states, groups)
+        let seen = HomeWindow.seen(seenWindows)
+        let windows = HomeWindows(rooms: windowRooms.count, seen: seen)
         let waits = windowRooms.indices.first { states[windowRooms[$0].id] == .done }
         let ready = !states.isEmpty && states.values.allSatisfy { $0 == .accepted }
-        HomeHero(bleeds: bleeds, chip: chip(rooms: !groups.isEmpty),
-                 tag: isFlat || ready ? nil : waits.map { HomeHeroTag(text: String(format: "%@ — примите".tr, windowRooms[$0].name.tr), pane: groups[$0][groups[$0].count / 2]) },
+        HomeHero(bleeds: bleeds, chip: chip(windows),
+                 tag: isFlat || ready ? nil : waits.map { HomeHeroTag(text: String(format: "%@ — примите".tr, windowRooms[$0].name.tr), pane: windows.middle($0)) },
                  pages: objects.count <= 6 ? objects.count : 0, page: page, turn: { turn(objects, from: page, by: $0) }) {
-            if isFlat { flat } else {
-                HouseScene(time: HouseTime(hour: Calendar.current.component(.hour, from: .now)), lights: lights, allLit: ready,
-                           dots: groups.isEmpty ? HomeWindow.all.indices.filter { !HomeWindow.seen(seenWindows).contains($0) } : [],
-                           zoom: zoom, lift: bleeds ? 0 : HomeHeroTag.lift) { pane in look(into: pane, groups) }
+            if isFlat { flat(seen, styled: styled) } else {
+                HouseScene(time: HouseTime(hour: Calendar.current.component(.hour, from: .now)), lights: lit(states, windows), allLit: ready,
+                           dots: windows.fresh.keys.sorted(), rooms: windows.groups.indices.filter { $0 != waits }.map(windows.middle),
+                           zoom: zoom, lift: bleeds ? 0 : HomeHeroTag.lift) { pane in look(into: pane, windows) }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: heroLabel(states)))
         .accessibilityHint(Text(verbatim: isFlat ? "" : "Открыть окно крупно".tr))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { isFlat ? openFlat() : look(into: groups.first?.first ?? 0, groups) }
+        .accessibilityAction { isFlat ? openFlat() : look(into: windows.groups.first?.first ?? 0, windows) }
     }
 
-    /// Макет квартиры; комнат ещё нет — комната, какой она может стать.
-    @ViewBuilder private var flat: some View {
-        let layout = MaketLayout.cached(store.floorPlans)
-        Button { Haptics.tap(); openFlat() } label: {
-            if layout.isEmpty {
-                MaketClipPicture(clip: "home-living")
-            } else {
-                MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
-                               insets: EdgeInsets(top: bleeds ? 126 : 12, leading: 14, bottom: bleeds ? 14 : 12, trailing: 14))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(bleeds ? Theme.background : Theme.heroPanel)
-                    .environment(\.colorScheme, .dark)
-                    .contentShape(Rectangle())
-            }
-        }
-        .buttonStyle(.plain)
+    /// Снимок квартиры с точками; комнаты есть — касание мимо точек открывает её план.
+    private func flat(_ seen: Set<Int>, styled: Bool) -> some View {
+        let fresh = HomeFlatSpots.fresh(seen: seen)
+        return FlatScene(styled: styled, dots: fresh.keys.sorted()) { spot in
+            Haptics.tap()
+            if let feature = fresh[spot] { show(.feature(feature)) }
+        } onPicture: { Haptics.tap(); openFlat() }
     }
 
     private func openFlat() {
@@ -124,26 +110,23 @@ struct HomeRootView: View {
 
     private var area: String { Units.area(store.floorPlans.reduce(0) { $0 + $1.area }, digits: 1) }
 
-    private func lit(_ states: [UUID: RoomWorkState], _ groups: [[Int]]) -> [Int: HouseLight] {
+    private func lit(_ states: [UUID: RoomWorkState], _ windows: HomeWindows) -> [Int: HouseLight] {
         var out: [Int: HouseLight] = [:]
-        if groups.isEmpty {
-            for pane in HomeWindow.seen(seenWindows) { out[pane] = .on }
-        }
-        for (index, panes) in groups.enumerated() {
+        for pane in windows.known.keys { out[pane] = .on }
+        for (index, panes) in windows.groups.enumerated() {
             // Одна‑единственная комната и работ ещё нет: свет зажёгся по‑настоящему, а не вполсилы.
             let light = HouseLight(states[windowRooms[index].id] ?? .notStarted)
-            for pane in panes { out[pane] = light == .dim && groups.count == 1 ? .on : light }
+            for pane in panes { out[pane] = light == .dim && windows.groups.count == 1 ? .on : light }
         }
         return out
     }
 
-    private func chip(rooms: Bool) -> HomeHeroChip? {
+    private func chip(_ windows: HomeWindows) -> HomeHeroChip? {
         if !network.online { return HomeHeroChip(symbol: "wifi.slash", text: "Нет сети, всё сохранится".tr, place: .offline) }
-        guard !rooms else { return nil }
-        let left = HomeWindow.all.count - HomeWindow.seen(seenWindows).count
-        if isFlat { return left == 0 ? nil : HomeHeroChip(symbol: "eye", text: "Что умеет приложение".tr) }
-        if left == HomeWindow.all.count { return HomeHeroChip(symbol: "eye", text: "Нажмите на окно".tr) }
-        return left == 0 ? nil : HomeHeroChip(symbol: "eye", text: String(format: "Впереди ещё %lld".tr, left))
+        // Точек на снимке нет (дом занят своими комнатами или всё посмотрели) — звать некуда.
+        guard windows.left > 0, isFlat || !windows.fresh.isEmpty else { return nil }
+        if windows.left == HomeWindow.all.count { return HomeHeroChip(symbol: "eye", text: (isFlat ? "Нажмите на точку" : "Нажмите на окно").tr) }
+        return HomeHeroChip(symbol: "eye", text: String(format: "Впереди ещё %lld".tr, windows.left))
     }
 
     private func turn(_ objects: [ProjectWorkspace], from page: Int, by step: Int) {
@@ -153,14 +136,13 @@ struct HomeRootView: View {
     }
 
     /// Подъехали к окну и открыли крупно: своя комната, а пока их нет — возможность приложения.
-    private func look(into pane: Int, _ groups: [[Int]]) {
+    private func look(into pane: Int, _ windows: HomeWindows) {
         Haptics.tap()
-        if let room = groups.firstIndex(where: { $0.contains(pane) }) {
-            show(.room(windowRooms[room].id), pane)
-        } else if groups.isEmpty {
-            show(.feature(min(pane, HomeWindow.all.count - 1)), pane)
-        } else {
-            open(.addRoom)
+        switch windows.look(pane) {
+        case .room(let index): show(.room(windowRooms[index].id), pane)
+        case .feature(let index): show(.feature(index), pane)
+        // Дверь — войти: первая комната или снять её.
+        case .empty: if windowRooms.isEmpty { open(.addRoom) } else { open(.allRooms) }
         }
     }
 
@@ -194,34 +176,15 @@ struct HomeRootView: View {
     // MARK: Под снимком
 
     @ViewBuilder private func content(_ path: MaketPath, _ states: [UUID: RoomWorkState]) -> some View {
-        alerts
+        // «Это квартира или дом?» — один раз, когда по адресу и скану не понять; у пустого объекта — под первыми делами.
+        if !store.isActiveObjectBlank { ObjectKindAskChip() }
         let evening = FirstEvening(rooms: store.floorPlans.count, styled: path.designs > 0, priced: path.isDone(.smeta),
                                    working: path.underway || path.worksStarted, mine: beganIn == began)
         if store.isActiveObjectBlank {
             HomeStart(evening: evening ?? FirstEvening(rooms: 0, styled: false, priced: false, working: false, mine: true)!, flat: isFlat)
         } else {
-            HomeObject(path: path, states: states, area: area, evening: evening) { beganIn = "done" }
+            HomeObject(path: path, states: states, area: area, evening: evening, flat: isFlat) { beganIn = "done" }
         }
-    }
-
-    // MARK: Что случилось: скан не ушёл, цены выросли (про сеть говорит плашка на снимке)
-
-    @ViewBuilder private var alerts: some View {
-        if unsentScans > 0 {
-            MaketActionGroup {
-                MaketActionRow(symbol: "icloud.and.arrow.up", title: "Скан дома не отправлен", detail: "Продолжить загрузку", clip: "housescan") {
-                    open(.houseOutside)
-                }
-            }
-        }
-        if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
-        // «Это квартира или дом?» — один раз, когда по адресу и скану не понять; у пустого объекта — под первыми делами.
-        if !store.isActiveObjectBlank { ObjectKindAskChip() }
-    }
-
-    private func countScans() async {
-        unsentScans = HouseScanStore.pending().count
-        await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
     }
 
     // MARK: Внизу
@@ -257,7 +220,7 @@ private struct HomeStart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HomeWords(title: flat ? "Начнём с одной комнаты" : evening.title, note: evening.note)
+            HomeWords(title: evening.title(flat: flat), note: evening.note(flat: flat, room: nil))
             HomeSteps(evening: evening) { _ in open(AppPlace(advised)) }
             if let gift = CreditGift.line(billing.me) {
                 Label { Text(verbatim: gift) } icon: { Image(systemName: "gift.fill").foregroundStyle(Theme.accent) }
@@ -300,6 +263,7 @@ private struct HomeObject: View {
     let states: [UUID: RoomWorkState]
     let area: String
     let evening: FirstEvening?
+    let flat: Bool
     let closeEvening: () -> Void
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var links = ObjectLinks.shared
@@ -312,20 +276,17 @@ private struct HomeObject: View {
         let choice = NextStep.active(store)
         VStack(alignment: .leading, spacing: 14) {
             top(choice)
-            HomeStories(object: store.activeProjectID)
             HomePicksRow().padding(.top, 8)
-            HomeStage(readiness: path.readiness).padding(.top, 8)
             HomeRooms(states: states).padding(.top, 8)
             MaketGlassShelf(title: "Всё об объекте", items: .shelf(AppCatalog.objectShelf, open: open)).padding(.top, 8)
-            MaketGlassShelf(title: "Измерить", items: .shelf(measure, open: open)).padding(.top, 8)
         }
     }
 
     /// Новичку — его три дела, остальным — строка про комнаты и одно «Дальше»; всё сделано — «Дом готов».
     @ViewBuilder private func top(_ choice: NextStep.Choice) -> some View {
         if let evening, !choice.step.isLate {
-            HomeWords(title: evening.title, note: evening.note)
-            HomeSteps(evening: evening, finish: closeEvening) { step in open(place(step)) }
+            HomeWords(title: evening.title(flat: flat), note: evening.note(flat: flat, room: room))
+            HomeSteps(evening: evening, numbers: numbers, finish: closeEvening) { step in open(place(step)) }
         } else if choice.step.kind == .finished {
             HomeWords(title: "Готово, можно жить", note: HomeSummary.line(Array(states.values), area: area) ?? "Все этапы пройдены".tr)
             HomeFinished()
@@ -334,8 +295,19 @@ private struct HomeObject: View {
                 Text(verbatim: line).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
                     .multilineTextAlignment(.center).frame(maxWidth: .infinity)
             }
-            HomeNextCard(choice: choice, pipes: HiddenWorksHint.shows(path: path, plans: store.floorPlans, photos: store.projectPhotos, states: states))
+            HomeNextCard(choice: choice)
         }
+    }
+
+    /// «Гостиная, 18,4 м²» — первая снятая комната.
+    private var room: String? { store.floorPlans.first.map { $0.name.tr + ", " + Units.area($0.area, digits: 1) } }
+
+    /// Что получилось за первый вечер: площадь, стили и цена.
+    private var numbers: [(value: String, label: String)] {
+        guard let plan = store.floorPlans.first else { return [] }
+        var out = [(value: Units.area(plan.area, digits: 1), label: plan.name.tr.lowercased()), (value: "\(plan.proposals.count)", label: "стили".tr)]
+        if path.planned > 0 { out.append((value: MoneyText.short(path.planned), label: "ремонт".tr)) }
+        return out
     }
 
     private func place(_ step: FirstEvening.Step) -> AppPlace {
@@ -345,8 +317,6 @@ private struct HomeObject: View {
         case .price: return store.floorPlans.first.map { .room($0.id, .estimate) } ?? .estimate
         }
     }
-
-    private var measure: [AppPlace] { AppCatalog.measureShelf(store.objectKind, pro: RoomScanView.lidarAvailable) }
 }
 
 // MARK: - Комнаты

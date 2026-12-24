@@ -1,8 +1,8 @@
 import SwiftUI
 
 // MARK: - Вкладка «Деньги»: сколько ушло, одно дело, четыре плитки и расчёты
-// Сверху — «Потрачено», пока трат нет — «Ремонт обойдётся», пока пусто — «Посчитайте ремонт». Под карточкой ровно одно дело:
-// ближайший платёж, купленное без записи или «Снять чек». Счёт и слова — Core/MoneyLedger+App.swift.
+// Сверху — «Осталось» баком, пока трат нет — «Ремонт обойдётся», пока пусто — «Посчитайте ремонт». Под карточкой «Снять чек» и
+// «Записать», ближайший платёж или купленное без записи, четыре плитки и что можно вернуть. Счёт и слова — Core/MoneyLedger+App.swift.
 
 struct MoneyHubView: View {
     @EnvironmentObject private var store: AppStore
@@ -16,12 +16,15 @@ struct MoneyHubView: View {
     @State private var listTick = 0
 
     private enum Window: Identifiable {
-        case limit
+        case limit, spend
         case record(PurchaseDraft)
+        case back([Leftover])
 
         var id: String {
             switch self {
             case .limit: return "limit"
+            case .spend: return "spend"
+            case .back: return "back"
             case .record(let draft): return "record-" + draft.id.uuidString
             }
         }
@@ -38,6 +41,7 @@ struct MoneyHubView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Файла сметы здесь нет, а у другого участника есть: его сумма и дата, а не другая цифра.
                 if let object = store.activeProjectID { HostEstimateCard(object: object) }
+                if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
                 content(store.moneyTop(isEstimated: entry != .ask), entry)
                 reference
             }
@@ -64,14 +68,19 @@ struct MoneyHubView: View {
             start(entry)
         case .estimate:
             estimated
-            limitLink
+            record
             deal
-            MaketClipShelf(items: shelf(entry))
+            tiles
+            leftovers
+            own
             tools
         case .spent:
             spent
+            record
             deal
-            MaketClipShelf(items: shelf(entry))
+            tiles
+            leftovers
+            own
             tools
         }
     }
@@ -79,6 +88,8 @@ struct MoneyHubView: View {
     @ViewBuilder private func window(_ window: Window) -> some View {
         switch window {
         case .limit: BudgetLimitSheet()
+        case .spend: SpendSheetView(sheet: .new(article: nil))
+        case .back(let list): LeftoversSheet(list: list)
         case .record(let draft): SavedListPurchaseSheet(draft: draft)
         }
     }
@@ -121,7 +132,10 @@ struct MoneyHubView: View {
 
     @ViewBuilder private var spent: some View {
         let gauge = store.moneyGauge
-        Button { Haptics.tap(); open(.spending) } label: { MoneyGaugeCard(gauge: gauge) }
+        Button { Haptics.tap(); open(.spending) } label: {
+            // Сравнить не с чем или уже перерасход — остатка нет, показываем траты.
+            if gauge.cap > 0, gauge.left > 0 { MoneyTankCard(gauge: gauge) } else { MoneyGaugeCard(gauge: gauge) }
+        }
             .buttonStyle(PressScaleStyle(scale: 0.99))
             .accessibilityHint(Text("На что ушло"))
         // Сравнить не с чем — предложить вписать бюджет.
@@ -150,14 +164,47 @@ struct MoneyHubView: View {
 
     // MARK: Одно дело
 
-    private var deal: some View {
+    /// Записать трату: чеком или руками.
+    private var record: some View {
+        MaketButtonRow {
+            MaketButton(title: "Снять чек", icon: "camera") { open(.scanReceipt) }
+            MaketButton(title: "Записать", icon: "pencil", primary: false) { sheet = .spend }
+        }
+    }
+
+    /// Ближайший платёж или купленное без записи; «Снять чек» и так стоит кнопкой выше.
+    @ViewBuilder private var deal: some View {
         let next = store.moneyNext
-        return MoneyDealCard(texts: next.texts, clip: clip(next), isLate: isLate(next)) {
-            switch next {
-            case .payment(let line): open(.payment(line.id))
-            case .recordPurchase(let draft): sheet = .record(draft)
-            case .scanReceipt: open(.scanReceipt)
+        if case .scanReceipt = next {} else {
+            MaketPictureDeal(caption: next.texts.caption, title: next.texts.title, button: next.texts.button, clip: clip(next), isLate: isLate(next)) {
+                switch next {
+                case .payment(let line): open(.payment(line.id))
+                case .recordPurchase(let draft): sheet = .record(draft)
+                case .scanReceipt: open(.scanReceipt)
+                }
             }
+        }
+    }
+
+    // MARK: Вернуть лишнее
+
+    @ViewBuilder private var leftovers: some View {
+        let list = store.activeProjectID.flatMap { ShoppingListStore().current($0.uuidString) }.map { Leftover.list($0.items, reserve: $0.reservePercent / 100) } ?? []
+        let sum = Leftover.total(list)
+        if sum > 0 {
+            MoneyBackCard(sum: MoneyText.short(sum), note: list.compactMap(\.until).min().map { String(format: "можно вернуть за лишнее, до %@".tr, $0.mwShort) } ?? "можно вернуть за лишнее".tr) {
+                sheet = .back(list)
+            }
+        }
+    }
+
+    /// Мой бюджет, на что ушло, кто сколько внёс, гарантии.
+    private var own: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "rublesign", title: "Мой бюджет", detail: store.moneyGauge.limit > 0 ? MoneyText.short(store.moneyGauge.limit) : "сколько готовы потратить", separator: true) { sheet = .limit }
+            PlaceRow(.spending, "chart.pie", "На что ушло", "работа, материалы, мебель")
+            PlaceRow(.contributions, "person.2", "Кто сколько внёс", "если платите вдвоём")
+            PlaceRow(.warranties, "checkmark.seal", "Гарантии", "сроки и чеки на технику и работы", last: true)
         }
     }
 
@@ -175,6 +222,15 @@ struct MoneyHubView: View {
     }
 
     // MARK: Плитки
+
+    private var tiles: some View {
+        MaketIconTiles {
+            PlaceLink(place: .payments) { MaketIconTile(symbol: "calendar.badge.clock", title: "Платежи") }
+            PlaceLink(place: .shopping) { MaketIconTile(symbol: "cart", title: "Закупка") }
+            PlaceLink(place: .receipts) { MaketIconTile(symbol: "doc.text", title: "Чеки") }
+            PlaceLink(place: .estimate) { MaketIconTile(symbol: "plus.forwardslash.minus", title: "Смета") }
+        }
+    }
 
     private func shelf(_ entry: SmetaEntry) -> [MaketGlassFunction] {
         let progress = store.activeProjectID.flatMap { ShoppingListStore().progress($0.uuidString) }
@@ -218,8 +274,6 @@ struct MoneyHubView: View {
         return VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Справочно")
             MaketActionGroup {
-                PlaceRow(.warranties, "checkmark.seal", "Гарантии", "сроки и чеки на технику и работы", clip: "archive")
-                PlaceRow(.contributions, "person.2", "Кто сколько внёс", "если платите вдвоём", clip: "crew")
                 PlaceRow(.priceSources, "building.columns", "Откуда цены", "город, источники и дата", clip: "docs")
                 PlaceRow(.myCalculations, "clock.arrow.circlepath", "Мои расчёты", "всё, что вы посчитали", clip: "archive", value: saved > 0 ? "\(saved)" : nil)
                 PlaceRow(.priceList, "list.bullet.rectangle", "Прайс работ", "расценки и ваши цены", clip: "roller")
@@ -227,37 +281,5 @@ struct MoneyHubView: View {
             }
         }
         .padding(.top, 8)
-    }
-}
-
-/// Одно дело вкладки: ролик про него, жёлтым — когда или почему, крупно — кому и сколько, кнопка во всю ширину.
-private struct MoneyDealCard: View {
-    let texts: (caption: String, title: String, button: String)
-    let clip: String
-    let isLate: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                Color.clear.frame(height: 156)
-                    .overlay { MaketClipPicture(clip: clip) }
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card - 8, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: texts.caption).font(.subheadline.weight(.semibold)).foregroundStyle(isLate ? Theme.danger : Theme.accent)
-                    Text(verbatim: texts.title).maketFont(22, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                MaketButtonFace(title: texts.button, kind: .primary)
-            }
-            .padding(8)
-            .softCard()
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 }

@@ -181,15 +181,6 @@ check(still.current.showcase == "receipt", "движение уменьшено 
 check(ClipReel(pro: true, start: "такого нет").index == 0, "неизвестный ролик — с начала")
 
 // Полки: ровно четыре разные функции из каталога; чего на этом iPhone нет — на полке не стоит.
-for kind in ProjectKind.allCases {
-    for pro in [true, false] {
-        let shelf = AppCatalog.measureShelf(kind, pro: pro)
-        check(Set(shelf).count == 4 && shelf.allSatisfy { AppCatalog.function($0) != nil }, "полка «Измерить», \(kind), \(pro)")
-        check(shelf.first == .scanRoom && (pro || !shelf.contains { proOnly.contains($0) }), "без датчика — без скана дома и предмета")
-    }
-}
-check(AppCatalog.measureShelf(.house, pro: true).contains(.houseOutside), "у дома на полке — «Дом снаружи»")
-check(!AppCatalog.measureShelf(.apartment, pro: true).contains(.houseOutside), "у квартиры — нет")
 check(AppCatalog.objectShelf.count == 4 && AppCatalog.tools.count == 8, "полка объекта и две полки инструментов")
 check((AppCatalog.objectShelf + AppCatalog.tools + AppSearch.popular).allSatisfy { !proOnly.contains($0) }, "на полках — только то, что работает на любом iPhone")
 for calc in AppCatalog.calculatorShelf {
@@ -198,7 +189,7 @@ for calc in AppCatalog.calculatorShelf {
 }
 check(Set(AppCatalog.calculatorShelf.map(\.clip) + [AppCatalog.function(.calculators)?.clip ?? ""]).count == 4, "ролики полки «Калькуляторы» разные")
 // Человек узнаёт плитку по картинке: на одной полке ролики разные.
-let shelves = ProjectKind.allCases.flatMap { kind in [true, false].map { AppCatalog.measureShelf(kind, pro: $0) } } + [AppCatalog.objectShelf, AppCatalog.tools]
+let shelves = [AppCatalog.objectShelf, AppCatalog.tools]
 for shelf in shelves {
     let clips = shelf.compactMap { AppCatalog.function($0)?.clip }
     check(Set(clips).count == shelf.count, "ролик на полке повторяется: \(clips)")

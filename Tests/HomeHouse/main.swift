@@ -27,6 +27,32 @@ for pane in HomePanes.panes.indices {
 }
 same(HomePanes.pane(x: 500, y: 60), nil, "небо — не окно")
 
+// Что за каким окном: пустой дом — девять возможностей, у комнат — свои окна, просмотренное горит.
+let empty = HomeWindows(rooms: 0, seen: [])
+same(empty.fresh.count, 9, "у новичка точка на каждом окне")
+same(empty.look(9), .empty, "дверь — не окно")
+same(empty.look(4), .feature(4), "окно открывает свою возможность")
+let some = HomeWindows(rooms: 2, seen: [0, 2])
+same(some.look(3), .room(0), "первая комната — большое окно вверху")
+same(some.look(7), .room(1), "вторая — большое внизу")
+same(some.left, 7, "две возможности посмотрели")
+check(some.fresh.keys.allSatisfy { !some.groups.flatMap { $0 }.contains($0) }, "точки — только на свободных окнах")
+check(some.fresh.values.allSatisfy { ![0, 2].contains($0) }, "просмотренное точкой не зовёт")
+same(HomeWindows(rooms: 0, seen: Set(0..<9)).known.count, 9, "всё посмотрели — весь дом горит")
+same(HomeWindows(rooms: 6, seen: []).fresh.count, 0, "шесть комнат занимают весь дом")
+for rooms in 0...12 {
+    let windows = HomeWindows(rooms: rooms, seen: [1, 5])
+    check((0..<9).allSatisfy { windows.look($0) != .empty }, "ни одно окно не молчит, комнат \(rooms)")
+    for index in windows.groups.indices { check(windows.groups[index].contains(windows.middle(index)), "точка комнаты — на её окне") }
+}
+
+// Точки на снимке квартиры.
+same(HomeFlatSpots.fresh(seen: []).count, 6, "шесть точек")
+same(HomeFlatSpots.fresh(seen: Set(0..<9)).count, 0, "всё посмотрели — точек нет")
+same(Set(HomeFlatSpots.fresh(seen: [0, 1, 2, 3]).values), [4, 5, 6, 7, 8], "дальше — остальные возможности")
+for (index, point) in HomeFlatSpots.points.enumerated() { same(HomeFlatSpots.spot(x: point.x, y: point.y), index, "касание точки") }
+same(HomeFlatSpots.spot(x: 195, y: 20), nil, "мимо точек")
+
 // Свет.
 same(HouseLight(.notStarted), .dim, "снята — тускло")
 same(HouseLight(.done), .waiting, "ждёт приёмки — мигает")
@@ -52,6 +78,13 @@ same(evening(1, true, true)?.isOver, true, "всё сделано")
 same(evening(0, mine: false), nil, "не новичок")
 same(evening(3), nil, "комнат уже много")
 same(evening(1, working: true), nil, "работы пошли")
+
+for done in 0...3 {
+    let step = evening(done == 0 ? 0 : 1, done > 1, done > 2)!
+    check(!step.title(flat: true).isEmpty && !step.title(flat: true).contains("Дом"), "у квартиры слов про дом нет")
+    check(!step.note(flat: true, room: nil).contains("окн"), "и про окна тоже")
+}
+same(evening(1)?.note(flat: false, room: "Гостиная, 18 м²"), "Гостиная, 18 м². В доме загорелось окно", "имя и размер комнаты в строке")
 
 // «Пока вас не было».
 let now = Date(timeIntervalSince1970: 1_800_000_000)

@@ -162,27 +162,10 @@ struct SmetaView: View {
 
     /// Проверить чужую и уложиться в свою сумму — два дела, ради которых смету открывают второй раз.
     private var ideas: some View {
-        HStack(spacing: 10) {
-            idea("doc.text.magnifyingglass", "Проверить чужую", "найдём лишнее и забытое") { open(.quoteCheck) }
-            idea("rublesign", "Дешевле и дороже", "простой, обычный, дорогой ремонт") { step = .variants }
+        MaketIdeas {
+            MaketIdea(symbol: "doc.text.magnifyingglass", title: "Проверить чужую", note: "найдём лишнее и забытое") { open(.quoteCheck) }
+            MaketIdea(symbol: "rublesign", title: "Дешевле и дороже", note: "простой, обычный, дорогой ремонт") { step = .variants }
         }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func idea(_ symbol: String, _ title: String, _ note: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent).frame(height: 28)
-                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
     private func savedCard(_ id: String, _ total: Double) -> some View {
