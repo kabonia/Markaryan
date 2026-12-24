@@ -47,6 +47,8 @@ struct FacadeLook: Identifiable, Hashable {
 
 struct FacadeView: View {
     enum Subject: Hashable { case house, yard }
+    /// Для снимков экрана: готовый результат без ИИ.
+    var demo = false
 
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
@@ -78,27 +80,30 @@ struct FacadeView: View {
     private var clean: String { wishes.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var signature: String { [subject == .house ? "house" : "yard", look?.id ?? "", clean].joined(separator: "|") }
     private var started: Bool { source != nil || byWords }
+    /// Сверху снимок во всю ширину: ваш дом, а после рисования — шторка «сейчас и как станет».
+    private var staged: Bool { started && center.run == nil && (current != nil || source != nil) }
+    private var pictured: Bool { !started || staged }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                if !started { hero }
+                if !started { hero } else if staged { stage }
                 VStack(alignment: .leading, spacing: 14) {
                     if started { work } else { start }
                 }
                 .padding(.horizontal, 20).padding(.top, started ? 12 : 0).padding(.bottom, 20)
                 .readableWidth()
             }
-            .ignoresSafeArea(.container, edges: started ? [] : .top)
+            .ignoresSafeArea(.container, edges: pictured ? .top : [])
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: center.run == nil) { _, _ in toTop(proxy) }
             .onChange(of: center.failure) { _, now in if now != nil { toTop(proxy) } }
         }
         .screenBackground()
         .maketPinned { bar }
-        // Пока фото нет, под шапкой снимок во всю ширину: название — крупно на нём.
-        .pageTitle(started ? "Фасад дома".tr : "").helperScreen("Фасад дома")
-        .toolbarBackground(started ? .automatic : .hidden, for: .navigationBar)
+        // Под шапкой снимок во всю ширину; название нужно, только пока ИИ рисует или дом описывают словами.
+        .pageTitle(pictured ? "" : "Фасад дома".tr).helperScreen("Фасад дома")
+        .toolbarBackground(pictured ? .hidden : .automatic, for: .navigationBar)
         .onAppear(perform: restore)
         .onAppear { center.watching += 1 }
         .onDisappear { center.watching -= 1 }
@@ -160,8 +165,6 @@ struct FacadeView: View {
                 AIWaitCard(.facade, stage: "Рисуем", startedAt: run.startedAt, picture: run.base)
             } else if let current {
                 result(current)
-            } else if let source {
-                SourcePhotoCard(image: source, camera: { showCamera = true }, gallery: { showGallery = true })
             }
         }
         .id(Self.top)
@@ -192,21 +195,40 @@ struct FacadeView: View {
         ApplePlaygroundButton(prompt: [look?.english, clean.isEmpty ? nil : clean].compactMap { $0 }.joined(separator: ". ")) { image in add(image) }
     }
 
-    private func result(_ after: UIImage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Group {
-                if let source {
-                    BeforeAfterSlider(before: source, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
-                } else {
-                    Button { viewing = PhotoSheetItem(image: after) } label: {
-                        Image(uiImage: after).resizable().scaledToFit().overlay(alignment: .bottomTrailing) { MadeByAIBadge().padding(10) }
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.99))
-                    .accessibilityLabel("Приблизить")
+    @ViewBuilder private var stage: some View {
+        if let current, let source {
+            BeforeAfterSlider(before: source, after: current, opensItself: fresh, tagTop: 112) { viewing = PhotoSheetItem(image: current) }
+                .overlay(alignment: .top) { shade }
+                .id(shown)
+        } else if let picture = current ?? source {
+            Color.clear.frame(height: 430)
+                .overlay { Image(uiImage: picture).resizable().scaledToFill() }
+                .clipped()
+                .overlay(alignment: .top) { shade }
+                .overlay { LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: UnitPoint(x: 0.5, y: 0.72), endPoint: .bottom).allowsHitTesting(false) }
+                .overlay(alignment: .bottomTrailing) {
+                    if current == nil { AnotherPhotoMenu(camera: { showCamera = true }, gallery: { showGallery = true }).padding(.trailing, 20).padding(.bottom, 18) }
+                    else { MadeByAIBadge().padding(.trailing, 20).padding(.bottom, 18) }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture { if let current { viewing = PhotoSheetItem(image: current) } }
+                .accessibilityElement(children: .contain)
+        }
+    }
+
+    /// Часы и «Назад» читаются на любом снимке.
+    private var shade: some View {
+        LinearGradient(colors: [Color.black.opacity(0.5), Color.black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 130).allowsHitTesting(false)
+    }
+
+    /// Под снимком: что за отделка, варианты и другое фото.
+    private func result(_ after: UIImage) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: (look?.title ?? (subject == .house ? "Новый фасад" : "Новый двор")).tr).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
+                if results.count > 1 { Text(verbatim: String(format: "вариант %lld из %lld".tr, shown + 1, results.count)).font(.subheadline).foregroundStyle(Theme.muted) }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .id(shown)
+            .fixedSize(horizontal: false, vertical: true)
             if results.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -217,14 +239,21 @@ struct FacadeView: View {
                             }
                             .buttonStyle(PressScaleStyle(scale: 0.97))
                             .accessibilityLabel(Text(verbatim: String(format: "вариант %lld из %lld".tr, index + 1, results.count)))
+                            .accessibilityAddTraits(index == shown ? .isSelected : [])
                         }
                     }
+                    .padding(.vertical, 2)
                 }
             }
+            HStack(spacing: 10) {
+                Button("Приблизить") { Haptics.tap(); viewing = PhotoSheetItem(image: after) }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                Spacer(minLength: 0)
+                AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
+            }
             SavedLine(text: "Сохранено в «Моих рендерах»") { open(.pictures) }
-            AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
         }
-        .padding(12).softCard()
+        .padding(16).softCard()
     }
 
     private func tile(_ item: FacadeLook) -> some View {
@@ -297,6 +326,10 @@ struct FacadeView: View {
 
     /// Вернулись на экран: последнее фото, готовые варианты или идущая работа.
     private func restore() {
+        if demo, !started, let before = UIImage(named: "house-before"), let after = UIImage(named: "house-after") {
+            source = before; results = [after, before]; look = FacadeLook.house.first { $0.id == "mix" }; made = signature
+            return
+        }
         guard !started, let last = center.last else { return }
         source = last.source
         byWords = last.source == nil

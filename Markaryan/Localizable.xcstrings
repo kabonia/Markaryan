@@ -467094,6 +467094,29 @@
           }
         }
       }
+    },
+    "Новый двор": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New yard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Patio nuevo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新院子"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

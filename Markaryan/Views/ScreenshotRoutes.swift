@@ -994,6 +994,7 @@ struct MaketA2Route: View {
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "leftovers": LeftoversSheet(list: Self.leftovers)
                 case "short": NavigationStack { DocDecoderView() }
+                case "facade-result": NavigationStack { FacadeView(demo: true) }
                 case "act": if let act = store.objectWorks.acts.first { NavigationStack { AcceptanceActView(actID: act.id) } }
                 case "pile-truck": NavigationStack { PileView(shape: .truck, checking: true) }
                 case "pile-long": NavigationStack { PileView(shape: .long) }
