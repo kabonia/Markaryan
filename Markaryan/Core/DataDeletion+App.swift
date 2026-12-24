@@ -38,9 +38,10 @@ struct ProjectDeletionPreview: Identifiable {
         return ProjectDeletionPreview(id: id, summary: summary)
     }
 
-    /// Удалить объект целиком: всё его — с диска и из списков; оплаченное — в «Оплаченные». Ничего от него не остаётся
+    /// Удалить объект насовсем: всё его — с диска и из списков; оплаченное — в «Оплаченные». Ничего от него не остаётся
     /// ни на главной, ни в «Недавних», ни в виджете на экране блокировки.
     static func deleteProject(_ id: UUID, store: AppStore) {
+        MaketObjectArchive.shared.restore(id)
         store.deleteObject(id)
     }
 

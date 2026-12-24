@@ -46,7 +46,7 @@ private struct Sources: @unchecked Sendable {
     @MainActor init(_ store: AppStore) {
         let open = store.activeProjectID ?? AppStore.looseWorkID, archive = MaketObjectArchive.shared, links = ObjectLinks.shared
         let live = store.workspaceSnapshot(open)
-        for workspace in store.projectWorkspaces {
+        for workspace in store.projectWorkspaces where !archive.isTrashed(workspace.id) {
             let isOpen = workspace.id == open, isLoose = workspace.id == AppStore.looseWorkID
             places.append(RecordSearch.Place(workspace: isOpen ? live ?? workspace : workspace, name: isLoose ? "Без объекта".tr : workspace.displayName,
                                              isOpen: isOpen, inArchive: archive.contains(workspace.id)))

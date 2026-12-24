@@ -323,7 +323,7 @@ swiftc -swift-version 5 -O "$CORE/AppNetwork.swift" Tests/AppNetwork/main.swift 
 "$OUT/markaryan-app-network-tests"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $CREDIT_FILES Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+swiftc -swift-version 5 -O $CREDIT_FILES "$CORE/ObjectTrash.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
 # Корзина отмены: удалённое уходит сразу и возвращается по «Отменить»; вышло время — оплаченное в «Оплаченных» (UndoTrash).
 # shellcheck disable=SC2086
@@ -502,7 +502,7 @@ swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES $HOME_FILES $NOTIFY_FILES Test
 "$OUT/markaryan-news-tests"
 # Поиск обычными словами и список всех функций: «сколько стоит ремонт», «чертёж», «приемка» без «ё», опечатки, языки, ролики.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AIWork.swift" "$CORE/FirstRun.swift" "$CORE/AppCatalogPrices.swift" "$CORE/AppSearch.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AIWork.swift" "$CORE/FirstRun.swift" "$CORE/AppCatalogPrices.swift" "$CORE/AppSearch.swift" "$CORE/FunctionAdvice.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
 "$OUT/markaryan-search-tests"
 # Записи объекта: поиск по своему («Олегу», «чек Леруа») и перенос сделанного «Без объекта» в объект с «Отменить».
 # shellcheck disable=SC2086

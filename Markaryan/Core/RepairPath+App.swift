@@ -159,6 +159,25 @@ extension AppStore {
         MaketObjectArchive.shared.archive(id)
     }
 
+    /// Удалить объект: месяц лежит в «Удалённом», потом стирается. Чужой доступ к нему закрывается сразу.
+    func trashObject(_ id: UUID) {
+        guard id != Self.looseWorkID, let target = workspaceSnapshot(id) else { return }
+        leaveObject(id)
+        ObjectSync.closeRemoved(id, name: objectName(id) ?? "")
+        RoomRenderJobs.shared.stop(in: target.floorPlans)
+        MaketObjectArchive.shared.trash(id)
+        BudgetActivityCenter.shared.refresh()
+    }
+
+    /// Чей месяц вышел — стереть со всем своим. Зовут при запуске.
+    func emptyExpiredTrash() {
+        let archive = MaketObjectArchive.shared
+        for id in ObjectTrash.expired(archive.trashed) {
+            archive.restore(id)
+            deleteObject(id)
+        }
+    }
+
     /// В приложении один объект — пустой и без имени: в шапке вместо имени слова вкладки («С чего начнём?»).
     var isFreshStart: Bool { objects.count <= 1 && (activeWorkspace?.isUnnamed ?? true) && isActiveObjectBlank }
 

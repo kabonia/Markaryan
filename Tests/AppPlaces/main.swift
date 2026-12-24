@@ -61,7 +61,7 @@ MainActor.assumeIsolated {
         .stores, .receipts, .scanReceipt, .payments, .payment(a), .calculators, .calculator("tiles"), .myCalculations, .calculation(a),
         .countPhoto, .priceSources, .priceList, .proposal, .schedule, .work(a), .remarks, .remark(a), .newRemark(), .acceptance, .acceptRoom(a), .act(a),
         .comparePlan, .reports, .report(a), .team, .invite, .crewLink(a), .whoSees, .tasks, .task(a), .findMaster, .contact(a), .diary, .passport, .checklists, .objects, .object(a),
-        .library(a), .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .credits, .creditsHistory, .requisites,
+        .library(a), .objectCard(a), .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .credits, .creditsHistory, .requisites,
         .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket("1"), .myFiles, .siri, .privacy, .aiConsent, .about, .nika, .process("x")]
     for place in all {
         check(AppTab.bar.contains(place.home), "\(place) — родная вкладка есть в панели")

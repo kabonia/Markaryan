@@ -3,17 +3,13 @@ import UniformTypeIdentifiers
 
 // MARK: - «Мои объекты»: окно из шапки любой вкладки
 // Каждый объект — большая карточка: снимок, площадь, этап и сколько дел ждёт; касание открывает его и закрывает окно. Остальное —
-// в «Ещё» у каждого, и у открытого тоже. Шаги окна («Новый объект», «Открыть по коду», «Архив», «Без объекта») идут внутри него.
+// в «…» у каждого (Views/ObjectPage.swift). Шаги окна («Новый объект», «Открыть по коду», «Архив», «Без объекта») идут внутри него.
 
 struct ObjectsSheet: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var archive = MaketObjectArchive.shared
     @Environment(\.openPlace) private var open
     @Environment(\.dismiss) private var dismiss
-    @State private var renaming: ProjectWorkspace?
-    @State private var newName = ""
-    @State private var archiving: ProjectWorkspace?
-    @State private var deleting: ProjectWorkspace?
 
     var body: some View {
         ScrollView {
@@ -37,22 +33,6 @@ struct ObjectsSheet: View {
         .helperScreen("Мои объекты")
         // Этап «Закупка» и «ждут вас» знают о покупках только отсюда.
         .task { await PurchaseFacts.shared.refresh(store) }
-        .deleteProjectSheet(item: $deleting)
-        .alert("Переименовать", isPresented: shown($renaming)) {
-            TextField("Название объекта", text: $newName)
-            Button("Сохранить") { rename() }
-            Button("Отмена", role: .cancel) { renaming = nil }
-        }
-        .confirmationDialog("Убрать объект в архив?", isPresented: shown($archiving), titleVisibility: .visible) {
-            Button("В архив") { moveToArchive() }
-            Button("Отмена", role: .cancel) { archiving = nil }
-        } message: {
-            Text("Объект пропадёт из списка, но ничего не удалится. Вернуть можно в «Архиве».")
-        }
-    }
-
-    private func shown(_ item: Binding<ProjectWorkspace?>) -> Binding<Bool> {
-        Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 
     // MARK: Объекты
@@ -67,27 +47,15 @@ struct ObjectsSheet: View {
             .buttonStyle(PressScaleStyle(scale: 0.98))
             .accessibilityAddTraits(isOpen ? .isSelected : [])
             .overlay(alignment: .topTrailing) {
-                Menu { menu(object) } label: { ObjectCardMore() }
+                Button { Haptics.tap(); open(.objectCard(object.id)) } label: { ObjectCardMore() }
+                    .buttonStyle(PressScaleStyle(scale: 0.94))
                     .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + object.displayName))
             }
     }
 
-    @ViewBuilder private func menu(_ object: ProjectWorkspace) -> some View {
-        Button { newName = object.displayName; renaming = object } label: { Label("Переименовать", systemImage: "pencil") }
-        Button { open(.library(object.id)) } label: { Label("Сканы и планы", systemImage: "square.stack.3d.up") }
-        Button { send(object.id) } label: { Label("Отправить", systemImage: "paperplane") }
-        Menu {
-            Button { copy(object.id, asTemplate: false) } label: { Label("Полная копия", systemImage: "doc.on.doc") }
-            Button { copy(object.id, asTemplate: true) } label: { Label("Как шаблон (без факта и фото)", systemImage: "square.on.square.dashed") }
-        } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
-        Divider()
-        Button { archiving = object } label: { Label("В архив", systemImage: "archivebox") }
-        Button(role: .destructive) { deleting = object } label: { Label("Удалить", systemImage: "trash") }
-    }
-
     // MARK: Ниже списка
 
-    private var archivedCount: Int { store.objects.filter { archive.contains($0.id) && $0.id != store.activeProjectID }.count }
+    private var archivedCount: Int { store.objects.filter { archive.contains($0.id) && !archive.isTrashed($0.id) && $0.id != store.activeProjectID }.count }
 
     private var actions: some View {
         let archived = archivedCount
@@ -96,6 +64,9 @@ struct ObjectsSheet: View {
                            separator: true) { workLoose() }
             if archived > 0 {
                 MaketActionRow(symbol: "archivebox", title: "Архив", detail: String(format: "объектов: %lld".tr, archived), separator: true) { open(.archive) }
+            }
+            if !archive.trashed.isEmpty {
+                MaketActionRow(symbol: "trash", title: "Удалённое", detail: String(format: "объектов: %lld".tr, archive.trashed.count), separator: true) { open(.trash) }
             }
             MaketActionRow(symbol: "eye", title: "Пример: Дом в соснах", detail: "посмотреть готовое", clip: "house") { open(.example) }
         }
@@ -119,31 +90,6 @@ struct ObjectsSheet: View {
     /// Там уже что‑то лежит — показываем это (перенести в объект — там же); пусто — просто работаем без объекта.
     private func workLoose() {
         if store.looseContents().isEmpty { store.workWithoutObject(); dismiss() } else { open(.library(AppStore.looseWorkID)) }
-    }
-
-    private func send(_ id: UUID) {
-        store.selectProject(id)
-        open(.send)
-    }
-
-    private func copy(_ id: UUID, asTemplate: Bool) {
-        withAnimation(.snappy) { _ = store.duplicateObject(id, asTemplate: asTemplate) }
-        Haptics.success()
-        UndoCenter.shared.saved("Копия — в списке объектов".tr)
-    }
-
-    private func rename() {
-        guard let object = renaming else { return }
-        renaming = nil
-        store.renameObject(object.id, to: newName)
-        Haptics.success()
-    }
-
-    private func moveToArchive() {
-        guard let object = archiving else { return }
-        archiving = nil
-        Haptics.success()
-        withAnimation(MaketMotion.appear) { store.archiveObject(object.id) }
     }
 }
 

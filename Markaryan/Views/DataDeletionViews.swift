@@ -4,121 +4,83 @@ import UIKit
 // MARK: - Удаление: лист подтверждения объекта, меню «Удалить» для карточек и «Удалено · Вернуть» для списков.
 // Логика — Core/DataDeletion.swift и Core/DataDeletion+App.swift.
 
-/// Лист «Удалить объект?»: что именно удалится (по группам) и что оплаченное останется в «Оплаченных».
+/// Лист «Удалить объект»: что в нём есть, почему лучше в архив и «Держите, чтобы удалить». Месяц объект лежит в «Удалённом».
 struct DeleteProjectSheet: View {
     let summary: DeletionSummary
+    /// Чей снимок показать; nil — в примере для снимка экрана.
+    var object: ProjectWorkspace?
+    /// Другие люди видят объект: доступ закроется сразу.
+    var shared = false
+    /// nil — объект уже в архиве.
+    var onArchive: (() -> Void)?
     var onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                if !summary.rows.isEmpty { contents }
-                paidCard
-                buttons
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
+                Text("Удалить объект").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 26)
-            .padding(.bottom, 16)
-            .readableWidth()
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .background { MeshBackground() }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(Theme.Radius.sheet)
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GradientIconTile("trash.fill", palette: .pink, size: 56)
-            Text(String(format: "Удалить «%@»?".tr, summary.name))
-                .font(.title2.weight(.semibold)).tracking(-0.5).foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Объект пропадёт отовсюду: с главной, из «Недавних», списков и экрана блокировки. Вернуть его будет нельзя.")
-                .font(.subheadline).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var contents: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Удалится").captionStyle()
-            VStack(spacing: 0) {
-                ForEach(Array(summary.rows.enumerated()), id: \.element.id) { index, row in
-                    DeletionGroupRow(row: row, last: index == summary.rows.count - 1)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    picture
+                    if !numbers.isEmpty { MaketNumbers(items: numbers) }
+                    rows
+                    Text(footnote).font(.subheadline).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
                 }
+                .padding(.horizontal, 20).padding(.bottom, 16)
+                .readableWidth(720)
             }
-            .softCard()
+            .scrollBounceBehavior(.basedOnSize)
+            HoldButton(title: "Держите, чтобы удалить") { onDelete(); dismiss() }
+                .padding(.horizontal, 20).padding(.vertical, 12).readableWidth(720)
         }
+        .screenBackground()
+        .presentationDetents([.large])
     }
 
-    private var paidCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            GradientIconTile("archivebox.fill", palette: .green, size: 40)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Оплаченное не пропадёт").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(paidText).font(.footnote).foregroundStyle(Theme.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var picture: some View {
+        Color.clear.frame(height: 172)
+            .overlay { if let object { ObjectCover(object: object) } else { Image("room-before").resizable().scaledToFill() } }
+            .overlay { LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.75)], startPoint: .center, endPoint: .bottom) }
+            .overlay(alignment: .bottomLeading) {
+                Text(verbatim: summary.name).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).foregroundStyle(Theme.onScene)
+                    .lineLimit(2).minimumScaleFactor(0.7).padding(18)
             }
-            Spacer(minLength: 0)
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .accessibilityElement(children: .combine)
+    }
+
+    /// Три самых заметных: чего в объекте больше всего.
+    private var numbers: [(value: String, label: String)] {
+        summary.rows.prefix(typeSize.isAccessibilitySize ? 2 : 3).map { ("\($0.count)", $0.group.title.tr) }
+    }
+
+    private var rows: some View {
+        MaketActionGroup {
+            if let onArchive {
+                MaketActionRow(symbol: "archivebox", title: "Лучше в архив", detail: "не мешает, но цел", separator: true) { onArchive(); dismiss() }
+            }
+            if shared {
+                MaketActionRowLabel(symbol: "eye.slash", title: "Другие его больше не увидят", detail: "доступ закроется сразу", chevron: false, separator: true)
+                    .accessibilityElement(children: .combine)
+            }
+            MaketActionRowLabel(symbol: "star", title: "Оплаченное не пропадёт", detail: paidText, chevron: false)
+                .accessibilityElement(children: .combine)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
     private var paidText: String {
-        summary.paid > 0
-            ? String(format: "Оплаченного здесь: %lld. Всё останется в «Кредитах», в списке «Удалённые», — там можно открыть, сохранить или удалить навсегда.".tr, summary.paid)
-            : DataDeletion.paidStays.tr
+        summary.paid > 0 ? String(format: "оплаченного здесь: %lld, останется в «Кредитах»".tr, summary.paid) : "рендеры и файлы останутся в «Кредитах»"
     }
 
-    private var buttons: some View {
-        VStack(spacing: 10) {
-            Button {
-                Haptics.warning()
-                onDelete()
-                dismiss()
-            } label: {
-                Label("Удалить объект", systemImage: "trash")
-                    .font(.headline).foregroundStyle(Theme.onStatus)
-                    .frame(maxWidth: .infinity).frame(minHeight: 54)
-                    .background(Theme.danger, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                    .shadow(color: Theme.danger.opacity(0.28), radius: 12, y: 6)
-            }
-            .buttonStyle(PremiumPressStyle())
-            Button { Haptics.tap(); dismiss() } label: {
-                Text("Отмена").font(.headline).foregroundStyle(Theme.inkSecondary)
-                    .frame(maxWidth: .infinity).frame(minHeight: 50)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.top, 4)
-    }
-}
-
-/// Строка «что удалится»: плитка, название группы, сколько.
-private struct DeletionGroupRow: View {
-    let row: DeletionSummary.Row
-    let last: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            GradientIconTile(row.group.symbol, palette: IconPalette(rawValue: row.group.palette) ?? .slate, size: 34)
-            Text(row.group.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            Text("\(row.count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .overlay(alignment: .bottom) {
-            if !last { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 60) }
-        }
-        .accessibilityElement(children: .combine)
-    }
+    private var footnote: LocalizedStringKey { "30 дней его можно вернуть: он будет в «Удалённом»." }
 }
 
 // MARK: Объект: `.deleteProjectSheet(item: $objectToDelete)`
@@ -137,16 +99,25 @@ private struct DeleteProjectSheetModifier: ViewModifier {
                 if preview == nil { workspace = nil }
             }
             .sheet(item: $preview, onDismiss: { workspace = nil }) { item in
-                DeleteProjectSheet(summary: item.summary) {
-                    withAnimation(reduceMotion ? nil : .snappy) { DataDeletionCenter.deleteProject(item.id, store: store) }
-                    Haptics.success()
-                }
+                DeleteProjectSheet(summary: item.summary, object: store.workspaceSnapshot(item.id), shared: ObjectSync.code(item.id) != nil,
+                                   onArchive: MaketObjectArchive.shared.contains(item.id) ? nil : { archive(item.id) }) { trash(item) }
             }
+    }
+
+    private func archive(_ id: UUID) {
+        Haptics.success()
+        withAnimation(reduceMotion ? nil : .snappy) { store.archiveObject(id) }
+    }
+
+    /// Из списка — сразу, насовсем — через месяц.
+    private func trash(_ item: ProjectDeletionPreview) {
+        withAnimation(reduceMotion ? nil : .snappy) { store.trashObject(item.id) }
+        UndoCenter.shared.offer("Объект удалён") { MaketObjectArchive.shared.restore(item.id) }
     }
 }
 
 extension View {
-    /// Лист подтверждения удаления объекта (вместо confirmationDialog): что удалится и что оплаченное останется в архиве.
+    /// Лист подтверждения удаления объекта (вместо confirmationDialog): что в нём есть и «Держите, чтобы удалить».
     func deleteProjectSheet(item: Binding<ProjectWorkspace?>) -> some View { modifier(DeleteProjectSheetModifier(workspace: item)) }
 
     /// Меню «Удалить» по долгому нажатию + подтверждение (карточки «Недавних», плитки). nil — без меню.
@@ -195,6 +166,6 @@ struct DeleteConfirmDemoRoute: View {
     var body: some View {
         Color.clear
             .screenBackground()
-            .sheet(isPresented: .constant(true)) { DeleteProjectSheet(summary: Self.summary) {} }
+            .sheet(isPresented: .constant(true)) { DeleteProjectSheet(summary: Self.summary, shared: true, onArchive: {}) {} }
     }
 }

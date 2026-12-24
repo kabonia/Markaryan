@@ -255,6 +255,18 @@ for (language, queries) in foreign {
     check(engine.functions("чертежи").items.first?.spot == .drawings, "\(language): русский запрос")
 }
 
+// MARK: «Что мне сейчас нужно?»
+
+for pro in [true, false] {
+    for stage in FunctionAdvice.Stage.allCases {
+        for worry in FunctionAdvice.Worry.allCases {
+            let picked = FunctionAdvice.functions(stage, worry, pro: pro)
+            check(picked.count == 3 && Set(picked.map(\.id)).count == 3, "\(stage) и \(worry): три разные функции, а не \(picked.map(\.title))")
+            check(picked.allSatisfy { $0.listed && (pro || !$0.needsPro) }, "\(stage) и \(worry): всё работает на этом iPhone")
+        }
+    }
+}
+
 // MARK: Не тормозит, пока печатают
 
 // Процессорное время, а не часы: соседние сборки на той же машине тест не роняют.

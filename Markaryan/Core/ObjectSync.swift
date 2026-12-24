@@ -383,6 +383,13 @@ enum MemberName {
         Task { await center.finish() }
     }
 
+    /// Объект лёг в «Удалённое»: другим он закрыт сразу. Вернут — объект снова свой, без общего доступа.
+    static func closeRemoved(_ id: UUID, name: String) {
+        guard code(id) != nil || ObjectAccessCenter.shared.mayBeOpen(id) else { return }
+        closeDeleted(id, name: name)
+        remember(id, code: nil, version: 0)
+    }
+
     /// Аккаунт удаляют: закрыть всё, что открывала эта установка. Номер установки сотрётся при следующем запуске вместе с
     /// остальными данными, поэтому просьба лежит отдельно и живёт, пока сервер её не подтвердит.
     static func farewell(_ store: AppStore?) {

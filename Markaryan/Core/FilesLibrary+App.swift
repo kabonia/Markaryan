@@ -87,7 +87,9 @@ import UIKit
     }
 
     private func show(_ found: [FileEntry], _ store: AppStore) {
-        entries = adopted(found, store)
+        // Вещи объекта, который лежит в «Удалённом», тоже спрятаны: вернут объект — вернутся и они.
+        let gone = MaketObjectArchive.shared.trashed
+        entries = adopted(found, store).filter { entry in entry.objects.isEmpty || !entry.objects.allSatisfy { gone[$0] != nil } }
         loaded = true
     }
 

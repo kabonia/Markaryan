@@ -2,24 +2,37 @@ import SwiftUI
 
 // MARK: - Архив объектов
 
-/// Архив объектов на этом iPhone: убранные объекты не мешают в списке, их можно вернуть или удалить насовсем.
+/// Архив объектов на этом iPhone: убранные объекты не мешают в списке, их можно вернуть или удалить. Удалённые месяц лежат тут же
+/// (`trashed`, правила — Core/ObjectTrash.swift): их не видно нигде, кроме «Удалённого».
 @MainActor final class MaketObjectArchive: ObservableObject {
     static let shared = MaketObjectArchive()
-    private static let key = "maket.archivedObjects"
+    private static let key = "maket.archivedObjects", trashKey = "maket.trashedObjects"
 
+    /// Убранные с глаз: и архив, и удалённые.
     @Published private(set) var ids: Set<UUID>
+    /// Удалённые: когда удалили.
+    @Published private(set) var trashed: [UUID: Date]
 
     private init() {
         let raw = UserDefaults.standard.stringArray(forKey: Self.key) ?? []
         ids = Set(raw.compactMap(UUID.init(uuidString:)))
+        let gone = UserDefaults.standard.dictionary(forKey: Self.trashKey) as? [String: Date] ?? [:]
+        trashed = Dictionary(gone.compactMap { key, date in UUID(uuidString: key).map { ($0, date) } }, uniquingKeysWith: { a, _ in a })
     }
 
     func contains(_ id: UUID) -> Bool { ids.contains(id) }
 
-    func archive(_ id: UUID) { ids.insert(id); save() }
-    func restore(_ id: UUID) { ids.remove(id); save() }
+    func isTrashed(_ id: UUID) -> Bool { trashed[id] != nil }
 
-    private func save() { UserDefaults.standard.set(ids.map(\.uuidString).sorted(), forKey: Self.key) }
+    func archive(_ id: UUID) { ids.insert(id); save() }
+    func trash(_ id: UUID, at date: Date = Date()) { trashed[id] = date; ids.insert(id); save() }
+    /// Из архива и из «Удалённого» — обратно в список.
+    func restore(_ id: UUID) { trashed[id] = nil; ids.remove(id); save() }
+
+    private func save() {
+        UserDefaults.standard.set(ids.map(\.uuidString).sorted(), forKey: Self.key)
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: trashed.map { ($0.key.uuidString, $0.value) }), forKey: Self.trashKey)
+    }
 }
 
 /// Шаг «Моих объектов»: убранные объекты большими карточками. «Вернуть» на виду, «Удалить» — в «Ещё».
@@ -28,7 +41,7 @@ struct MaketObjectArchiveView: View {
     @ObservedObject private var archive = MaketObjectArchive.shared
     @State private var deleting: ProjectWorkspace?
 
-    private var archived: [ProjectWorkspace] { store.objects.filter { archive.contains($0.id) } }
+    private var archived: [ProjectWorkspace] { store.objects.filter { archive.contains($0.id) && !archive.isTrashed($0.id) } }
 
     var body: some View {
         let archived = self.archived

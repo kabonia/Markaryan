@@ -265,5 +265,19 @@ check(!exists("ai-actions.json") && AIActionLog.shared.entries.isEmpty, "AI log 
 check(exists("Panoramas/keep/pano.jpg"), "project files untouched by personal wipe")
 check(DataDeletion.removePersonalData() == 0, "personal wipe twice")
 
+// «Удалённое»: объект месяц можно вернуть.
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000), day = 86_400.0
+    check(ObjectTrash.left(now, now: now) == 30, "в день удаления — 30 дней")
+    check(ObjectTrash.left(now.addingTimeInterval(-day * 0.9), now: now) == 30, "день ещё не прошёл")
+    check(ObjectTrash.left(now.addingTimeInterval(-day * 29.5), now: now) == 1, "последний день")
+    check(ObjectTrash.left(now.addingTimeInterval(-day * 30), now: now) == 0, "срок вышел")
+    check(ObjectTrash.left(now.addingTimeInterval(-day * 400), now: now) == 0, "давно вышел")
+    check(ObjectTrash.left(now.addingTimeInterval(day * 3), now: now) == 30, "часы перевели назад — не больше тридцати")
+    let old = UUID(), fresh = UUID()
+    check(ObjectTrash.expired([old: now.addingTimeInterval(-day * 31), fresh: now.addingTimeInterval(-day * 5)], now: now) == [old], "стираем только тех, чей срок вышел")
+    check(ObjectTrash.expired([:], now: now).isEmpty, "пусто")
+}
+
 try? fm.removeItem(at: tmp)
 if failures == 0 { print("Data deletion tests passed") } else { print("\(failures) data deletion test(s) failed"); exit(1) }

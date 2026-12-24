@@ -58,8 +58,9 @@ enum AppPlace: Hashable, Sendable {
     // Работы. `newRemark` — «Снять замечание»: комната, если её уже знаем; `contact` — карточка из книги мастеров.
     case schedule, work(UUID), remarks, remark(UUID), newRemark(UUID? = nil), acceptance, acceptRoom(UUID), act(UUID), comparePlan, level
     case reports, report(UUID), team, invite, crewLink(UUID), whoSees, tasks, task(UUID), findMaster, contact(UUID), checklists
-    // Окна и их шаги. `sendTo` — «Отправить» человеку из команды, `sendFile` — один файл: «smeta», «act», «drawings», «report».
-    case objects, object(UUID), library(UUID), archive, newObject, joinByCode
+    // Окна и их шаги. `object` — открыть объект, `objectCard` — его карточка: имя, копия, архив; `trash` — «Удалённое».
+    // `sendTo` — «Отправить» человеку из команды, `sendFile` — один файл: «smeta», «act», «drawings», «report».
+    case objects, object(UUID), objectCard(UUID), library(UUID), archive, trash, newObject, joinByCode
     case addRoom, send, sendRoom(UUID), sendTo(UUID), sendFile(String), cad
     /// `inbox` — «Сообщения»: что ждёт решения и что просто знать.
     case inbox
@@ -83,7 +84,7 @@ extension AppPlace {
         case .scanRoom, .outlineFloor, .houseOutside, .ruler, .area, .process: return (.home, .cover)
         case .studio, .studioRoom, .walk, .walkRoom: return (.design, .cover)
         // Окна
-        case .inbox, .objects, .library, .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
+        case .inbox, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)
         case .profile, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
              .myFiles, .siri, .privacy, .aiConsent, .about: return (.home, .window)
@@ -109,7 +110,7 @@ extension AppPlace {
     /// Окно, шагом которого бывает это место: внутри него — переходом, снаружи — своим окном.
     var partOf: AppPlace? {
         switch self {
-        case .library, .archive, .newObject, .joinByCode: return .objects
+        case .objectCard, .library, .archive, .trash, .newObject, .joinByCode: return .objects
         case .cad: return .send
         case .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket, .myFiles,
              .siri, .privacy, .aiConsent, .about: return .profile

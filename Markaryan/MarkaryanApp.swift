@@ -106,6 +106,8 @@ import Combine
                 // Вернулись из «Настроек» с доступом к камере — туда, откуда ушли.
                 MaketCamera.resume()
                 store.adoptMeasureMethods()
+                // «Удалённое»: чей месяц вышел — стереть.
+                store.emptyExpiredTrash()
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
                 // Мастера прислали цены — видно в «Ждут вас», даже если сравнение никто не открывал.
