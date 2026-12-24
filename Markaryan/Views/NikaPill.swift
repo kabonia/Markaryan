@@ -30,11 +30,13 @@ struct NikaStageView: View {
     private static let above = NikaPlacement.grip
 
     private var size: NikaStage.Size { model.stage.size }
+    private var whole: Bool { size == .panel && !field.wide }
 
     private var box: CGRect {
         switch size {
         case .orb, .pill: return NikaPlacement.pill(height: pillHeight, y: storedY, onLeft: onLeft, in: field)
-        case .panel: return NikaPlacement.panel(height: panelHeight, onLeft: onLeft, in: field)
+        // Телефон — разговор во весь экран; на iPad — панель сбоку, чтобы экран под ней был виден.
+        case .panel: return field.wide ? NikaPlacement.panel(height: panelHeight, onLeft: onLeft, in: field) : CGRect(origin: .zero, size: field.size)
         case .chat: return NikaPlacement.chat(height: chatHeight, keyboard: keyboard, onLeft: onLeft, in: field)
         }
     }
@@ -80,8 +82,8 @@ struct NikaStageView: View {
 
     private func plate(_ box: CGRect) -> some View {
         // Крупный шрифт на маленьком экране: содержимое прокручивается, и жест сворачивания ему не мешает — есть «Свернуть».
-        let scrolls = (size == .panel ? panelHeight : pillHeight) > box.height + 1
-        let top: CGFloat = size == .panel ? Self.above : 0
+        let scrolls = !whole && (size == .panel ? panelHeight : pillHeight) > box.height + 1
+        let top: CGFloat = size == .panel && !whole ? Self.above : 0
         let x = box.midX + shift.width, y = box.midY - top / 2 + pull + shift.height
         return card(box)
             .padding(.top, top)
@@ -96,10 +98,10 @@ struct NikaStageView: View {
     }
 
     private func card(_ box: CGRect) -> some View {
-        let shape = RoundedRectangle(cornerRadius: size == .panel ? 30 : 32, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: whole ? pull > 0 ? 44 : 0 : size == .panel ? 30 : 32, style: .continuous)
         return content(box)
             .frame(width: box.width, height: box.height, alignment: .top)
-            .background { NikaPlate(shape: shape) }
+            .background { if whole { shape.fill(Theme.background) } else { NikaPlate(shape: shape) } }
             .clipShape(shape)
             .background { NikaFrameProbe() }
             .shadow(color: Color.black.opacity(0.28), radius: 18, x: 0, y: 8)
@@ -107,7 +109,9 @@ struct NikaStageView: View {
 
     private func content(_ box: CGRect) -> some View {
         ZStack(alignment: .top) {
-            if size == .panel {
+            if whole {
+                NikaCallScreen(space: space, top: field.top, bottom: field.bottom, spot: $spot).transition(Self.words)
+            } else if size == .panel {
                 NikaFit(height: $panelHeight, limit: box.height) { NikaPanel(space: space, small: field.size.height < 700, spot: $spot) }
                     .frame(width: box.width)
                     .transition(Self.words)
@@ -330,7 +334,7 @@ private struct NikaPill: View {
 
 // MARK: - Панель
 
-private struct NikaPanel: View {
+struct NikaPanel: View {
     let space: Namespace.ID
     /// Маленький экран: шар поменьше.
     let small: Bool
@@ -501,7 +505,7 @@ struct NikaAnswers: View {
 
 /// Шар Ники в плашке и панели. Микрофон включён — жёлтое кольцо, дышит от громкости, пока слушает или говорит; выключен — шар
 /// серый, кольца нет. Громкость (20 раз в секунду) читает только он: остальное не перерисовывается.
-private struct NikaRing: View {
+struct NikaRing: View {
     var size: CGFloat
     var line: CGFloat
     /// Большой живой шар панели.

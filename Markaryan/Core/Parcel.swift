@@ -245,6 +245,7 @@ struct ParcelSides: Codable, Equatable {
 struct SiteBuilding {
     enum Kind: String, Codable, CaseIterable {
         case house, bathhouse, garage, outbuilding, greenhouse, animals, toilet, septic, well
+        case gazebo, carport, pool, playground, compost, tree
 
         /// Русский ключ.
         var title: String {
@@ -258,6 +259,12 @@ struct SiteBuilding {
             case .toilet: return "Туалет"
             case .septic: return "Септик"
             case .well: return "Колодец"
+            case .gazebo: return "Беседка"
+            case .carport: return "Навес для машины"
+            case .pool: return "Бассейн"
+            case .playground: return "Детская площадка"
+            case .compost: return "Компост"
+            case .tree: return "Дерево"
             }
         }
 
@@ -273,10 +280,21 @@ struct SiteBuilding {
             case .toilet: return (1.2, 1.2)
             case .septic: return (2, 2)
             case .well: return (1, 1)
+            case .gazebo, .playground: return (4, 4)
+            case .carport: return (3, 6)
+            case .pool: return (3, 6)
+            case .compost: return (1.5, 1.5)
+            case .tree: return (3, 3)
             }
         }
 
-        var countsAsBuilt: Bool { self != .well && self != .septic }
+        /// Идёт ли в процент застройки: то, что под землёй, без крыши или растёт, — нет.
+        var countsAsBuilt: Bool {
+            switch self {
+            case .well, .septic, .pool, .playground, .compost, .tree: return false
+            case .house, .bathhouse, .garage, .outbuilding, .greenhouse, .animals, .toilet, .gazebo, .carport: return true
+            }
+        }
     }
     var name: String
     var kind: Kind
@@ -544,13 +562,15 @@ enum ParcelRules {
         switch kind {
         case .house: return 3
         case .animals: return 4
-        case .bathhouse, .garage, .outbuilding, .greenhouse, .toilet, .septic, .well: return 1
+        // До ствола: высокие деревья — 3 м (СП 53.13330.2019 п. 6.7).
+        case .tree: return 3
+        case .bathhouse, .garage, .outbuilding, .greenhouse, .toilet, .septic, .well, .gazebo, .carport, .pool, .playground, .compost: return 1
         }
     }
 
     static func setback(_ kind: SiteBuilding.Kind, to side: ParcelSideKind) -> Double {
         switch (side, kind) {
-        case (.neighbor, _), (_, .septic), (_, .well): return minimumSetback(kind)
+        case (.neighbor, _), (_, .septic), (_, .well), (_, .pool), (_, .playground), (_, .compost), (_, .tree): return minimumSetback(kind)
         case (.lane, .house): return 3
         case (.street, _), (.lane, _): return 5
         }
@@ -567,15 +587,17 @@ enum ParcelRules {
         case [.house, .septic]: return 5
         case [.well, .toilet]: return 8
         case [.well, .septic]: return 50
+        case [.well, .compost]: return 8
+        case [.house, .tree]: return 5
         default: return nil
         }
     }
 
-    static let betweenNorm = "СП 53.13330.2019 п. 6.8, СанПиН 2.1.3684‑21"
+    static let betweenNorm = "СП 53.13330.2019 п. 6.8, СанПиН 2.1.3684‑21, СП 42.13330.2016 табл. 9.1"
 
     /// Расстояния до каждой стороны.
     static func gaps(_ footprint: [SIMD2<Double>], _ kind: SiteBuilding.Kind, in plan: ParcelPlan) -> [ParcelGap] {
-        let parcel = plan.polygon
+        let parcel = plan.polygon, footprint = body(footprint, kind)
         guard footprint.count >= 3, parcel.count >= 3 else { return [] }
         return parcel.indices.map { side in
             let a = parcel[side], b = parcel[(side + 1) % parcel.count]
@@ -587,7 +609,14 @@ enum ParcelRules {
 
     static func gaps(_ building: ParcelBuilding, in plan: ParcelPlan) -> [ParcelGap] { gaps(building.footprint, building.kind, in: plan) }
 
-    static func isInside(_ building: ParcelBuilding, _ plan: ParcelPlan) -> Bool { GeoMath.inside(building.footprint, plan.polygon) }
+    static func isInside(_ building: ParcelBuilding, _ plan: ParcelPlan) -> Bool { GeoMath.inside(body(building.footprint, building.kind), plan.polygon) }
+
+    /// От чего мерить: у постройки — от стен, у дерева — от ствола, а не от кроны.
+    static func body(_ footprint: [SIMD2<Double>], _ kind: SiteBuilding.Kind) -> [SIMD2<Double>] {
+        guard kind == .tree, footprint.count >= 3 else { return footprint }
+        let c = footprint.reduce(SIMD2<Double>(0, 0), +) / Double(footprint.count)
+        return [SIMD2(-0.15, -0.15), SIMD2(0.15, -0.15), SIMD2(0.15, 0.15), SIMD2(-0.15, 0.15)].map { c + $0 }
+    }
 
     /// Отступы до границ соблюдены.
     static func fits(_ building: ParcelBuilding, in plan: ParcelPlan) -> Bool {
@@ -600,7 +629,7 @@ enum ParcelRules {
         for i in plan.buildings.indices {
             for j in plan.buildings.indices where j > i {
                 let a = plan.buildings[i], b = plan.buildings[j]
-                let distance = GeoMath.distance(between: a.footprint, and: b.footprint)
+                let distance = GeoMath.distance(between: body(a.footprint, a.kind), and: body(b.footprint, b.kind))
                 if distance < 0.01 {
                     list.append(ParcelClash(first: a.kind, second: b.kind, distance: 0, need: 0))
                 } else if let need = between(a.kind, b.kind), distance + slack < need {

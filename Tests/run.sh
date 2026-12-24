@@ -87,6 +87,10 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/CADWalls.swift" Tests/CAD/main.swi
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/ParcelShape.swift" "$CORE/ParcelDocument.swift" "$CORE/ParcelWords.swift" "$CORE/ParcelDrawing.swift" Tests/Parcel/main.swift -o "$OUT/markaryan-parcel-tests"
 "$OUT/markaryan-parcel-tests"
 
+# Солнце на участке: тень построек, часы солнца за день, самое солнечное место.
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/ParcelShape.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/ParcelSun.swift" Tests/ParcelSun/main.swift -o "$OUT/markaryan-parcel-sun-tests"
+"$OUT/markaryan-parcel-sun-tests"
+
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" Tests/House/main.swift -o "$OUT/markaryan-house-tests"
 
 # Сканы дома: макет на диске без связи, список сервера поверх своего, ожидание, отделка одна на дом.

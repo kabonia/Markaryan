@@ -155,6 +155,8 @@ enum AppGuide {
           "договор, договоры, договор подряда, договор на ремонт, добавить договор, составить договор, подписать договор, contract, contracts, make a contract"),
         p("diary", .home, "Дневник", "Diary", "Паспорт объекта", "договорённости с датой",
           "дневник ремонта, журнал, журнал решений, журнал работ, заметки, договоренности, diary, journal, log, notes"),
+        p("houseYard", .search, "Дом и участок", "House and yard", "Измерить", "участок в 3D, фасад и дом снаружи",
+          "дача, загородный дом, частный дом, двор, house and yard, country house, exterior"),
         p("parcel", .home, "Участок", "Lot", "Паспорт объекта", "по кадастровому номеру: границы и можно ли строить",
           "участок по егрн, проверить участок, кадастр, кадастровый номер, land plot, parcel, plot, land registry"),
         p("cad", .home, "Для программ (CAD)", "For CAD software", "Отправить", "DXF, IFC и 3D‑модель",
@@ -640,7 +642,7 @@ extension AppGuide {
         "receipt": .receipts, "scanReceipt": .scanReceipt, "apartment": .objectMap, "objectMap": .objectMap,
         // Объект и комнаты
         "allRooms": .allRooms, "addRoom": .addRoom, "planPhoto": .planPhoto, "roomBySize": .roomBySize, "drawRoom": .drawRoom, "outlineFloor": .outlineFloor, "readyRoom": .readyRoom,
-        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "carry": .carry, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "diary": .diary,
+        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "carry": .carry, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
         "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "panorama": .panorama, "drawings": .drawings,

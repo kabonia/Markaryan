@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: - Участок для снимков экрана: ничего не сохраняет
 // Маршруты: parcel (дом на месте), parcel-empty, parcel-bad, parcel-tight, parcel-law, parcel-sides, parcel-extract, parcel-reading,
-// parcel-found, parcel-failed, parcel-map, parcel-place, parcel-facts, parcel-building, parcel-send.
+// parcel-found, parcel-failed, parcel-map, parcel-place, parcel-facts, parcel-building, parcel-send, parcel-shade, parcel-winter, parcel-sun,
+// parcel-gaps, parcel-borders, parcel-kinds, parcel-free (ничего не выбрано).
 
 struct ParcelDemo {
     var object = UUID()
@@ -11,6 +12,10 @@ struct ParcelDemo {
     var step: ParcelStep?
     var cover: ParcelCover?
     var reading: ParcelReading.State?
+    var mode = ParcelMode.move
+    var season = ParcelSun.Season.summer
+    var hour = 14.0
+    var page: ParcelPage?
 
     static func make(_ route: String) -> ParcelDemo {
         var demo = ParcelDemo()
@@ -25,11 +30,18 @@ struct ParcelDemo {
         var house = ParcelBuilding(kind: .house, width: 12, length: 10, source: .estimate)
         house = ParcelShape.place(house, in: plan) ?? house
         plan.buildings = [house]
-        for kind in [SiteBuilding.Kind.bathhouse, .garage, .well] {
+        for kind in [SiteBuilding.Kind.bathhouse, .garage, .greenhouse, .well, .gazebo, .tree, .tree] {
             if let next = ParcelShape.place(ParcelBuilding(kind), in: plan) { plan.buildings.append(next) }
         }
         demo.selected = house.id
         switch state {
+        case "free": demo.selected = nil
+        case "shade": demo.mode = .shade; demo.hour = 18; demo.selected = nil
+        case "winter": demo.mode = .shade; demo.season = .winter; demo.hour = 12.5; demo.selected = nil
+        case "sun": demo.mode = .sun; demo.selected = nil
+        case "gaps": demo.page = .gaps
+        case "borders": demo.page = .borders
+        case "kinds": demo.step = .kinds; demo.selected = nil
         case "bad":
             plan.buildings[0].x -= 4.4
         case "tight":

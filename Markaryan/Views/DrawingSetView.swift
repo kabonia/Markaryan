@@ -2,8 +2,8 @@ import SwiftUI
 import PDFKit
 import UIKit
 
-// MARK: - «Чертежи»: кому → лист → «Отправить»
-// Сверху — что на листах (квартира или комната), «Кому чертежи?» и название открытого листа; внизу — одна жёлтая кнопка.
+// MARK: - «Чертежи»: лист на жёлтой карточке → кому показать → «Отправить»
+// Сверху — открытый лист: листают пальцем, название под ним открывает список. Ниже — «Кому показать?»: у каждого свой набор.
 // Настройки листов, список листов и лист во весь экран — DrawingSheets.swift. Названия листов и разделов — Core/DrawingIndex.
 // Комплект собирается в фоне и только при смене набора, оформления, разделов или слоёв.
 
@@ -40,7 +40,6 @@ struct DrawingSetView: View {
     @Environment(\.openPlace) private var open
     @State private var options: DrawingSheetOptions
     @State private var recipient: SendRecipient
-    @State private var moreRecipients = false
     @State private var files: DrawingExport.Files?
     @StateObject private var progress = DrawingBuildProgress()
     /// Открытый лист: страница и он сам — чтобы вернуться к нему после пересборки.
@@ -99,9 +98,20 @@ struct DrawingSetView: View {
 
     var body: some View {
         SheetStack(on: !embedded) {
-            VStack(spacing: 0) {
-                top
-                sheetArea
+            GeometryReader { box in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        card(min(box.size.width, 700) - 32)
+                        people
+                        extras
+                    }
+                    .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
+                    .readableWidth()
+                }
+            }
+            .maketHeader {
+                MaketTopBar(title: choices?.header ?? "Чертежи".tr, subtitle: choices?.note ?? "", back: { dismiss() },
+                            titleAction: choices?.single == false ? { sheet = .choices } : nil) { menu }
             }
             .screenBackground()
             .maketPinned { bottom }
@@ -114,89 +124,99 @@ struct DrawingSetView: View {
         }
     }
 
-    // MARK: Верх: что на листах, кому, какой лист
+    // MARK: Лист на карточке
 
-    private var top: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            MaketTopBar(title: choices?.header ?? "Чертежи".tr, subtitle: choices?.note ?? "", back: { dismiss() },
-                        titleAction: choices?.single == false ? { sheet = .choices } : nil) { menu }
-                .padding(.horizontal, 16)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Кому чертежи?").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
-                recipients
-                about.padding(.horizontal, 20)
-            }
-            if let files, let entry = files.index.entry(page) { sheetPlate(files.index, entry).padding(.horizontal, 20) }
+    /// Лист А3 целиком на жёлтой карточке; под ним — название и номер, касание открывает список листов.
+    private func card(_ width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            sheetArea.frame(height: (width - 20) / 1.414)
+                .background(Theme.paper)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(10)
+            Button { Haptics.tap(); sheet = .list } label: { caption }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .disabled(files == nil)
+                .accessibilityHint(Text("Все листы"))
         }
-        .padding(.bottom, 10)
+        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
-    private var recipients: some View {
-        ScrollViewReader { reader in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(shownRecipients) { item in
-                        GlassChip(item.name, icon: item.symbol, selected: recipient == item) { recipient = item }.id(item)
+    private var caption: some View {
+        HStack(spacing: 8) {
+            if let files, let entry = files.index.entry(page) {
+                Text(verbatim: entry.title).font(.headline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Text(verbatim: String(format: "%1$lld из %2$lld".tr, page + 1, files.index.entries.count)).font(.subheadline.weight(.medium)).monospacedDigit().opacity(0.66).fixedSize()
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+            } else {
+                Text(empty == nil && error == nil ? "Собираем листы…" : "Листов нет").font(.headline.weight(.semibold))
+                Spacer(minLength: 0)
+            }
+        }
+        .foregroundStyle(Theme.onAccent)
+        .padding(.horizontal, 20).padding(.bottom, 14).padding(.top, 2)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Кому
+
+    private var people: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Кому показать?").sectionTitleStyle().accessibilityAddTraits(.isHeader)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(SendRecipient.sheets + SendRecipient.sheetsMore) { item in person(item).id(item) }
                     }
-                    if !moreRecipients {
-                        GlassChip("Ещё", icon: "ellipsis") { withAnimation(.snappy) { moreRecipients = true } }
-                            .accessibilityHint(Text("Показать остальных получателей"))
-                    }
+                    .padding(.horizontal, 16).padding(.vertical, 4)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, -16)
+                .onAppear { reader.scrollTo(recipient, anchor: .center) }
             }
-            .onAppear { reader.scrollTo(recipient, anchor: .center) }
+            VStack(spacing: 4) { about }.frame(maxWidth: .infinity).multilineTextAlignment(.center)
         }
     }
 
-    /// Выбранный из «Ещё» остаётся на виду.
-    private var shownRecipients: [SendRecipient] {
-        if moreRecipients { return SendRecipient.sheets + SendRecipient.sheetsMore }
-        return SendRecipient.sheets.contains(recipient) ? SendRecipient.sheets : SendRecipient.sheets + [recipient]
+    private func person(_ item: SendRecipient) -> some View {
+        let on = recipient == item
+        return Button { Haptics.selection(); withAnimation(.snappy) { recipient = item } } label: {
+            VStack(spacing: 7) {
+                Image(systemName: item.symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent)
+                    .frame(width: 62, height: 62)
+                    .background(Theme.panel, in: Circle())
+                    .overlay { Circle().strokeBorder(Theme.fill, lineWidth: on ? 3 : 0).padding(-4) }
+                Text(item.name.tr).font(.footnote.weight(.semibold)).foregroundStyle(on ? Theme.ink : Theme.muted)
+                    .lineLimit(2).multilineTextAlignment(.center).frame(width: 84)
+            }
+            .padding(.top, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private var about: some View {
-        Text(audience.detail.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        Text(audience.detail.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         if let warning = audience.warning {
             Label(warning.tr, systemImage: "exclamationmark.triangle").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// «План розеток, 1 этаж · 5 из 56» — касание открывает список листов.
-    private func sheetPlate(_ index: DrawingIndex, _ entry: DrawingSheetEntry) -> some View {
-        Button { Haptics.tap(); sheet = .list } label: {
-            HStack(spacing: 8) {
-                Image(systemName: entry.section.symbol).font(.subheadline.weight(.semibold)).accessibilityHidden(true)
-                Text(index.header(page)).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).accessibilityHidden(true)
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 14).frame(minHeight: 44)
-            .glassPanel(in: MaketPlate(), chip: true)
-            .contentShape(Rectangle())
+    // MARK: Ещё
+
+    private var extras: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "slider.horizontal.3", title: "Оформление", detail: "рамка, размеры, мебель и разделы", separator: true) { sheet = .options }
+            MaketActionRow(symbol: "printer", title: "Печать", detail: files?.index.printNote ?? "", separator: embedded) { printSheets() }.disabled(files == nil)
+            if embedded { MaketActionRow(symbol: "cube.transparent", title: "Для программ", detail: "DXF, IFC, STEP и 3D‑модель", clip: "docs") { open(.cad) } }
         }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-        .accessibilityHint(Text("Все листы"))
     }
 
     @ViewBuilder private var menu: some View {
-        Button { printSheets() } label: {
-            Label("Печать", systemImage: "printer")
-            if let text = files?.index.printNote, !text.isEmpty { Text(text) }
-        }
-        .disabled(files == nil)
-        Button { sheet = .options } label: { Label("Настроить листы", systemImage: "slider.horizontal.3") }
-        Button { fullScreen = true } label: { Label("На весь экран", systemImage: "arrow.up.left.and.arrow.down.right") }
-            .disabled(files == nil)
-        if embedded {
-            Button { open(.cad) } label: {
-                Label("Для программ (CAD)", systemImage: "cube.transparent")
-                Text("DXF, IFC, STEP и 3D‑модель")
-            }
-        }
+        Button { sheet = .list } label: { Label("Все листы", systemImage: "list.bullet") }.disabled(files == nil)
+        Button { fullScreen = true } label: { Label("На весь экран", systemImage: "arrow.up.left.and.arrow.down.right") }.disabled(files == nil)
     }
 
     // MARK: Лист
@@ -204,25 +224,16 @@ struct DrawingSetView: View {
     private var sheetArea: some View {
         ZStack {
             if let empty {
-                Text(empty).font(.body).foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(28)
+                Text(empty).font(.subheadline).foregroundStyle(Theme.paperInk).multilineTextAlignment(.center).padding(20)
             } else if let shown = progress.shown {
-                // Не под нижнюю панель: миниатюры листов остаются видны над кнопками.
-                DrawingPDFView(url: shown, generation: progress.generation, page: files == nil ? nil : $page)
+                DrawingPDFView(url: shown, generation: progress.generation, page: files == nil ? nil : $page, strip: false)
                     .overlay(alignment: .topTrailing) {
                         if files != nil {
-                            CircleGlassButton("arrow.up.left.and.arrow.down.right", label: "На весь экран") { fullScreen = true }
-                                .padding(.trailing, 16).padding(.top, 4)
+                            CircleGlassButton("arrow.up.left.and.arrow.down.right", label: "На весь экран", tone: .photo) { fullScreen = true }.padding(8)
                         }
                     }
             }
-            if progress.waiting {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text("Собираем листы…").font(.subheadline).foregroundStyle(Theme.muted)
-                }
-                .padding(20)
-                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            }
+            if progress.waiting { ProgressView().tint(Theme.paperInk) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -48,6 +48,7 @@ struct PlaceScreen: View {
         case .passport: return AnyView(ObjectPassportView())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
+        case .houseYard: return AnyView(HouseYardView())
         case .example: return AnyView(DemoObjectView())
         case .allFunctions: return AnyView(AllFunctionsView())
         case .clips(let start): return AnyView(LiveShowcaseView(start: start))

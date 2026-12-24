@@ -854,7 +854,7 @@ struct PillSegment<Value: Hashable>: Identifiable {
     }
 }
 
-/// Переключатель: графитовая плашка, выбранный сегмент — жёлтый с чёрным текстом. `.accent` — по ширине подписей
+/// Переключатель: графитовая плашка, выбранное слово — на светлой, вкладка со значком — жёлтая. `.accent` — по ширине подписей
 /// (поверх 3D и на странице), `.neutral` — во всю ширину; четыре вкладки со значками — значок над словом, чтобы слова
 /// не обрезались. Выбор переезжает с пружинкой и щелчком Haptics.
 struct PillSegmented<Value: Hashable>: View {
@@ -920,13 +920,13 @@ struct PillSegmented<Value: Hashable>: View {
             withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { selection = segment.value }
         } label: {
             segmentFace(segment, size)
-                .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+                .foregroundStyle(on ? (stacked ? Theme.onAccent : Theme.onChosen) : Theme.onBar)
                 .padding(.horizontal, sidePadding)
                 .frame(minHeight: stacked ? 56 : 44)
                 .frame(maxWidth: style == .neutral ? .infinity : nil)
                 .background {
                     if on {
-                        MaketPlate(limit: 11).fill(Theme.fill)
+                        MaketPlate(limit: 11).fill(stacked ? Theme.fill : Theme.chosen)
                             .matchedGeometryEffect(id: "pill", in: namespace)
                     }
                 }

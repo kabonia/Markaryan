@@ -591,6 +591,8 @@ struct MaketIconTile: View {
     let symbol: String
     /// Русский ключ.
     let title: String
+    /// На плашке, а не на странице: чуть светлее неё.
+    var raised = false
 
     var body: some View {
         VStack(spacing: 7) {
@@ -599,9 +601,59 @@ struct MaketIconTile: View {
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: 78)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(raised ? Theme.panelRaised : Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Плашка внизу экрана, где сверху во всю ширину сцена, фото или камера: слова и кнопки — на ней.
+/// Высота — по содержимому; на самом крупном шрифте не выше `limit`, дальше прокрутка.
+struct MaketFloor<Content: View>: View {
+    var limit: CGFloat = .infinity
+    let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(limit: CGFloat = .infinity, @ViewBuilder content: () -> Content) {
+        self.limit = limit
+        self.content = content()
+    }
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize, limit < .infinity {
+                ScrollView { words }.frame(height: limit)
+            } else {
+                words.fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: 640)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .shadow(color: .black.opacity(0.22), radius: 18, y: -4)
+        .padding(.horizontal, 8).padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 14) { content }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Лицо круглой кнопки — для меню: само меню нажимается вместо кнопки.
+struct CircleGlassLabel: View {
+    let symbol: String
+    let label: String
+    init(_ symbol: String, label: String) { self.symbol = symbol; self.label = label }
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 17.6, weight: .semibold)).foregroundStyle(Theme.ink)
+            .frame(width: 44, height: 44)
+            .glassSurface(in: MaketRound(), tone: .light)
+            .contentShape(Circle())
+            .accessibilityLabel(Text(label.tr))
     }
 }
 

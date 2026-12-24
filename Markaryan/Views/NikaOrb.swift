@@ -2,7 +2,7 @@
 //  NikaOrb.swift
 //  Шар Ники — как в кликабельном демо (M27, решение владельца от 14 дек).
 //
-//  1. NikaOrb          — сам шар: янтарный, переливается.
+//  1. NikaOrb          — сам шар: жидкое золото в стекле (снимок nika-orb), переливается.
 //  2. NikaFloatingOrb  — шар на экране: без подложки и подписи, перетаскивается,
 //                        прилипает к ближнему краю, место запоминается на всех экранах.
 //  3. NikaVoiceOrb     — большой шар для разговора голосом.
@@ -28,14 +28,6 @@ private extension Color {
 }
 
 private enum NikaOrbPalette {
-    static func colors(_ hexes: [UInt32]) -> [Color] { hexes.map { Color(nikaHex: $0) } }
-
-    /// Кольцо маленького шара: светлый янтарь → мёд → сигнальный жёлтый → тёмный мёд.
-    static let ring = colors([0xFFD84D, 0xE89A00, 0xFFC400, 0xB87200, 0xFFE27A, 0xFFD84D])
-    /// Кольцо большого шара (чуть светлее).
-    static let voice = colors([0xFFE27A, 0xF2A900, 0xFFC400, 0xC98200, 0xFFEFB8, 0xFFE27A])
-    /// Свечение вокруг большого шара.
-    static let halo = colors([0xFFC400, 0xFF9E00, 0xFFD84D, 0xFFB000, 0xFFC400])
     /// Тень внутри шара, справа внизу.
     static let deep = Color(nikaHex: 0x3D2300)
     static let glow = Color(nikaHex: 0xFFB000)
@@ -144,11 +136,10 @@ struct NikaOrb: View {
             // или включено «Уменьшение движения» (`NikaMotion`).
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: true)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
-                let turn = Angle.degrees(nikaPhase(time, period: 4.5) * 360)
                 // 0 → 1 → 0 за 2,6 с: свечение «дышит»
                 let pulse = 0.5 - 0.5 * cos(nikaPhase(time, period: 2.6) * 2 * Double.pi)
 
-                sphere(turn: turn)
+                sphere(turn: .zero)
                     .shadow(color: isOff ? Color.clear : NikaOrbPalette.glow.opacity(0.55 + 0.25 * pulse),
                             radius: CGFloat(5 + 4 * pulse))
             }
@@ -157,7 +148,7 @@ struct NikaOrb: View {
             .opacity(isOff ? 0.45 : 1)
             .accessibilityHidden(true)
         } else {
-            // Ника слушает или говорит: тот же рисунок, кольцо вращается (4,5 с) и свечение «дышит» (2,6 с) силами
+            // Ника слушает или говорит: тот же рисунок, золото вращается (9 с) и свечение «дышит» (2,6 с) силами
             // Core Animation — главный поток свободен (раньше таймлайн 30 кадров/с держал его занятым).
             NikaOrbLayer(size: size)
                 .frame(width: size, height: size)
@@ -172,39 +163,31 @@ struct NikaOrb: View {
         }
     }
 
-    /// Кольцо: цвет идёт по кругу (поворот кольца — `turn`).
+    /// Золото: снимок настоящего шара; `turn` — насколько его повернули.
     fileprivate static func ringArt(turn: Angle) -> some View {
-        Circle().fill(
-            AngularGradient(gradient: Gradient(colors: NikaOrbPalette.ring), center: .center, angle: turn)
-        )
+        Image("nika-orb").resizable().scaledToFill().rotationEffect(turn).clipShape(Circle())
     }
 
-    /// Объём (тень справа внизу) и блик слева вверху — стоят на месте.
+    /// Стекло: край темнее справа внизу и блик слева вверху — стоят на месте, пока золото вращается.
     fileprivate static func shadingArt(size: CGFloat) -> some View {
         ZStack {
-            // объём: тень справа внизу
             Circle().fill(
-                RadialGradient(gradient: Gradient(colors: [NikaOrbPalette.deep.opacity(0.55),
-                                                           NikaOrbPalette.deep.opacity(0)]),
-                               center: UnitPoint(x: 0.70, y: 0.78),
-                               startRadius: 0, endRadius: size * 0.65)
+                RadialGradient(gradient: Gradient(stops: [.init(color: NikaOrbPalette.deep.opacity(0), location: 0.55), .init(color: NikaOrbPalette.deep.opacity(0.62), location: 1)]),
+                               center: UnitPoint(x: 0.42, y: 0.40), startRadius: 0, endRadius: size * 0.64)
             )
-            // блик слева вверху, стоит на месте
-            Circle().fill(
-                RadialGradient(gradient: Gradient(stops: [
-                    .init(color: Color.white.opacity(0.95), location: 0),
-                    .init(color: Color.white.opacity(0.35), location: 0.48),
-                    .init(color: Color.white.opacity(0), location: 1)
-                ]),
-                               center: UnitPoint(x: 0.34, y: 0.28),
-                               startRadius: 0, endRadius: size * 0.45)
+            Ellipse().fill(
+                RadialGradient(gradient: Gradient(colors: [Color.white.opacity(0.62), Color.white.opacity(0)]), center: .center, startRadius: 0, endRadius: size * 0.17)
             )
+            .frame(width: size * 0.4, height: size * 0.28)
+            .rotationEffect(.degrees(-28))
+            .offset(x: -size * 0.17, y: -size * 0.27)
         }
+        .clipShape(Circle())
     }
 }
 
 /// Живой шар Ники силами Core Animation. Рисунок — готовые картинки того же кода SwiftUI (`ringArt`, `shadingArt`
-/// и тень `.shadow`), отрисованные один раз на размер: кольцо вращается за 4,5 с, объём с бликом стоят, свечение
+/// и тень `.shadow`), отрисованные один раз на размер: золото вращается за 9 с, стекло с бликом стоит, свечение
 /// «дышит» за 2,6 с — плавная смена картинки свечения на «выдохе» (радиус 5, прозрачность 0,55) и на «вдохе»
 /// (9; 0,8). Системе остаются только поворот и смешивание двух картинок: ни размытия, ни масок на каждом кадре.
 /// Фаза — от абсолютного времени, как у таймлайна: все шары на экране вращаются и «дышат» вместе.
@@ -345,10 +328,10 @@ final class NikaOrbLayerView: UIView {
         let turn = CABasicAnimation(keyPath: "transform.rotation.z")
         turn.fromValue = 0
         turn.toValue = Double.pi * 2
-        turn.duration = 4.5
+        turn.duration = 9
         turn.repeatCount = .infinity
         turn.isRemovedOnCompletion = false
-        turn.timeOffset = nikaPhase(now, period: 4.5) * 4.5
+        turn.timeOffset = nikaPhase(now, period: 9) * 9
         ring.add(turn, forKey: "turn")
 
         // «Выдох» → «вдох» → «выдох» за 2,6 с: плавная смена картинки свечения (как 0,5 − 0,5·cos).
@@ -511,61 +494,31 @@ struct NikaVoiceOrb: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: pace == .calm ? 1.0 / 10.0 : motion.frameInterval, paused: paused)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
-            let turn = Angle.degrees(nikaPhase(time, period: 3.2) * 360)
-            let haloTurn = Angle.degrees(-nikaPhase(time, period: 6.0) * 360)
-            let glintTurn = Angle.degrees(-nikaPhase(time, period: 2.2) * 360)
             let breath = reduceMotion ? 1 : breathScale(nikaPhase(time, period: isSpeaking ? 0.55 : 1.7))
 
             ZStack {
                 // свечение вокруг
-                Circle()
-                    .fill(AngularGradient(gradient: Gradient(colors: NikaOrbPalette.halo), center: .center, angle: haloTurn))
-                    .frame(width: size + 68, height: size + 68)
-                    .blur(radius: 30)
-                    .opacity(0.65)
-
-                // сам шар
-                ZStack {
-                    Rectangle()
-                        .fill(AngularGradient(gradient: Gradient(colors: NikaOrbPalette.voice), center: .center, angle: turn))
-                        .frame(width: size * 1.5, height: size * 1.5)
-                        .blur(radius: 14)
-                    Circle().fill(
-                        RadialGradient(gradient: Gradient(colors: [NikaOrbPalette.deep.opacity(0.55),
-                                                                   NikaOrbPalette.deep.opacity(0)]),
-                                       center: UnitPoint(x: 0.72, y: 0.82),
-                                       startRadius: 0, endRadius: size * 0.65)
-                    )
-                    Circle().fill(
-                        RadialGradient(gradient: Gradient(stops: [
-                            .init(color: Color.white.opacity(0.95), location: 0),
-                            .init(color: Color.white.opacity(0.30), location: 0.45),
-                            .init(color: Color.white.opacity(0), location: 1)
-                        ]),
-                                       center: UnitPoint(x: 0.33, y: 0.26),
-                                       startRadius: 0, endRadius: size * 0.44)
-                    )
-                    // бегущий отсвет
-                    Circle()
-                        .fill(AngularGradient(gradient: Gradient(stops: [
-                            .init(color: Color.white.opacity(0), location: 0),
-                            .init(color: Color.white.opacity(0.5), location: 0.17),
-                            .init(color: Color.white.opacity(0), location: 0.35),
-                            .init(color: Color.white.opacity(0), location: 1)
-                        ]), center: .center, angle: glintTurn))
-                        .padding(18)
-                        .blur(radius: 6)
-                        .blendMode(.softLight)
-                }
-                .frame(width: size, height: size)
-                .clipShape(Circle())
-                .shadow(color: NikaOrbPalette.deep.opacity(0.35), radius: 20, x: 0, y: 10)
-                .scaleEffect(breath)
+                Circle().fill(NikaOrbPalette.glow).frame(width: size * 1.08, height: size * 1.08)
+                    .blur(radius: size * 0.2)
+                    .opacity(0.42 + Double(breath - 0.97) * 2.2)
+                gold.scaleEffect(breath)
             }
             .frame(width: size, height: size)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+
+    /// Живое золото — ролик шара, вырезанный кругом; стоит на месте — тот же снимок.
+    private var gold: some View {
+        let k = size / 406
+        return LiveClipView("home-nika", active: pace == .full && !paused) { Color.clear }
+            .frame(width: 624 * k, height: 800 * k)
+            .offset(x: (312 - 315) * k, y: (400 - 425) * k)
+            .frame(width: size, height: size)
+            .background { Image("nika-orb").resizable().scaledToFill() }
+            .clipShape(Circle())
+            .overlay { Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1) }
     }
 
     /// 1 → 1,06 → 0,97 → 1 за период, плавно.

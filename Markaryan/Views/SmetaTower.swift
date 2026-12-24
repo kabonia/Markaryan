@@ -97,6 +97,7 @@ struct MaketRulerPicker: View {
     let text: (Double) -> String
     /// Число у крупного деления.
     var mark: (Double) -> String = { CalculationEngine.format($0) }
+    var fill = Theme.panel
     @State private var start: Double?
     @State private var live: Double?
 
@@ -140,7 +141,7 @@ struct MaketRulerPicker: View {
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12), .init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
         }
         .padding(.top, 13)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title.tr))

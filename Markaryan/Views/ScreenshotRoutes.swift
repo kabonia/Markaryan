@@ -950,7 +950,7 @@ struct MaketA2Route: View {
         "inbox": .inbox, "carry": .carry, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
         "team": .team, "remarks": .remarks, "reports": .reports, "schedule": .schedule, "tasks": .tasks, "acceptance": .acceptance, "find-master": .findMaster,
         "profile": .profile, "credits": .credits, "settings": .settings, "help": .help, "about": .about, "checklists": .checklists, "diary": .diary, "contracts": .contracts,
-        "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
+        "house-yard": .houseYard, "facade": .facade, "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
     ]
     let route: String
     @EnvironmentObject private var store: AppStore

@@ -16,8 +16,8 @@ import UIKit
 enum NikaInk {
     /// Поля, подсказки, круглые кнопки.
     static let panel2 = Theme.panelRaised
-    /// Пузырь человека: тихая жёлтая подложка — своё видно сразу, ответ Ники лежит на листе.
-    static let panel3 = Theme.accentTint
+    /// Пузырь человека: жёлтый с чёрными словами — своё видно сразу; ответ Ники — на тихой карточке.
+    static let panel3 = Theme.fill
     static let text3 = Theme.faint
     /// Акцентные надписи и значки других экранов.
     static let accentInk = Theme.accent
@@ -285,8 +285,7 @@ private struct NikaPhraseRow: View {
             .padding(.vertical, 12)
             .padding(.horizontal, 14)
             .frame(minHeight: 48)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -356,7 +355,7 @@ private struct NikaTalk: View {
     }
 }
 
-/// Пузырь человека: справа, тихая жёлтая подложка.
+/// Пузырь человека: справа, жёлтый.
 private struct NikaUserBubble: View {
     let text: String
 
@@ -364,10 +363,10 @@ private struct NikaUserBubble: View {
         Text(verbatim: text)
             .maketFont(17, .medium, relativeTo: .body)
             .lineSpacing(2)
-            .foregroundStyle(Theme.accentDeep)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 14)
-            .background(NikaInk.panel3, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 6, topTrailingRadius: 18, style: .continuous))
+            .foregroundStyle(Theme.onAccent)
+            .padding(.vertical, 11)
+            .padding(.horizontal, 16)
+            .background(NikaInk.panel3, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 6, topTrailingRadius: 22, style: .continuous))
             .padding(.leading, 48)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .textSelection(.enabled)
@@ -386,12 +385,15 @@ private struct NikaAnswer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Self.styled(text))
+            Text(NikaAnswerText.styled(text))
                 .maketFont(17, .regular, relativeTo: .body)
                 .lineSpacing(3.5)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+                .padding(.vertical, 12).padding(.horizontal, 16)
+                .background(Theme.panel, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 6, bottomTrailingRadius: 22, topTrailingRadius: 22, style: .continuous))
+                .padding(.trailing, 28)
             if last, model.stage.busy == .no || model.stage.busy == .speaking { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -431,7 +433,10 @@ private struct NikaAnswer: View {
     @ViewBuilder private var remark: some View {
         if let photo { Button("Записать замечанием") { model.remark(text, photo: photo) } }
     }
+}
 
+/// **Жирное** из ответа — жирным.
+enum NikaAnswerText {
     static func styled(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
@@ -542,11 +547,10 @@ private struct NikaComposer: View {
             .focused($focused)
             .submitLabel(.send)
             .onSubmit(send)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(minHeight: 50)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+            .frame(minHeight: 52)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             // Окно Ники должно стать ключевым до клавиатуры: первое касание включает ввод, дальше — обычное поле.
             .overlay {
                 if !focused {

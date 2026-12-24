@@ -12,6 +12,18 @@ struct FacadeLook: Identifiable, Hashable {
     /// Русский ключ.
     let title: String
     let english: String
+    /// Тот же домик с этой отделкой или двором.
+    var picture: String { "facade-" + id }
+    /// Отделка и кровля в анкете «Смета дома» (`HouseOptions`); у двора сметы дома нет.
+    var estimate: (facade: String, cover: String)? {
+        switch id {
+        case "plaster", "classic": return ("bark", id == "classic" ? "ceramic" : "seamroof")
+        case "mix": return ("bark", "seamroof")
+        case "brick": return ("clinker", "metaltile")
+        case "wood", "barn", "scandi": return ("planken", "seamroof")
+        default: return nil
+        }
+    }
 
     static let house: [FacadeLook] = [
         .init(id: "plaster", title: "Светлая штукатурка", english: "smooth light warm-white plaster facade with graphite window frames and a dark roof"),
@@ -70,20 +82,24 @@ struct FacadeView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                if !started { hero }
                 VStack(alignment: .leading, spacing: 14) {
                     if started { work } else { start }
                 }
-                .padding(20)
+                .padding(.horizontal, 20).padding(.top, started ? 12 : 0).padding(.bottom, 20)
                 .readableWidth()
             }
+            .ignoresSafeArea(.container, edges: started ? [] : .top)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: center.run == nil) { _, _ in toTop(proxy) }
             .onChange(of: center.failure) { _, now in if now != nil { toTop(proxy) } }
         }
         .screenBackground()
         .maketPinned { bar }
-        .navigationTitle("Фасад дома").helperScreen("Фасад дома")
+        // Пока фото нет, под шапкой снимок во всю ширину: название — крупно на нём.
+        .navigationTitle(started ? "Фасад дома".tr : "").helperScreen("Фасад дома")
         .pageTitleMode()
+        .toolbarBackground(started ? .automatic : .hidden, for: .navigationBar)
         .onAppear(perform: restore)
         .onAppear { center.watching += 1 }
         .onDisappear { center.watching -= 1 }
@@ -107,16 +123,26 @@ struct FacadeView: View {
 
     // MARK: Начало
 
+    /// Дом до и после во всю ширину, слова — на снимке.
+    private var hero: some View {
+        BeforeAfterHero(before: Image("house-before"), after: Image("house-after"), tall: 470)
+            .overlay {
+                LinearGradient(stops: [.init(color: Color.black.opacity(0.4), location: 0), .init(color: Color.black.opacity(0), location: 0.26),
+                                       .init(color: Theme.background.opacity(0), location: 0.6), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 6) {
+                    Text(verbatim: "Ваш дом с новым фасадом".tr.held).maketFont(32, .semibold, relativeTo: .largeTitle).tracking(-1).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: "Снимите дом или двор. Форма и ракурс останутся на месте.".tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24).padding(.bottom, 14)
+                .allowsHitTesting(false)
+            }
+    }
+
     @ViewBuilder private var start: some View {
-        if let image = DemoRenders.image("demo-house-0") {
-            Color.clear.frame(height: 230).overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped()
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .overlay(alignment: .topLeading) { MaketTag("Пример", kind: .photo).padding(12) }
-                .accessibilityHidden(true)
-        }
-        Text("Дом с новым фасадом").screenTitleStyle()
-        Text("Снимите дом или участок — ИИ покажет его с другой отделкой. Форма дома и ракурс останутся на месте.")
-            .captionStyle().fixedSize(horizontal: false, vertical: true)
         if let problem { DesignFailureCard(text: problem) }
         MaketActionGroup {
             MaketActionRow(symbol: "text.cursor", title: "Без фото, по описанию", detail: "дома ещё нет или снять не получается", separator: true, clip: "magic") {
@@ -148,11 +174,13 @@ struct FacadeView: View {
                 .onChange(of: subject) { _, _ in look = nil }
         }
         DesignBlock(title: "Каким сделать?", asks: missing != nil) {
-            FlowLayout(spacing: 8) {
-                ForEach(subject == .house ? FacadeLook.house : FacadeLook.yard) { item in
-                    GlassChip(item.title, selected: look == item) { look = look == item ? nil : item }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(subject == .house ? FacadeLook.house : FacadeLook.yard) { tile($0) }
                 }
+                .padding(.vertical, 4)
             }
+            .scrollClipDisabled()
         }
         DesignBlock(title: "Пожелания", value: look == nil ? nil : "по желанию") {
             TextField((byWords ? "Например: одноэтажный дом с террасой, тёмная крыша" : "Например: тёмная крыша, подсветка входа").tr, text: $wishes, axis: .vertical)
@@ -200,9 +228,38 @@ struct FacadeView: View {
         .padding(12).softCard()
     }
 
+    private func tile(_ item: FacadeLook) -> some View {
+        let on = look == item
+        return Button { Haptics.selection(); withAnimation(.snappy) { look = on ? nil : item } } label: {
+            VStack(spacing: 6) {
+                Color.clear.frame(width: 132, height: 112).overlay { Image(item.picture).resizable().scaledToFill() }.clipped()
+                    .modifier(StyleTileFrame(on: on))
+                Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.ink : Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.center)
+                    .frame(width: 132)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Смета дома откроется с этой отделкой: размеры и остальное человек уже выбирал — остаются.
+    private func openEstimate() {
+        if subject == .house, let choice = look?.estimate {
+            let key = "houseParams.v1"
+            var form = OwnEstimate.form(HouseParams.self, from: UserDefaults.standard.string(forKey: key)) ?? HouseParams()
+            form.facade = choice.facade
+            if !form.flatRoof, HouseOptions.roofCover.contains(where: { $0.0 == choice.cover }) { form.roofCover = choice.cover }
+            UserDefaults.standard.set(OwnEstimate.answers(form), forKey: key)
+        }
+        open(.houseEstimate)
+    }
+
     private func next(_ image: UIImage) -> some View {
         MaketActionGroup {
-            PlaceRow(.houseEstimate, "house", "Посчитать смету дома", "фундамент, стены, кровля, фасад", clip: "smeta")
+            if subject == .house {
+                MaketActionRow(symbol: "list.bullet.rectangle", title: "Из чего и сколько стоит", detail: "смета дома с этой отделкой", separator: true, clip: "smeta", action: openEstimate)
+            }
             MaketActionRow(symbol: savedToPhotos ? "checkmark" : "square.and.arrow.down", title: savedToPhotos ? "Сохранено в «Фото»" : "Сохранить в «Фото»",
                            detail: "в полном качестве", separator: true) { toPhotos(image) }
             MaketActionRow(symbol: savedToFiles ? "checkmark" : "folder", title: savedToFiles ? "Сохранено в «Фото и файлы»" : "В «Фото и файлы»",

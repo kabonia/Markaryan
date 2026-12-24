@@ -2,12 +2,13 @@ import SwiftUI
 
 // MARK: - «Участок»: можно ли строить, где поставить дом, сколько нужно забора
 //
-// Сверху — ответ словами, под ним чертёж: дом и постройки двигают пальцем, за ручку вертят, у границы говорят, что за ней.
+// Границы есть — участок в объёме (ParcelStage): постройки двигают пальцем, смотрят тень в любой час и где больше солнца; ответ
+// словами — на плашке снизу. «Все отступы» и «Границы участка» — страницы в ParcelPages: там же чертёж, где вертят за ручку.
 // Границы берут тремя способами: карта (ParcelMapView), стороны рулеткой (ParcelSidesView), выписка (ParcelExtractView).
-// Правила и слова — Core/Parcel*.swift, файл объекта — ParcelStore. Главная кнопка внизу всегда одна — следующий шаг.
+// Правила и слова — Core/Parcel*.swift, файл объекта — ParcelStore. Жёлтая кнопка на плашке всегда одна — следующий шаг.
 
 enum ParcelStep: Identifiable, Equatable {
-    case sides, extract, facts, send
+    case sides, extract, facts, send, kinds
     /// Новая постройка.
     case add(SiteBuilding.Kind)
     case building(UUID)
@@ -18,6 +19,7 @@ enum ParcelStep: Identifiable, Equatable {
         case .extract: return "extract"
         case .facts: return "facts"
         case .send: return "send"
+        case .kinds: return "kinds"
         case .add(let kind): return "add-" + kind.rawValue
         case .building(let id): return id.uuidString
         }
@@ -30,8 +32,16 @@ enum ParcelCover: String, Identifiable {
     var id: String { rawValue }
 }
 
+/// Страницы участка.
+enum ParcelPage: String, Identifiable, Hashable {
+    case gaps, borders
+    var id: String { rawValue }
+}
+
 struct ParcelView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openPlace) private var openPlace
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var reading = ParcelReading.shared
@@ -53,6 +63,13 @@ struct ParcelView: View {
     /// Искали место для этой постройки и не нашли.
     @State private var noPlace: UUID?
     @State private var asksDelete = false
+    @State private var inner: ParcelPage?
+    @State private var mode = ParcelMode.move
+    @State private var season = ParcelSun.Season.summer
+    @State private var hour = 14.0
+    /// «Прожить день»: солнце идёт само.
+    @State private var living = false
+    @State private var light: SunAnswer?
 
     private let words = ParcelWords.app
 
@@ -66,6 +83,7 @@ struct ParcelView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .hidesFloatingTabBar()
                 .navigationDestination(isPresented: $fenceShown) { PlaceView(.metalEstimate) }
+                .navigationDestination(item: $inner) { innerPage($0) }
         }
         .sheet(item: $step) { sheet($0) }
         .fullScreenCover(item: $cover) { map($0) }
@@ -83,37 +101,285 @@ struct ParcelView: View {
             if fresh != parcel { withAnimation(.snappy) { parcel = fresh } }
         }
         .task(id: question) { await measureRoom() }
+        .task(id: sunQuestion) { await measureSun() }
+        .task(id: living) { await liveDay() }
         .helperScreen("Участок", details: details)
     }
 
-    private var page: some View {
+    @ViewBuilder private var page: some View {
+        if let parcel, let plan { stage(parcel, plan) } else { empty }
+    }
+
+    /// Границ ещё нет.
+    private var empty: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 readingCard
-                if let parcel, let plan { ready(parcel, plan) } else { start }
+                start
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
-        .maketHeader {
-            header
-        }
+        .maketHeader { header }
         .screenBackground()
-        .maketPinned { mainButton }
+        .maketPinned { PrimaryButton(title: "Отметить на карте", icon: "map.fill") { cover = .corners } }
+    }
+
+    // MARK: Участок в объёме
+
+    private func stage(_ parcel: CadastralParcel, _ plan: ParcelPlan) -> some View {
+        GeometryReader { box in
+            VStack(spacing: -26) {
+                ParcelStage(plan: plan, selected: $selected, mode: mode, sun: ParcelSun.position(mode == .shade ? season : .summer, hour: mode == .shade ? hour : 13.5, sunPlace),
+                            map: light?.map, best: light?.spot?.center, commit: replace)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay { if placing { ProgressView().padding(16).background(Theme.panel, in: MaketPlate()) } }
+                MaketFloor(limit: box.size.height * 0.62) {
+                    readingCard
+                    switch mode {
+                    case .move: movePanel(parcel, plan)
+                    case .shade: shadePanel
+                    case .sun: sunPanel(plan)
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .top) { stageBar }
+        .screenBackground()
+    }
+
+    private var stageBar: some View {
+        HStack(spacing: 8) {
+            CircleGlassButton(embedded ? "chevron.left" : "xmark", label: embedded ? "Назад" : "Закрыть") { dismiss() }
+            PillSegmented(selection: $mode, segments: ParcelMode.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
+                .onChange(of: mode) { _, now in living = false; if now != .move { withAnimation(.snappy) { selected = nil } } }
+            Menu { menuItems } label: { CircleGlassLabel("ellipsis", label: "Ещё") }
+        }
+        .padding(.horizontal, 16).padding(.top, embedded ? 0 : 12)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .readableWidth()
+    }
+
+    // MARK: Двигать
+
+    private struct Trouble { let building: ParcelBuilding, text: String }
+
+    /// Что стоит не там: сначала границы, потом соседство построек.
+    private func troubles(_ plan: ParcelPlan) -> [Trouble] {
+        let borders = plan.buildings.flatMap { building in words.troubles(building, in: plan).map { Trouble(building: building, text: words.name(building) + ". " + $0) } }
+        let clashes = ParcelRules.clashes(plan).compactMap { clash -> Trouble? in
+            // Двигаем то, что меньше: дом стоит, баня уезжает.
+            plan.buildings.last { $0.kind == clash.second }.map { Trouble(building: $0, text: words.clash(clash)) }
+        }
+        return borders + clashes
+    }
+
+    @ViewBuilder private func movePanel(_ parcel: CadastralParcel, _ plan: ParcelPlan) -> some View {
+        if let building = plan.buildings.first(where: { $0.id == selected }) { selectedPanel(building, plan) } else {
+            let list = troubles(plan), head = words.headline(parcel, room: room)
+            let banned = ParcelRules.verdict(category: parcel.category, use: parcel.permittedUse).answer == .no
+            if banned || house == nil {
+                panelWords(head.text, head.note, bad: head.mood == .bad)
+            } else if let first = list.first {
+                panelWords(list.count == 1 ? "Одно близко".tr : words.text("Близко: %@", String(list.count)), first.text, bad: true)
+            } else {
+                panelWords("Всё на своих местах".tr, words.coverage(plan) + ". " + "Правила вашего посёлка проверьте отдельно.".tr, bad: false)
+            }
+            HStack(spacing: 8) {
+                if house == nil {
+                    MaketButton(title: "Поставить дом", icon: "house.fill", primary: true, fill: true) { step = .add(.house) }
+                } else if let first = list.first {
+                    MaketButton(title: "Подвинуть само", icon: nil, primary: true, fill: true) { find(first.building, plan) }
+                } else {
+                    MaketButton(title: "Все отступы", icon: nil, primary: true, fill: true) { inner = .gaps }
+                }
+                MaketButton(title: "Добавить", icon: "plus", primary: false, fill: true) { step = .kinds }
+            }
+            .disabled(placing)
+            HStack(spacing: 22) {
+                MaketLink("Границы участка") { inner = .borders }
+                if house == nil || !list.isEmpty { MaketLink("Все отступы") { inner = .gaps } } else { MaketLink("Отправить план") { step = .send } }
+            }
+        }
+    }
+
+    private func panelWords(_ title: String, _ note: String, bad: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: title.held).maketFont(22, .semibold, relativeTo: .title2).tracking(-0.5).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            if !note.isEmpty { Text(verbatim: note.held).font(.subheadline).foregroundStyle(bad ? Theme.danger : Theme.muted) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func selectedPanel(_ building: ParcelBuilding, _ plan: ParcelPlan) -> some View {
+        let status = words.status(building, in: plan)
+        panelWords(words.name(building), noPlace == building.id ? "Свободного места по нормам для этой постройки нет.".tr : status.text, bad: !status.ok || noPlace == building.id)
+        MaketIconTiles {
+            Button { Haptics.tap(); step = .building(building.id) } label: { MaketIconTile(symbol: "arrow.left.and.right", title: "Размеры", raised: true) }
+            Button { Haptics.tap(); turn(building, plan) } label: { MaketIconTile(symbol: "rotate.right", title: "Повернуть", raised: true) }
+            Button { Haptics.tap(); find(building, plan) } label: { MaketIconTile(symbol: "sparkle.magnifyingglass", title: "Найти место", raised: true) }
+            Button { Haptics.tap(); remove(building) } label: { MaketIconTile(symbol: "trash", title: "Убрать", raised: true) }
+        }
+        .disabled(placing)
+        MaketButton(title: "Готово", icon: nil, primary: true, fill: true) { withAnimation(.snappy) { selected = nil } }
+    }
+
+    // MARK: Тень
+
+    /// Где участок: на карте — точно, иначе город человека.
+    private var sunPlace: ParcelSun.Place {
+        var place = ParcelSun.Place()
+        if let at = plan?.anchor ?? region { place.latitude = at.lat; place.longitude = at.lon }
+        place.known = plan?.anchor != nil
+        // Часы — как на телефоне, если он в том же поясе; участок за тысячи километров живёт по своим.
+        let own = TimeZone.current, solar = place.longitude / 15
+        place.zone = abs(Double(own.secondsFromGMT()) / 3600 - solar) < 3 ? own : TimeZone(secondsFromGMT: Int(solar.rounded()) * 3600) ?? own
+        return place
+    }
+
+    static func clock(_ hour: Double) -> String {
+        let minutes = Int((hour * 60).rounded())
+        return String(format: "%d:%02d", minutes / 60, minutes % 60)
+    }
+
+    @ViewBuilder private var shadePanel: some View {
+        let sun = ParcelSun.position(season, hour: hour, sunPlace)
+        panelWords(words.text(season == .summer ? "%@, июнь" : "%@, декабрь", Self.clock(hour)),
+                   sun.elevation <= 0 ? "Солнце за горизонтом.".tr : sunPlace.known ? "" : "Участок не на карте: север считаем сверху чертежа.".tr, bad: false)
+        MaketRulerPicker(title: "Время", value: Binding(get: { hour }, set: { living = false; hour = $0 }), scale: RulerScale(low: 4, high: 22, step: 0.25, major: 8, pitch: 12), text: Self.clock,
+                         mark: { CalculationEngine.format($0) }, fill: Theme.panelRaised)
+        HStack(spacing: 8) {
+            MaketButton(title: living ? "Остановить" : "Прожить день", icon: living ? "pause.fill" : "play.fill", primary: true, fill: true) { living.toggle() }
+            MaketButton(title: season == .summer ? "Зимой" : "Летом", icon: nil, primary: false, fill: true) { withAnimation(.snappy) { season = season == .summer ? .winter : .summer } }
+        }
+    }
+
+    /// Солнце проходит день за восемь секунд: от восхода до заката.
+    private func liveDay() async {
+        guard living, let day = ParcelSun.daylight(season, sunPlace) else { living = false; return }
+        let from = max(4, day.lowerBound), to = min(22, day.upperBound)
+        if hour >= to - 0.3 || hour < from { hour = from }
+        // «Уменьшение движения» — по часу, без скольжения.
+        let step = reduceMotion ? 1.0 : (to - from) / 240, pause = reduceMotion ? 700 : 33
+        while !Task.isCancelled, living, hour < to {
+            try? await Task.sleep(for: .milliseconds(pause))
+            guard !Task.isCancelled, living else { return }
+            hour = min(to, hour + step)
+        }
+        living = false
+    }
+
+    // MARK: Где больше солнца
+
+    /// Что посчитали: часы по участку и лучшее место для постройки, которой нужен свет.
+    struct SunAnswer: Equatable {
+        var map: ParcelSun.Map
+        var building: ParcelBuilding?
+        /// Сколько часов достаётся ей сейчас.
+        var now: Double?
+        var spot: ParcelBuilding?
+        var hours: Double?
+    }
+
+    private struct SunQuestion: Equatable {
+        var plan: ParcelPlan
+        var season: ParcelSun.Season
+        var place: ParcelSun.Place
+    }
+
+    private var sunQuestion: SunQuestion? {
+        guard mode == .sun, let plan else { return nil }
+        return SunQuestion(plan: plan, season: season, place: sunPlace)
+    }
+
+    private func measureSun() async {
+        guard let sunQuestion else { return }
+        let answer = await Task.detached(priority: .userInitiated) { Self.sunlight(sunQuestion) }.value
+        guard !Task.isCancelled else { return }
+        light = answer
+    }
+
+    /// Свет нужнее всего теплице; нет её — детской площадке и беседке не ищем, просто показываем участок.
+    nonisolated private static func sunlight(_ question: SunQuestion) -> SunAnswer? {
+        let plan = question.plan
+        let building = plan.buildings.first { $0.kind == .greenhouse }
+        guard let map = ParcelSun.map(plan, question.season, question.place, skipping: building?.id) else { return nil }
+        var answer = SunAnswer(map: map, building: building)
+        let seeker = building ?? ParcelBuilding(.greenhouse)
+        answer.now = building.flatMap { map.hours(over: $0.footprint) }
+        if let best = ParcelSun.sunniest(seeker, in: plan, map) { answer.spot = best.building; answer.hours = best.hours }
+        return answer
+    }
+
+    private static func hours(_ value: Double) -> String { ParcelWords.metres((value * 2).rounded() / 2) }
+
+    @ViewBuilder private func sunPanel(_ plan: ParcelPlan) -> some View {
+        panelWords(season == .summer ? "Где больше солнца летом".tr : "Где больше солнца зимой".tr, "", bad: false)
+        VStack(spacing: 6) {
+            LinearGradient(colors: stride(from: 0, through: 1, by: 0.125).map { let c = ParcelStageModel.color($0); return Color(.sRGB, red: c.0 / 255, green: c.1 / 255, blue: c.2 / 255) },
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(height: 14).clipShape(Capsule())
+            HStack {
+                Text("тень")
+                Spacer()
+                if let light { Text(verbatim: words.text("%@ ч солнца", Self.hours(light.map.longest))) }
+            }
+            .font(.footnote).foregroundStyle(Theme.muted)
+        }
+        .accessibilityElement(children: .combine)
+        if let light { sunAdvice(light, plan) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 60) }
+    }
+
+    @ViewBuilder private func sunAdvice(_ light: SunAnswer, _ plan: ParcelPlan) -> some View {
+        let gain = (light.hours ?? 0) - (light.now ?? 0)
+        Text(verbatim: advice(light, gain: gain).held).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            if let spot = light.spot, light.building == nil || gain >= 0.5 {
+                MaketButton(title: light.building == nil ? "Поставить теплицу" : "Переставить теплицу", icon: nil, primary: true, fill: true) {
+                    if light.building == nil { put(spot, select: false) } else { replace(spot); Haptics.success() }
+                }
+            }
+            MaketButton(title: season == .summer ? "Зимой" : "Летом", icon: nil, primary: false, fill: true) { season = season == .summer ? .winter : .summer }
+        }
+    }
+
+    private func advice(_ light: SunAnswer, gain: Double) -> String {
+        guard let hours = light.hours else { return "Для теплицы свободного места по нормам нет.".tr }
+        guard let now = light.now else { return words.text("Флажок — самое светлое место: %@ ч солнца в день.", Self.hours(hours)) }
+        if gain < 0.5 { return words.text("Теплице здесь %@ ч солнца в день. Лучше места нет.", Self.hours(now)) }
+        return words.text("Теплице здесь %@ ч солнца в день, у флажка — %@.", Self.hours(now), Self.hours(hours))
+    }
+
+    // MARK: Страницы
+
+    @ViewBuilder private func innerPage(_ page: ParcelPage) -> some View {
+        if let parcel, let plan {
+            switch page {
+            case .gaps:
+                ParcelGapsPage(parcel: parcel, plan: plan, back: { inner = nil }, open: { id in inner = nil; mode = .move; withAnimation(.snappy) { selected = id } },
+                               fence: { countFence(plan) }, facts: { step = .facts }, send: { step = .send })
+            case .borders:
+                ParcelBordersPage(parcel: parcel, plan: plan, selected: $selected, back: { inner = nil }, commit: replace,
+                                  setSide: { index, kind in change { $0.setSide(index, kind) } }, step: { step = $0 }, cover: { cover = $0 })
+            }
+        }
     }
 
     // MARK: Шапка
 
     private var header: some View {
-        MaketTopBar(title: "Участок".tr, subtitle: subtitle, back: { dismiss() }) {
-            if plan != nil {
-                Button { step = .send } label: { Label("Отправить план", systemImage: "square.and.arrow.up") }
-            }
-            Button { step = .facts } label: { Label("Данные из выписки", systemImage: "doc.text") }
-            if parcel != nil {
-                Divider()
-                Button(role: .destructive) { asksDelete = true } label: { Label("Удалить участок", systemImage: "trash") }
-            }
+        MaketTopBar(title: "Участок".tr, subtitle: subtitle, back: { dismiss() }) { menuItems }
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        if plan != nil {
+            Button { step = .send } label: { Label("Отправить план", systemImage: "square.and.arrow.up") }
+            Button { inner = .gaps } label: { Label("Все отступы", systemImage: "ruler") }
+        }
+        Button { step = .facts } label: { Label("Данные из выписки", systemImage: "doc.text") }
+        if parcel != nil {
+            Divider()
+            Button(role: .destructive) { asksDelete = true } label: { Label("Удалить участок", systemImage: "trash") }
         }
     }
 
@@ -162,7 +428,7 @@ struct ParcelView: View {
             MaketActionRow(symbol: "ruler", title: "Вписать стороны", detail: "если измерили рулеткой", value: "бесплатно", separator: true, clip: "ruler") { step = .sides }
             MaketActionRow(symbol: "doc.text", title: "Взять из выписки", detail: "PDF с Госуслуг или фото бумаги", clip: "docs") { step = .extract }
         }
-        if let parcel { lawCard(parcel) } else {
+        if let parcel { ParcelLawCard(parcel: parcel) { step = .facts } } else {
             MaketActionGroup {
                 MaketActionRow(symbol: "checkmark.seal", title: "Можно ли строить дом?", detail: "ответим по категории земли и виду использования") { step = .facts }
             }
@@ -183,255 +449,6 @@ struct ParcelView: View {
         .maketHero()
     }
 
-    // MARK: Участок есть
-
-    @ViewBuilder private func ready(_ parcel: CadastralParcel, _ plan: ParcelPlan) -> some View {
-        hero(parcel, plan)
-        drawing(plan)
-        buildings(plan)
-        fence(plan)
-        borders(parcel, plan)
-        lawCard(parcel)
-        Text("Расстояния — по СП 53.13330 и СП 42.13330. В местных правилах застройки могут быть другие: уточните в администрации. Чертёж не заменяет межевание.")
-            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func hero(_ parcel: CadastralParcel, _ plan: ParcelPlan) -> some View {
-        let head = words.headline(parcel, room: room)
-        let symbol = [ParcelWords.Headline.Mood.good: "checkmark.circle.fill", .bad: "exclamationmark.triangle.fill"][head.mood]
-        let ink = head.mood == .bad ? Theme.sceneDanger : Theme.sceneAccent
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                if let symbol { Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(ink).padding(.top, 2).accessibilityHidden(true) }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: head.text).maketFont(25, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
-                        .accessibilityAddTraits(.isHeader)
-                    if !head.note.isEmpty { Text(verbatim: head.note).font(.subheadline).foregroundStyle(Theme.onHeroMuted) }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            heroNumbers(plan)
-        }
-        .maketHero()
-    }
-
-    private func heroNumbers(_ plan: ParcelPlan) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !plan.buildings.isEmpty {
-                let limit = plan.maxCoverage ?? ParcelRules.usualCoverage
-                MaketRuler(progress: limit > 0 ? plan.coverage / limit : 1, over: plan.coverage > limit)
-                    .accessibilityHidden(true)
-                heroLine(words.coverage(plan))
-            }
-            heroLine(words.text("Участок %@", words.area(plan.area)) + " · " + words.fence(plan))
-        }
-    }
-
-    private func heroLine(_ text: String) -> some View {
-        Text(verbatim: text).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onHero).fixedSize(horizontal: false, vertical: true)
-    }
-
-    // MARK: Чертёж
-
-    private func drawing(_ plan: ParcelPlan) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ParcelCanvas(plan: plan, selected: $selected, commit: replace, setSide: { index, kind in change { $0.setSide(index, kind) } })
-                .frame(height: canvasHeight(plan))
-                .overlay(alignment: .topTrailing) { if plan.anchor != nil { ParcelNorth().padding(2) } }
-                .overlay { if placing { ProgressView().padding(14).background(Theme.panel, in: MaketPlate()) } }
-            if let building = plan.buildings.first(where: { $0.id == selected }) {
-                selectedBar(building, plan)
-            } else {
-                Text(plan.buildings.isEmpty ? "Коснитесь границы и скажите, что за ней: сосед, улица или проезд."
-                     : "Двигайте постройку пальцем. Коснитесь её, чтобы повернуть. Коснитесь границы — что за ней: сосед, улица или проезд.")
-                    .captionStyle().fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(12).softCard()
-    }
-
-    /// Вытянутому участку — выше, широкому — ниже: чертёж занимает карточку, а не висит в пустоте.
-    private func canvasHeight(_ plan: ParcelPlan) -> CGFloat {
-        let xs = plan.corners.map(\.x), ys = plan.corners.map(\.y)
-        let wide = max(1, (xs.max() ?? 1) - (xs.min() ?? 0)), tall = max(1, (ys.max() ?? 1) - (ys.min() ?? 0))
-        return min(460, max(280, 92 + 250 * tall / wide))
-    }
-
-    private func selectedBar(_ building: ParcelBuilding, _ plan: ParcelPlan) -> some View {
-        let status = words.status(building, in: plan)
-        return VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: words.name(building)).font(.cardTitle).foregroundStyle(Theme.ink)
-                Text(verbatim: status.text).font(.subheadline.weight(status.ok ? .regular : .semibold)).foregroundStyle(status.ok ? Theme.muted : Theme.danger)
-                if noPlace == building.id {
-                    Text("Свободного места по нормам для этой постройки нет.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
-                tool("Размеры", "arrow.left.and.right") { step = .building(building.id) }
-                tool("Повернуть", "rotate.right") { turn(building, plan) }
-                tool("Найти место", "sparkle.magnifyingglass") { find(building, plan) }
-                tool("Убрать", "trash", danger: true) { remove(building) }
-            }
-        }
-    }
-
-    private func tool(_ title: String, _ symbol: String, danger: Bool = false, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.headline.weight(.semibold)).accessibilityHidden(true)
-                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(danger ? Theme.danger : Theme.ink)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .quietPlate()
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.97))
-    }
-
-    // MARK: Постройки
-
-    @ViewBuilder private func buildings(_ plan: ParcelPlan) -> some View {
-        SectionHeader("Постройки")
-        if !plan.buildings.isEmpty {
-            MaketActionGroup {
-                ForEach(plan.buildings) { building in
-                    let status = words.status(building, in: plan)
-                    MaketActionRow(symbol: building.kind.symbol, title: words.name(building), detail: status.text, value: status.ok ? nil : "Близко", valueKind: .danger,
-                                   separator: building.id != plan.buildings.last?.id) { withAnimation(.snappy) { selected = building.id }; step = .building(building.id) }
-                }
-            }
-        }
-        clashes(plan)
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(SiteBuilding.Kind.allCases, id: \.self) { kind in
-                    GlassChip(kind.title, icon: "plus") { step = .add(kind) }
-                        .accessibilityLabel(Text(verbatim: words.text("Поставить: %@", kind.title)))
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-    }
-
-    @ViewBuilder private func clashes(_ plan: ParcelPlan) -> some View {
-        let list = ParcelRules.clashes(plan)
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(list.indices, id: \.self) { index in
-                    Label { Text(verbatim: words.clash(list[index])).foregroundStyle(Theme.ink) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
-                        .font(.subheadline.weight(.semibold))
-                }
-                Text(verbatim: "Это совет, а не запрет.".tr + " " + ParcelRules.betweenNorm).font(.footnote).foregroundStyle(Theme.muted)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
-        }
-    }
-
-    // MARK: Забор и границы
-
-    private func fence(_ plan: ParcelPlan) -> some View {
-        MaketActionGroup {
-            MaketActionRow(symbol: "rectangle.split.3x1", title: words.fence(plan), detail: plan.perimeter > 200 ? "посчитать цену — за раз до 200 м" : "посчитать столбы, листы и цену", clip: "metal") { countFence(plan) }
-        }
-    }
-
-    @ViewBuilder private func borders(_ parcel: CadastralParcel, _ plan: ParcelPlan) -> some View {
-        SectionHeader("Границы")
-        if plan.rough {
-            line("Форма примерная: впишите диагональ или отметьте прямой угол.", ok: false)
-        }
-        if let areas = words.areas(plan, document: parcel.areaDocument) { line(areas.text, ok: areas.ok) }
-        MaketActionGroup {
-            if plan.anchor == nil {
-                MaketActionRow(symbol: "map", title: "Поставить на карту", detail: "станет видно, где север и что вокруг", separator: true, clip: "facadesite") { cover = .place }
-            } else {
-                MaketActionRow(symbol: "map", title: "Поправить на карте", detail: "подвинуть, добавить или убрать угол", separator: true, clip: "facadesite") { cover = .corners }
-            }
-            MaketActionRow(symbol: "ruler", title: plan.way == .sides ? "Изменить стороны" : "Вписать стороны", detail: sidesNote(plan), separator: true, clip: "ruler") { step = .sides }
-            MaketActionRow(symbol: "doc.text", title: "Взять из выписки", detail: "PDF с Госуслуг или фото бумаги", clip: "docs") { step = .extract }
-        }
-    }
-
-    private func sidesNote(_ plan: ParcelPlan) -> String {
-        plan.sideLengths.prefix(6).map { ParcelWords.metres($0) }.joined(separator: " · ") + (plan.corners.count > 6 ? "…" : "")
-    }
-
-    private func line(_ text: String, ok: Bool) -> some View {
-        Label { Text(text.tr).foregroundStyle(Theme.ink) } icon: {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(ok ? Theme.success : Theme.warning)
-        }
-        .font(.subheadline.weight(.semibold))
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
-    }
-
-    // MARK: Можно ли строить
-
-    private func lawCard(_ parcel: CadastralParcel) -> some View {
-        let verdict = ParcelRules.verdict(category: parcel.category, use: parcel.permittedUse)
-        let look = Self.look(verdict.answer)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: look.0).font(.title2.weight(.semibold)).foregroundStyle(look.1).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: verdict.title.render(words.tr)).font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text(verbatim: verdict.detail.render(words.tr)).captionStyle()
-                    if let norm = verdict.norm { Text(verbatim: norm).font(.footnote).foregroundStyle(Theme.muted) }
-                }
-            }
-            ForEach(facts(parcel), id: \.0) { fact in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(fact.0.tr).font(.footnote).foregroundStyle(Theme.muted)
-                    Text(verbatim: fact.1).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            MaketButton(title: verdict.answer == .ask ? "Выбрать" : "Изменить данные", icon: nil, primary: false, fill: true) { step = .facts }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-    }
-
-    private static func look(_ answer: ParcelVerdict.Answer) -> (String, Color) {
-        switch answer {
-        case .ask: return ("questionmark.circle.fill", Theme.muted)
-        case .yes: return ("checkmark.circle.fill", Theme.success)
-        case .maybe: return ("exclamationmark.triangle.fill", Theme.warning)
-        case .no: return ("xmark.octagon.fill", Theme.danger)
-        }
-    }
-
-    private func facts(_ parcel: CadastralParcel) -> [(String, String)] {
-        var list: [(String, String)] = []
-        if let category = parcel.category, !category.isEmpty { list.append(("Категория земли", category.tr)) }
-        if let use = parcel.permittedUse, !use.isEmpty { list.append(("Вид использования", use.tr)) }
-        if let area = parcel.areaDocument { list.append(("Площадь по выписке", words.area(area))) }
-        if let address = parcel.address, !address.isEmpty { list.append(("Адрес", address)) }
-        return list
-    }
-
-    // MARK: Главная кнопка
-
-    @ViewBuilder private var mainButton: some View {
-        if let plan {
-            if let house, room == true, !ParcelRules.fits(house, in: plan) {
-                PrimaryButton(title: "Найти место для дома", icon: "sparkle.magnifyingglass") { find(house, plan) }.disabled(placing)
-            } else if house == nil {
-                PrimaryButton(title: "Поставить дом", icon: "house.fill") { step = .add(.house) }.disabled(placing)
-            } else {
-                PrimaryButton(title: "Отправить план", icon: "square.and.arrow.up") { step = .send }
-            }
-        } else {
-            PrimaryButton(title: "Отметить на карте", icon: "map.fill") { cover = .corners }
-        }
-    }
-
     // MARK: Окна
 
     @ViewBuilder private func sheet(_ step: ParcelStep) -> some View {
@@ -447,6 +464,11 @@ struct ParcelView: View {
             ParcelFactsView(parcel: parcel ?? CadastralParcel()) { edited in change(whole: { $0 = edited }) }
         case .send:
             if let parcel { ParcelSendView(parcel: parcel, headline: words.headline(parcel, room: room), title: objectTitle) }
+        case .kinds:
+            ParcelKindsSheet { kind in
+                // Дому размеры важнее всего — спрашиваем; остальное ставим обычным и сразу даём подвинуть.
+                if kind == .house { self.step = .add(.house) } else { self.step = nil; add(ParcelBuilding(kind)) }
+            }
         case .add(let kind):
             ParcelBuildingSheet(building: ParcelBuilding(kind), plan: plan, ready: kind == .house && demo == nil ? ParcelHouse.known(store, parcel: parcel) : [], isNew: true,
                                 done: add, remove: nil)
@@ -486,6 +508,10 @@ struct ParcelView: View {
             selected = demo.selected
             step = demo.step
             cover = demo.cover
+            mode = demo.mode
+            season = demo.season
+            hour = demo.hour
+            inner = demo.page
             if let state = demo.reading { reading.show(state, for: demo.object) }
             return
         }
@@ -551,9 +577,9 @@ struct ParcelView: View {
         }
     }
 
-    private func put(_ building: ParcelBuilding) {
+    private func put(_ building: ParcelBuilding, select: Bool = true) {
         change { $0.buildings.append(building) }
-        withAnimation(.snappy) { selected = building.id }
+        if select { mode = .move; withAnimation(.snappy) { selected = building.id } }
         Haptics.success()
     }
 
@@ -665,6 +691,12 @@ extension SiteBuilding.Kind {
         case .toilet: return "toilet.fill"
         case .septic: return "arrow.down.to.line"
         case .well: return "circle.circle"
+        case .gazebo: return "tent.fill"
+        case .carport: return "car.side.fill"
+        case .pool: return "figure.pool.swim"
+        case .playground: return "figure.play"
+        case .compost: return "leaf.arrow.triangle.circlepath"
+        case .tree: return "tree.fill"
         }
     }
 }
