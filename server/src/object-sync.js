@@ -218,7 +218,8 @@ function changeCode(entry) {
 
 // ---------- для приложения ----------
 
-export function share(installId, body) {
+/** `max` — сколько объектов помещается у этого человека: в аккаунте лежат копии всех его объектов, а не только общих. */
+export function share(installId, body, { max = MAX_PER_OWNER } = {}) {
   checkWorkspace(body?.workspace);
   const map = loadIndex();
   const key = `${installId}:${body.workspace.id}`;
@@ -230,7 +231,7 @@ export function share(installId, body) {
     return { code: known.code, version: known.version };
   }
   const mine = Object.entries(map).filter(([k, v]) => k.startsWith(`${installId}:`) && fs.existsSync(file(v))).length;
-  if (mine >= MAX_PER_OWNER) throw new ApiError(429, `Совместный доступ открыт уже для ${MAX_PER_OWNER} объектов. Закройте доступ к старым объектам, чтобы поделиться новым.`);
+  if (mine >= max) throw new ApiError(429, `Совместный доступ открыт уже для ${max} объектов. Закройте доступ к старым объектам, чтобы поделиться новым.`);
   const now = new Date().toISOString();
   const entry = { code: freshCode(), version: 1, workspace: body.workspace, owner: installId, members: [installId], updatedAt: now, updatedBy: installId };
   Object.assign(person(entry, installId), { name: cleanName(body.name), joinedAt: now, seenAt: now });
@@ -239,8 +240,11 @@ export function share(installId, body) {
   return { code: entry.code, version: 1 };
 }
 
-/** Объекты, которые никто не открывал и не менял год, удаляются (раз в сутки); с ними — их прежние коды. */
-export function cleanup(now = Date.now()) {
+/**
+ * Объекты, которые никто не открывал и не менял год, удаляются (раз в сутки); с ними — их прежние коды. `keeps` — чьи хранятся
+ * без срока: это копии объектов в аккаунте человека.
+ */
+export function cleanup(now = Date.now(), keeps = () => false) {
   let removed = 0;
   let names = [];
   try { names = fs.readdirSync(dir()); } catch { return 0; }
@@ -252,7 +256,7 @@ export function cleanup(now = Date.now()) {
       // Прежний код живёт, пока жив объект: участник, который давно не заходил, найдёт дорогу.
       const to = kind === 'note' ? JSON.parse(fs.readFileSync(full, 'utf8')).movedTo : null;
       if (to) { if (!occupied(to)) fs.rmSync(full, { force: true }); continue; }
-      if (now - fs.statSync(full).mtimeMs > KEEP_DAYS * 86_400_000) { fs.rmSync(full, { force: true }); reindex(code); removed += 1; }
+      if (now - fs.statSync(full).mtimeMs > KEEP_DAYS * 86_400_000 && !(kind === 'json' && keeps(stored(code)?.owner))) { fs.rmSync(full, { force: true }); reindex(code); removed += 1; }
     } catch { /* следующий */ }
   }
   return removed;
@@ -378,6 +382,58 @@ export function leaveAll(installId, codes = []) {
   }
   forgetKeys(installId);
   return done;
+}
+
+/**
+ * Гость вошёл в аккаунт: он хозяин и участник тех же объектов, но под номером аккаунта. Был в объекте и гость, и аккаунт —
+ * остаётся один человек.
+ */
+export function moveInstall(from, to) {
+  const map = loadIndex(), mine = Object.keys(map).filter((key) => key.startsWith(`${from}:`) || key.startsWith(`~${from}:`));
+  for (const code of new Set(mine.map((key) => map[key]))) {
+    let entry;
+    try { ({ entry } = open(code)); } catch { continue; } // уже закрыт
+    const now = entry.people[to], was = entry.people[from];
+    if (entry.owner === from) entry.owner = to;
+    if (entry.updatedBy === from) entry.updatedBy = to;
+    entry.members = [...new Set(entry.members.map((m) => (m === from ? to : m)))];
+    delete entry.people[from];
+    if (entry.members.includes(to)) entry.people[to] = { ...was, ...now, name: now?.name || was?.name || '' };
+    if (entry.former?.[from]) { entry.former[to] ??= entry.former[from]; delete entry.former[from]; }
+    save(entry.code, entry);
+  }
+  for (const key of mine) {
+    const code = map[key], object = key.slice(key.indexOf(':') + 1), entry = stored(code);
+    delete map[key];
+    if (entry?.members) map[indexKey(entry, to)] = code; else map[`${key.startsWith('~') ? '~' : ''}${to}:${object}`] = code;
+  }
+  if (mine.length) saveIndex();
+}
+
+/** Для списка объектов аккаунта: сам объект — до 5 МБ, а нужны строчки. Файл не менялся — второй раз не читаем. */
+const briefs = new Map(); // код → { stamp, brief }
+function briefOf(code) {
+  let at = code;
+  if (!fs.existsSync(file(code))) at = stored(code)?.movedTo || code;
+  const { mtimeMs, size } = fs.statSync(file(at)), stamp = `${mtimeMs}-${size}`, known = briefs.get(at);
+  if (known?.stamp === stamp) return known.brief;
+  const { entry } = open(at), { id, name, passport } = entry.workspace;
+  const brief = { code: entry.code, id, name: cleanName(passport?.name || name), version: entry.version, owner: entry.owner, members: [...entry.members], updatedAt: entry.updatedAt };
+  if (briefs.size > 20_000) briefs.clear();
+  briefs.set(at, { stamp, brief });
+  return brief;
+}
+
+/** Объекты этого человека на сервере: новый телефон открывает их после входа. Свои — первыми, свежие — выше. */
+export function listOf(installId) {
+  const map = loadIndex(), found = [];
+  for (const code of new Set(Object.keys(map).filter((key) => key.startsWith(`${installId}:`) || key.startsWith(`~${installId}:`)).map((key) => map[key]))) {
+    try {
+      const { owner, members, ...brief } = briefOf(code);
+      if (members.includes(installId)) found.push({ ...brief, owner: owner === installId, members: members.length });
+    } catch { /* уже закрыт */ }
+  }
+  return found.sort((a, b) => Number(b.owner) - Number(a.owner) || String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 200);
 }
 
 /** Установка удалила свои данные: в указателе её больше нет. */

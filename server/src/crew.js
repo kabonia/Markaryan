@@ -419,6 +419,15 @@ export function close(installId, id, through, now = Date.now()) {
   return { ok: true, closed: true };
 }
 
+/** Гость вошёл в аккаунт: ссылки его мастерам — аккаунта. */
+export function moveInstall(from, to) {
+  const was = ownerOf(from), owner = ownerOf(to);
+  for (const id of [...known()].filter(([, n]) => n.owner === was).map(([id]) => id)) {
+    const link = load(id);
+    if (link) save({ ...link, owner });
+  }
+}
+
 /** «Удалить данные»: всё, что ссылки хранят по этой установке. Возвращает, сколько ссылок; `dry` — только посчитать. */
 export function forgetInstall(installId, { dry = false } = {}) {
   const owner = ownerOf(installId);

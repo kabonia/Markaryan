@@ -8,6 +8,7 @@ import { ApiError, request, readJSON } from './util.js';
 import { writeWhole } from './files.js';
 import { limiter } from './guard.js';
 import * as billing from './billing.js';
+import * as people from './people.js';
 
 // ---------- ЮKassa ----------
 
@@ -283,6 +284,8 @@ function mayTake(owner, tx, p, { attested, person }) {
   return !billing.isKnown(owner) || (Boolean(p?.plan) && attested);
 }
 
+/** Чья покупка: приложение ставит в неё номер своей установки, а человек с тех пор мог войти в аккаунт (people.js). */
+const ownerOf = (tx) => (tx.appAccountToken ? people.idFor(String(tx.appAccountToken).toUpperCase()) : null);
 /**
  * `notified` — покупку прислал сам App Store (уведомление), а не приложение; `here` — человек нажал «Восстановить покупки»:
  * подписка дальше — этой установке.
@@ -290,7 +293,7 @@ function mayTake(owner, tx, p, { attested, person }) {
 export function applyAppleTransaction(installId, tx, { attested = false, person = null, notified = false, here = false } = {}) {
   if (!ourBundle(tx.bundleId)) throw new ApiError(400, 'Покупка из другого приложения.');
   const sandbox = isSandbox(tx) && !sandboxAllowed();
-  const owner = tx.appAccountToken ? String(tx.appAccountToken).toUpperCase() : null;
+  const owner = ownerOf(tx);
   const foreign = Boolean(owner) && owner !== String(installId).toUpperCase();
   const p = billing.product(tx.productId);
   if (!notified && foreign && !mayTake(owner, tx, p, { attested, person })) throw new ApiError(403, 'Покупка другого аккаунта.');
@@ -355,7 +358,7 @@ export function appleNotification(body) {
 }
 /** Продление от App Store — установке, у которой подписка сейчас; новая покупка — той, на которой её сделали. */
 export function applyNotice(tx) {
-  const chain = chainOf(tx), owner = tx.appAccountToken ? String(tx.appAccountToken).toUpperCase() : null;
+  const chain = chainOf(tx), owner = ownerOf(tx);
   const bought = owner && String(tx.transactionReason || '').toUpperCase() === 'PURCHASE';
   const to = (!bought && chain && billing.holderOf(chain)) || owner;
   return to ? applyAppleTransaction(to, tx, { notified: true }) : { status: 'no-account' };

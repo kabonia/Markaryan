@@ -94,6 +94,8 @@ export function limiter({ max, ms }) {
     /** Можно ещё раз — записать и вернуть true; нельзя — false. */
     take(key, now = Date.now()) { if (self.full(key, now)) return false; self.add(key, now); return true; },
     sweep(now = Date.now()) { for (const [key, list] of seen) if (now - list.at(-1) >= ms) seen.delete(key); },
+    /** Событие не состоялось — не считать. */
+    forget: (key) => seen.delete(key),
     size: () => seen.size,
     reset: () => seen.clear(),
   };

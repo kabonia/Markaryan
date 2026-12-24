@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import * as aliases from './aliases.js';
 import { ApiError } from './util.js';
 import * as worker from './house-worker.js';
 import * as billing from './billing.js';
@@ -26,6 +27,7 @@ function load(id, installId) {
   if (!ID.test(id)) throw new ApiError(404, 'Скан не найден.');
   let meta;
   try { meta = JSON.parse(fs.readFileSync(metaPath(id), 'utf8')); } catch { throw new ApiError(404, 'Скан не найден.'); }
+  meta.installId = aliases.resolve(meta.installId);
   if (meta.installId !== installId) throw new ApiError(404, 'Скан не найден.');
   return meta;
 }
@@ -50,7 +52,7 @@ function usedBytes() {
   return total;
 }
 
-const tryLoad = (id) => { try { return JSON.parse(fs.readFileSync(metaPath(id), 'utf8')); } catch { return null; } };
+const tryLoad = (id) => { try { const meta = JSON.parse(fs.readFileSync(metaPath(id), 'utf8')); return { ...meta, installId: aliases.resolve(meta.installId) }; } catch { return null; } };
 worker.init({ load: tryLoad, save, dir });
 
 const DAY = 86_400_000;

@@ -79,6 +79,12 @@ const isToday = (at) => Date.parse(at) > Date.now() - 86_400_000;
 const countToday = (installId, pick) => Object.values(load().tickets).filter((t) => t.installId === installId).flatMap(pick).filter(isToday).length;
 
 /** «Удалить данные» установки (erase.js): её обращения с фото и связью с сообщениями в Telegram. */
+/** Гость вошёл в аккаунт: его обращения — аккаунта. */
+export function moveInstall(from, to) {
+  const mine = Object.values(load().tickets).filter((t) => t.installId === from);
+  for (const t of mine) t.installId = to;
+  if (mine.length) save();
+}
 export function forgetInstall(installId, { dry = false } = {}) {
   const mine = new Set(Object.values(load().tickets).filter((t) => t.installId === installId).map((t) => t.id));
   if (!dry && mine.size) drop(mine);

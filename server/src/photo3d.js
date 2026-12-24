@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import * as aliases from './aliases.js';
 import { ApiError } from './util.js';
 import { unavailable } from './ai-switch.js';
 import * as gpu from './gpu.js';
@@ -47,7 +48,10 @@ export const available = () => transport !== sshTransport || gpu.healthy();
 // MARK: Задания
 
 function load(id) {
-  try { return JSON.parse(fs.readFileSync(path.join(dir(id), 'job.json'), 'utf8')); } catch { return null; }
+  try {
+    const job = JSON.parse(fs.readFileSync(path.join(dir(id), 'job.json'), 'utf8'));
+    return { ...job, installId: aliases.resolve(job.installId) };
+  } catch { return null; }
 }
 function save(job) {
   if (dropped === job.id) throw new Error('задание удалено');

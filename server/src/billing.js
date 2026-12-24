@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as pricing from './pricing.js';
 import { fingerprint } from './guard.js';
+import * as aliases from './aliases.js';
 import { keepCopy, readState, renewCopies, rewriteLog } from './files.js';
 
 export const enabled = () => process.env.BILLING_ENABLED === '1';
@@ -171,7 +172,16 @@ function load() {
   reconcile(state);
   migrateSandbox(state);
   migratePlaces(state);
+  for (const [from, to] of aliases.pairs()) follow(state, from, to);
   return state;
+}
+/**
+ * Номер гостя, который вошёл в аккаунт, дальше значит этот аккаунт: `accounts[from]` — та же запись, что `accounts[to]`. В файл и
+ * в перебор всех счетов она второй раз не попадает.
+ */
+function follow(s, from, to) {
+  if (s.accounts[from] && Object.prototype.propertyIsEnumerable.call(s.accounts, from)) merge(s, from, to);
+  Object.defineProperty(s.accounts, from, { get: () => s.accounts[to], enumerable: false, configurable: true });
 }
 /**
  * Файл балансов был повреждён, взята копия: что изменилось после неё, досчитываем по журналу операций — в его строках есть
@@ -179,7 +189,7 @@ function load() {
  */
 function catchUp(s, from) {
   const seen = new Set(), check = new Set();
-  for (const line of ledgerBackward('"balance":', 64 * 1024 * 1024)) {
+  for (const line of ledgerBackward(['"balance":'], 64 * 1024 * 1024)) {
     let e;
     try { e = JSON.parse(line); } catch { continue; }
     if (!e || Date.parse(e.at) < from - 1_000) break;
@@ -321,6 +331,7 @@ function saveNow() {
   }
 }
 function log(entry) {
+  entry = { ...entry, installId: aliases.resolve(entry.installId) };
   if (isErased(entry.installId)) return; // вызов ещё шёл, когда человек удалил свои данные
   fs.mkdirSync(config.dataDir, { recursive: true });
   fs.appendFileSync(ledgerFile(), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
@@ -346,7 +357,7 @@ let codeIndex = null;
 function codes() {
   if (codeIndex) return codeIndex;
   codeIndex = new Map();
-  for (const [id, acc] of Object.entries(load().accounts)) if (acc?.code && !codeIndex.has(acc.code)) codeIndex.set(acc.code, id);
+  for (const [id, acc] of Object.entries(load().accounts)) for (const code of [acc?.code, ...(acc?.codes || [])]) if (code && !codeIndex.has(code)) codeIndex.set(code, id);
   return codeIndex;
 }
 function uniqueCode(installId) {
@@ -1271,6 +1282,7 @@ function releaseSandbox(s, acc, entry, rub) {
 // закончен (settle, refund, release), иначе — по истечении времени операции.
 const holds = new Map();
 function heldRub(installId, now = Date.now()) {
+  installId = aliases.resolve(installId);
   const mine = holds.get(installId);
   if (!mine) return 0;
   let sum = 0;
@@ -1288,7 +1300,7 @@ const LONG_HOLDS = new Set(['smeta', 'photo3d', 'walk', 'enhance', 'finish']);
  */
 export function hold(installId, kind, paid) {
   if (!enabled() || !paid?.op || paid.free || !(paid.credits > 0 || paid.pack)) return;
-  const acc = load().accounts[installId];
+  const acc = load().accounts[installId = aliases.resolve(installId)];
   if (!acc?.sandbox) return;
   const rub = (Number(paid.budgetUsd) || 0) * RUB_PER_USD_COST;
   if (used(acc) + heldRub(installId) + rub > allowance(acc)) throw new ApiError(402, limitText(acc));
@@ -1309,7 +1321,7 @@ export function holdFree(installId, kind, budgetUsd) {
  * вместе с видом. Ссылку присылает приложение — одной ссылки мало: чужой вызов с той же ссылкой резерв не снимает.
  */
 export function release(installId, { op, ref, kind } = {}) {
-  const mine = holds.get(installId);
+  const mine = holds.get(installId = aliases.resolve(installId));
   if (!mine || (!op && !(ref && kind))) return;
   for (const [key, h] of mine) if ((op && key === op) || (ref && kind && h.ref === ref && h.kind === kind)) mine.delete(key);
   if (!mine.size) holds.delete(installId);
@@ -1535,8 +1547,12 @@ export function setAutopay(installId, on) {
   return acc;
 }
 
+/** Номера, под которыми аккаунт встречается в журнале: нынешний и те, под которыми человек был гостем. */
+const numbersOf = (installId) => [installId, ...aliases.of(installId)];
+
 /** Последние операции аккаунта из журнала (для поддержки): списания, возвраты, покупки. Читает только хвост файла. */
 export function history(installId, limit = 5) {
+  const mine = numbersOf(installId);
   try {
     const fd = fs.openSync(ledgerFile(), 'r');
     const size = fs.fstatSync(fd).size, length = Math.min(size, 2_000_000);
@@ -1544,8 +1560,8 @@ export function history(installId, limit = 5) {
     fs.readSync(fd, buffer, 0, length, size - length);
     fs.closeSync(fd);
     return buffer.toString('utf8').split('\n').reverse().flatMap((line) => {
-      if (!line.includes(installId)) return [];
-      try { const e = JSON.parse(line); return e.installId === installId ? [e] : []; } catch { return []; }
+      if (!mine.some((id) => line.includes(id))) return [];
+      try { const e = JSON.parse(line); return mine.includes(e.installId) ? [e] : []; } catch { return []; }
     }).slice(0, limit);
   } catch { return []; }
 }
@@ -1592,15 +1608,15 @@ const RUNNING_MS = { smeta: 40 * 60_000, photo3d: 60 * 60_000, walk: 30 * 60_000
   helper: 60_000, assistant: 60_000 };
 export const runningMs = (kind) => RUNNING_MS[kind] ?? 10 * 60_000;
 const SPEND_TYPES = new Set(['charge', 'pack', 'free']);
-const TOPUP_TYPES = new Set(['welcome', 'grant', 'sandbox', 'trial', 'monthly', 'support', 'dev', 'revoke', 'prorate', 'moved']);
+const TOPUP_TYPES = new Set(['welcome', 'grant', 'sandbox', 'trial', 'monthly', 'support', 'dev', 'revoke', 'prorate', 'moved', 'joined']);
 const HISTORY_MAX_BYTES = Number(process.env.BILLING_HISTORY_MAX_BYTES || 16 * 1024 * 1024);
 const HISTORY_CHUNK = 256 * 1024;
 
 /**
- * Строки журнала с `needle` (номер установки) с конца — новые первыми, не больше `maxBytes`; упёрлись в предел — в конце null.
+ * Строки журнала с одним из `needles` (номера установки) с конца — новые первыми, не больше `maxBytes`; упёрлись в предел — в конце null.
  * Куски режутся по байтам, поэтому режем на строки в latin1 (байт = знак, '\n' не бывает внутри русской буквы).
  */
-function* ledgerBackward(needle, maxBytes = HISTORY_MAX_BYTES) {
+function* ledgerBackward(needles, maxBytes = HISTORY_MAX_BYTES) {
   let fd;
   try { fd = fs.openSync(ledgerFile(), 'r'); } catch { return; }
   try {
@@ -1613,7 +1629,7 @@ function* ledgerBackward(needle, maxBytes = HISTORY_MAX_BYTES) {
       fs.readSync(fd, buffer, 0, length, position);
       const lines = (buffer.toString('latin1') + rest).split('\n');
       rest = position > 0 ? lines.shift() : '';
-      for (let i = lines.length - 1; i >= 0; i--) if (lines[i].includes(needle)) yield Buffer.from(lines[i], 'latin1').toString('utf8');
+      for (let i = lines.length - 1; i >= 0; i--) if (needles.some((needle) => lines[i].includes(needle))) yield Buffer.from(lines[i], 'latin1').toString('utf8');
     }
     if (position > 0) yield null; // упёрлись в предел — дальше не читали
   } finally { fs.closeSync(fd); }
@@ -1623,7 +1639,7 @@ function topupRow(entry) {
   // Тестовая покупка App Store в истории — как обычная покупка (или пробный период): кредиты и пакет те же.
   const e = entry.type === 'sandbox' ? { ...entry, type: entry.trial ? 'trial' : 'grant' } : entry;
   const p = e.product ? product(e.product) : null;
-  const titles = { welcome: 'Подарок за установку', trial: 'Пробный период', monthly: 'Кредиты подписки за месяц', support: 'Компенсация от поддержки', dev: 'Подарок разработчикам', revoke: 'Возврат покупки', prorate: 'Возврат части подписки',
+  const titles = { welcome: 'Подарок за установку', joined: 'Кредиты до входа в аккаунт', trial: 'Пробный период', monthly: 'Кредиты подписки за месяц', support: 'Компенсация от поддержки', dev: 'Подарок разработчикам', revoke: 'Возврат покупки', prorate: 'Возврат части подписки',
     moved: Number(e.credits) > 0 ? 'Подписка перенесена сюда' : 'Подписка перенесена на другой iPhone' };
   return {
     id: `${e.type}-${e.ref || e.at}`, at: e.at, type: 'topup', kind: e.type === 'grant' ? 'purchase' : e.type,
@@ -1660,7 +1676,7 @@ export function groupOperations(entries, { now = Date.now() } = {}) {
       legacy[e.kind] = e.op ? null : op;
       rows.push(op);
     } else if (TOPUP_TYPES.has(e.type)) {
-      if (e.type === 'welcome' && !(Number(e.credits) > 0)) continue;
+      if ((e.type === 'welcome' || e.type === 'joined') && !(Number(e.credits) > 0)) continue;
       rows.push(topupRow(e));
     } else if (e.type === 'link') {
       const op = e.op && ops.get(e.op);
@@ -1728,11 +1744,12 @@ export function operations(installId, { limit = 30, before, now = Date.now() } =
   const monthStart = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1)).toISOString();
   const entries = [];
   let starts = 0, stopDay = null, truncated = false, complete = true;
-  for (const line of ledgerBackward(installId)) {
+  const mine = numbersOf(installId);
+  for (const line of ledgerBackward(mine)) {
     if (line === null) { truncated = true; break; }
     let e;
     try { e = JSON.parse(line); } catch { continue; }
-    if (e.installId !== installId || typeof e.at !== 'string') continue;
+    if (!mine.includes(e.installId) || typeof e.at !== 'string') continue;
     if (e.kind === 'tts' && e.type === 'free') continue; // голос входит в ответ: бесплатная озвучка прежних версий — не операция
     const older = !cut || e.at < cut;
     if (stopDay && e.at.slice(0, 10) < stopDay && (cut || e.at < monthStart)) { complete = false; break; }
@@ -1855,17 +1872,23 @@ const HAD = ['freeDay', 'freeUsed', 'empty', 'devGifts', 'trialAt', 'welcomeRefu
  * остаётся отпечаток с одним фактом: подарки уже были. Возвращает новое имя — для журналов (затем — erasureDone); null —
  * об установке ничего не известно.
  */
-export function forgetInstall(installId) {
+export function forgetInstall(installId, also = []) {
   const s = load(), acc = peek(installId), name = s.erasing?.[installId] ?? `erased-${crypto.randomBytes(9).toString('hex')}`;
   if (!acc && !s.erasing?.[installId] && !Object.values(s.refs).some((entry) => entry.installId === installId)) return null;
   part(s, 'erasing')[installId] = name;
+  // Прежние номера гостя: в журнале они ещё есть, а подарок по ним второй раз не положен.
+  for (const id of also) {
+    delete s.accounts[id];
+    s.erasing[id] = name;
+    part(s, 'erased')[fingerprint('install', id)] ??= { at: new Date().toISOString().slice(0, 10) };
+  }
   if (acc) {
     const { plan } = acc, bought = plan?.source === 'appstore' && plan.monthly && Date.parse(plan.until) > Date.now() ? s.refs[plan.ref] : null;
     if (bought) bought.rest = { monthly: plan.monthly, net: round2((bought.net || 0) * (plan.monthly.left ?? 11) / 12) };
     // `gift` — подарок новичку ещё не приходил: он останется за ней.
     part(s, 'erased')[fingerprint('install', installId)] = { at: new Date().toISOString().slice(0, 10), ...(acc.welcomePending ? { gift: true } : {}),
       had: Object.fromEntries(HAD.filter((key) => acc[key] !== undefined).map((key) => [key, acc[key]])) };
-    if (codes().get(acc.code) === installId) codes().delete(acc.code);
+    for (const code of [acc.code, ...(acc.codes || [])]) if (codes().get(code) === installId) codes().delete(code);
     delete s.accounts[installId];
   }
   for (const entry of Object.values(s.refs)) {
@@ -1888,6 +1911,67 @@ export function forgetInstall(installId) {
 export const unfinishedErasures = () => Object.entries(load().erasing || {});
 /** Журналы переписаны: в файле балансов этой установки больше нет — и в его копиях тоже. */
 export function erasureDone(installId) { delete load().erasing?.[installId]; saveNow(); renewCopies(file()); }
+
+/** Телефон вышел из аккаунта: дальше он — гость с пустым счётом. Подарок новичку у этого человека уже был. */
+export function guest(installId) {
+  account(installId).welcomePending = false;
+  save();
+}
+
+const SAME_DAY = ['empty', 'redo', 'overheard'];
+/** Счёт гостя `from` — в счёт аккаунта `to`: остаток, пакеты, тариф, покупки и то, что ещё идёт. */
+function merge(s, from, to) {
+  const old = s.accounts[from], acc = account(to), now = Date.now();
+  // Подарок новичку — один на человека: у аккаунта он уже был — подарок гостя, который ничего не покупал, не складывается.
+  const gifted = !old.welcomePending && !old.welcomeRefused && !acc.welcomePending && !(old.netRub > 0);
+  const moved = old.credits > 0 && gifted ? Math.max(0, old.credits - WELCOME_CREDITS) : old.credits || 0;
+  if (!old.welcomePending) acc.welcomePending = false;
+  const free = (a) => a.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB;
+  if (old.sandbox) acc.sandbox = acc.sandbox ? { ...old.sandbox, ...acc.sandbox } : { ...old.sandbox, freeBase: round2((old.sandbox.freeBase || 0) + (acc.freeCostRub || 0)) };
+  acc.freeRub = round2(free(acc) + free(old) - ((old.credits || 0) - moved) * CREDIT_FLOOR_RUB);
+  for (const key of ['netRub', 'costRub', 'freeCostRub']) if (old[key]) acc[key] = round2((acc[key] || 0) + old[key]);
+  acc.credits += moved;
+  if (old.carry) acc.carry = Math.min(0.999, (Number(acc.carry) || 0) + Number(old.carry));
+  for (const [unit, n] of Object.entries(old.packs || {})) (acc.packs ||= {})[unit] = (acc.packs[unit] || 0) + n;
+  if (old.packUses?.length) acc.packUses = [...(acc.packUses || []), ...old.packUses].sort((a, b) => a.at - b.at).slice(-USES_KEEP);
+  // Бесплатные вопросы и дневные пределы — одни на человека.
+  if (old.freeDay && old.freeDay === utcDay()) {
+    if (acc.freeDay !== old.freeDay) Object.assign(acc, { freeDay: old.freeDay, freeUsed: {} });
+    for (const [kind, n] of Object.entries(old.freeUsed || {})) (acc.freeUsed ||= {})[kind] = (acc.freeUsed[kind] || 0) + n;
+  }
+  for (const key of SAME_DAY) if (old[key]?.day === utcDay() && acc[key]?.day !== utcDay()) acc[key] = old[key];
+  for (const key of ['trialAt', 'person', 'autopay']) if (old[key] && !acc[key]) acc[key] = old[key];
+  if (old.devGifts) acc.devGifts = [...new Set([...(acc.devGifts || []), ...old.devGifts])];
+  const until = (plan) => Date.parse(plan?.until) || 0;
+  if (until(old.plan) > now && (until(acc.plan) <= now || (until(old.plan) > until(acc.plan) && !acc.plan.monthly))) acc.plan = old.plan;
+  // Старый номер аккаунта могли записать для оплаты на сайте: платёж по нему придёт сюда же.
+  acc.codes = [...new Set([...(acc.codes || []), old.code, ...(old.codes || [])].filter(Boolean))];
+  delete s.accounts[from];
+  for (const code of acc.codes) codes().set(code, to);
+  for (const entry of Object.values(s.refs)) {
+    if (entry.installId === from) entry.installId = to;
+    if (entry.also && Object.hasOwn(entry.also, from)) { entry.also[to] = (entry.also[to] || 0) + entry.also[from]; delete entry.also[from]; }
+  }
+  for (const link of Object.values(s.chains || {})) {
+    if (link.installId === from) link.installId = to;
+    if (link.before === from || link.before === link.installId) delete link.before;
+    if (link.installs?.[from]) { link.installs[to] = Math.min(link.installs[to] ?? Infinity, link.installs[from]); delete link.installs[from]; }
+  }
+  for (const { ids = {} } of Object.values(s.devGift)) for (const [who, id] of Object.entries(ids)) if (id === from) ids[who] = to;
+  if (holds.has(from)) { holds.set(to, new Map([...(holds.get(to) || []), ...holds.get(from)])); holds.delete(from); }
+  log({ installId: to, type: 'joined', credits: moved, balance: acc.credits });
+  return { credits: moved };
+}
+/** Гость вошёл в аккаунт, который уже был (join.js). Возвращает { credits } — сколько его кредитов пришло. */
+export function join(from, to) {
+  const s = load();
+  let result = { credits: 0 };
+  if (from === to) return result;
+  if (Object.prototype.propertyIsEnumerable.call(s.accounts, from)) result = merge(s, from, to);
+  follow(s, from, to);
+  saveNow();
+  return result;
+}
 
 export function allAccounts() { return Object.entries(load().accounts); }
 /**
