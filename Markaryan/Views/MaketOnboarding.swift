@@ -503,7 +503,7 @@ private struct EntryRoom: View, Animatable {
     /// Слой открывается слева направо, на краю — белая линия.
     @ViewBuilder private func layer<Content: View>(_ share: Double, _ size: CGSize, @ViewBuilder _ content: () -> Content) -> some View {
         if share > 0 {
-            content()
+            Color.clear.overlay { content() }.clipped()
                 .mask(alignment: .leading) { Rectangle().frame(width: size.width * share) }
                 .overlay(alignment: .leading) {
                     if share < 1 { Rectangle().fill(Theme.onScene).frame(width: 2).offset(x: size.width * share - 1) }

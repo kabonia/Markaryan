@@ -50,7 +50,9 @@ struct HomeRootView: View {
         }
         .scrollIndicators(.hidden)
         .ignoresSafeArea(.container, edges: bleeds ? .top : [])
-        .preference(key: HeaderOverPhotoKey.self, value: bleeds && !passed)
+        .onChange(of: bleeds && !passed, initial: true) { _, over in
+            withAnimation(.easeInOut(duration: 0.18)) { HeaderPhoto.shared.isOver = over }
+        }
         .screenBackground()
         .helperScreen("Дом")
         // Потянули вниз — цены, возможности ИИ и остаток кредитов сразу; что обновилось, говорит плашка.
@@ -117,7 +119,7 @@ struct HomeRootView: View {
                 MaketClipPicture(clip: "home-living")
             } else {
                 MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
-                               insets: EdgeInsets(top: bleeds ? 112 : 12, leading: 14, bottom: bleeds ? 30 : 12, trailing: 14))
+                               insets: EdgeInsets(top: bleeds ? 126 : 12, leading: 14, bottom: bleeds ? 14 : 12, trailing: 14))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(bleeds ? Theme.background : Theme.heroPanel)
                     .environment(\.colorScheme, .dark)
@@ -161,8 +163,10 @@ struct HomeRootView: View {
 
     /// Под шапкой уже не снимок, а строки — шапке нужен свой фон.
     private func look(_ frame: CGRect) {
+        // Пока страница не разложена, высоты ещё нет — это не «прокрутили».
+        guard frame.height > 40 else { return }
         let now = frame.maxY < 190
-        if now != passed { withAnimation(.easeInOut(duration: 0.18)) { passed = now } }
+        if now != passed { passed = now }
     }
 
     private func turn(_ objects: [ProjectWorkspace], from page: Int, by step: Int) {
@@ -234,8 +238,8 @@ struct HomeRootView: View {
             }
         }
         if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
-        // «Это квартира или дом?» — один раз, когда по адресу и скану не понять.
-        ObjectKindAskChip()
+        // «Это квартира или дом?» — один раз, когда по адресу и скану не понять; у пустого объекта — под первыми делами.
+        if !store.isActiveObjectBlank { ObjectKindAskChip() }
     }
 
     private func countScans() async {
@@ -283,6 +287,7 @@ private struct HomeStart: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                     .frame(maxWidth: .infinity)
             }
+            ObjectKindAskChip()
             MaketGlassShelf(title: "Или начните иначе", items: others).padding(.top, 8)
             MaketActionGroup {
                 MaketActionRow(symbol: "square.dashed", title: "Другие способы", detail: "размеры, готовая комната, из файла",

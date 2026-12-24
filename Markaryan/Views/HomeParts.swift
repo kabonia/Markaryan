@@ -92,9 +92,12 @@ struct TilePairs<Item: Identifiable, Tile: View>: View {
 /// Чужой комнаты и пустого значка здесь не бывает.
 struct MaketRoomPicture: View {
     let planID: UUID
+    /// Снимок 3D‑модели целиком, а не обрезанный по рамке: на большом месте видно всю комнату. Рендер всегда во всё место.
+    var whole = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
+    @State private var isModel = false
 
     var body: some View {
         let plan = store.floorPlans.first { $0.id == planID }
@@ -102,7 +105,11 @@ struct MaketRoomPicture: View {
             .frame(maxWidth: .infinity)
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                    if whole, isModel {
+                        Image(uiImage: image).resizable().scaledToFit().padding(.vertical, 40).transition(.opacity)
+                    } else {
+                        Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                    }
                 } else if let plan {
                     RoomSketch(plan: plan)
                 }
@@ -125,13 +132,13 @@ struct MaketRoomPicture: View {
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
             url.flatMap { RenderThumbnails.thumbnail($0) }
         }.value
-        if let ready { show(ready); return }
+        if let ready { show(ready, model: false); return }
         let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal, dark: scheme == .dark)
-        if !Task.isCancelled, let made { show(made) }
+        if !Task.isCancelled, let made { show(made, model: true) }
     }
 
-    private func show(_ picture: UIImage) {
-        withAnimation(.easeOut(duration: 0.25)) { image = picture }
+    private func show(_ picture: UIImage, model: Bool) {
+        withAnimation(.easeOut(duration: 0.25)) { image = picture; isModel = model }
     }
 }
 

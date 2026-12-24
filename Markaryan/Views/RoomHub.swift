@@ -51,7 +51,7 @@ struct RoomHub<Bar: View>: View {
         let picture = plan.chosenProposal != nil
         ZStack(alignment: .top) {
             if future, picture {
-                MaketRoomPicture(planID: plan.id)
+                MaketRoomPicture(planID: plan.id, whole: true)
                     .overlay {
                         LinearGradient(stops: [.init(color: Theme.background, location: 0), .init(color: Theme.background.opacity(0), location: 0.25),
                                                .init(color: Theme.background.opacity(0), location: 0.75), .init(color: Theme.background, location: 1)],

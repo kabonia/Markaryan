@@ -330,7 +330,7 @@ struct HomePeekView: View {
             } else {
                 MaketClipPicture(clip: clip)
             }
-        case .room(let id): MaketRoomPicture(planID: id)
+        case .room(let id): MaketRoomPicture(planID: id, whole: true)
         }
     }
 
@@ -526,7 +526,8 @@ struct HomeStoryView: View {
         let story = stories[index]
         ZStack(alignment: .bottom) {
             Color.black.ignoresSafeArea()
-            StoryPicture(story: story).ignoresSafeArea().id(story.id).transition(.opacity)
+            // Снимок шире экрана не раздвигает страницу: он лежит поверх пустого места её размера.
+            Color.clear.overlay { StoryPicture(story: story) }.clipped().ignoresSafeArea().id(story.id).transition(.opacity)
             LinearGradient(stops: [.init(color: Color.black.opacity(0.5), location: 0), .init(color: Color.black.opacity(0), location: 0.2),
                                    .init(color: Color.black.opacity(0), location: 0.5), .init(color: Color.black.opacity(0.92), location: 0.9)],
                            startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false)

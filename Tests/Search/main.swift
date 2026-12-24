@@ -226,8 +226,14 @@ func translation(_ key: String, _ language: String) -> String? {
     let unit = (entry?["localizations"] as? [String: Any])?[language] as? [String: Any]
     return (unit?["stringUnit"] as? [String: Any])?["value"] as? String
 }
-let shown = AppCatalog.all.flatMap { [$0.title, $0.note] } + AppFunction.Section.allCases.map(\.title) + AppSearch.examples
-    + RoomWorkState.allCases.map(\.title) + ProjectKind.allCases.map(\.futureTitle) + MaketStage.allCases.map(\.title) + [HiddenWorksHint.text]
+// По частям: одной суммой компилятор считает слишком долго.
+var shown: [String] = AppCatalog.all.flatMap { [$0.title, $0.note] }
+shown += AppFunction.Section.allCases.map(\.title)
+shown += AppSearch.examples
+shown += RoomWorkState.allCases.map(\.title)
+shown += ProjectKind.allCases.map(\.futureTitle)
+shown += MaketStage.allCases.map(\.title)
+shown.append(HiddenWorksHint.text)
 for language in ["en", "es", "zh-Hans"] {
     let missing = shown.filter { (translation($0, language) ?? "").isEmpty }
     check(missing.isEmpty, "нет перевода \(language): \(missing.prefix(5))")

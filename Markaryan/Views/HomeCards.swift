@@ -272,7 +272,10 @@ struct HomePicksRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Часто берёте").font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Button("Изменить") { Haptics.tap(); choosing = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                Button { Haptics.tap(); choosing = true } label: {
+                    Text("Изменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(minHeight: 30).contentShape(Rectangle()).tapArea(8)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: perRow), spacing: 12) {
                 ForEach(HomePicks.read(saved), id: \.key) { spot in
@@ -387,7 +390,7 @@ struct HomeSimple: View {
     }
 
     private static let buttons = [
-        Big(id: 0, spot: .scanReceipt, title: "Снять чек", clip: "receipt"), Big(id: 1, spot: .spending, title: "Сколько потратили", clip: "pay"),
+        Big(id: 0, spot: .scanReceipt, title: "Снять чек", clip: "receipt"), Big(id: 1, spot: .spending, title: "Траты", clip: "pay"),
         Big(id: 2, spot: .team, title: "Кто работает", clip: "team"), Big(id: 3, spot: .allRooms, title: "Комнаты", clip: "apartment"),
     ]
 

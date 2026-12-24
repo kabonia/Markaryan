@@ -539,16 +539,20 @@ struct MaketTabHeader: View {
     }
 }
 
-/// Под шапкой вкладки снимок («Дом»): своего фона у неё нет, слова белые. Ставит страница, читает `.tabRoot`.
-struct HeaderOverPhotoKey: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+/// Под шапкой «Дома» сейчас снимок: своего фона у неё нет. Ставит `HomeRootView`, читает `.tabRoot(.home)`.
+@MainActor final class HeaderPhoto: ObservableObject {
+    static let shared = HeaderPhoto()
+    @Published var isOver = false
 }
 
 /// Корень вкладки: шапка закреплена над прокруткой, системной полосы нет, под шапкой и часами — цвет страницы.
 private struct TabRootChrome: ViewModifier {
     let tab: AppTab
-    @State private var overPhoto = false
+    @ObservedObject private var photo = HeaderPhoto.shared
+
+    init(tab: AppTab) { self.tab = tab }
+
+    private var overPhoto: Bool { tab == .home && photo.isOver }
 
     func body(content: Content) -> some View {
         content
@@ -559,9 +563,6 @@ private struct TabRootChrome: ViewModifier {
                     .readableWidth()
                     .frame(maxWidth: .infinity)
                     .background { Theme.background.opacity(overPhoto ? 0 : 1).ignoresSafeArea(edges: .top) }
-            }
-            .onPreferenceChange(HeaderOverPhotoKey.self) { over in
-                withAnimation(.easeInOut(duration: 0.18)) { overPhoto = over }
             }
     }
 }
