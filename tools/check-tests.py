@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # Долго считают или меряют время: собираем с -O, как в Tests/run.sh, остальное — без него, так сборка быстрее.
-HEAVY = {'Scan', 'RoomModel', 'NikaEar', 'StudioStand', 'SpeechPlayer', 'VoiceSession'}
+HEAVY = {'Scan', 'RoomModel', 'NikaEar', 'StudioStand', 'SpeechPlayer', 'VoiceSession', 'Search', 'ParcelSun', 'ShopCompare', 'Upgrade'}
 
 
 def parse():
