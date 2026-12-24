@@ -343,7 +343,7 @@ struct DataFactsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(fact.title.tr).font(.headline).foregroundStyle(Theme.ink)
                 if !fact.line.isEmpty { Text(verbatim: fact.line).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
-                Text(fact.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                Text(fact.note.tr.held).font(.subheadline).foregroundStyle(Theme.muted).wholeWords(fact.note.tr)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

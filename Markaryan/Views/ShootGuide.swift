@@ -23,9 +23,10 @@ enum ShootKind: String, Identifiable {
     }
     var clip: String {
         switch self {
-        case .item: return "shelf-photo3d"
-        case .heap: return "clip-pile"
-        case .yard: return "shelf-fence"
+        case .item: return "carousel-item"
+        // На ролике кучи подписи по‑русски — на других языках показываем её без слов.
+        case .heap: return AppLanguage.isRussian ? "clip-pile" : "shelf-pile"
+        case .yard: return "carousel-yard"
         }
     }
     /// Что человек получит.

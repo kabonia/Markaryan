@@ -206,12 +206,16 @@ struct PriceAgeCard: View {
             QuoteLine(name: "Уборка", kind: "work", unit: "раз", quantity: 1, price: 12_000)
         ]
         record.reading = QuoteReading(contractor: "Мастер Олег", total: lines.reduce(0) { $0 + $1.total }, lines: lines, possiblyMissing: ["Вывоз мусора", "Защита окон и дверей"])
-        let usual: [Double?] = [780, 120, 120, 1_050, 1_450, 540, 8_800, nil]
-        let rows = zip(lines, usual).map { line, price in
-            MarketEstimateRow(name: line.name, kind: line.kind, unit: line.unit, quantity: line.quantity, low: price.map { $0 * 0.85 }, typical: price,
-                              high: price.map { $0 * 1.2 }, example: nil, sources: nil, missing: price == nil ? true : nil)
+        let usual: [String: Double] = ["Штукатурка стен": 780, "Грунтовка стен": 120, "Грунтовка под штукатурку": 120, "Стяжка": 1_050,
+                                       "Укладка паркета": 1_450, "Покраска стен, 2 слоя": 540, "Монтаж двери": 8_800]
+        // Спрашиваем с самых дорогих строк, поэтому и отвечаем в том же порядке.
+        let batch = record.nextBatch()
+        let rows = batch.map { ask -> MarketEstimateRow in
+            let price = usual[ask.name]
+            return MarketEstimateRow(name: ask.name, kind: ask.kind, unit: ask.unit, quantity: ask.quantity, low: price.map { $0 * 0.85 }, typical: price,
+                                     high: price.map { $0 * 1.2 }, example: nil, sources: nil, missing: price == nil ? true : nil)
         }
-        record.merge(record.nextBatch(), MarketEstimate(city: "Воронеж", updatedAt: "", items: rows))
+        record.merge(batch, MarketEstimate(city: "Воронеж", updatedAt: "", items: rows))
         SavedResults.save(record)
         return record.id
     }

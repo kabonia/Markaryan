@@ -802,7 +802,7 @@ struct MaketActionRowLabel: View {
         HStack(spacing: 12) {
             icon
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr)
+                Text(title.tr.held)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(titleInk)
                     .multilineTextAlignment(.leading)

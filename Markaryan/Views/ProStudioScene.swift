@@ -547,8 +547,9 @@ final class ProStudioController: NSObject, ObservableObject {
             if ["ceiling", "lamp", "wellLiner"].contains(child.name ?? "") { child.castsShadow = false }
             group.addChildNode(child)
         }
-        // Светильники мебели (торшер, бра) рассчитаны на тёмную комнату: в обзоре днём — слабее, вечером — ярче.
-        let cap: CGFloat = evening ? 260 : 160
+        // Светильники мебели (торшер, бра) рассчитаны на тёмную комнату: в обзоре днём — слабее, вечером — ярче. Изнутри днём
+        // лампа только обозначена: рядом с ней стоит камера, и вместе с солнцем потолок и пол уходили в белое.
+        let cap: CGFloat = evening ? 260 : interior ? 40 : 85
         group.enumerateHierarchy { node, _ in
             if let light = node.light, light.type != .ambient { light.intensity = min(light.intensity, cap) }
         }

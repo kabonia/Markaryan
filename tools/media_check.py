@@ -65,6 +65,9 @@ for path in sorted([*APP.rglob("*.swift"), *(ROOT / "LiveActivity").rglob("*.swi
     for number, raw in enumerate(path.read_text().split("\n"), 1):
         line = raw if "://" in raw else raw.split("//")[0]
         for name in names(CLIP, line):
+            # Большой снимок рядом с роликами («carousel-item.jpg») стоит на месте ролика.
+            if name.startswith("carousel-") and (APP / "DemoRenders" / (name + ".jpg")).exists():
+                continue
             full = name if name in clips or re.match(r"(?:clip|tile|shelf|demo)-", name) else "shelf-" + name
             seen["роликов"].add(full)
             if full not in clips:

@@ -1210,6 +1210,7 @@ struct ShoppingWhereToBuySheet: View {
 private struct StoreRequestPaper: View {
     let list: ShoppingList
     let options: StoreRequestOptions
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var all = false
     private static let short = 8
 
@@ -1220,11 +1221,14 @@ private struct StoreRequestPaper: View {
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
             ForEach(shown) { item in
                 PaperLine()
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: item.name.tr).font(.subheadline).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Text(verbatim: item.countText(item.remainingCount(reserve: list.reserve))).font(.subheadline.weight(.bold)).foregroundStyle(PaperTone.ink).multilineTextAlignment(.trailing)
+                // Количество — главное в заявке: целиком. На крупном шрифте — под названием.
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+                layout {
+                    Text(verbatim: item.name.tr).foregroundStyle(PaperTone.ink).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(verbatim: item.countText(item.remainingCount(reserve: list.reserve)).held).fontWeight(.bold).foregroundStyle(PaperTone.ink)
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
                 }
+                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 9)
                 .accessibilityElement(children: .combine)
             }

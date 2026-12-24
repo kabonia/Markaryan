@@ -153,7 +153,7 @@ extension WorkItem {
 @MainActor enum ScheduleShare {
     static func text(_ items: [WorkItem], store: AppStore) -> String {
         let lines: [String] = items.map { item in
-            let dates = WorksWaiting.day(item.start) + "–" + WorksWaiting.day(item.end)
+            let dates = WorksWaiting.span(item.start, item.end)
             let who = item.assignee.isEmpty ? "" : ", " + item.assignee
             return "• " + item.titleWithPlace + who + " — " + dates
         }

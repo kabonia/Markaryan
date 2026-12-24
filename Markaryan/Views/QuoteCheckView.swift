@@ -111,7 +111,7 @@ struct QuoteCheckView: View {
                     MaketShelfClipIcon(name: "quotecheck", size: 84, playing: true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Не переплатите").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("Снимите смету — скажем, что дороже обычного и что забыли.").wholeWords("Снимите смету — скажем, что дороже обычного и что забыли.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
+                        Text(verbatim: "Снимите смету — скажем, что дороже обычного и что забыли.".tr).wholeWords("Снимите смету — скажем, что дороже обычного и что забыли.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -290,7 +290,7 @@ struct QuoteResult: View {
                 .accessibilityHint(Text(open ? "Свернуть" : "Показать, почему"))
             if open { QuoteReason(verdict: verdict).padding(.horizontal, 8).padding(.bottom, 12).transition(.opacity) }
         }
-        .background(verdict.level == .over ? PaperTone.redTint : verdict.level == .cheap ? PaperTone.amberTint : .clear)
+        .background(verdict.level == .over ? PaperTone.redTint : verdict.level == .cheap || verdict.level == .odd ? PaperTone.amberTint : .clear)
     }
 
     // MARK: Числа и забытое
@@ -323,7 +323,7 @@ struct QuoteResult: View {
                 ForEach(missing, id: \.self) { item in
                     Text(verbatim: "• " + item).font(.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Спросите сейчас: иначе доплата всплывёт в конце.").wholeWords("Спросите сейчас: иначе доплата всплывёт в конце.".tr)
+                Text(verbatim: "Спросите сейчас: иначе доплата всплывёт в конце.".tr).wholeWords("Спросите сейчас: иначе доплата всплывёт в конце.".tr)
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -349,7 +349,7 @@ private struct QuotePaperLine: View {
                         Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(PaperTone.green).accessibilityLabel(Text("цена обычная"))
                     }
                 }
-                if verdict.level == .over || verdict.level == .cheap {
+                if [.over, .cheap, .odd].contains(verdict.level) {
                     Text(verbatim: verdict.label(.app)).font(.footnote.weight(.semibold)).foregroundStyle(verdict.level == .over ? PaperTone.red : PaperTone.ink)
                 }
             }
@@ -393,6 +393,7 @@ private struct QuoteReason: View {
         switch verdict.level {
         case .over: return his + ", " + city + ". " + String(format: "Лишнее по строке — %@.".tr, CalculationEngine.money(verdict.overpay))
         case .cheap: return his + ", " + city + ". " + "Уточните, что входит в цену: материалы, вывоз, гарантия.".tr
+        case .odd: return his + ", " + city + ". " + "Похоже, это другая работа или в цену входит что-то ещё. В переплату не посчитали.".tr
         default: return his + ", " + city + "."
         }
     }

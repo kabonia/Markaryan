@@ -32,6 +32,30 @@ enum LiveClips {
         }
     }
 
+    /// Ролик‑значок для большого места: маленький (192 точки) там расплывётся. Нет похожего большого — остаётся он сам.
+    static func large(_ clip: String) -> String {
+        switch clip {
+        case "shelf-scan": return "howto"
+        case "shelf-magic", "shelf-variants": return "clip-design"
+        case "shelf-docs": return "clip-docs"
+        case "shelf-house", "shelf-housescan": return "clip-house"
+        case "shelf-studio": return "clip-studio"
+        case "shelf-tour", "shelf-reel": return "demo-walk"
+        case "shelf-nika", "shelf-voice": return "home-nika"
+        case "shelf-remarks": return "home-walk"
+        case "shelf-cart": return "home-cart"
+        case "shelf-crew": return "home-crew"
+        case "shelf-receipt": return "home-receipt"
+        case "shelf-smeta", "shelf-calc": return "home-smeta"
+        case "shelf-ruler": return "home-tape"
+        case "shelf-draw": return "home-draw"
+        case "shelf-planfoto": return "home-plan"
+        case "shelf-photo3d": return "carousel-item"
+        case "shelf-fence": return "carousel-yard"
+        default: return clip
+        }
+    }
+
     /// Ширина к высоте у ролика (как у его кадра‑постера): карточка превью не обрезает чип и подписи в кадре.
     static func aspect(for clip: String) -> CGFloat {
         switch clip {

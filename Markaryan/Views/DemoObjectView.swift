@@ -162,7 +162,7 @@ struct DemoObjectView: View {
                 .overlay { LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.75)], startPoint: .center, endPoint: .bottom) }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(plan.name.tr).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).wholeWords(plan.name.tr)
+                        Text(plan.name.tr).font(.subheadline.weight(.semibold)).lineLimit(plan.name.tr.wordLines).minimumScaleFactor(0.6).wholeWords(plan.name.tr)
                         Text(verbatim: Units.area(plan.area, digits: 1)).font(.footnote).opacity(0.8)
                     }
                     .foregroundStyle(Theme.onScene).multilineTextAlignment(.leading).padding(13)

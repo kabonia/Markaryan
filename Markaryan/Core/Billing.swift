@@ -574,6 +574,14 @@ struct PaidNote: View {
         }
     }
 
+    /// Под кнопкой картинки: цена, сколько ждать и что будет, если не получится. Бесплатное кредитов не тратит — их и не обещаем.
+    static func promise(_ credits: Int?, pack: Bool) -> String {
+        let price = pack ? "из пакета".tr : label(credits)
+        guard pack || credits != nil else { return String(format: "%@, около минуты.".tr, price) }
+        guard pack else { return String(format: "%@, около минуты. Не получится — кредиты вернутся.".tr, price) }
+        return String(format: "%@, около минуты.".tr, price) + " " + "Не получится — вернём в пакет.".tr
+    }
+
     /// Кредиты за одну единицу; nil — бесплатно (скан, оплата выключена).
     static func credits(_ kind: Kind) -> Int? {
         guard let work = kind.work else { return nil }

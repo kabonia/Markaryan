@@ -363,8 +363,8 @@ struct PhotoScanHubView: View {
             Text("Что снимаем? Обойдёте с камерой — iPhone сам соберёт 3D‑модель. Бесплатно, 2–10 минут.").font(.subheadline).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                MaketTile(clip: "shelf-photo3d", title: "Предмет", note: "мебель или деталь: измерить, поставить в комнату", fills: true) { ask(.item) }
-                MaketTile(clip: "clip-pile", title: "Куча или яма", note: "сколько кубов, тонн и машин", fills: true) { ask(.heap) }
+                MaketTile(clip: "carousel-item", title: "Предмет", note: "измерить и поставить в комнату", fills: true) { ask(.item) }
+                MaketTile(clip: "shelf-pile", title: "Куча или яма", note: "сколько кубов, тонн и машин", fills: true) { ask(.heap) }
                 yardTile
                 MaketTile(clip: "shelf-scan", title: "Быстрый скан", note: "место как есть, за минуту и погрубее", fills: true) { lidar = true }
             }
@@ -382,10 +382,10 @@ struct PhotoScanHubView: View {
     private func film(_ kind: ShootKind) { capture = CaptureRequest(area: kind == .yard, heap: kind == .heap) }
 
     @ViewBuilder private var yardTile: some View {
-        if PhotoScanStore.areaSupported {
-            MaketTile(clip: "shelf-fence", title: "Двор", note: "участок или фасад: длины и перепады высот", fills: true) { ask(.yard) }
+        if demo || PhotoScanStore.areaSupported {
+            MaketTile(clip: "carousel-yard", title: "Двор", note: "длины и перепады высот", fills: true) { ask(.yard) }
         } else {
-            MaketTile(clip: "shelf-fence", title: "Двор", note: "нужна iOS 18", playing: false, fills: true) { problem = "Двор снимается на iOS 18. Обновите iPhone: Настройки, «Основные», «Обновление ПО»." }
+            MaketTile(clip: "carousel-yard", title: "Двор", note: "нужна iOS 18", playing: false, fills: true) { problem = "Двор снимается на iOS 18. Обновите iPhone: Настройки, «Основные», «Обновление ПО»." }
         }
     }
 

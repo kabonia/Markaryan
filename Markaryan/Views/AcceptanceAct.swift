@@ -104,6 +104,7 @@ struct AcceptanceActView: View {
                 if act.refused { refused(act) }
                 sheet(act, lines)
                 if !act.isSigned, !store.masters.isEmpty {
+                    Text("Кто делал работу").font(.subheadline).foregroundStyle(Theme.muted).padding(.top, 2).padding(.bottom, -6)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) { ForEach(store.masters) { member in masterChip(member, on: act.executorID == member.id) } }.padding(.vertical, 1)
                     }
@@ -161,13 +162,27 @@ struct AcceptanceActView: View {
             field("Что сделали", text: \.works, placeholder: "плитка, затирка, герметик")
             PaperLine()
             field("Мастер", text: \.executor, placeholder: "имя или фирма")
-            PaperLine()
-            HStack(alignment: .firstTextBaseline) {
-                Text("Проверено").font(.subheadline).foregroundStyle(PaperTone.muted)
-                Spacer(minLength: 8)
-                Text(String(format: "Пунктов: %lld · в порядке: %lld".tr, act.checked, act.passed)).font(.subheadline.weight(.semibold))
+            if act.checked > 0 {
+                PaperLine()
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Проверено").font(.subheadline).foregroundStyle(PaperTone.muted)
+                    Spacer(minLength: 8)
+                    Text(String(format: "Пунктов: %lld · в порядке: %lld".tr, act.checked, act.passed)).font(.subheadline.weight(.semibold))
+                }
+                .padding(.vertical, 12)
+            } else if !act.isSigned {
+                // Подписать можно и без чек‑листа, но нули в акте выглядят как «ничего не смотрели».
+                PaperLine()
+                Button { Haptics.tap(); goCheck() } label: {
+                    HStack(spacing: 8) {
+                        Text("По чек‑листу ещё не проверяли").font(.subheadline).foregroundStyle(PaperTone.muted)
+                        Spacer(minLength: 8)
+                        Text("Проверить").font(.subheadline.weight(.semibold)).foregroundStyle(PaperTone.ink).underline()
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.vertical, 12)
             if !lines.isEmpty { PaperLine(); remarks(lines, act) }
             PaperLine(strong: true)
             VStack(alignment: .leading, spacing: 4) {

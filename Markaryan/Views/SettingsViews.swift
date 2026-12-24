@@ -235,7 +235,7 @@ struct MaketPermissionsView: View {
                     }
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-                Text("Спрашиваем один раз — когда функция понадобилась. Передумали — измените в «Настройках» iPhone.")
+                Text(verbatim: "Спрашиваем один раз — когда функция понадобилась. Передумали — измените в «Настройках» iPhone.".tr)
                     .font(.subheadline).foregroundStyle(Theme.muted)
                     .wholeWords("Спрашиваем один раз — когда функция понадобилась. Передумали — измените в «Настройках» iPhone.".tr)
                     .fixedSize(horizontal: false, vertical: true)

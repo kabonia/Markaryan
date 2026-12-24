@@ -888,7 +888,7 @@ struct SmetaSiriGuideView: View {
             Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
                 .maketFont(26, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.onHero)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.")
+            Text(verbatim: "Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.".tr)
                 .font(.body).foregroundStyle(Theme.onHeroMuted)
                 .wholeWords("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.".tr)
                 .fixedSize(horizontal: false, vertical: true)

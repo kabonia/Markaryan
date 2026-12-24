@@ -219,6 +219,8 @@
 		C195B2005E31E6A27265F527 /* Markaryan/DemoRenders/carousel-ui-studio.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C295B2005E31E6A27265F527 /* Markaryan/DemoRenders/carousel-ui-studio.jpg */; };
 		C1455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg */; };
 		C14E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C24E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg */; };
+		C130E2C487203F2E6779AADD /* Markaryan/DemoRenders/carousel-yard.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C230E2C487203F2E6779AADD /* Markaryan/DemoRenders/carousel-yard.jpg */; };
+		C10C0F0C7AD14900470277E6 /* Markaryan/DemoRenders/carousel-item.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C20C0F0C7AD14900470277E6 /* Markaryan/DemoRenders/carousel-item.jpg */; };
 		C1E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg */; };
 		8BC221345BB961C16ABD7D95 /* Markaryan/DemoRenders/style-scandi.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A698C7E9C948008D9EA01465 /* Markaryan/DemoRenders/style-scandi.jpg */; };
 		B668EBACF15C1A3798345860 /* Markaryan/DemoRenders/style-neoclassic.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A8D77491ADED29781D90DEDA /* Markaryan/DemoRenders/style-neoclassic.jpg */; };
@@ -1698,6 +1700,8 @@
 		C295B2005E31E6A27265F527 /* Markaryan/DemoRenders/carousel-ui-studio.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-ui-studio.jpg; sourceTree = "<group>"; };
 		C2455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-ui-estimate.jpg; sourceTree = "<group>"; };
 		C24E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-pile.jpg; sourceTree = "<group>"; };
+		C230E2C487203F2E6779AADD /* Markaryan/DemoRenders/carousel-yard.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-yard.jpg; sourceTree = "<group>"; };
+		C20C0F0C7AD14900470277E6 /* Markaryan/DemoRenders/carousel-item.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-item.jpg; sourceTree = "<group>"; };
 		C2E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-docs.jpg; sourceTree = "<group>"; };
 		A698C7E9C948008D9EA01465 /* Markaryan/DemoRenders/style-scandi.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-scandi.jpg; sourceTree = "<group>"; };
 		A8D77491ADED29781D90DEDA /* Markaryan/DemoRenders/style-neoclassic.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-neoclassic.jpg; sourceTree = "<group>"; };
@@ -2580,6 +2584,8 @@
 				C295B2005E31E6A27265F527 /* Markaryan/DemoRenders/carousel-ui-studio.jpg */,
 				C2455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg */,
 				C24E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg */,
+				C230E2C487203F2E6779AADD /* Markaryan/DemoRenders/carousel-yard.jpg */,
+				C20C0F0C7AD14900470277E6 /* Markaryan/DemoRenders/carousel-item.jpg */,
 				C2E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg */,
 				A698C7E9C948008D9EA01465 /* Markaryan/DemoRenders/style-scandi.jpg */,
 				A8D77491ADED29781D90DEDA /* Markaryan/DemoRenders/style-neoclassic.jpg */,
@@ -2853,6 +2859,8 @@
 				C195B2005E31E6A27265F527 /* Markaryan/DemoRenders/carousel-ui-studio.jpg in Resources */,
 				C1455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg in Resources */,
 				C14E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg in Resources */,
+				C130E2C487203F2E6779AADD /* Markaryan/DemoRenders/carousel-yard.jpg in Resources */,
+				C10C0F0C7AD14900470277E6 /* Markaryan/DemoRenders/carousel-item.jpg in Resources */,
 				C1E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg in Resources */,
 				8BC221345BB961C16ABD7D95 /* Markaryan/DemoRenders/style-scandi.jpg in Resources */,
 				B668EBACF15C1A3798345860 /* Markaryan/DemoRenders/style-neoclassic.jpg in Resources */,

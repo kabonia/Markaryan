@@ -793,7 +793,7 @@ struct TenderDetailView: View {
     private func words(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: title).maketFont(26, .semibold, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-            Text(verbatim: text).font(.subheadline).foregroundStyle(Theme.muted)
+            Text(verbatim: text.held).font(.subheadline).foregroundStyle(Theme.muted)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 4)
@@ -868,8 +868,8 @@ struct TenderDetailView: View {
     }
 
     private func tags(_ bid: TenderBid, _ tender: Tender) -> some View {
-        let columns = [GridItem(.adaptive(minimum: 130), spacing: 6, alignment: .leading)]
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+        // Ярлыки разной длины — строкой с переносом: в равных колонках «гарантия, мес.: 24» на крупном шрифте обрезалась.
+        ChipFlow(spacing: 6) {
             if let percent = tender.percentToMarket(bid) { market(percent) }
             if bid.missing > 0, tender.winner != nil { StatusTag(String(format: "без цены: %lld".tr, bid.missing), kind: .warning) }
             if bid.missing == 0, tender.bids.count > 1 { StatusTag("всё посчитано", kind: .success) }

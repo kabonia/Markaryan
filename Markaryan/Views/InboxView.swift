@@ -7,6 +7,7 @@ import SwiftUI
 struct InboxView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var items: [WaitingItem] = []
     @State private var sorting = false
 
@@ -91,6 +92,12 @@ struct InboxView: View {
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
+    private var stacked: Bool { typeSize.isAccessibilitySize }
+
+    private func button(_ item: WaitingItem) -> some View {
+        Text(verbatim: item.button).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1).fixedSize()
+    }
+
     private var questions: some View {
         MaketActionGroup {
             ForEach(items) { item in
@@ -98,14 +105,16 @@ struct InboxView: View {
                     HStack(spacing: 12) {
                         InboxPicture(item: item, playing: false).frame(width: 50, height: 50).clipShape(Circle())
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: item.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                            Text(verbatim: item.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(stacked ? 4 : 2)
                             if !item.subtitle.isEmpty {
-                                Text(verbatim: item.subtitle).font(.subheadline).foregroundStyle(item.urgency == .overdue ? Theme.danger : Theme.muted).lineLimit(2)
+                                Text(verbatim: item.subtitle).font(.subheadline).foregroundStyle(item.urgency == .overdue ? Theme.danger : Theme.muted).lineLimit(stacked ? 4 : 2)
                             }
+                            // Крупный шрифт: кнопка справа оставляла названию полслова — ставим её под ним.
+                            if stacked { button(item).padding(.top, 4) }
                         }
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(verbatim: item.button).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1).fixedSize()
+                        if !stacked { button(item) }
                     }
                     .padding(.vertical, 10)
                     .overlay(alignment: .bottom) { if item.id != items.last?.id { Rectangle().fill(Theme.hairline).frame(height: 1) } }

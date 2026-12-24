@@ -302,7 +302,7 @@ struct FacadeView: View {
 
     @ViewBuilder private var bar: some View {
         if !started {
-            PhotoStartBar(title: "Сфотографировать дом", note: String(format: "%@, около минуты. Не получится — кредиты вернутся.".tr, price),
+            PhotoStartBar(title: "Сфотографировать дом", note: MaketPrice.promise(BillingCenter.shared.credits(for: "imageEdit"), pack: fromPack),
                           camera: { showCamera = true }, gallery: { showGallery = true })
         } else if center.run != nil {
             PrimaryButton(title: "ИИ рисует…", icon: "wand.and.stars") {}.disabled(true)
@@ -318,8 +318,12 @@ struct FacadeView: View {
     }
 
     private var price: String {
-        let left = BillingCenter.shared.me?.enabled == true ? BillingCenter.shared.me?.packs?[BillingView.packKey("imageEdit")] ?? 0 : 0
-        return left > 0 ? "из пакета".tr : MaketPrice.label(BillingCenter.shared.credits(for: "imageEdit"))
+        fromPack ? "из пакета".tr : MaketPrice.label(BillingCenter.shared.credits(for: "imageEdit"))
+    }
+
+    /// Остался пакет картинок — платится из него.
+    private var fromPack: Bool {
+        BillingCenter.shared.me?.enabled == true && (BillingCenter.shared.me?.packs?[BillingView.packKey("imageEdit")] ?? 0) > 0
     }
 
     // MARK: Действия

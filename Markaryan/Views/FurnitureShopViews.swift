@@ -825,7 +825,7 @@ struct FurniturePage: View {
 
     @ViewBuilder private var content: some View {
         if rooms.isEmpty {
-            MaketEmptyState(clip: "studio", title: "Расставьте мебель в 3D",
+            MaketEmptyState(clip: "magic", title: "Расставьте мебель в 3D",
                             text: "Выберите предметы в каталоге — здесь соберётся список к покупке со ссылками и суммой.", page: true)
         } else {
             FurnitureShoppingListView(rooms: rooms) { roomID, index, item in save(roomID, index, item) }

@@ -29,13 +29,10 @@ struct RoomTemplatesView: View {
                     .padding(.vertical, 4)
                 }
                 .accessibilityLabel("Комнаты")
-                LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 14) {
-                    ForEach(Array(RoomTemplates.all.filter { $0.group == group }.enumerated()), id: \.element.id) { index, template in
-                        Button { open(template) } label: { card(template) }
-                            .buttonStyle(PremiumCardPressStyle())
-                            .accessibilityLabel(template.title.tr)
-                            .appearStagger(index: index)
-                    }
+                TilePairs(items: RoomTemplates.all.filter { $0.group == group }) { template in
+                    Button { open(template) } label: { card(template) }
+                        .buttonStyle(PremiumCardPressStyle())
+                        .accessibilityLabel(template.title.tr)
                 }
                 .id(group)
                 InfoNote(text: "Проходы — от 0,7 м, двери и окна свободны. Мебель и отделка меняются в 3D‑студии.")
@@ -62,7 +59,8 @@ struct RoomTemplatesView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             Text(template.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            Text(styleAndArea(template)).font(.footnote).foregroundStyle(Theme.muted)
+            Text(styleAndArea(template)).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
             HStack(spacing: 4) {
                 ForEach(template.palette, id: \.self) { hex in
                     Circle().fill(Color(hex: hex) ?? .gray).frame(width: 12, height: 12)
@@ -75,6 +73,7 @@ struct RoomTemplatesView: View {
             }
         }
         .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
         .softCard(radius: Theme.Radius.card)
     }
 

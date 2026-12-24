@@ -313,7 +313,7 @@ private struct HomePickFace: View {
                     }
                 }
             Text((item?.title ?? "").tr).font(.footnote.weight(.semibold)).foregroundStyle(dimmed ? Theme.muted : Theme.ink)
-                .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                .lineLimit((item?.title ?? "").tr.wordLines).minimumScaleFactor(0.65).multilineTextAlignment(.center).wholeWords((item?.title ?? "").tr)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())

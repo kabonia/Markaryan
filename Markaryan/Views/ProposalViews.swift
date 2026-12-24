@@ -500,7 +500,7 @@ struct ProposalPaper: View {
                     if !result.city.isEmpty { Text(verbatim: result.city).font(.footnote).foregroundStyle(PaperTone.muted) }
                 }
                 Spacer(minLength: 6)
-                if !details.number.isEmpty { Text(verbatim: "№ " + details.number).font(.footnote).foregroundStyle(PaperTone.muted).multilineTextAlignment(.trailing) }
+                if !details.number.isEmpty { Text(verbatim: "№\u{00A0}" + details.number).font(.footnote).foregroundStyle(PaperTone.muted).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1) }
             }
             Text(result.title.tr).maketFont(20, .bold, relativeTo: .title3).tracking(-0.3).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14).padding(.bottom, 8)

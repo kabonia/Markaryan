@@ -13,7 +13,7 @@ struct HelpGuide: Identifiable, Hashable {
     let featureID: String
 
     /// Файл ролика целиком — для большой картинки.
-    var film: String { "shelf-" + clip }
+    var film: String { LiveClips.large("shelf-" + clip) }
     var item: ShowcaseItem? { ShowcaseItem.all.first { $0.id == featureID } }
 
     /// Видеоуроки: у каждого ролик свой. Чужой ролик под названием функции путал бы — таких уроков здесь нет.

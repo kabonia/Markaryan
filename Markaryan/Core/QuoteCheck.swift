@@ -118,6 +118,8 @@ struct ResultText {
 struct QuoteVerdict: Identifiable {
     enum Level: Equatable {
         case over, fair, cheap
+        /// Цены разошлись в разы: скорее всего это другая работа, другая единица или в цену входит что-то ещё. Не переплата, а вопрос.
+        case odd
         /// Искали — цену не нашли.
         case unknown
         /// Ещё не сверяли.
@@ -139,10 +141,14 @@ struct QuoteVerdict: Identifiable {
         guard let market else { return .skipped }
         guard let typical = marketUnit, typical > 0 else { return .unknown }
         let high = market.high ?? typical * 1.2, low = market.low ?? typical * 0.85
+        if line.price > high * Self.beyond { return .odd }
         if line.price > high * 1.1 { return .over }
         if line.price < low * 0.75 { return .cheap }
         return .fair
     }
+
+    /// Во столько раз дороже самой высокой цены города так не берут — сравнили не то с тем.
+    static let beyond = 3.0
 
     /// Сколько переплата по строке против обычной цены рынка.
     var overpay: Double { level == .over ? max(0, (line.price - (marketUnit ?? line.price)) * line.quantity) : 0 }
@@ -159,6 +165,7 @@ struct QuoteVerdict: Identifiable {
         case .over: return String(format: text.tr("дороже на %lld %%"), percent)
         case .fair: return text.tr("цена обычная")
         case .cheap: return text.tr("подозрительно дёшево")
+        case .odd: return text.tr("в разы дороже — уточните")
         case .unknown: return text.tr("не нашли цену")
         case .skipped: return text.tr("не сверяли")
         case .blank: return text.tr(line.price < 0 ? "скидка" : "цены в смете нет")
@@ -223,16 +230,17 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         items.enumerated().map { QuoteVerdict(id: $0.offset, line: $0.element.line, market: prices?.entries[$0.element.ask.key]?.row) }
     }
 
-    /// Сначала завышенные (по размеру переплаты), потом подозрительно дешёвые, остальное — как в смете.
+    /// Сначала завышенные (по размеру переплаты), потом подозрительно дешёвые и непохожие, остальное — как в смете.
     var ranked: [QuoteVerdict] {
         func rank(_ v: QuoteVerdict) -> Int {
             switch v.level {
             case .over: return 0
             case .cheap: return 1
-            case .fair: return 2
-            case .unknown: return 3
-            case .skipped: return 4
-            case .blank: return 5
+            case .odd: return 2
+            case .fair: return 3
+            case .unknown: return 4
+            case .skipped: return 5
+            case .blank: return 6
             }
         }
         return verdicts.sorted {
@@ -289,7 +297,7 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         if all == 0 { return .noPrices }
         if left == all { return .unchecked }
         if overpay > 0 { return .over(overpay) }
-        return comparedCount == 0 ? .nothing : .fair(all: left == 0 && checkedShare >= 0.5)
+        return comparedCount == 0 ? .nothing : .fair(all: left == 0 && checkedShare >= 0.5 && count(.odd) == 0)
     }
 
     /// Чья смета: фирма из сметы или «Смета мастера».
@@ -374,7 +382,7 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
     func sheet(all: Bool, limit: Int = 12) -> [QuoteVerdict] {
         let rows = verdicts
         guard !all, rows.count > limit else { return rows }
-        let loud = rows.filter { $0.level == .over || $0.level == .cheap }
+        let loud = rows.filter { [.over, .cheap, .odd].contains($0.level) }
         return Array((loud.isEmpty ? rows : loud).prefix(limit))
     }
 
@@ -410,7 +418,7 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
                                verdict.line.name, his, usual))
         }
         for pair in doubles.prefix(3) { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
-        for verdict in all.filter({ $0.level == .cheap }).prefix(3) { asks.append(String(format: tr("%@: что входит в эту цену?"), verdict.line.name)) }
+        for verdict in all.filter({ $0.level == .cheap || $0.level == .odd }).prefix(4) { asks.append(String(format: tr("%@: что входит в эту цену?"), verdict.line.name)) }
         if let missing = reading?.possiblyMissing, !missing.isEmpty {
             let list = missing.prefix(5).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
             asks.append(String(format: tr("Входит ли это в цену: %@?"), list))
@@ -449,6 +457,7 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         }
         section("Дороже обычного", .over, link: true)
         section("Подозрительно дёшево — что входит в цену?", .cheap, link: false)
+        section("В разы дороже — это та же работа?", .odd, link: false)
         if let missing = reading?.possiblyMissing, !missing.isEmpty {
             out += ["", tr("Возможно, забыли")] + missing.map { "• " + $0 }
         }

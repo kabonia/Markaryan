@@ -255,13 +255,16 @@ struct PlaceStrip: View {
 
     var body: some View {
         let places = store.acceptancePlaces.filter { whole || $0.roomID != nil }
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { ForEach(places) { chip($0) } }.padding(.vertical, 2)
+        // Выбирать не из чего — одинокий чип только повторил бы заголовок.
+        if places.count > 1 {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { ForEach(places) { chip($0) } }.padding(.vertical, 2)
+                }
+                .scrollClipDisabled()
+                .onAppear { proxy.scrollTo(selection?.uuidString ?? "whole", anchor: .center) }
+                .onChange(of: selection) { _, id in withAnimation(.snappy) { proxy.scrollTo(id?.uuidString ?? "whole", anchor: .center) } }
             }
-            .scrollClipDisabled()
-            .onAppear { proxy.scrollTo(selection?.uuidString ?? "whole", anchor: .center) }
-            .onChange(of: selection) { _, id in withAnimation(.snappy) { proxy.scrollTo(id?.uuidString ?? "whole", anchor: .center) } }
         }
     }
 

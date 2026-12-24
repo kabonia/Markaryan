@@ -128,7 +128,7 @@ private struct CountScreen: View {
                 MaketShelfClipIcon(name: "count", size: 84, playing: true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Снимите пачку с торца").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("ИИ отметит каждую штуку. Большую пачку снимайте частями — итог сложится сам.").wholeWords("ИИ отметит каждую штуку. Большую пачку снимайте частями — итог сложится сам.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
+                    Text(verbatim: "ИИ отметит каждую штуку. Большую пачку снимайте частями — итог сложится сам.".tr).wholeWords("ИИ отметит каждую штуку. Большую пачку снимайте частями — итог сложится сам.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

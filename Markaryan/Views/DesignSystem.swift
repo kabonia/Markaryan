@@ -88,6 +88,7 @@ extension View {
     /// Слова в узкой строке целиком, без переноса по слогам. Своего выключателя у SwiftUI нет: переносы он берёт из словаря
     /// языка набора, поэтому называем язык с другим алфавитом — в нём этих слов нет. Китайский не трогаем: там от языка
     /// зависит начертание. `spoken` — тот же текст: VoiceOver читает его на языке приложения.
+    /// Только у `Text(verbatim: "…".tr)`: строка‑ключ `Text("…")` несёт язык перевода с собой, и слова всё равно рвутся.
     func wholeWords(_ spoken: String) -> some View {
         let code = AppLanguage.code
         return typesettingLanguage(Locale.Language(identifier: code.hasPrefix("ru") ? "en" : "ru"), isEnabled: !code.hasPrefix("zh"))
@@ -778,7 +779,12 @@ struct MaketClipPicture: View {
     }
 
     @ViewBuilder private var still: some View {
-        if UIImage(named: clip) != nil { Image(clip).resizable().scaledToFill() }
+        // Снимок из каталога или файл рядом с роликами («carousel-item.jpg»): имя с расширением iOS держит в своей памяти.
+        if UIImage(named: clip) != nil {
+            Image(clip).resizable().scaledToFill()
+        } else if let photo = UIImage(named: clip + ".jpg") {
+            Image(uiImage: photo).resizable().scaledToFill()
+        }
     }
 }
 
@@ -1544,13 +1550,15 @@ struct MaketNumbers: View {
     let items: [(value: String, label: String)]
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
             ForEach(items.indices, id: \.self) { index in
                 if index > 0 { Rectangle().fill(Theme.hairline).frame(width: 1.5, height: 48) }
                 VStack(spacing: 1) {
                     Text(items[index].value).maketFont(23, .semibold, relativeTo: .title2, digits: true).tracking(-0.8)
                         .foregroundStyle(Theme.ink)
+                    // Подпись из двух слов («замечаний открыто») — в две строки, а не вдвое мельче соседних.
                     Text(items[index].label).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        .lineLimit(items[index].label.wordLines).minimumScaleFactor(0.75).multilineTextAlignment(.center)
                 }
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.horizontal, 4)

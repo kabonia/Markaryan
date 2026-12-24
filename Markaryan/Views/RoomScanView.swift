@@ -290,7 +290,7 @@ struct RoomScanView: View {
                 }
                 duoCard
             } else {
-                Color.clear.frame(height: 220).overlay { MaketClipPicture(clip: "shelf-scan") }
+                Color.clear.frame(height: 220).overlay { MaketClipPicture(clip: LiveClips.large("shelf-scan")) }
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 Text("Точный скан делает iPhone Pro. На этом iPhone обойдите комнату и отметьте крестиком углы пола — получится такой же план.")
                     .font(.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)

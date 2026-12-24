@@ -128,7 +128,8 @@ struct PileView: View {
     private func ruler(_ title: String, _ value: Binding<Double>, _ scale: RulerScale, steps: Bool = false) -> some View {
         MaketRulerPicker(title: title, value: value, scale: scale, text: { metres in
             let size = Units.length(metres)
-            return steps ? size + " · " + String(format: "≈ %lld шагов".tr, PileCount.steps(metres)) : size
+            guard steps else { return size }
+            return size + " · " + String(format: "≈ %lld шагов".tr, PileCount.steps(metres)).replacingOccurrences(of: " ", with: "\u{00A0}")
         })
     }
 

@@ -187,7 +187,7 @@ struct DrawingSetView: View {
                     .background(Theme.panel, in: Circle())
                     .overlay { Circle().strokeBorder(Theme.fill, lineWidth: on ? 3 : 0).padding(-4) }
                 Text(item.name.tr).font(.footnote.weight(.semibold)).foregroundStyle(on ? Theme.ink : Theme.muted)
-                    .lineLimit(2).multilineTextAlignment(.center).frame(width: 84)
+                    .lineLimit(item.name.tr.wordLines).minimumScaleFactor(0.7).multilineTextAlignment(.center).wholeWords(item.name.tr).frame(width: 88)
             }
             .padding(.top, 4)
             .contentShape(Rectangle())

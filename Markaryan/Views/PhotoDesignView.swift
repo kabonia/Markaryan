@@ -442,7 +442,7 @@ struct PhotoDesignView: View {
         return String(format: "Сделать «%@» · %@".tr, style.title.tr, variantPrice)
     }
 
-    private var startNote: String { String(format: "%@, около минуты. Не получится — кредиты вернутся.".tr, price(.photoDesign)) }
+    private var startNote: String { MaketPrice.promise(MaketPrice.credits(.photoDesign), pack: packLeft > 0) }
 
     /// Остался пакет картинок — платится из него, а не кредитами.
     private var packLeft: Int {
