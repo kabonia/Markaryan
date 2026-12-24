@@ -41,7 +41,7 @@ if [ -n "$DX" ]; then
   LIST=$(curl -sS -m 20 -w '\n%{http_code}' -H @- "${DEXATEL_BASE:-https://api.dexatel.com}/v1/senders" <<<"X-Dexatel-Key: $DX" 2>/dev/null)
   case ${LIST##*$'\n'} in
     401|403) echo "Ключ Dexatel не подошёл — проверьте, что скопировали его целиком. Dexatel пропускаю."; DX="" ;;
-    *) NAMES=$(grep -o '"name" *: *"[^"]*"' <<<"$LIST" | cut -d'"' -f4 | sort -u | paste -sd, - | sed 's/,/, /g'); [ -n "$NAMES" ] && echo "Отправители в вашем кабинете: $NAMES" ;;
+    *) NAMES=$(grep -o '"name" *: *"[^"]*"' <<<"$LIST" | cut -d'"' -f4 | sort -u | paste -sd, - | sed 's/,/, /g'); if [ -n "$NAMES" ]; then echo "Отправители в вашем кабинете: $NAMES"; else echo "Своих отправителей в кабинете пока нет. Для пробы СМС введите Dexatel — это общий отправитель; для писем нужен свой."; fi ;;
   esac
 fi
 if [ -n "$DX" ]; then

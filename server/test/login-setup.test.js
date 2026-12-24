@@ -75,6 +75,9 @@ test('Dexatel: один ключ на почту и СМС — остальны�
   assert.deepEqual([both.keys, both.asked.map((a) => a.body)], [['dx&|1'], [{ email: 'me@x.test' }, { phone: '+37491234567' }]]);
   assert.match(both.out, /Отправители в вашем кабинете: Dexatel, StroyPlan/);
   assert.ok(!both.out.includes('dx&|1') && !/Resend|BulkGate/.test(both.out), both.out);
+  const fresh = await run(t, ['dx1', 'Dexatel', '', '', ''], { senders: [200, { pagination: { total: 0 } }] });
+  assert.match(fresh.out, /отправителей в кабинете пока нет\. Для пробы СМС введите Dexatel/);
+  assert.match(fresh.env, /SMS_PROVIDER=dexatel\nDEXATEL_SENDER=Dexatel\nDEXATEL_KEY=dx1\n$/);
   const mail = await run(t, ['dx1', '', 'StroyPlan', '77', 'tk', '', '']);
   assert.equal(mail.env, 'APP_TOKEN=tok\nLAST=1\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_KEY=dx1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=77\nBULKGATE_TOKEN=tk\n');
   const wrong = await run(t, ['bad', '', '', ''], { senders: [401, { errors: [{ code: 1001 }] }] });
