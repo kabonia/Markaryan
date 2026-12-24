@@ -105,7 +105,7 @@ struct InboxView: View {
                     HStack(spacing: 12) {
                         InboxPicture(item: item, playing: false).frame(width: 50, height: 50).clipShape(Circle())
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: item.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(stacked ? 4 : 2)
+                            Text(verbatim: item.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(stacked ? 4 : 3)
                             if !item.subtitle.isEmpty {
                                 Text(verbatim: item.subtitle).font(.subheadline).foregroundStyle(item.urgency == .overdue ? Theme.danger : Theme.muted).lineLimit(stacked ? 4 : 2)
                             }

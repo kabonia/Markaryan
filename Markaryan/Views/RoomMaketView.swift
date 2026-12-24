@@ -287,11 +287,9 @@ struct DesignPicture: View {
 struct RoomLook3D: View {
     let plan: FloorPlan
     let design: DesignProposal?
-    @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
 
     var body: some View {
-        let dark = scheme == .dark
         Color.clear
             .frame(maxWidth: .infinity)
             .overlay {
@@ -300,15 +298,15 @@ struct RoomLook3D: View {
             .background(Theme.panelRaised)
             .clipped()
             .accessibilityHidden(true)
-            .task(id: RoomLookShots.key(plan, design, dark: dark)) {
-                let made = await RoomLookShots.shared.picture(plan, design, dark: dark)
+            .task(id: RoomLookShots.key(plan, design)) {
+                let made = await RoomLookShots.shared.picture(plan, design)
                 if !Task.isCancelled, let made { withAnimation(.easeOut(duration: 0.25)) { image = made } }
             }
     }
 }
 
 /// Снимки комнат в 3D — по одному: одну и ту же комнату просят сразу карточка, плитка и список. Лежат в кэше; поправили
-/// комнату, вариант или сменили тему — новый снимок. Фон вечером — графит, как у карточки.
+/// комнату или вариант — новый снимок. Фон в обеих темах графитовый, как у сцен 3D: на светлом камера снимка гасила всю комнату.
 actor RoomLookShots {
     static let shared = RoomLookShots()
 
@@ -319,43 +317,42 @@ actor RoomLookShots {
         return url
     }()
 
-    /// Чей снимок: комната, вариант и тема. Прежние снимки того же стираем.
-    private static func owner(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> String {
-        [plan.id.uuidString, design.map { String($0.id.uuidString.prefix(8)) } ?? "none", dark ? "dark" : "day"].joined(separator: "-")
+    /// Чей снимок: комната и вариант. Прежние снимки того же стираем.
+    private static func owner(_ plan: FloorPlan, _ design: DesignProposal?) -> String {
+        [plan.id.uuidString, design.map { String($0.id.uuidString.prefix(8)) } ?? "none", "dark"].joined(separator: "-")
     }
 
-    static func key(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> String {
+    static func key(_ plan: FloorPlan, _ design: DesignProposal?) -> String {
         func seconds(_ date: Date?) -> Int { Int((date ?? .distantPast).timeIntervalSince1970.rounded()) }
         let room = seconds(plan.editedAt ?? plan.createdAt)
         let look = design.map { "\(seconds($0.editedAt))-\($0.furniture.count)" } ?? "0"
-        return owner(plan, design, dark: dark) + "-2-\(room)-" + look
+        return owner(plan, design) + "-2-\(room)-" + look
     }
 
-    private static func url(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> URL? {
-        folder?.appendingPathComponent(key(plan, design, dark: dark) + ".jpg")
+    private static func url(_ plan: FloorPlan, _ design: DesignProposal?) -> URL? {
+        folder?.appendingPathComponent(key(plan, design) + ".jpg")
     }
 
     /// Готовый снимок — сразу, не дожидаясь, пока дорисуются другие комнаты; нет его — в очередь.
-    nonisolated func picture(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) async -> UIImage? {
+    nonisolated func picture(_ plan: FloorPlan, _ design: DesignProposal?) async -> UIImage? {
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            Self.url(plan, design, dark: dark).flatMap { UIImage(contentsOfFile: $0.path) }
+            Self.url(plan, design).flatMap { UIImage(contentsOfFile: $0.path) }
         }.value
         if let ready { return ready }
-        return await draw(plan, design, dark: dark)
+        return await draw(plan, design)
     }
 
-    private func draw(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> UIImage? {
+    private func draw(_ plan: FloorPlan, _ design: DesignProposal?) -> UIImage? {
         guard !Task.isCancelled else { return nil }
-        let url = Self.url(plan, design, dark: dark)
+        let url = Self.url(plan, design)
         // Пока ждали очереди, его уже нарисовали.
         if let url, let ready = UIImage(contentsOfFile: url.path) { return ready }
         guard plan.bounds.maxX - plan.bounds.minX > 0.3, plan.bounds.maxY - plan.bounds.minY > 0.3 else { return nil }
-        // Фон снимка — цвет карточки ночью и страницы днём: рамки вокруг комнаты не видно.
-        let ground = UIColor(dark ? Theme.panel : Theme.background).resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+        let ground = UIColor(Theme.panel).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         guard let image = Room3DBuilder.snapshot(plan: plan, proposal: design, mode: .top, size: CGSize(width: 1100, height: 1100),
                                                  background: ground) else { return nil }
         if let url, let folder = Self.folder, let data = image.jpegData(compressionQuality: 0.86) {
-            let prefix = Self.owner(plan, design, dark: dark)
+            let prefix = Self.owner(plan, design)
             let old = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             for name in old where name.hasPrefix(prefix) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
             try? data.write(to: url, options: .atomic)

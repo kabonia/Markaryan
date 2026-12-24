@@ -454,7 +454,7 @@ struct NearRadarView: View {
                 ForEach(radar.dots) { dot in
                     let place = places[dot.id], on = place.id == selected
                     Button { Haptics.selection(); withAnimation(.snappy) { selected = place.id } } label: {
-                        Text(verbatim: "\(dot.id + 1)").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.background)
+                        Text(verbatim: "\(dot.id + 1)").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : PaperTone.ink)
                             .frame(width: on ? 34 : 27, height: on ? 34 : 27).background(on ? Theme.fill : Theme.rgb(0xEAE2D4), in: Circle())
                             .frame(width: 44, height: 44).contentShape(Circle())
                     }

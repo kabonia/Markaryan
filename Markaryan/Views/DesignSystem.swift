@@ -96,6 +96,12 @@ extension View {
     }
 }
 
+extension View {
+    /// Содержимое чёрной плашки (`Theme.bar`). Она чёрная и в светлой теме, а обычные цвета там тоже тёмные: без этого текст,
+    /// значки и выбранный пункт на ней не видны. Ставится перед `.background(Theme.bar)`.
+    func onDarkBar() -> some View { environment(\.colorScheme, .dark) }
+}
+
 // MARK: - Форма плашек
 
 /// Форма кнопок, чипов, меток и плашек вида: низкие — капсула, высокие (плитка, карточка) — скругление не больше `limit × 2`.
@@ -894,6 +900,7 @@ struct PillSegmented<Value: Hashable>: View {
             }
         }
         .padding(5)
+        .onDarkBar()
         .background(Theme.bar, in: MaketPlate(limit: 15))
         .sensoryFeedback(.selection, trigger: selection)
     }

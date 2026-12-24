@@ -134,5 +134,14 @@ for text, ground in [("ink", "ground"), ("muted", "ground"), ("red", "ground"), 
     low = value + 0.005 < 4.5
     bad += low
     print(f"{text:14}{ground:14}{value:8.2f}" + ("   НИЖЕ ПОРОГА" if low else ""))
+# Чёрная плашка (Theme.bar) чёрная и днём: внутри неё — либо ночные цвета (`onDarkBar`), либо краски, которые от темы не зависят.
+SAFE = re.compile(r"onDarkBar\(\)|colorScheme, \.dark|onBar\b|onScene\b|sceneAccent\b")
+for path in sorted((ROOT / "Markaryan").rglob("*.swift")):
+    lines = path.read_text(encoding="utf-8").split("\n")
+    for i, line in enumerate(lines):
+        if not re.search(r"\.background\(.*Theme\.bar\b", line): continue
+        if SAFE.search("\n".join(lines[max(0, i - 24):i + 4])): continue
+        bad += 1
+        print(f"{path.relative_to(ROOT)}:{i + 1}: чёрная плашка с цветами темы — добавьте onDarkBar()")
 print("Все пары проходят." if bad == 0 else f"Ниже порога: {bad}")
 sys.exit(1 if bad else 0)

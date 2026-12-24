@@ -189,6 +189,7 @@ struct StudioModeSegment: View {
         }
         .padding(.horizontal, 4)
         .frame(height: StudioChromeMetrics.button)
+        .onDarkBar()
         .background(Theme.bar, in: MaketPlate())
     }
 
@@ -248,6 +249,7 @@ struct StudioFloatFace: View {
         }
         .padding(.horizontal, 4)
         .frame(width: 78, height: 62)
+        .onDarkBar()
         .background(on ? Theme.fill : Theme.bar, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: Theme.raisedShadow, radius: 10, y: 4)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -476,6 +478,7 @@ struct StudioBottomSheet<Content: View>: View {
                     .onChange(of: geo.size.height) { _, height in reportCard(height) }
             }
         }
+        .onDarkBar()
         .background(Theme.bar, in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
         .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))

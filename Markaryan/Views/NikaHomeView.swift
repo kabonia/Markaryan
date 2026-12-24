@@ -51,7 +51,7 @@ struct NikaHomeView: View {
     private var morning: some View {
         Button { Haptics.tap(); open(.morning) } label: {
             HStack(spacing: 18) {
-                NikaRing(size: 86, line: 0, big: true).accessibilityHidden(true)
+                NikaRing(size: 86, line: 0, big: true, alwaysGold: true).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Утро за 30 секунд").maketFont(22, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
                     Text("что сегодня, сколько платить, что решить вам").font(.subheadline).foregroundStyle(Theme.muted)

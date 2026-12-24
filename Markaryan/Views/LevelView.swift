@@ -147,6 +147,7 @@ struct LevelView: View {
         }
         .padding(5)
         .frame(maxWidth: 620)
+        .onDarkBar()
         .background(Theme.bar, in: MaketPlate(limit: 15))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Режим уровня"))

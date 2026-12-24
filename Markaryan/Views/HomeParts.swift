@@ -105,7 +105,12 @@ struct MaketRoomPicture: View {
             .frame(maxWidth: .infinity)
             .overlay {
                 if let image {
-                    if whole, isModel {
+                    if whole, isModel, scheme == .light {
+                        // Светлая страница: графитовый снимок — карточкой, а не тёмным пятном с размытым краем.
+                        Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }
+                            .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+                            .padding(.horizontal, 20).padding(.top, 64).transition(.opacity)
+                    } else if whole, isModel {
                         Image(uiImage: image).resizable().scaledToFit()
                             .mask {
                                 // Края снимка уходят в страницу: рамки не видно.
@@ -133,7 +138,7 @@ struct MaketRoomPicture: View {
     /// Рендер выбранного варианта мог появиться и без правки комнаты.
     private func stamp(_ plan: FloorPlan?) -> String {
         guard let plan else { return "" }
-        return plan.lookStamp + (store.roomPicture(plan)?.lastPathComponent ?? "") + (scheme == .dark ? "-dark" : "")
+        return plan.lookStamp + (store.roomPicture(plan)?.lastPathComponent ?? "")
     }
 
     private func load(_ plan: FloorPlan?) async {
@@ -143,7 +148,7 @@ struct MaketRoomPicture: View {
             url.flatMap { RenderThumbnails.thumbnail($0) }
         }.value
         if let ready { show(ready, model: false); return }
-        let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal, dark: scheme == .dark)
+        let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal)
         if !Task.isCancelled, let made { show(made, model: true) }
     }
 

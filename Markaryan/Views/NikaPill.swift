@@ -510,13 +510,15 @@ struct NikaRing: View {
     var line: CGFloat
     /// Большой живой шар панели.
     var big = false
+    /// Страница про Нику, а не разговор: шар золотой и тогда, когда микрофон не слушает. Серый там читался как «сломалась».
+    var alwaysGold = false
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var bus = AssistantBus.shared
     @ObservedObject private var voice = HumanVoice.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let on = model.stage.micOn, off = !model.stage.hearing && model.stage.busy == .no
+        let on = model.stage.micOn, off = !alwaysGold && !model.stage.hearing && model.stage.busy == .no
         orb(off: off)
             .frame(width: size, height: size)
             .overlay {

@@ -75,7 +75,7 @@ struct MorningBriefView: View {
     private func words(_ slide: MorningBrief.Slide) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer(minLength: 0)
-            NikaRing(size: 86, line: 0, big: true).padding(.bottom, 8).accessibilityHidden(true)
+            NikaRing(size: 86, line: 0, big: true, alwaysGold: true).padding(.bottom, 8).accessibilityHidden(true)
             Text(verbatim: slide.kicker).font(.headline).foregroundStyle(Theme.sceneAccent)
             Text(verbatim: slide.text).maketFont(30, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.onScene)
                 .minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)

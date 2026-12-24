@@ -1671,6 +1671,7 @@ extension ProStudioView {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 18).frame(minHeight: 48)
+            .onDarkBar()
             .background(Theme.bar, in: Capsule())
             .contentShape(Capsule())
         }
@@ -1701,6 +1702,7 @@ extension ProStudioView {
             }
             .padding(.horizontal, 15).frame(minHeight: 46)
             .background(on ? Theme.chosen : Theme.bar, in: Capsule())
+            .onDarkBar()
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
