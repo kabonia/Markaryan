@@ -34,6 +34,9 @@ import * as tenders from './tenders.js';
 import * as photo3d from './photo3d.js';
 import * as media from './media.js';
 import * as attest from './attest.js';
+import * as people from './people.js';
+import * as login from './login.js';
+import * as dexatel from './dexatel.js';
 import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
@@ -68,9 +71,14 @@ const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * Номер установки из заголовка. Приложение всегда шлёт UUID заглавными (UUID().uuidString): тот же номер строчными или
  * вперемешку — та же установка, а не новый аккаунт.
  */
-const installIdOf = (req) => {
+const phoneIdOf = (req) => {
   const raw = String(req.headers['x-install-id'] || '');
   return UUID_ID.test(raw) ? raw.toUpperCase() : raw;
+};
+/** Чей это запрос: человек вошёл — номер его аккаунта, один на всех его телефонах (people.js); гость — номер установки. */
+const installIdOf = (req) => {
+  const phone = phoneIdOf(req);
+  return INSTALL_ID.test(phone) ? people.idFor(phone) : phone;
 };
 
 /** Сравнение токена приложения за постоянное время. */
@@ -794,7 +802,7 @@ function precautions(req, res, url, ip) {
   if ((bytes > 64 * 1024 || req.headers['transfer-encoding']) && STORES.test(url.pathname)) guard.needRoom(bytes || MAX_UPLOAD);
   const route = `${req.method} ${url.pathname}`;
   if (CREATES.has(route)) {
-    const limit = (attest.validSession(installIdOf(req), req.headers['x-app-session']) ? createdGenuine : created)[route];
+    const limit = (attest.validSession(phoneIdOf(req), req.headers['x-app-session']) ? createdGenuine : created)[route];
     if (limit.full(ip)) throw new ApiError(429, 'Из этой сети сегодня пришло слишком много новых записей. Попробуйте завтра.');
     // Считается только то, что и правда появилось: сотня пустых запросов не закроет «Поделиться» всем за тем же адресом.
     res.once('finish', () => { if (res.statusCode < 400) limit.add(ip); });
@@ -953,7 +961,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024), clientIP(req)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024), clientIP(req)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && url.pathname !== '/v1/crew' && !url.pathname.startsWith('/v1/crew/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent' && !url.pathname.startsWith('/v1/account/') && url.pathname !== '/v1/news') return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && url.pathname !== '/v1/login' && !url.pathname.startsWith('/v1/login/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && url.pathname !== '/v1/crew' && !url.pathname.startsWith('/v1/crew/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent' && !url.pathname.startsWith('/v1/account/') && url.pathname !== '/v1/news') return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
@@ -962,7 +970,9 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/consent') return send(res, 200, consent.record(installId, await readBody(req, 4 * 1024)));
   if (url.pathname === '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   // Запрос подлинного приложения (сессия App Attest) — только таким установкам подарочные кредиты.
-  const verified = attest.validSession(installId, req.headers['x-app-session']);
+  // Подлинность — у телефона, а не у аккаунта: ключ приложения на каждом свой.
+  const phone = phoneIdOf(req);
+  const verified = attest.validSession(phone, req.headers['x-app-session']);
   const attested = attest.mode() === 'off' || verified;
   // Подарок разработчикам сборке TestFlight (DEV_GIFT=on): подписанная Apple AppTransaction среды Sandbox и настоящая
   // сессия App Attest, даже при ATTEST_MODE=off.
@@ -971,9 +981,9 @@ async function handle(req, res) {
   });
 
   // Подлинность приложения (App Attest): вызов, аттестация ключа, подтверждение подписью → сессия на 7 дней.
-  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/challenge') return send(res, 200, attest.challenge(installId));
-  if (req.method === 'POST' && url.pathname === '/v1/ai/attest') return send(res, 200, attest.attest(installId, await readBody(req, 64 * 1024)));
-  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/assert') return send(res, 200, attest.assert(installId, await readBody(req, 16 * 1024)));
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/challenge') return send(res, 200, attest.challenge(phone));
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest') return send(res, 200, attest.attest(phone, await readBody(req, 64 * 1024)));
+  if (req.method === 'POST' && url.pathname === '/v1/ai/attest/assert') return send(res, 200, attest.assert(phone, await readBody(req, 16 * 1024)));
   // ИИ и видеокарта — только подлинному приложению (в мягком режиме пока пропускаем всех и считаем).
   // Выключенная функция отвечает сразу, до чтения тела и списаний.
   aiSwitch.guard(req.method, url.pathname);
@@ -983,8 +993,12 @@ async function handle(req, res) {
     throw new ApiError(426, 'Обновите приложение в App Store — эта функция работает в новой версии.', { code: 'update_required' });
   }
   if (((url.pathname.startsWith('/v1/ai/') && url.pathname !== '/v1/ai/capabilities') || url.pathname.startsWith('/v1/media') || url.pathname.startsWith('/v1/photo3d'))
-    && !attest.allow(installId, req.headers['x-app-session'], { build: appBuild(req) })) {
+    && !attest.allow(phone, req.headers['x-app-session'], { build: appBuild(req) })) {
     return send(res, 401, NOT_GENUINE);
+  }
+  // Вход по номеру и почте: способы, код, имя, выход (login.js).
+  if (url.pathname === '/v1/login' || url.pathname.startsWith('/v1/login/')) {
+    return login.route(req, res, url, { phone, installId, ip, genuine: verified, lang: languageOf(req.headers['x-app-language']) || 'ru', send, readBody });
   }
   // «Что нового» после метки прошлого ответа — для фонового обновления и уведомлений приложения.
   if (req.method === 'GET' && url.pathname === '/v1/news') return send(res, 200, news.since(installId, url.searchParams.get('since')));
@@ -999,9 +1013,9 @@ async function handle(req, res) {
     if (!UUID_ID.test(installId)) throw new ApiError(400, 'Обновите приложение.');
     if ((await readBody(req, 4096)).confirm !== true) throw new ApiError(400, 'Подтвердите удаление данных.');
     // Удаление не отменить: если подлинность приложения на этом iPhone уже подтверждали, запрос — только от него самого.
-    if (!attested && (attest.mode() === 'strict' || attest.knows(installId))) return send(res, 401, NOT_GENUINE);
+    if (!attested && (attest.mode() === 'strict' || attest.knows(phone))) return send(res, 401, NOT_GENUINE);
     if (!erasures.take(ip)) throw new ApiError(429, 'Слишком много запросов подряд. Попробуйте через час.', { retryable: true });
-    return send(res, 200, await erase.run(installId, { memory: forgetAnswers }));
+    return send(res, 200, await erase.run(installId, { memory: forgetAnswers, phone }));
   }
   if (url.pathname.startsWith('/v1/account/')) return send(res, 404, { error: 'Не найдено' });
   // Выгрузка в CAD (IFC/STEP, расчёт навеса): цена, задание, ход, файлы — server/src/cad.js. Без этого приложение
@@ -1069,7 +1083,7 @@ async function handle(req, res) {
   // Ссылка мастеру: создать, обновить, забрать ответы и фото, закрыть.
   if (url.pathname === '/v1/crew' || url.pathname.startsWith('/v1/crew/')) return crew.api(req, res, url, { installId, ip, send, readBody, readRaw });
   // Совместный доступ к объекту по коду.
-  if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000)));
+  if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000), people.isWallet(installId) ? { max: 100 } : {}));
   const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})$/.exec(url.pathname);
   if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1]));
   if (objectPath && req.method === 'PUT') return send(res, 200, objectSync.put(installId, objectPath[1], await readBody(req, 6_000_000)));
@@ -1809,6 +1823,7 @@ server.headersTimeout = 60_000;
 // Свободное соединение держим дольше, чем прокси перед сервером (Caddy — 2 минуты, nginx — минуту): иначе он изредка отправил
 // бы запрос в соединение, которое сервер в ту же секунду закрыл, и человек увидел бы ошибку связи.
 server.keepAliveTimeout = 130_000;
+dexatel.look(); // WhatsApp: утверждён ли текст сообщения
 server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
@@ -1832,7 +1847,7 @@ every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
 every(24 * 3600_000, 'shares', () => shares.cleanup());
 every(3 * 3600_000, 'crew', () => crew.sweep());
-every(24 * 3600_000, 'objects', () => objectSync.cleanup());
+every(24 * 3600_000, 'objects', () => objectSync.cleanup(Date.now(), people.isWallet));
 every(24 * 3600_000, 'tenders', () => tenders.cleanup());
 every(24 * 3600_000, 'attest', () => attest.cleanup());
 every(24 * 3600_000, 'support', () => support.cleanup());

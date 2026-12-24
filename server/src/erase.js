@@ -26,6 +26,8 @@ import * as cad from './cad.js';
 import * as hh from './hh.js';
 import * as avito from './avito.js';
 import * as attest from './attest.js';
+import * as people from './people.js';
+import * as aliases from './aliases.js';
 import * as freePhrases from './free-phrases.js';
 import * as answerVoice from './answer-voice.js';
 
@@ -42,6 +44,7 @@ const STEPS = [
   { key: 'videos', title: 'Видеопрогулки и улучшенные картинки', forget: media.forgetInstall },
   { key: 'drawings', title: 'Файлы IFC и STEP', forget: cad.forgetInstall },
   { key: 'vacancies', title: 'Заявки на сайтах с работой', forget: (id, options) => hh.forgetInstall(id, options) + avito.forgetInstall(id, options) },
+  { key: 'account', title: 'Аккаунт: имя и способы входа', forget: people.forgetInstall },
 ];
 /** Что остаётся и почему — человеку. */
 const KEPT = [
@@ -114,18 +117,20 @@ export function preview(installId) {
   return job;
 }
 
-/** Удаления идут по одному. `memory(installId)` — забыть и то, что в памяти маршрутов. */
+/** Удаления идут по одному. `memory(installId)` — забыть и то, что в памяти маршрутов; `phone` — номер телефона, с которого просят. */
 let turn = Promise.resolve();
 let queued = 0;
-export function run(installId, { memory } = {}) {
+export function run(installId, { memory, phone = installId } = {}) {
   if (queued >= 20) throw new ApiError(503, 'Сервер сейчас занят. Попробуйте через минуту.', { retryable: true, code: 'busy' });
   queued += 1;
-  const job = turn.then(() => erase(installId, memory)).finally(() => { queued -= 1; });
+  const job = turn.then(() => erase(installId, memory, phone)).finally(() => { queued -= 1; });
   turn = job.catch(() => {});
   return job;
 }
 
-async function erase(installId, memory) {
+async function erase(installId, memory, phone) {
+  // Прежние номера этого человека, пока он был гостем: в журналах они ещё есть.
+  const before = aliases.of(installId);
   const deleted = [], failed = [], { subscription } = billing.holdings(installId);
   for (const { key, title, forget } of STEPS) {
     try {
@@ -133,13 +138,14 @@ async function erase(installId, memory) {
       if (count) deleted.push({ key, title, count });
     } catch (error) { failed.push(key); console.error(`[erase] ${key}:`, error); }
   }
-  attest.forgetInstall(installId);
+  for (const id of new Set([installId, phone])) attest.forgetInstall(id);
   freePhrases.forgetInstall(installId);
   answerVoice.forgetInstall(installId);
   memory?.(installId);
   // Баланс и журналы — последними: остановленные задания ещё дописывают туда свои строки.
-  const name = billing.forgetInstall(installId);
-  if (name) await cleanLogs(installId, name);
+  const name = billing.forgetInstall(installId, before);
+  if (name) for (const id of [installId, ...before]) await cleanLogs(id, name);
+  aliases.drop(installId);
   if (failed.length) throw new ApiError(503, 'Удалилось не всё. Попробуйте ещё раз через минуту.', { retryable: true });
   console.log(`[erase] данные установки удалены: ${deleted.map(({ key, count }) => `${key} ${count}`).join(', ') || 'только баланс'}`);
   return { ok: true, deleted, kept: KEPT, subscription };
@@ -153,7 +159,7 @@ async function cleanLogs(installId, name) {
 }
 /** Сервер остановили посреди удаления: при запуске дописать журналы. */
 export async function resume() {
-  for (const [installId, name] of billing.unfinishedErasures()) await cleanLogs(installId, name);
+  for (const [installId, name] of billing.unfinishedErasures()) { await cleanLogs(installId, name); aliases.drop(installId); }
 }
 
 /** Строки, где нужен номер платежа: по нему сверяют покупки и находят возврат денег. */
