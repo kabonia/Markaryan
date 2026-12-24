@@ -47,6 +47,15 @@ struct RoomFacts: Equatable {
     /// Работы в комнате начались: дальше ведут они, а не дизайн со сметой. Записанные, но не начатые дела («заказать
     /// кухню») дизайну не мешают.
     var worksStarted: Bool { tasksStarted > 0 || remarks > 0 || act != .missing }
+
+    /// Путь комнаты на линейке, 0…1, шесть делений: размеры, дизайн, смета, работы — два, приёмка.
+    var progress: Double {
+        if act == .signed { return 1 }
+        // Работы идут — размеры, дизайн и смета позади, даже если их делали не здесь.
+        let before: Double = worksStarted ? 3 : 1 + (variants > 0 || skipsDesign ? 1 : 0) + (hasEstimate ? 1 : 0)
+        let share = tasks > 0 ? Double(tasksDone) / Double(tasks) : 0
+        return min(before + share * 2, 5) / 6
+    }
 }
 
 /// Следующий шаг комнаты.
@@ -117,6 +126,42 @@ enum RoomStep: Equatable {
         case .openRemarks: return "Посмотреть замечания"
         case .accept: return "Дальше: принять работы"
         case .signAct: return "Дальше: подписать акт"
+        case .accepted: return "Открыть акт приёмки"
+        }
+    }
+
+    /// Что с комнатой сейчас — крупно на её странице.
+    var state: String {
+        switch self {
+        case .waitDesign: return "Делаем дизайн"
+        case .design: return "Комната снята"
+        case .estimate: return "Дизайн готов"
+        case .addWork: return "Смета посчитана"
+        case .startWork: return "Можно начинать"
+        case .photo(let before): return before ? "Скоро ремонт" : "Идут работы"
+        case .checkRemarks: return "Мастер исправил"
+        case .sendRemarks: return "Есть замечания"
+        case .openRemarks: return "Мастер исправляет"
+        case .accept: return "Работы сделаны"
+        case .signAct: return "Осталось подписать"
+        case .accepted: return "Комната готова"
+        }
+    }
+
+    /// То же дело, что `button`, но коротко: рядом уже сказано, что с комнатой.
+    var deal: String {
+        switch self {
+        case .waitDesign: return "Делаем дизайн…"
+        case .design: return "Сделать дизайн"
+        case .estimate: return "Посчитать смету"
+        case .addWork: return "Добавить работы"
+        case .startWork: return "Начать работы"
+        case .photo(let before): return before ? "Снять фото до ремонта" : "Снять комнату сегодня"
+        case .checkRemarks: return "Проверить исправленное"
+        case .sendRemarks: return "Отправить замечания"
+        case .openRemarks: return "Посмотреть замечания"
+        case .accept: return "Принять работы"
+        case .signAct: return "Подписать акт"
         case .accepted: return "Открыть акт приёмки"
         }
     }
@@ -249,6 +294,12 @@ struct RoomButton: Equatable {
         case .photos: return RoomButton(action: .gallery, title: "Из галереи")
         case .dims, .estimate, .works: return nil
         }
+    }
+
+    /// Жёлтая кнопка на самой комнате: следующее дело коротко.
+    static func hub(_ facts: RoomFacts) -> RoomButton {
+        let next = next(facts)
+        return RoomButton(action: next.action, title: RoomStep.next(facts).deal, price: next.price)
     }
 
     private static func next(_ facts: RoomFacts) -> RoomButton {

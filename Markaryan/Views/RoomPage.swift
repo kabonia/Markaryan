@@ -4,14 +4,15 @@ import PhotosUI
 // MARK: - Страница комнаты: единственный вход
 // Откуда бы ни пришли — из «Дома», поиска, скана, ссылки — открывается она: `.room(id)` или сразу на вкладке `.room(id, .estimate)`.
 // Вкладка живёт в месте (PlaceScreen), а не здесь: «комната, сразу смета» работает и на уже открытой комнате.
-// Вверху макет, под ним пять вкладок (RoomTabs.swift, RoomDesignTab.swift), внизу одна жёлтая кнопка: что на ней — решает
+// Сначала сама комната (RoomHub.swift), из неё — разделы (RoomTabs.swift, RoomDesignTab.swift); в разделе внизу одна жёлтая кнопка: что на ней — решает
 // Core (`RoomButton`), здесь — только что она открывает.
 
 struct RoomPage: View {
     let planID: UUID
-    let tab: RoomTab
-    /// Человек сменил вкладку.
-    let onTab: (RoomTab) -> Void
+    /// Раздел комнаты; nil — сама комната (`RoomHub`).
+    let tab: RoomTab?
+    /// Человек открыл раздел или вернулся к комнате.
+    let onTab: (RoomTab?) -> Void
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
@@ -31,8 +32,8 @@ struct RoomPage: View {
 
 private struct RoomPageBody: View {
     let plan: FloorPlan
-    let tab: RoomTab
-    let onTab: (RoomTab) -> Void
+    let tab: RoomTab?
+    let onTab: (RoomTab?) -> Void
 
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -50,11 +51,22 @@ private struct RoomPageBody: View {
     /// Свои образцы плитки и мебели — в рендер.
     @State private var samples: [MaterialReference] = []
     @State private var camera = false
+    /// «Время»: снимки комнаты по датам.
+    @State private var time = false
     @State private var shot: UIImage?
     @State private var picking = false
     @State private var picked: PhotosPickerItem?
+    /// Раздел, с которого страницу открыли; nil — с самой комнаты.
+    @State private var arrived: RoomTab?
     /// Лист стиля сам открывается один раз — когда страницу открыли ради дизайна, а его ещё нет.
     @State private var offered = false
+
+    init(plan: FloorPlan, tab: RoomTab?, onTab: @escaping (RoomTab?) -> Void) {
+        self.plan = plan
+        self.tab = tab
+        self.onTab = onTab
+        _arrived = State(initialValue: tab)
+    }
 
     private enum Window: Identifiable {
         case rooms, style, rename, move, work, photo(UIImage)
@@ -81,11 +93,8 @@ private struct RoomPageBody: View {
 
     var body: some View {
         let facts = store.roomFacts(plan, shots: shots)
-        RoomFrame(plan: plan, tab: tab, onTab: onTab, pins: pins,
-                  openWall: { open(.wall(plan.id, $0)) }, openPin: { open(.remark($0)) },
-                  bar: topBar, content: content(facts))
+        page(facts)
             .screenBackground()
-            .maketPinned { bottom(facts) }
             .helperScreen(plan.name, details: plan.features.isEmpty ? "" : PlanFeatureText.listing(plan.features))
             .showsResult(ResultAddress(.design, id: plan.id.uuidString, object: store.activeProjectID))
             .onChange(of: plan.lookStamp, initial: true) { _, _ in shots = RoomRenderJobs.shots(plan) }
@@ -94,12 +103,41 @@ private struct RoomPageBody: View {
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
             .task { await offerStyle(facts) }
             .sheet(item: $window) { sheet($0) }
+            .fullScreenCover(isPresented: $time) { RoomTimeView(plan: plan) { later { takePhoto() } } }
             .sheet(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
             .onChange(of: shot) { _, image in if let image { shot = nil; show(.photo(image)) } }
             .photosPicker(isPresented: $picking, selection: $picked, matching: .images)
             .onChange(of: picked) { _, item in Task { await take(item) } }
             .confirmationDialog(questionTitle, isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible,
                                 presenting: question) { answers($0) } message: { note($0) }
+    }
+
+    /// Сама комната или её раздел.
+    @ViewBuilder private func page(_ facts: RoomFacts) -> some View {
+        if let tab {
+            RoomFrame(plan: plan, large: tab == .dims, pins: pins, openWall: { open(.wall(plan.id, $0)) }, openPin: { open(.remark($0)) },
+                      bar: sectionBar(tab), content: content(tab, facts))
+                .id(tab)
+                .maketPinned { bottom(tab, facts) }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        } else {
+            RoomHub(plan: plan, facts: facts, pins: pins, going: going, startedAt: startedAt, openWall: { open(.wall(plan.id, $0)) }, openPin: { open(.remark($0)) },
+                    press: { press($0) }, open: { show(tab: $0) }, openTime: { time = true }, bar: topBar)
+                .transition(.opacity)
+        }
+    }
+
+    private func show(tab: RoomTab?) {
+        // Побывали в самой комнате — дальше «Назад» из раздела ведёт в неё.
+        if tab == nil { arrived = nil }
+        withAnimation(.snappy(duration: 0.3)) { onTab(tab) }
+    }
+
+    /// Работа, которая идёт в комнате: сначала из графика, потом из задач.
+    private var going: (title: String, until: Date?)? {
+        let deals = store.roomDeals(plan.id)
+        if let job = deals.jobs.first(where: { $0.status == .inProgress }) { return (job.title, job.end) }
+        return deals.tasks.first { $0.status == .inProgress }.map { ($0.title, $0.dueDate) }
     }
 
     /// Номера на макете — только замечания приёмки и только у стены с их фото.
@@ -116,30 +154,43 @@ private struct RoomPageBody: View {
         if !Task.isCancelled { window = .style }
     }
 
-    private func show(_ next: Window) {
+    private func show(_ next: Window) { later { window = next } }
+
+    /// После того как прежнее окно ушло с экрана.
+    private func later(_ action: @escaping () -> Void) {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
-            window = next
+            action()
         }
     }
 
     // MARK: Шапка
 
-    private var topBar: some View {
-        MaketTopBar(title: plan.name.tr + " · " + Units.area(plan.area, digits: 1), subtitle: store.projectDisplayName,
-                    back: { dismiss() }, titleAction: { window = .rooms }) {
-            Button { window = .rename } label: { Label("Переименовать", systemImage: "pencil") }
-            Button { open(.drawingsRoom(plan.id)) } label: { Label("Чертежи", systemImage: "doc.text") }
-            Button { open(.sendRoom(plan.id)) } label: { Label("Отправить", systemImage: "paperplane") }
-            Button { copy() } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
-            Button { window = .move } label: { Label(store.inObject ? "Перенести в другой объект" : "Сохранить в объект", systemImage: "folder") }
-            RoomLevelMenu(plan: plan)
-            if RoomActions.isGrouped(plan, store) {
-                Button { RoomActions.ungroup(plan, store) } label: { Label("Отделить от остальных комнат", systemImage: "square.split.2x2") }
-            }
+    /// Раздел: назад — к самой комнате; открыли сразу раздел (из «Дизайна», по ссылке) — туда, откуда пришли.
+    private func sectionBar(_ tab: RoomTab) -> some View {
+        MaketTopBar(title: tab.title.tr, subtitle: plan.name.tr, back: { if tab == arrived { dismiss() } else { show(tab: nil) } }) {
+            Button { show(tab: nil) } label: { Label("Вся комната", systemImage: "square.split.bottomrightquarter") }
             Divider()
-            Button(role: .destructive) { question = .delete } label: { Label("Удалить комнату", systemImage: "trash") }
+            menu
         }
+    }
+
+    private var topBar: some View {
+        MaketTopBar(title: plan.name.tr, subtitle: Units.area(plan.area, digits: 1), centered: true, back: { dismiss() }, titleAction: { window = .rooms }) { menu }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { window = .rename } label: { Label("Переименовать", systemImage: "pencil") }
+        Button { open(.drawingsRoom(plan.id)) } label: { Label("Чертежи", systemImage: "doc.text") }
+        Button { open(.sendRoom(plan.id)) } label: { Label("Отправить", systemImage: "paperplane") }
+        Button { copy() } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
+        Button { window = .move } label: { Label(store.inObject ? "Перенести в другой объект" : "Сохранить в объект", systemImage: "folder") }
+        RoomLevelMenu(plan: plan)
+        if RoomActions.isGrouped(plan, store) {
+            Button { RoomActions.ungroup(plan, store) } label: { Label("Отделить от остальных комнат", systemImage: "square.split.2x2") }
+        }
+        Divider()
+        Button(role: .destructive) { question = .delete } label: { Label("Удалить комнату", systemImage: "trash") }
     }
 
     /// Копия с размерами, вариантами и работами — рядом с оригиналом, сразу открыта (рендеры остаются у оригинала).
@@ -149,14 +200,14 @@ private struct RoomPageBody: View {
         open(.room(new, tab))
     }
 
-    // MARK: Вкладки
+    // MARK: Разделы
 
-    @ViewBuilder private func content(_ facts: RoomFacts) -> some View {
+    @ViewBuilder private func content(_ tab: RoomTab, _ facts: RoomFacts) -> some View {
         switch tab {
         case .dims: RoomDimsTab(plan: plan)
         case .design:
             RoomDesignTab(plan: plan, facts: facts, samples: $samples, press: { press($0) }, newDesign: { window = .style })
-        case .estimate: RoomEstimateTab(plan: plan, makeDesign: { onTab(.design); window = .style })
+        case .estimate: RoomEstimateTab(plan: plan, makeDesign: { show(tab: .design); window = .style })
         case .works: RoomWorksTab(plan: plan, addWork: { window = .work })
         case .photos: RoomPhotosTab(plan: plan)
         }
@@ -164,20 +215,20 @@ private struct RoomPageBody: View {
 
     // MARK: Жёлтая кнопка
 
-    @ViewBuilder private func bottom(_ facts: RoomFacts) -> some View {
+    @ViewBuilder private func bottom(_ tab: RoomTab, _ facts: RoomFacts) -> some View {
         let first = RoomButton.on(tab, facts)
         if first.action == .wait, tab == .design {
             // Ход — на самой вкладке; пока ИИ работает, комнату можно открыть в 3D.
             MaketButton(title: "Открыть в 3D", icon: "cube", primary: false, fill: true) { open(.studioRoom(plan.id)) }
         } else if first.action == .wait {
-            RoomWaitBar(title: first.title, work: facts.designing ? .roomDesign : .render, startedAt: startedAt) { onTab(.design) }
+            RoomWaitBar(title: first.title, work: facts.designing ? .roomDesign : .render, startedAt: startedAt) { show(tab: .design) }
         } else if tab == .photos, let second = RoomButton.second(tab, facts) {
             MaketButtonRow {
-                MaketButton(title: first.title, icon: symbol(first.action), fill: true) { press(first) }
-                MaketButton(title: second.title, icon: symbol(second.action), primary: false, fill: true) { press(second) }
+                MaketButton(title: first.title, icon: first.action.symbol, fill: true) { press(first) }
+                MaketButton(title: second.title, icon: second.action.symbol, primary: false, fill: true) { press(second) }
             }
         } else {
-            RoomPriceButton(button: first, icon: symbol(first.action), blocked: blocked(first)) { press(first) }
+            RoomPriceButton(button: first, icon: first.action.symbol, blocked: blocked(first)) { press(first) }
         }
     }
 
@@ -188,35 +239,18 @@ private struct RoomPageBody: View {
         return nil
     }
 
-    private func symbol(_ action: RoomButton.Action) -> String {
-        switch action {
-        case .makeDesign: return "wand.and.stars"
-        case .makeRenders: return "photo"
-        case .open3D: return "cube"
-        case .openEstimate: return "doc.text"
-        case .materials: return "shippingbox"
-        case .addWork: return "plus"
-        case .photo: return "camera"
-        case .gallery: return "photo.on.rectangle"
-        case .wait: return "clock"
-        case .startWork, .checkRemarks, .sendRemarks, .openRemarks: return "arrow.right"
-        case .startCheck: return "checkmark"
-        case .signAct, .openAct: return "signature"
-        }
-    }
-
     private func press(_ button: RoomButton) {
         switch button.action {
         case .makeDesign:
-            onTab(.design)
+            if tab != nil { show(tab: .design) }
             window = .style
-        case .wait: onTab(.design)
+        case .wait: show(tab: .design)
         case .makeRenders(let wanted): render(wanted)
         case .open3D: open(.studioRoom(plan.id))
         case .openEstimate: open(.estimate)
         case .materials: open(.materialsRoom(plan.id))
         case .addWork: window = .work
-        case .startWork: onTab(.works)
+        case .startWork: show(tab: .works)
         case .photo: takePhoto()
         case .gallery: picking = true
         case .checkRemarks, .sendRemarks, .openRemarks: open(.remarks)
@@ -347,19 +381,19 @@ private struct RoomPageBody: View {
     }
 }
 
-// MARK: - Каркас: макет, который сжимается, и вкладки под шапкой
+// MARK: - Каркас раздела: шапка, макет, который сжимается, и прокрутка
 
 /// Насколько прокрутили страницу. Отдельно от каркаса: за пальцем перерисовывается только макет, а не вся вкладка.
 @MainActor private final class RoomFold: ObservableObject {
     @Published var scrolled: CGFloat = 0
 }
 
-/// Шапка, макет, вкладки и прокрутка. Крупный макет — на «Размерах»; прокрутили или открыли другую вкладку — он сжимается в
-/// полосу, а вкладки прилипают под шапкой. Макет стоит над прокруткой: поворот пальцем с ней не спорит.
+/// Раздел комнаты: шапка и прокрутка. На «Размерах» под шапкой крупный макет: прокрутили — он сжимается в полосу. Макет стоит над
+/// прокруткой: поворот пальцем с ней не спорит.
 private struct RoomFrame<Bar: View, Content: View>: View {
     let plan: FloorPlan
-    let tab: RoomTab
-    let onTab: (RoomTab) -> Void
+    /// С макетом — «Размеры».
+    let large: Bool
     let pins: [RoomMaketView.Pin]
     let openWall: (Int) -> Void
     let openPin: (UUID) -> Void
@@ -368,59 +402,46 @@ private struct RoomFrame<Bar: View, Content: View>: View {
     @State private var fold = RoomFold()
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    /// Вкладки с полями.
-    private static var tabs: CGFloat { 54 + 14 }
     private enum Place { case top, folded }
 
     var body: some View {
         VStack(spacing: 0) {
             bar.padding(.horizontal, 16).padding(.bottom, 6).readableWidth()
             GeometryReader { box in
-                // iPad: макет и «Макет и размеры» — в той же колонке, что вкладки и карточки (`readableWidth`).
+                // iPad: макет — в той же колонке, что карточки (`readableWidth`).
                 let column = sizeClass == .regular ? min(box.size.width, 820) : box.size.width
-                let full = tab == .dims ? Self.tall(box.size.height) : RoomHead.strip
+                let full = large ? Self.tall(box.size.height) : 0
                 ScrollViewReader { page in
                     ZStack(alignment: .top) {
                         scroll(full)
-                        VStack(spacing: 0) {
+                        if large {
                             RoomHead(fold: fold, full: full, width: column, plan: plan, pins: pins, openWall: openWall, openPin: openPin,
-                                     expand: { expand(page) }, swipe: { up in go(up ? .folded : .top, page) })
+                                     expand: { go(.top, page) }, swipe: { up in go(up ? .folded : .top, page) })
                                 .frame(maxWidth: .infinity)
-                            segments
+                                .background(Theme.background)
                         }
-                        .background(Theme.background)
-                        .animation(.spring(response: 0.4, dampingFraction: 0.88), value: tab)
                     }
                 }
             }
         }
-        .onChange(of: tab) { _, _ in fold.scrolled = 0 }
     }
 
-    /// Половина экрана: крупно, но под вкладками видно цифры.
+    /// Половина экрана: крупно, но под макетом видно цифры.
     private static func tall(_ height: CGFloat) -> CGFloat { min(420, max(190, height * 0.5)) }
-
-    private func expand(_ page: ScrollViewProxy) {
-        if tab == .dims { go(.top, page) } else { onTab(.dims) }
-    }
 
     private func go(_ place: Place, _ page: ScrollViewProxy) {
         withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { page.scrollTo(place, anchor: .top) }
     }
 
-    private var segments: some View {
-        MaketSegments(selection: Binding(get: { tab }, set: { onTab($0) }), items: RoomTab.allCases.map { ($0, $0.title, nil) }, fill: true)
-            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 10)
-            .readableWidth()
-    }
-
     private func scroll(_ full: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                Color.clear.frame(height: max(0, full - RoomHead.strip)).id(Place.top)
-                Color.clear.frame(height: RoomHead.strip + Self.tabs).id(Place.folded)
+                if large {
+                    Color.clear.frame(height: max(0, full - RoomHead.strip)).id(Place.top)
+                    Color.clear.frame(height: RoomHead.strip + 8).id(Place.folded)
+                }
                 VStack(alignment: .leading, spacing: 14) { content }
-                    .padding(.horizontal, 20).padding(.bottom, 28)
+                    .padding(.horizontal, 20).padding(.top, large ? 0 : 8).padding(.bottom, 28)
                     .readableWidth()
             }
             .background(alignment: .top) { ruler }
@@ -428,7 +449,6 @@ private struct RoomFrame<Bar: View, Content: View>: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .coordinateSpace(name: "room")
-        .id(tab)
     }
 
     private var ruler: some View {

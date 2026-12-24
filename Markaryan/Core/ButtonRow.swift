@@ -26,19 +26,6 @@ enum ButtonRow {
     }
 }
 
-// MARK: - Название в шапке
-
-enum HeaderRow {
-    /// Место названия между кнопками шапки: по центру всей шапки, пока помещается; иначе — у более широкой кнопки, а потом сжатое.
-    static func title(ideal: CGFloat, total: CGFloat, left: CGFloat, right: CGFloat, gap: CGFloat) -> (x: CGFloat, width: CGFloat) {
-        let from = left + gap
-        let to = max(from, total - right - gap)
-        let width = min(max(ideal, 0), to - from)
-        let middle = (total - width) / 2
-        return (min(max(middle, from), to - width), width)
-    }
-}
-
 // MARK: - Сегменты во всю ширину
 
 /// Как делить место между вкладками переключателя. Поровну — пока помещается самое длинное слово; иначе каждому по слову,

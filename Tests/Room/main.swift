@@ -326,6 +326,24 @@ same(RoomStep.Tab.allCases.map(\.title), ["Размеры", "Дизайн", "С�
 // MARK: Кнопки вкладки
 
 var b = RoomFacts()
+same(RoomButton.hub(b), RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design), "сама комната: то же дело, но коротко")
+do {
+    var f = RoomFacts()
+    same(f.progress, 1.0 / 6, "линейка комнаты: размеры сняты")
+    f.variants = 1; f.hasEstimate = true
+    same(f.progress, 0.5, "…дизайн и смета")
+    f.tasks = 4; f.tasksStarted = 2; f.tasksDone = 2
+    same(f.progress, 4.0 / 6, "…половина работ")
+    f.variants = 0; f.hasEstimate = false
+    same(f.progress, 4.0 / 6, "…работы идут — прошлое позади, даже если делали не здесь")
+    f.tasksDone = 4
+    check(f.progress < 1, "…без приёмки комната не готова")
+    f.act = .signed
+    same(f.progress, 1, "…принята")
+}
+for step in [RoomStep.waitDesign, .design, .estimate, .addWork, .startWork, .photo(before: true), .photo(before: false), .checkRemarks(1), .sendRemarks(1), .openRemarks(1), .accept, .signAct, .accepted] {
+    check(!step.state.isEmpty && step.state.count <= 18 && step.deal.count <= 24, "слова на странице комнаты короткие: \(step)")
+}
 same(RoomButton.on(.dims, b), RoomButton(action: .makeDesign, title: "Дальше: сделать дизайн", price: .design), "«Размеры»: дальше — дизайн, с ценой")
 same(RoomButton.on(.design, b), RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design), "«Дизайн» без вариантов")
 check(RoomButton.second(.design, b) == nil, "…второй кнопки нет")

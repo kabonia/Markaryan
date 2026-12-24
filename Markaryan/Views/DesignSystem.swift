@@ -982,9 +982,9 @@ struct MaketChoicePlate: View {
     var body: some View {
         let shape = MaketPlate(limit: limit)
         if selected {
-            shape.fill(Theme.fill)
+            shape.fill(Theme.chosen)
         } else {
-            shape.fill(Theme.panel).overlay(shape.strokeBorder(Theme.stroke, lineWidth: 1))
+            shape.fill(Theme.secondPlate).overlay(shape.strokeBorder(Theme.outline, lineWidth: 1))
         }
     }
 }
@@ -1002,7 +1002,7 @@ extension View {
 
     /// Вид выбора для своих кнопок: жёлтая заливка и чёрный текст у выбранного, карточка у остальных.
     func maketChoice(_ selected: Bool, limit: CGFloat = 12) -> some View {
-        foregroundStyle(selected ? Theme.onAccent : Theme.ink)
+        foregroundStyle(selected ? Theme.onChosen : Theme.ink)
             .background { MaketChoicePlate(selected: selected, limit: limit) }
     }
 
@@ -1010,7 +1010,7 @@ extension View {
     /// заливка и тонкая линия. Без линии светлое на белом не видно, и непонятно, что это нажимается. Цвет надписи — свой.
     /// На самой странице вместо неё — белая плашка: `.glassPanel(in: MaketPlate(), chip: true)`.
     func quietPlate<S: InsettableShape>(in shape: S) -> some View {
-        background { shape.fill(Theme.panelRaised).overlay(shape.strokeBorder(Theme.stroke, lineWidth: 1)) }
+        background { shape.fill(Theme.panelRaised).overlay(shape.strokeBorder(Theme.outline, lineWidth: 1)) }
     }
 
     func quietPlate() -> some View { quietPlate(in: MaketPlate()) }

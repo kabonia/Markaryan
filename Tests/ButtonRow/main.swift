@@ -35,22 +35,6 @@ check(ButtonRow.widths(ideal: [], available: 303, spacing: 8)?.isEmpty == true, 
 check(ButtonRow.widths(ideal: [168, 133], available: .infinity, spacing: 8).map { near($0[0], 168) && near($0[1], 133) } ?? false, "ширина не ограничена — свой размер")
 check(ButtonRow.widths(ideal: [168, 133], available: 0, spacing: 8) == nil, "ширины ещё нет — без деления на ноль и отрицательных размеров")
 
-// MARK: Название в шапке
-
-let centered = HeaderRow.title(ideal: 150, total: 335, left: 44, right: 62, gap: 8)
-check(near(centered.x + centered.width / 2, 335 / 2), "короткое название — ровно по центру экрана")
-check(near(centered.width, 150), "короткое название не сжато")
-
-let shifted = HeaderRow.title(ideal: 205, total: 335, left: 44, right: 62, gap: 8)
-check(near(shifted.width, 205), "длинное название помещается целиком")
-check(shifted.x >= 52 && shifted.x + shifted.width <= 335 - 70 + 0.01, "и не заходит на кнопки")
-
-let squeezed = HeaderRow.title(ideal: 400, total: 335, left: 44, right: 62, gap: 8)
-check(near(squeezed.x, 52) && near(squeezed.width, 335 - 52 - 70), "очень длинное — между кнопками")
-
-let none = HeaderRow.title(ideal: 200, total: 80, left: 44, right: 62, gap: 8)
-check(none.width >= 0, "тесно — без отрицательной ширины")
-
 // MARK: Сегменты
 
 let tabs: [CGFloat] = [74, 65, 60, 65, 48] // «Размеры · Дизайн · Смета · Работы · Фото» при 15

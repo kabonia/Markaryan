@@ -1121,6 +1121,7 @@ private struct RoomShot: View {
             case "wall": PlaceRoute(place: .wall(room.id, 0))
             case "variant": if let design = room.chosenProposal { NavigationStack { RoomVariantPage(planID: room.id, proposalID: design.id) } }
             case "compare": NavigationStack { RoomComparePage(planID: room.id) }.onAppear { second(room) }
+            case "room-hub": PlaceRoute(place: .room(room.id))
             default: PlaceRoute(place: .room(room.id, Self.tabs[route] ?? .design))
             }
         }

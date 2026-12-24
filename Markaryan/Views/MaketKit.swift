@@ -139,6 +139,8 @@ struct MaketTopBar<Menu: View>: View {
     var trailingCaption: String? = nil
     /// Прямое действие правой кнопки вместо меню — когда пункт один и прятать его незачем.
     var trailingAction: (() -> Void)? = nil
+    /// Название — плашкой по центру: «Гостиная 18,0 м² ⌄».
+    var centered = false
     let back: () -> Void
     var titleAction: (() -> Void)? = nil
     @ViewBuilder var menu: () -> Menu
@@ -146,9 +148,9 @@ struct MaketTopBar<Menu: View>: View {
     @Environment(\.openIntro) private var openIntro
 
     var body: some View {
-        MaketTopBarLayout(gap: 8) {
+        HStack(spacing: 12) {
             CircleGlassButton("chevron.left", label: "Назад", action: back)
-            titleControl
+            titleControl.frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
             trailingControl
         }
         .frame(minHeight: MaketRound.side)
@@ -167,16 +169,32 @@ struct MaketTopBar<Menu: View>: View {
         }
     }
 
-    private var titleFace: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text(title).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
+    @ViewBuilder private var titleFace: some View {
+        if centered { plate } else { words }
+    }
+
+    private var plate: some View {
+        HStack(spacing: 7) {
+            Text(title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+            if !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(Theme.muted) }
+            if titleAction != nil { Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
+        }
+        .lineLimit(1).minimumScaleFactor(0.75)
+        .padding(.horizontal, 18).frame(minHeight: MaketRound.side)
+        .background(Theme.panel, in: Capsule())
+        .contentShape(Capsule())
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Text(title).maketFont(20, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
                 if titleAction != nil {
-                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                 }
             }
             if !subtitle.isEmpty {
-                Text(subtitle).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
+                Text(subtitle).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
             }
         }
         .lineLimit(1)
@@ -201,11 +219,16 @@ struct MaketTopBar<Menu: View>: View {
         }
     }
 
-    private var trailingFace: some View {
-        Text((trailingCaption ?? "Ещё").tr)
-            .font(.callout.weight(.semibold))
-            .maketHeaderPill()
-            .fixedSize()
+    @ViewBuilder private var trailingFace: some View {
+        if let trailingCaption, trailingCaption != "Ещё" {
+            Text(trailingCaption.tr).font(.callout.weight(.semibold)).maketHeaderPill().fixedSize()
+        } else {
+            Image(systemName: trailingSymbol).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                .frame(width: MaketRound.side, height: MaketRound.side)
+                .background(Theme.panel, in: Circle())
+                .contentShape(Circle())
+                .accessibilityLabel(Text("Ещё"))
+        }
     }
 }
 
@@ -258,35 +281,6 @@ private struct SheetProbe: UIViewRepresentable {
             guard top.presentingViewController != nil else { return false }
             return top.modalPresentationStyle == .pageSheet || top.modalPresentationStyle == .formSheet
         }
-    }
-}
-
-/// Шапка: кнопки по краям, название — по центру экрана, а не между кнопками (справа слово, слева значок — середина между ними
-/// сдвинута). Не помещается — прижимается к свободной стороне и сжимается; место считает `HeaderRow`.
-private struct MaketTopBarLayout: Layout {
-    let gap: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes: [CGSize] = subviews.map { $0.sizeThatFits(.unspecified) }
-        let height = sizes.map(\.height).max() ?? 0
-        let wide = sizes.map(\.width).reduce(0, +) + gap * 2
-        return CGSize(width: proposal.width ?? wide, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 3 else {
-            for view in subviews { view.place(at: bounds.origin, proposal: proposal) }
-            return
-        }
-        let left = subviews[0].sizeThatFits(.unspecified).width
-        let right = subviews[2].sizeThatFits(.unspecified).width
-        let ideal = subviews[1].sizeThatFits(.unspecified).width
-        let title = HeaderRow.title(ideal: ideal, total: bounds.width, left: left, right: right, gap: gap)
-        let height = bounds.height
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
-        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        subviews[1].place(at: CGPoint(x: bounds.minX + title.x, y: bounds.midY), anchor: .leading,
-                          proposal: ProposedViewSize(width: title.width, height: height))
     }
 }
 
