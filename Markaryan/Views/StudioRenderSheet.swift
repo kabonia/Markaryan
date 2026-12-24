@@ -179,7 +179,7 @@ struct StudioRenderCard: View {
             VStack(spacing: 8) {
                 optionRow(.hd, title: "Рендер", detail: fastHD ? "картинка, похожая на фото · 15–30 с" : "картинка, похожая на фото · около минуты",
                           picture: DemoRenders.image("demo-apt-0"), price: hdPrice.isLoading ? "цена…".tr : hdPrice.text)
-                optionRow(.draft, title: "Картинка 3D", detail: "то, что на экране · сразу", picture: sample, price: StudioPrice.free.text)
+                optionRow(.draft, title: "Картинка 3D", detail: "то, что на экране, сразу", picture: sample, price: StudioPrice.free.text)
             }
             aspectRow
             // Переключатель — только когда сервер предлагает оба движка: иначе он ничего бы не менял.
@@ -738,7 +738,7 @@ struct StudioRenderResult: View {
                     } else if let redraw {
                         secondary("Перерисовать бесплатно", icon: "arrow.triangle.2.circlepath", enabled: !busy) { redraw() }
                     } else {
-                        secondary(hdLine("Ещё вариант"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
+                        secondary(hdLine("Ещё вариант", mark: "\n"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
                     }
                 }
                 secondary("В студию", icon: "chevron.backward") { close() }
@@ -764,8 +764,9 @@ struct StudioRenderResult: View {
     }
 
     /// «Рендер · 4 кредита»: цена на кнопке.
-    private func hdLine(_ title: String) -> String {
-        title.tr + " · " + (price.isLoading ? "цена…".tr : price.text)
+    /// `mark` — перенос строки на узкой кнопке: «·» в начале строки читается как ошибка.
+    private func hdLine(_ title: String, mark: String = " · ") -> String {
+        title.tr + mark + (price.isLoading ? "цена…".tr : price.text)
     }
 
     private func primaryButton(_ title: String, icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {

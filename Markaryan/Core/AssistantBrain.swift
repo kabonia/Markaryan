@@ -865,7 +865,7 @@ enum AssistantToolCatalog {
             AssistantTool("global.openStudio", "Открыть 3D‑студию («Открыть в 3D»): мебель, стены, отделка",
                           args: ["project": "string? — комната; нет — текущая", "mode": "string? — plan, inside, outside"]),
             AssistantTool("global.scan", "Снять камерой",
-                          args: ["kind": "string — room (комната), house (дом снаружи: обход), ar (рулетка), photo (предмет, куча или двор в 3D)"]),
+                          args: ["kind": "string — room (комната), house (дом снаружи: обход), ar (рулетка), photo (предмет или двор в 3D)"]),
             AssistantTool("global.calculator", "Открыть калькулятор и подставить названные величины",
                           args: ["kind": "string — \(calculators)",
                                  "area": "number? — м²", "length": "number? — м",

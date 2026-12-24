@@ -323,7 +323,7 @@ struct NewObjectPage: View {
 
     /// Снимок того, что строим; слова — на нём.
     private var hero: some View {
-        Color.clear.aspectRatio(390 / 356, contentMode: .fit)
+        frame
             .overlay {
                 Image(picture).resizable().scaledToFill().id(picture).transition(.opacity)
             }
@@ -342,6 +342,15 @@ struct NewObjectPage: View {
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: picture)
             .accessibilityElement(children: .combine)
+    }
+
+    /// На iPad окно невысокое: снимок ниже, чтобы выбор и название были видны сразу.
+    @ViewBuilder private var frame: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            Color.clear.frame(maxWidth: .infinity).frame(height: 250)
+        } else {
+            Color.clear.aspectRatio(390 / 356, contentMode: .fit)
+        }
     }
 
     private func row<Field: View>(_ title: String, @ViewBuilder field: () -> Field) -> some View {

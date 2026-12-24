@@ -301,63 +301,171 @@ struct DocReadingScan {
     }
 }
 
-/// Расшифровка любого текста: вставьте кусок документа или найдите термин — тип, пометки, сокращения. Без сети.
+/// «Сокращения»: текст листом, непонятное слово — подсвечено и нажимается. Пока своего текста нет — пример. Без сети.
 struct DocDecoderView: View {
     @State private var text = ""
     @State private var query = ""
-    /// Разбор вставленного текста — с паузой после ввода и вне главного потока: длинный текст не тормозит набор.
+    @State private var editing = false
+    @FocusState private var typing: Bool
+    /// Разбор текста — с паузой после ввода и вне главного потока: длинный текст не тормозит набор.
     @State private var scan: DocReadingScan?
+    @State private var pieces: [DocReading.Piece] = []
+    @State private var picked: DocGlossaryTerm?
+
+    private static let sample = "Устройство ц/п стяжки по ППС с укладкой демпф. ленты, 50 мм. Разводка ГВС и ХВС до точек, 34 п.м. Перегородки из ГКЛ, облицовка с/у керамогранитом."
+    private var own: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3 }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Вставьте текст из сметы, чертежа, договора или ТЗ — покажем, что это за документ, что в нём важно и что значат сокращения. Работает без интернета.")
-                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                TextEditor(text: $text)
-                    .frame(minHeight: 140).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
-                    .padding(10).softCard(radius: 18)
-                    .overlay(alignment: .topLeading) {
-                        if text.isEmpty {
-                            Text("Например: «Устройство стяжки ЦПС М150 t=50 мм по ПГС… материал заказчика… или аналог»")
-                                .font(.subheadline).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
-                        }
-                    }
-                if text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3, let d = scan {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 12) {
-                            GradientIconTile("text.viewfinder", palette: .blue, size: 38)
-                            Text(d.confidence == .none ? "Тип не определён".tr : String(format: "Похоже на: %@ · %@".tr, d.type.title.tr, d.confidence.title.tr))
-                                .font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                        }
-                        DocReadingDetails(type: d.type, text: text, marks: d.marks, terms: d.terms)
-                    }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-                }
-                SectionHeader("Словарь сметчика")
-                TextField("Найти: ВОР, КС-2, ПГС, ГЭСН…", text: $query)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .padding(12).softCard(radius: 14)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(DocReading.search(query).prefix(40)) { term in
-                        (Text(term.term).bold() + Text(" — " + term.meaning.tr)).font(.subheadline).foregroundStyle(Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            VStack(alignment: .leading, spacing: 14) {
+                sheet
+                if let picked { meaning(picked).transition(.opacity) }
+                actions
+                if own, let scan, scan.confidence != .none || !scan.marks.isEmpty { about(scan) }
+                dictionary
             }
             .padding(20)
             .readableWidth()
         }
+        .scrollDismissesKeyboard(.interactively)
         .screenBackground()
-        .pageTitle("Что значат сокращения")
-        .task(id: text) {
-            let text = self.text
-            guard text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3 else { scan = nil; return }
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            let found = await Task.detached(priority: .userInitiated) { DocReadingScan(text: text) }.value
-            if !Task.isCancelled { scan = found }
+        .pageTitle("Сокращения")
+        .helperScreen("Сокращения")
+        .task(id: text) { await read() }
+    }
+
+    // MARK: Лист
+
+    @ViewBuilder private var sheet: some View {
+        if editing {
+            TextEditor(text: $text)
+                .focused($typing)
+                .frame(minHeight: 170).scrollContentBackground(.hidden).foregroundStyle(PaperTone.ink)
+                .padding(12).background(PaperTone.ground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .environment(\.colorScheme, .light)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty {
+                        Text("Вставьте строку из сметы, чертежа или договора").font(.body).foregroundStyle(PaperTone.muted).padding(20).allowsHitTesting(false)
+                    }
+                }
+                .accessibilityLabel(Text("Текст документа"))
+        } else {
+            Text(hint.tr).font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).multilineTextAlignment(.center)
+            PaperCard {
+                if !own { Text("Например").font(.footnote.weight(.semibold)).foregroundStyle(PaperTone.muted).padding(.bottom, 8) }
+                if pieces.isEmpty {
+                    Text(verbatim: String(text.prefix(1_200))).font(.body).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    FlowLayout(spacing: 5) { ForEach(pieces) { word($0) } }
+                }
+            }
         }
+    }
+
+    private var hint: String {
+        if own, !pieces.isEmpty, !pieces.contains(where: { $0.term != nil }) { return "Знакомых сокращений здесь не нашли. Поищите в словаре ниже." }
+        return "Нажмите слово, которое не поняли"
+    }
+
+    @ViewBuilder private func word(_ piece: DocReading.Piece) -> some View {
+        if let term = piece.term {
+            let on = picked == term
+            Button { Haptics.selection(); withAnimation(.snappy) { picked = on ? nil : term } } label: {
+                HStack(spacing: 1) {
+                    Text(verbatim: piece.text).font(.body.weight(.semibold)).foregroundStyle(PaperTone.ink)
+                        .padding(.horizontal, 7).frame(minHeight: 30)
+                        .background(on ? Theme.fill : PaperTone.amberTint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    if !piece.tail.isEmpty { Text(verbatim: piece.tail).font(.body).foregroundStyle(PaperTone.ink) }
+                }
+                .tapArea(7, .vertical)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.95))
+            .accessibilityHint(Text("Показать, что это"))
+            .accessibilityAddTraits(on ? .isSelected : [])
+        } else {
+            Text(verbatim: piece.text).font(.body).foregroundStyle(PaperTone.ink).frame(minHeight: 30)
+        }
+    }
+
+    private func meaning(_ term: DocGlossaryTerm) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: term.term).font(.cardTitle).foregroundStyle(Theme.ink)
+            Text(term.meaning.tr).font(.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 10) {
+            if editing {
+                MaketButton(title: "Готово", icon: "checkmark", primary: true, fill: true) { typing = false; withAnimation(.snappy) { editing = false } }
+            } else {
+                PasteButton(payloadType: String.self) { strings in
+                    guard let pasted = strings.first else { return }
+                    Task { @MainActor in withAnimation(.snappy) { text = String(pasted.prefix(200_000)); editing = false } }
+                }
+                .buttonBorderShape(.capsule).tint(Theme.rgb(0x3E4045))
+                MaketButton(title: own ? "Изменить текст" : "Написать", icon: "pencil", primary: false, fill: true) {
+                    withAnimation(.snappy) { editing = true }
+                    typing = true
+                }
+            }
+        }
+    }
+
+    // MARK: Что за документ
+
+    private func about(_ found: DocReadingScan) -> some View {
+        DisclosureGroup {
+            DocReadingDetails(type: found.type, text: text, marks: found.marks, terms: []).padding(.top, 10)
+        } label: {
+            SmetaFoldLabel(symbol: "text.viewfinder", title: found.confidence == .none ? "Что важно в тексте".tr : String(format: "Похоже на: %@".tr, found.type.title.tr),
+                           detail: "что читать внимательно и где ловушки")
+        }
+        .disclosureCard()
+    }
+
+    // MARK: Словарь
+
+    private var dictionary: some View {
+        let found = DocReading.search(query)
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Словарь")
+            TextField("Найти: стяжка, КС-2, ППС", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .padding(14).fieldSurface(14)
+            if found.isEmpty {
+                Text("Такого сокращения нет в словаре. Спросите Нику.").font(.subheadline).foregroundStyle(Theme.muted)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(found.enumerated()), id: \.element.id) { index, term in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(verbatim: term.term).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 104, alignment: .leading)
+                            Text(term.meaning.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .top) { if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 4).softCard()
+            }
+        }
+    }
+
+    private func read() async {
+        let own = self.own, source = own ? text : Self.sample
+        if own { try? await Task.sleep(for: .milliseconds(300)) }
+        guard !Task.isCancelled else { return }
+        let found = await Task.detached(priority: .userInitiated) { (scan: own ? DocReadingScan(text: source) : nil, pieces: DocReading.pieces(of: source)) }.value
+        guard !Task.isCancelled else { return }
+        scan = found.scan
+        pieces = found.pieces
+        // Пример сразу показывает, что будет по касанию.
+        picked = own ? found.pieces.lazy.compactMap(\.term).first { $0 == picked } : found.pieces.lazy.compactMap(\.term).first
     }
 }
 

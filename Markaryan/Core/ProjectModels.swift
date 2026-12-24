@@ -2,6 +2,32 @@ import SwiftUI
 import Combine
 import UIKit
 
+/// Как попасть на объект: домофон, у кого ключи, когда можно шуметь и лифт. Лежит только на этом iPhone: участникам через сервер
+/// не уходит (`ObjectSync.payload`), мастеру отправляют сами — сообщением.
+struct ObjectEntry: Codable, Equatable {
+    var code = "", keys = "", quiet = "", lift = ""
+
+    init(code: String = "", keys: String = "", quiet: String = "", lift: String = "") {
+        self.code = code; self.keys = keys; self.quiet = quiet; self.lift = lift
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String { (try? c.decodeIfPresent(String.self, forKey: key)) ?? "" }
+        self.init(code: text(.code), keys: text(.keys), quiet: text(.quiet), lift: text(.lift))
+    }
+
+    var isEmpty: Bool { [code, keys, quiet, lift].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+
+    /// Сообщение мастеру: только то, что вписано. Пусто — писать не о чем.
+    func message(address: String, floor: Int?, _ tr: (String) -> String) -> String? {
+        let rows = [("Адрес", address), ("Этаж", floor.map(String.init) ?? ""), ("Домофон", code), ("Ключи", keys), ("Шуметь можно", quiet), ("Лифт", lift)]
+            .map { ($0.0, $0.1.trimmingCharacters(in: .whitespacesAndNewlines)) }.filter { !$0.1.isEmpty }
+        guard !isEmpty || !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return ([tr("Как попасть на объект")] + rows.map { tr($0.0) + ": " + $0.1 }).joined(separator: "\n")
+    }
+}
+
 struct ObjectPassport: Codable, Equatable {
     var name = "Мой объект"
     var address = ""
@@ -28,11 +54,13 @@ struct ObjectPassport: Codable, Equatable {
     var longitude: Double? = nil
     /// Когда переезд: от него график считает запас дней.
     var moveIn: Date? = nil
+    /// Домофон, ключи, часы шума, лифт; nil — не вписывали.
+    var entry: ObjectEntry? = nil
 
     // Чтение — поле за полем (init(from:) в расширении ниже): неизвестный тип объекта из новой версии не теряет паспорт.
     fileprivate enum CodingKeys: String, CodingKey {
         case name, address, stage, area, notes, kind, kindSource, kindConfidence, kindAsked, kindAskShown, floor, floorsInBuilding, outlook
-        case latitude, longitude, moveIn
+        case latitude, longitude, moveIn, entry
     }
 }
 
@@ -644,6 +672,7 @@ extension ObjectPassport {
         latitude = LossyDecoding.optional(c, .latitude)
         longitude = LossyDecoding.optional(c, .longitude)
         moveIn = LossyDecoding.optional(c, .moveIn)
+        entry = LossyDecoding.optional(c, .entry)
     }
 }
 
@@ -744,8 +773,9 @@ extension ProjectWorkspace {
         static let check = "check:", team = "team:", works = "works:", ownWork = "own:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
         static let payments = "payments", worksBook = "worksBook", shopping = "shopping"
-        /// Чего прежняя версия приложения не знает и присылает пустым: своя цена окна и двери (по проёму), схема сетей в ценах.
-        static let ownPrice = "ownPrice:", networks = "networks"
+        /// Чего прежняя версия приложения не знает и присылает пустым: своя цена окна и двери (по проёму), схема сетей в ценах,
+        /// стена у задачи и замечания, готовность к началу работы, день переезда.
+        static let ownPrice = "ownPrice:", networks = "networks", wall = "wall:", prep = "prep:", moveIn = "moveIn"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -795,9 +825,16 @@ extension ProjectWorkspace {
         for k in old.keys where !seen.contains(k) { bury(prefix + k, at: now) }
     }
 
+    /// Одно поле записей, о котором прежняя версия не знает: своя отметка — только когда менялось оно само.
+    private mutating func recordField<T: Identifiable, Value: Equatable>(_ prefix: String, from before: [T], to after: [T], _ field: KeyPath<T, Value>, at now: Date) where T.ID == UUID {
+        let old = Dictionary(before.map { ($0.id, $0[keyPath: field]) }, uniquingKeysWith: { first, _ in first })
+        for item in after { if let was = old[item.id], was != item[keyPath: field] { touch(prefix + item.id.uuidString, at: now) } }
+    }
+
     /// Что изменилось с прошлого сохранения открытого объекта. Комнаты сравниваются только когда менялись (`plansChanged`).
     mutating func recordChanges(from old: ProjectWorkspace, plansChanged: Bool, at now: Date = Date()) {
         recordList(SyncKey.task, from: old.tasks, to: tasks, key: { $0.id.uuidString }, at: now)
+        recordField(SyncKey.wall, from: old.tasks, to: tasks, \.wall, at: now)
         // Статьи, траты и чеки — вместе: у каждой записи своя отметка, иначе одновременные траты двоих затирали бы друг друга.
         SpendMerge.record(from: old.ledger, to: ledger, touch: { touch($0, at: now) }, bury: { bury($0, at: now) })
         recordList(SyncKey.diary, from: old.diary, to: diary, key: { $0.id.uuidString }, at: now)
@@ -809,6 +846,7 @@ extension ProjectWorkspace {
         if old.passport != passport {
             if Self.mainPassport(old.passport) != Self.mainPassport(passport) { touch(SyncKey.passport, at: now) }
             if Self.kindPassport(old.passport) != Self.kindPassport(passport) { touch(SyncKey.passportKind, at: now) }
+            if old.passport.moveIn != passport.moveIn { touch(SyncKey.moveIn, at: now) }
         }
         recordList(SyncKey.team, from: old.team ?? [], to: team ?? [], key: { $0.id.uuidString }, at: now)
         if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
@@ -845,6 +883,8 @@ extension ProjectWorkspace {
     private mutating func recordWorks(from old: ObjectWorks, to new: ObjectWorks, at now: Date) {
         recordList(WorksKey.work, from: old.schedule, to: new.schedule, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.remark, from: old.remarks, to: new.remarks, key: { $0.id.uuidString }, at: now)
+        recordField(SyncKey.prep, from: old.schedule, to: new.schedule, \.prep, at: now)
+        recordField(SyncKey.wall, from: old.remarks, to: new.remarks, \.wall, at: now)
         recordList(WorksKey.report, from: old.reports, to: new.reports, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.act, from: old.acts, to: new.acts, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.check, from: old.checks, to: new.checks, key: { $0.id.uuidString }, at: now)
@@ -926,6 +966,9 @@ extension ProjectWorkspace {
         let main = pick(SyncKey.passport, local.passport, remote.passport) { _, r in r }
         let kind = pick(SyncKey.passportKind, local.passport, remote.passport) { l, r in r.kind == nil ? l : r }
         out.passport = withKind(of: kind, into: main)
+        out.passport.moveIn = known(SyncKey.moveIn, local.passport.moveIn, remote.passport.moveIn)
+        // Домофон и ключи у каждого свои: они не уходят с телефона.
+        out.passport.entry = local.passport.entry
         out.checklistDone = Set(local.checklistDone.union(remote.checklistDone).filter { alive(SyncKey.check + $0) })
         let rank: [ProjectTaskStatus: Int] = [.planned: 0, .inProgress: 1, .done: 2]
         out.tasks = list(SyncKey.task, local.tasks, remote.tasks, key: { $0.id.uuidString }) { l, r in
@@ -947,6 +990,12 @@ extension ProjectWorkspace {
             return m
         }
         out.tasks = out.tasks.map { task in localTasks[task.id].map { task.keepingTime(of: $0) } ?? task }
+        /// Поле записи, которая есть у обоих.
+        func field<T: Identifiable, Value>(_ prefix: String, _ item: T, _ l: [T]?, _ r: [T]?, _ path: KeyPath<T, Value?>) -> Value? where T.ID == UUID {
+            guard let a = l?.first(where: { $0.id == item.id }), let b = r?.first(where: { $0.id == item.id }) else { return item[keyPath: path] }
+            return known(prefix + item.id.uuidString, a[keyPath: path], b[keyPath: path])
+        }
+        for index in out.tasks.indices { out.tasks[index].wall = field(SyncKey.wall, out.tasks[index], local.tasks, remote.tasks, \.wall) }
         let items = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
             var m = r
             m.actual = max(l.actual, r.actual)
@@ -1030,6 +1079,11 @@ extension ProjectWorkspace {
         // «Работы и приёмка» — по одной записи: замечания, отчёты, акты, проверки и график обоих участников остаются.
         let book = WorksMerge(localStamps: localStamps, remoteStamps: remoteStamps, deleted: deleted).merge(local.works, remote.works)
         out.works = book.works
+        if var works = out.works {
+            for index in works.remarks.indices { works.remarks[index].wall = field(SyncKey.wall, works.remarks[index], local.works?.remarks, remote.works?.remarks, \.wall) }
+            for index in works.schedule.indices { works.schedule[index].prep = field(SyncKey.prep, works.schedule[index], local.works?.schedule, remote.works?.schedule, \.knownPrep) ?? [] }
+            out.works = works
+        }
         for id in book.renumbered { stamps[WorksKey.remark + id.uuidString] = now }
         // Закупка — по одной позиции: отметка «куплено» одного не стирает правку другого.
         out.shopping = ShoppingList.merged(local: local.shopping, remote: remote.shopping, now: now)
@@ -1125,8 +1179,9 @@ extension ProjectWorkspace {
             }
         }
         if mode != .restore {
-            // У нового объекта свой переезд.
+            // У нового объекта свой переезд и свой домофон.
             out.passport.moveIn = nil
+            out.passport.entry = nil
             out.milestones = milestones.map { milestone in
                 var reset = milestone
                 reset.completed = false

@@ -166,6 +166,8 @@ struct ReceiptScreen: View {
     @State private var sum = ""
     @State private var shop = ""
     @State private var items: [ReceiptItem] = []
+    /// Строки чека, которые не идут в ремонт: сумма записи без них.
+    @State private var skipped: Set<Int> = []
     @State private var day: Date?
     @State private var suggested: String?
     @State private var article: String?
@@ -190,6 +192,21 @@ struct ReceiptScreen: View {
         self.attach = attach
         self.onDone = onDone
     }
+
+    #if DEBUG
+    /// Прочитанный чек для снимка: паркет, перчатки и шоколад, который в ремонт не идёт.
+    init(demo items: [ReceiptItem], shop: String) {
+        self.init()
+        _opened = State(initialValue: true)
+        _step = State(initialValue: .result)
+        _shop = State(initialValue: shop)
+        _day = State(initialValue: Date())
+        _items = State(initialValue: items)
+        _skipped = State(initialValue: Set(items.indices.filter { items[$0].looksPersonal }.prefix(1)))
+        let left = items.reduce(0) { $0 + $1.sum } - (items.first(where: \.looksPersonal)?.sum ?? 0)
+        _sum = State(initialValue: MoneyText.field(left))
+    }
+    #endif
 
     var body: some View {
         // ZStack: вид страницы меняется (снимок — итог), а окна, камера и `.task` держатся за неизменный корень — иначе закрылись бы.
@@ -292,6 +309,7 @@ struct ReceiptScreen: View {
         sum = ""
         shop = ""
         items = []
+        skipped = []
         day = nil
         suggested = nil
         article = nil
@@ -369,6 +387,7 @@ struct ReceiptScreen: View {
         sum = MoneyText.field(reading.total)
         shop = reading.store
         items = reading.items
+        skipped = []
         day = reading.date
         suggested = reading.category
         withAnimation(.snappy) { step = .result }
@@ -378,7 +397,8 @@ struct ReceiptScreen: View {
 
     private var isRefund: Bool { fiscal?.kind == 2 }
     private var amount: Double? { MoneyText.input(sum).flatMap { $0 >= 1 ? $0 : nil } }
-    private var names: [String] { items.map(\.name) }
+    private var kept: [ReceiptItem] { items.indices.filter { !skipped.contains($0) }.map { items[$0] } }
+    private var names: [String] { kept.map(\.name) }
     private var what: String { AppStore.purchaseText(names) }
 
     /// Этот самый чек уже в «Потрачено».
@@ -446,7 +466,7 @@ struct ReceiptScreen: View {
             }
         }
         .padding(.horizontal, 16).softCard()
-        ReceiptItemsCard(items: items)
+        ReceiptItemsCard(items: items, skipped: isRefund ? nil : Binding(get: { skipped }, set: skip))
         note
         if let twin, !isOther { ReceiptTwinCard(twin: twin, isSame: $isSame, isOther: $isOther) }
         if asksArticle, !isDuplicate {
@@ -457,6 +477,13 @@ struct ReceiptScreen: View {
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
         }
         SourcePicker(camera: "Снять чек", more: photo == nil ? "Добавить фото чека" : "Другое фото") { picked in if let image = picked.first?.image { replace(image) } }
+    }
+
+    /// Сняли отметку со строки — сумма записи меньше на неё; вернули — снова полная. Вписанное руками при этом не теряется.
+    private func skip(_ next: Set<Int>) {
+        let change = ReceiptItem.skippedSum(items, skipped) - ReceiptItem.skippedSum(items, next)
+        if let amount = MoneyText.input(sum) { sum = MoneyText.field(max(0, amount + change)) }
+        withAnimation(.snappy) { skipped = next }
     }
 
     /// Сумму вписали сами, а потом сняли чек: вписанное остаётся, только если в снимке нет QR.
@@ -515,7 +542,7 @@ struct ReceiptScreen: View {
     private func save() {
         guard reason == nil, let amount, let target else { return }
         let record = ReceiptRecord(photoID: nil, total: isRefund ? -amount : amount, date: day ?? Date(), storeName: shop.trimmingCharacters(in: .whitespacesAndNewlines),
-                                   what: what, fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", items: items)
+                                   what: what, fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", items: kept)
         let before = list?.wrappedValue
         let written = store.saveReceipt(record, photo: photo, to: target)
         if let purchase { list?.wrappedValue.markSpendRecorded(purchase.itemIDs, purchase: written.purchase) }
@@ -561,9 +588,11 @@ struct ReceiptScreen: View {
 
 // MARK: - Покупки чека, та же покупка, «Отметить купленным»
 
-/// Что куплено по чеку: «Плиточный клей · 4 × 450 ₽», справа — сумма.
+/// Что куплено по чеку: «Плиточный клей · 4 × 450 ₽», справа — сумма. Пока чек не записан, строку можно снять: «не в ремонт».
 struct ReceiptItemsCard: View {
     let items: [ReceiptItem]
+    /// Снятые строки; nil — только читать.
+    var skipped: Binding<Set<Int>>? = nil
     @State private var showsAll = false
     private static let short = 6
 
@@ -572,7 +601,8 @@ struct ReceiptItemsCard: View {
             let shown = showsAll ? items : Array(items.prefix(Self.short))
             VStack(spacing: 0) {
                 ForEach(shown.indices, id: \.self) { index in
-                    row(shown[index], separator: index + 1 < shown.count || items.count > shown.count)
+                    let separator = index + 1 < shown.count || items.count > shown.count
+                    if let skipped, items.count > 1 { tick(shown[index], index, skipped, separator: separator) } else { row(shown[index], separator: separator) }
                 }
                 if items.count > shown.count {
                     MaketLink("Все покупки", chevron: false) { withAnimation(.snappy) { showsAll = true } }.frame(maxWidth: .infinity, minHeight: 48)
@@ -584,6 +614,34 @@ struct ReceiptItemsCard: View {
 
     private func row(_ item: ReceiptItem, separator: Bool) -> some View {
         PriceRow(item.name, detail: Self.count(item), text: CalculationEngine.money(item.sum), separator: separator)
+    }
+
+    private func tick(_ item: ReceiptItem, _ index: Int, _ skipped: Binding<Set<Int>>, separator: Bool) -> some View {
+        let on = !skipped.wrappedValue.contains(index)
+        let detail = !on ? "не в ремонт".tr : item.looksPersonal ? "это в ремонт?".tr : Self.count(item)
+        return Button {
+            Haptics.selection()
+            var next = skipped.wrappedValue
+            if on, next.count + 1 < items.count { next.insert(index) } else { next.remove(index) }
+            skipped.wrappedValue = next
+        } label: {
+            HStack(spacing: 12) {
+                MaketCheckMark(on: on)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: item.name).font(.callout.weight(.semibold)).foregroundStyle(on ? Theme.ink : Theme.muted)
+                    if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(on && item.looksPersonal ? Theme.accent : Theme.muted) }
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: CalculationEngine.money(item.sum)).font(.callout.weight(.semibold)).monospacedDigit().foregroundStyle(on ? Theme.ink : Theme.muted)
+                    .strikethrough(!on).lineLimit(1).fixedSize()
+            }
+            .padding(.vertical, 10).frame(minHeight: 52)
+            .overlay(alignment: .bottom) { if separator { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// «4 × 450 ₽»; количество не разобрали — пусто.

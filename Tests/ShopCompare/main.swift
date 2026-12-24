@@ -547,4 +547,20 @@ do {
     check(advice.one != nil && spent < 10, "большой список считается: \(spent)")
 }
 
+// MARK: Магазины рядом: круги вокруг объекта
+
+do {
+    let points = [(east: 0.0, north: 800.0), (2_100, 0), (0, -4_600), (-300, 0)]
+    let radar = NearRadar(points: points)
+    check(radar.rings == [1, 3, 6] && radar.dots.map(\.id) == [0, 1, 2, 3], "круги под самую дальнюю: \(radar.rings)")
+    check(radar.dots[0].y < -0.2 && abs(radar.dots[0].x) < 0.01 && radar.dots[1].x > 0.4 && radar.dots[2].y > 0.8, "север вверху, восток справа: \(radar.dots)")
+    check(abs(NearRadar.radius(1, [1, 3, 6]) - 1.0 / 3) < 0.001 && abs(NearRadar.radius(3, [1, 3, 6]) - 2.0 / 3) < 0.001 && NearRadar.radius(6, [1, 3, 6]) == 1, "круги через треть")
+    let crowd = NearRadar(points: Array(repeating: (east: 900.0, north: 900.0), count: 8))
+    let gaps = crowd.dots.flatMap { a in crowd.dots.filter { $0.id > a.id }.map { b in ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot() } }
+    check((gaps.min() ?? 0) >= 0.2 && Set(crowd.dots.map { ((($0.x * $0.x + $0.y * $0.y).squareRoot()) * 1_000).rounded() }).count == 1, "в одном торговом центре точки не слипаются, а расстояние то же: \(gaps.min() ?? 0)")
+    check(NearRadar(points: []).dots.isEmpty && NearRadar(points: [(east: 90_000, north: 0)]).rings == [10, 20, 40] && NearRadar(points: [(east: 0, north: 0)]).dots[0].x > 0.1, "пусто, очень далеко и прямо у дома")
+    let kazan = NearRadar.offset(from: (55.79, 49.12), to: (55.80, 49.12)), east = NearRadar.offset(from: (55.79, 49.12), to: (55.79, 49.13))
+    check(abs(kazan.north - 1_113) < 2 && abs(kazan.east) < 0.1 && abs(east.east - 626) < 3, "метры на карте: \(kazan) \(east)")
+}
+
 print("ShopCompare: \(passed) проверок")

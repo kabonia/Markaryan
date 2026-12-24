@@ -454,6 +454,23 @@ for sent in [cleared, oldPhone(cleared)] {
     let got = ProjectWorkspace.merged(local: stamped, remote: sent, now: now)
     check(got.windowPrices == 0 && got.priceSettings?.networks == nil, "убранная цена не возвращается")
 }
+// Метку со стены сняли, готовность и переезд убрали — не возвращаются, даже если посередине прежняя; а правка названия на ней стену не стирает.
+var unmarked = stamped
+unmarked.passport.moveIn = nil
+unmarked.tasks[0].wall = nil
+unmarked.works?.remarks[0].wall = nil
+unmarked.works?.schedule[0].prep = []
+unmarked.recordChanges(from: stamped, plansChanged: false, at: later)
+check(stamped.passport.moveIn != nil && stamped.tasks[0].wall != nil && stamped.works?.remarks[0].wall != nil && stamped.works?.schedule[0].prep.isEmpty == false, "в образце есть метки на стенах, готовность и переезд")
+for sent in [unmarked, oldPhone(unmarked)] {
+    let got = ProjectWorkspace.merged(local: stamped, remote: sent, now: now)
+    check(got.passport.moveIn == nil && got.tasks[0].wall == nil && got.works?.remarks[0].wall == nil && got.works?.schedule[0].prep.isEmpty == true, "убранные метки не возвращаются")
+    check(got.tasks[1].wall == stamped.tasks[1].wall && got.works?.schedule[1].prep == stamped.works?.schedule[1].prep, "остальные на месте")
+}
+let fresh298 = oldPhone(stamped, "remark:" + stamped.works!.remarks[0].id.uuidString) { $0.works?.remarks[0].title = "Правка" }
+let renamed = ProjectWorkspace.merged(local: stamped, remote: fresh298, now: now)
+check(renamed.works?.remarks[0].title == "Правка" && renamed.works?.remarks[0].wall == stamped.works?.remarks[0].wall, "сборка 298 поправила замечание — стена осталась")
+
 // Третий вошёл по коду, когда последней отправляла прежняя: нового у него нет, у первого оно остаётся.
 let given3 = oldPhone(stamped)
 var third = given3

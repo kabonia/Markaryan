@@ -120,7 +120,7 @@ struct DocEstimateNewView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { if launched == nil { bar } }
         .screenBackground()
-        .pageTitle("Смета по документам").featureIntro(.docEstimate)
+        .pageTitle("По документам").featureIntro(.docEstimate)
         .helperScreen("Смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
         .showsResult(launched.map { ResultAddress(.estimate, id: $0) })
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: docs.count)
@@ -208,44 +208,64 @@ struct DocEstimateNewView: View {
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep).padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
         }
-        documentsCard
+        documentsBlock
         workListCard
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Название объекта").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            TextField("Например: Жилой дом 10×12", text: $title).padding(14).fieldSurface(14)
-            PriceCityRow(plain: true)
+        VStack(spacing: 0) {
+            NavigationLink { DocDecoderView() } label: {
+                MaketActionRowLabel(symbol: "character.book.closed", title: "Непонятные сокращения", detail: "ГКЛ, ППС, п.м. — переведём на простой язык", separator: true)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            PriceCityRow(plain: true).padding(.vertical, 10)
         }
-        .padding(16).softCard()
+        .padding(.horizontal, 14).padding(.vertical, 2).softCard()
+        if hasInput {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Как назвать смету").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                TextField("Например: дом 10×12", text: $title).padding(14).fieldSurface(14)
+            }
+            .padding(16).softCard()
+        }
         proCard
         if let quote, quoteID != nil { quoteCard(quote) }
         if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
         if hasInput { Button("Начать заново") { startOver() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet).frame(minHeight: 44) }
     }
 
-    private var documentsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 2) {
-                SectionHeader("Документы", inCard: true)
-                MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
+    /// Место для файлов: пунктир и папка. Документы — строками под ним, у каждого видно, чем его посчитали.
+    @ViewBuilder private var documentsBlock: some View {
+        Button { Haptics.tap(); importing = true } label: {
+            VStack(spacing: 6) {
+                if reading { ProgressView().controlSize(.large).frame(height: 38) } else {
+                    Image(systemName: "folder").maketFont(30, .regular, relativeTo: .title).foregroundStyle(Theme.accent).frame(height: 38).accessibilityHidden(true)
+                }
+                Text(reading ? "Читаем файлы…" : docs.isEmpty ? "Добавить файлы" : "Добавить ещё").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                if docs.isEmpty { Text("чертёж, задание, Excel, фото листа").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
             }
-            Text("Чертежи, задание или готовая смета: PDF, Excel, фото листов.").font(.subheadline).foregroundStyle(Theme.muted)
-            ForEach(rows: $docs) { $doc in documentRow($doc) }
-            MaketButtonRow {
-                MaketButton(title: "Файл", icon: "doc.badge.plus", primary: false) { importing = true }
-                if Self.hasCamera { MaketButton(title: "Снять лист", icon: "camera", primary: false) { shoot() } }
-                PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { MaketButtonFace(title: "Из галереи", icon: "photo.on.rectangle", kind: .second, wide: false) }
-                    .buttonStyle(PressScaleStyle(scale: 0.97))
+            .padding(.vertical, docs.isEmpty ? 26 : 14).padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.accent.opacity(0.75), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [7, 6]))
             }
-            if busy, launched == nil, quote == nil { HStack(spacing: 10) { ProgressView(); Text("Читаем файлы…").font(.subheadline).foregroundStyle(Theme.muted) } }
-            if pages > 0 {
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98)).disabled(reading)
+        MaketButtonRow {
+            if Self.hasCamera { MaketButton(title: "Снять лист", icon: "camera", primary: false) { shoot() } }
+            PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { MaketButtonFace(title: "Из галереи", icon: "photo.on.rectangle", kind: .second, wide: false) }
+                .buttonStyle(PressScaleStyle(scale: 0.97))
+        }
+        if !docs.isEmpty {
+            VStack(spacing: 10) { ForEach(rows: $docs) { $doc in documentRow($doc) } }
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(String(format: "Листов: %lld из %lld. У каждого документа проверьте вид — его читают по‑своему.".tr, pages, DocAttachment.maxPages))
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
             }
-            NavigationLink { DocDecoderView() } label: { Text("Что значат сокращения").font(.subheadline.weight(.semibold)).maketWordLink() }
-                .frame(minHeight: 44)
         }
-        .padding(16).softCard()
     }
+
+    private var reading: Bool { busy && launched == nil && quote == nil }
 
     private func documentRow(_ doc: Binding<DocAttachment>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -276,20 +296,20 @@ struct DocEstimateNewView: View {
             // Что ИИ в нём прочитает, что пропустить и где ловушки — без сети.
             DocReadingCard(doc: doc)
         }
-        .padding(12).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .padding(14).softCard()
         .transition(.opacity)
     }
 
     private var workListCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Список работ", inCard: true)
-            Text("Нет документов — напишите словами, что нужно сделать.").font(.subheadline).foregroundStyle(Theme.muted)
+            SectionHeader(docs.isEmpty ? "Или напишите словами" : "Добавить словами", inCard: true)
+            Text(docs.isEmpty ? "Нет документов — перечислите, что нужно сделать." : "То, чего нет в документах: вывоз мусора, сроки, особые условия.").font(.subheadline).foregroundStyle(Theme.muted)
             TextEditor(text: $text)
-                .frame(minHeight: 120).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
+                .frame(minHeight: docs.isEmpty ? 120 : 72).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
                 .padding(8).fieldSurface(14)
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
-                        Text("Например: дом 10×12 из газобетона, ленточный фундамент, крыша из металлочерепицы…")
+                        Text(docs.isEmpty ? "Например: дом 10×12 из газобетона, ленточный фундамент, крыша из металлочерепицы…" : "Можно оставить пустым")
                             .font(.body).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
                     }
                 }

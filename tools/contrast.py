@@ -126,5 +126,13 @@ for text, ground in OVERLAYS:
     low = value + 0.005 < 4.5
     bad += low
     print(f"{text:14}{ground:14}{value:8.2f}" + ("   НИЖЕ ПОРОГА" if low else ""))
+# Лист бумаги на тёмном экране: цвета живут в Views/PaperSheet.swift и от темы не зависят.
+PAPER = dict(re.findall(r"static let (\w+) = Theme\.rgb\(0x([0-9A-Fa-f]{6})\)", (ROOT / "Markaryan/Views/PaperSheet.swift").read_text(encoding="utf-8")))
+print("бумага")
+for text, ground in [("ink", "ground"), ("muted", "ground"), ("red", "ground"), ("green", "ground"), ("ink", "redTint"), ("muted", "redTint"), ("red", "redTint"), ("ink", "amberTint"), ("muted", "amberTint")]:
+    value = ratio(parse(f"hex(0x{PAPER[text]})"), parse(f"hex(0x{PAPER[ground]})"), white)
+    low = value + 0.005 < 4.5
+    bad += low
+    print(f"{text:14}{ground:14}{value:8.2f}" + ("   НИЖЕ ПОРОГА" if low else ""))
 print("Все пары проходят." if bad == 0 else f"Ниже порога: {bad}")
 sys.exit(1 if bad else 0)

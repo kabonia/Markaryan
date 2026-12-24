@@ -2073,6 +2073,38 @@ final class ProStudioController: NSObject, ObservableObject {
         SCNTransaction.commit()
     }
 
+    /// «Внутри»: встать в комнате в фокусе там, откуда её видно лучше всего. false — места не нашли (или видим весь дом целиком).
+    func standInside() -> Bool {
+        guard mode == .inside, rooms.indices.contains(focus) else { return false }
+        let room = rooms[focus]
+        func point(_ p: PlanPoint) -> SIMD2<Double> { let q = room.toApartment(p); return SIMD2(q.x, q.y) }
+        let things: [StudioStand.Thing] = room.furniture.compactMap { item in
+            // Ковёр не мешает стоять, люстра и полка — смотреть под ними.
+            let low = item.elevation ?? 0, top = low + item.estimatedHeight
+            guard top > 0.15, low < 1.2 else { return nil }
+            let rect = PlanRect(center: PlanPoint(x: item.x, y: item.y), width: item.width, depth: item.depth, rotation: item.rotation * .pi / 180)
+            return StudioStand.Thing(corners: rect.corners.map(point), tall: top > 1.45)
+        }
+        guard let spot = StudioStand.best(outline: room.plan.outline.map(point), things: things) else { return false }
+        cameraRig.stop()
+        if let old = eyeRoom { eyeRoom = nil; rebuildRoom(old) }
+        cameraPreset = nil
+        let floor = Float(cameraRig.floorHeight)
+        let eye = SIMD3<Float>(Float(spot.eye.x), floor + 1.6, Float(spot.eye.y))
+        let target = SIMD3<Float>(Float(spot.target.x), floor + 1.15, Float(spot.target.y))
+        setLens(StudioLens.eye(aspect: Double(viewAspect)), over: 0.6)
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = reduceMotion ? 0 : 0.7
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
+        camera.simdPosition = eye
+        camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: target)))
+        SCNTransaction.commit()
+        framedRoom = nil
+        pivot = SCNVector3(target.x, target.y, target.z)
+        view?.defaultCameraController.target = pivot
+        return true
+    }
+
     /// Камера на высоте глаз у входной двери комнаты в фокусе — смотрит в комнату.
     private func frameFromDoor() {
         guard rooms.indices.contains(focus) else { return }

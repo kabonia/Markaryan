@@ -149,6 +149,19 @@ for piece in ["Проверка сметы · ООО Ремонт", "В смет
     check(report.contains(piece), "report has «\(piece)»:\n\(report)")
 }
 check(!report.contains("Грунт"), "fair lines do not clutter the letter")
+// Письмо мастеру: вопросами, по пунктам, без обычных строк; мягче — другими словами о том же.
+let straight = small.letter(text, soft: false) ?? "", gentle = small.letter(text, soft: true) ?? ""
+for piece in ["1. Плитка: у вас 3000 ₽/м², по городу около 2000 ₽/м². Почему дороже?", "2. Кабель: что входит в эту цену?", "3. Входит ли это в цену: вывоз мусора?"] {
+    check(straight.contains(piece), "letter has «\(piece)»:\n\(straight)")
+}
+check(gentle.contains("Спасибо за подробную смету") && !gentle.contains("Почему дороже") && gentle.contains("2000 ₽/м²") && !straight.contains("Грунт"), "gentle letter:\n\(gentle)")
+check(QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 1, price: 1)])).letter(text, soft: true) == nil, "nothing to ask")
+func primer(_ name: String, _ amount: Double, _ price: Double = 120) -> QuoteLine { QuoteLine(name: name, kind: "work", unit: "м²", quantity: amount, price: price) }
+func doubled(_ lines: [QuoteLine]) -> Int { QuoteCheckRecord(reading: QuoteReading(lines: lines)).doubles.count }
+check(doubled([primer("Грунтовка стен", 46), primer("Стяжка", 46), primer("Грунтовка под штукатурку", 46)]) == 1, "the same thing twice")
+check(doubled([primer("Грунтовка стен", 46), primer("Грунтовка пола", 18)]) == 0 && doubled([primer("Грунтовка стен", 46), primer("Грунтовка стен", 46)]) == 0
+      && doubled([primer("Грунтовка стен", 46), primer("Грунтовка под штукатурку", 46, 90)]) == 0, "other sizes, prices and rooms are not doubles")
+check(small.sheet(all: false).count == 3 && big.sheet(all: false).count == 12 && big.sheet(all: true).count == big.lines.count, "a long quote is shown in part")
 var rounding = QuoteCheckRecord(reading: QuoteReading(total: 900_000, lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 100, price: 2234.56)]))
 rounding.merge([ask("Плитка", "м²")], answer([row("Плитка", 1000)]), at: may)
 check(near(rounding.exactOverpay, 123_456) && near(rounding.overpay, 123_000) && near(rounding.usualTotal, 777_000), "rough overpay: \(rounding.overpay)")
@@ -442,6 +455,8 @@ check(versus.extra.map(\.name) == ["Вывоз мусора", "Затирка ш
 check(versus.ownMaterials == 82_500, "materials are said in one line, not listed")
 let own8 = versus.rows.reduce(0) { $0 + $1.mine.total }, their8 = versus.rows.reduce(0) { $0 + $1.theirs.total }
 check(near(versus.difference, their8 - own8) && versus.difference > 0 && versus.headline(text) == "Дороже вашей сметы на " + text.money(their8 - own8), "the difference is over common lines only")
+check(near(versus.theirSum, their8) && near(versus.mySum, own8) && versus.biggest?.title == "Оштукатуривание стен по маякам", "sums and the biggest gap: \(versus.biggest?.title ?? "—")")
+check(pair("Грунтование стен")?.differs == true && pair("Установка розеток и выключателей")?.differs == false, "a three percent gap is noise")
 let asked = versus.questions(text) ?? ""
 for line in ["• Покраска стен, 62 м²", "Материалов в вашей смете нет. Кто их покупает?", "• Оштукатуривание стен по маякам: 80 м², по моим размерам 62 м²",
              "• Облицовка пола керамогранитом 600×600: 2400 ₽/м2, в моей смете 1800 ₽/м2", "• Вывоз мусора, 15000 ₽"] { check(asked.contains(line), "questions say «\(line)»: \(asked)") }

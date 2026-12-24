@@ -84,7 +84,7 @@ shoot() {  # папка, приставка маршрута
     case "$item" in *@*) wait="${item##*@}" ;; esac
     xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
     data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
-    [ -z "$data" ] || rm -f "$data/Documents/$name.txt"
+    [ -z "$data" ] || rm -f "$data/Documents/$name.txt" "$data/Documents/shot-ready"
     xcrun simctl launch "$udid" "$bundle" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES \
       -screenshotRoute "$prefix$name" >/dev/null || { echo "не открылся: $prefix$name"; continue; }
     if [ "$name" = nav-selftest ]; then
@@ -93,7 +93,11 @@ shoot() {  # папка, приставка маршрута
       while [ "$left" -gt 0 ] && ! grep -q '^ГОТОВО' "$data/Documents/$name.txt" 2>/dev/null; do sleep 1; left=$((left - 1)); done
       [ ! -f "$data/Documents/$name.txt" ] || cp "$data/Documents/$name.txt" "$SHOTS/$folder-$name.txt"
     else
-      sleep "$wait"
+      # Сначала — пока уйдёт заставка (приложение отмечает это файлом), потом — на сам экран.
+      [ -n "$data" ] || data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
+      left=50
+      while [ "$left" -gt 0 ] && [ ! -f "$data/Documents/shot-ready" ]; do sleep 0.5; left=$((left - 1)); done
+      sleep $((wait > 5 ? wait - 2 : 3))
     fi
     # Экран снят, а приложения уже нет — упало. На снимке это выглядело бы как рабочий стол.
     alive=$(xcrun simctl spawn "$udid" launchctl list 2>/dev/null || true)

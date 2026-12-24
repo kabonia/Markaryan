@@ -181,11 +181,15 @@ enum MoneyText {
         return (value * 100).rounded() / 100
     }
 
-    /// Сумма для поля ввода: «9554», «9554,5» — без пробелов, чтобы её было легко поправить. Ноль — пустое поле.
+    /// Сумма для поля ввода: «9554», «9554,5» — без пробелов, чтобы её было легко поправить; от десяти тысяч — с пробелами
+    /// между тысячами, иначе «1200000» не прочесть. Ноль — пустое поле.
     static func field(_ value: Double) -> String {
         guard value.isFinite, abs(value) >= 0.005 else { return "" }
         let whole = value.rounded()
-        if abs(value - whole) < 0.005 { return String(format: "%.0f", whole) }
-        return String(format: "%.2f", value).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ",")
+        guard abs(value - whole) < 0.005 else { return String(format: "%.2f", value).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ",") }
+        let digits = String(format: "%.0f", abs(whole))
+        guard digits.count > 4 else { return (whole < 0 ? "-" : "") + digits }
+        let grouped = digits.reversed().enumerated().map { ($0.offset > 0 && $0.offset % 3 == 0 ? "\u{00A0}" : "") + String($0.element) }.joined()
+        return (whole < 0 ? "-" : "") + String(grouped.reversed())
     }
 }

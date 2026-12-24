@@ -383,7 +383,7 @@ struct PanoramaCaptureView: View {
     private func step(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon).font(.headline).foregroundStyle(Theme.ink).frame(width: 34, height: 28)
-            Text(text.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(text.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).wholeWords(text.tr)
         }
         .accessibilityElement(children: .combine)
     }

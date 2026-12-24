@@ -104,7 +104,7 @@ struct CarryView: View {
 
     private func ruler(_ title: String, _ key: WritableKeyPath<CarryItem, Double>) -> some View {
         MaketRulerPicker(title: title, value: Binding(get: { item[keyPath: key] }, set: { item[keyPath: key] = $0 }), scale: RulerScale(low: 0.1, high: 3.5, step: 0.01),
-                         text: Self.size, mark: { CalculationEngine.format($0 * 100) })
+                         text: { Units.imperial ? Units.length($0) : String(format: "%lld см".tr, Int(($0 * 100).rounded())) }, mark: { CalculationEngine.format($0 * 100) })
     }
 
     private func turn(_ check: CarryCheck) -> some View {

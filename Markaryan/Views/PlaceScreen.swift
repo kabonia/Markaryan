@@ -62,6 +62,7 @@ struct PlaceScreen: View {
         case .readyRoom: return AnyView(RoomTemplatesView())
         case .houseFromRooms: return AnyView(HouseFromRoomsView())
         case .item3D: return AnyView(PhotoScanHubView())
+        case .pile: return AnyView(PileView())
         case .cameraAccess: return AnyView(MaketCameraScreen())
         default: return nil
         }

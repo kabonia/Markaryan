@@ -187,10 +187,10 @@ enum ScreenshotRoute {
                 HouseTwinEntry(result: Self.sampleHouse(lShape: route.contains("L")),
                                section: HouseSection.allCases.first { route.hasSuffix($0.rawValue) } ?? (route.contains("roof") ? .materials : route.contains("draw") ? .drawings : .finish))
             }
-        } else if route == "photoscan" {
+        } else if route == "photoscan" || route == "photoscan-pro" {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.photoScan")
             let _ = PhotoScanStore.sample()
-            NavigationStack { PhotoScanHubView() }
+            NavigationStack { PhotoScanHubView(demo: route.hasSuffix("pro")) }
         } else if route.hasPrefix("photomodel") {
             NavigationStack {
                 PhotoModelView(item: PhotoScanStore.sample(), initialTool: route.contains("volume") ? .volume : route.contains("measure") ? .measure : .look,
@@ -377,6 +377,8 @@ enum ScreenshotRoute {
         } else if route == "asbuilt-hub" { NavigationStack { PlaceView(.comparePlan) }
         } else if route == "shopping" {
             NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
+        } else if route == "shopping-request" {
+            NavigationStack { ShoppingListView(demo: ShoppingList.sample(), asksStore: true) }
         } else if route == "shopping-trip" {
             CarTripSheet(title: "Закупка".tr, cargo: CarTrip.cargo(ShoppingList.sample().items.filter { !$0.isBought }, reserve: 0)) {}
         } else if route == "shoppingEmpty" {
@@ -949,7 +951,7 @@ struct MaketA2Route: View {
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
         "features": .allFunctions, "advice": .allFunctions, "example": .example, "archive": .archive, "trash": .trash, "object": .objects, "offline": .offline, "nika": .nikaHome, "nika-log": .nikaLog, "morning": .morning, "hands": .handsFree, "hands-step": .handsFree, "space": .space, "join": .joinByCode, "loose": .library(AppStore.looseWorkID),
         "found": .tab(.search), "nothing": .tab(.search), "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
-        "inbox": .inbox, "carry": .carry, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
+        "inbox": .inbox, "carry": .carry, "pile": .pile, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
         "team": .team, "remarks": .remarks, "reports": .reports, "schedule": .schedule, "tasks": .tasks, "acceptance": .acceptance, "find-master": .findMaster,
         "profile": .profile, "credits": .credits, "settings": .settings, "help": .help, "about": .about, "checklists": .checklists, "diary": .diary, "contracts": .contracts,
         "house-yard": .houseYard, "facade": .facade, "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
@@ -970,6 +972,21 @@ struct MaketA2Route: View {
                 case "plan-work": PlaceRoute(place: store.objectWorks.schedule.first { $0.status == .waiting }.map { .work($0.id) } ?? .schedule)
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "leftovers": LeftoversSheet(list: Self.leftovers)
+                case "short": NavigationStack { DocDecoderView() }
+                case "pile-truck": NavigationStack { PileView(shape: .truck, checking: true) }
+                case "pile-long": NavigationStack { PileView(shape: .long) }
+                case "pile-pit": NavigationStack { PileView(shape: .pit) }
+                case "shoot-item": ShootGuide(kind: .item) {}
+                case "shoot-heap": ShootGuide(kind: .heap) {}
+                case "prices": NavigationStack { WorksPriceListView() }
+                case "price-sources": NavigationStack { PriceSourcesView() }
+                case "issued": NavigationStack { ProposalHistoryView() }
+                case "near": NavigationStack { NearbyStoresView() }
+                case "receipt-read":
+                    NavigationStack {
+                        ReceiptScreen(demo: [ReceiptItem(name: "Паркет дуб", sum: 35_100, count: 9, unit: "уп"), ReceiptItem(name: "Подложка 3 мм", sum: 2_400), ReceiptItem(name: "Клей 7 кг", sum: 3_150),
+                                             ReceiptItem(name: "Перчатки", sum: 290), ReceiptItem(name: "Шоколад", sum: 118), ReceiptItem(name: "Дрель‑шуруповёрт", sum: 7_990)], shop: "Леруа Мерлен")
+                    }
                 case "member": if let member = store.projectTeam.first { NavigationStack { TeamMemberPage(memberID: member.id) } }
                 case "pay-plan": PaymentPlanSheet(current: [], contractSum: 0, estimate: 1_200_000)
                 case "flat": PlaceRoute(place: .objectMap)
@@ -999,6 +1016,12 @@ struct MaketA2Route: View {
         case "advice": AllFunctionsView.startsAdvising = true
         case "plan", "plan-work": fillSchedule()
         case "warranties": fillWarranties()
+        case "issued":
+            let history = ProposalHistoryStore.shared
+            for (days, name, what, sum, answer) in [(6.0, "Тимур", "Кухня", 412_000.0, nil), (12, "Рустем", "Ванная", 286_500, ProposalRecord.Answer.accepted), (0, "Алина", "Гостиная", 325_266, nil)] {
+                history.add(ProposalRecord(number: "КП-2026-00" + String(Int(sum) % 100), date: Date().addingTimeInterval(-days * 86_400), estimateTitle: what, customer: ProposalCustomer(name: name), total: sum))
+                if let id = history.records.first?.id, let answer { history.answered(id, answer) }
+            }
         case "member":
             fillSchedule()
             let name = store.projectTeam.first?.name ?? "Олег"

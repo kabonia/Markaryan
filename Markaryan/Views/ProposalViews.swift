@@ -208,18 +208,8 @@ struct ProposalExportSheet: View {
 
     private var headerSection: some View {
         Section {
-            HStack(spacing: 14) {
-                GradientIconTile("signature", size: 52)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(result.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                    Text(CalculationEngine.money(current.totals.typical.total)).font(.system(.title3, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink)
-                    if abs(current.totals.typical.total - result.totals.typical.total) > 0.5 {
-                        Text(String(format: "В смете: %@".tr, CalculationEngine.money(result.totals.typical.total)))
-                            .font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
-                    }
-                }
-            }
-            .padding(.vertical, 4)
+            ProposalPaper(result: current, details: details, profile: store.profile, logo: store.logo, was: result.totals.typical.total)
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             if form.isChanged {
                 HStack {
                     Label("Правки сохранены", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(Theme.success)
@@ -471,6 +461,68 @@ struct ProposalExportSheet: View {
     }
 }
 
+/// Первый лист предложения, как его увидит заказчик: чьё, на что, разделы, итог, гарантия и оплата. Меняется вместе с анкетой.
+struct ProposalPaper: View {
+    let result: DocEstimateResult
+    let details: ProposalDetails
+    let profile: ProposalProfile
+    let logo: UIImage?
+    /// Сколько в смете без правок.
+    var was: Double? = nil
+
+    private var maker: String { profile.isFilled ? profile.company : Brand.name }
+    private var total: Double { result.totals.typical.total }
+    private var rows: [(title: String, sum: Double)] {
+        let all = result.sections.map { (title: $0.title.tr, sum: $0.total) }
+        var out = all.count > 7 ? Array(all.prefix(6)) : all
+        if all.count > 7 { out.append((title: String(format: "Ещё разделов: %lld".tr, all.count - 6), sum: all.dropFirst(6).reduce(0) { $0 + $1.sum })) }
+        let rest = total - all.reduce(0) { $0 + $1.sum }
+        if abs(rest) >= 1 { out.append((title: "Доставка, запас и налоги".tr, sum: rest)) }
+        return out
+    }
+    private var foot: String {
+        let pay = details.paymentStages.isEmpty ? profile.paymentTerms : PaymentStagesEditor.summary(details.paymentStages)
+        return [profile.warranty, pay].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        PaperCard {
+            HStack(spacing: 12) {
+                Group {
+                    if let logo { Image(uiImage: logo).resizable().scaledToFit() } else {
+                        Text(verbatim: MWAvatar.initials(maker)).font(.callout.weight(.bold)).foregroundStyle(PaperTone.ink)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.fill)
+                    }
+                }
+                .frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: maker).font(.subheadline.weight(.bold)).foregroundStyle(PaperTone.ink)
+                    if !result.city.isEmpty { Text(verbatim: result.city).font(.footnote).foregroundStyle(PaperTone.muted) }
+                }
+                Spacer(minLength: 6)
+                if !details.number.isEmpty { Text(verbatim: "№ " + details.number).font(.footnote).foregroundStyle(PaperTone.muted).multilineTextAlignment(.trailing) }
+            }
+            Text(result.title.tr).maketFont(20, .bold, relativeTo: .title3).tracking(-0.3).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 14).padding(.bottom, 8)
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                PaperLine()
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: row.title).font(.subheadline).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Text(verbatim: CalculationEngine.format(row.sum.rounded())).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(PaperTone.ink).lineLimit(1).fixedSize()
+                }
+                .padding(.vertical, 9)
+                .accessibilityElement(children: .combine)
+            }
+            PaperTotal(title: "Итого", sum: CalculationEngine.money(total))
+            if let was, abs(was - total) > 0.5 {
+                Text(String(format: "В смете: %@".tr, CalculationEngine.money(was))).font(.footnote).monospacedDigit().foregroundStyle(PaperTone.muted).padding(.top, 4)
+            }
+            if !foot.isEmpty { Text(verbatim: foot).font(.footnote).foregroundStyle(PaperTone.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 10) }
+        }
+    }
+}
+
 // MARK: - Позиции и цены
 
 /// Позиции сметы для КП: название, количество и своя цена работы за единицу. Правки — только для этого КП.
@@ -612,7 +664,16 @@ struct ProposalHistoryView: View {
                 if history.records.isEmpty {
                     MaketEmptyState(symbol: "tray", title: "Пока ничего не выдавали", text: "Сделаете PDF предложения — он появится здесь: отправить ещё раз, изменить или скопировать.")
                 }
-                ForEach(history.records) { record in row(record) }
+                if let late = ProposalRecord.toRemind(history.records) { remind(late.record, days: late.days) }
+                if !history.records.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(history.records.enumerated()), id: \.element.id) { index, record in
+                            if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 72) }
+                            row(record)
+                        }
+                    }
+                    .softCard()
+                }
             }
             .padding(20)
             .readableWidth()
@@ -624,7 +685,7 @@ struct ProposalHistoryView: View {
     }
 
     private func row(_ record: ProposalRecord) -> some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .center, spacing: 4) {
             Button { open(record.pdfURL ?? record.tableURL) } label: { face(record) }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 .disabled(record.pdfURL == nil && record.tableURL == nil)
@@ -633,24 +694,79 @@ struct ProposalHistoryView: View {
             }
             .accessibilityLabel(Text("Ещё"))
         }
-        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 12)
-        .softCard()
+        .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 12)
     }
 
+    private func name(_ record: ProposalRecord) -> String {
+        let name = record.customer.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? record.number : name
+    }
+
+    /// Кому, на что и сколько; справа — чем кончилось.
     private func face(_ record: ProposalRecord) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(record.number).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
-                Text(MoneyText.short(record.total)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+        HStack(spacing: 12) {
+            MWAvatar(name: name(record), size: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: name(record) + ", " + record.estimateTitle.tr).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(verbatim: MoneyText.short(record.total) + " · " + about(record)).font(.subheadline).foregroundStyle(Theme.muted)
+                stamp(record)
             }
-            Text(record.estimateTitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
-            Text([record.date.formatted(date: .abbreviated, time: .omitted), record.customer.isEmpty ? "" : record.customer.summary].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.subheadline).foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func about(_ record: ProposalRecord) -> String {
+        switch record.stage() {
+        case .waiting(0): return "отправлено сегодня".tr
+        case .silent(let days): return String(format: "молчит, дней: %lld".tr, days)
+        default: return record.date.formatted(date: .abbreviated, time: .omitted)
+        }
+    }
+
+    @ViewBuilder private func stamp(_ record: ProposalRecord) -> some View {
+        switch record.stage() {
+        case .accepted: StatusTag("принято", kind: .success)
+        case .declined: StatusTag("отказ", kind: .neutral)
+        case .waiting: StatusTag("ждём ответа", kind: .neutral)
+        case .silent: StatusTag("напомнить", kind: .warning)
+        }
+    }
+
+    /// Молчит пять дней — готовые слова одним касанием.
+    private func remind(_ record: ProposalRecord, days: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: String(format: "%@ молчит, дней: %lld".tr, name(record), days)).font(.cardTitle).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text("Напомните: часто предложение просто потерялось в сообщениях.").font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            MaketButtonRow {
+                ShareLink(item: reminder(record)) { MaketButtonFace(title: "Напомнить", icon: "paperplane") }.buttonStyle(PressScaleStyle(scale: 0.97))
+                Menu { answers(record) } label: { MaketButtonFace(title: "Уже ответил", icon: "checkmark", kind: .second) }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+    }
+
+    private func reminder(_ record: ProposalRecord) -> String {
+        let person = record.customer.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hello = person.isEmpty ? "Здравствуйте!".tr : String(format: "Здравствуйте, %@!".tr, person)
+        let what = String(format: "Это о предложении %@ от %@ на %@. Удалось посмотреть? Отвечу на вопросы.".tr,
+                          record.number, record.date.formatted(date: .long, time: .omitted), CalculationEngine.money(record.total))
+        return hello + " " + what
+    }
+
+    @ViewBuilder private func answers(_ record: ProposalRecord) -> some View {
+        if record.answer != .accepted { Button { answer(record, .accepted) } label: { Label("Заказчик согласен", systemImage: "checkmark.circle") } }
+        if record.answer != .declined { Button { answer(record, .declined) } label: { Label("Заказчик отказался", systemImage: "xmark.circle") } }
+        if record.answer != nil { Button { answer(record, nil) } label: { Label("Ещё не ответил", systemImage: "clock") } }
+    }
+
+    private func answer(_ record: ProposalRecord, _ value: ProposalRecord.Answer?) {
+        Haptics.selection()
+        withAnimation(.snappy) { history.answered(record.id, value) }
     }
 
     /// Старые записи знают только свой PDF: изменить и скопировать их не из чего.
@@ -661,6 +777,9 @@ struct ProposalHistoryView: View {
             Button { edit(record, copy: false) } label: { Label("Изменить и выдать новое", systemImage: "square.and.pencil") }
             Button { edit(record, copy: true) } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
         }
+        Divider()
+        answers(record)
+        Divider()
         Button(role: .destructive) {
             if let index = history.records.firstIndex(where: { $0.id == record.id }) { history.remove(atOffsets: IndexSet(integer: index)) }
         } label: { Label("Удалить", systemImage: "trash") }

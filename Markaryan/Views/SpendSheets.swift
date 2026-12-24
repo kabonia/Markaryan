@@ -64,13 +64,14 @@ struct SpendForm: View {
 
     private enum Field { case what, payee }
 
-    init(line: SpendLine?, article: String?) {
+    /// `payee` — кому, когда это уже известно: «Заплатить» в карточке мастера.
+    init(line: SpendLine?, article: String?, payee: String = "") {
         self.line = line
         let record = line?.record
         let isRest = line?.origin == .rest
         _sum = State(initialValue: isRest ? "" : MoneyText.field(abs(record?.amount ?? 0)))
         _what = State(initialValue: record?.what ?? "")
-        _payee = State(initialValue: record?.payee ?? "")
+        _payee = State(initialValue: record?.payee ?? payee)
         _payer = State(initialValue: record?.payer ?? "")
         _date = State(initialValue: line == nil || isRest ? Date() : record?.date)
         _article = State(initialValue: article)

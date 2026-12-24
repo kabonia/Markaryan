@@ -1228,8 +1228,15 @@ private enum AssistantRules {
         return nil
     }
 
+    /// «Сколько кубов в куче», «объём кучи песка» — счёт по размерам, работает на любом iPhone; снять камерой — с того же экрана.
+    static func pile(_ w: AssistantWords) -> Bool {
+        w.has(["куч"]) && w.has(["объем", "куб", "кубов", "кубометр", "сколько"]) && !w.has(["потрат", "стоит", "стоил"])
+            || w.all(["pile", "volume"]) || w.all(["pile", "much"]) || w.all(["montón", "volumen"])
+    }
+
     /// Фразы‑вопросы, которые на самом деле — функции приложения.
     static func questionFeature(_ w: AssistantWords) -> String? {
+        if pile(w) { return "pile" }
         if w.all(["сколько", "стоит", "дизайн"]) || w.all(["how", "much", "design"]) { return "market" }
         if asksRepairCost(w) { return "fullEstimate" }
         if asksHouseCost(w) { return "houseEstimate" }
@@ -1641,8 +1648,9 @@ private enum AssistantRules {
     // MARK: Скан и рулетка
 
     static func scan(_ w: AssistantWords, studioActive: Bool) -> AssistantCommand? {
+        if pile(w) { return .openFeature("pile") }
         let scanVerbs = ["скан", "сканир", "отскан", "проскан", "лидар", "обмер", "обойди", "обойти", "scan", "lidar"]
-        if w.all(["3d", "фото"]) || w.has(["фотоскан", "фото3d"]) || w.all(["объем", "куч"]) || w.has(["предмет"]) && w.has(["3d", "скан", "сканир", "отсканир", "фото"])
+        if w.all(["3d", "фото"]) || w.has(["фотоскан", "фото3d"]) || w.has(["предмет"]) && w.has(["3d", "скан", "сканир", "отсканир", "фото"])
             || w.all(["photo", "3d"]) || w.all(["object", "scan"]) || w.all(["3d", "копи"]) || w.all(["3d", "copy"]) {
             return .scan(.photo)
         }

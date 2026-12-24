@@ -50,7 +50,10 @@ struct ContributionsView: View {
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
                     let paint = Self.paints[index % Self.paints.count]
                     VStack(spacing: 6) {
-                        Text(verbatim: MoneyText.short(person.sum)).maketFont(28, .light, relativeTo: .title, digits: true).tracking(-1).lineLimit(1).minimumScaleFactor(0.4)
+                        // Узкой доле — только имя: сумма есть в списке ниже, а мелко её не прочесть.
+                        if room * CGFloat(person.share) > 76 {
+                            Text(verbatim: MoneyText.short(person.sum)).maketFont(28, .light, relativeTo: .title, digits: true).tracking(-1).lineLimit(1).minimumScaleFactor(0.55)
+                        }
                         Text(verbatim: name(person.name)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .foregroundStyle(paint.ink)

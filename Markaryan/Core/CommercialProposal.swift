@@ -223,6 +223,39 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
     var draftFile: String? = nil
     /// Из какой сметы (`ProposalDraftStore`): по названию смету не отличить — у двух квартир оно одинаковое.
     var source: String? = nil
+    /// Что ответил заказчик; nil — пока молчит.
+    var answer: Answer? = nil
+
+    enum Answer: String, Codable { case accepted, declined }
+
+    /// Чем кончилось: ответил, ждём или пора напомнить.
+    enum Stage: Equatable {
+        case accepted, declined
+        /// Отправлено только что: дней прошло 0…4.
+        case waiting(Int)
+        /// Молчит пять дней и больше.
+        case silent(Int)
+    }
+    static let patience = 5
+
+    func stage(now: Date = Date(), calendar: Calendar = .current) -> Stage {
+        switch answer {
+        case .accepted: return .accepted
+        case .declined: return .declined
+        case nil:
+            let days = max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0)
+            return days >= Self.patience ? .silent(days) : .waiting(days)
+        }
+    }
+
+    /// Кому напомнить первым: дольше всех молчит из тех, у кого есть имя или телефон; старше двух месяцев — уже не ждём.
+    static func toRemind(_ records: [ProposalRecord], now: Date = Date()) -> (record: ProposalRecord, days: Int)? {
+        records.compactMap { record -> (record: ProposalRecord, days: Int)? in
+            guard case .silent(let days) = record.stage(now: now), days <= 60, !record.customer.name.trimmed.isEmpty || !record.customer.phone.trimmed.isEmpty else { return nil }
+            return (record, days)
+        }
+        .max { $0.days < $1.days }
+    }
 
     init(number: String, date: Date = Date(), estimateTitle: String, customer: ProposalCustomer, total: Double, pdfFile: String? = nil) {
         self.number = number; self.date = date; self.estimateTitle = estimateTitle; self.customer = customer; self.total = total
@@ -282,6 +315,7 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
         tableFile = try? c.decodeIfPresent(String.self, forKey: .tableFile)
         draftFile = try? c.decodeIfPresent(String.self, forKey: .draftFile)
         source = try? c.decodeIfPresent(String.self, forKey: .source)
+        answer = try? c.decodeIfPresent(Answer.self, forKey: .answer)
     }
 }
 
@@ -333,6 +367,12 @@ final class ProposalHistoryStore: ObservableObject {
         let year = ProposalNumbering.year(Date())
         guard let sequence = ProposalNumbering.sequence(of: number, year: year) else { return false }
         return sequence <= ProposalNumbering.last(year: year)
+    }
+
+    /// Заказчик ответил — или передумали отмечать.
+    func answered(_ id: UUID, _ answer: ProposalRecord.Answer?) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        records[index].answer = answer
     }
 
     /// Предложение выдано: номер занят, PDF, таблица и то, чем его можно изменить, — в «Выданных».

@@ -128,5 +128,9 @@ struct RulerScale: Equatable {
     }
 
     func value(_ index: Int) -> Double { ((low + Double(index) * step) * 1_000).rounded() / 1_000 }
-    func isMajor(_ index: Int) -> Bool { index % major == 0 }
+    /// Крупные деления — на круглых числах, где бы линейка ни начиналась: 9, 10, 11, а не 9,1 и 10,1.
+    func isMajor(_ index: Int) -> Bool {
+        let big = value(index) / (step * Double(major))
+        return abs(big - big.rounded()) < 1e-6
+    }
 }

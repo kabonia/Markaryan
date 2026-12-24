@@ -369,6 +369,8 @@ struct CreditsSummaryCard: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 16) { cells.fixedSize(horizontal: true, vertical: false); Spacer(minLength: 0) }
+            // Три числа рядом: подписи — в две строки. Крупный шрифт — столбиком.
+            HStack(alignment: .top, spacing: 10) { cells.frame(minWidth: 92, maxWidth: .infinity, alignment: .leading) }
             VStack(alignment: .leading, spacing: 12) { cells }
         }
         .maketHero(padding: 18)

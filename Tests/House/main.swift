@@ -53,6 +53,10 @@ check(l.walls.allSatisfy { w in abs(w.outward.dot(w.direction)) < 1e-9 }, "L wal
 
 // 4. Солнце: Москва, 21 июня, истинный полдень ≈ 09:31 UTC — высота 90 − 55,75 + 23,44, на юге.
 let f = ISO8601DateFormatter()
+for lon in [37.62, -122.4, 131.9] {
+    let open = TwinSun.position(date: TwinSun.clear(longitude: lon), latitude: 50, longitude: lon)
+    check(open.elevation > 45 && open.azimuth > 100 && open.azimuth < 175, "дом открывается при солнце с юго‑востока: \(open)")
+}
 let june = TwinSun.position(date: f.date(from: "2026-06-21T09:31:00Z")!, latitude: 55.75, longitude: 37.62)
 near(june.elevation, 57.69, 0.7, "June noon elevation Moscow"); near(june.azimuth, 180, 4, "June noon azimuth")
 let dec = TwinSun.position(date: f.date(from: "2026-12-21T09:31:00Z")!, latitude: 55.75, longitude: 37.62)

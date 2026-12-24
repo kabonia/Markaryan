@@ -252,5 +252,18 @@ for (phrase, layer, room, drill) in [("Где нельзя сверлить на
     check(command == .openFeature("engineering") && phone == command && server?.layer == layer && server?.room == room && server?.noDrill == drill && AssistantEngineering.pending?.room == room && AssistantEngineering.pending?.noDrill == drill, "«\(phrase)»: \(String(describing: server))")
 }
 
+// Задача одной строкой: срок, час и человек — из слов, остальное — название.
+let crew = ["Олег Иванов", "Николай, плитка", "Ильдар"]
+func task(_ text: String, _ list: [String] = crew) -> TaskPhrase { TaskPhrase(text, people: list, now: now, calendar: calendar) }
+let buy = task("Завтра купить затирку")
+check(buy.title == "Купить затирку" && buy.due == day(12, 23) && !buy.timed && buy.person == nil, "task by day: \(buy)")
+let keys = task("Олегу в пятницу в 10 забрать ключи")
+check(keys.title == "Забрать ключи" && keys.person == 0 && keys.timed && keys.due == calendar.date(byAdding: .hour, value: 10, to: day(12, 25)), "task by person and hour: \(keys)")
+check(task("Ильдар, проверь щит").person == 2 && task("Ильдар, проверь щит").title == "Проверь щит", "addressed by comma: \(task("Ильдар, проверь щит"))")
+check(task("Ильдар приедет за деньгами").person == nil && task("Ильдар приедет за деньгами").title == "Ильдар приедет за деньгами", "about a person, not to a person")
+check(task("Николаю показать образцы").person == 1 && task("Сергею позвонить").person == nil && task("Олегу", crew) == task("олегу") && task("Олегу").person == nil, "known people only; a bare name stays a title")
+check(task("Спросить про балкон").due == nil && task("завтра").title == "Завтра" && task("завтра").due == nil && task("  ").title.isEmpty, "no date, a bare date, nothing")
+check(task("Олегу забрать", ["Олег Иванов", "Олег, маляр"]).person == nil, "two of them — nobody")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

@@ -37,6 +37,7 @@ for (typed, sum) in [("9 554,50", 9_554.5), ("9554.5", 9_554.5), ("12,500", 12_5
 }
 check(MoneyText.input("") == nil && MoneyText.input("сколько") == nil && MoneyText.input("₽") == nil && MoneyText.input("99999999999999") == nil, "не сумма")
 check(MoneyText.field(0) == "" && MoneyText.field(9_554) == "9554" && MoneyText.input(MoneyText.field(9_554.5)) == 9_554.5, "сумма в поле")
+check(MoneyText.field(1_200_000) == "1\u{00A0}200\u{00A0}000" && MoneyText.field(15_300) == "15\u{00A0}300" && MoneyText.input(MoneyText.field(1_200_000)) == 1_200_000 && MoneyText.input(MoneyText.field(735_120)) == 735_120, "крупная сумма читается и разбирается обратно")
 check(MoneyText.short(.nan) == "—" && MoneyText.span(1, .infinity) == "—" && MoneyText.fromTo(.nan, 1) == "—", "не число")
 check(MoneyText.full(320_000.4) == "320\(nb)000\(nb)₽", MoneyText.full(320_000.4))
 check(MoneyText.span(195_000, 265_000) == "195–265\(nb)тыс.\(nb)₽", MoneyText.span(195_000, 265_000))

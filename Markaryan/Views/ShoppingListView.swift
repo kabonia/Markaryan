@@ -114,11 +114,12 @@ struct ShoppingListView: View {
 
     private let io = ShoppingListStore()
 
-    init(demo: ShoppingList? = nil, importing: ShoppingImportPayload? = nil, scansAtOnce: Bool = false) {
+    init(demo: ShoppingList? = nil, importing: ShoppingImportPayload? = nil, scansAtOnce: Bool = false, asksStore: Bool = false) {
         self.scansAtOnce = scansAtOnce
         self.demo = demo
         self.incoming = importing
         if let demo { _list = State(initialValue: demo) }
+        if asksStore { _sheet = State(initialValue: .storeRequest) }
     }
 
     /// Совпадает с ключом шага «Закупка» на экране объекта (`ShoppingListStore().progress(object.uuidString)`).
@@ -1205,6 +1206,49 @@ struct ShoppingWhereToBuySheet: View {
 
 // MARK: - «Заявка в магазин»
 
+/// Заявка, какой её увидит продавец: список с количеством и строка о доставке. Меняется вместе с анкетой под ней.
+private struct StoreRequestPaper: View {
+    let list: ShoppingList
+    let options: StoreRequestOptions
+    @State private var all = false
+    private static let short = 8
+
+    var body: some View {
+        let items = list.requestItems(options), shown = all ? items : Array(items.prefix(Self.short))
+        PaperCard {
+            Text(verbatim: list.title.isEmpty ? "Заявка".tr : "Заявка".tr + ", " + list.title.tr).maketFont(19, .bold, relativeTo: .title3).tracking(-0.3).foregroundStyle(PaperTone.ink)
+                .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+            ForEach(shown) { item in
+                PaperLine()
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: item.name.tr).font(.subheadline).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Text(verbatim: item.countText(item.remainingCount(reserve: list.reserve))).font(.subheadline.weight(.bold)).foregroundStyle(PaperTone.ink).multilineTextAlignment(.trailing)
+                }
+                .padding(.vertical, 9)
+                .accessibilityElement(children: .combine)
+            }
+            PaperLine()
+            if shown.count < items.count {
+                Button { Haptics.selection(); withAnimation(.snappy) { all = true } } label: {
+                    Text(verbatim: String(format: "Показать все строки: %lld".tr, items.count)).font(.subheadline.weight(.semibold)).foregroundStyle(PaperTone.ink).underline()
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if !terms.isEmpty {
+                Text(verbatim: terms).font(.footnote).foregroundStyle(PaperTone.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            }
+        }
+    }
+
+    /// Всё, что в письме после списка: доставка, аналоги, счёт, контакт.
+    private var terms: String {
+        let parts = list.requestText(options: options).components(separatedBy: "\n\n")
+        return parts.count > 1 ? parts.dropFirst().joined(separator: "\n") : ""
+    }
+}
+
 /// Список покупок продавцу или снабженцу: «Прошу выставить счёт и посчитать доставку», нумерованные позиции в упаковках,
 /// доставка (адрес, дата, этаж и лифт), счёт на компанию, контакт; таблица CSV для Excel. Цен в заявке нет — их называет магазин.
 private struct StoreRequestSheet: View {
@@ -1275,11 +1319,11 @@ private struct StoreRequestSheet: View {
     var body: some View {
         NavigationStack {
             MaketForm {
+                Section { StoreRequestPaper(list: list, options: options).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 whatSection
                 deliverySection
                 invoiceSection
                 recipientSection
-                previewSection
                 sendSection
             }
             .pageTitle("Заявка в магазин")
@@ -1382,18 +1426,12 @@ private struct StoreRequestSheet: View {
         }
     }
 
-    private var previewSection: some View {
+    @ViewBuilder private var sendSection: some View {
         Section {
-            Text(verbatim: text).font(.footnote).foregroundStyle(Theme.ink).textSelection(.enabled)
             Toggle("Приложить таблицу (CSV)", isOn: $attachCSV)
-        } header: {
-            Text("Текст заявки")
         } footer: {
             Text("Таблица откроется в Excel и Numbers. В SMS и Telegram уходит только текст.")
         }
-    }
-
-    @ViewBuilder private var sendSection: some View {
         Section {
             if let phone = recipient?.phone, let sms = PhoneRU.smsURL(phone, body: text) {
                 Button { launch(sms) } label: { Label("SMS", systemImage: "message.fill") }

@@ -31,6 +31,8 @@ check(abs(scale.moved(from: 5, by: -90) - 6) < 0.0001 && scale.moved(from: 5, by
 let ticks = scale.ticks(at: 5, width: 180)
 check(ticks.contains { $0.index == 30 && abs($0.x) < 0.001 } && ticks.count == 21, "видимые деления: \(ticks.count)")
 check(scale.value(30) == 5 && scale.isMajor(30) && !scale.isMajor(31), "числа у крупных делений")
+let odd = RulerScale(low: 0.1, high: 20, step: 0.1)
+check((0...odd.count).filter(odd.isMajor).prefix(3).map(odd.value) == [1, 2, 3] && RulerScale(low: 1, high: 300, step: 1).isMajor(99), "крупные деления — на круглых числах, а не через десять от края")
 check(scale.ticks(at: 2, width: 180).first?.index == 0, "у края пусто слева")
 
 print(failures == 0 ? "cost tower tests OK" : "FAILED \(failures)")

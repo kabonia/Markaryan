@@ -134,7 +134,7 @@ struct MoneyHubView: View {
                 Text("Ремонт обойдётся").font(.body).foregroundStyle(Theme.muted)
                 Text(verbatim: range.map { $0.high < 1 ? "У комнат нет размеров".tr : MoneyText.fromTo($0.low, $0.high) } ?? "Считаем…".tr)
                     .maketFont(42, .light, relativeTo: .largeTitle, digits: true).tracking(-1.8).foregroundStyle(Theme.ink)
-                    .lineLimit(2).minimumScaleFactor(0.5)
+                    .lineLimit(1).minimumScaleFactor(0.5)
                 Text("Начнёте тратить — здесь будет видно, сколько уже ушло").font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }

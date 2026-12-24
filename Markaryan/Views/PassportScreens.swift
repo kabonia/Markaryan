@@ -44,6 +44,7 @@ struct ObjectPassportView: View {
                 MaketFormHeader("Объект")
             }
             PassportAddressSection()
+            PassportEntrySection()
             ObjectKindPassportSection()
             Section { rows }
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -97,6 +98,49 @@ struct ObjectPassportView: View {
 
     private var warranty: String? {
         store.warrantyUntil.map { String(format: "Гарантия до %@".tr, $0.formatted(.dateTime.day().month(.abbreviated).year())) }
+    }
+}
+
+/// «Как попасть»: домофон, ключи, часы шума и лифт — и всё это мастеру одним сообщением.
+private struct PassportEntrySection: View {
+    @EnvironmentObject private var store: AppStore
+
+    private var entry: ObjectEntry { store.passport.entry ?? ObjectEntry() }
+
+    private func field(_ key: WritableKeyPath<ObjectEntry, String>) -> Binding<String> {
+        Binding(get: { entry[keyPath: key] }, set: { text in
+            var next = entry
+            next[keyPath: key] = text
+            store.passport.entry = next.isEmpty ? nil : next
+        })
+    }
+
+    var body: some View {
+        Section {
+            row("lock", "Код домофона", "47К1289", \.code)
+            row("key", "Ключи", "у кого лежат", \.keys)
+            row("speaker.wave.2", "Шуметь можно", "с 9 до 13 и с 15 до 19", \.quiet)
+            row("arrow.up.arrow.down", "Лифт", "грузовой до 21:00", \.lift)
+            if !entry.isEmpty, let text = entry.message(address: store.passport.address, floor: store.passport.floor, { $0.tr }) {
+                ShareLink(item: text) { Label("Отправить мастеру", systemImage: "paperplane") }
+            }
+        } header: {
+            MaketFormHeader("Как попасть")
+        } footer: {
+            Text("Код и ключи видны только на этом iPhone. Часы шума в каждом городе и доме свои — спросите управляющую компанию.")
+        }
+    }
+
+    private func row(_ symbol: String, _ title: String, _ prompt: String, _ key: WritableKeyPath<ObjectEntry, String>) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.body.weight(.medium)).foregroundStyle(Theme.accent).frame(width: 26).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
+                TextField(prompt.tr, text: field(key)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).autocorrectionDisabled().submitLabel(.done)
+                    .accessibilityLabel(Text(title.tr))
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -323,27 +367,66 @@ struct ChecklistView: View {
         return text.contains("Москва") || text.localizedCaseInsensitiveContains("Moscow")
     }
 
+    /// Открытый этап; nil — первый, где ещё есть что проверить.
+    @State private var picked: String?
+    private var current: ControlChecklistGroup? {
+        groups.first { $0.title == picked } ?? groups.first { left($0) > 0 } ?? groups.last
+    }
+
+    private func left(_ group: ControlChecklistGroup) -> Int { group.items.filter { !store.checklistDone.contains($0.key) }.count }
+
+    /// Сначала этап, который идёт сейчас: остальные — строками, открываются касанием.
     var body: some View {
-        MaketList {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(String(format: "Проверено: %lld из %lld".tr, done, keys.count)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                    MaketRuler(progress: Double(done) / Double(max(1, keys.count)))
-                        .accessibilityHidden(true)
+                    Text(verbatim: String(format: "Проверено: %lld из %lld".tr, done, keys.count)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                    MaketRuler(progress: Double(done) / Double(max(1, keys.count))).accessibilityHidden(true)
                 }
-                .padding(.vertical, 6)
-            }
-            ForEach(groups, id: \.title) { group in
-                Section(group.title.tr) {
-                    ForEach(group.items, id: \.key) { item in row(item) }
+                .padding(16).softCard()
+                if let current { stage(current) }
+                let rest = groups.filter { $0.title != current?.title }
+                if !rest.isEmpty {
+                    SectionHeader("Другие этапы").padding(.top, 4)
+                    MaketActionGroup {
+                        ForEach(rest, id: \.title) { group in
+                            MaketActionRow(symbol: left(group) == 0 ? "checkmark.circle" : "list.bullet", title: group.title, detail: words(group), separator: group.title != rest.last?.title) {
+                                withAnimation(.snappy) { picked = group.title }
+                            }
+                        }
+                    }
                 }
+                Text("Это ваш личный список. Он не заменяет проект, технадзор и условия договора.").captionStyle().fixedSize(horizontal: false, vertical: true)
             }
-            Section {
-                Text("Это ваш личный список. Он не заменяет проект, технадзор и условия договора.").font(.footnote).foregroundStyle(Theme.muted)
-            }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            .readableWidth()
         }
+        .scrollIndicators(.hidden)
+        .screenBackground()
         .pageTitle("Что проверять")
         .helperScreen("Что проверять по ходу ремонта")
+    }
+
+    private func words(_ group: ControlChecklistGroup) -> String {
+        left(group) == 0 ? "всё проверено".tr : String(format: "осталось: %lld".tr, left(group))
+    }
+
+    private func stage(_ group: ControlChecklistGroup) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(verbatim: words(group)).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.accentTint)
+            ForEach(group.items, id: \.key) { item in
+                row(item).padding(.horizontal, 16).padding(.vertical, 8)
+                if item.key != group.items.last?.key { MWDivider().padding(.leading, 58) }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .softCard()
     }
 
     private func row(_ item: ControlChecklistItem) -> some View {
@@ -351,7 +434,8 @@ struct ChecklistView: View {
         return Button { Haptics.tap(); store.toggleChecklist(item.key) } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: checked ? "checkmark.circle.fill" : "circle").font(.title2)
-                    .foregroundStyle(checked ? Theme.success : Theme.faint)
+                    .symbolRenderingMode(checked ? .palette : .monochrome)
+                    .foregroundStyle(checked ? Theme.onAccent : Theme.faint, Theme.fill)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title.tr).font(.body).foregroundStyle(checked ? Theme.muted : Theme.ink)
                     if item.isNoiseRule { noise }
@@ -380,6 +464,7 @@ struct ChecklistView: View {
 struct ConstructionDiaryView: View {
     @EnvironmentObject private var store: AppStore
     @State private var editing: DiaryDraft?
+    @State private var query = ""
 
     var body: some View {
         Group {
@@ -401,32 +486,60 @@ struct ConstructionDiaryView: View {
         .helperScreen("Дневник")
     }
 
+    /// Дни, новые сверху; сверху — поиск: «кто обещал дверь?» находит и «привезёт двери 28‑го».
     private var list: some View {
-        MaketList {
-            Section {
-                ForEach(store.diary) { item in
-                    Button { Haptics.tap(); editing = DiaryDraft(item) } label: { row(item) }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(Text("Изменить запись"))
-                        .swipeActions { Button(role: .destructive) { store.deleteDiary(item.id) } label: { Label("Удалить", systemImage: "trash") } }
+        let days = DiarySearch.days(DiarySearch.find(query, in: store.diary))
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
+                    TextField("Кто обещал дверь?", text: $query).submitLabel(.search).autocorrectionDisabled()
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
+                            .accessibilityLabel(Text("Очистить"))
+                    }
                 }
-            } footer: {
-                Text("Нажмите на запись, чтобы поправить её.")
+                .padding(.leading, 16).padding(.trailing, query.isEmpty ? 16 : 2).frame(minHeight: 52).fieldSurface(18)
+                if days.isEmpty {
+                    MaketEmptyState.nothingFound(query)
+                }
+                ForEach(days) { day in
+                    Text(verbatim: Self.name(day.date)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).padding(.top, 8)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(day.entries) { item in
+                        Button { Haptics.tap(); editing = DiaryDraft(item) } label: { row(item) }
+                            .buttonStyle(PressScaleStyle(scale: 0.98))
+                            .accessibilityHint(Text("Изменить запись"))
+                            .contextMenu { Button(role: .destructive) { store.deleteDiary(item.id) } label: { Label("Удалить", systemImage: "trash") } }
+                    }
+                }
             }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            .readableWidth()
         }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollIndicators(.hidden)
+        .screenBackground()
+    }
+
+    /// «Сегодня», «Вчера», «18 декабря».
+    private static func name(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Сегодня".tr }
+        if Calendar.current.isDateInYesterday(day) { return "Вчера".tr }
+        let sameYear = Calendar.current.isDate(day, equalTo: Date(), toGranularity: .year)
+        return day.formatted(sameYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
     }
 
     private func row(_ item: DiaryEntry) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                Text(item.text).font(.body).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.text).font(.body.weight(.medium)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+            Text(verbatim: item.date.formatted(date: .omitted, time: .shortened)).font(.subheadline).foregroundStyle(Theme.muted)
         }
-        .padding(.vertical, 4)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private func add() { Haptics.tap(); editing = DiaryDraft() }

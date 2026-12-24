@@ -42,10 +42,11 @@ final class AVAudioInputNode: AVAudioNode {
     var voiceProcessingOtherAudioDuckingConfiguration = Ducking()
     func setVoiceProcessingEnabled(_ on: Bool) throws { if on, !Phone.echoCancels { throw URLError(.unknown) } }
 }
-final class AVAudioEngine {
+/// Наследник NSObject: чужой класс Foundation на Linux каждый раз кладёт в новую коробку, и уведомление «от этого движка» до слуха не доходит.
+final class AVAudioEngine: NSObject {
     let inputNode = AVAudioInputNode(), mainMixerNode = AVAudioNode(), outputNode = AVAudioNode()
     private(set) var isRunning = false
-    init() { Phone.engine = self }
+    override init() { super.init(); Phone.engine = self }
     func connect(_ a: AVAudioNode, to b: AVAudioNode, format: AVAudioFormat?) {}
     func prepare() {}
     func start() throws { if Phone.engineFails { throw URLError(.unknown) }; isRunning = true }

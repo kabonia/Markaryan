@@ -264,6 +264,8 @@ private struct ImportedModelView: View {
 // MARK: Список и запуск
 
 struct PhotoScanHubView: View {
+    /// Для снимков экрана: как на iPhone Pro.
+    var demo = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
     @State private var models: [OwnModel] = []
@@ -271,6 +273,8 @@ struct PhotoScanHubView: View {
     @State private var resuming: PhotoScanStore.Unfinished?
     @State private var deleting: PhotoScanStore.Unfinished?
     @State private var capture: CaptureRequest?
+    /// Объяснение перед первой съёмкой такого рода.
+    @State private var guide: ShootKind?
     @State private var opened: PhotoScanItem?
     @State private var openedFile: ImportedModels.Meta?
     @State private var lidar = false
@@ -286,7 +290,7 @@ struct PhotoScanHubView: View {
     struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool; var heap = false }
     struct Importing: Identifiable { let id = UUID(); let url: URL; var toRoom = false }
 
-    private var pro: Bool { PhotoScanStore.captureSupported }
+    private var pro: Bool { demo || PhotoScanStore.captureSupported }
 
     var body: some View {
         ScrollView {
@@ -304,6 +308,7 @@ struct PhotoScanHubView: View {
         .featureIntro(.photoScan, auto: false)
         .hidesFloatingTabBar()
         .modifier(HubCovers(resuming: $resuming, capture: $capture, lidar: $lidar, reload: reload, done: done))
+        .shootGuide($guide) { film($0) }
         .confirmationDialog("Удалить кадры этой съёмки?", isPresented: shown($deleting), titleVisibility: .visible) {
             // Что удаляем и что переименовываем, запоминаем сразу: окно, закрываясь, стирает выбор.
             if let draft = deleting {
@@ -355,30 +360,40 @@ struct PhotoScanHubView: View {
 
     private var shoot: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Обойдите предмет с камерой — iPhone сам соберёт 3D‑модель. Бесплатно, 2–10 минут.").font(.subheadline).foregroundStyle(Theme.muted)
+            Text("Что снимаем? Обойдёте с камерой — iPhone сам соберёт 3D‑модель. Бесплатно, 2–10 минут.").font(.subheadline).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                MaketTile(clip: "shelf-photo3d", title: "Предмет", note: "мебель, техника, деталь") { capture = CaptureRequest(area: false) }
-                MaketTile(clip: "clip-pile", title: "Куча или яма", note: "сколько кубов и машин") { capture = CaptureRequest(area: false, heap: true) }
+                MaketTile(clip: "shelf-photo3d", title: "Предмет", note: "мебель или деталь: измерить, поставить в комнату", fills: true) { ask(.item) }
+                MaketTile(clip: "clip-pile", title: "Куча или яма", note: "сколько кубов, тонн и машин", fills: true) { ask(.heap) }
                 yardTile
-                MaketTile(clip: "shelf-scan", title: "Быстрый скан", note: "место как есть, за минуту") { lidar = true }
+                MaketTile(clip: "shelf-scan", title: "Быстрый скан", note: "место как есть, за минуту и погрубее", fills: true) { lidar = true }
+            }
+            MaketActionGroup {
+                PlaceRow(.pile, "ruler", "Кубы в куче без съёмки", "обойти, вписать размер — и готово", clip: "pile", last: true)
             }
         }
     }
 
+    /// Первый раз — сначала объяснить, что получится и как снимать; дальше — сразу камера.
+    private func ask(_ kind: ShootKind) {
+        if kind.explained { film(kind) } else { guide = kind }
+    }
+
+    private func film(_ kind: ShootKind) { capture = CaptureRequest(area: kind == .yard, heap: kind == .heap) }
+
     @ViewBuilder private var yardTile: some View {
         if PhotoScanStore.areaSupported {
-            MaketTile(clip: "shelf-fence", title: "Двор", note: "участок, фасад, площадка") { capture = CaptureRequest(area: true) }
+            MaketTile(clip: "shelf-fence", title: "Двор", note: "участок или фасад: длины и перепады высот", fills: true) { ask(.yard) }
         } else {
-            MaketTile(clip: "shelf-fence", title: "Двор", note: "нужна iOS 18", playing: false) { problem = "Двор снимается на iOS 18. Обновите iPhone: Настройки, «Основные», «Обновление ПО»." }
+            MaketTile(clip: "shelf-fence", title: "Двор", note: "нужна iOS 18", playing: false, fills: true) { problem = "Двор снимается на iOS 18. Обновите iPhone: Настройки, «Основные», «Обновление ПО»." }
         }
     }
 
     // MARK: Обычный iPhone: сначала то, что здесь работает
 
     @ViewBuilder private var ordinary: some View {
-        myModels
         MaketActionGroup {
+            PlaceRow(.pile, "mountain.2", "Сколько кубов в куче", "песок, щебень, грунт: без съёмки", clip: "pile")
             MaketActionRow(symbol: "folder", title: "Загрузить из файла", detail: "USDZ, GLB, OBJ, STL — для комнаты или участка", separator: true, clip: "box") { showFiles = true }
             PlaceRow(.roomByPhotos, "camera", "Размеры по фото", "комната по нескольким снимкам", clip: "photo", price: "vision")
             PlaceRow(.panorama, "pano", "Панорама", "комната или двор вокруг вас", clip: "photo3d", last: true)
@@ -390,12 +405,13 @@ struct PhotoScanHubView: View {
             }
         }
         if showLocked { locked }
+        myModels
     }
 
     private var locked: some View {
         HouseCard("На iPhone Pro") {
             lockedRow("Предмет", "3D‑копия мебели, техники или детали: примерить в комнате, показать мастеру.")
-            lockedRow("Куча или яма", "Сколько кубометров, тонн и машин на вывоз.")
+            lockedRow("Куча или яма", "Кубы, тонны и машины — точнее, чем по размерам.")
             lockedRow("Двор", "Замеры и перепады высот участка.")
             lockedRow("Быстрый скан", "Комната или уголок двора как есть, за минуту.")
         }
@@ -1276,9 +1292,10 @@ struct PhotoModelView: View {
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
+    /// Насыпь или выемка в кузове: грунт из ямы рыхлее.
+    private var hauled: Double { (controller.heap?.volume ?? 0) * (controller.pit ? MeshMeasure.swell : 1) }
+
     enum Tool: String, CaseIterable, Identifiable { case look, measure, volume; var id: String { rawValue } }
-    /// Насыпная плотность, т/м³ — для тонн и машин.
-    static let materials: [(name: String, density: Double)] = [("Песок", 1.6), ("Щебень", 1.5), ("Грунт", 1.7), ("Строительный мусор", 1.2), ("Снег", 0.4)]
 
     init(item: PhotoScanItem, initialTool: Tool = .look, demoTap: P3? = nil, onChange: @escaping () -> Void = {}) {
         self.item = item
@@ -1390,7 +1407,6 @@ struct PhotoModelView: View {
         .task {
             shareURL = namedCopy()
             photos = PhotoScanStore.photos(item.id)
-            if tripPrice == 0 { tripPrice = CalculationEngine.currencySymbol == "₽" ? 6000 : 450 }
             if let demoTap { controller.measureHeap(at: demoTap) }
         }
     }
@@ -1409,6 +1425,7 @@ struct PhotoModelView: View {
             measureCard
         case .volume:
             volumeCard
+            if controller.heap != nil { PileHaul(volume: hauled, loosened: controller.pit) }
         }
     }
 
@@ -1439,9 +1456,7 @@ struct PhotoModelView: View {
     private var volumeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let h = controller.heap {
-                let material = Self.materials[min(materialIndex, Self.materials.count - 1)]
-                let loose = controller.pit ? h.volume * MeshMeasure.swell : h.volume
-                let small = MeshMeasure.trucks(loose, body: Self.truckSmall), big = MeshMeasure.trucks(loose, body: Self.truckBig)
+                let material = PileMaterial.at(materialIndex)
                 Label((controller.pit ? "Яма / котлован — объём выемки" : "Куча — объём над землёй").tr, systemImage: controller.pit ? "arrow.down.to.line" : "arrow.up.to.line")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning)
                 HStack(alignment: .firstTextBaseline) {
@@ -1450,31 +1465,15 @@ struct PhotoModelView: View {
                     Text("≈ " + Units.weight(h.volume * material.density)).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(Theme.ink)
                 }
                 Menu {
-                    ForEach(Self.materials.indices, id: \.self) { i in
+                    ForEach(PileMaterial.all.indices, id: \.self) { i in
                         Button(Self.materialTitle(i, separator: " — ")) { materialIndex = i }
                     }
                 } label: {
                     materialField
                 }
                 Text("От материала зависят тонны и число машин.").font(.subheadline).foregroundStyle(Theme.muted)
-                Divider()
-                HStack(spacing: 10) {
-                    truckTile(Self.truckLabel(small: true), small)
-                    truckTile(Self.truckLabel(small: false), big)
-                }
-                HStack {
-                    Text("Рейс".tr + " " + Self.truckLabel(small: true)).font(.subheadline).foregroundStyle(Theme.muted)
-                    TextField("Цена", value: $tripPrice, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: 110)
-                    Text(CalculationEngine.currencySymbol).font(.subheadline).foregroundStyle(Theme.muted)
-                    Spacer()
-                    Text("Вывоз".tr + " ≈ " + CalculationEngine.money(Double(small) * tripPrice)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                }
-                if controller.pit {
-                    Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.subheadline).foregroundStyle(Theme.muted)
-                }
                 Text(heapFacts(h)).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "paperplane").font(.subheadline.weight(.semibold)) }.buttonStyle(.quiet)
+                ShareLink(item: heapText(h, material: material)) { Label("Отправить расчёт", systemImage: "paperplane").font(.subheadline.weight(.semibold)) }.buttonStyle(.quiet)
             } else if controller.heapMissed {
                 Text("Здесь не видно ни кучи, ни ямы — коснитесь ближе к вершине кучи или ко дну ямы.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Земля вокруг кучи должна попасть в съёмку хотя бы на полметра.").font(.subheadline).foregroundStyle(Theme.muted)
@@ -1489,7 +1488,7 @@ struct PhotoModelView: View {
 
     /// Выбор материала кучи — видимое поле «Материал: …», как поле выбора, а не мелкая подпись.
     private var materialField: some View {
-        let current: String = Self.materialTitle(min(materialIndex, Self.materials.count - 1), separator: " · ")
+        let current: String = Self.materialTitle(materialIndex, separator: " · ")
         return HStack(spacing: 10) {
             Text("Материал").font(.subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
@@ -1501,26 +1500,10 @@ struct PhotoModelView: View {
         .contentShape(Rectangle())
     }
 
-    private func truckTile(_ body: String, _ trips: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "truck.box.fill").foregroundStyle(Theme.ink)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(trips) × \(body)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).monospacedDigit()
-                Text("рейсов с запасом").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-        }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    /// Кузов самосвала: 10 и 20 м³ (КамАЗ, Shacman) или 10 и 20 yd³ в США.
-    static var truckSmall: Double { Units.imperial ? 10 / 1.30795 : 10 }
-    static var truckBig: Double { Units.imperial ? 20 / 1.30795 : 20 }
-    static func truckLabel(small: Bool) -> String { Units.imperial ? (small ? "10 yd³" : "20 yd³") : (small ? "10 " : "20 ") + "м³".tr }
-
     static func materialTitle(_ i: Int, separator: String) -> String {
-        let name: String = materials[i].name.tr
-        let density: String = HouseTakeoff.fmt(materials[i].density, 1) + " " + "т/м³".tr
+        let material = PileMaterial.at(i)
+        let name: String = material.title.tr
+        let density: String = HouseTakeoff.fmt(material.density, material.density * 10 == (material.density * 10).rounded() ? 1 : 2) + " " + "т/м³".tr
         return name + separator + density
     }
 
@@ -1534,16 +1517,14 @@ struct PhotoModelView: View {
         return [base, size, slope, cover].joined(separator: " · ")
     }
 
-    private func heapText(_ h: MeshMeasure.Heap, material: (name: String, density: Double), trucks: Int) -> String {
+    private func heapText(_ h: MeshMeasure.Heap, material: PileMaterial) -> String {
         let pit = controller.pit
-        let head: String = title + " — " + material.name.tr
+        let head: String = title + " — " + material.title.tr
         let tons: String = Units.weight(h.volume * material.density)
         let volume: String = "Объём".tr + ": " + Units.volume(h.volume) + " ≈ " + tons
         let base: String = (pit ? "Площадь ямы" : "Основание кучи").tr + ": " + Units.area(h.footprint)
         let size: String = (pit ? "глубина" : "высота").tr + " " + Units.length(h.height)
-        let money: String = CalculationEngine.money(Double(trucks) * tripPrice)
-        let truck: String = "\(trucks) × " + Self.truckLabel(small: true)
-        let haul: String = "Вывоз".tr + ": " + truck + " ≈ " + money
+        let haul: String = PileHaul.words(hauled, price: tripPrice)
         let footer: String = "Посчитано по 3D‑модели в".tr + " " + Brand.name
         return [head, volume, base + ", " + size, haul, footer].joined(separator: "\n")
     }

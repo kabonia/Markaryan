@@ -198,6 +198,8 @@ struct WorkItem: Codable, Identifiable, Equatable {
     }
 
     func has(_ thing: WorkPrep) -> Bool { prep.contains(thing.rawValue) }
+    /// Пусто — отметок нет или их стёрла прежняя версия: слияние различит по времени правки.
+    var knownPrep: [String]? { prep.isEmpty ? nil : prep }
 
     mutating func set(_ thing: WorkPrep, _ on: Bool) {
         prep.removeAll { $0 == thing.rawValue }

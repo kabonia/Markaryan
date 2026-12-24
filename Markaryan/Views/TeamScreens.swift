@@ -160,6 +160,7 @@ struct TeamMemberPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlace) private var open
     @State private var editing = false
+    @State private var paying = false
     @State private var contract: WorkContractView.Start?
     private var member: ObjectTeamMember? { store.projectTeam.first { $0.id == memberID } }
 
@@ -173,6 +174,7 @@ struct TeamMemberPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 head(member)
+                actions(member)
                 facts(member)
                 topics(member)
                 deals(member)
@@ -197,10 +199,10 @@ struct TeamMemberPage: View {
                         back: { dismiss() }) { EmptyView() }
         }
         .screenBackground()
-        .maketPinned { footer(member) }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Команда")
+        .sheet(isPresented: $paying) { NavigationStack { SpendForm(line: nil, article: nil, payee: member.name) }.presentationDragIndicator(.visible) }
         .sheet(isPresented: $editing) { TeamMemberEditor(member: member, isNew: false) }
         .navigationDestination(item: $contract) { start in PlaceStep { ContractStep(start: start) } }
     }
@@ -250,16 +252,41 @@ struct TeamMemberPage: View {
         }
     }
 
-    private func deals(_ member: ObjectTeamMember) -> some View {
-        let craft = store.masters.contains { $0.id == member.id }
-        return MaketActionGroup {
-            PlaceRow(.sendTo(member.id), "paperplane.fill", "Отправить", "чертежи, смету, замечания", clip: "send", last: !craft && member.contactID == nil)
-            if craft {
-                PlaceRow(.crewLink(member.id), "link", "Ссылка мастеру", store.crewLine(for: member.id), clip: "crew")
-                ContractMasterRow(memberID: member.id, separator: member.contactID != nil) { contract = $0 }
+    /// Четыре дела, ради которых открывают человека. Номера нет — на его месте «Добавить номер».
+    private func actions(_ member: ObjectTeamMember) -> some View {
+        MaketIconTiles {
+            if let phone = member.phone, !phone.isEmpty {
+                Button { Haptics.tap(); ContactActions.call(name: member.name, phone: phone, contactID: member.contactID) } label: { MaketIconTile(symbol: "phone", title: "Позвонить") }
+                WriteMenu(name: member.name, phone: phone, telegram: member.telegram) { MaketIconTile(symbol: "message", title: "Написать") }
+            } else {
+                Button { Haptics.tap(); editing = true } label: { MaketIconTile(symbol: "phone.badge.plus", title: "Телефон") }
+                    .accessibilityLabel(Text("Добавить телефон"))
+                if member.telegram != nil {
+                    WriteMenu(name: member.name, phone: nil, telegram: member.telegram) { MaketIconTile(symbol: "message", title: "Написать") }
+                }
             }
-            if let contact = member.contactID, book.contact(contact) != nil {
-                PlaceRow(.contact(contact), "person.crop.rectangle.stack", "Карточка в «Моих мастерах»", "названные цены, оценка, ИНН", last: true)
+            Button { Haptics.tap(); pay(member) } label: { MaketIconTile(symbol: "rublesign", title: "Заплатить") }
+            PlaceLink(place: .sendTo(member.id)) { MaketIconTile(symbol: "paperplane", title: "Отправить") }
+        }
+    }
+
+    /// Ему назначен платёж — открываем его; нет — записываем трату на его имя.
+    private func pay(_ member: ObjectTeamMember) {
+        if let next = store.paymentStages.first(where: { $0.payeeID == member.id && store.paymentPaid($0) == nil }) { open(.payment(next.id)) } else { paying = true }
+    }
+
+    @ViewBuilder private func deals(_ member: ObjectTeamMember) -> some View {
+        let craft = store.masters.contains { $0.id == member.id }
+        let inBook = member.contactID.flatMap { book.contact($0) } != nil
+        if craft || inBook {
+            MaketActionGroup {
+                if craft {
+                    PlaceRow(.crewLink(member.id), "link", "Ссылка мастеру", store.crewLine(for: member.id), clip: "crew")
+                    ContractMasterRow(memberID: member.id, separator: inBook) { contract = $0 }
+                }
+                if inBook, let contact = member.contactID {
+                    PlaceRow(.contact(contact), "person.crop.rectangle.stack", "Карточка в «Моих мастерах»", "названные цены, оценка, ИНН", last: true)
+                }
             }
         }
     }
@@ -295,18 +322,6 @@ struct TeamMemberPage: View {
     }
 
     private func days(_ work: WorkItem) -> String { WorksWaiting.day(work.start) + " – " + WorksWaiting.day(work.end) }
-
-    @ViewBuilder private func footer(_ member: ObjectTeamMember) -> some View {
-        if let phone = member.phone, !phone.isEmpty {
-            PrimaryButton(title: "Позвонить", icon: "phone.fill") { ContactActions.call(name: member.name, phone: phone, contactID: member.contactID) }
-            WriteMenu(name: member.name, phone: phone, telegram: member.telegram) { MaketButtonFace(title: "Написать", icon: "message", kind: .second) }
-        } else {
-            PrimaryButton(title: "Добавить телефон", icon: "phone.badge.plus") { editing = true }
-            if member.telegram != nil {
-                WriteMenu(name: member.name, phone: nil, telegram: member.telegram) { MaketButtonFace(title: "Написать", icon: "message", kind: .second) }
-            }
-        }
-    }
 
     private func remove(_ member: ObjectTeamMember) {
         dismiss()

@@ -482,7 +482,8 @@ struct TwinObjectState: Codable, Equatable {
         buildHouse()
         buildPanels()
         buildObjects()
-        setSun(Date())
+        // Дом открывается при хорошем свете, а не в декабрьской темноте: настоящий день и час ставит раздел «Солнце».
+        setSun(TwinSun.clear(longitude: twin.longitude ?? 37.62))
     }
 
     // MARK: Вокруг дома: бетон днём, графит вечером

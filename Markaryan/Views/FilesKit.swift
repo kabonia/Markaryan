@@ -196,13 +196,17 @@ struct PriceAgeCard: View {
     static func quote() -> UUID {
         var record = QuoteCheckRecord(object: AppStore.main().activeProjectID)
         let lines = [
-            QuoteLine(name: "Штукатурка стен по маякам", kind: "work", unit: "м²", quantity: 86, price: 1_150),
-            QuoteLine(name: "Укладка плитки", kind: "work", unit: "м²", quantity: 32, price: 2_600),
-            QuoteLine(name: "Вывоз мусора", kind: "work", unit: "рейс", quantity: 2, price: 9_000),
-            QuoteLine(name: "Грунтовка", kind: "material", unit: "л", quantity: 20, price: 95)
+            QuoteLine(name: "Штукатурка стен", kind: "work", unit: "м²", quantity: 46, price: 1_150),
+            QuoteLine(name: "Грунтовка стен", kind: "work", unit: "м²", quantity: 46, price: 120),
+            QuoteLine(name: "Грунтовка под штукатурку", kind: "work", unit: "м²", quantity: 46, price: 120),
+            QuoteLine(name: "Стяжка", kind: "work", unit: "м²", quantity: 18, price: 1_100),
+            QuoteLine(name: "Укладка паркета", kind: "work", unit: "м²", quantity: 18, price: 2_600),
+            QuoteLine(name: "Покраска стен, 2 слоя", kind: "work", unit: "м²", quantity: 46, price: 560),
+            QuoteLine(name: "Монтаж двери", kind: "work", unit: "шт", quantity: 1, price: 9_000),
+            QuoteLine(name: "Уборка", kind: "work", unit: "раз", quantity: 1, price: 12_000)
         ]
-        record.reading = QuoteReading(contractor: "Мастер Олег", total: 202_000, lines: lines, possiblyMissing: ["Защита окон и дверей", "Подъём материалов"])
-        let usual: [Double?] = [780, 2_300, nil, 110]
+        record.reading = QuoteReading(contractor: "Мастер Олег", total: lines.reduce(0) { $0 + $1.total }, lines: lines, possiblyMissing: ["Вывоз мусора", "Защита окон и дверей"])
+        let usual: [Double?] = [780, 120, 120, 1_050, 1_450, 540, 8_800, nil]
         let rows = zip(lines, usual).map { line, price in
             MarketEstimateRow(name: line.name, kind: line.kind, unit: line.unit, quantity: line.quantity, low: price.map { $0 * 0.85 }, typical: price,
                               high: price.map { $0 * 1.2 }, example: nil, sources: nil, missing: price == nil ? true : nil)

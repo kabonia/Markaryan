@@ -1023,7 +1023,8 @@ extension ProStudioView {
             if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
             guard studio.mode == .inside else { return }
             rig.finishHeightChange()
-            rig.setHeightFraction(0, animated: true)
+            // Встаём, откуда видно комнату; места нет — просто опускаемся там, где камера.
+            if !studio.standInside() { rig.setHeightFraction(0, animated: true) }
             rig.finishHeightChange()
         }
     }
@@ -1262,7 +1263,7 @@ extension ProStudioView {
 
     // MARK: Где вы: проект, этаж и комната — касание открывает выбор
 
-    private var showsPlaceChip: Bool { render == nil && !renderCardOpen && !sheetExpanded && !studio.rooms.isEmpty }
+    private var showsPlaceChip: Bool { render == nil && !renderCardOpen && !sheetExpanded && (wideLayout || !settingsOpen && !showsObjectSheet) && !studio.rooms.isEmpty }
 
     /// «Этаж 2 · Гостиная ⌄». У примера рядом — «Начать свой»: видно, что это пример и как выйти из него в свой проект.
     @ViewBuilder private var placeChip: some View {
@@ -3896,7 +3897,8 @@ extension ProStudioView {
         let rig = studio.cameraRig
         inThreeD {
             rig.finishHeightChange()
-            rig.setHeightFraction(0, animated: true)
+            // Встаём, откуда видно комнату; места нет — просто опускаемся там, где камера.
+            if !studio.standInside() { rig.setHeightFraction(0, animated: true) }
             rig.finishHeightChange()
         }
     }

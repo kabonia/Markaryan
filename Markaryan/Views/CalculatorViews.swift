@@ -32,7 +32,8 @@ struct CalculatorsView: View {
                 if search.isEmpty {
                     MaketActionGroup {
                         PlaceRow(.myCalculations, "clock.arrow.circlepath", "Мои расчёты",
-                                 store.calculations.isEmpty ? "сохранённые появятся здесь" : String(format: "Сохранено: %lld".tr, store.calculations.count), last: true)
+                                 store.calculations.isEmpty ? "сохранённые появятся здесь" : String(format: "Сохранено: %lld".tr, store.calculations.count))
+                        PlaceRow(.pile, "mountain.2", "Сколько кубов в куче", "песок, щебень, грунт: кубы, тонны, машины", clip: "pile", last: true)
                     }
                 }
                 ForEach(categories) { category in group(category) }
@@ -108,11 +109,14 @@ struct CalculatorTile: View {
     let kind: CalculationKind
     let used: Bool
 
+    /// «Фундаментная плита» в узкой плитке рвётся по слогам — раздел и так называется «Фундамент и бетон».
+    private var name: String { kind == .slab ? "Плита под дом".tr : kind.title.tr }
+
     var body: some View {
         VStack(spacing: 9) {
             MaketShelfClipIcon(name: kind.clip, size: 58, radius: 16)
-            Text(verbatim: kind.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                .lineLimit(kind.title.tr.wordLines).minimumScaleFactor(0.75)
+            Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .lineLimit(name.wordLines).minimumScaleFactor(0.75).wholeWords(name)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
         .multilineTextAlignment(.center)

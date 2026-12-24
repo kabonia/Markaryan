@@ -296,6 +296,12 @@ struct LaunchGateView: View {
         let fade = 0.35
         withAnimation(.easeInOut(duration: fade)) { opensApp = true }
         cover?.lift(fade)
+        #if DEBUG
+        // Съёмка (tools/mac-shots.sh) ждёт этот файл, а не секунды вслепую: на загруженной машине заставка стоит дольше.
+        if ScreenshotRoute.current != nil, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            try? Data().write(to: folder.appendingPathComponent("shot-ready"))
+        }
+        #endif
         store.track("app_open")
     }
 }

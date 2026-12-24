@@ -501,6 +501,12 @@ enum TwinMath {
 // MARK: - Солнце (алгоритм NOAA, точность ~0,5°)
 
 enum TwinSun {
+    /// Ясный летний день: солнце с юго‑востока и высоко — освещены обе стены, на которые смотрит камера при открытии.
+    static func clear(longitude: Double) -> Date {
+        // 21 июня 2026, 00:00 по Гринвичу и 10:30 по солнцу этого места.
+        Date(timeIntervalSince1970: 1_782_000_000 + (10.5 - longitude / 15) * 3600)
+    }
+
     /// Азимут (0 — север, по часовой) и высота солнца над горизонтом, градусы.
     static func position(date: Date, latitude: Double, longitude: Double) -> (azimuth: Double, elevation: Double) {
         let rad = Double.pi / 180

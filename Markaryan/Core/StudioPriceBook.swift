@@ -941,6 +941,31 @@ enum WorksPriceBook {
         var high: Double
     }
 
+    /// Чьи цены в прайсе: города, ваши, остальные — средние.
+    struct Coverage: Equatable {
+        var city = 0, own = 0, all = 0
+        /// Доля цен, которым не нужны средние, 0…1.
+        var share: Double { all > 0 ? Double(city + own) / Double(all) : 0 }
+    }
+    static func coverage(factor: Double, overrides: [String: WorkPriceOverride]) -> Coverage {
+        base.reduce(into: Coverage()) { out, rate in
+            out.all += 1
+            switch price(rate.id, factor: factor, overrides: overrides).source {
+            case .user: out.own += 1
+            case .market: out.city += 1
+            default: break
+            }
+        }
+    }
+
+    /// Соседняя круглая цена для «−» и «+»: 780 → 790, 1 150 → 1 200, 16 000 → 16 100.
+    static func nudged(_ price: Double, up: Bool) -> Double {
+        guard price.isFinite else { return 0 }
+        let step: Double = price < 200 ? 5 : price < 1_000 ? 10 : price < 5_000 ? 50 : price < 20_000 ? 100 : 500
+        let index = price / step
+        return max(0, (up ? (index + 0.001).rounded(.down) + 1 : (index - 0.001).rounded(.up) - 1) * step)
+    }
+
     /// Рыночная цена работы города по коду (сервер, не старше 45 дней). Ставит приложение (AppStore.installPriceHooks).
     static var market: ((String) -> Double?)? = nil
     /// Код работы → код строки рыночного прайса города (PriceBook), где единицы совпадают. Остальные коды сервер

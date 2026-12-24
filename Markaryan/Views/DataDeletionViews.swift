@@ -59,7 +59,7 @@ struct DeleteProjectSheet: View {
 
     /// Три самых заметных: чего в объекте больше всего.
     private var numbers: [(value: String, label: String)] {
-        summary.rows.prefix(typeSize.isAccessibilitySize ? 2 : 3).map { ("\($0.count)", $0.group.title.tr) }
+        summary.rows.prefix(typeSize.isAccessibilitySize ? 2 : 3).map { ("\($0.count)", $0.group.short.tr) }
     }
 
     private var rows: some View {

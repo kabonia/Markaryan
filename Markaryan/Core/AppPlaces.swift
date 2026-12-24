@@ -47,7 +47,7 @@ enum AppPlace: Hashable, Sendable {
     case clips(String? = nil)
     // Измерить и добавить комнату. `bubbleLevel` — «Уровень» (горизонт), `level` в «Работах» — «Ровность стен».
     case scanRoom, planPhoto, roomBySize, drawRoom, outlineFloor, roomByPhotos, readyRoom, importRoom
-    case houseOutside, houseFromRooms, ruler, area, bubbleLevel, carry, item3D, cameraAccess
+    case houseOutside, houseFromRooms, ruler, area, bubbleLevel, carry, item3D, pile, cameraAccess
     // Дизайн
     case designPhoto, tryFinish, facade, pictures, materials, furniture, openings, variants, ideas
     case studio, studioRoom(UUID), walk, walkRoom(UUID), movie, clientVideo, panorama, drawings, networks
@@ -105,7 +105,7 @@ extension AppPlace {
         case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom: return (.home, .page)
         case .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage, .files, .file, .documents, .contracts,
              .contract, .passport, .diary, .parcel, .houseYard, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
-             .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .carry, .item3D, .cameraAccess, .object, .nika, .morning, .handsFree, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
+             .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .carry, .item3D, .pile, .cameraAccess, .object, .nika, .morning, .handsFree, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
         }
     }
     /// Родная вкладка: сюда приводят ссылка, Siri, голос и уведомление.

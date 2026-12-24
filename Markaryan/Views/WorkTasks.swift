@@ -85,7 +85,7 @@ struct ProjectTasksView: View {
     private var input: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TextField("Что сделать?", text: $quick).font(.body).focused($typing).submitLabel(.done).onSubmit(add)
+                TextField("Завтра купить затирку", text: $quick).font(.body).focused($typing).submitLabel(.done).onSubmit(add)
                     .padding(.horizontal, 14).frame(minHeight: 56).fieldSurface(focused: typing)
                 Button { Haptics.tap(); add() } label: {
                     Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 56, height: 56).maketActionPlate(!clean.isEmpty)
@@ -95,7 +95,7 @@ struct ProjectTasksView: View {
                 .accessibilityLabel("Добавить задачу")
             }
             HStack(spacing: 12) {
-                Text("Срок — сегодня").captionStyle()
+                Text(verbatim: clean.isEmpty ? "Пишите как говорите: день и кому поймём сами".tr : heard).captionStyle().wholeWords(clean.isEmpty ? "Пишите как говорите: день и кому поймём сами".tr : heard)
                 Spacer(minLength: 0)
                 MaketLink("Кто, срок, время") { create() }
             }
@@ -103,15 +103,32 @@ struct ProjectTasksView: View {
         .padding(14).softCard()
     }
 
+    /// Задача из написанного: срок и человек — из слов; срок не назвали — сегодня.
+    private var typed: ProjectTask {
+        let team = store.projectTeam, phrase = TaskPhrase(clean, people: team.map(\.name))
+        var task = ProjectTask(title: phrase.title, dueDate: phrase.due ?? Date())
+        if phrase.timed { task = task.reminding(at: nil) }
+        if let index = phrase.person, team.indices.contains(index) {
+            (task.assignee, task.assigneePhone, task.assigneeTelegram) = (team[index].name, team[index].phone, team[index].telegram)
+        }
+        return task
+    }
+
+    /// Что поняли, пока пишут: «завтра · Олег».
+    private var heard: String {
+        let task = typed
+        return [TaskWords.due(task), task.assignee].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     private func add() {
         guard !clean.isEmpty else { return }
-        withAnimation(.snappy) { store.addProjectTask(title: clean, assignee: "", dueDate: Date(), notes: "") }
+        withAnimation(.snappy) { store.saveTask(typed) }
         quick = ""
         Haptics.success()
     }
 
     private func create() {
-        creating = ProjectTask(title: clean, dueDate: Date())
+        creating = clean.isEmpty ? ProjectTask(title: "", dueDate: Date()) : typed
         quick = ""
         typing = false
     }

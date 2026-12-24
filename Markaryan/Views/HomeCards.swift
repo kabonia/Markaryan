@@ -330,7 +330,7 @@ private struct HomePicksSheet: View {
         MaketFitSheet {
             VStack(alignment: .leading, spacing: 18) {
                 WindowHeader(title: "Часто берёте", note: "Выберите четыре. Порядок — по очереди нажатий")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3), spacing: 18) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: UIDevice.current.userInterfaceIdiom == .pad ? 4 : 3), spacing: 18) {
                     ForEach(HomePicks.choices, id: \.key) { spot in
                         let place = picked.firstIndex(of: spot)
                         Button { Haptics.selection(); withAnimation(.snappy(duration: 0.2)) { picked = HomePicks.toggled(spot, in: picked) } } label: {

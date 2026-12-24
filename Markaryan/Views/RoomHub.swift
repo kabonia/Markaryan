@@ -117,7 +117,7 @@ struct RoomHub<Bar: View>: View {
 
     private var line: String {
         if let until = going?.until { return String(format: "до %@".tr, NextStep.day(until)) }
-        return RoomStep.next(facts).short.tr
+        return RoomStep.next(facts).hint.tr
     }
 
     // MARK: Шесть дверей
@@ -148,13 +148,12 @@ struct RoomHub<Bar: View>: View {
                 Image(systemName: door.symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent)
                     .frame(width: 30, height: 26, alignment: .leading)
                 Spacer(minLength: 8)
-                Text(door.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).minimumScaleFactor(0.8)
-                // Пояснения одного размера на всех плитках: длинное обрезается, а не мельчает.
-                Text(verbatim: door.note).font(.footnote).foregroundStyle(Theme.muted)
+                Text(door.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                // Пояснения одного размера на всех плитках: длинное встаёт в две строки, а не мельчает.
+                Text(verbatim: door.note).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading).wholeWords(door.note)
             }
-            .lineLimit(1)
             .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 112, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)

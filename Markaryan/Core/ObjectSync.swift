@@ -105,6 +105,8 @@ enum MemberName {
     private static func payload(_ w: ProjectWorkspace) throws -> Any {
         var copy = w
         copy.stampSpends()
+        // Код домофона и у кого ключи — только на этом iPhone.
+        copy.passport.entry = nil
         if let team = copy.team {
             // Отметка правки личного участника не уходит, вместо неё — «надгробие»: у соавтора участник, которого
             // сделали личным, пропадает, а не возвращается общим при следующем слиянии (у себя он остаётся — merged).

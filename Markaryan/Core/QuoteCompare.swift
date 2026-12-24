@@ -42,6 +42,11 @@ struct QuoteComparison: Equatable {
         /// На сколько процентов у него дороже единица; nil — не сравнить.
         var dearerPercent: Int? { Self.percent(theirs.price, mine.price) }
 
+        /// На сколько у мастера дороже; с минусом — дешевле.
+        var gap: Double { theirs.total - mine.total }
+        /// Разница видна: больше трёх процентов. Меньше — округление и обрезки.
+        var differs: Bool { abs(gap) > max(theirs.total, mine.total) * 0.03 }
+
         private static func percent(_ a: Double?, _ b: Double?) -> Int? {
             guard let a, let b, b > 0, a >= 0 else { return nil }
             return Int(min(9_999, ((a / b - 1) * 100).rounded()))
@@ -58,6 +63,12 @@ struct QuoteComparison: Equatable {
     var discount: Double = 0
     /// Мастер посчитал только работы: на столько материалов в моей смете. nil — материалы у него есть (или их нет и у меня).
     var ownMaterials: Double?
+
+    /// Суммы того, что есть в обеих сметах.
+    var theirSum: Double { rows.reduce(0) { $0 + $1.theirs.total } }
+    var mySum: Double { rows.reduce(0) { $0 + $1.mine.total } }
+    /// Строка, на которой разница в деньгах больше всего.
+    var biggest: Row? { rows.filter(\.differs).max { abs($0.gap) < abs($1.gap) } }
 
     /// На сколько дороже у мастера то, что есть в обеих сметах; с минусом — дешевле.
     var difference: Double { rows.reduce(0) { $0 + $1.theirs.total - $1.mine.total } }

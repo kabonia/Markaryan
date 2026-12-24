@@ -144,7 +144,7 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 "$OUT/markaryan-reel-tests"
 
 # Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
-NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
+NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
@@ -203,7 +203,7 @@ SHOP_MONEY=""; for f in ProjectKind ObjectMoney ObjectPurchase MoneyLedger Budge
   awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
   awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanShopModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" $SHOP_MONEY "$OUT/MarkaryanShopModels.swift" "$CORE/ShopCompare.swift" "$CORE/ShopWords.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" $SHOP_MONEY "$OUT/MarkaryanShopModels.swift" "$CORE/ShopCompare.swift" "$CORE/ShopWords.swift" "$CORE/NearRadar.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
 "$OUT/markaryan-shop-compare-tests"
 
 # Студия 2D: привязки, размеры, проёмы и колонны на плане.
@@ -356,6 +356,10 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 swiftc -swift-version 5 -O "$CORE/StudioRules.swift" Tests/StudioRules/main.swift -o "$OUT/markaryan-studiorules-tests"
 "$OUT/markaryan-studiorules-tests"
 
+# «Внутри» в студии: где встать, чтобы видеть комнату, а не стену.
+swiftc -swift-version 5 -O "$CORE/StudioRules.swift" "$CORE/StudioStand.swift" Tests/StudioStand/main.swift -o "$OUT/markaryan-studiostand-tests"
+"$OUT/markaryan-studiostand-tests"
+
 # Готовое ИИ на диске: проверка сметы мастера (по 40 строк, самые дорогие первыми; против своей сметы), счёт по фото, размеры, цены материалов
 # комнаты; старые записи, черновики, повтор с тем же ключом, архив. Строки рынка (название, вилка цен, ссылки) описаны рядом
 # с экраном сметы — берём только их, без самого экрана.
@@ -494,6 +498,15 @@ swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" Tests/BuildSketch/main.swif
 # «Пронесём?»: двери, бок, ножки и поворот в коридоре.
 swiftc -swift-version 5 -O "$CORE/CarryCheck.swift" Tests/Carry/main.swift -o "$OUT/markaryan-carry-tests"
 "$OUT/markaryan-carry-tests"
+
+# «Сколько кубов в куче» без скана: откос, вал, кузов, яма, сверка с накладной — и то же тело, что считает скан.
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
+"$OUT/markaryan-pile-tests"
+
+# Дневник: «кто обещал дверь?» — по основам слов, дни новые сверху.
+{ echo 'import Foundation'; awk '/^struct DiaryEntry: /,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanDiaryEntry.swift"
+swiftc -swift-version 5 -O "$OUT/MarkaryanDiaryEntry.swift" "$CORE/DiarySearch.swift" Tests/Diary/main.swift -o "$OUT/markaryan-diary-tests"
+"$OUT/markaryan-diary-tests"
 "$OUT/markaryan-home-path-tests"
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».

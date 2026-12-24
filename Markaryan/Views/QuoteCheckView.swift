@@ -15,6 +15,7 @@ struct QuoteCheckView: View {
     @State private var stuck: SavedFailure?
     /// Прошлые снимки не прочитались, выбрали другие: новая проверка встанет на место прежней.
     @State private var replacing: UUID?
+    @State private var letter = false
     /// Пришли из своей сметы: сравнение с ней раскрыто сразу.
     private let against: String?
 
@@ -36,8 +37,9 @@ struct QuoteCheckView: View {
         }
         .screenBackground()
         .modifier(PinnedBar(shown: hasBar) { bar })
-        .pageTitle("Проверить смету мастера")
+        .pageTitle(record == nil ? "Проверить смету мастера" : "Смета мастера")
         .toolbar { if let record { ToolbarItem(placement: .topBarTrailing) { menu(record) } } }
+        .sheet(isPresented: $letter) { if let record { QuoteLetterSheet(record: record) } }
         .helperScreen("Проверить смету мастера")
         .hidesFloatingTabBar()
         .showsResult(current.map { ResultAddress(.saved, id: FileEntry.id(.savedResult, SavedResultKind.quote.key($0))) })
@@ -74,8 +76,13 @@ struct QuoteCheckView: View {
 
     @ViewBuilder private var bar: some View {
         if let record {
-            ShareLink(item: record.report(.app) + "\n\n" + Brand.shareFooter) { MaketButtonFace(title: "Отправить мастеру", icon: "paperplane") }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
+            if record.letter(.app, soft: false) != nil {
+                Button { Haptics.tap(); letter = true } label: { MaketButtonFace(title: "Письмо мастеру", icon: "paperplane") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            } else {
+                ShareLink(item: record.report(.app) + "\n\n" + Brand.shareFooter) { MaketButtonFace(title: "Отправить мастеру", icon: "paperplane") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
         } else {
             AIGateBox(.quoteCheck, items: FoundPrices.batch, verb: "Проверить", blocked: city == nil ? "Выберите город: цены ищем в нём" : nil) { _ in
                 await begin(pages, instead: replacing)
@@ -219,20 +226,19 @@ struct QuoteCheckView: View {
 
 // MARK: - Итог проверки
 
-/// Вывод, суммы и строки: дорогие сразу, обычные и несверенные — по касанию. Тот же вид — в «Удалённых» истории кредитов.
+/// Смета листом, как у мастера: завышенные строки красные, обычные с галочкой. Касание строки — почему. Под листом два числа,
+/// забытое и письмо. Тот же вид — в «Удалённых» истории кредитов.
 struct QuoteResult: View {
     let record: QuoteCheckRecord
-    @State private var opened: Set<Int> = []
+    @State private var opened: Int?
+    @State private var all = false
 
     var body: some View {
-        let ranked = record.ranked
         VStack(alignment: .leading, spacing: 14) {
             summary
-            part(0, "Дороже обычного", ranked.filter { $0.level == .over }, fold: false)
-            part(1, "Подозрительно дёшево", ranked.filter { $0.level == .cheap }, fold: false, note: "Уточните, что входит в цену: материалы, вывоз, гарантия.")
+            paper
+            sums
             forgotten
-            part(2, "Цена обычная", ranked.filter { $0.level == .fair }, fold: true)
-            part(3, "Цену не нашли или не сверяли", ranked.filter { [.unknown, .skipped, .blank].contains($0.level) }, fold: true)
         }
     }
 
@@ -245,108 +251,185 @@ struct QuoteResult: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: record.title(.app)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(verbatim: record.headline(.app)).maketFont(28, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(ink)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: record.headline(.app)).maketFont(26, .semibold, relativeTo: .title).tracking(-0.7).foregroundStyle(ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: sums).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             if let progress = record.progress(.app) {
                 Text(verbatim: progress).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var sums: String {
-        let whole = CalculationEngine.money(record.quoteTotal)
-        guard record.comparedCount > 0 else { return String(format: "В смете %@".tr, whole) }
-        return String(format: "В смете %@, обычно %@".tr, whole, CalculationEngine.money(record.usualTotal))
-    }
+    // MARK: Лист
 
-    @ViewBuilder private func part(_ id: Int, _ title: String, _ rows: [QuoteVerdict], fold: Bool, note: String? = nil) -> some View {
-        if !rows.isEmpty {
-            let shown = !fold || opened.contains(id)
-            VStack(alignment: .leading, spacing: 0) {
-                if fold {
-                    Button { Haptics.selection(); withAnimation(.snappy) { opened.formSymmetricDifference([id]) } } label: { head(title, rows.count, open: shown) }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(Text(shown ? "Свернуть" : "Показать"))
-                } else {
-                    head(title, rows.count, open: nil)
+    private var paper: some View {
+        let rows = record.sheet(all: all), count = record.lines.count
+        return PaperCard {
+            Text(verbatim: record.title(.app)).maketFont(19, .bold, relativeTo: .title3).tracking(-0.3).fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) { ForEach(rows) { row($0) } }.padding(.horizontal, -8)
+            if rows.count < count {
+                Button { Haptics.selection(); withAnimation(.snappy) { all = true } } label: {
+                    Text(verbatim: String(format: "Показать все строки: %lld".tr, count)).font(.subheadline.weight(.semibold)).foregroundStyle(PaperTone.ink)
+                        .underline().frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
-                if let note { Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted).padding(.bottom, 8).fixedSize(horizontal: false, vertical: true) }
-                if shown { LazyVStack(spacing: 0) { ForEach(rows) { QuoteVerdictRow(verdict: $0) } } }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 16).padding(.vertical, 4)
-            .softCard()
+            PaperTotal(title: "Итого", sum: CalculationEngine.money(record.quoteTotal)).padding(.top, 8)
         }
     }
 
-    private func head(_ title: String, _ count: Int, open: Bool?) -> some View {
-        HStack(spacing: 8) {
-            Text(title.tr).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-            Text(verbatim: "\(count)").font(.headline).foregroundStyle(Theme.muted)
-            Spacer(minLength: 0)
-            if let open { Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).rotationEffect(.degrees(open ? 180 : 0)) }
+    private func row(_ verdict: QuoteVerdict) -> some View {
+        let open = opened == verdict.id
+        return VStack(spacing: 0) {
+            PaperLine()
+            Button { Haptics.selection(); withAnimation(.snappy) { opened = open ? nil : verdict.id } } label: { QuotePaperLine(verdict: verdict) }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text(open ? "Свернуть" : "Показать, почему"))
+            if open { QuoteReason(verdict: verdict).padding(.horizontal, 8).padding(.bottom, 12).transition(.opacity) }
         }
-        .frame(minHeight: 48).contentShape(Rectangle())
+        .background(verdict.level == .over ? PaperTone.redTint : verdict.level == .cheap ? PaperTone.amberTint : .clear)
+    }
+
+    // MARK: Числа и забытое
+
+    @ViewBuilder private var sums: some View {
+        if record.overpay > 0 {
+            HStack(spacing: 10) {
+                number("лишнее", record.overpay, tint: Theme.dangerTint, ink: Theme.danger)
+                number("без лишнего", record.usualTotal, tint: Theme.panel, ink: Theme.ink)
+            }
+            Text("Коснитесь красной строки, чтобы узнать почему.").font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func number(_ title: String, _ value: Double, tint: Color, ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            Text(verbatim: CalculationEngine.money(value)).maketFont(22, .semibold, relativeTo: .title2, digits: true).tracking(-0.6).foregroundStyle(ink)
+                .lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var forgotten: some View {
         if let missing = record.reading?.possiblyMissing, !missing.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Возможно, забыли").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Возможно, забыли").font(.cardTitle).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 ForEach(missing, id: \.self) { item in
-                    Label { Text(verbatim: item).foregroundStyle(Theme.ink) } icon: { Image(systemName: "plus.circle").foregroundStyle(Theme.warning) }.font(.body)
+                    Text(verbatim: "• " + item).font(.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Спросите мастера: входит в цену или попросит доплату потом.").font(.subheadline).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text("Спросите сейчас: иначе доплата всплывёт в конце.").wholeWords("Спросите сейчас: иначе доплата всплывёт в конце.".tr)
+                    .font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
         }
     }
 }
 
-private struct QuoteVerdictRow: View {
+/// Одна строка листа: название, объём, сумма. Цвет — не единственный знак: у обычной галочка, у завышенной — на сколько.
+private struct QuotePaperLine: View {
     let verdict: QuoteVerdict
 
-    private var kind: StatusTag.Kind {
-        switch verdict.level {
-        case .over: return .danger
-        case .cheap: return .warning
-        case .fair: return .success
-        case .unknown, .skipped, .blank: return .neutral
-        }
-    }
-
-    private var price: String {
-        let line = verdict.line
-        let count = CalculationEngine.format(line.quantity) + (line.unit.isEmpty ? "" : " " + line.unit)
-        var text = count + " × " + CalculationEngine.money(line.price)
-        if let usual = verdict.marketUnit { text += " · " + String(format: "обычно %@".tr, CalculationEngine.money(usual)) }
-        return text
+    private var amount: String {
+        CalculationEngine.format(verdict.line.quantity) + (verdict.line.unit.isEmpty ? "" : "\u{00A0}" + verdict.line.unit)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: verdict.line.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: price).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                StatusTag(verdict.label(.app), kind: kind)
-                if verdict.overpay > 0 {
-                    Text(verbatim: "+" + CalculationEngine.money(verdict.overpay)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.danger)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(verbatim: verdict.line.name).font(.subheadline.weight(.medium)).foregroundStyle(PaperTone.ink)
+                    if verdict.level == .fair {
+                        Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(PaperTone.green).accessibilityLabel(Text("цена обычная"))
+                    }
+                }
+                if verdict.level == .over || verdict.level == .cheap {
+                    Text(verbatim: verdict.label(.app)).font(.footnote.weight(.semibold)).foregroundStyle(verdict.level == .over ? PaperTone.red : PaperTone.ink)
                 }
             }
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            Text(verbatim: amount).font(.footnote).foregroundStyle(PaperTone.muted).lineLimit(1).fixedSize()
+            Text(verbatim: CalculationEngine.format(verdict.line.total.rounded())).font(.subheadline.weight(.bold)).monospacedDigit()
+                .foregroundStyle(verdict.level == .over ? PaperTone.red : PaperTone.ink).lineLimit(1).fixedSize()
+                .frame(minWidth: 62, alignment: .trailing)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 11)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Почему строка такая: цена мастера, обычная, переплата и откуда взяли.
+private struct QuoteReason: View {
+    let verdict: QuoteVerdict
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: words).font(.subheadline).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
             if verdict.marketUnit != nil { PriceSourceLinks(sources: verdict.market?.sources ?? [], hasPrice: true) }
         }
-        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-        .accessibilityElement(children: .contain)
     }
+
+    private var words: String {
+        let unit = verdict.line.unit.isEmpty ? "" : "/" + verdict.line.unit
+        let his = String(format: "У мастера %@".tr, CalculationEngine.money(verdict.line.price) + unit)
+        guard let usual = verdict.marketUnit else {
+            switch verdict.level {
+            case .blank: return verdict.label(.app)
+            case .skipped: return his + ". " + "Эту строку ещё не сверяли.".tr
+            default: return his + ". " + "Похожих цен в городе не нашли.".tr
+            }
+        }
+        let city = String(format: "обычно %@".tr, CalculationEngine.money(usual) + unit)
+        switch verdict.level {
+        case .over: return his + ", " + city + ". " + String(format: "Лишнее по строке — %@.".tr, CalculationEngine.money(verdict.overpay))
+        case .cheap: return his + ", " + city + ". " + "Уточните, что входит в цену: материалы, вывоз, гарантия.".tr
+        default: return his + ", " + city + "."
+        }
+    }
+}
+
+// MARK: - Письмо мастеру
+
+/// Вопросы к смете готовым письмом: по делу или мягче. Текст можно поправить перед отправкой.
+private struct QuoteLetterSheet: View {
+    let record: QuoteCheckRecord
+    @State private var soft = false
+    @State private var text = ""
+
+    var body: some View {
+        MaketFitSheet(guess: 560) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Письмо мастеру").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                PillSegmented(selection: $soft, segments: [PillSegment("По делу", value: false), PillSegment("Мягче", value: true)], style: .neutral)
+                TextField("Письмо мастеру", text: $text, axis: .vertical)
+                    .font(.body).foregroundStyle(Theme.ink).lineLimit(6...16)
+                    .padding(14).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                ShareLink(item: text) { MaketButtonFace(title: "Отправить", icon: "paperplane") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98)).disabled(text.isEmpty)
+                ShareLink(item: record.report(.app) + "\n\n" + Brand.shareFooter) {
+                    Text("Отправить разбор со ссылками на цены").font(.callout.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 12)
+        }
+        .presentationDragIndicator(.visible)
+        .onAppear { write() }
+        .onChange(of: soft) { _, _ in write() }
+    }
+
+    private func write() { text = record.letter(.app, soft: soft) ?? "" }
 }
 
 // MARK: - Против своей сметы
@@ -361,6 +444,7 @@ private struct QuoteCompareSection: View {
     @State private var chosen: String?
     @State private var result: QuoteComparison?
     @State private var all = false
+    @State private var onlyDifferent = true
 
     init(record: QuoteCheckRecord, against: String?) {
         self.record = record
@@ -412,12 +496,24 @@ private struct QuoteCompareSection: View {
             }
         }
         if let result {
+            let rows = onlyDifferent ? result.rows.filter(\.differs) : result.rows
+            let top = result.rows.map { max($0.theirs.total, $0.mine.total) }.max() ?? 0
+            if result.mySum > 0 {
+                HStack(spacing: 10) {
+                    side("Ваша", result.mySum, dot: Theme.fill)
+                    side("Мастера", result.theirSum, dot: Theme.faint)
+                }
+            }
             Text(verbatim: result.headline(.app)).font(.title3.weight(.semibold)).foregroundStyle(result.difference > 0 && !result.rows.isEmpty ? Theme.danger : Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(all ? result.rows : Array(result.rows.prefix(12))) { CompareRow(row: $0) }
-            if result.rows.count > 12, !all {
-                MaketLink(String(format: "Показать все строки: %lld".tr, result.rows.count)) { withAnimation(.snappy) { all = true } }
+            if result.rows.contains(where: { !$0.differs }), result.rows.contains(where: \.differs) {
+                Toggle("Только разница", isOn: $onlyDifferent.animation(.snappy)).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(minHeight: 44)
             }
+            VStack(spacing: 0) { ForEach(all ? rows : Array(rows.prefix(12))) { CompareRow(row: $0, top: top) } }
+            if rows.count > 12, !all {
+                MaketLink(String(format: "Показать все строки: %lld".tr, rows.count)) { withAnimation(.snappy) { all = true } }
+            }
+            if let biggest = result.biggest { note(biggest) }
             if let own = result.ownMaterials {
                 note(String(format: "Материалов у мастера нет — в вашей смете их на %@".tr, CalculationEngine.money(own)))
             }
@@ -434,6 +530,38 @@ private struct QuoteCompareSection: View {
             }
             .frame(minHeight: 60)
         }
+    }
+
+    private func side(_ title: String, _ sum: Double, dot: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Circle().fill(dot).frame(width: 9, height: 9).accessibilityHidden(true)
+                Text(title.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            }
+            Text(verbatim: CalculationEngine.money(sum)).maketFont(20, .semibold, relativeTo: .title3, digits: true).tracking(-0.5).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Где разница больше всего и из‑за чего: объём или цена.
+    private func note(_ row: QuoteComparison.Row) -> some View {
+        let more = row.morePercent ?? 0, dearer = row.dearerPercent ?? 0
+        let why: String
+        if row.gap < 0 { why = "У мастера дешевле. Уточните, всё ли входит.".tr }
+        else if more > QuoteComparison.muchMore, more >= dearer { why = String(format: "Объём у мастера больше на %lld %%. Спросите, как считали.".tr, more) }
+        else if dearer > 0 { why = String(format: "Цена за единицу выше на %lld %%.".tr, dearer) }
+        else { why = String(format: "Разница %@.".tr, CalculationEngine.money(abs(row.gap))) }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: String(format: "Главная разница — %@".tr, row.title.prefix(1).lowercased() + row.title.dropFirst())).font(.cardTitle).foregroundStyle(Theme.ink)
+            Text(verbatim: why).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func note(_ text: String) -> some View {
@@ -465,20 +593,51 @@ private struct QuoteCompareSection: View {
     }
 }
 
+/// Одно дело двумя полосками: жёлтая — ваша, серая — мастера. Касание — объём и цена с обеих сторон.
 private struct CompareRow: View {
     let row: QuoteComparison.Row
+    /// Самая большая сумма среди строк: полоски в одном масштабе.
+    let top: Double
+    @State private var opened = false
+
+    private var gap: (text: String, ink: Color) {
+        guard row.differs, row.mine.total > 0 else { return ("—", Theme.muted) }
+        return ((row.gap > 0 ? "+" : "−") + CalculationEngine.money(abs(row.gap)), row.gap > 0 ? Theme.danger : Theme.success)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: row.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .top, spacing: 12) {
-                side("Смета мастера", row.theirs, more: row.morePercent, dearer: row.dearerPercent)
-                side("В вашей смете", row.mine)
+        VStack(alignment: .leading, spacing: 0) {
+            Button { Haptics.selection(); withAnimation(.snappy) { opened.toggle() } } label: {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: row.title).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 6)
+                        Text(verbatim: gap.text).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(gap.ink).lineLimit(1).fixedSize()
+                    }
+                    bar(row.mine.total, Theme.fill)
+                    bar(row.theirs.total, Theme.faint)
+                }
+                .padding(.vertical, 12).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: row.title + ", " + gap.text))
+            .accessibilityHint(Text(opened ? "Свернуть" : "Показать объём и цену"))
+            if opened {
+                HStack(alignment: .top, spacing: 12) {
+                    side("В вашей смете", row.mine)
+                    side("Смета мастера", row.theirs, more: row.morePercent, dearer: row.dearerPercent)
+                }
+                .padding(.bottom, 12).transition(.opacity)
             }
         }
-        .padding(.vertical, 10)
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-        .accessibilityElement(children: .combine)
+    }
+
+    private func bar(_ value: Double, _ color: Color) -> some View {
+        GeometryReader { box in
+            Capsule().fill(color).frame(width: value > 0 && top > 0 ? max(6, box.size.width * value / top) : 0)
+        }
+        .frame(height: 7).accessibilityHidden(true)
     }
 
     private func side(_ title: String, _ value: QuoteComparison.Side, more: Int? = nil, dearer: Int? = nil) -> some View {
@@ -496,6 +655,7 @@ private struct CompareRow: View {
         }
         .monospacedDigit()
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func plus(_ percent: Int?) -> String { percent.map { $0 > 0 ? " (+\($0) %)" : "" } ?? "" }

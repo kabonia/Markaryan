@@ -161,6 +161,19 @@ enum DeletionGroup: String, CaseIterable, Sendable {
         case .work: return "Задачи, бюджет и дневник"
         }
     }
+    /// Под числом: одним словом.
+    var short: String {
+        switch self {
+        case .rooms: return "комнаты"
+        case .renders: return "рендеры"
+        case .walks: return "ролики"
+        case .panoramas: return "панорамы"
+        case .estimates: return "сметы"
+        case .scans: return "сканы"
+        case .photos: return "фото"
+        case .work: return "записи"
+        }
+    }
     var symbol: String {
         switch self {
         case .rooms: return "cube.transparent"

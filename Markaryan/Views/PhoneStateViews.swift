@@ -157,7 +157,7 @@ struct PhoneSpaceView: View {
         case .media: return Theme.fill
         case .scans: return Theme.fill.opacity(0.45)
         case .records: return Theme.muted.opacity(0.5)
-        case .temporary: return Theme.danger
+        case .temporary: return MoneyShareTint.color(2, dark: true)
         }
     }
 

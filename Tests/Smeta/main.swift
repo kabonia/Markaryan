@@ -52,6 +52,15 @@ check(!DocReading.terms(in: "Аналоговая видеокамера, ана
 // «AP» в тексте — латиница (точка доступа), «АР» словаря — кириллица.
 check(!DocReading.terms(in: "Точка доступа Wi-Fi AP").contains { $0.term == "\u{410}\u{420}" } && DocReading.terms(in: "Раздел \u{410}\u{420}").contains { $0.term == "\u{410}\u{420}" },
       "латинское AP — не «АР»")
+// Нажать можно каждое сокращение; знак после него остаётся при нём.
+let line = "Устройство ц/п стяжки по ЭППС с укладкой демпф. ленты. Разводка ГВС и ХВС до точек, п.м. 34; облицовка с/у"
+let pieces = DocReading.pieces(of: line)
+check(pieces.compactMap { $0.term?.term } == ["ц/п", "ЭППС", "демпф.", "ГВС", "ХВС", "п.м.", "с/у"], "сокращения по порядку: \(pieces.compactMap { $0.term?.term })")
+check(pieces.map { $0.text + $0.tail }.joined(separator: " ") == line && Set(pieces.map(\.id)).count == pieces.count, "текст не меняется: \(pieces.map { $0.text + $0.tail }.joined(separator: " "))")
+check(DocReading.pieces(of: "стяжка ЦПС, маяки").first { $0.term != nil }.map { $0.text + $0.tail } == "ЦПС,", "запятая при сокращении")
+let long = String(repeating: "Просто слова без сокращений в этой строке. ", count: 60) + "Стена из ГКЛ в два слоя. Конец."
+check(DocReading.pieces(of: long).map(\.text).joined(separator: " ") == "Стена из ГКЛ в два слоя.", "из длинного — только нужное: \(DocReading.pieces(of: long).map(\.text).joined(separator: " ").prefix(80))")
+check(DocReading.pieces(of: "").isEmpty && DocReading.pieces(of: "№ | Ед. изм. | Кол-во").allSatisfy { $0.term == nil }, "пусто и графы таблицы")
 
 // 2. Кто покупает: правило, пометка в документе, ручной выбор.
 check(SupplyCategory.of("Смеситель для ванны Grohe").category == .equipment, "смеситель — оборудование, не «смесь»")

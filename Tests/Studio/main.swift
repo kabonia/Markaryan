@@ -87,6 +87,10 @@ WorksPriceBook.market = { code in code == "finish.paint" ? 500 : nil }
 check(WorksPriceBook.price("finish.paint", factor: 0.8).value == 500 && WorksPriceBook.price("finish.paint").source == .market, "рынок города")
 let own = WorkPriceOverride(code: "finish.paint", title: "Покраска", unit: "м²", labor: 420, material: nil)
 let mine = WorksPriceBook.price("finish.paint", factor: 0.8, overrides: ["finish.paint": own])
+let covered = WorksPriceBook.coverage(factor: 0.8, overrides: ["finish.paint": own])
+check(covered.all == WorksPriceBook.base.count && covered.own == 1 && covered.city + covered.own < covered.all && covered.share > 0, "сколько цен города и ваших: \(covered)")
+check([780.0, 783, 1_150, 16_000, 195, 0].map { WorksPriceBook.nudged($0, up: true) } == [790, 790, 1_200, 16_100, 200, 5]
+      && [780.0, 783, 1_150, 5, 0].map { WorksPriceBook.nudged($0, up: false) } == [770, 780, 1_100, 0, 0], "«−» и «+» ведут по круглым ценам")
 check(mine.value == 420 && mine.source == .user, "ваша цена важнее рынка")
 WorksPriceBook.market = nil
 let ownWalls = StudioEstimate.make(rooms, options: StudioEstimate.Options(overrides: ["finish.paint": WorkPriceOverride(code: "finish.paint", title: "", unit: "м²", labor: 1_000, material: nil)]))

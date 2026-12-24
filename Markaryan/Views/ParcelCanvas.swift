@@ -28,14 +28,37 @@ struct ParcelPicture: View {
     var margin = 40.0
     var ink = ParcelInk.screen
     var words = ParcelWords.app
+    /// На экране подпись, которой не хватило места, не рисуем; на бумаге — все.
+    var spares = true
 
     var body: some View {
         Canvas { context, size in
             guard plan.corners.count >= 2, size.width > 20, size.height > 20 else { return }
             let frame = ParcelFrame(plan.polygon, width: size.width, height: size.height, margin: margin)
-            for item in ParcelDrawing.items(plan, frame, words, options) { draw(item, context) }
+            let items = ParcelDrawing.items(plan, frame, words, options)
+            // Расстояния и подпись выбранной постройки важнее остальных имён: места заняты ими.
+            var taken = spares ? items.compactMap { item in isMinor(item) ? nil : box(item, context) } : []
+            for item in items {
+                if spares, isMinor(item), let place = box(item, context) {
+                    guard !taken.contains(where: { $0.intersects(place) }) else { continue }
+                    taken.append(place)
+                }
+                draw(item, context)
+            }
         }
         .accessibilityHidden(true)
+    }
+
+    /// Имя обычной постройки: её узнают и по форме.
+    private func isMinor(_ item: ParcelDrawing.Item) -> Bool {
+        if case .text(_, _, _, .building(bad: false, onFill: false)) = item { return true }
+        return false
+    }
+
+    private func box(_ item: ParcelDrawing.Item, _ context: GraphicsContext) -> CGRect? {
+        guard case .text(let text, let at, _, _) = item else { return nil }
+        let size = context.resolve(Text(verbatim: text).font(.system(size: options.line * 0.9, weight: .heavy))).measure(in: CGSize(width: 400, height: 100))
+        return CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height)
     }
 
     private func draw(_ item: ParcelDrawing.Item, _ context: GraphicsContext) {

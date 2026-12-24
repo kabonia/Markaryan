@@ -368,6 +368,59 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
     /// Все проверки, свежие первыми.
     static func all() -> [QuoteCheckRecord] { SavedResults.list(QuoteCheckRecord.self).sorted { $0.createdAt > $1.createdAt } }
 
+    // MARK: Лист и письмо
+
+    /// Строки листа, как у мастера. Смета длинная — сначала только те, о которых есть что сказать.
+    func sheet(all: Bool, limit: Int = 12) -> [QuoteVerdict] {
+        let rows = verdicts
+        guard !all, rows.count > limit else { return rows }
+        let loud = rows.filter { $0.level == .over || $0.level == .cheap }
+        return Array((loud.isEmpty ? rows : loud).prefix(limit))
+    }
+
+    /// Похоже на одно и то же, посчитанное дважды: «Грунтовка стен» и «Грунтовка под штукатурку» на те же 46 м² по той же цене.
+    /// Одинаковое название — это, скорее, две комнаты, поэтому его не трогаем. Только вопрос, в переплату не идёт.
+    var doubles: [(QuoteLine, QuoteLine)] {
+        func stem(_ name: String) -> String? {
+            guard let word = name.lowercased().split(whereSeparator: { !$0.isLetter }).first, word.count >= 6 else { return nil }
+            return String(word.prefix(6))
+        }
+        var out: [(QuoteLine, QuoteLine)] = [], used: Set<Int> = []
+        for (i, a) in lines.enumerated() where a.price > 0 && !used.contains(i) {
+            guard let head = stem(a.name) else { continue }
+            for j in lines.indices.dropFirst(i + 1) where !used.contains(j) {
+                let b = lines[j]
+                guard b.kind == a.kind, b.unit == a.unit, b.price == a.price, b.quantity == a.quantity, b.key != a.key, stem(b.name) == head else { continue }
+                out.append((a, b))
+                used.formUnion([i, j])
+                break
+            }
+        }
+        return out
+    }
+
+    /// Письмо мастеру вопросами: дороже обычного, похоже на повтор, что входит в дешёвую цену, что забыли. nil — спрашивать не о чем.
+    func letter(_ text: ResultText, soft: Bool) -> String? {
+        let tr = text.tr, all = ranked
+        var asks: [String] = []
+        for verdict in all.filter({ $0.level == .over }).prefix(6) {
+            let unit = verdict.line.unit.isEmpty ? "" : "/" + verdict.line.unit
+            let his = text.money(verdict.line.price) + unit, usual = text.money(verdict.marketUnit ?? 0) + unit
+            asks.append(String(format: tr(soft ? "%@: у вас %@, в городе встречается около %@. Получится ближе к этой цене?" : "%@: у вас %@, по городу около %@. Почему дороже?"),
+                               verdict.line.name, his, usual))
+        }
+        for pair in doubles.prefix(3) { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
+        for verdict in all.filter({ $0.level == .cheap }).prefix(3) { asks.append(String(format: tr("%@: что входит в эту цену?"), verdict.line.name)) }
+        if let missing = reading?.possiblyMissing, !missing.isEmpty {
+            let list = missing.prefix(5).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
+            asks.append(String(format: tr("Входит ли это в цену: %@?"), list))
+        }
+        guard !asks.isEmpty else { return nil }
+        let hello = tr(soft ? "Здравствуйте! Спасибо за подробную смету. Подскажите, пожалуйста:" : "Здравствуйте! По смете есть вопросы.")
+        let bye = tr(soft ? "Хочется работать с вами, поэтому уточняем заранее. Спасибо!" : "Ответьте, пожалуйста, и договоримся о начале.")
+        return ([hello] + asks.enumerated().map { "\($0.offset + 1). " + $0.element } + [bye]).joined(separator: "\n")
+    }
+
     // MARK: Разбор текстом
 
     /// Письмо мастеру: итог, завышенные строки со ссылками на цены, что уточнить и что забыли.

@@ -38,7 +38,7 @@ struct PriceSourcesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 cityCard
-                if store.priceCity.isChosen { PriceSourceNote().padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard() }
+                if store.priceCity.isChosen { coverageCard }
                 if let news = store.priceAlert {
                     VStack(alignment: .leading, spacing: 6) {
                         SectionHeader("Что подорожало", inCard: true)
@@ -47,7 +47,7 @@ struct PriceSourcesView: View {
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
                 }
-                factorCard
+                factorBlock
                 MaketActionGroup { PlaceRow(.priceList, "list.bullet.rectangle", "Прайс работ", "все цены за работу и ваши", clip: "calc", last: true) }
                 Text(RegionPriceFactor.explanation.tr).captionStyle()
             }
@@ -80,21 +80,41 @@ struct PriceSourcesView: View {
         .softCard()
     }
 
-    private var factorCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: $own.animation(.snappy)) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Своя поправка").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("если мастера у вас берут дороже или дешевле").font(.subheadline).foregroundStyle(Theme.muted)
-                }
+    /// Сколько цен работ — вашего города, а сколько пока средние: видно, насколько смете можно верить.
+    private var coverageCard: some View {
+        let found = WorksPriceBook.coverage(factor: store.objectLaborFactor, overrides: store.workPriceOverrides)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: String(format: "%lld из %lld цен — вашего города".tr, found.city, found.all)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if found.own > 0 { Text(verbatim: String(format: "Ваших цен: %lld".tr, found.own)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
+            Text(found.city < found.all ? "Остальные — средние с поправкой на город." : "Все цены работ найдены в вашем городе.").font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            GeometryReader { box in
+                Capsule().fill(Theme.track)
+                Capsule().fill(Theme.fill).frame(width: found.share > 0 ? max(8, box.size.width * found.share) : 0)
             }
-            if own {
-                Text(RegionPriceFactor.comparison(value)).font(.headline).foregroundStyle(Theme.ink)
-                Slider(value: $value, in: 0.5...1.5, step: 0.05).tint(Theme.fill)
-                    .accessibilityLabel(Text("Своя поправка")).accessibilityValue(Text(RegionPriceFactor.comparison(value)))
-            }
+            .frame(height: 8).accessibilityHidden(true)
+            PriceSourceNote()
         }
-        .padding(16).softCard()
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    /// Линейка в процентах от московских цен. Сдвинули — поправка ваша; «Как в городе» возвращает таблицу.
+    private var factorBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MaketRulerPicker(title: "Поправка на работы", value: percent, scale: RulerScale(low: -50, high: 50, step: 1, major: 10), text: { PriceListText.percent($0) }, mark: { PriceListText.percent($0) })
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: (own ? "ваша".tr : "по вашему городу".tr) + ": " + RegionPriceFactor.comparison(own ? value : table)).font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if own { MaketLink("Как в городе") { withAnimation(.snappy) { own = false; value = table } } }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private var percent: Binding<Double> {
+        Binding(get: { (((own ? value : table) - 1) * 100).rounded() }, set: { value = 1 + $0 / 100; own = true })
     }
 
     private func update() async {
@@ -116,7 +136,8 @@ struct WorksPriceListView: View {
     @State private var importing = false
     @State private var exportFile: SharedFile?
     @State private var confirmReset = false
-    @State private var crewSheet = false
+    /// Поправка ко всем ценам, %: пока не нажали «Применить», цены прежние.
+    @State private var shift = 0.0
     @State private var message: String?
     @State private var adding = false
     /// «Добавить в смету» у своей работы.
@@ -140,22 +161,34 @@ struct WorksPriceListView: View {
                     Text("Своя цена заменяет обычную во всех сметах. Нажмите на работу, чтобы вписать свою.")
                         .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     PriceCityRow(plain: true)
-                    if !overrides.isEmpty {
-                        Text(String(format: "Ваших цен: %lld".tr, overrides.keys.filter { WorksPriceBook.rate($0) != nil }.count)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                    if ownCount > 0 {
+                        Text(String(format: "Ваших цен: %lld".tr, ownCount)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
                 }
                 .padding(.vertical, 4)
                 Button { adding = true } label: { Label("Добавить свою работу", systemImage: "plus").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
-                Button { scale(1.1) } label: { Label("+10 % ко всем", systemImage: "arrow.up.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    MaketRulerPicker(title: "Все цены сразу", value: $shift, scale: RulerScale(low: -50, high: 100, step: 1, major: 10), text: { PriceListText.percent($0) }, mark: { PriceListText.percent($0) }, fill: .clear)
+                        .padding(.horizontal, -16)
+                    if shift != 0 {
+                        MaketButton(title: String(format: "Применить: %@".tr, PriceListText.words(1 + shift / 100)), icon: "checkmark", primary: true, fill: true) {
+                            scale(1 + shift / 100)
+                            withAnimation(.snappy) { shift = 0 }
+                        }
+                    } else {
+                        Text("Ваша бригада берёт дороже или дешевле обычного — сдвиньте линейку.").font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.bottom, 6)
             }
             ForEach(groups, id: \.stage) { group in
                 Section {
                     ForEach(group.rates) { rate in
-                        Button { Haptics.tap(); editing = rate } label: {
-                            WorkRateRow(rate: rate, price: WorksPriceBook.price(rate.id, factor: factor, overrides: overrides), own: overrides[rate.id],
-                                        objectOnly: store.objectPriceSettings.overrideMap[rate.id] != nil)
-                        }
-                        .buttonStyle(.plain)
+                        let price = WorksPriceBook.price(rate.id, factor: factor, overrides: overrides)
+                        WorkRateRow(rate: rate, price: price, own: overrides[rate.id], objectOnly: store.objectPriceSettings.overrideMap[rate.id] != nil,
+                                    edit: { Haptics.tap(); editing = rate }, nudge: { up in nudge(rate, from: price.value, up: up) })
                         if rate.custom == true {
                             Button { Haptics.tap(); toEstimate = rate } label: {
                                 Label("Добавить в смету", systemImage: "plus.square.on.square").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
@@ -179,8 +212,6 @@ struct WorksPriceListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { crewSheet = true } label: { Label("Мастера дороже или дешевле", systemImage: "person.2") }
-                    Divider()
                     Button { importing = true } label: { Label("Загрузить таблицу", systemImage: "square.and.arrow.down") }
                     Button { exportCSV() } label: { Label("Отправить таблицей", systemImage: "square.and.arrow.up") }
                     if overrides.keys.contains(where: { WorksPriceBook.rate($0) != nil }) {
@@ -194,7 +225,6 @@ struct WorksPriceListView: View {
         .sheet(item: $editing) { rate in WorkRateEditor(rate: rate, factor: factor) { reload() } }
         .sheet(isPresented: $adding, onDismiss: reload) { NewPriceWorkSheet() }
         .sheet(item: $toEstimate) { AddOwnWorkSheet(rate: $0) }
-        .sheet(isPresented: $crewSheet) { CrewFactorSheet { k in scale(k) } }
         .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in importCSV(result) }
         .confirmationDialog("Сбросить все ваши цены?", isPresented: $confirmReset, titleVisibility: .visible) {
@@ -232,6 +262,18 @@ struct WorksPriceListView: View {
     private func reload() {
         overrides = store.workPriceOverrides
         custom = WorksPriceBook.customRates
+    }
+
+    private var ownCount: Int { overrides.keys.filter { WorksPriceBook.rate($0) != nil }.count }
+
+    /// «−» и «+» в строке: цена становится вашей. Где цена задана только для этого объекта — меняется она.
+    private func nudge(_ rate: WorkRate, from price: Double, up: Bool) {
+        Haptics.selection()
+        let object = store.objectPriceSettings.overrideMap[rate.id]
+        var item = object ?? WorkPriceOverrides.all[rate.id] ?? WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil)
+        item.labor = WorksPriceBook.nudged(price, up: up)
+        store.setWorkPrice(item, objectOnly: object != nil)
+        reload()
     }
 
     /// Все цены сразу — с «Отменить»: вернутся и те, что вы вписывали сами.
@@ -292,33 +334,68 @@ struct WorksPriceListView: View {
     }
 }
 
-/// Строка прайса: работа, «от и до» и цена «за м²»; своя цена — с меткой «ваша цена».
+/// Слова поправок: «+10 %», «на 10 % дороже».
+enum PriceListText {
+    static func percent(_ value: Double) -> String {
+        let number = Int(value.rounded())
+        return (number > 0 ? "+" : number < 0 ? "−" : "") + "\(abs(number))\u{00A0}%"
+    }
+
+    static func words(_ k: Double) -> String {
+        let percent = Int(((k - 1) * 100).rounded())
+        if percent == 0 { return "как сейчас".tr }
+        return String(format: (percent > 0 ? "на %lld %% дороже" : "на %lld %% дешевле").tr, abs(percent))
+    }
+}
+
+/// Строка прайса: работа, «от и до», справа цена между «−» и «+». Касание названия — вписать точную.
 struct WorkRateRow: View {
     let rate: WorkRate
     let price: WorksPriceBook.Resolved
     let own: WorkPriceOverride?
     /// Своя цена задана только для этого объекта.
     var objectOnly = false
+    let edit: () -> Void
+    let nudge: (Bool) -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(rate.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Text(detail).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(MoneyText.full(price.value)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
-                if objectOnly && price.source == .user {
-                    Text("цена этого объекта").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
-                } else {
-                    PriceMarkTag(price.source == .user ? .own : (price.source == .market ? .city : .guide))
+        HStack(alignment: .center, spacing: 6) {
+            Button(action: edit) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(rate.title.tr).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
+                    if objectOnly && price.source == .user {
+                        Text("цена этого объекта").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                    } else if price.source != .guide {
+                        PriceMarkTag(price.source == .user ? .own : .city)
+                    }
                 }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Указать свою цену"))
+            HStack(spacing: 0) {
+                key("minus", "Дешевле") { nudge(false) }
+                Button(action: edit) {
+                    Text(verbatim: CalculationEngine.format(price.value.rounded())).font(.callout.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7).frame(width: 60, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityHidden(true)
+                key("plus", "Дороже") { nudge(true) }
             }
         }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(Text("Указать свою цену"))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func key(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 40, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.88))
+        .accessibilityLabel(Text(verbatim: label.tr + ": " + rate.title.tr))
+        .accessibilityValue(Text(verbatim: MoneyText.full(price.value)))
     }
 
     private var detail: String {
@@ -457,41 +534,6 @@ struct WorkRateEditor: View {
         Haptics.success()
         changed()
         dismiss()
-    }
-}
-
-/// «Мастера дороже или дешевле»: одна поправка на все цены.
-struct CrewFactorSheet: View {
-    let apply: (Double) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var value = 1.0
-
-    /// «на 15 % дороже».
-    static func words(_ k: Double) -> String {
-        let percent = Int(((k - 1) * 100).rounded())
-        if percent == 0 { return "как сейчас".tr }
-        return String(format: (percent > 0 ? "на %lld %% дороже" : "на %lld %% дешевле").tr, abs(percent))
-    }
-
-    var body: some View {
-        NavigationStack {
-            MaketForm {
-                Section {
-                    Text(Self.words(value)).font(.title2.weight(.semibold)).monospacedDigit().frame(maxWidth: .infinity)
-                    Slider(value: $value, in: 0.5...2, step: 0.05).tint(Theme.fill)
-                        .accessibilityLabel(Text("Мастера дороже или дешевле"))
-                        .accessibilityValue(Text(Self.words(value)))
-                } footer: {
-                    Text("Все цены работ станут вашими — с этой поправкой. Например, ваши мастера берут на 15 % дороже обычного.")
-                }
-            }
-            .pageTitle("Мастера дороже или дешевле")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Применить") { apply(value); dismiss() }.disabled(abs(value - 1) < 0.001) }
-            }
-        }
-        .presentationDetents([.medium])
     }
 }
 

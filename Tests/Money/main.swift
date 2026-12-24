@@ -862,6 +862,15 @@ do {
     check(one.addItem(PurchaseArticle.other) != first && Set(one.items.map(\.id)).count == one.items.count, "номер занят — другой")
 }
 
+// MARK: 10. Что из чека не в ремонт: подсказка по словам, решает человек.
+do {
+    func own(_ name: String) -> Bool { ReceiptItem(name: name, sum: 100).looksPersonal }
+    check(["ШОКОЛАД MILKA 90Г", "Чай черный", "Вода минеральная", "Кофе молотый"].allSatisfy(own), "себе")
+    check(!["Плитка", "Чайник для клея", "Сокет E27", "Сырая смесь", "Кофемолка строительная", "Мыльница", "ЗАТИРКА ШОКОЛАД 2 КГ", "Краска молочная"].contains(where: own), "в ремонт")
+    let lines = [ReceiptItem(name: "Паркет", sum: 35_100), ReceiptItem(name: "Шоколад", sum: 118)]
+    check(ReceiptItem.skippedSum(lines, [1]) == 118 && ReceiptItem.skippedSum(lines, []) == 0 && ReceiptItem.skippedSum(lines, [7]) == 0, "сколько не в ремонт")
+}
+
 // MARK: 10а. Строки чека: сохраняются, читаются прежними и новыми, отмечают закупку.
 do {
     let lines = [ReceiptItem(name: "КЛЕЙ ПЛИТ. CERESIT CM11 25КГ", sum: 1800, count: 4, unit: "шт"), ReceiptItem(name: "Затирка белая", sum: 640)]

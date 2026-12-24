@@ -222,7 +222,7 @@ struct ParcelView: View {
         MaketIconTiles {
             Button { Haptics.tap(); step = .building(building.id) } label: { MaketIconTile(symbol: "arrow.left.and.right", title: "Размеры", raised: true) }
             Button { Haptics.tap(); turn(building, plan) } label: { MaketIconTile(symbol: "rotate.right", title: "Повернуть", raised: true) }
-            Button { Haptics.tap(); find(building, plan) } label: { MaketIconTile(symbol: "sparkle.magnifyingglass", title: "Найти место", raised: true) }
+            Button { Haptics.tap(); find(building, plan) } label: { MaketIconTile(symbol: "sparkle.magnifyingglass", title: "Место", raised: true) }
             Button { Haptics.tap(); remove(building) } label: { MaketIconTile(symbol: "trash", title: "Убрать", raised: true) }
         }
         .disabled(placing)

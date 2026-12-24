@@ -152,6 +152,21 @@ struct ReceiptItem: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case name, sum, count, unit }
 
+    /// Похоже на покупку для себя: еда, напитки, бытовое. Только подсказка — в ремонт или нет, отмечает человек.
+    var looksPersonal: Bool {
+        let words = name.lowercased().replacingOccurrences(of: "ё", with: "е").split { !$0.isLetter }.map(String.init)
+        // «Затирка шоколад», «краска молочная» — это цвета.
+        guard !words.contains(where: { word in Self.building.contains { word.hasPrefix($0) } }) else { return false }
+        return words.contains { word in Self.personal.contains(word) || Self.personalStems.contains { word.hasPrefix($0) } }
+    }
+    private static let personal: Set<String> = ["чай", "сок", "хлеб", "сыр", "пиво", "кофе", "торт", "мыло", "квас"]
+    private static let building = ["затирк", "краск", "эмал", "колер", "плитк", "ламинат", "керам", "обои", "герметик", "грунт", "клей", "лак", "панел", "паркет", "плинтус", "смес"]
+    private static let personalStems = ["шоколад", "конфет", "печень", "молок", "йогурт", "чипс", "сигарет", "энергетик", "жевательн", "морожен", "колбас", "бутерброд", "сэндвич",
+                                        "лимонад", "минеральн", "шампун", "сникерс", "батончик", "зубн"]
+
+    /// Сколько из чека не идёт в ремонт.
+    static func skippedSum(_ items: [ReceiptItem], _ skipped: Set<Int>) -> Double { skipped.filter(items.indices.contains).reduce(0) { $0 + items[$1].sum } }
+
     /// Почём одна.
     var each: Double? { count.flatMap { $0 > 0 && sum > 0 ? sum / $0 : nil } }
 }

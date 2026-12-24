@@ -103,7 +103,7 @@ enum AppGuide {
           "этап, этапы, этапы ремонта, этап ремонта, этапы работ, что дальше, что делать дальше, stages, renovation stages, whats next, what's next"),
         p("example", .home, "Пример: Дом в соснах", "Example: House in the Pines", "", "готовый объект, бесплатно", "дом в соснах, house in the pines"),
         p("morning", .home, "Утро за 30 секунд", "Morning in 30 seconds", "", "сводка дня",
-          "утро, сводка дня, план на день, daily summary, plan for today"),
+          "утренняя сводка, сводка дня, план на день, daily summary, plan for today"),
         p("handsFree", .works, "Руки заняты", "Hands busy", "", "шаги вслух: плитка, краска, обои",
           "без рук, hands free, пошагово, шаги вслух, потекла вода, step by step"),
         p("allFunctions", .home, "Все функции", "All features", "", "каталог с ценами и роликами",
@@ -124,8 +124,11 @@ enum AppGuide {
         p("planPhoto", .home, "План по фото", "Plan from photo", "Измерить", "с бумаги, картинки или PDF",
           "фото плана, план с фото, план по фотографии, план из pdf, план бти, загрузить план, загрузить фото плана, снять план, сфотографировать план, распознать план, "
             + "floor plan photo, photo of a plan, photo of the plan, upload a plan, upload a floor plan, floor plan from photo"),
-        p("photoScan", .home, "Предмет в 3D", "Object in 3D", "Измерить", "мебель, куча песка, двор",
-          "3d копия предмета, 3d модель предмета, скан предмета, скан предметов и участка, 3d copy of an object, 3d object, object scan"),
+        p("pile", .home, "Сколько кубов в куче", "Pile volume", "Измерить", "песок, щебень, грунт: кубы, тонны, машины",
+          "кубы в куче, объём кучи, объем кучи, сколько кубов, куча песка, куча щебня, гора песка, гора материала, сколько песка в куче, сверить с накладной, how much is in the pile, "
+            + "volume of a pile, sand pile, gravel pile"),
+        p("photoScan", .home, "Предмет в 3D", "Object in 3D", "Измерить", "снять мебель, деталь или двор и измерить",
+          "3d копия предмета, 3d модель предмета, скан модели, скан предмета, скан предметов и участка, 3d copy of an object, 3d object, object scan"),
         p("house", .home, "Дом снаружи", "House exterior", "Измерить", "обойти дом с камерой: стены и крыша",
           "макет дома снаружи, house exterior model, house outside, outside of the house", studioWord: true),
 
@@ -444,8 +447,10 @@ extension AppGuide {
     /// указатель строится при первой просьбе и не должен её задержать.
     private static func plain(_ name: String) -> [String] {
         name.lowercased().replacingOccurrences(of: "ё", with: "е").replacingOccurrences(of: "’", with: "'")
-            .split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
+            .split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map { cubes.contains(String($0)) ? "м3" : String($0) }
     }
+    /// «Кубы» разбор фразы понимает как единицу — и в имени места они те же.
+    private static let cubes: Set<String> = ["куб", "куба", "кубов", "кубометр", "кубометра", "кубометров"]
 
     static func tabID(_ tab: AssistantTab) -> String { "tab." + tab.rawValue }
     static func tab(_ id: String) -> AssistantTab? { id == homeInStudio ? .home : AssistantTab.allCases.first { tabID($0) == id } }
@@ -646,7 +651,7 @@ extension AppGuide {
         "receipt": .receipts, "scanReceipt": .scanReceipt, "apartment": .objectMap, "objectMap": .objectMap,
         // Объект и комнаты
         "allRooms": .allRooms, "addRoom": .addRoom, "planPhoto": .planPhoto, "roomBySize": .roomBySize, "drawRoom": .drawRoom, "outlineFloor": .outlineFloor, "readyRoom": .readyRoom,
-        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "carry": .carry, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
+        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "carry": .carry, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "morning": .morning, "handsFree": .handsFree, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
         "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "panorama": .panorama, "drawings": .drawings,

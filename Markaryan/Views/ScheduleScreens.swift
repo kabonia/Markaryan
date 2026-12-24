@@ -349,12 +349,13 @@ struct WorkGantt: View {
             ZStack(alignment: .topLeading) {
                 breaks(chart)
                 grid(chart)
+                // Черты — под словами: название работы должно читаться целиком.
+                today(chart)
+                goal(chart)
                 VStack(spacing: 0) {
                     Color.clear.frame(height: head)
                     ForEach(shown) { item in line(item, chart) }
                 }
-                today(chart)
-                goal(chart)
             }
         }
         .sensoryFeedback(.selection, trigger: pull?.days)

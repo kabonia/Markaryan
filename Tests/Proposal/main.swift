@@ -57,7 +57,8 @@ do {
     form.details.schedule = ProposalSchedule.suggested(for: form.current)
     form.details.schedule?.crew = 5
     let total = form.current.totals.typical.total
-    check(near(total, 20 * (1_500 + 1_200) * 1.1 + 55 * 350 + 55 * 90 * 1.1 + 12 * 450 * 1.1), "наценка — на всё, кроме своей цены: \(total)")
+    let tiles: Double = 20 * 2_700 * 1.1, walls: Double = 55 * 350, wallStuff: Double = 55 * 90 * 1.1, sockets: Double = 12 * 450 * 1.1
+    check(near(total, tiles + walls + wallStuff + sockets), "наценка — на всё, кроме своей цены: \(total)")
     check(form.save() && files("Drafts") == ["job-1.json"], "черновик записан")
     let again = open(first)
     check(again.details == form.details && again.edits == form.edits && again.waiting.isEmpty && again.current == form.current, "открыли снова — всё на месте")
@@ -189,6 +190,19 @@ do {
     mine.source = "job-9"
     check(ProposalRecord.customer(in: [mine] + list, title: "Квартира", source: "job-1")?.name == "Иванов", "смета с тем же названием, но другая — её заказчика не берём")
     check(ProposalRecord.customer(in: list + [mine], title: "Квартира", source: "job-9")?.name == "Другой", "своя запись важнее старой")
+    // Ответ заказчика: ждём, молчит, согласен; напоминаем тому, кто молчит дольше.
+    let today = Date(timeIntervalSince1970: 1_790_000_000), day = 86_400.0
+    func sent(_ days: Double, _ name: String, _ answer: ProposalRecord.Answer? = nil) -> ProposalRecord {
+        var record = ProposalRecord(number: name, date: today.addingTimeInterval(-days * day), estimateTitle: "Кухня", customer: ProposalCustomer(name: name), total: 1)
+        record.answer = answer
+        return record
+    }
+    check(sent(0, "А").stage(now: today) == .waiting(0) && sent(4, "А").stage(now: today) == .waiting(4) && sent(6, "А").stage(now: today) == .silent(6), "ждём и молчит")
+    check(sent(9, "А", .accepted).stage(now: today) == .accepted && sent(9, "А", .declined).stage(now: today) == .declined, "ответил")
+    check(ProposalRecord.toRemind([sent(6, "А"), sent(9, "Б"), sent(12, "В", .accepted), sent(20, ""), sent(90, "Г")], now: today)?.record.number == "Б", "кому напомнить")
+    check(ProposalRecord.toRemind([sent(1, "А")], now: today) == nil, "рано напоминать")
+    check((try? JSONDecoder().decode(ProposalRecord.self, from: JSONEncoder().encode(sent(1, "А", .accepted))))?.answer == .accepted, "ответ сохраняется")
+
     let back = (try? JSONEncoder().encode([mine])).flatMap { try? JSONDecoder().decode([ProposalRecord].self, from: $0) }
     check(back?.first == mine, "запись читается обратно")
 

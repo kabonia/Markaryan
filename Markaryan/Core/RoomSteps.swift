@@ -184,6 +184,17 @@ enum RoomStep: Equatable {
         }
     }
 
+    /// Под названием состояния на странице комнаты: то, чего оно ещё не сказало.
+    var hint: String {
+        switch self {
+        case .sendRemarks: return "мастер их ещё не видел"
+        case .openRemarks: return "посмотрите, что осталось"
+        case .photo(before: false): return "снимите, что сделано"
+        case .accepted: return "акт подписан"
+        default: return short
+        }
+    }
+
     /// Стоит кредитов: цену показать прямо на кнопке.
     var isPaid: Bool { self == .design }
 

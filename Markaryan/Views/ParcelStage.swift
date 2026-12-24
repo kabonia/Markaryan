@@ -823,9 +823,9 @@ struct ParcelStage: View {
         return Canvas { context, _ in
             _ = turn
             guard mode == .move else { return }
-            if let building = plan.buildings.first(where: { $0.id == selected }) { gaps(building, plan, context) }
-            // Подписи не налезают друг на друга: первой — выбранная, потом те, что стоят не там, дальше крупные.
+            // Подписи не налезают друг на друга: первыми — расстояния и выбранная, потом те, что стоят не там, дальше крупные.
             var taken: [CGRect] = []
+            if let building = plan.buildings.first(where: { $0.id == selected }) { taken = gaps(building, plan, context) }
             for mark in ordered(plan) { name(mark, &taken, context) }
         }
         .accessibilityHidden(true)
@@ -871,9 +871,10 @@ struct ParcelStage: View {
         }
     }
 
-    /// Два ближайших расстояния до границ и все нарушенные.
-    private func gaps(_ building: ParcelBuilding, _ plan: ParcelPlan, _ context: GraphicsContext) {
-        guard ParcelRules.isInside(building, plan) else { return }
+    /// Два ближайших расстояния до границ и все нарушенные. Возвращает места плашек.
+    private func gaps(_ building: ParcelBuilding, _ plan: ParcelPlan, _ context: GraphicsContext) -> [CGRect] {
+        guard ParcelRules.isInside(building, plan) else { return [] }
+        var taken: [CGRect] = []
         let body = ParcelRules.body(building.footprint, building.kind), polygon = plan.polygon
         let list = ParcelRules.gaps(building, in: plan).sorted { $0.distance - $0.need < $1.distance - $1.need }
         for (index, gap) in list.enumerated() where index < 2 || !gap.ok {
@@ -884,8 +885,11 @@ struct ParcelStage: View {
             path.move(to: a)
             path.addLine(to: b)
             context.stroke(path, with: .color(gap.ok ? Theme.sceneAccent : Theme.sceneDanger), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            plate(words.length(gap.distance), CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), context, fill: gap.ok ? Theme.onScene : Theme.sceneDanger, ink: gap.ok ? Theme.onAccent : Theme.onScene)
+            let text = words.length(gap.distance), middle = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+            taken.append(plateFrame(text, middle, context))
+            plate(text, middle, context, fill: gap.ok ? Theme.onScene : Theme.sceneDanger, ink: gap.ok ? Theme.onAccent : Theme.onScene)
         }
+        return taken
     }
 
     private func plateFrame(_ text: String, _ at: CGPoint, _ context: GraphicsContext) -> CGRect {
