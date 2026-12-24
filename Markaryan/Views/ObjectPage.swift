@@ -190,7 +190,7 @@ struct ObjectTrashView: View {
                         .padding(.horizontal, 11).padding(.vertical, 5).background(Theme.photoTag, in: Capsule()).padding(9)
                 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: object.displayName).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(verbatim: object.displayName).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(verbatim: object.floorPlans.isEmpty ? "пока пусто".tr : PlanCounts.rooms(object.floorPlans.count)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Button { restore(object) } label: {

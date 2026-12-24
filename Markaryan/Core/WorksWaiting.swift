@@ -320,6 +320,10 @@ enum WorksWaiting {
     }
 
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }
+    /// «22 дек. – 27 дек.»; один день — просто «28 дек.».
+    static func span(_ start: Date, _ end: Date) -> String {
+        Calendar.current.isDate(start, inSameDayAs: end) ? day(start) : day(start) + " – " + day(end)
+    }
 
     /// Приёмка по графику уже прошла: в этот день или позже хозяин подписал акт её комнаты или всего объекта.
     static func isHeld(_ event: WorkItem, works: ObjectWorks, rooms: [UUID: String], calendar: Calendar = .current) -> Bool {

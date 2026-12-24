@@ -40,7 +40,7 @@ struct ScheduleHeadline: View {
             if let move, let finish {
                 Button { Haptics.tap(); asking = true } label: {
                     HStack(spacing: 6) {
-                        Text(verbatim: String(format: "закончим %@, переезд %@".tr, WorksWaiting.day(finish), WorksWaiting.day(move)))
+                        Text(verbatim: String(format: "закончим %@, переезд %@".tr, WorksWaiting.day(finish), WorksWaiting.day(move)).held)
                         Image(systemName: "pencil").font(.footnote.weight(.semibold)).accessibilityHidden(true)
                     }
                     .font(.subheadline).foregroundStyle(Theme.muted).frame(minHeight: 44).contentShape(Rectangle())

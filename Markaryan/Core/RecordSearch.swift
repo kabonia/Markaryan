@@ -206,7 +206,7 @@ struct RecordSearch {
                     date: report.date, also: report.lines.map(\.title) + [report.needs, report.tomorrow])
             }
             for job in book.schedule {
-                put(.job, job.id.uuidString, tr(job.title), line(job.place, job.assignee, NextStep.day(job.start) + " – " + NextStep.day(job.end)), .work(job.id), date: job.start, also: [job.note])
+                put(.job, job.id.uuidString, tr(job.title), line(job.place, job.assignee, Calendar.current.isDate(job.start, inSameDayAs: job.end) ? NextStep.day(job.start) : NextStep.day(job.start) + " – " + NextStep.day(job.end)), .work(job.id), date: job.start, also: [job.note])
             }
         }
         let amounts = object.paymentAmounts

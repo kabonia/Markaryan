@@ -171,26 +171,28 @@ struct StudioModeSegment: View {
     @Namespace private var namespace
 
     var body: some View {
-        // Поля сжимаются, слова — нет: на узком iPhone и с крупным шрифтом подписи целые.
+        // Сначала сжимаются поля, потом шрифт: на узком iPhone и с крупным шрифтом слова целые и не слипаются.
         ViewThatFits(in: .horizontal) {
             row(16)
             row(11)
             row(6)
+            row(7, size: 13.5)
+            row(5, size: 12)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selected)
     }
 
-    private func row(_ pad: CGFloat) -> some View {
+    private func row(_ pad: CGFloat, size: CGFloat = 15) -> some View {
         HStack(spacing: 2) {
-            ForEach(items) { item in segment(item, pad: pad) }
+            ForEach(items) { item in segment(item, pad: pad, size: size) }
         }
         .padding(.horizontal, 4)
         .frame(height: StudioChromeMetrics.button)
         .background(Theme.bar, in: MaketPlate())
     }
 
-    private func segment(_ item: Item, pad: CGFloat) -> some View {
+    private func segment(_ item: Item, pad: CGFloat, size: CGFloat) -> some View {
         let on = item.id == selected
         return Button {
             guard !on else { return }
@@ -198,7 +200,7 @@ struct StudioModeSegment: View {
             pick(item.id)
         } label: {
             Text(item.title.tr)
-                .maketFont(15, .semibold, relativeTo: .subheadline)
+                .maketFont(size, .semibold, relativeTo: .subheadline)
                 .foregroundStyle(on ? Theme.onChosen : Theme.onBar)
                 .fixedSize()
                 .padding(.horizontal, pad)

@@ -80,6 +80,9 @@ extension CalculationCategory {
 }
 
 extension CalculationKind {
+    /// Имя для узкой плитки и шапки — русский ключ.
+    var shortTitle: String { self == .slab ? "Плита под дом" : title }
+
     /// Живая картинка плитки (`DemoRenders/shelf-<имя>.mp4`).
     var clip: String {
         switch self {
@@ -110,7 +113,7 @@ struct CalculatorTile: View {
     let used: Bool
 
     /// «Фундаментная плита» в узкой плитке рвётся по слогам — раздел и так называется «Фундамент и бетон».
-    private var name: String { kind == .slab ? "Плита под дом".tr : kind.title.tr }
+    private var name: String { kind.shortTitle.tr }
 
     var body: some View {
         VStack(spacing: 9) {
@@ -294,7 +297,7 @@ struct CalculatorView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { bar }
         .screenBackground()
-        .pageTitle(kind.title.tr)
+        .pageTitle(kind.shortTitle.tr)
         .helperScreen("Калькулятор: \(kind.title)", details: kind.note).featureIntro(.calculator)
         .assistantScreen("calculator", title: kind.title.tr, tools: assistantTools, details: { assistantDetails }, handle: { action in voiceHandle(action) })
         .toolbar {

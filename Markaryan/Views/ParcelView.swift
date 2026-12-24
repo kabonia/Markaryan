@@ -198,7 +198,7 @@ struct ParcelView: View {
             .disabled(placing)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 22) { links(clean: list.isEmpty && house != nil) }.fixedSize(horizontal: true, vertical: false)
-                VStack(spacing: 0) { links(clean: list.isEmpty && house != nil) }
+                VStack(alignment: .leading, spacing: 0) { links(clean: list.isEmpty && house != nil) }
             }
         }
     }

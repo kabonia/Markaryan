@@ -70,11 +70,12 @@ struct AllFunctionsView: View {
         switch filter {
         case .all:
             ForEach(AppFunction.Section.allCases) { part in
-                SectionHeader(part.title).padding(.top, 8)
+                SectionHeader(part.title, actionTitle: "Что для чего") { withAnimation(.snappy) { filter = .section(part) } }.padding(.top, 8)
                 grid(AppCatalog.items(part, pro: pro))
             }
-        case .free: grid(AppFunction.Section.allCases.flatMap { AppCatalog.items($0, pro: pro) }.filter(\.isFree))
-        case .section(let part): grid(AppCatalog.items(part, pro: pro))
+        // Раздел — строками: у каждой функции сказано, зачем она.
+        case .free: rows(AppFunction.Section.allCases.flatMap { AppCatalog.items($0, pro: pro) }.filter(\.isFree))
+        case .section(let part): rows(AppCatalog.items(part, pro: pro))
         }
         if filter == .all {
             MaketActionGroup {

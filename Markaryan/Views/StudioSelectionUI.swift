@@ -496,7 +496,7 @@ struct StudioObjectSheet: View {
                 .accessibilityLabel(Text("Заменить на похожий"))
             }
             chip(item.product == nil ? "cart.badge.plus" : "checkmark.seal.fill",
-                 item.product == nil ? "Подобрать товар" : "Товар выбран", on: item.product != nil) {
+                 item.product == nil ? "Купить" : "Товар выбран", on: item.product != nil, voice: item.product == nil ? "Подобрать товар" : nil) {
                 Haptics.tap()
                 bus.shopOpen = true
             }

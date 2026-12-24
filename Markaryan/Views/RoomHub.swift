@@ -29,8 +29,8 @@ struct RoomHub<Bar: View>: View {
         VStack(spacing: 0) {
             bar.padding(.horizontal, 16).readableWidth()
             GeometryReader { box in
-                // Макету — всё, что осталось от карточки, но не меньше трети экрана; карточка не помещается — прокручивается сама.
-                let model = max(box.size.height * 0.33, box.size.height - cardHeight + 26)
+                // Макету — всё, что осталось от карточки, но не меньше двух пятых экрана; карточка не помещается — прокручивается сама.
+                let model = max(box.size.height * 0.42, box.size.height - cardHeight + 26)
                 ZStack(alignment: .top) {
                     scene.frame(width: box.size.width, height: model)
                     ScrollView {

@@ -139,7 +139,8 @@ struct LiveSum: View {
     var body: some View {
         let sum = live.result?.totals.typical.total
         VStack(spacing: 2) {
-            Text(verbatim: sum.map(MoneyText.short) ?? "—").maketFont(46, .light, relativeTo: .largeTitle, digits: true).tracking(-1.9)
+            // Суммы ещё нет — сверху то, что уже известно: площадь, а не прочерк.
+            Text(verbatim: sum.map(MoneyText.short) ?? area.map { Units.area($0, digits: 0) } ?? "—").maketFont(46, .light, relativeTo: .largeTitle, digits: true).tracking(-1.9)
                 .foregroundStyle(live.stale || sum == nil ? Theme.muted : Theme.ink).opacity(live.busy && sum != nil ? 0.55 : 1)
                 .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
             Text(verbatim: line(sum)).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -150,7 +151,7 @@ struct LiveSum: View {
     }
 
     private func line(_ sum: Double?) -> String {
-        guard let sum else { return note + " · " + (live.busy ? "считаем сумму…" : "сумма — по кнопке внизу").tr }
+        guard let sum else { return (live.busy ? "считаем сумму…" : "сумма — по кнопке внизу").tr }
         var parts = [note]
         if let area, area >= 1 { parts.append(String(format: "%@ за метр".tr, MoneyText.short(sum / area))) }
         if live.stale { parts.append("нет связи — сумма прошлая".tr) }

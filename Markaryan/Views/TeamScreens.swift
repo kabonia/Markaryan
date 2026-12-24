@@ -321,7 +321,7 @@ struct TeamMemberPage: View {
         }
     }
 
-    private func days(_ work: WorkItem) -> String { WorksWaiting.day(work.start) + " – " + WorksWaiting.day(work.end) }
+    private func days(_ work: WorkItem) -> String { WorksWaiting.span(work.start, work.end) }
 
     private func remove(_ member: ObjectTeamMember) {
         dismiss()

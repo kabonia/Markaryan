@@ -268,6 +268,8 @@ struct NewObjectPage: View {
     @State private var chosen = false
     @State private var floor = 0
     @FocusState private var typing: Bool
+    /// Ширина подписей «Название» и «Адрес»: растёт вместе со шрифтом.
+    @ScaledMetric(relativeTo: .body) private var label: CGFloat = 86
     /// Последний выбранный тип — предвыбран в следующий раз.
     @AppStorage("newObject.kind") private var lastKind = ""
 
@@ -355,7 +357,7 @@ struct NewObjectPage: View {
 
     private func row<Field: View>(_ title: String, @ViewBuilder field: () -> Field) -> some View {
         HStack(spacing: 14) {
-            Text(title.tr).font(.body).foregroundStyle(Theme.muted).frame(width: 86, alignment: .leading)
+            Text(title.tr).font(.body).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7).frame(width: label, alignment: .leading)
             field().font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
         }
         .padding(.horizontal, 20).frame(minHeight: 60)

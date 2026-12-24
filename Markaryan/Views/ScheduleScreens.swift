@@ -476,7 +476,7 @@ struct WorkGantt: View {
     }
 
     private func caption(_ item: WorkItem, late: Bool) -> String {
-        let dates = WorksWaiting.day(item.start) + " – " + WorksWaiting.day(item.end)
+        let dates = WorksWaiting.span(item.start, item.end)
         if late { return String(format: "срок был %@".tr, WorksWaiting.day(item.end)) }
         if item.status == .inProgress { return dates + " · \(Int((item.progress * 100).rounded())) %" }
         return item.note.isEmpty ? dates : dates + " · " + item.note
@@ -678,7 +678,7 @@ struct WorkItemDetailView: View {
         .sheet(item: $editing) { WorkItemEditor(item: $0, isNew: false) }
     }
 
-    private func days(_ item: WorkItem) -> String { WorksWaiting.day(item.start) + " – " + WorksWaiting.day(item.end) }
+    private func days(_ item: WorkItem) -> String { WorksWaiting.span(item.start, item.end) }
 
     // MARK: Готовность
 

@@ -58,12 +58,18 @@ struct RoomMarkSheet: View {
         MaketFitSheet(guess: 340) {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Что здесь?", note: MaketWalls.title(wall))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
-                    tile("exclamationmark.triangle", "Замечание", "что исправить", .remark)
-                    tile("checkmark.circle", "Задача", "что сделать", .task)
-                    tile("camera", "Фото", "снять эту стену", .photo)
-                    tile("ruler", "Открыть стену", "размеры и розетки", .wall)
+                // Плитки одного роста: у соседок бывает разное число строк.
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        tile("exclamationmark.triangle", "Замечание", "что исправить", .remark)
+                        tile("checkmark.circle", "Задача", "что сделать", .task)
+                    }
+                    GridRow {
+                        tile("camera", "Фото", "снять эту стену", .photo)
+                        tile("ruler", "Открыть стену", "размеры и розетки", .wall)
+                    }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }
@@ -73,12 +79,11 @@ struct RoomMarkSheet: View {
         Button { Haptics.tap(); pick(choice) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Image(systemName: symbol).font(.title2.weight(.medium)).foregroundStyle(Theme.accent).frame(height: 30).accessibilityHidden(true)
-                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(title.tr.wordLines).minimumScaleFactor(0.7).wholeWords(title.tr)
                 Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
             .padding(14)
             .softCard(radius: 20)
             .contentShape(Rectangle())

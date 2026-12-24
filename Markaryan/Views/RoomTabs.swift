@@ -331,7 +331,7 @@ struct RoomWorksTab: View {
 
     private func row(_ job: WorkItem) -> some View {
         let status: MaketStatus = job.status == .done ? .done : (job.status == .inProgress ? .progress : .idle)
-        let dates = job.start.formatted(.dateTime.day().month(.abbreviated)) + " – " + job.end.formatted(.dateTime.day().month(.abbreviated))
+        let dates = WorksWaiting.span(job.start, job.end)
         return RoomDealRow(title: job.title, note: [dates, job.assignee].filter { !$0.isEmpty }.joined(separator: " · "), status: status)
     }
 
