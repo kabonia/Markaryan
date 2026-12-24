@@ -143,12 +143,12 @@ private struct InboxPicture: View {
 
     private var clip: String {
         switch item.kind {
-        case .payment: return "receipt"
-        case .act, .contract: return "contract"
-        case .offers: return "smeta"
-        case .event, .purchase: return "cart"
-        case .acceptance: return "tape"
-        default: return "crew"
+        case .payment: return "home-receipt"
+        case .act, .contract: return "home-contract"
+        case .offers: return "home-smeta"
+        case .event, .purchase: return "home-cart"
+        case .acceptance: return "home-tape"
+        default: return "home-crew"
         }
     }
 
@@ -156,7 +156,7 @@ private struct InboxPicture: View {
         if let photo {
             Color.clear.overlay { ProjectPhotoByID(id: photo, maxPixel: playing ? 1400 : 300) }.clipped()
         } else {
-            Color.clear.overlay { MaketClipPicture(clip: "home-" + clip, playing: playing) }.clipped()
+            Color.clear.overlay { MaketClipPicture(clip: clip, playing: playing) }.clipped()
         }
     }
 }

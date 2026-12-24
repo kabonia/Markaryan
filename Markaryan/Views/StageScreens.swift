@@ -78,7 +78,7 @@ private struct StageOffers: View {
     }
 }
 
-/// «Путь ремонта» — шесть этапов: текущий крупно, с одной жёлтой кнопкой дела; остальные — строками.
+/// «Путь ремонта» — шесть этапов сверху вниз одной нитью: пройденные с галочкой, текущий — карточкой с одной жёлтой кнопкой.
 struct RepairPathView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
@@ -87,16 +87,16 @@ struct RepairPathView: View {
         let path = MaketPath.active(store)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: path.stepLine).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(verbatim: path.stepLine).maketFont(26, .semibold, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.ink)
                     MaketRuler(progress: path.overall).accessibilityHidden(true)
                 }
-                .maketHero()
-                if let stage = path.current { now(stage, path) }
-                MaketActionGroup {
+                .padding(.bottom, 6)
+                VStack(spacing: 0) {
                     ForEach(MaketStage.allCases) { stage in
-                        PlaceLink(place: .stage(stage.number)) { row(stage, path) }
-                            .buttonStyle(PressScaleStyle(scale: 0.98))
+                        if path.current == stage { now(stage, path) } else {
+                            PlaceLink(place: .stage(stage.number)) { row(stage, path) }.buttonStyle(PressScaleStyle(scale: 0.98))
+                        }
                     }
                 }
                 ahead(path)
@@ -114,28 +114,72 @@ struct RepairPathView: View {
     private func now(_ stage: MaketStage, _ path: MaketPath) -> some View {
         let step = NextStep.stage(NextStep.Facts.active(store), at: stage)
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(stage.symbol, size: 60, clip: stage.clip).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: stage.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                    Text(verbatim: step.title).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                    if !step.detail.isEmpty { Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted) }
+            PlaceLink(place: .stage(stage.number)) {
+                HStack(spacing: 14) {
+                    knot(stage, path)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: stage.title.tr).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
+                        Text(verbatim: StageWords.detail(stage, path)).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                    }
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
             }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: step.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                if !step.detail.isEmpty { Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
             PrimaryButton(title: step.button, icon: "arrow.right") { open(step.open) }
             StageOffers(stage: stage, offers: path.offers(stage))
         }
-        .padding(16)
-        .softCard()
+        .padding(14)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .padding(.vertical, 4)
     }
 
     private func row(_ stage: MaketStage, _ path: MaketPath) -> some View {
+        let done = path.isDone(stage)
+        return HStack(spacing: 14) {
+            knot(stage, path)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: stage.title.tr).font(.headline.weight(.semibold)).foregroundStyle(done ? Theme.inkSecondary : Theme.ink)
+                Text(verbatim: StageWords.detail(stage, path)).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 72)
+        // Нить между кружками: пройденное — жёлтым.
+        .background(alignment: .topLeading) {
+            Rectangle().fill(done ? Theme.fill.opacity(0.6) : Theme.track).frame(width: 2).padding(.leading, 33)
+                .padding(.top, stage == MaketStage.allCases.first ? 36 : 0).padding(.bottom, stage == MaketStage.allCases.last ? 36 : 0)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(done ? "Готово" : ""))
+    }
+
+    /// Кружок этапа: галочка, номер на жёлтом у текущего, номер на сером впереди.
+    private func knot(_ stage: MaketStage, _ path: MaketPath) -> some View {
         let done = path.isDone(stage), now = path.current == stage
-        return MaketActionRowLabel(symbol: stage.symbol, title: stage.title, detail: StageWords.detail(stage, path),
-                                   value: done ? "Готово" : (now ? "Сейчас" : nil), valueKind: done ? .success : .accent,
-                                   separator: stage != MaketStage.allCases.last, clip: stage.clip)
+        return ZStack {
+            Circle().fill(now ? Theme.fill : (done ? Theme.accentTint : Theme.panelRaised))
+            if done, !now {
+                Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            } else {
+                Text(verbatim: "\(stage.number)").font(.headline.weight(.semibold)).foregroundStyle(now ? Theme.onAccent : Theme.muted)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .accessibilityHidden(true)
     }
 
     /// Ремонт давно идёт, а приложение только поставили: одним касанием — на свой этап.

@@ -947,6 +947,9 @@ struct MaketA2Route: View {
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
         "features": .allFunctions, "example": .example, "archive": .archive, "loose": .library(AppStore.looseWorkID),
         "found": .tab(.search), "nothing": .tab(.search), "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
+        "inbox": .inbox, "carry": .carry, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
+        "team": .team, "remarks": .remarks, "reports": .reports, "schedule": .schedule, "tasks": .tasks, "acceptance": .acceptance, "find-master": .findMaster,
+        "profile": .profile, "credits": .credits, "settings": .settings, "help": .help, "about": .about, "checklists": .checklists, "diary": .diary, "contracts": .contracts,
         "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
     ]
     let route: String

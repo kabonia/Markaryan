@@ -92,20 +92,20 @@ struct PaymentsView: View {
         .padding(.top, 6)
     }
 
-    private func card(_ lines: [PaymentLine]) -> some View {
-        let paid = lines.reduce(0) { $0 + $1.paid }, total = store.paymentContractSum
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Оплачено").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
-            Text(verbatim: CalculationEngine.money(paid)).maketFont(36, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.onHero)
-                .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText(value: paid))
-            if total > 0 {
-                MaketRuler(progress: paid / total, over: paid > total + 1).accessibilityHidden(true)
-                Text(String(format: "из %@ по договору".tr, CalculationEngine.money(total))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
-            }
+    /// Сколько ещё отдать и до какого дня; всё отдали — сколько заплатили.
+    @ViewBuilder private func card(_ lines: [PaymentLine]) -> some View {
+        let paid = lines.reduce(0) { $0 + $1.paid }, total = store.paymentContractSum, ahead = PaymentLine.upcoming(lines)
+        let left = ahead.reduce(0) { $0 + $1.now }
+        if left > 0 {
+            let last = ahead.compactMap(\.due).max()
+            MoneyBigSum(sum: MoneyText.short(left), note: String(format: "впереди, платежей: %lld".tr, ahead.count) + (last.map { ", " + String(format: "до %@".tr, $0.moneyDay) } ?? ""))
+        } else {
+            MoneyBigSum(sum: MoneyText.short(paid), note: "оплачено".tr)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .maketHero()
-        .accessibilityElement(children: .combine)
+        if lines.contains(where: { $0.full > 0 }) { PaymentBars(lines: lines, next: ahead.first?.id) { open(.payment($0)) } }
+        if total > 0, paid > 0 {
+            Text(String(format: "Оплачено %1$@ из %2$@ по договору".tr, MoneyText.short(paid), MoneyText.short(total))).font(.subheadline).foregroundStyle(paid > total + 1 ? Theme.danger : Theme.muted)
+        }
     }
 
     private func group(_ title: String, _ lines: [PaymentLine]) -> some View {
@@ -126,6 +126,46 @@ struct PaymentsView: View {
         if let line {
             PrimaryButton(title: line.now > 0 ? "Ближайший".tr + " · " + CalculationEngine.money(line.now) : "Ближайший платёж", icon: "arrow.right") { open(.payment(line.id)) }
         }
+    }
+}
+
+/// Платежи столбиками: отданные серые, ближайший жёлтый, остальные — жёлтые потише. Касание — сам платёж.
+private struct PaymentBars: View {
+    let lines: [PaymentLine]
+    let next: UUID?
+    let open: (UUID) -> Void
+
+    var body: some View {
+        let top = max(lines.map { max($0.full, $0.paid) }.max() ?? 1, 1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .bottom, spacing: 9) {
+                ForEach(lines) { line in
+                    Button { Haptics.tap(); open(line.id) } label: {
+                        VStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tint(line)).frame(height: max(16, 96 * max(line.full, line.paid) / top))
+                            Text(verbatim: MoneyText.short(line.isOpen ? line.now : line.paid).replacingOccurrences(of: CalculationEngine.currencySymbol, with: "").trimmingCharacters(in: .whitespaces))
+                                .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(line.isOpen ? Theme.ink : Theme.muted)
+                            Text(verbatim: line.due?.moneyDay ?? "№ \(line.number)").font(.caption2).foregroundStyle(line.isOverdue() ? Theme.danger : Theme.muted)
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(minWidth: 44, maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.96))
+                    .accessibilityLabel(Text(verbatim: line.stage.title.tr + ", " + CalculationEngine.money(line.isOpen ? line.now : line.paid)))
+                }
+            }
+            .frame(minHeight: 150, alignment: .bottom)
+            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width - 72, CGFloat(lines.count) * 53) }
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(16).softCard()
+    }
+
+    private func tint(_ line: PaymentLine) -> Color {
+        if !line.isOpen { return Theme.track }
+        return line.id == next ? Theme.fill : Theme.fill.opacity(0.4)
     }
 }
 

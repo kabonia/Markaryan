@@ -303,7 +303,7 @@ actor RoomLookShots {
         func seconds(_ date: Date?) -> Int { Int((date ?? .distantPast).timeIntervalSince1970.rounded()) }
         let room = seconds(plan.editedAt ?? plan.createdAt)
         let look = design.map { "\(seconds($0.editedAt))-\($0.furniture.count)" } ?? "0"
-        return owner(plan, design, dark: dark) + "-\(room)-" + look
+        return owner(plan, design, dark: dark) + "-2-\(room)-" + look
     }
 
     private static func url(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> URL? {
@@ -325,9 +325,10 @@ actor RoomLookShots {
         // Пока ждали очереди, его уже нарисовали.
         if let url, let ready = UIImage(contentsOfFile: url.path) { return ready }
         guard plan.bounds.maxX - plan.bounds.minX > 0.3, plan.bounds.maxY - plan.bounds.minY > 0.3 else { return nil }
-        let night = UIColor(Theme.panel).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+        // Фон снимка — цвет карточки ночью и страницы днём: рамки вокруг комнаты не видно.
+        let ground = UIColor(dark ? Theme.panel : Theme.background).resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         guard let image = Room3DBuilder.snapshot(plan: plan, proposal: design, mode: .top, size: CGSize(width: 1100, height: 1100),
-                                                 background: dark ? night : nil) else { return nil }
+                                                 background: ground) else { return nil }
         if let url, let folder = Self.folder, let data = image.jpegData(compressionQuality: 0.86) {
             let prefix = Self.owner(plan, design, dark: dark)
             let old = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []

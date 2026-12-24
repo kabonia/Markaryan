@@ -60,7 +60,7 @@ private struct DesignHero: View {
 
     @ViewBuilder private var picture: some View {
         switch choice {
-        case .room(let id): MaketRoomPicture(planID: id, whole: true).id(id).transition(.opacity)
+        case .room(let id): MaketRoomPicture(planID: id, whole: bleeds).id(id).transition(.opacity)
         case .whole:
             MaketModelView(layout: MaketLayout.cached(store.floorPlans), threeD: true, selected: .constant(nil), showChips: false, interactive: false,
                            insets: EdgeInsets(top: bleeds ? 120 : 20, leading: 14, bottom: 150, trailing: 14))

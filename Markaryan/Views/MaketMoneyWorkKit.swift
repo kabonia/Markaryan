@@ -110,7 +110,7 @@ struct MWAvatar: View {
 
     var body: some View {
         Text(Self.initials(name)).font(.system(size: size * 0.34, weight: .semibold)).foregroundStyle(Color.white)
-            .frame(width: size, height: size).background(color, in: MaketPlate())
+            .frame(width: size, height: size).background(color, in: Circle())
             .overlay(alignment: .bottomTrailing) {
                 if online {
                     Circle().fill(Theme.success).frame(width: size * 0.26, height: size * 0.26)

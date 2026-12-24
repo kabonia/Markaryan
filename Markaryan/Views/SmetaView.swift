@@ -37,7 +37,12 @@ struct SmetaView: View {
     @State private var file: SharedFile?
     @State private var exportFailed = false
     @State private var saveFailed = false
+    @State private var look = Look.rooms
+    /// Комната, на которую нажали в башне; nil — самая дорогая.
+    @State private var picked: UUID?
 
+    /// Как смотреть на сумму: по комнатам, по этапам или кому платим.
+    private enum Look: Hashable { case rooms, stages, pay }
     private enum Step: Hashable { case included, variants, forgotten, compare, schedule, openings }
 
     var body: some View {
@@ -84,14 +89,15 @@ struct SmetaView: View {
         switch entry {
         case .saved(let id, let total):
             savedCard(id, total)
-            if let quote, !quote.isEmpty { RoomSumsCard(quote: quote, priced: priced) }
+            if let quote, !quote.isEmpty { breakdown(quote) }
         case .rooms:
             if let object = store.activeProjectID { HostEstimateCard(object: object) }
-            PriceCityRow()
             if let quote, !quote.isEmpty {
-                QuoteSumCard(quote: quote)
+                MoneyBigSum(sum: MoneyText.short(quote.total.typical), note: sumNote(quote))
                 missingRow(quote)
-                RoomSumsCard(quote: quote, priced: priced)
+                breakdown(quote)
+                ideas
+                PriceCityRow()
             } else if quote != nil {
                 MaketEmptyState(clip: "blank", title: "У комнат нет размеров", text: "Обмерьте комнату или впишите размеры — и сумма появится здесь.",
                                 button: "Добавить комнату") { open(.addRoom) }
@@ -105,15 +111,84 @@ struct SmetaView: View {
         }
     }
 
+    /// «от 2,1 до 2,6 млн ₽ · 64 м²».
+    private func sumNote(_ quote: RepairQuote) -> String {
+        let area = store.floorPlans.reduce(0) { $0 + $1.area }
+        return [MoneyText.fromTo(quote.total.low, quote.total.high), area >= 1 ? Units.area(area, digits: 0) : "", quote.missingText ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Одна сумма тремя способами: башня комнат, полосы этапов, работы и материалы.
+    @ViewBuilder private func breakdown(_ quote: RepairQuote) -> some View {
+        MaketSegments(selection: $look.animation(.snappy), items: [(.rooms, "Комнаты", nil), (.stages, "Этапы", nil), (.pay, "Кому платим", nil)], fill: true)
+        switch look {
+        case .rooms:
+            let sums = quote.roomSums.filter { !$0.isShared }, chosen = sums.first { $0.id == picked } ?? sums.max { $0.total < $1.total }
+            let layout = MaketLayout.cached(store.floorPlans)
+            if layout.rooms.count > 1 {
+                SmetaTower(layout: layout, sums: Dictionary(sums.map { ($0.id, $0.total) }, uniquingKeysWith: { a, _ in a }),
+                           selected: Binding(get: { chosen?.id }, set: { picked = $0 }))
+                    .frame(height: 280)
+                if let chosen { roomCard(chosen) }
+            }
+            RoomSumsCard(quote: quote, priced: priced)
+        case .stages:
+            SmetaStageBars(quote: quote, scheme: store.objectPriceSettings.networks != nil)
+        case .pay:
+            VStack(alignment: .leading, spacing: 14) {
+                WorksMaterialsBars(works: quote.works, materials: quote.materials)
+                Text("Работы — мастерам, материалы — магазинам. Мебель и техника сюда не входят.").captionStyle().fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16).softCard()
+        }
+    }
+
+    private func roomCard(_ room: RepairQuote.RoomSum) -> some View {
+        PlaceLink(place: .room(room.id, .estimate)) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: room.name).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: "≈ " + MoneyText.short(room.total)).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+            }
+            .padding(16)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    /// Проверить чужую и уложиться в свою сумму — два дела, ради которых смету открывают второй раз.
+    private var ideas: some View {
+        HStack(spacing: 10) {
+            idea("doc.text.magnifyingglass", "Проверить чужую", "найдём лишнее и забытое") { open(.quoteCheck) }
+            idea("rublesign", "Дешевле и дороже", "простой, обычный, дорогой ремонт") { step = .variants }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func idea(_ symbol: String, _ title: String, _ note: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent).frame(height: 28)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
     private func savedCard(_ id: String, _ total: Double) -> some View {
         let item = center.saved.first { $0.id == id }
-        return VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text((item?.title ?? "Смета").tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                if let item { Text(Self.note(item)).font(.subheadline).foregroundStyle(Theme.muted) }
-            }
-            Text(MoneyText.short(total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.6)
+        return VStack(alignment: .leading, spacing: 8) {
+            MoneyBigSum(sum: MoneyText.short(total), note: [(item?.title ?? "Смета").tr, item.map { Self.note($0) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
             if let quote, !quote.isEmpty, item?.own != .repair {
                 Text(String(format: "По комнатам сейчас: ≈ %@".tr, MoneyText.short(quote.total.typical))).font(.subheadline).foregroundStyle(Theme.muted)
             } else if let quote, !quote.isEmpty, abs(quote.total.typical - total) > max(1_000, total * 0.01) {
@@ -123,7 +198,6 @@ struct SmetaView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .maketHero()
     }
 
     /// «23 дек. · Воронеж».

@@ -326,7 +326,10 @@ enum DesignTab {
     /// работали последней. nil — комнат нет.
     static func chosen(saved: String, plans: [FloorPlan]) -> Choice? {
         if let known = choices(plans).first(where: { $0.key == saved }) { return known }
-        return plans.max { touched($0) < touched($1) }.map { .room($0.id) }
+        guard let last = plans.map({ touched($0) }).max() else { return nil }
+        // Квартиру сняли или завели разом: последняя комната ничем не лучше других — начинаем с гостиной.
+        let recent = plans.filter { last.timeIntervalSince(touched($0)) < 60 }
+        return (recent.first { RoomKind.keyword($0.name) == .living } ?? (recent.count > 2 ? recent.first : recent.last)).map { .room($0.id) }
     }
 
     private static func touched(_ plan: FloorPlan) -> Date {

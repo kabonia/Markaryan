@@ -1813,4 +1813,24 @@ do {
     same(receipts([first], [], [:], [:]), [100], "отметок нет — ничего не теряем")
 }
 
+// Траты по дням и доли на круге «На что ушло».
+do {
+    var plain = Calendar(identifier: .gregorian); plain.timeZone = TimeZone(identifier: "UTC")!
+    let noon = Date(timeIntervalSince1970: 1_798_113_600)
+    func item(_ id: String, _ actual: Double, on: Bool = true) -> ProjectBudgetItem {
+        var item = ProjectBudgetItem(id: id, title: id, planned: actual * 2, actual: actual)
+        item.included = on
+        return item
+    }
+    func row(_ id: String, _ amount: Double, _ date: Date?) -> MoneyLedger.Row {
+        MoneyLedger.Row(item: item(id, amount), line: SpendLine(id: id, origin: .record, record: SpendRecord(itemID: id, amount: amount, date: date)))
+    }
+    let days = MoneyLedger.days([row("а", 10, noon), row("б", 5, noon - 3_600), row("в", 7, noon - 86_400), row("г", 1, nil), row("д", 2, nil)], calendar: plain)
+    same(days.map(\.total), [15, 7, 3], "по дням, без даты — отдельно"); same(days.map(\.rows.count), [2, 1, 2], "сколько трат в дне")
+    check(MoneyLedger.days([]).isEmpty, "трат нет — дней нет")
+    let book = MoneyLedger(items: [item("мелочь", 1), item("плитка", 50), item("не в счёт", 900, on: false), item("свет", 20), item("краска", 30), item("клей", 4), item("пусто", 0)], money: ObjectMoney())
+    same(book.shares().map(\.actual), [50, 30, 20, 5], "три большие статьи и остальное"); same(book.shares().last?.planned, 10, "план остального")
+    same(book.shares(limit: 5).count, 5, "ровно поместились — без «Остального»")
+}
+
 print("money tests OK: \(passed)")

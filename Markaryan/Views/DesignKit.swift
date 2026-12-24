@@ -70,10 +70,10 @@ struct StyleStrip: View {
                     if let own = previews[style.id] { Color.clear.overlay { Image(uiImage: own).resizable().scaledToFill() }.clipped() }
                     else { StylePicture(style: style) }
                 }
-                .frame(width: 152, height: 104)
+                .frame(width: 118, height: 142)
                 .modifier(StyleTileFrame(on: on))
-                Text(style.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-                    .frame(width: 152, alignment: .leading)
+                Text(style.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.ink : Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.center)
+                    .frame(width: 118)
             }
             .contentShape(Rectangle())
         }
@@ -86,10 +86,10 @@ struct StyleStrip: View {
         Button { pick(nil) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: "photo").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .frame(width: 104, height: 104).background(Theme.panelRaised)
+                    .frame(width: 118, height: 142).background(Theme.panelRaised)
                     .modifier(StyleTileFrame(on: selection == nil))
-                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-                    .frame(width: 104, alignment: .leading)
+                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
+                    .frame(width: 118)
             }
             .contentShape(Rectangle())
         }
@@ -103,14 +103,73 @@ struct StyleTileFrame: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
         content
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(on ? Theme.fill : Theme.hairline, lineWidth: on ? 4 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay { if on { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.fill, lineWidth: 3) } }
             .overlay(alignment: .topTrailing) {
                 if on {
                     Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                        .frame(width: 28, height: 28).background(Theme.fill, in: MaketPlate()).padding(8)
+                        .frame(width: 28, height: 28).background(Theme.fill, in: Circle()).padding(9)
                 }
             }
+    }
+}
+
+// MARK: Было и стало
+
+/// Два снимка одной точки и ползунок между ними. `bleeds` — во всю ширину под часы: низ растворяется в странице.
+struct BeforeAfterHero: View {
+    let before: Image
+    let after: Image
+    var beforeTitle = "Сейчас"
+    var afterTitle = "После"
+    /// Высота к ширине 390.
+    var tall: CGFloat = 430
+    @State private var split = 0.5
+    /// Палец уже вёл — сам ползунок больше не ходит.
+    @State private var touched = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Color.clear.aspectRatio(390 / tall, contentMode: .fit)
+            .overlay {
+                GeometryReader { box in
+                    let x = box.size.width * split
+                    ZStack(alignment: .topLeading) {
+                        picture(after, box.size)
+                        picture(before, box.size).mask(alignment: .leading) { Rectangle().frame(width: x) }
+                        Rectangle().fill(Theme.onScene).frame(width: 2.5, height: box.size.height).offset(x: x - 1.25)
+                        Circle().fill(Theme.onScene).frame(width: 46, height: 46).shadow(color: Color.black.opacity(0.35), radius: 8, y: 2)
+                            .overlay {
+                                HStack(spacing: 5) { Image(systemName: "chevron.left"); Image(systemName: "chevron.right") }.font(.caption.weight(.bold)).foregroundStyle(Theme.photoTag)
+                            }
+                            .position(x: x, y: box.size.height * 0.46)
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 6).onChanged { drag in
+                        guard touched || abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                        touched = true
+                        split = min(max(drag.location.x / max(box.size.width, 1), 0.04), 0.96)
+                    })
+                }
+            }
+            .clipped()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: beforeTitle.tr + " · " + afterTitle.tr))
+            .accessibilityAdjustableAction { split = min(max(split + ($0 == .increment ? 0.1 : -0.1), 0.04), 0.96) }
+            // Показать, что ползунок живой.
+            .task {
+                guard !reduceMotion, !touched else { return }
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled, !touched else { return }
+                withAnimation(.easeInOut(duration: 1.1)) { split = 0.72 }
+                try? await Task.sleep(for: .milliseconds(1_200))
+                guard !Task.isCancelled, !touched else { return }
+                withAnimation(.easeInOut(duration: 1.1)) { split = 0.5 }
+            }
+    }
+
+    private func picture(_ image: Image, _ size: CGSize) -> some View {
+        image.resizable().scaledToFill().frame(width: size.width, height: size.height).clipped()
     }
 }
 

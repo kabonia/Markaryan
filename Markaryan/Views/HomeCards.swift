@@ -428,7 +428,8 @@ struct HomeSimple: View {
             HStack(spacing: 12) {
                 MaketShelfClipIcon(name: item.clip, size: 58, radius: 18)
                 Text(item.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .lineLimit(3).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                    .lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
+                    .wholeWords(item.title.tr)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(10)

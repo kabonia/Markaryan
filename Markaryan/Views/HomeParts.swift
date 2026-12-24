@@ -112,6 +112,10 @@ struct MaketRoomPicture: View {
                                 LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
                                                        .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
                             }
+                            .mask {
+                                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
+                                                       .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+                            }
                             .padding(.top, 30).transition(.opacity)
                     } else {
                         Image(uiImage: image).resizable().scaledToFill().transition(.opacity)

@@ -143,6 +143,7 @@ struct PlaceScreen: View {
         case .comparePlan: return AnyView(PlanCompareScreen())
         case .level: return AnyView(WallFlatnessScreen())
         case .bubbleLevel: return AnyView(LevelPage())
+        case .carry: return AnyView(CarryView())
         case .checklists: return AnyView(ChecklistView())
         case .reports: return AnyView(DailyReportsView())
         case .report(let id): return AnyView(DailyReportView(reportID: id))

@@ -103,12 +103,14 @@ struct PhotoDesignView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                if source == nil { hero }
                 VStack(alignment: .leading, spacing: 14) {
                     if let source { work(source) } else { start }
                 }
-                .padding(20)
+                .padding(.horizontal, 20).padding(.top, source == nil ? 0 : 12).padding(.bottom, 20)
                 .readableWidth()
             }
+            .ignoresSafeArea(.container, edges: source == nil ? .top : [])
             .scrollDismissesKeyboard(.interactively)
             // Кнопка внизу, а ход, картинка и ошибка — вверху: экран сам едет к ним.
             .onChange(of: run == nil) { _, _ in toTop(proxy) }
@@ -117,8 +119,10 @@ struct PhotoDesignView: View {
         }
         .screenBackground()
         .maketPinned { bar }
-        .navigationTitle("Дизайн по фото").helperScreen("Дизайн по фото")
+        // Пока фото нет, под шапкой снимок во всю ширину: название — крупно на нём.
+        .navigationTitle(source == nil ? "" : "Дизайн по фото".tr).helperScreen("Дизайн по фото")
         .pageTitleMode()
+        .toolbarBackground(source == nil ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
         .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
@@ -151,15 +155,27 @@ struct PhotoDesignView: View {
 
     // MARK: Фото ещё нет
 
+    /// Комната до и после во всю ширину, слова — на снимке.
+    private var hero: some View {
+        BeforeAfterHero(before: Image("room-before"), after: Image("room-after"))
+            .overlay {
+                LinearGradient(stops: [.init(color: Color.black.opacity(0.45), location: 0), .init(color: Color.black.opacity(0), location: 0.28),
+                                       .init(color: Theme.background.opacity(0), location: 0.55), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 6) {
+                    Text(verbatim: (plan.map { String(format: "«%@» в новом стиле".tr, $0.name.tr) } ?? "Ваша комната после ремонта".tr).held)
+                        .maketFont(32, .semibold, relativeTo: .largeTitle).tracking(-1).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: "Снимите её — и через минуту увидите. Стены и окна останутся на месте.".tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24).padding(.bottom, 14)
+                .allowsHitTesting(false)
+            }
+    }
+
     @ViewBuilder private var start: some View {
-        BeforeAfterWipe()
-            .frame(height: 230)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .overlay(alignment: .topLeading) { MaketTag("Было и стало", kind: .photo).padding(12) }
-            .accessibilityHidden(true)
-        Text(plan.map { String(format: "«%@» в новом стиле".tr, $0.name.tr) } ?? "Комната в новом стиле".tr).screenTitleStyle()
-        Text("Снимите комнату — ИИ покажет её после ремонта. Стены, окна и ракурс останутся на месте.")
-            .captionStyle().fixedSize(horizontal: false, vertical: true)
         if let problem { DesignFailureCard(text: problem) }
         roomPhotos
         FeatureGuideCard(.photoDesign)

@@ -304,6 +304,8 @@ enum AppGuide {
     private static let search: [Place] = [
         p("bubbleLevel", .search, "Уровень", "Level", "Инструменты", "приложите телефон: ровно или нет",
           "строительный уровень, пузырьковый уровень, лазерный уровень, электронный уровень, spirit level, bubble level", studioWord: true),
+        p("carry", .search, "Пронесём?", "Will it fit?", "Инструменты", "пройдёт ли мебель в двери и повернёт ли в коридоре",
+          "пронести диван, занести мебель, пройдёт ли в дверь, влезет ли в дверь, fit through the door, carry the sofa"),
     ]
 
     private static let profile: [Place] = [
@@ -638,7 +640,7 @@ extension AppGuide {
         "receipt": .receipts, "scanReceipt": .scanReceipt, "apartment": .objectMap, "objectMap": .objectMap,
         // Объект и комнаты
         "allRooms": .allRooms, "addRoom": .addRoom, "planPhoto": .planPhoto, "roomBySize": .roomBySize, "drawRoom": .drawRoom, "outlineFloor": .outlineFloor, "readyRoom": .readyRoom,
-        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "diary": .diary,
+        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "carry": .carry, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
         "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "panorama": .panorama, "drawings": .drawings,

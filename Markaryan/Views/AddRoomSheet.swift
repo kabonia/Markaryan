@@ -2,7 +2,7 @@ import SwiftUI
 import ARKit
 
 // MARK: - «Добавить комнату»: одно окно на всё приложение
-// Окно только выбирает способ и закрывается: рисунок, размеры и план открываются страницей, скан и рулетка — камерой.
+// Там же — рулетка, площадь, уровень и «Пронесём?». Окно только выбирает способ и закрывается: рисунок, размеры и план открываются страницей, скан и рулетка — камерой.
 // Рисовать прямо в окне нельзя: палец по плану спорил бы с «потянуть вниз, чтобы закрыть».
 
 struct AddRoomSheet: View {
@@ -10,12 +10,20 @@ struct AddRoomSheet: View {
     @Environment(\.openPlace) private var open
     @State private var more = false
 
-    /// Окно ровно по содержимому: четыре способа видны целиком, под ними — «Ещё способы»; раскрыли их — окно подросло.
+    /// Сверху скан большой карточкой, под ним инструменты без новой комнаты, ниже — остальные способы.
     var body: some View {
-        MaketFitSheet(guess: 530) {
+        MaketFitSheet(guess: 720) {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Добавить комнату")
-                MaketActionGroup { rows(RoomWay.main) }
+                scan
+                MaketIconTiles {
+                    tool(.ruler, "ruler", "Рулетка")
+                    tool(.area, "square.dashed", "Площадь")
+                    tool(.bubbleLevel, "level", "Уровень")
+                    tool(.carry, "sofa", "Пронесём?")
+                }
+                SectionHeader("Комната без скана").padding(.top, 4)
+                MaketActionGroup { rows(RoomWay.main.filter { $0 != .scanRoom }) }
                 if more { MaketActionGroup { rows(RoomWay.more) } } else { moreRow }
             }
             .padding(.horizontal, 20)
@@ -23,6 +31,36 @@ struct AddRoomSheet: View {
             .readableWidth()
         }
         .helperScreen("Добавить комнату")
+    }
+
+    /// «Скан комнаты» снимком: сетка датчика и готовая комната. На обычном iPhone — обводка пола.
+    private var scan: some View {
+        let way = RoomWay.scanRoom, shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return Button {
+            Haptics.tap()
+            RoomRetaking.shared.stop()
+            open(way.place)
+        } label: {
+            Color.clear.frame(height: 190)
+                .overlay { Image(RoomWay.scans ? "scan-room" : "room-clean").resizable().scaledToFill() }
+                .overlay { LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.3), .init(color: Color.black.opacity(0.82), location: 1)], startPoint: .top, endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(way.title.tr).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7)
+                        Text(RoomWay.scans ? "обойдите один раз — план, 3D и смета готовы" : "отметьте углы камерой — план готов").font(.subheadline).opacity(0.85)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(Theme.onScene).padding(18)
+                }
+                .overlay(alignment: .topTrailing) { MaketTag("бесплатно", kind: .photo).padding(14) }
+                .clipShape(shape).contentShape(shape)
+                .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    private func tool(_ place: AppPlace, _ symbol: String, _ title: String) -> some View {
+        PlaceLink(place: place) { MaketIconTile(symbol: symbol, title: title) }
     }
 
     private func rows(_ ways: [RoomWay]) -> some View {

@@ -96,9 +96,94 @@ struct MoneyGaugeCard: View {
     }
 }
 
+// MARK: - Крупное число вверху страницы
+
+/// «283,5 тыс. ₽» и под ним — что это: «впереди, платежей: 5».
+struct MoneyBigSum: View {
+    /// Уже переведены.
+    let sum: String
+    let note: String
+    var isBad = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: sum).maketFont(44, .light, relativeTo: .largeTitle, digits: true).tracking(-1.9).foregroundStyle(isBad ? Theme.danger : Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
+            if !note.isEmpty { Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Цвета долей на круге и полосе: первый — жёлтый, дальше спокойные.
+enum MoneyShareTint {
+    static func color(_ index: Int, dark: Bool) -> Color {
+        let list: [UInt32] = dark ? [0xFFC400, 0xEAE4D8, 0xB98A55, 0x77777C] : [0xFFC400, 0x2B2D31, 0xB98A55, 0xA3A3A8]
+        return Theme.rgb(list[index % list.count])
+    }
+}
+
+/// Круг «на что ушло»: в середине сумма, справа статьи — сколько ушло и сколько по плану.
+struct MoneyDonut: View {
+    let spent: Double
+    let shares: [MoneyLedger.Share]
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 20))
+        layout {
+            ring.frame(width: 156, height: 156)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(shares.enumerated()), id: \.element.id) { index, share in
+                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                        Circle().fill(MoneyShareTint.color(index, dark: scheme == .dark)).frame(width: 9, height: 9)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: share.item?.displayTitle ?? "Остальное".tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text(verbatim: MoneyText.short(share.actual)).font(.headline.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(share.planned > 0 && share.actual > share.planned + 1 ? Theme.danger : Theme.ink)
+                                if share.planned > 0 {
+                                    Text(verbatim: String(format: "из %@".tr, MoneyText.short(share.planned))).font(.footnote).foregroundStyle(Theme.muted)
+                                }
+                            }
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var ring: some View {
+        let total = max(shares.reduce(0) { $0 + $1.actual }, 1), gap = shares.count > 1 ? 0.012 : 0
+        var start = 0.0
+        let arcs = shares.map { share -> (from: Double, to: Double) in
+            let from = start
+            start += share.actual / total
+            return (from + gap / 2, max(from + gap / 2 + 0.002, start - gap / 2))
+        }
+        return ZStack {
+            ForEach(arcs.indices, id: \.self) { index in
+                Circle().trim(from: arcs[index].from, to: arcs[index].to)
+                    .stroke(MoneyShareTint.color(index, dark: scheme == .dark), style: StrokeStyle(lineWidth: 24, lineCap: .butt))
+            }
+            .rotationEffect(.degrees(-90)).padding(12)
+            Text(verbatim: MoneyText.short(spent)).maketFont(22, .regular, relativeTo: .title3, digits: true).tracking(-0.7).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6).padding(30)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Потрачено".tr + " " + CalculationEngine.money(spent)))
+    }
+}
+
 // MARK: - Поле суммы
 
-/// Крупное поле суммы со знаком валюты. Читает `MoneyText.input`: копейки, «12,500», «120 тыс».
+/// Крупное поле суммы по центру со знаком валюты. Читает `MoneyText.input`: копейки, «12,500», «120 тыс».
 struct MoneySumField: View {
     @Binding var text: String
     /// Русский ключ — для озвучивания экрана.
@@ -107,15 +192,19 @@ struct MoneySumField: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if isRefund { Text(verbatim: "−").maketFont(36, .semibold, relativeTo: .largeTitle).foregroundStyle(Theme.ink) }
+            if isRefund { Text(verbatim: "−").maketFont(48, .light, relativeTo: .largeTitle).foregroundStyle(Theme.ink) }
             TextField("0", text: $text)
                 .keyboardType(.decimalPad)
-                .maketFont(36, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1)
+                .maketFont(52, .light, relativeTo: .largeTitle, digits: true).tracking(-2.2)
                 .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.trailing)
+                .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: true, vertical: false)
                 .accessibilityLabel(Text(label.tr))
-            Text(verbatim: CalculationEngine.currencySymbol).maketFont(28, .semibold, relativeTo: .title).foregroundStyle(Theme.muted)
+            Text(verbatim: CalculationEngine.currencySymbol).maketFont(30, .light, relativeTo: .title).foregroundStyle(Theme.muted)
         }
-        .frame(minHeight: 56)
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .contentShape(Rectangle())
     }
 }
 

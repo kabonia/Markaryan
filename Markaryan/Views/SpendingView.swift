@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: - «На что ушло»: сколько потрачено, статьи расходов и сами траты
-// Каждое число — один раз: сверху «потрачено из …», под ним план, остаток и «Мой бюджет», ниже статьи и последние траты.
+// Сверху круг: сумма и самые большие статьи; под ним план, остаток и «Мой бюджет», ниже траты по дням и все статьи.
 // Окна статьи, траты и бюджета — SpendSheets.swift, счёт — Core/MoneyLedger.swift.
 
 struct SpendingView: View {
@@ -20,10 +20,10 @@ struct SpendingView: View {
     var body: some View {
         let book = store.ledger
         MoneyPage("На что ушло", subtitle: store.projectDisplayName) { menu } content: {
-            MoneyGaugeCard(gauge: store.moneyGauge)
+            top(book)
             plan
-            articles(book)
             recent(book)
+            articles(book)
             BudgetLiveActivityToggle()
             watchers
         }
@@ -51,6 +51,17 @@ struct SpendingView: View {
     private func sendTable() {
         let name = "На что ушло".tr + " — " + store.projectDisplayName
         if let url = SpendTableFile.write(store.spendTable, name: name) { file = SharedFile(url: url) } else { fileFailed = true }
+    }
+
+    /// Круг по статьям; трат ещё нет — просто «Потрачено 0».
+    @ViewBuilder private func top(_ book: MoneyLedger) -> some View {
+        let shares = book.shares(), gauge = store.moneyGauge
+        if shares.isEmpty {
+            MoneyGaugeCard(gauge: gauge)
+        } else {
+            MoneyDonut(spent: gauge.spent, shares: shares)
+            if let text = gauge.verdictText { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(gauge.left < 0 ? Theme.danger : Theme.accent) }
+        }
     }
 
     // MARK: План, остаток, бюджет
@@ -185,25 +196,43 @@ struct SpendingView: View {
 
     @ViewBuilder private func recent(_ book: MoneyLedger) -> some View {
         let rows = book.rows()
-        SectionHeader("Последние траты", note: rows.count > Self.short ? "\(rows.count)" : nil).padding(.top, 6)
         if rows.isEmpty {
+            SectionHeader("Последние траты").padding(.top, 6)
             MaketEmptyState(clip: "receipt", title: "Трат пока нет", text: "Запишите первую — или снимите чек, сумма запишется сама.", button: nil)
             MaketActionGroup { PlaceRow(.scanReceipt, "doc.text.viewfinder", "Снять чек", "с QR‑кодом — бесплатно", clip: "receipt", last: true) }
         } else {
             let shown = showsAll ? rows : Array(rows.prefix(Self.short))
-            VStack(spacing: 0) {
-                ForEach(shown) { row in
-                    SpendRowButton(line: row.line, article: row.item.displayTitle, separator: row.id != shown.last?.id || rows.count > shown.count) {
-                        openSpend(row.line)
+            ForEach(MoneyLedger.days(shown)) { day in
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: title(day.date)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 8)
+                        Text(verbatim: CalculationEngine.money(day.total)).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
                     }
+                    .padding(.horizontal, 4)
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                    VStack(spacing: 0) {
+                        ForEach(day.rows) { row in
+                            SpendRowButton(line: row.line, article: row.item.displayTitle, separator: row.id != day.rows.last?.id) { openSpend(row.line) }
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 2)
+                    .softCard()
                 }
-                if rows.count > shown.count {
-                    MaketLink("Все траты") { withAnimation(.snappy) { showsAll = true } }.frame(maxWidth: .infinity, minHeight: 52)
-                }
+                .padding(.top, 6)
             }
-            .padding(.horizontal, 16).padding(.vertical, 2)
-            .softCard()
+            if rows.count > shown.count {
+                MaketLink(String(format: "Все траты: %lld".tr, rows.count)) { withAnimation(.snappy) { showsAll = true } }.frame(maxWidth: .infinity, minHeight: 48)
+            }
         }
+    }
+
+    /// «Сегодня», «Вчера», «22 декабря».
+    private func title(_ day: Date?) -> String {
+        guard let day else { return "Без даты".tr }
+        if Calendar.current.isDateInToday(day) { return "Сегодня".tr }
+        if Calendar.current.isDateInYesterday(day) { return "Вчера".tr }
+        return day.formatted(.dateTime.day().month(.wide))
     }
 
     private func openSpend(_ line: SpendLine) {

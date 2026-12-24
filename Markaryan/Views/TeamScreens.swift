@@ -24,8 +24,8 @@ struct WorksTeamMaketView: View {
                         SectionHeader("Сегодня на объекте")
                         OnSiteCard(people: today)
                     }
-                    SectionHeader("Все", note: "\(store.projectTeam.count)")
-                    people
+                    if !today.isEmpty { SectionHeader("Все", note: "\(store.projectTeam.count)") }
+                    people(today)
                 }
                 MaketActionGroup {
                     PlaceRow(.findMaster, "phone", "Найти мастера", "свои, рядом и на площадках", clip: "crew", last: store.activeProjectID == nil)
@@ -56,19 +56,42 @@ struct WorksTeamMaketView: View {
         Button { open(.findMaster) } label: { Label("Мои мастера и магазины", systemImage: "person.crop.rectangle.stack") }
     }
 
-    private var people: some View {
-        MWListCard {
-            ForEach(store.projectTeam) { member in
-                PersonRow(name: member.name, line: line(member), phone: member.phone, telegram: member.telegram, contactID: member.contactID) { shown = member.id }
-                if member.id != store.projectTeam.last?.id { MWDivider() }
-            }
+    /// Люди карточками по двое: касание — карточка человека, трубка — звонок.
+    private func people(_ today: [OnSitePerson]) -> some View {
+        let here = Set(today.compactMap(\.memberID))
+        return TilePairs(items: store.projectTeam) { member in
+            Button { Haptics.tap(); shown = member.id } label: { card(member, here: here.contains(member.id)) }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .overlay(alignment: .topTrailing) {
+                    if let phone = member.phone, !phone.isEmpty {
+                        Button { Haptics.tap(); ContactActions.call(name: member.name, phone: phone, contactID: member.contactID) } label: {
+                            Image(systemName: "phone.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                                .frame(width: 44, height: 44).background(Theme.panelRaised, in: Circle())
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.92)).padding(10)
+                        .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, member.name)))
+                    }
+                }
         }
     }
 
-    private func line(_ member: ObjectTeamMember) -> String {
-        let duties = store.duties(of: member)
-        let count = duties.remarks.count + duties.works.count + duties.tasks.count
-        return [TeamWords.role(member), count > 0 ? String(format: "дел: %lld".tr, count) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    private func card(_ member: ObjectTeamMember, here: Bool) -> some View {
+        let duties = store.duties(of: member), count = duties.remarks.count + duties.works.count + duties.tasks.count
+        return VStack(spacing: 4) {
+            MWAvatar(name: member.name, size: 78).padding(.bottom, 6)
+            Text(verbatim: member.name).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(verbatim: TeamWords.role(member)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+            if here || count > 0 {
+                Text(verbatim: here ? "на объекте".tr : String(format: "дел: %lld".tr, count)).font(.footnote.weight(.semibold)).foregroundStyle(here ? Theme.onAccent : Theme.inkSecondary)
+                    .padding(.horizontal, 11).padding(.vertical, 5).background(here ? Theme.fill : Theme.panelRaised, in: Capsule()).padding(.top, 5)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .softCard()
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -181,18 +204,17 @@ struct TeamMemberPage: View {
     }
 
     private func head(_ member: ObjectTeamMember) -> some View {
-        HStack(spacing: 14) {
-            MWAvatar(name: member.name, size: 60)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(member.name).maketFont(22, .semibold, relativeTo: .title2).foregroundStyle(Theme.ink)
-                let phone = TeamWords.phone(member)
-                Text(phone.isEmpty ? "Телефон не указан".tr : phone).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted).textSelection(.enabled)
-                if member.shared { Label("Видно участникам объекта", systemImage: "eye").font(.footnote).foregroundStyle(Theme.muted) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+        let phone = TeamWords.phone(member)
+        return VStack(spacing: 4) {
+            MWAvatar(name: member.name, size: 104).padding(.bottom, 8)
+            Text(member.name).maketFont(28, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
+            Text(phone.isEmpty ? "Телефон не указан".tr : phone).font(.body).monospacedDigit().foregroundStyle(Theme.muted).textSelection(.enabled)
+            if member.shared { Label("Видно участникам объекта", systemImage: "eye").font(.footnote).foregroundStyle(Theme.muted) }
         }
-        .padding(16).softCard()
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
     }
 
     private func deals(_ member: ObjectTeamMember) -> some View {

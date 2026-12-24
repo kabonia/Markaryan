@@ -35,8 +35,6 @@ import SwiftUI
         return asked.room
     }
 
-    var wantsModel: Bool { take() != nil && asked?.model == true }
-
     /// Съёмку закрыли или выбрали другой способ — следующая комната новая.
     func stop() { asked = nil }
 

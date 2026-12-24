@@ -86,10 +86,11 @@ struct RepairQuoteView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if let quote, !quote.isEmpty, problem == nil { sum(quote) }
                 if !store.floorPlans.isEmpty { scopeStrip }
                 if current == .area { areaCard }
-                PriceCityRow()
                 if problem == nil { tierCards }
+                PriceCityRow()
                 if let quote, !quote.isEmpty, problem == nil {
                     QuoteSumCard(quote: quote)
                     refineButton
@@ -168,8 +169,30 @@ struct RepairQuoteView: View {
         }
     }
 
+    /// Сумма крупно по центру: меняется, пока ведут линейку.
+    private func sum(_ quote: RepairQuote) -> some View {
+        VStack(spacing: 2) {
+            Text(verbatim: MoneyText.short(quote.total.typical)).maketFont(50, .light, relativeTo: .largeTitle, digits: true).tracking(-2.2).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText(value: quote.total.typical))
+            Text(verbatim: [MoneyText.fromTo(quote.total.low, quote.total.high), quote.perM2 > 0 ? String(format: "≈ %@ за м²".tr, MoneyText.short((quote.perM2 / 100).rounded() * 100)) : ""]
+                .filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Линейка площади: пределы — те, при которых расчёт имеет смысл.
+    private var areaRuler: some View {
+        let limits = input.place.limits, high = min(limits.upperBound, input.place == .flat ? 300 : 80)
+        let scale = RulerScale(low: limits.lowerBound, high: high, step: input.place == .flat ? 1 : 0.5, major: 10)
+        return MaketRulerPicker(title: "Площадь", value: Binding(get: { scale.clamped(input.area ?? input.place.sample) }, set: { areaText = CalculationEngine.inputText($0) }),
+                                scale: scale, text: { Units.area($0, digits: input.place == .flat ? 0 : 1) })
+    }
+
     private var areaCard: some View {
         VStack(alignment: .leading, spacing: 12) {
+            areaRuler.padding(.horizontal, -16).padding(.top, -16)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                 ForEach(RepairQuote.Place.allCases) { place in
                     Button { Haptics.selection(); withAnimation(.snappy) { input.place = place } } label: {
@@ -182,7 +205,7 @@ struct RepairQuoteView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Площадь, м²").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("Точнее — цифрами, м²").font(.subheadline).foregroundStyle(Theme.muted)
                 TextField("", text: $areaText, prompt: Text(verbatim: CalculationEngine.inputText(input.place.sample)))
                     .keyboardType(.decimalPad).focused($typing)
                     .maketFont(24, .semibold, relativeTo: .title2, digits: true)
@@ -199,34 +222,44 @@ struct RepairQuoteView: View {
 
     // MARK: Уровень
 
+    /// Одна и та же комната в трёх ремонтах: выбирают глазами.
     private var tierCards: some View {
-        VStack(spacing: 8) {
-            ForEach(quotes, id: \.tier) { item in
-                Button { Haptics.selection(); withAnimation(.snappy) { tier = item.tier } } label: { tierFace(item) }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                    .accessibilityAddTraits(item.tier == tier ? .isSelected : [])
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 9) {
+                ForEach(quotes, id: \.tier) { item in
+                    Button { Haptics.selection(); withAnimation(.snappy) { tier = item.tier } } label: { tierFace(item) }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                        .accessibilityAddTraits(item.tier == tier ? .isSelected : [])
+                }
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            Text(tier.plainDetail.tr).captionStyle().fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func tierFace(_ item: RepairQuote) -> some View {
-        let on = item.tier == tier
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.tier.title.tr).font(.headline.weight(.semibold))
-                Text(item.tier.plainDetail.tr).font(.subheadline).foregroundStyle(on ? Theme.onAccent.opacity(0.8) : Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+        let on = item.tier == tier, shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return VStack(spacing: 0) {
+            StylePicture(style: Self.style(item.tier)).frame(height: 112)
+            VStack(spacing: 1) {
+                Text(item.tier.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: MoneyText.short(item.total.typical)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
             }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(MoneyText.short(item.total.typical)).font(.headline.weight(.semibold)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, 6).padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(minHeight: 64)
-        .maketChoice(on, limit: Theme.Radius.card)
-        .contentShape(Rectangle())
+        .background(Theme.panel)
+        .clipShape(shape)
+        .overlay { if on { shape.strokeBorder(Theme.fill, lineWidth: 2.5) } }
+        .contentShape(shape)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Чем показать уровень: простой — минимализм, обычный — тёплый, дорогой — неоклассика.
+    private static func style(_ tier: WorkTier) -> DesignStyle {
+        let id = tier == .economy ? "minimal" : (tier == .premium ? "neoclassic" : "contemporary")
+        return DesignStyle.all.first { $0.id == id } ?? DesignStyle.all[0]
     }
 
     // MARK: Дальше
@@ -286,25 +319,20 @@ struct RepairQuoteView: View {
 
 // MARK: - Карточка суммы
 
-/// «Под ключ: покраска, прочный ламинат…», крупно «от 320 000 до 430 000 ₽», работы и материалы полосами, чего в сумме нет.
-/// Одна на «Сколько стоит ремонт» и «Смету».
+/// «Под ключ: покраска, прочный ламинат…», работы и материалы полосами, чего в сумме нет. Сама сумма — крупно вверху страницы.
 struct QuoteSumCard: View {
     let quote: RepairQuote
-    /// Мелко над суммой вместо «Под ключ» («По комнатам сейчас»); русский ключ.
-    var heading: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text((heading ?? (quote.isTurnkey ? "Под ключ" : "Отделка")).tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text((quote.isTurnkey ? "Под ключ" : "Отделка").tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if !quote.finishText.isEmpty {
                     Text(quote.finishText).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            MoneyHeadline(low: quote.total.low, high: quote.total.high)
             WorksMaterialsBars(works: quote.works, materials: quote.materials)
             VStack(alignment: .leading, spacing: 4) {
-                if quote.perM2 > 0 { line(String(format: "≈ %@ за м²".tr, MoneyText.short((quote.perM2 / 100).rounded() * 100))) }
                 if let missing = quote.missingText { line(missing) }
                 if quote.isGuessed { line("Комнаты взяты обычные — точнее будет по скану".tr) }
                 if !quote.isGuessed, quote.plainRooms > 0 {
@@ -313,48 +341,12 @@ struct QuoteSumCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .maketHero()
+        .padding(16).softCard()
         .accessibilityElement(children: .combine)
     }
 
     private func line(_ text: String) -> some View {
         Text(text).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// «от 320 000 до 430 000 ₽»: слова мелко, суммы крупно; не помещается в строку — в две.
-struct MoneyHeadline: View {
-    let low: Double
-    let high: Double
-
-    var body: some View {
-        let text = MoneyText.headline(low, high)
-        ViewThatFits(in: .horizontal) {
-            row(text, size: 32)
-            row(text, size: 27)
-            VStack(alignment: .leading, spacing: 0) {
-                if !text.low.isEmpty { part("от", text.low, size: 30) }
-                part(text.low.isEmpty ? "≈" : "до", text.high, size: 30)
-            }
-        }
-        .foregroundStyle(Theme.ink)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(MoneyText.fromTo(low, high)))
-    }
-
-    private func row(_ text: (low: String, high: String), size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            if !text.low.isEmpty { part("от", text.low, size: size) }
-            part(text.low.isEmpty ? "≈" : "до", text.high, size: size)
-        }
-        .fixedSize()
-    }
-
-    private func part(_ word: String, _ sum: String, size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(word.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(sum).maketFont(size, .semibold, relativeTo: .title, digits: true).tracking(-1).lineLimit(1).minimumScaleFactor(0.6)
-        }
     }
 }
 

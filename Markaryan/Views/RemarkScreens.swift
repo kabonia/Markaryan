@@ -212,7 +212,7 @@ struct RemarksListView: View {
     @ViewBuilder private func section(_ title: String, note: String? = nil, _ remarks: [Remark]) -> some View {
         if !remarks.isEmpty {
             SectionHeader(title, note: note ?? "\(remarks.count)")
-            RemarkRows(remarks: remarks)
+            RemarkTiles(remarks: remarks)
         }
     }
 
@@ -221,7 +221,7 @@ struct RemarksListView: View {
         if !groups.isEmpty {
             SectionHeader("Не отправлены", note: "\(groups.reduce(0) { $0 + $1.remarks.count })")
             ForEach(groups, id: \.remarks.first?.id) { group in
-                RemarkRows(remarks: group.remarks)
+                RemarkTiles(remarks: group.remarks)
                 MaketButton(title: sendTitle(group), icon: "paperplane", primary: false, fill: true) {
                     RemarkSender.send(group.remarks.map(\.id), store: store)
                 }
@@ -247,7 +247,64 @@ extension String {
     var shortName: String { split(separator: " ").first.map(String.init) ?? self }
 }
 
-/// Замечания карточкой со строками — в списке, в приёмке, у мастера и у работы.
+/// Замечания снимками по два в ряд — в списке «Замечания»: снимок узнают быстрее, чем слова.
+struct RemarkTiles: View {
+    @EnvironmentObject private var store: AppStore
+    let remarks: [Remark]
+
+    var body: some View {
+        TilePairs(items: remarks) { remark in
+            PlaceLink(place: .remark(remark.id)) { tile(remark) }.buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+    }
+
+    private func tile(_ remark: Remark) -> some View {
+        let words = RemarkWords(remark, store)
+        return VStack(alignment: .leading, spacing: 8) {
+            Color.clear.aspectRatio(1, contentMode: .fit)
+                .overlay { ProjectPhotoByID(id: remark.awaitsCheck ? remark.afterPhoto ?? remark.beforePhoto : remark.beforePhoto, maxPixel: 600) }
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(alignment: .topLeading) {
+                    Text(verbatim: "\(remark.number)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                        .frame(minWidth: 32, minHeight: 32).background(Theme.photoTag.opacity(0.8), in: Circle()).padding(10)
+                }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: remark.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                if !words.line.isEmpty { Text(verbatim: words.line).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2) }
+                Text(verbatim: words.state).font(.footnote.weight(.semibold)).foregroundStyle(remark.awaitsCheck ? Theme.onAccent : words.ink).lineLimit(2)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(remark.awaitsCheck ? Theme.fill : Theme.panelRaised, in: Capsule())
+                    .padding(.top, 5)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Где, у кого и в каком состоянии замечание — одними словами в плитке и в строке.
+@MainActor private struct RemarkWords {
+    let line: String
+    let state: String
+    let ink: Color
+
+    init(_ remark: Remark, _ store: AppStore) {
+        line = [store.roomName(of: remark), remark.place, remark.assignee].filter { !$0.isEmpty }.joined(separator: " · ")
+        if remark.isClosed { ink = Theme.success } else if remark.overdue { ink = Theme.danger } else { ink = remark.awaitsCheck ? Theme.warning : Theme.inkSecondary }
+        guard !remark.isClosed, let due = remark.due else { state = remark.stateTitle.tr; return }
+        if remark.overdue {
+            state = remark.stateTitle.tr + " · " + String(format: "срок был %@".tr, WorksWaiting.day(due))
+        } else {
+            state = remark.stateTitle.tr + (remark.awaitsCheck ? "" : " · " + String(format: "до %@".tr, WorksWaiting.day(due)))
+        }
+    }
+}
+
+/// Замечания карточкой со строками — в приёмке, у мастера и у работы.
 struct RemarkRows: View {
     @EnvironmentObject private var store: AppStore
     let remarks: [Remark]
@@ -263,12 +320,13 @@ struct RemarkRows: View {
     }
 
     private func row(_ remark: Remark) -> some View {
-        HStack(spacing: 12) {
+        let words = RemarkWords(remark, store)
+        return HStack(spacing: 12) {
             picture(remark)
             VStack(alignment: .leading, spacing: 3) {
                 Text(remark.title).font(.headline).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-                Text(line(remark)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
-                Text(state(remark)).font(.subheadline.weight(.semibold)).foregroundStyle(stateInk(remark)).lineLimit(1)
+                Text(verbatim: words.line).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+                Text(verbatim: words.state).font(.subheadline.weight(.semibold)).foregroundStyle(words.ink).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
@@ -287,22 +345,6 @@ struct RemarkRows: View {
                     .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24).background(Theme.photoTag, in: MaketPlate()).padding(4)
             }
             .accessibilityLabel(Text(String(format: "Замечание %lld".tr, remark.number)))
-    }
-
-    private func line(_ remark: Remark) -> String {
-        [store.roomName(of: remark), remark.place, remark.assignee].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    private func state(_ remark: Remark) -> String {
-        guard !remark.isClosed, let due = remark.due else { return remark.stateTitle.tr }
-        if remark.overdue { return remark.stateTitle.tr + " · " + String(format: "срок был %@".tr, WorksWaiting.day(due)) }
-        return remark.stateTitle.tr + (remark.awaitsCheck ? "" : " · " + String(format: "до %@".tr, WorksWaiting.day(due)))
-    }
-
-    private func stateInk(_ remark: Remark) -> Color {
-        if remark.isClosed { return Theme.success }
-        if remark.overdue { return Theme.danger }
-        return remark.awaitsCheck ? Theme.warning : Theme.inkSecondary
     }
 }
 

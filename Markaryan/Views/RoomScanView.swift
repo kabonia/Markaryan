@@ -76,8 +76,10 @@ struct RoomScanView: View {
     @State private var here: (position: SIMD2<Float>, heading: Float)?
     /// Инструкция перед первым сканом — полная; потом — сокращённая.
     @AppStorage("scanGuideSeen") private var guideSeen = false
-    /// Платный разбор мелких деталей ИИ по кадрам — только если человек включил его до скана (цена — рядом).
-    @AppStorage(RoomScanLive.detailsKey) private var aiDetails = false
+    /// ИИ в паре с сеткой: подписывает мелочи по кадрам. Цена — на первом экране; «Снять без ИИ» там же.
+    @AppStorage(RoomScanLive.detailsKey) private var aiDetails = true
+    /// Согласие на ИИ уже спросили перед этим сканом.
+    @State private var askedAI = false
     @State private var counts = RoomScanCounts()
     @State private var coach: String?
     @State private var scanStarted = Date()
@@ -98,9 +100,7 @@ struct RoomScanView: View {
     @State private var marked: RoomScanMarkToast?
     /// «Закрыть» во время скана, сборки или проверки: текущая комната ещё не сохранена — спросить.
     @State private var confirmClose = false
-    /// Что снимать: только план — или план и цветную 3D‑модель комнаты как есть (выбор запоминается).
-    @AppStorage(RoomScanVariant.key) private var variant = RoomScanVariant.plan.rawValue
-    /// Этот скан снимает и 3D‑модель: выбор на первом экране, один на все комнаты скана.
+    /// Скан один: план и цветная сетка комнаты. Без сетки — только там, где датчик её не строит.
     @State private var modelScan = false
     /// Съёмка 3D‑модели: кадры с глубиной, сетка лидара, живое покрытие и подсказки помощника.
     @StateObject private var capture3D = RoomScan3DCapture()
@@ -166,7 +166,6 @@ struct RoomScanView: View {
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 if retaking == nil, saved.isEmpty { retaking = RoomRetaking.shared.take() }
-                if RoomRetaking.shared.wantsModel { variant = RoomScanVariant.model.rawValue }
             }
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = false
@@ -289,8 +288,7 @@ struct RoomScanView: View {
                     Label(String(format: "Снимаем заново: %@. Дизайн, фото и записи останутся.".tr, name), systemImage: "arrow.counterclockwise")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
-                if modelAvailable { variantPicker }
-                if showsAICard { aiCard }
+                duoCard
             } else {
                 Text("Точный скан делает iPhone Pro. На этом iPhone обойдите комнату и отметьте крестиком углы пола — получится такой же план.")
                     .font(.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -318,32 +316,34 @@ struct RoomScanView: View {
 
     /// Что выбрано перед стартом — строкой над «Начать скан» (только из того, что на экране есть).
     private var startNote: String? {
-        guard isSupported, modelAvailable || showsAICard else { return nil }
-        var parts: [String] = [modelAvailable && variant == RoomScanVariant.model.rawValue ? "план + 3D".tr : "план".tr]
-        parts.append(showsAICard && aiDetails ? "ИИ включён · платно".tr : "бесплатно".tr)
-        return String(format: "Снимаем: %@".tr, parts.joined(separator: " · "))
+        guard isSupported, showsAICard else { return nil }
+        return aiDetails ? aiRoomPrice : "Без ИИ — бесплатно".tr
     }
 
-    /// ИИ‑помощник — платный: одна строка с переключателем, что он даёт и сколько стоит, до начала скана.
-    private var aiCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle(isOn: $aiDetails) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("ИИ подпишет мелочи").font(.headline).foregroundStyle(Theme.ink)
-                    Text("розетки, короба, стояки — что датчик пропустил").font(.subheadline).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+    /// Скан один: сетка обмеряет и красит комнату, ИИ подписывает то, что датчик пропустил. Цена — здесь, до начала.
+    private var duoCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            duoRow("circle.grid.cross", "Цветная сетка", "Обмеряет стены и пол и ложится на них цветом. Где сетки нет — туда ещё не посмотрели.")
+            if showsAICard {
+                duoRow("sparkles", "ИИ рядом", "Подпишет розетки, короба и стояки, которые датчик пропустил.").opacity(aiDetails ? 1 : 0.45)
+                Button { Haptics.selection(); withAnimation(.snappy) { aiDetails.toggle() } } label: {
+                    Text(aiDetails ? "Снять без ИИ, бесплатно" : "Вернуть ИИ").font(.subheadline.weight(.semibold)).maketWordLink().frame(minHeight: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            // Согласие на ИИ — сейчас, до скана: иначе окно откроет первая пачка кадров посреди скана, поверх камеры.
-            // И при открытии экрана, если переключатель включён с прошлого раза (до согласия или после его отзыва).
-            // Включили сами — спросить и сразу после «Не сейчас» (иначе переключатель 10 с молча выключался).
-            .onChange(of: aiDetails, initial: true) { _, on in
-                guard on, !AIConsent.shared.isGranted else { return }
-                Task { if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false } }
-            }
-            if let aiRoomPrice { Text(aiRoomPrice).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    private func duoRow(_ symbol: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// «За комнату — до 8 кредитов»: кадры уходят в два захода — во время съёмки и после неё.
@@ -371,10 +371,19 @@ struct RoomScanView: View {
     private func start() {
         // Камеру ещё не разрешили или запретили: сначала объяснение и «Открыть настройки», а не чёрный экран.
         guard !MaketCamera.gate else { MaketCamera.wish = .scanRoom; cameraBlocked = true; return }
+        // Согласие на ИИ — сейчас, до скана: иначе окно откроет первая пачка кадров посреди скана, поверх камеры. Отказались — скан без ИИ.
+        if showsAICard, aiDetails, !AIConsent.shared.isGranted, !askedAI {
+            askedAI = true
+            Task {
+                if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false }
+                start()
+            }
+            return
+        }
         error = nil
         guideSeen = true
         closed = false
-        modelScan = modelAvailable && variant == RoomScanVariant.model.rawValue
+        modelScan = modelAvailable
         // Скан с 3D‑моделью: предварительный план RoomPlan (раз в ~2,5 с) — для живых процентов и мини‑карты.
         if modelScan {
             let capture = capture3D
@@ -404,25 +413,6 @@ struct RoomScanView: View {
         colorDone = false
         modelData = nil
         if modelScan { capture3D.beginRoom() }
-    }
-
-    /// Что снять: «План и размеры» или «План + 3D как есть» — что получится, сколько стоит и сколько времени.
-    private var variantPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Что снять").font(.headline).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-            MaketChoiceList(variantChoices, selection: $variant)
-        }
-    }
-
-    private var variantChoices: [MaketChoice<String>] {
-        [
-            MaketChoice(id: RoomScanVariant.plan.rawValue, symbol: "square.dashed", title: "План и размеры",
-                        detail: "Стены, окна, двери, мебель. Хватит для сметы и дизайна. Около 2 минут.",
-                        badge: "бесплатно", badgeKind: .success, palette: .slate),
-            MaketChoice(id: RoomScanVariant.model.rawValue, symbol: "cube.transparent", title: "План + 3D как есть",
-                        detail: "Ещё и цветная 3D‑копия комнаты — показать «до». Дольше: обвести камерой все стены, пол и потолок.",
-                        badge: "бесплатно", badgeKind: .success, palette: .teal)
-        ]
     }
 
     /// «Обвести пол камерой»: рулетка сразу на углах пола.

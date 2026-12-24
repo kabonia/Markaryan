@@ -40,6 +40,43 @@ struct MoneyLedger: Equatable {
             .sorted { SpendBook.newer($0.line.record, $1.line.record) }
     }
 
+    /// Траты одного дня — «Сегодня · 35 740 ₽»; без даты — отдельной кучкой в конце.
+    struct Day: Identifiable, Equatable {
+        /// Начало дня; nil — без даты.
+        let date: Date?
+        var rows: [Row]
+        var total: Double { rows.reduce(0) { $0 + $1.line.record.amount } }
+        var id: Double { date?.timeIntervalSinceReferenceDate ?? -.infinity }
+    }
+
+    /// Строки (новые первыми) по дням.
+    static func days(_ rows: [Row], calendar: Calendar = .current) -> [Day] {
+        var out: [Day] = []
+        for row in rows {
+            let day = row.line.record.date.map { calendar.startOfDay(for: $0) }
+            if out.last?.date == day, !out.isEmpty { out[out.count - 1].rows.append(row) } else { out.append(Day(date: day, rows: [row])) }
+        }
+        return out
+    }
+
+    /// Доля на круге «На что ушло».
+    struct Share: Identifiable, Equatable {
+        /// nil — «Остальное»: все статьи, что не поместились.
+        let item: ProjectBudgetItem?
+        let actual: Double
+        let planned: Double
+        var id: String { item?.id ?? "rest" }
+    }
+
+    /// Самые большие статьи, остальные — одной долей «Остальное». Ничего не потрачено — пусто.
+    func shares(limit: Int = 4) -> [Share] {
+        let big = items.filter { $0.included && $0.actual > 0 }.sorted { a, b in a.actual == b.actual ? a.id < b.id : a.actual > b.actual }
+        let all = big.map { Share(item: $0, actual: $0.actual, planned: $0.planned) }
+        guard all.count > limit else { return all }
+        let rest = all.dropFirst(limit - 1)
+        return Array(all.prefix(limit - 1)) + [Share(item: nil, actual: rest.reduce(0) { $0 + $1.actual }, planned: rest.reduce(0) { $0 + $1.planned })]
+    }
+
     /// Покупка или платёж целиком: записи с одним номером.
     func purchase(_ id: UUID) -> SpendPurchase? {
         let records = money.linkedSpends.filter { $0.purchaseID == id }

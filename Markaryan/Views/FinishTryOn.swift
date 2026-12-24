@@ -420,8 +420,8 @@ struct FinishTryOnView: View {
 /// «Было → стало» на примере спальни: ползунок ходит сам (витрина примерки отделки).
 struct BeforeAfterWipe: View {
     var paused = false
-    private static let before = Bundle.main.url(forResource: "finish-demo-before", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
-    private static let after = Bundle.main.url(forResource: "finish-demo-after", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
+    private static let before = UIImage(named: "room-before")
+    private static let after = UIImage(named: "room-after")
     static var available: Bool { before != nil && after != nil }
 
     var body: some View {

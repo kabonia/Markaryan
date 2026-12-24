@@ -11,6 +11,7 @@ struct DailyReportsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlace) private var open
+    @Environment(\.colorScheme) private var scheme
     @State private var creating = false
 
     var body: some View {
@@ -67,27 +68,45 @@ struct DailyReportsView: View {
     }
 
     private func rows(_ reports: [DailyReport]) -> some View {
-        MWListCard {
+        VStack(spacing: 10) {
             ForEach(reports) { report in
-                PlaceLink(place: .report(report.id)) { row(report) }.buttonStyle(PressScaleStyle(scale: 0.98))
-                if report.id != reports.last?.id { MWDivider() }
+                PlaceLink(place: .report(report.id)) { card(report) }.buttonStyle(PressScaleStyle(scale: 0.98))
             }
         }
     }
 
-    private func row(_ report: DailyReport) -> some View {
-        MWRow(title: String(format: "Отчёт за %@".tr, WorksWaiting.day(report.date)),
-              subtitle: [report.author, report.summary].filter { !$0.isEmpty }.joined(separator: " · ")) {
-            if let photo = report.photos.first {
-                ProjectPhotoByID(id: photo, maxPixel: 200).frame(width: 52, height: 52)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityHidden(true)
-            } else {
-                MWCircleIcon(symbol: "doc.text", size: 52)
-            }
-        } trailing: {
-            if report.awaitsAccept { StatusTag("новый", kind: .accent) }
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+    /// День снимком во всю ширину; фото нет — та же карточка на графите.
+    private func card(_ report: DailyReport) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous), photo = report.photos.first
+        return VStack(alignment: .leading, spacing: 2) {
+            Spacer(minLength: photo == nil ? 0 : 56)
+            Text(verbatim: day(report)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            Text(verbatim: report.summary.isEmpty ? String(format: "Отчёт за %@".tr, WorksWaiting.day(report.date)) : report.summary)
+                .maketFont(20, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(verbatim: [report.author, report.photos.count > 1 ? String(format: "%lld фото".tr, report.photos.count) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.subheadline).foregroundStyle(Theme.inkSecondary).lineLimit(1)
         }
+        .multilineTextAlignment(.leading)
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: photo == nil ? 104 : 152, alignment: .bottomLeading)
+        .background {
+            if let photo {
+                ZStack {
+                    Color.clear.overlay { ProjectPhotoByID(id: photo, maxPixel: 1000) }.clipped()
+                    LinearGradient(stops: [.init(color: Color.black.opacity(0.1), location: 0), .init(color: Color.black.opacity(0.8), location: 1)], startPoint: .top, endPoint: .bottom)
+                }
+            } else { Theme.panel }
+        }
+        .environment(\.colorScheme, photo == nil ? scheme : .dark)
+        .overlay(alignment: .topTrailing) { if report.awaitsAccept { MaketTag("новый", kind: .action).padding(14) } }
+        .clipShape(shape).contentShape(shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func day(_ report: DailyReport) -> String {
+        if Calendar.current.isDateInToday(report.date) { return "Сегодня".tr }
+        if Calendar.current.isDateInYesterday(report.date) { return "Вчера".tr }
+        return report.date.formatted(.dateTime.day().month(.wide))
     }
 }
 

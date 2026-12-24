@@ -478,6 +478,14 @@ swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/HomeHouse.swift" Tests/HomeHouse/main.swift -o "$OUT/markaryan-home-house-tests"
 "$OUT/markaryan-home-house-tests"
+
+# Башня сметы и линейка‑ползунок: проекция, порядок, куда нажали, деления.
+swiftc -swift-version 5 -O "$CORE/CostTower.swift" Tests/CostTower/main.swift -o "$OUT/markaryan-cost-tower-tests"
+"$OUT/markaryan-cost-tower-tests"
+
+# «Пронесём?»: двери, бок, ножки и поворот в коридоре.
+swiftc -swift-version 5 -O "$CORE/CarryCheck.swift" Tests/Carry/main.swift -o "$OUT/markaryan-carry-tests"
+"$OUT/markaryan-carry-tests"
 "$OUT/markaryan-home-path-tests"
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».

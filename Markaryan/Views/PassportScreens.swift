@@ -24,6 +24,10 @@ struct ObjectPassportView: View {
 
     var body: some View {
         MaketForm {
+            if let object = store.activeWorkspace {
+                Section { ObjectCard(object: object, full: false) }
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            }
             Section {
                 TextField("Название объекта", text: $store.passport.name).font(.headline).focused($typing)
                 LabeledContent("Площадь, м²") {

@@ -130,14 +130,13 @@ struct SpendForm: View {
         }
         VStack(alignment: .leading, spacing: 0) {
             MoneySumField(text: $sum, isRefund: isRefund)
-            if isRefund { Text("Возврат: сумма вычитается из статьи.").captionStyle().padding(.bottom, 8) }
+            if isRefund { Text("Возврат: сумма вычитается из статьи.").captionStyle().frame(maxWidth: .infinity).padding(.bottom, 8) }
             if line == nil, let amount, let twin = store.similarSpend(amount, date: date) {
                 let name = [twin.what, twin.payee].first { !$0.isEmpty } ?? CalculationEngine.money(twin.total)
                 Text(verbatim: String(format: "Такая сумма за этот день уже записана: %@. Другая покупка — записывайте.".tr, name))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 4).softCard()
         VStack(alignment: .leading, spacing: 0) {
             textRow("На что", "Например, плитка в ванную", $what, .what)
             textRow("Кому или магазин", "Например, Леруа Мерлен", $payee, .payee)
@@ -387,10 +386,9 @@ struct BudgetLimitSheet: View {
         MaketFitSheet(guess: 380) {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Мой бюджет")
-                Text("Сколько готовы потратить?").font(.headline).foregroundStyle(Theme.ink)
                 MoneySumField(text: $text, label: "Мой бюджет").focused($typing)
-                    .padding(.horizontal, 16).padding(.vertical, 4).softCard()
-                Text("Сравним с ним траты и смету. Сумму можно менять когда угодно.").captionStyle()
+                if planned > 0 { slider }
+                Text(verbatim: verdict).font(.subheadline).foregroundStyle(isShort ? Theme.danger : Theme.muted).fixedSize(horizontal: false, vertical: true)
                 MoneySaveBar(reason: value == nil ? "Впишите сумму" : nil) { save(value ?? 0) }
                 if limit > 0 {
                     Button { save(0) } label: {
@@ -401,7 +399,26 @@ struct BudgetLimitSheet: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }
-        .onAppear { text = MoneyText.field(limit); typing = true }
+        // Смета есть — сначала ползунок, а не клавиатура.
+        .onAppear { text = MoneyText.field(limit > 0 ? limit : planned); typing = planned <= 0 }
+    }
+
+    /// Смета известна — бюджет можно вести пальцем: от половины сметы до двух.
+    private var planned: Double { store.moneyGauge.planned }
+    private var isShort: Bool { planned > 0 && (value ?? planned) < planned }
+
+    private var slider: some View {
+        Slider(value: Binding(get: { min(max(value ?? planned, planned * 0.5), planned * 2) }, set: { text = MoneyText.field(($0 / 10_000).rounded() * 10_000); typing = false }),
+               in: planned * 0.5...planned * 2)
+            .tint(Theme.fill).accessibilityLabel(Text("Мой бюджет"))
+    }
+
+    /// Хватит ли против сметы; сметы нет — зачем бюджет.
+    private var verdict: String {
+        guard planned > 0, let value else { return "Сравним с ним траты и смету. Сумму можно менять когда угодно.".tr }
+        let left = value - planned
+        if abs(left) < 1 { return "Ровно по смете: запаса нет.".tr }
+        return String(format: (left > 0 ? "Хватит: запас %@ сверх сметы." : "Не хватит %@: смета дороже.").tr, MoneyText.short(abs(left)))
     }
 
     private func save(_ sum: Double) {
