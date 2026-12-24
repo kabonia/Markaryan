@@ -558,7 +558,9 @@ private struct ProposalItemRow: View {
     private var summary: String {
         let labor = shown.laborSum ?? 0
         var parts = [labor > 0.005 || shown.price?.hasPrice == true ? String(format: "Работа %@".tr, CalculationEngine.money(labor)) : "Работа: цена не указана".tr]
-        let materials = shown.materials.reduce(0) { $0 + ($1.sum ?? 0) } + shown.machines.reduce(0) { $0 + ($1.sum ?? 0) }
+        var materials = 0.0
+        for item in shown.materials { materials += item.sum ?? 0 }
+        for item in shown.machines { materials += item.sum ?? 0 }
         if materials > 0.005 { parts.append(String(format: "материалы %@".tr, CalculationEngine.money(materials))) }
         if edit?.price != nil { parts.append("своя цена".tr) }
         return parts.joined(separator: " · ")

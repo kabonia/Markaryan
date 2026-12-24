@@ -609,9 +609,13 @@ enum RoomTriangles {
         guard let polygon = border?.polygon, polygon.count >= 3, size.height > 0 else { return }
         let back = SIMD3<Float>(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
         let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw)), up = simd_cross(back, right)
-        let points = polygon.flatMap { p in [Float(-1), 5].map { SIMD3(Float(p.x), $0, Float(-p.y)) } }
-        let tall = tan(Float(15) * .pi / 180) * 0.88, wide = tall * Float(size.width / size.height)
-        var target = SIMD3(middle.x, Float(0), middle.z), far = Float(10)
+        var points: [SIMD3<Float>] = []
+        for corner in polygon {
+            for height: Float in [-1, 5] { points.append(SIMD3<Float>(Float(corner.x), height, Float(-corner.y))) }
+        }
+        let tall: Float = tan(Float(15) * .pi / 180) * 0.88
+        let wide: Float = tall * Float(size.width / size.height)
+        var target = SIMD3<Float>(middle.x, 0, middle.z), far: Float = 10
         for _ in 0..<4 {
             var span = (left: -Float.infinity, right: -Float.infinity, top: -Float.infinity, bottom: -Float.infinity)
             for point in points {
@@ -620,9 +624,12 @@ enum RoomTriangles {
                 span.top = max(span.top, y / tall + depth); span.bottom = max(span.bottom, -y / tall + depth)
             }
             far = max(span.left, span.right, span.top, span.bottom)
-            target += right * (span.right - span.left) / 2 * wide + up * (span.top - span.bottom) / 2 * tall
+            let across: Float = (span.right - span.left) / 2 * wide
+            let along: Float = (span.top - span.bottom) / 2 * tall
+            target += right * across
+            target += up * along
         }
-        let eye = target + back * far / zoom
+        let eye: SIMD3<Float> = target + back * (far / zoom)
         eyes = (eye, back, right, up)
         camera.position = SCNVector3(eye.x, eye.y, eye.z)
         camera.look(at: SCNVector3(target.x, target.y, target.z), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
@@ -635,10 +642,13 @@ enum RoomTriangles {
     func point(_ p: SIMD2<Double>, height: Double = 0) -> CGPoint? {
         // Считаем сами, а не `projectPoint`: до первого кадра сцена ещё не знает своего размера, и подписей не было бы.
         guard let eyes, size.width > 0, size.height > 0 else { return nil }
-        let d = SIMD3(Float(p.x), Float(height), Float(-p.y)) - eyes.at, depth = -simd_dot(d, eyes.back)
+        let at = SIMD3<Float>(Float(p.x), Float(height), Float(-p.y))
+        let d: SIMD3<Float> = at - eyes.at
+        let depth: Float = -simd_dot(d, eyes.back)
         guard depth > 0.1 else { return nil }
-        let half = depth * tan(Float(15) * .pi / 180)
-        let x = simd_dot(d, eyes.right) / (half * Float(size.width / size.height)), y = simd_dot(d, eyes.up) / half
+        let half: Float = depth * tan(Float(15) * .pi / 180)
+        let x: Float = simd_dot(d, eyes.right) / (half * Float(size.width / size.height))
+        let y: Float = simd_dot(d, eyes.up) / half
         return CGPoint(x: size.width / 2 * CGFloat(1 + x), y: size.height / 2 * CGFloat(1 - y))
     }
 

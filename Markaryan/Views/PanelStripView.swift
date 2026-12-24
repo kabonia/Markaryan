@@ -202,17 +202,19 @@ enum PanelStickersPDF {
     private static func directory(_ panel: EngPanel, _ title: String, _ page: CGRect, _ points: Double, _ context: UIGraphicsPDFRendererContext) {
         context.beginPage()
         head("Список линий щита".tr + " · " + title, "Распечатайте и наклейте на дверцу щита. Номера сверьте с электриком.".tr, page, points)
-        let x = PanelStickers.margin * points
-        var y = x + 60
-        let row = min(26, (page.height - y - x) / Double(max(panel.circuits.count, 1)))
+        let x: CGFloat = PanelStickers.margin * points
+        let width: CGFloat = page.width - 2 * x
+        var y: CGFloat = x + 60
+        let row: CGFloat = min(26, (page.height - y - x) / CGFloat(max(panel.circuits.count, 1)))
         for circuit in panel.circuits {
+            let line: CGFloat = y + row / 2 - 8
             PanelLook.uiTag(PanelStrip.Item(kind: .circuit(circuit.number), modules: 1), panel).setFill()
             UIRectFill(CGRect(x: x, y: y + 4, width: 6, height: row - 8))
-            text("\(circuit.number)", in: CGRect(x: x + 12, y: y + row / 2 - 8, width: 30, height: 16), size: 12, weight: .bold)
-            text(EngText.circuit(circuit), in: CGRect(x: x + 46, y: y + row / 2 - 8, width: page.width - 2 * x - 130, height: 16), size: 11.5)
-            text(circuit.breakerTitle, in: CGRect(x: page.width - x - 80, y: y + row / 2 - 8, width: 80, height: 16), size: 11.5, color: .darkGray)
+            text("\(circuit.number)", in: CGRect(x: x + 12, y: line, width: 30, height: 16), size: 12, weight: .bold)
+            text(EngText.circuit(circuit), in: CGRect(x: x + 46, y: line, width: width - 130, height: 16), size: 11.5)
+            text(circuit.breakerTitle, in: CGRect(x: x + width - 80, y: line, width: 80, height: 16), size: 11.5, color: .darkGray)
             UIColor(white: 0.85, alpha: 1).setFill()
-            UIRectFill(CGRect(x: x, y: y + row, width: page.width - 2 * x, height: 0.5))
+            UIRectFill(CGRect(x: x, y: y + row, width: width, height: 0.5))
             y += row
         }
     }

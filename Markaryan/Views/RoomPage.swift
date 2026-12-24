@@ -480,14 +480,17 @@ private struct RoomHead: View {
     var body: some View {
         let height = min(full, max(Self.strip, full - max(0, fold.scrolled)))
         // 0 — полоса, 1 — крупный макет.
-        let open = full > Self.strip ? (height - Self.strip) / (full - Self.strip) : 0
+        let open: CGFloat = full > Self.strip ? (height - Self.strip) / (full - Self.strip) : 0
         let detailed = open > 0.5
+        let grown: CGFloat = (max(Self.small, width) - Self.small) * open
+        let fade: Double = 1 - Double(open) * 2
+        let inset: CGFloat = 16 * (1 - open)
         HStack(spacing: 6) {
             RoomMaketView(plan: plan, pins: pins, detailed: detailed, openWall: openWall, expand: expand, swipe: swipe, openPin: openPin)
-                .frame(width: Self.small + (max(Self.small, width) - Self.small) * open)
-            if !detailed { caption.opacity(1 - open * 2) }
+                .frame(width: Self.small + grown)
+            if !detailed { caption.opacity(fade) }
         }
-        .padding(.leading, 16 * (1 - open))
+        .padding(.leading, inset)
         .frame(width: width, height: height, alignment: .leading)
         .clipped()
     }
