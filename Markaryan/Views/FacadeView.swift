@@ -50,6 +50,7 @@ struct FacadeView: View {
     /// Для снимков экрана: готовый результат без ИИ.
     var demo = false
 
+    @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
     @ObservedObject private var center = FacadeCenter.shared
@@ -132,7 +133,9 @@ struct FacadeView: View {
         BeforeAfterHero(before: Image("house-before"), after: Image("house-after"), tall: 470)
             .overlay {
                 LinearGradient(stops: [.init(color: Color.black.opacity(0.4), location: 0), .init(color: Color.black.opacity(0), location: 0.26),
-                                       .init(color: Theme.background.opacity(0), location: 0.6), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
+                                       // Слова стоят на снимке: в светлой теме подложка под ними плотнее.
+                                       .init(color: Theme.background.opacity(0), location: scheme == .light ? 0.42 : 0.6),
+                                       .init(color: Theme.background.opacity(scheme == .light ? 0.86 : 0.55), location: scheme == .light ? 0.62 : 0.82), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
                     .allowsHitTesting(false)
             }
             .overlay(alignment: .bottom) {

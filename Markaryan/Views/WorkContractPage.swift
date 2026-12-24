@@ -354,7 +354,7 @@ struct ContractHero: View {
         case .receipts: materials = "работа, материалы — по чекам".tr
         }
         guard !contract.payments.isEmpty else { return materials }
-        return [materials, ContractWords.payments(contract.payments.count).replacingOccurrences(of: " ", with: "\u{00A0}")].joined(separator: " · ")
+        return [materials, ContractWords.payments(contract.payments.count).replacingOccurrences(of: " ", with: "\u{00A0}")].joined(separator: ", ")
     }
 
     private var dates: String {

@@ -296,6 +296,7 @@ struct ProStudioView: View {
         GeometryReader { geo in
             ZStack {
                 stage
+                if studio.mode == .inside { StudioStatusShade() }
                 // «Снимок этого вида»: рамка выбранной пропорции над живым 3D — что в ней, то и в кадре.
                 if renderCardOpen, render == nil, studio.mode != .plan {
                     StudioAspectFrame(aspect: renderAspect, insets: stageInsetsNow)

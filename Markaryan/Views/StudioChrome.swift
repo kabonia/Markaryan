@@ -881,3 +881,16 @@ struct StudioObjectMenuLayer: View {
         return CGPoint(x: x, y: y)
     }
 }
+
+/// «Внутри» под часами и зарядом — светлый потолок, а сами они в тёмной теме белые: мягкая тень, чтобы их было видно.
+struct StudioStatusShade: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if scheme == .dark {
+            LinearGradient(colors: [Color.black.opacity(0.6), Color.black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 130).frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}

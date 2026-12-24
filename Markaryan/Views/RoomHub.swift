@@ -5,6 +5,7 @@ import SwiftUI
 // смета, работы, фото и время. Каждая плитка — своя страница (RoomPage.swift). Что с комнатой и какая кнопка — Core/RoomSteps.swift.
 
 struct RoomHub<Bar: View>: View {
+    @Environment(\.colorScheme) private var scheme
     let plan: FloorPlan
     let facts: RoomFacts
     let pins: [RoomMaketView.Pin]
@@ -54,9 +55,12 @@ struct RoomHub<Bar: View>: View {
             if future, picture {
                 MaketRoomPicture(planID: plan.id, whole: true)
                     .overlay {
-                        LinearGradient(stops: [.init(color: Theme.background, location: 0), .init(color: Theme.background.opacity(0), location: 0.25),
-                                               .init(color: Theme.background.opacity(0), location: 0.75), .init(color: Theme.background, location: 1)],
-                                       startPoint: .top, endPoint: .bottom)
+                        // В светлой теме снимок — своя карточка: в страницу он не растворяется.
+                        if scheme == .dark {
+                            LinearGradient(stops: [.init(color: Theme.background, location: 0), .init(color: Theme.background.opacity(0), location: 0.25),
+                                                   .init(color: Theme.background.opacity(0), location: 0.75), .init(color: Theme.background, location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
                     }
                     .transition(.opacity)
             } else {

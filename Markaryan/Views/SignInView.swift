@@ -116,7 +116,8 @@ struct SignInFlow: View {
 
     @ViewBuilder private var problem: some View {
         if let trouble {
-            Text(verbatim: trouble.text).font(.headline).foregroundStyle(Theme.danger)
+            // Что случилось и что делать — каждое своей строкой.
+            Text(verbatim: trouble.text.replacingOccurrences(of: ". ", with: ".\n")).font(.headline).foregroundStyle(Theme.danger)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.updatesFrequently)
         }
@@ -308,7 +309,6 @@ struct SignInFlow: View {
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .disabled(!on || busy)
-        .opacity(on ? 1 : 0.45)
     }
 
     // MARK: Действия
@@ -443,15 +443,20 @@ struct GuestSheet: View {
                 line("checkmark", "Все функции открыты сразу")
                 line("lock", "Объекты хранятся только на этом iPhone. Потеряете его — потеряете и их")
                 line("square.and.arrow.up", "Войти можно позже: сделанное перейдёт в аккаунт")
-                VStack(spacing: 10) {
-                    MaketButton(title: "Продолжить как гость", fill: true) { dismiss(); enter() }
-                    MaketButton(title: "Вернуться ко входу", primary: false, fill: true) { dismiss() }
-                }
-                .padding(.top, 6)
             }
             .padding(20)
         }
         .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        // Крупный шрифт: слова прокручиваются, а кнопки всегда на виду.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 10) {
+                MaketButton(title: "Продолжить как гость", fill: true) { dismiss(); enter() }
+                MaketButton(title: "Вернуться ко входу", primary: false, fill: true) { dismiss() }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .background(Theme.background)
+        }
         .screenBackground()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

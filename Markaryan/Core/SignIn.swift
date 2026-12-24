@@ -125,7 +125,8 @@ struct LoginPerson: Codable, Equatable, Sendable {
     var phones: Int
     var ways: [Way]
 
-    func shown(_ kind: LoginKind) -> String? { ways.first { $0.kind == kind.rawValue }?.shown }
+    /// Одной строкой: пробелы внутри номера не рвутся.
+    func shown(_ kind: LoginKind) -> String? { ways.first { $0.kind == kind.rawValue }?.shown.replacingOccurrences(of: " ", with: "\u{00A0}") }
 }
 
 struct LoginState: Codable, Equatable, Sendable {

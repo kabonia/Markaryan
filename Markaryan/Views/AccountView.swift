@@ -192,6 +192,7 @@ struct SignInRoute: View {
     static let anna = LoginPerson(name: "Анна", phones: 2, ways: [.init(kind: "phone", shown: "+7 900 ••• •• 67")])
 
     let route: String
+    @EnvironmentObject private var store: AppStore
 
     init(route: String) {
         self.route = route
@@ -206,16 +207,21 @@ struct SignInRoute: View {
         default: break
         }
         Self.sample = sample
-        let person = route == "account" || route == "sign-in-welcome" ? Self.anna : nil
+        let person = ["account", "account-profile", "sign-in-welcome"].contains(route) ? Self.anna : nil
         LoginCenter.shared.show(LoginState(ways: route == "account-off" ? nil : Self.ways, me: person))
     }
 
     var body: some View {
         switch route {
         case "account", "account-guest", "account-off": NavigationStack { AccountView() }
-        case "sign-in-start": MaketOnboardingView {}
+        case "account-profile", "account-profile-guest": NavigationStack { MaketProfileView() }
+        case "sign-in-start": Theme.background.ignoresSafeArea().fullScreenCover(isPresented: .constant(true)) { MaketOnboardingView {}.environmentObject(store) }
         case "sign-in-guest": Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) { GuestSheet {} }
-        default: SignInFlow(route == "sign-in-mail" ? .email : .phone) {} done: { _ in }
+        // Как в приложении — поверх остального: часы белые и в светлой теме.
+        default:
+            Theme.background.ignoresSafeArea().fullScreenCover(isPresented: .constant(true)) {
+                SignInFlow(route == "sign-in-mail" ? .email : .phone) {} done: { _ in }.environmentObject(store)
+            }
         }
     }
 }

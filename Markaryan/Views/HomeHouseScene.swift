@@ -290,6 +290,7 @@ struct HomePeekView: View {
     @EnvironmentObject private var store: AppStore
     @AppStorage(HomeWindow.seenKey) private var seenWindows = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var page: HomePeek.Page
     @State private var shown = false
 
@@ -304,10 +305,13 @@ struct HomePeekView: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { box in
-                picture.frame(width: box.size.width, height: box.size.height).clipped()
+                picture.frame(width: box.size.width, height: max(0, box.size.height - (scheme == .light && isRoom ? 18 : 0))).clipped()
                     .overlay {
-                        LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.62), .init(color: Theme.background, location: 0.99)],
-                                       startPoint: .top, endPoint: .bottom)
+                        // В светлой теме снимок комнаты — своя карточка: растворять её низ не нужно.
+                        if !(scheme == .light && isRoom) {
+                            LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.62), .init(color: Theme.background, location: 0.99)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
                     }
             }
             .ignoresSafeArea(edges: .top)
@@ -327,6 +331,8 @@ struct HomePeekView: View {
         }
         .accessibilityAction(.escape) { leave(nil) }
     }
+
+    private var isRoom: Bool { if case .room = page { return true } else { return false } }
 
     private var pageKey: String {
         switch page {

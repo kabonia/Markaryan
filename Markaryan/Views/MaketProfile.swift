@@ -63,7 +63,7 @@ struct MaketProfileView: View {
     /// Гостю — вход, вошедшему — его номер или почта. Сервер вход не включил — строки нет.
     @ViewBuilder private var signIn: some View {
         if let me = login.me {
-            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.checkmark", "Аккаунт", me.ways.first?.shown ?? "", last: true) }
+            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.checkmark", "Аккаунт", me.shown(.phone) ?? me.shown(.email) ?? "", last: true) }
         } else if login.state.works {
             MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.plus", "Войти в аккаунт", "объекты и кредиты — на всех ваших телефонах", last: true) }
         }

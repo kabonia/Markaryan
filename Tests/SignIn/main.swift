@@ -60,7 +60,7 @@ let onlyMail = state(#"{"ways":{"phone":false,"email":true},"me":null}"#)
 check(onlyMail.works && !onlyMail.has(.phone) && onlyMail.has(.email), "только почта")
 check(!state(#"{"ways":{"phone":true,"email":false,"countries":["1"]}}"#).works, "шлёт в страны, которых приложение не знает")
 let me = state(#"{"ways":{"phone":true,"email":true,"countries":["7"]},"me":{"name":"Анна","since":"x","phones":2,"ways":[{"kind":"phone","shown":"+7 900 ••• •• 67","at":"x"},{"kind":"apple","shown":"","at":"x"}]}}"#)
-equal(me.me?.shown(.phone), "+7 900 ••• •• 67", "чем вошли")
+equal(me.me?.shown(.phone), "+7\u{00A0}900\u{00A0}•••\u{00A0}••\u{00A0}67", "чем вошли")
 equal(me.me?.shown(.email), nil, "почты нет")
 equal(try! JSONDecoder().decode(LoginState.self, from: JSONEncoder().encode(me)), me, "ответ лежит в телефоне")
 
