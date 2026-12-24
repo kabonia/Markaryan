@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Тип объекта на экранах: выбор в листе «Новый объект», значок на карточках, секция паспорта,
+// Тип объекта на экранах: значок на карточках, секция паспорта (выбор у нового объекта — NewObjectPage),
 // чип «Это квартира или дом?» при неуверенном распознавании. Модель — Core/ProjectKind.swift.
 
 extension ProjectKind {
@@ -17,65 +17,6 @@ extension ProjectKind {
 extension ProjectWorkspace {
     /// Тип объекта (у старых сохранений до миграции — дом, как было до типов).
     var kind: ProjectKind { passport.kind ?? .house }
-}
-
-/// Три плитки в ряд: Квартира · Дом · Помещение. Ничего не выбрано — тип распознается сам.
-/// `hint` (по названию и адресу) подсвечивает плитку пунктиром, но не выбирает.
-struct ObjectKindPicker: View {
-    @Binding var selection: ProjectKind?
-    var hint: ProjectKind? = nil
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(ProjectKind.allCases) { kind in
-                ObjectKindTile(kind: kind, selected: selection == kind, hinted: selection == nil && hint == kind) {
-                    Haptics.selection()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        selection = selection == kind ? nil : kind
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-private struct ObjectKindTile: View {
-    let kind: ProjectKind
-    let selected: Bool
-    let hinted: Bool
-    let action: () -> Void
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous) }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                GradientIconTile(kind.symbolFill, palette: kind.palette, size: 44, selected: selected)
-                Text(kind.title.tr)
-                    .font(.cardTitleSmall)
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(kind.pickerSubtitle.tr)
-                    .font(.captionSmall)
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 132)
-            .padding(.horizontal, 6)
-            .background(shape.fill(selected ? Theme.accentTint : Theme.panelRaised))
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 2 : 1))
-            .overlay(shape.strokeBorder(hinted ? Theme.accent.opacity(0.7) : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-            .contentShape(shape)
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
 }
 
 /// «Этаж» — необязательно: 0 — не указан.
@@ -331,27 +272,6 @@ struct ObjectKindAskChip: View {
     }
 }
 
-/// Секция «Что это?» листа «Новый объект»: плитки типа и этаж (для квартиры и помещения).
-struct ObjectKindFormSection: View {
-    @Binding var kind: ProjectKind?
-    @Binding var floor: Int
-    var hint: ProjectKind? = nil
-
-    var body: some View {
-        Section {
-            ObjectKindPicker(selection: $kind, hint: hint)
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-            if (kind ?? hint)?.inBuilding == true {
-                FloorStepperRow(floor: $floor)
-            }
-        } header: {
-            MaketFormHeader("Что это?")
-        } footer: {
-            Text(kind == nil ? "Не выбрали — определим сами по адресу и скану. Поменять можно в паспорте объекта." : "От типа зависит прогулка и рендеры: у квартиры — вид из окна с этажа, у дома — улица и фасад.")
-        }
-    }
-}
-
 #if DEBUG
 /// Кадры типа объекта: «new» — лист «Новый объект», «passport» — паспорт квартиры на 7 этаже,
 /// «ask» — объект с неуверенным типом (чип «Это квартира или дом?»), «objects» — объекты трёх типов.
@@ -359,15 +279,11 @@ struct ProjectKindDemoRoute: View {
     @EnvironmentObject private var store: AppStore
     let state: String
     @State private var ready = false
-    @State private var name = "Квартира на Лесной"
-    @State private var address = "ул. Лесная, д. 8, кв. 41"
-    @State private var kind: ProjectKind? = .apartment
-    @State private var floor = 7
 
     var body: some View {
         Group {
             if state == "new" {
-                NavigationStack { newProjectForm }
+                NavigationStack { NewObjectPage() }
             } else if ready && state == "passport" {
                 NavigationStack { ObjectPassportView() }
             } else if ready {
@@ -377,18 +293,6 @@ struct ProjectKindDemoRoute: View {
             }
         }
         .onAppear { setUp() }
-    }
-
-    private var newProjectForm: some View {
-        MaketForm {
-            Section("Новый объект") {
-                TextField("Например: Квартира на Ленина", text: $name)
-                TextField("Адрес или район", text: $address)
-            }
-            ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
-        }
-        .navigationTitle("Добавить объект")
-        .pageTitleMode()
     }
 
     private func setUp() {

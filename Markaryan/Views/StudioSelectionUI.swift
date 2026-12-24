@@ -170,6 +170,94 @@ struct StudioObjectMenu: View {
     }
 }
 
+/// Панель выбранного предмета внизу (телефон): название, цена и размер, пять дел кругами и «Готово». Полный лист размеров и
+/// отделки открывает «Цвет, размер»; на iPad вместо панели — меню над предметом.
+struct StudioObjectPanel: View {
+    @ObservedObject var studio: ProStudioController
+    let done: () -> Void
+    @ObservedObject private var bus = StudioObjectBus.shared
+    @ObservedObject private var prefs = StudioPrefs.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if let item = studio.selectedItem, let info = studio.selectionInfo {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(info.name).maketFont(23, .semibold, relativeTo: .title2).tracking(-0.5).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(verbatim: about(item, info.price)).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
+                    StudioDoneButton(action: done)
+                }
+                if let issue { Label(issue, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+                HStack(alignment: .top, spacing: 0) {
+                    act("paintpalette", "Цвет, размер") { withAnimation(motion) { bus.open(.look) } }
+                    replace(item)
+                    act("rotate.right", "Повернуть", voice: "Повернуть на 90°") { studio.rotateSelection(degrees: 90) }
+                    act("plus.square.on.square", "Копия") { studio.duplicateSelection() }
+                    act("trash", "Убрать", tint: Theme.danger) { studio.deleteSelection() }
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 16)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .shadow(color: Theme.raisedShadow, radius: 18, y: -2)
+            .padding(.horizontal, 8).padding(.bottom, 4)
+            // Товар без открытого листа предмета (например, по голосу) — лист товара прямо отсюда.
+            .sheet(isPresented: Binding(get: { bus.shopOpen && !bus.sheetOpen }, set: { if !$0 { bus.shopOpen = false } })) { StudioObjectShopSheet(studio: studio) }
+        }
+    }
+
+    private var motion: Animation? { reduceMotion ? nil : .snappy }
+
+    private var issue: String? {
+        guard let s = studio.selection else { return nil }
+        return studio.issues[s.room]?.first(where: { $0.items.contains(s.item) })?.message.tr
+    }
+
+    private func about(_ item: DesignFurniture, _ price: Double?) -> String {
+        [price.map { StudioMoney.full($0) }, prefs.units.pair(item.width, item.depth)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func act(_ icon: String, _ title: String, voice: String? = nil, tint: Color = Theme.ink, _ run: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); withAnimation(motion) { run() } } label: { face(icon, title, tint) }
+            .buttonStyle(PressScaleStyle(scale: 0.92))
+            .accessibilityLabel(Text(LocalizedStringKey(voice ?? title)))
+    }
+
+    private func face(_ icon: String, _ title: String, _ tint: Color) -> some View {
+        VStack(spacing: 7) {
+            Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(tint)
+                .frame(width: 50, height: 50).background(Theme.panelRaised, in: Circle())
+            Text(LocalizedStringKey(title)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(tint).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func replace(_ item: DesignFurniture) -> some View {
+        let options = StudioObjectMenu.replacements(for: item)
+        if options.isEmpty {
+            // Менять не на что — вместо «Заменить» зеркало.
+            act("arrow.left.and.right.righttriangle.left.righttriangle.right", "Зеркально") { studio.flipSelection() }
+        } else {
+            Menu {
+                ForEach(options) { entry in
+                    Button { StudioObjectActions.replace(studio, with: entry, animation: motion) } label: {
+                        Text(entry.name.tr)
+                        Text(StudioObjectMenu.detail(entry, units: prefs.units))
+                    }
+                }
+                Divider()
+                Button { studio.flipSelection() } label: { Label("Зеркально", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") }
+            } label: { face("arrow.left.arrow.right", "Заменить", Theme.ink) }
+            .accessibilityLabel(Text("Заменить на похожий"))
+        }
+    }
+}
+
 // MARK: - Действия с выбранным предметом
 
 /// Замена, «К стене», избранное, «Показать в 3D / На плане», «Приблизить» — кнопки листа предмета.

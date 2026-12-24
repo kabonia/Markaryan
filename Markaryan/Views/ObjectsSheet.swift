@@ -306,57 +306,133 @@ struct ObjectThumb: View {
 
 // MARK: - «Новый объект»
 
-/// Шаг «Моих объектов»: название, тип и адрес. Пустой безымянный объект получает имя, второй не заводится; дальше — «Дом»,
-/// «С чего начнём?».
+/// Шаг «Моих объектов»: что строим, название и адрес. Название уже подставлено — создать можно одним касанием. Пустой безымянный
+/// объект получает имя, второй не заводится; дальше — «Дом», «С чего начнём?».
 struct NewObjectPage: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var name = ""
     @State private var address = ""
-    @State private var kind: ProjectKind?
+    @State private var kind = ProjectKind.apartment
+    /// Тип выбрали пальцем: слова в названии его больше не меняют.
+    @State private var chosen = false
     @State private var floor = 0
-    @FocusState private var naming: Bool
+    @FocusState private var typing: Bool
     /// Последний выбранный тип — предвыбран в следующий раз.
     @AppStorage("newObject.kind") private var lastKind = ""
 
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var hint: ProjectKind? { ProjectKindDetector.textHint(name + " " + address) }
+
+    /// Имя по умолчанию: «Моя квартира», второе — «Моя квартира 2».
+    private var usual: String {
+        let base = (kind == .house ? "Мой дом" : kind == .premises ? "Моё помещение" : "Моя квартира").tr
+        let taken = Set(store.objects.map { $0.passport.name.lowercased() })
+        guard taken.contains(base.lowercased()) else { return base }
+        return (2...99).lazy.map { base + " \($0)" }.first { !taken.contains($0.lowercased()) } ?? base
+    }
+
+    private var picture: String { kind == .house ? "house-lit" : kind == .premises ? "home-shop" : "home-living" }
 
     var body: some View {
-        MaketForm {
-            Section {
-                TextField("Например: Квартира на Ленина", text: $name)
-                    .font(.headline).focused($naming).submitLabel(.done).onSubmit { create() }
-            } header: {
-                MaketFormHeader("Название")
-            }
-            ObjectKindFormSection(kind: $kind, floor: $floor, hint: hint)
-            Section {
-                TextField("Адрес или район — по желанию", text: $address)
-            } header: {
-                MaketFormHeader("Адрес")
+        ScrollView {
+            VStack(spacing: 0) {
+                hero
+                VStack(spacing: 10) {
+                    PillSegmented(selection: Binding(get: { kind }, set: { kind = $0; chosen = true }),
+                                  segments: ProjectKind.allCases.map { PillSegment($0.title, value: $0, icon: $0 == .house ? "house" : $0 == .premises ? "storefront" : "building.2") },
+                                  style: .neutral, tall: true)
+                    row("Название") {
+                        TextField(usual, text: $name).focused($typing).submitLabel(.done)
+                            .onChange(of: name) { _, _ in guess() }
+                    }
+                    if kind.inBuilding { storey }
+                    row("Адрес") {
+                        TextField("по желанию", text: $address).focused($typing).submitLabel(.done).textContentType(.fullStreetAddress)
+                            .onChange(of: address) { _, _ in guess() }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+                .readableWidth()
             }
         }
-        .maketPinned {
-            VStack(alignment: .leading, spacing: 8) {
-                PrimaryButton(title: "Создать объект", icon: "plus") { create() }.disabled(clean.isEmpty)
-                if clean.isEmpty { MaketDisabledReason("Сначала впишите название") }
-            }
+        .ignoresSafeArea(.container, edges: .top)
+        .scrollDismissesKeyboard(.interactively)
+        .screenBackground()
+        .maketPinned { PrimaryButton(title: "Создать", icon: "plus") { create() } }
+        .overlay(alignment: .topTrailing) {
+            CircleGlassButton("xmark", label: "Закрыть", tone: .photo) { dismiss() }.padding(.trailing, 16).padding(.top, 14)
         }
-        .navigationTitle("Новый объект").helperScreen("Новый объект")
-        .pageTitleMode()
-        .onAppear {
-            if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved }
-            naming = true
-        }
+        .toolbar(.hidden, for: .navigationBar)
+        .helperScreen("Новый объект")
+        .onAppear { if let saved = ProjectKind(rawValue: lastKind), !chosen { kind = saved } }
         // Название или адрес уже введены — ссылка или голос окно не закроют.
         .holdsScreen(!name.isEmpty || !address.isEmpty)
     }
 
+    /// Снимок того, что строим; слова — на нём.
+    private var hero: some View {
+        Color.clear.aspectRatio(390 / 356, contentMode: .fit)
+            .overlay {
+                Image(picture).resizable().scaledToFill().id(picture).transition(.opacity)
+            }
+            .clipped()
+            .overlay {
+                LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0), location: 0.3),
+                                       .init(color: Theme.background.opacity(0), location: 0.45), .init(color: Theme.background, location: 0.98)], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 5) {
+                    Text("Что строим?").maketFont(31, .semibold, relativeTo: .largeTitle).tracking(-0.9).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: "От этого зависят советы, чертежи и прогулка".tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 28).padding(.bottom, 18)
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: picture)
+            .accessibilityElement(children: .combine)
+    }
+
+    private func row<Field: View>(_ title: String, @ViewBuilder field: () -> Field) -> some View {
+        HStack(spacing: 14) {
+            Text(title.tr).font(.body).foregroundStyle(Theme.muted).frame(width: 86, alignment: .leading)
+            field().font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+        }
+        .padding(.horizontal, 20).frame(minHeight: 60)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private var storey: some View {
+        HStack(spacing: 14) {
+            Text("Этаж").font(.body).foregroundStyle(Theme.muted)
+            Spacer()
+            step("minus", "Этаж ниже") { floor = max(0, floor - 1) }.disabled(floor == 0).opacity(floor == 0 ? 0.4 : 1)
+            Text(verbatim: floor == 0 ? "—" : "\(floor)").font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).frame(minWidth: 34)
+            step("plus", "Этаж выше") { floor = min(99, floor + 1) }
+        }
+        .padding(.leading, 20).padding(.trailing, 8).frame(minHeight: 60)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private func step(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.selection(); action() } label: {
+            Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44)
+                .background(Theme.panelRaised, in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .accessibilityLabel(Text(label.tr))
+    }
+
+    /// «Дача в Хосте» — это дом: подскажут слова, пока тип не выбрали сами.
+    private func guess() {
+        guard !chosen, let hint = ProjectKindDetector.textHint(name + " " + address), hint != kind else { return }
+        withAnimation(.snappy) { kind = hint }
+    }
+
     private func create() {
-        guard !clean.isEmpty else { return }
-        if let kind { lastKind = kind.rawValue }
-        let storey = floor > 0 && kind?.hasExterior != true ? floor : nil
-        let form = (name: clean, address: address, kind: kind)
+        lastKind = kind.rawValue
+        let storey = floor > 0 && kind.inBuilding ? floor : nil
+        let form = (name: clean.isEmpty ? usual : clean, address: address, kind: kind)
         Haptics.success()
         // Форма больше не «занята»: навигатор сможет закрыть окно.
         name = ""; address = ""

@@ -1971,13 +1971,31 @@ struct StudioCoachOverlay: View {
     @Binding var step: Int?
     /// Первый вход: только эта подсказка, без «1 из 4».
     var single = false
+    /// iPad: действия столбиком справа, меню — над предметом.
+    var wide = false
     let targets: [Int: Anchor<CGRect>]
     /// Точка над выбранным предметом от холста (шаг 1), если есть.
     let anchor: CGPoint?
     let finish: () -> Void
 
     private struct Step { let title: String; let body: String; let icon: String }
-    private static let steps = [
+    private var steps: [Step] { wide ? Self.pad : Self.phone }
+    private static let phone = [
+        Step(title: "Коснитесь предмета",
+             body: "Внизу появятся «Цвет, размер», «Заменить», «Повернуть» и «Убрать». Тяните — предмет поедет, цена сразу в смете.",
+             icon: "hand.point.up.left.fill"),
+        Step(title: "Внизу — всё для комнаты",
+             body: "Мебель, отделка, свет, дизайн от ИИ и фото. Коснитесь предмета в «Мебели» — он сам встанет в комнату. «Готово» опускает лист.",
+             icon: "rectangle.bottomthird.inset.filled"),
+        Step(title: "Сверху — как смотреть",
+             body: "«План» — чертёж, «3D» — макет, «Внутри» — как будто вы в комнате. Название открывает другие комнаты и этажи, «…» — всё остальное.",
+             icon: "cube"),
+        said,
+    ]
+    private static let said = Step(title: "Или просто скажите",
+                                   body: "Коснитесь шара и скажите: «поставь диван у окна», «покрась стены в белый». Всё сохраняется само.",
+                                   icon: "mic.fill")
+    private static let pad = [
         Step(title: "Коснитесь предмета",
              body: "Над ним появятся «Повернуть», «Копия», «Изменить» и «Удалить». Тяните — предмет поедет, цена сразу в смете.",
              icon: "hand.point.up.left.fill"),
@@ -1987,14 +2005,12 @@ struct StudioCoachOverlay: View {
         Step(title: "Справа — что сделать",
              body: "«Дизайн» предложит обстановку, «Рендер» нарисует картинку, похожую на фото, «Прогулка» проведёт по комнатам. Остальное — в «Ещё».",
              icon: "sidebar.right"),
-        Step(title: "Или просто скажите",
-             body: "Коснитесь шара и скажите: «поставь диван у окна», «покрась стены в белый». Всё сохраняется само.",
-             icon: "mic.fill"),
+        said,
     ]
 
     var body: some View {
         GeometryReader { geo in
-            let index = min(max(0, step ?? 0), Self.steps.count - 1)
+            let index = min(max(0, step ?? 0), steps.count - 1)
             let center = spot(index, geo)
             ZStack(alignment: .bottom) {
                 Path { path in
@@ -2027,7 +2043,7 @@ struct StudioCoachOverlay: View {
     }
 
     private func card(_ index: Int) -> some View {
-        let item = Self.steps[index]
+        let item = steps[index]
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 GradientIconTile(item.icon, palette: .green, size: 54)
@@ -2036,7 +2052,7 @@ struct StudioCoachOverlay: View {
                         Text(item.title.tr).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
                         Spacer(minLength: 4)
                         if !single {
-                            Text(String(format: "%lld из %lld".tr, index + 1, Self.steps.count)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accentDeep)
+                            Text(String(format: "%lld из %lld".tr, index + 1, steps.count)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accentDeep)
                                 .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: MaketPlate())
                         }
                     }
@@ -2052,7 +2068,7 @@ struct StudioCoachOverlay: View {
             }
             HStack(spacing: 10) {
                 if !single { HStack(spacing: 5) {
-                    ForEach(0..<Self.steps.count, id: \.self) { i in
+                    ForEach(0..<steps.count, id: \.self) { i in
                         MaketPlate().fill(i == index ? Theme.fill : Theme.panelRaised).frame(width: i == index ? 18 : 7, height: 7)
                     }
                 } }
@@ -2061,7 +2077,7 @@ struct StudioCoachOverlay: View {
                     Button("Пропустить") { finish() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
                 Button { next() } label: {
-                    Text((single || index == Self.steps.count - 1 ? "Понятно" : "Дальше").tr).maketFont(16, .semibold)
+                    Text((single || index == steps.count - 1 ? "Понятно" : "Дальше").tr).maketFont(16, .semibold)
                         .padding(.horizontal, 22).frame(minHeight: 48).maketActionPlate()
                 }
                 .buttonStyle(.pressScale)
@@ -2085,7 +2101,7 @@ struct StudioCoachOverlay: View {
         Haptics.tap()
         let index = (step ?? 0) + 1
         withAnimation(.easeInOut(duration: 0.25)) {
-            if single || index >= Self.steps.count { finish() } else { step = index }
+            if single || index >= steps.count { finish() } else { step = index }
         }
     }
 }

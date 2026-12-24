@@ -1,8 +1,9 @@
 import SwiftUI
 
 // MARK: - Хром студии: кнопки поверх плана и 3D
-// Столбик справа (четыре действия), «2D | 3D | Снаружи», голос, «Отменить / Вернуть», нижняя карточка разделов с высотами,
-// меню над предметом, сообщения. Здесь — вид и жесты; что делает каждая кнопка, решает ProStudio.swift.
+// Телефон: сверху комната и «Ещё», под ними «План | 3D | Внутри» между «Отменить» и «Вернуть», внизу — «Мебель, Отделка, Свет,
+// Дизайн, Фото», у правого края — «Рентген» и «Прогулка». iPad: действия столбиком справа, разделы — панелью слева.
+// Здесь — вид и жесты; что делает каждая кнопка, решает ProStudio.swift.
 
 /// Размеры хрома студии.
 enum StudioChromeMetrics {
@@ -18,7 +19,7 @@ enum StudioChromeMetrics {
     /// Верхние кнопки с отступом под ними; отсюда же начинается столбик справа — верхняя строка занимает всю ширину.
     static let topReserve: CGFloat = 60
     /// Скругление нижней карточки и листа.
-    static let cardRadius: CGFloat = 22
+    static let cardRadius: CGFloat = 32
 
     /// Высота рельса из `count` ячеек.
     static func railHeight(_ count: Int) -> CGFloat {
@@ -150,10 +151,10 @@ enum StudioRailMoney {
     }
 }
 
-// MARK: - «2D | 3D | Снаружи» в верхней строке
+// MARK: - «План | 3D | Внутри | Снаружи»
 
-/// Графитовая плашка режимов в верхней строке студии (всегда на виду, и над рендером): выбранный — жёлтый. Ширина каждого —
-/// по длине слова: «Снаружи» шире, чем «2D», и в края не упирается.
+/// Графитовая плашка режимов студии (всегда на виду, и над рендером): выбранный — на светлой плашке. Ширина каждого —
+/// по длине слова: «Снаружи» шире, чем «3D», и в края не упирается.
 struct StudioModeSegment: View {
     struct Item: Identifiable, Equatable {
         let id: String
@@ -198,14 +199,14 @@ struct StudioModeSegment: View {
         } label: {
             Text(item.title.tr)
                 .maketFont(15, .semibold, relativeTo: .subheadline)
-                .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+                .foregroundStyle(on ? Theme.onChosen : Theme.onBar)
                 .fixedSize()
                 .padding(.horizontal, pad)
                 .frame(minWidth: 36, minHeight: 40)
                 .background {
                     if on {
                         MaketPlate()
-                            .fill(Theme.fill)
+                            .fill(Theme.chosen)
                             .matchedGeometryEffect(id: "mode", in: namespace)
                     }
                 }
@@ -215,6 +216,40 @@ struct StudioModeSegment: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text((item.label ?? item.title).tr))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Тот же переключатель, который сам видит камеру: опустилась к глазам — выбрано «Внутри», поднялась — «3D».
+struct StudioLiveModes: View {
+    @ObservedObject var rig: StudioCameraRig
+    let items: [StudioModeSegment.Item]
+    let selected: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        let inside = selected == "3d" && rig.heightFraction < 0.12 && items.contains { $0.id == "eyes" }
+        StudioModeSegment(items: items, selected: inside ? "eyes" : selected, pick: pick)
+    }
+}
+
+/// Кнопка у правого края: значок и слово. `on` — слой включён.
+struct StudioFloatFace: View {
+    let symbol: String
+    /// Русский ключ.
+    let title: String
+    var on = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(on ? Theme.onAccent : Theme.accent).frame(height: 24)
+            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(on ? Theme.onAccent : Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 4)
+        .frame(width: 78, height: 62)
+        .background(on ? Theme.fill : Theme.bar, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 10, y: 4)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
@@ -289,7 +324,7 @@ struct StudioTabRow: View {
                     if let value = item.value, !value.isEmpty {
                         Text(value).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit().minimumScaleFactor(0.7)
                     } else {
-                        Image(systemName: item.icon).font(.system(size: 20, weight: .semibold))
+                        Image(systemName: item.icon).font(.system(size: 20, weight: .medium)).foregroundStyle(onBar && !on ? Theme.accent : ink)
                     }
                 }
                 .lineLimit(1)
@@ -333,6 +368,8 @@ enum StudioSheetDetent: Equatable {
 struct StudioBottomSheet<Content: View>: View {
     let tabs: [StudioTabItem]
     let selected: String?
+    /// Название раздела (уже переведено) вместо строки вкладок на поднятом листе; nil — вкладки остаются.
+    var title: String? = nil
     let detent: StudioSheetDetent
     /// Высоты развёрнутого листа от нижнего края экрана.
     let halfHeight: CGFloat
@@ -359,12 +396,13 @@ struct StudioBottomSheet<Content: View>: View {
     @State private var cardHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(tabs: [StudioTabItem], selected: String?, detent: StudioSheetDetent, halfHeight: CGFloat, fullHeight: CGFloat,
+    init(tabs: [StudioTabItem], selected: String?, title: String? = nil, detent: StudioSheetDetent, halfHeight: CGFloat, fullHeight: CGFloat,
          safeBottom: CGFloat, canPull: Bool = true, select: @escaping (String) -> Void, setDetent: @escaping (StudioSheetDetent) -> Void,
          onCardHeight: @escaping (CGFloat) -> Void, prepare: @escaping () -> Void = {}, cancel: @escaping () -> Void = {},
          @ViewBuilder content: () -> Content) {
         self.tabs = tabs
         self.selected = selected
+        self.title = title
         self.detent = detent
         self.halfHeight = halfHeight
         self.fullHeight = fullHeight
@@ -486,14 +524,25 @@ struct StudioBottomSheet<Content: View>: View {
     private var sheet: some View {
         VStack(spacing: 0) {
             VStack(spacing: 2) {
-                ZStack(alignment: .trailing) {
-                    grabber
-                    doneButton
+                if let title {
+                    grabber.padding(.bottom, -14)
+                    HStack(spacing: 12) {
+                        Text(verbatim: title).maketFont(23, .semibold, relativeTo: .title2).tracking(-0.5).foregroundStyle(Theme.ink)
+                            .lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        StudioDoneButton { setDetent(.collapsed) }
+                    }
+                    .padding(.leading, 20).padding(.trailing, 14)
+                } else {
+                    ZStack(alignment: .trailing) {
+                        grabber
+                        doneButton
+                    }
+                    StudioTabRow(items: tabs, selected: selected, select: select)
+                        .padding(.horizontal, 8)
                 }
-                StudioTabRow(items: tabs, selected: selected, select: select)
-                    .padding(.horizontal, 8)
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, title == nil ? 6 : 10)
             .contentShape(Rectangle())
             .gesture(sheetDrag)
             content
@@ -562,6 +611,21 @@ struct StudioBottomSheet<Content: View>: View {
     private func cycle() {
         Haptics.selection()
         setDetent(detent == .collapsed ? .half : .collapsed)
+    }
+}
+
+/// Жёлтое «Готово» у названия панели.
+struct StudioDoneButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            Text("Готово").maketFont(16, .semibold, relativeTo: .callout).foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 20).frame(minHeight: 46)
+                .background(Theme.fill, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
     }
 }
 

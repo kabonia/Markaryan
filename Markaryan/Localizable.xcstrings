@@ -451569,6 +451569,351 @@
           }
         }
       }
+    },
+    "Сверху — как смотреть: «План» — чертёж, «3D» — макет, «Внутри» — как будто вы в комнате. Название открывает другие комнаты и этажи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the top, choose the view: “Plan” is the drawing, “3D” is the model, “Inside” feels like you are in the room. The name opens other rooms and floors."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba se elige la vista: «Plano» es el dibujo, «3D» es la maqueta, «Dentro» es como estar en la habitación. El nombre abre otras habitaciones y plantas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上方选择视角：“平面”是图纸，“3D”是模型，“室内”如同身在房间。点名称可切换其他房间和楼层。"
+          }
+        }
+      }
+    },
+    "Внизу — мебель, отделка, свет, дизайн от ИИ и фото. Коснитесь предмета в списке — он встанет в комнату.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the bottom: furniture, finishes, light, AI design and photo. Tap an item in the list and it appears in the room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo: muebles, acabados, luz, diseño con IA y foto. Toque un objeto de la lista y aparecerá en la habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下方是家具、饰面、灯光、AI 设计和照片。点选列表中的物品，它就会放进房间。"
+          }
+        }
+      }
+    },
+    "Нажмите на предмет в комнате: цвет и размер, замена, поворот, копия. Цена сразу попадёт в смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an item in the room: colour and size, replace, rotate, copy. The price goes straight to the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque un objeto de la habitación: color y tamaño, cambiar, girar, copiar. El precio pasa enseguida al presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按房间里的物品：颜色和尺寸、更换、旋转、复制。价格会立即计入预算。"
+          }
+        }
+      }
+    },
+    "«Рентген» покажет провода и трубы, «Прогулка» проведёт по комнатам. Всё сохраняется само.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“X-ray” shows wires and pipes, “Walk” takes you through the rooms. Everything saves itself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Rayos X» muestra cables y tuberías, «Paseo» le lleva por las habitaciones. Todo se guarda solo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“透视”显示电线和管道，“漫游”带您走遍房间。一切自动保存。"
+          }
+        }
+      }
+    },
+    "От этого зависят советы, чертежи и прогулка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tips, drawings and the walk depend on it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De esto dependen los consejos, los planos y el paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议、图纸和漫游都取决于此"
+          }
+        }
+      }
+    },
+    "Этаж ниже": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One floor down"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una planta menos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低一层"
+          }
+        }
+      }
+    },
+    "Этаж выше": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One floor up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una planta más"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高一层"
+          }
+        }
+      }
+    },
+    "Как будто вы в комнате": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As if you were in the room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como si estuviera en la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如同身在房间"
+          }
+        }
+      }
+    },
+    "Рентген": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X-ray"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rayos X"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透视"
+          }
+        }
+      }
+    },
+    "Внизу появятся «Цвет, размер», «Заменить», «Повернуть» и «Убрать». Тяните — предмет поедет, цена сразу в смете.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Colour, size”, “Replace”, “Rotate” and “Remove” appear at the bottom. Drag and the item moves; the price goes to the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo aparecerán «Color, tamaño», «Cambiar», «Girar» y «Quitar». Arrastre y el objeto se moverá; el precio pasa al presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下方会出现“颜色、尺寸”“更换”“旋转”和“移除”。拖动即可移动物品，价格立即计入预算。"
+          }
+        }
+      }
+    },
+    "Внизу — всё для комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything for the room is below"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo, todo para la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间所需都在下方"
+          }
+        }
+      }
+    },
+    "Мебель, отделка, свет, дизайн от ИИ и фото. Коснитесь предмета в «Мебели» — он сам встанет в комнату. «Готово» опускает лист.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Furniture, finishes, light, AI design and photo. Tap an item in “Furniture” and it places itself in the room. “Done” lowers the sheet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muebles, acabados, luz, diseño con IA y foto. Toque un objeto en «Muebles» y se colocará solo en la habitación. «Listo» baja el panel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家具、饰面、灯光、AI 设计和照片。在“家具”中点选物品，它会自动放入房间。点“完成”收起面板。"
+          }
+        }
+      }
+    },
+    "Сверху — как смотреть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views are at the top"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba, cómo mirar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上方选择视角"
+          }
+        }
+      }
+    },
+    "«План» — чертёж, «3D» — макет, «Внутри» — как будто вы в комнате. Название открывает другие комнаты и этажи, «…» — всё остальное.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Plan” is the drawing, “3D” is the model, “Inside” feels like you are in the room. The name opens other rooms and floors, “…” has everything else."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Plano» es el dibujo, «3D» es la maqueta, «Dentro» es como estar en la habitación. El nombre abre otras habitaciones y plantas; «…», todo lo demás."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“平面”是图纸，“3D”是模型，“室内”如同身在房间。点名称可打开其他房间和楼层，“…”是其余功能。"
+          }
+        }
+      }
+    },
+    "Цвет, размер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colour, size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color, tamaño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颜色、尺寸"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

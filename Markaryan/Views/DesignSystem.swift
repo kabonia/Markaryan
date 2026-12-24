@@ -863,13 +863,16 @@ struct PillSegmented<Value: Hashable>: View {
     @Binding var selection: Value
     let segments: [PillSegment<Value>]
     var style: Style = .accent
+    /// Значок над словом и при двух‑трёх вкладках.
+    var tall = false
     @Namespace private var namespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(selection: Binding<Value>, segments: [PillSegment<Value>], style: Style = .accent) {
+    init(selection: Binding<Value>, segments: [PillSegment<Value>], style: Style = .accent, tall: Bool = false) {
         _selection = selection
         self.segments = segments
         self.style = style
+        self.tall = tall
     }
 
     var body: some View {
@@ -897,7 +900,7 @@ struct PillSegmented<Value: Hashable>: View {
 
     /// Значок над словом: во всю ширину, от четырёх вкладок со значками.
     private var stacked: Bool {
-        style == .neutral && segments.count > 3 && segments.contains { $0.icon != nil }
+        style == .neutral && (tall || segments.count > 3) && segments.contains { $0.icon != nil }
     }
 
     @ViewBuilder private func segmentFace(_ segment: PillSegment<Value>, _ size: CGFloat) -> some View {
