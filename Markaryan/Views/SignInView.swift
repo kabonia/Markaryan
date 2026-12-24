@@ -63,7 +63,7 @@ struct SignInFlow: View {
                     case .welcome: welcomeStep
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 84).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, step == .name ? 44 : 84).padding(.bottom, 24)
                 .readableWidth(480)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -233,7 +233,6 @@ struct SignInFlow: View {
     // MARK: Имя и «С возвращением»
 
     @ViewBuilder private var nameStep: some View {
-        Spacer(minLength: 120)
         heading("Как к вам обращаться?".tr, "Так вас увидят мастера и близкие".tr)
         TextField(text: $name, prompt: Text("Имя").foregroundStyle(Theme.faint)) { Text("Имя") }
             .textContentType(.givenName)
@@ -242,28 +241,35 @@ struct SignInFlow: View {
             .maketFont(24, .semibold, relativeTo: .title2).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
             .padding(.horizontal, 18).frame(minHeight: 64)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        Button { Haptics.selection(); agreed.toggle() } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().strokeBorder(agreed ? Color.clear : Theme.faint, lineWidth: 1.5)
-                    if agreed {
-                        Circle().fill(Theme.fill)
-                        Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
+    }
+
+    /// Согласие стоит над кнопкой и не прячется за клавиатурой: без него «Готово» не нажать.
+    private var consent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { Haptics.selection(); agreed.toggle() } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().strokeBorder(agreed ? Color.clear : Theme.faint, lineWidth: 1.5)
+                        if agreed {
+                            Circle().fill(Theme.fill)
+                            Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                        }
                     }
+                    .frame(width: 27, height: 27)
+                    Text("Согласен на обработку персональных данных").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                 }
-                .frame(width: 27, height: 27)
-                Text("Согласен на обработку персональных данных").font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                .frame(minHeight: 48).contentShape(Rectangle())
             }
-            .frame(minHeight: 48).contentShape(Rectangle())
+            .buttonStyle(PressScaleStyle(scale: 0.99))
+            .accessibilityAddTraits(agreed ? .isSelected : [])
+            if let privacy = BillingView.privacyURL {
+                Link(destination: privacy) { Text("Политика данных").underline() }.font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                    .frame(minHeight: 44).padding(.leading, 39)
+            }
         }
-        .buttonStyle(PressScaleStyle(scale: 0.99))
-        .accessibilityAddTraits(agreed ? .isSelected : [])
-        if let privacy = BillingView.privacyURL {
-            Link(destination: privacy) { Text("Политика данных").underline() }.font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                .frame(minHeight: 44)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var welcomeStep: some View {
@@ -291,7 +297,15 @@ struct SignInFlow: View {
         case .code:
             if trouble?.needsNewCode == true { button("Отправить новый код", on: true) { send() } }
         case .name:
-            button("Готово", on: agreed) { finishName() }
+            VStack(spacing: 6) {
+                consent
+                button("Готово", on: agreed) { finishName() }
+            }
+            .background {
+                LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0), .init(color: Theme.background.opacity(0.9), location: 0.2)],
+                               startPoint: .top, endPoint: .bottom)
+                    .padding(.top, -24).padding(.horizontal, -400).padding(.bottom, -200)
+            }
         case .welcome:
             VStack(spacing: 10) {
                 button(keeper.missing == 0 ? "Продолжить" : "Открыть мои объекты", on: true) { openObjects() }

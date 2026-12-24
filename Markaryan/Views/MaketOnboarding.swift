@@ -354,6 +354,7 @@ private struct EntryPage<Options: View, Actions: View>: View {
     let note: String
     let actions: Actions
     let options: Options
+    @Environment(\.dynamicTypeSize) private var textSize
 
     init(clip: String, picture: String? = nil, share: CGFloat = 0.6, title: String, note: String,
          @ViewBuilder actions: () -> Actions, @ViewBuilder options: () -> Options) {
@@ -373,14 +374,17 @@ private struct EntryPage<Options: View, Actions: View>: View {
                 ScrollView {
                     VStack(spacing: 18) {
                         Spacer(minLength: 120)
-                        VStack(spacing: 8) {
-                            Text(verbatim: title.tr.held).maketFont(34, .semibold, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(verbatim: note.tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
+                        VStack(spacing: 18) {
+                            VStack(spacing: 8) {
+                                Text(verbatim: title.tr.held).maketFont(34, .semibold, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(verbatim: note.tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
+                            }
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                            options
+                            actions
                         }
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                        options
-                        actions
+                        .background { if textSize > .xLarge { wordsShade } }
                     }
                     .padding(.horizontal, 20).padding(.bottom, 10)
                     .readableWidth(560)
@@ -391,6 +395,14 @@ private struct EntryPage<Options: View, Actions: View>: View {
                 .scrollIndicators(.hidden)
             }
         }
+    }
+
+    /// Крупные слова поднимаются на светлую часть картинки — под ними своя тень.
+    private var wordsShade: some View {
+        LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0), .init(color: Theme.background.opacity(0.72), location: 0.22),
+                               .init(color: Theme.background.opacity(0.86), location: 1)], startPoint: .top, endPoint: .bottom)
+            .padding(.top, -90).padding(.horizontal, -400).padding(.bottom, -200)
+            .accessibilityHidden(true)
     }
 
     private var media: some View {
