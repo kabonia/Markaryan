@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: - В какой объект: список выбора, «Куда сохранить?» и переезд сделанного без объекта
-// Список один на все вопросы: объекты без архива с макетом и этапом и «Новый объект» последней строкой.
+// Список один на все вопросы: объекты без архива — снимками по два в ряд — и «Новый объект» под ними.
 
 /// Куда положить: в готовый объект или в новый, который заведём под это имя.
 enum ObjectTarget: Equatable {
@@ -9,7 +9,7 @@ enum ObjectTarget: Equatable {
     case new(String, ProjectKind?)
 }
 
-/// Объекты строками и «Новый объект» с полем имени. Что делать с выбранным, решает экран.
+/// Объекты снимками и «Новый объект» с полем имени. Что делать с выбранным, решает экран.
 struct ObjectChoiceList: View {
     var current: UUID? = nil
     /// Обмер дома снаружи — предложить объект «Дом».
@@ -20,6 +20,8 @@ struct ObjectChoiceList: View {
     @ObservedObject private var archive = MaketObjectArchive.shared
     @State private var newName = ""
     @FocusState private var naming: Bool
+    /// Крупный шрифт — выше плитка: имя в две строки не закрывает весь снимок.
+    @ScaledMetric(relativeTo: .headline) private var tall: CGFloat = 128
 
     private var clean: String { newName.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -27,15 +29,10 @@ struct ObjectChoiceList: View {
         let objects = store.listedObjects
         VStack(alignment: .leading, spacing: 14) {
             if !objects.isEmpty {
-                MaketActionGroup {
-                    ForEach(objects) { object in
-                        Button { Haptics.tap(); onPick(.known(object.id)) } label: { row(object) }
-                            .buttonStyle(PressScaleStyle(scale: 0.98))
-                            .accessibilityAddTraits(object.id == current ? .isSelected : [])
-                            .overlay(alignment: .bottom) {
-                                if object.id != objects.last?.id { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                            }
-                    }
+                TilePairs(items: objects) { object in
+                    Button { Haptics.tap(); onPick(.known(object.id)) } label: { tile(object) }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                        .accessibilityAddTraits(object.id == current ? .isSelected : [])
                 }
             }
             if suggestsHouse, !objects.contains(where: { $0.kind == .house }) {
@@ -49,15 +46,26 @@ struct ObjectChoiceList: View {
         }
     }
 
-    private func row(_ object: ProjectWorkspace) -> some View {
-        HStack(spacing: 10) {
-            ObjectRowFace(object: object)
-            if object.id == current {
-                MaketCheckMark(on: true)
-            } else {
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+    /// Снимок объекта с именем поверх — как в «Моих объектах», только меньше.
+    private func tile(_ object: ProjectWorkspace) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous), on = object.id == current
+        return Color.clear.frame(height: tall)
+            .overlay { ObjectCover(object: object) }
+            .overlay {
+                LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.2), .init(color: Color.black.opacity(0.8), location: 1)], startPoint: .top, endPoint: .bottom)
             }
-        }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: object.displayName).font(.headline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(verbatim: ObjectLine(object, store).text).font(.footnote).opacity(0.85).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(Theme.onScene).multilineTextAlignment(.leading).padding(13)
+            }
+            .overlay(alignment: .topTrailing) { if on { MaketCheckMark(on: true).padding(10) } }
+            .clipShape(shape)
+            .overlay { if on { shape.strokeBorder(Theme.fill, lineWidth: 2.5) } }
+            .contentShape(shape)
+            .accessibilityElement(children: .combine)
     }
 
     private var newObject: some View {
@@ -150,7 +158,15 @@ struct PlanSaveWhereSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Куда сохранить?")
-                Text(verbatim: what).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                // Что именно сохраняем: сама комната, а не её название.
+                if let plan = plans.first {
+                    MaketRoomPicture(planID: plan.id).frame(height: 156)
+                        .overlay(alignment: .bottomLeading) {
+                            Text(verbatim: what).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
+                                .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.photoTag, in: Capsule()).padding(12)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
                 ObjectChoiceList { save(to: store.object(for: $0)) }
                 VStack(spacing: 6) {
                     MaketButton(title: "Оставить без объекта", icon: "tray", primary: false, fill: true) { dismiss() }

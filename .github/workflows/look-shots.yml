@@ -48,7 +48,8 @@ jobs:
           - { part: evening, routes: tools/look.routes, from: 1, step: 1, looks: evening }
           - { part: day, routes: tools/look.routes, from: 1, step: 1, looks: day }
           - { part: small, routes: tools/look.routes, from: 1, step: 1, looks: evening, small: '1', text: accessibility-medium }
-          - { part: pad, routes: tools/look.routes, from: 1, step: 1, looks: evening, pad: '1' }
+          - { part: pad-1, routes: tools/look.routes, from: 1, step: 2, looks: evening, pad: '1' }
+          - { part: pad-2, routes: tools/look.routes, from: 2, step: 2, looks: evening, pad: '1' }
           - { part: all-1, routes: tools/look-all.routes, from: 1, step: 5, looks: evening }
           - { part: all-2, routes: tools/look-all.routes, from: 2, step: 5, looks: evening }
           - { part: all-3, routes: tools/look-all.routes, from: 3, step: 5, looks: evening }

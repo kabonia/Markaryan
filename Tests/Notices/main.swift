@@ -151,5 +151,12 @@ rows.putBack(Row(id: 9), at: 7)
 rows.putBack(Row(id: 8), at: -3)
 check(rows.map(\.id) == [8, 1, 9], "a shorter list — the nearest place")
 
+// «Удалённое»: плашка ушла, а запись ещё можно вернуть — свежие первыми, старые сверх тридцати уходят.
+func past(_ text: String) -> PastDeletion<Int> { PastDeletion(text: text, at: Date(), object: nil, undo: 0) }
+let kept = PastDeletion.adding([past("вторая"), past("третья")], to: [past("первая")])
+check(kept.map(\.text) == ["третья", "вторая", "первая"], "the latest deletion first")
+let full = PastDeletion.adding((0..<40).map { past("\($0)") }, to: kept)
+check(full.count == 30 && full.first?.text == "39" && full.last?.text == "10", "no more than thirty")
+
 print("Notices: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))
 exit(failures == 0 ? 0 : 1)

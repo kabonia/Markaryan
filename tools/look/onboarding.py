@@ -3,7 +3,7 @@ from style import *; from PIL import Image
 S=SRC_DIR+'onb/'; O=OUT_DIR+'onb/'
 # макет квартиры на 1040×533, поля продолжены тем же бетоном
 for s,n in (('SiteApartment.jpg','base'),('SiteApartment-dark.jpg','base-n')):
-    a=cv2.imread(ROOT+'/Markaryan/Assets.xcassets/SiteApartment.imageset/'+s).astype(np.float32); k=.742; b=cv2.resize(a,None,fx=k,fy=k,interpolation=cv2.INTER_AREA); W,H=1040,533; L=86; top=25; h,w=b.shape[:2]
+    a=cv2.imread(ROOT+'/tools/look/src/'+s).astype(np.float32); k=.742; b=cv2.resize(a,None,fx=k,fy=k,interpolation=cv2.INTER_AREA); W,H=1040,533; L=86; top=25; h,w=b.shape[:2]
     c=cv2.copyMakeBorder(b,0,0,L,W-L-w,cv2.BORDER_REPLICATE)[top:top+H]; s2=cv2.GaussianBlur(cv2.GaussianBlur(c,(0,0),sigmaX=10,sigmaY=26),(0,0),6); x=np.arange(W,dtype=np.float32)
     m=np.clip(np.maximum((L+44-x)/50,(x-(L+w-44))/50),0,1)[None,:,None]; m=m*m*(3-2*m); g=np.random.default_rng(3).normal(0,1.0 if n=='base' else .5,(H,W,1)).astype(np.float32); g=cv2.GaussianBlur(g,(0,0),.6)[...,None]*1.6; c=c*(1-m)+(s2+g)*m; cv2.imwrite(O+n+'.png',np.clip(c,0,255).astype(np.uint8))
 def load(n): return np.asarray(Image.open(S+n+'.jpg').convert('RGB'),np.float32)[None]/255

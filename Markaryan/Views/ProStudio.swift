@@ -151,6 +151,9 @@ struct ProStudioView: View {
     @State private var screenSize: CGSize = .zero
     @State private var safeInsets = EdgeInsets()
     @State private var settingsOpen = false
+    /// Лист «Вид» открыт кнопкой «Свет»: в нём только время суток.
+    @State private var lightOnly = false
+    private var settingsHeight: CGFloat { screenHeight * (lightOnly ? StudioLightSheet.fraction : StudioSettingsSheet.fraction) }
     // «Снимок этого вида»: карточка под живым 3D (не системный лист), ход HD на плашке, готовый кадр
     @State private var renderCardOpen = false
     @State private var renderCardHeight: CGFloat = 330
@@ -784,7 +787,7 @@ extension ProStudioView {
 
     /// Поднятый лист вкладок от нижнего края экрана (0 — свёрнут): «сюда встанет» и комната на плане не прячутся под ним.
     private var planSheetBottom: CGFloat {
-        if settingsOpen, !wideLayout { return screenHeight * StudioSettingsSheet.fraction }
+        if settingsOpen, !wideLayout { return settingsHeight }
         guard sheetExpanded else { return 0 }
         return sheetDetent == .full ? fullHeight : halfHeight
     }
@@ -908,7 +911,7 @@ extension ProStudioView {
         // Панель предмета комнату не двигает: он выбран и, может быть, уже едет под пальцем.
         var bottom = (showsObjectPanel ? max(0, cardTop - safe.bottom) : bottomBlock) + safe.bottom
         // «Вид» — лист снизу: комната встаёт над ним, и время суток видно сразу.
-        if settingsOpen, !wideLayout { bottom = max(bottom, screenHeight * StudioSettingsSheet.fraction) }
+        if settingsOpen, !wideLayout { bottom = max(bottom, settingsHeight) }
         if showsObjectSheet, !wideLayout { bottom = objectHeight + max(safe.bottom, keyboardHeight) }
         return EdgeInsets(top: safe.top + topRows + 4,
                           leading: safe.leading + (leftPanelOpen ? leftPanelWidth + 16 : 8),
@@ -1881,7 +1884,7 @@ extension ProStudioView {
             return
         }
         switch id {
-        case Self.lightTab: openView(); return
+        case Self.lightTab: openLight(); return
         case Self.designTab: if !designing { openDesign() }; return
         case Self.photoTab: openRenderCard(); return
         default: break
@@ -2140,6 +2143,15 @@ extension ProStudioView {
     /// «Вид»: откуда смотрим, время суток, что показывать. Лист до половины — комната над ним видна.
     private func openView() {
         if sheetDetent != .collapsed { collapseSheet() }
+        lightOnly = false
+        afterPanel { settingsOpen = true }
+    }
+
+    /// «Свет»: на плане света не видно — сначала 3D.
+    private func openLight() {
+        if sheetDetent != .collapsed { collapseSheet() }
+        if studio.mode == .plan { withAnimation(modeAnimation) { studio.mode = .inside } }
+        lightOnly = true
         afterPanel { settingsOpen = true }
     }
 
@@ -2747,7 +2759,9 @@ extension ProStudioView {
                 StudioMoreSheet(studio: studio, own: canOpenDrawings, subtitle: headerTitle.tr + " · " + headerSubtitle) { runMore($0) }
             })
             .background(Color.clear.sheet(item: $designTarget) { target in designSheet(target) })
-            .background(Color.clear.sheet(isPresented: $settingsOpen) { StudioSettingsSheet(studio: studio) })
+            .background(Color.clear.sheet(isPresented: $settingsOpen) {
+                if lightOnly { StudioLightSheet(studio: studio) } else { StudioSettingsSheet(studio: studio) }
+            })
     }
 
     /// Окна и проёмы плана — отдельным экраном.
@@ -3813,6 +3827,7 @@ extension ProStudioView {
         switch request {
         case "render": openRenderCard()
         case "settings": openView()
+        case "light": openLight()
         case "sheet-full": openTab(sheetTab ?? lastTab ?? .furniture, detent: .full)
         case "sheet-close":
             if studio.panel != nil { withAnimation(.snappy) { studio.panel = nil } }

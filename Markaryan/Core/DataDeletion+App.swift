@@ -49,6 +49,7 @@ struct ProjectDeletionPreview: Identifiable {
     static func purge(_ workspace: ProjectWorkspace, store: AppStore) {
         // Возвращать удалённое раньше станет некуда: его оплаченное — сразу в «Оплаченные».
         UndoCenter.shared.dismiss()
+        UndoCenter.shared.forget(object: workspace.id)
         let footprint = footprint(workspace)
         let targets = DataDeletion.targets(footprint)
         let name = footprint.name

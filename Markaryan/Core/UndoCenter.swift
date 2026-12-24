@@ -13,6 +13,11 @@ import UIKit
     static let shared = UndoCenter()
 
     @Published private(set) var current: AppToast?
+    /// Удалённые записи, у которых плашка уже ушла. Живут до закрытия приложения; показывает «Удалённое» (ObjectTrashView).
+    @Published private(set) var past: [PastDeletion<() -> Void>] = []
+    /// Что из нынешней плашки перейдёт в `past`: только записи без файлов. Файлы ждать не могут — место на iPhone нужно сразу,
+    /// а оплаченное должно лечь в «Оплаченные».
+    private var later: [PastDeletion<() -> Void>] = []
     /// Как вернуть (в порядке удаления; возвращаем с конца — номера мест снова верные).
     private var undos: [() -> Void] = []
     /// Файлы удалённого: вернутся с «Отменить» или уйдут насовсем вместе с плашкой.
@@ -71,6 +76,9 @@ import UIKit
         // Другая плашка вместо прежней: прежнее удаление — насовсем.
         if !next.merged { settle() }
         if let undo { undos.append(undo) }
+        if let undo, toast.kind == .deleted, entries.isEmpty, gone == nil {
+            later.append(PastDeletion(text: toast.text, at: Date(), object: AppStore.main().activeProjectID, undo: undo))
+        }
         if let gone { gones.append(gone) }
         files += entries
         withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = next.toast }
@@ -108,6 +116,7 @@ import UIKit
         undos = []
         files = []
         gones = []
+        later = []
         withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = nil }
         Haptics.tap()
         // Сначала файлы, потом записи: список, который перечитывает папку, уже найдёт их на месте.
@@ -124,13 +133,38 @@ import UIKit
         withAnimation(.easeOut(duration: 0.25)) { current = nil }
     }
 
+    /// «Вернуть» в «Удалённом»: запись снова на своём месте в своём объекте.
+    func bringBack(_ id: UUID) {
+        guard let index = past.firstIndex(where: { $0.id == id }) else { return }
+        let entry = past.remove(at: index)
+        entry.undo()
+        Haptics.success()
+        saved("Запись снова на месте")
+    }
+
+    #if DEBUG
+    /// Для снимков экрана «Удалённое».
+    func fillPast(_ texts: [String]) {
+        past = texts.enumerated().map { index, text in
+            PastDeletion(text: text.tr, at: Date().addingTimeInterval(-Double(index) * 2_400), object: AppStore.main().activeProjectID, undo: {})
+        }
+    }
+    #endif
+
+    /// Объект стёрли насовсем — его записи возвращать некуда. nil — забыть всё.
+    func forget(object: UUID?) {
+        past.removeAll { object == nil || $0.object == object }
+    }
+
     /// Отменить уже нельзя: файлы удалённого — насовсем, оплаченное — в «Оплаченные». Сотни мегабайт — не на главном потоке;
     /// приложение закроют раньше — доделает `UndoTrash.sweep` при запуске.
     private func settle() {
         let entries = files, after = gones
+        if !later.isEmpty { past = PastDeletion.adding(later, to: past) }
         undos = []
         files = []
         gones = []
+        later = []
         action = nil
         after.forEach { $0() }
         guard !entries.isEmpty else { return }

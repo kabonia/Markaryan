@@ -53,6 +53,25 @@ struct AppToast: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Удалённая запись, у которой плашка «Отменить» уже ушла: пока приложение открыто, её ещё можно вернуть в «Удалённом».
+struct PastDeletion<Undo>: Identifiable {
+    var id = UUID()
+    /// Уже переведено: «Замечание удалено».
+    var text: String
+    var at: Date
+    /// В каком объекте удалили: стёрли его — возвращать некуда.
+    var object: UUID?
+    var undo: Undo
+
+    /// Больше не держим: в памяти лежит сама запись.
+    static var limit: Int { 30 }
+
+    /// Свежие первыми; лишние старые уходят.
+    static func adding(_ new: [PastDeletion], to old: [PastDeletion]) -> [PastDeletion] {
+        Array((new.reversed() + old).prefix(limit))
+    }
+}
+
 /// Записи, которые удаляются сразу, без долгих вопросов: что сказать после, а у двух — что спросить до.
 enum DeletedRecord: String, CaseIterable, Sendable {
     case act, remark, report, work, check, estimate, model, receipt, houseWalk, delivery, conversation, chat, proposal, count, room

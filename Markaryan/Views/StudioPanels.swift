@@ -144,6 +144,8 @@ struct StudioLightCard: View {
     @Binding var hour: Double
     var range: ClosedRange<Double> = 6...23
     var title = "Время суток"
+    /// Часы и название уже стоят над лентой (`StudioLightSheet`).
+    var titled = true
     @GestureState private var dragging = false
 
     static func clock(_ hour: Double) -> String {
@@ -158,10 +160,12 @@ struct StudioLightCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title.tr).maketFont(16, .semibold).foregroundStyle(Theme.ink)
-                Spacer(minLength: 4)
-                Text(Self.clock(hour)).maketFont(16, .semibold).monospacedDigit().foregroundStyle(Theme.ink)
+            if titled {
+                HStack {
+                    Text(title.tr).maketFont(16, .semibold).foregroundStyle(Theme.ink)
+                    Spacer(minLength: 4)
+                    Text(Self.clock(hour)).maketFont(16, .semibold).monospacedDigit().foregroundStyle(Theme.ink)
+                }
             }
             GeometryReader { geo in
                 let width = max(1, geo.size.width - 28)
@@ -2194,6 +2198,7 @@ struct StudioDemoRoute: View {
             case "finish": studio.finishSurface = .floor
             case "render": studio.openRequest = "render"
             case "settings", "2d-settings": studio.openRequest = "settings"
+            case "light": studio.openRequest = "light"; studio.daylightHour = 18.5
             case "sheet", "2d-sheet": studio.openRequest = "sheet-furniture"
             case "2d-sheet-full": studio.openRequest = "sheet-full"
             default: break

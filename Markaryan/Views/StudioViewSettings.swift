@@ -164,6 +164,67 @@ final class StudioPrefs: ObservableObject {
     }
 }
 
+// MARK: - «Свет»: одно дело — который час
+
+/// Кнопка «Свет»: крупные часы, лента неба и четыре готовых времени. Комната видна над панелью и меняется сразу. Ракурсы, слои и
+/// привязки — в «Виде» («Ещё»).
+struct StudioLightSheet: View {
+    @ObservedObject var studio: ProStudioController
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let fraction: CGFloat = 0.4
+
+    /// Русские ключи. С 19:30 в комнате горят лампы.
+    private static let times: [(title: String, hour: Double)] = [("Утро", 8), ("День", 13), ("Закат", 18.5), ("Вечер", 21)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center) {
+                    Text("Свет").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    Button { Haptics.tap(); dismiss() } label: {
+                        Text("Готово").font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 20).frame(minHeight: 44).background(Theme.fill, in: Capsule())
+                    }
+                    .buttonStyle(.pressScale)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: StudioLightCard.clock(studio.daylightHour)).maketFont(44, .light, relativeTo: .largeTitle, digits: true).tracking(-1.4)
+                        .foregroundStyle(Theme.ink).contentTransition(.numericText())
+                    Text(studio.evening ? "горят лампы" : "светит солнце").font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .accessibilityElement(children: .combine)
+                StudioLightCard(hour: $studio.daylightHour, range: 6...23, titled: false)
+                HStack(spacing: 6) {
+                    ForEach(Self.times, id: \.title) { time in
+                        let on = abs(studio.daylightHour - time.hour) < 0.6
+                        Button {
+                            Haptics.selection()
+                            withAnimation(reduceMotion ? nil : .snappy) { studio.daylightHour = time.hour }
+                        } label: {
+                            Text(time.title.tr).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity, minHeight: 46).maketChoice(on)
+                        }
+                        .buttonStyle(.pressScale)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 20)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .background(Theme.sheet.ignoresSafeArea())
+        .presentationDetents([.fraction(Self.fraction), .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(Self.fraction)))
+        .presentationBackground(Theme.sheet)
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(Theme.Radius.sheet)
+    }
+}
+
 // MARK: - Лист «Вид»: откуда смотрим, свет, что показывать, привязки, единицы («Ещё» → «Вид»)
 
 /// Один лист вместо трёх меню. Переключатели остаются на месте — включить можно сразу несколько, а план или 3D видны

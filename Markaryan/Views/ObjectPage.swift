@@ -134,11 +134,13 @@ extension AppStore {
 
 // MARK: - «Удалённое»
 
-/// Удалённые объекты: сколько дней ещё можно вернуть. «Удалить всё сейчас» — насовсем, с вопросом.
+/// Удалённые объекты: сколько дней ещё можно вернуть. «Удалить всё сейчас» — насовсем, с вопросом. Ниже — записи (замечание, чек,
+/// задача), удалённые с тех пор, как открыли приложение: плашка «Отменить» ушла, а вернуть ещё можно.
 struct ObjectTrashView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
     @ObservedObject private var archive = MaketObjectArchive.shared
+    @ObservedObject private var undo = UndoCenter.shared
     @State private var erasing: [UUID] = []
 
     private var list: [(object: ProjectWorkspace, left: Int)] {
@@ -149,9 +151,12 @@ struct ObjectTrashView: View {
         let list = self.list
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if list.isEmpty {
+                if list.isEmpty, undo.past.isEmpty {
                     MaketEmptyState(symbol: "trash", title: "Здесь пусто", text: "Удалённый объект лежит здесь 30 дней: его можно вернуть.")
-                } else {
+                }
+                if !undo.past.isEmpty { records }
+                if !list.isEmpty {
+                    if !undo.past.isEmpty { SectionHeader("Объекты").padding(.top, 4) }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 18) {
                         ForEach(list, id: \.object.id) { item in card(item.object, left: item.left) }
                     }
@@ -177,6 +182,39 @@ struct ObjectTrashView: View {
         } message: {
             Text("Вернуть будет нельзя. Оплаченное останется в «Кредитах».")
         }
+    }
+
+    private var records: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Записи")
+            MaketActionGroup {
+                ForEach(undo.past) { entry in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: entry.text).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(verbatim: line(entry)).font(.subheadline).foregroundStyle(Theme.muted)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Button { withAnimation(.snappy) { undo.bringBack(entry.id) } } label: {
+                            Text("Вернуть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).fixedSize()
+                                .padding(.horizontal, 16).frame(minHeight: 44).background(Theme.accentTint, in: Capsule()).contentShape(Capsule())
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.96))
+                        .accessibilityLabel(Text(verbatim: "Вернуть".tr + ": " + entry.text))
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { if entry.id != undo.past.last?.id { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+                }
+            }
+            Text("Записи ждут здесь, пока приложение открыто.").font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 4)
+        }
+    }
+
+    /// «12:14 · Дом на Лесной».
+    private func line(_ entry: PastDeletion<() -> Void>) -> String {
+        let object = entry.object.flatMap { id in store.objects.first { $0.id == id }?.displayName }
+        return ([entry.at.formatted(date: .omitted, time: .shortened), object].compactMap { $0 }).joined(separator: " · ")
     }
 
     private func card(_ object: ProjectWorkspace, left: Int) -> some View {

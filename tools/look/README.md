@@ -9,7 +9,7 @@
    - `python3 howto.py ../../build/look/out/v/howto.mp4` — «Как это работает» (48 с, кусками по секунде);
    - `python3 promo.py [docs pile estimate studio walk vdocs vpile]` — карточки каруселей и их ролики;
    - `python3 icons.py` — `GlassIcons` и `Icon3D`;
-   - `python3 onboarding.py`, затем `node onboarding.js` — картинки знакомства поверх макета `SiteApartment`;
+   - `python3 onboarding.py`, затем `node onboarding.js` — картинки знакомства поверх макета `src/SiteApartment`;
    - `python3 appicon.py папка` — значок приложения: дневной, тёмный, одноцветный.
    - `python3 styles.py` — одна комната в десяти стилях (`DemoRenders/style-*.jpg`), из готового снимка и образцов отделки.
 4. `python3 check.py лента.png 14 shelf-pay shelf-cal` — готовый ролик подряд по кадрам. Смотреть каждый: руки живые, без мелькания, без пятен на фоне.

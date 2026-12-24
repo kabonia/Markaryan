@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct ObjectsSheet: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var archive = MaketObjectArchive.shared
+    @ObservedObject private var undo = UndoCenter.shared
     @Environment(\.openPlace) private var open
     @Environment(\.dismiss) private var dismiss
 
@@ -57,6 +58,13 @@ struct ObjectsSheet: View {
 
     private var archivedCount: Int { store.objects.filter { archive.contains($0.id) && !archive.isTrashed($0.id) && $0.id != store.activeProjectID }.count }
 
+    /// «объектов: 2 · записей: 1».
+    private var removedLine: String {
+        let objects = archive.trashed.isEmpty ? nil : String(format: "объектов: %lld".tr, archive.trashed.count)
+        let records = undo.past.isEmpty ? nil : String(format: "записей: %lld".tr, undo.past.count)
+        return [objects, records].compactMap { $0 }.joined(separator: " · ")
+    }
+
     private var actions: some View {
         let archived = archivedCount
         return MaketActionGroup {
@@ -65,8 +73,8 @@ struct ObjectsSheet: View {
             if archived > 0 {
                 MaketActionRow(symbol: "archivebox", title: "Архив", detail: String(format: "объектов: %lld".tr, archived), separator: true) { open(.archive) }
             }
-            if !archive.trashed.isEmpty {
-                MaketActionRow(symbol: "trash", title: "Удалённое", detail: String(format: "объектов: %lld".tr, archive.trashed.count), separator: true) { open(.trash) }
+            if !archive.trashed.isEmpty || !undo.past.isEmpty {
+                MaketActionRow(symbol: "trash", title: "Удалённое", detail: removedLine, separator: true) { open(.trash) }
             }
             MaketActionRow(symbol: "eye", title: "Пример: Дом в соснах", detail: "посмотреть готовое", clip: "house") { open(.example) }
         }
@@ -94,7 +102,7 @@ struct ObjectsSheet: View {
 }
 
 /// Что с объектом одной строкой: «72 м² · этап 3 из 6».
-private struct ObjectLine {
+struct ObjectLine {
     let text: String
     /// Сколько пройдено, 0…1.
     let share: Double
@@ -203,51 +211,6 @@ struct ObjectCover: View {
         }
         .clipped()
         .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Строка объекта: макет 58, название, «72 м² · этап 3 из 6» — в списках выбора.
-struct ObjectRowFace: View {
-    let object: ProjectWorkspace
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ObjectThumb(object: object).frame(width: 58, height: 58)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(object.displayName).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                Text(verbatim: ObjectLine(object, store).text).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Макет объекта в маленькой плитке: свои комнаты, а пока их нет — готовая картинка по типу.
-struct ObjectThumb: View {
-    let object: ProjectWorkspace
-
-    var body: some View {
-        let layout = MaketLayout.cached(object.floorPlans)
-        ZStack {
-            // Свой макет — на графите, как на главной карточке «Дома»: белые стены на светлой плитке не видны.
-            layout.isEmpty ? Theme.panelRaised : Theme.heroPanel
-            if !layout.isEmpty {
-                MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false, showsSizes: false,
-                               insets: EdgeInsets(top: 2, leading: 1, bottom: 2, trailing: 1))
-            } else if object.kind == .house {
-                MaketShelfClipFace(name: "house")
-            } else {
-                Image("SiteApartment").resizable().scaledToFill()
-            }
-        }
-        .clipped()
         .accessibilityHidden(true)
     }
 }

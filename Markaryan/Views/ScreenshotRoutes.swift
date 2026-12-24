@@ -433,6 +433,8 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "inspector")
         } else if route == "studio-3d-render" {
             StudioDemoRoute(state: "render")
+        } else if route == "studio-light" {
+            StudioDemoRoute(state: "light")
         } else if route == "studio-2d-settings" {
             StudioDemoRoute(state: "2d-settings")
         } else if route == "studio-2d-sheet" {
@@ -994,6 +996,7 @@ struct MaketA2Route: View {
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "leftovers": LeftoversSheet(list: Self.leftovers)
                 case "short": NavigationStack { DocDecoderView() }
+                case "save-where": PlanSaveWhereSheet(ids: store.floorPlans.map(\.id))
                 case "facade-result": NavigationStack { FacadeView(demo: true) }
                 case "act": if let act = store.objectWorks.acts.first { NavigationStack { AcceptanceActView(actID: act.id) } }
                 case "pile-truck": NavigationStack { PileView(shape: .truck, checking: true) }
@@ -1036,6 +1039,13 @@ struct MaketA2Route: View {
             for (name, kind, days) in [("Дача", ProjectKind.house, 2.0), ("Квартира на Лесной", .apartment, 19.0)] {
                 MaketObjectArchive.shared.trash(store.addObject(name: name, kind: kind), at: Date().addingTimeInterval(-days * 86_400))
             }
+            UndoCenter.shared.fillPast(["Замечание удалено", "Задача удалена", "Чек убран"])
+        case "save-where":
+            store.addObject(name: "Дача", kind: .house)
+            store.addObject(name: "Квартира на Лесной", kind: .apartment)
+            let rooms = store.floorPlans.prefix(1)
+            store.workWithoutObject()
+            store.floorPlans = rooms.map { room in var copy = room; copy.id = UUID(); copy.apartmentID = nil; return copy }
         case "advice": AllFunctionsView.startsAdvising = true
         case "plan", "plan-work", "deadline": fillSchedule()
         case "warranties": fillWarranties()
