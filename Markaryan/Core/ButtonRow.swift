@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // MARK: - Кнопки в ряд
 // Поровну ряд не делится: «Открыть в 3D» длиннее «Прогулки», и при равных половинах первая ломалась на две строки, хотя у

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // MARK: - «Заглянуть в стену»: какие два снимка сложить и как
 // Под лупой — ваше фото до закрытия стены, вокруг неё — свежее фото того же места. Чистая логика: проверка — Tests/Room.

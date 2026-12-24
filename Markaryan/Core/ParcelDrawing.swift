@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // MARK: - «Участок»: чертёж — одни и те же линии на экране, в картинке и в PDF
 //

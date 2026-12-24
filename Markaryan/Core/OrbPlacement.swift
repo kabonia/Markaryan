@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // MARK: - Место шара Ники и плашек: никто не стоит на чужой кнопке
 //
