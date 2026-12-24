@@ -3,11 +3,13 @@ import UIKit
 
 /// The keyboard closes everywhere the same way:
 ///  • a «Готово» bar above every keyboard (number pads have no return key) — unless the screen already has its own bar,
-///    or the field sends/searches with its return key (chats);
+///    or the field sends/searches with its return key (chats), or the screen asked not to (`paused`);
 ///  • a tap on an empty spot closes the keyboard (the tap still reaches buttons and other fields).
 @MainActor
 enum KeyboardHelper {
     private static var installed = false
+    /// Экран ставит главную кнопку прямо над клавиатурой (вход): вторая рядом только закроет слова.
+    static var paused = false
 
     static func install() {
         guard !installed else { return }
@@ -15,7 +17,7 @@ enum KeyboardHelper {
         NotificationCenter.default.addObserver(forName: UITextField.textDidBeginEditingNotification, object: nil, queue: .main) { note in
             guard let field = note.object as? UITextField else { return }
             MainActor.assumeIsolated {
-                guard field.inputAccessoryView == nil, ![.send, .search, .go].contains(field.returnKeyType) else { return }
+                guard !paused, field.inputAccessoryView == nil, ![.send, .search, .go].contains(field.returnKeyType) else { return }
                 field.inputAccessoryView = doneBar()
                 field.reloadInputViews()
             }
@@ -23,7 +25,7 @@ enum KeyboardHelper {
         NotificationCenter.default.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: .main) { note in
             guard let view = note.object as? UITextView, view.isEditable else { return }
             MainActor.assumeIsolated {
-                guard view.inputAccessoryView == nil, ![.send, .search, .go].contains(view.returnKeyType) else { return }
+                guard !paused, view.inputAccessoryView == nil, ![.send, .search, .go].contains(view.returnKeyType) else { return }
                 view.inputAccessoryView = doneBar()
                 view.reloadInputViews()
             }
@@ -37,9 +39,10 @@ enum KeyboardHelper {
     private static func doneBar() -> UIView {
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
         let title = "Готово".tr
-        let done = UIBarButtonItem(title: title, style: .done, target: nil, action: nil)
+        let done = UIBarButtonItem(title: title, style: .plain, target: nil, action: nil)
         done.primaryAction = UIAction(title: title) { _ in KeyboardHelper.dismiss() }
-        done.tintColor = UIColor(Theme.orange)
+        // Обычная, а не главная: главную iOS 26 заливает её же цветом, и жёлтые буквы на жёлтом не прочесть.
+        done.tintColor = UIColor(Theme.accent)
         bar.items = [UIBarButtonItem(systemItem: .flexibleSpace), done]
         bar.sizeToFit()
         return bar

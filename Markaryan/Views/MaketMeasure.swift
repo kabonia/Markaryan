@@ -781,7 +781,7 @@ struct MaketOpeningEditor: View {
             .pageTitle(Text(draft.title.tr))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отменить") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Готово") { save(typed); dismiss() }.fontWeight(.bold).disabled(problem != nil)
                 }
             }

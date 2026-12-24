@@ -412,7 +412,7 @@ struct SignatureSheet: View {
             .holdsScreen(!strokes.isEmpty)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Готово") {
                         if let data = render() { done(data); Haptics.success() }
                         dismiss()

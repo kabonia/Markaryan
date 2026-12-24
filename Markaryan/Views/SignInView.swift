@@ -80,7 +80,8 @@ struct SignInFlow: View {
         .preferredColorScheme(.dark)
         .holdsScreen(busy)
         .sheet(isPresented: $pickingCountry) { CountrySheet(countries: countries, picked: phone.country) { phone.move(to: $0); focused = true } }
-        .onAppear { if step != .welcome { focused = true } }
+        .onAppear { KeyboardHelper.paused = true; if step != .welcome { focused = true } }
+        .onDisappear { KeyboardHelper.paused = false }
         .task(id: step) { if step == .welcome { await keeper.look(store) } }
     }
 

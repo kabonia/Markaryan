@@ -68,7 +68,7 @@ struct PlanEditorView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(history.isEmpty ? "Закрыть" : "Отменить") { if history.isEmpty { dismiss() } else { confirmDiscard = true } }
             }
-            ToolbarItem(placement: .confirmationAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Сохранить") { save() }.disabled(history.isEmpty)
             }
         }
@@ -597,7 +597,7 @@ struct OpeningFormView: View {
         .pageTitle(title.tr)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() } }
+            ToolbarItem(placement: .topBarTrailing) { Button("Готово") { save() } }
         }
         .onAppear(perform: load)
         .onChange(of: kind) { oldKind, newKind in

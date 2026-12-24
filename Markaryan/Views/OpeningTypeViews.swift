@@ -35,7 +35,7 @@ struct OpeningTypeSheet: View {
             .pageTitle(navigationTitle)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() }.disabled(original == nil) }
+                ToolbarItem(placement: .topBarTrailing) { Button("Готово") { save() }.disabled(original == nil) }
             }
             .confirmationDialog(applyTitle, isPresented: $confirmApply, titleVisibility: .visible) {
                 Button("Применить") { applyToRoomWindows() }

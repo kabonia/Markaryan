@@ -1106,7 +1106,7 @@ struct EngineeringSettingsSheet: View {
             .pageTitle(Text("Настройки схемы"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Готово") {
                         onSave(options, reset)
                         dismiss()

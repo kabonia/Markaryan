@@ -492,7 +492,7 @@ struct WorkRateEditor: View {
             .pageTitle("Своя цена")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Сохранить") { save() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Сохранить") { save() } }
             }
             .onAppear { load(); focused = true }
         }
