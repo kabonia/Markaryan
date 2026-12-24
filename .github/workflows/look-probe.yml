@@ -1,0 +1,51 @@
+name: Почему экран не открылся
+
+# Берёт уже собранное приложение прошлой съёмки, открывает экран и пишет, чем занят главный поток. Запуск: ветка claude/shots-probe.
+on:
+  push:
+    branches: ['claude/shots-probe']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: look-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: ${{ runner.temp }}
+          run-id: 51563946129
+          github-token: ${{ github.token }}
+      - name: Проба
+        run: |
+          mkdir -p "$RUNNER_TEMP/app" out && tar xzf "$RUNNER_TEMP/app.tgz" -C "$RUNNER_TEMP/app"
+          app=$(ls -d "$RUNNER_TEMP"/app/*.app | head -1)
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          udid=$(xcrun simctl list devices available | grep -E 'iPhone 1[0-9] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b >/dev/null
+          xcrun simctl install "$udid" "$app"
+          for route in studio-3d studio-2d studio-outside; do
+            xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
+            pid=$(xcrun simctl launch "$udid" "$bundle" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -screenshotRoute "evening:$route" | awk '{print $2}')
+            sleep 9
+            sample "$pid" 3 -file "out/$route.txt" >/dev/null 2>&1 || true
+            xcrun simctl io "$udid" screenshot --type=jpeg "out/$route-12.jpg" >/dev/null 2>&1
+            sleep 20
+            xcrun simctl io "$udid" screenshot --type=jpeg "out/$route-32.jpg" >/dev/null 2>&1
+            sample "$pid" 2 -file "out/$route-late.txt" >/dev/null 2>&1 || true
+            ps -o %cpu,time -p "$pid" || true
+          done
+          for f in out/*.jpg; do sips -Z 900 "$f" >/dev/null; done
+          cd out && git init -q && git checkout -q -b ui-shots-probe && git add . \
+            && git -c user.name=ui-shots -c user.email=ui-shots@users.noreply.github.com commit -q -m "Проба" \
+            && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ui-shots-probe
