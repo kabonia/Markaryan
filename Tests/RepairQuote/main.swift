@@ -116,7 +116,9 @@ for (room, single) in zip(flatRooms, singles) {
 check(!flat.missing.contains(.shared) && !flat.missing.contains(.logistics) && flat.isTurnkey, "в квартире общее посчитано")
 check(flat.roomSums.map(\.id) == flatRooms.map(\.plan.id) + [StudioEstimate.objectRoomID] && flat.roomSums.last?.isShared == true, "строки комнат по порядку, общая — последней: \(flat.roomSums.map(\.name))")
 for (row, single) in zip(flat.roomSums, singles) { check(near(row.total, single.total.typical, 0.01), "\(row.name): в строке та же цифра, что в расчёте комнаты: \(row.total) и \(single.total.typical)") }
-check(near(flat.area, 5 * 4 + 2 * 2 + 4 * 3, 0.01) && near(flat.perM2, flat.total.typical / flat.area, 0.01), "площадь и цена за метр")
+let flatArea: Double = 20 + 4 + 12
+check(near(flat.area, flatArea, 0.01), "площадь")
+check(near(flat.perM2, flat.total.typical / flat.area, 0.01), "цена за метр")
 check(flat.plainRooms == 2 && flat.rooms == 3 && flat.finishText == "где есть дизайн — по нему, остальное — обычная отделка", "часть комнат без дизайна: \(flat.finishText)")
 
 // Комната без дизайна тоже считается: обычная отделка, работы и материалы отдельно.
@@ -612,13 +614,48 @@ check(CalculationKind.paint.values(from: hallway)?["area"] == "37.8", "англ�
 CalculationEngine.locale = Locale(identifier: "ru_RU")
 
 // Плитка: упаковки считает калькулятор, здесь — размеры, запас на диагональ и затирка.
-check(TileCalc.sizes.map(\.title) == ["30×30", "30×60", "60×60"] && TileCalc.sizes.allSatisfy { $0.pack > 1 }, "размеры плитки")
-check(near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[2], reserve: 10), 0.4, 0.05) && near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10), 0.9, 0.05), "мелкая плитка — затирки больше: \(TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10))")
-check(TileCalc.groutKg(area: 0, size: TileCalc.sizes[0], reserve: 10) == 0 && TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 25) > TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10), "диагональ — больше")
+check(TileCalc.sizes.map(\.title) == ["20×20", "30×30", "30×60", "60×60", "60×120"] && TileCalc.sizes.allSatisfy { $0.pack > 1 }, "размеры плитки")
+check(near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[3], reserve: 10), 0.4, 0.05) && near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 10), 0.9, 0.05), "мелкая плитка — затирки больше: \(TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 10))")
+check(TileCalc.groutKg(area: 0, size: TileCalc.sizes[1], reserve: 10) == 0 && TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 25) > TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 10), "диагональ — больше")
 // Размер возвращается вместе с расчётом: выбранный, по упаковке у старых расчётов, «Другой» — nil.
 check(TileCalc.size([TileCalc.key: "30×60", "package": "1,44"])?.title == "30×60", "выбранный размер плитки помнится")
 check(TileCalc.size(["package": "1,08"])?.title == "30×30" && TileCalc.size(["package": "1,44"])?.title == "60×60", "старый расчёт: размер — по упаковке")
 check(TileCalc.size([TileCalc.key: "", "package": "1,44"]) == nil && TileCalc.size(["package": "2"]) == nil && TileCalc.size([:]) == nil, "«Другой» размер")
+
+// Стопка покупки: рядами, а много — по нескольку в одном рисунке.
+check(MaterialPile(shape: .bag, count: 14).rows == [6, 6, 2] && MaterialPile(shape: .bag, count: 14).each == 1, "14 мешков — 6, 6 и 2")
+check(MaterialPile(shape: .bag, count: 120).each == 10 && MaterialPile(shape: .bag, count: 120).shown == 12, "120 мешков — 12 рисунков по 10")
+check(MaterialPile(shape: .mixer, count: 3).rows == [3] && MaterialPile(shape: .roll, count: 0).rows.isEmpty, "машины — по три, пусто — пусто")
+for kind in CalculationKind.allCases {
+    let example = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { a, _ in a })
+    guard let result = try? CalculationEngine.calculate(kind, values: example) else { check(false, "\(kind): пример считается"); continue }
+    if let line = MaterialPile.line(kind) {
+        check(result.lines.contains { $0.label == line.label }, "\(kind): строка стопки есть в расчёте")
+        check(MaterialPile.make(kind, result) != nil, "\(kind): стопка рисуется")
+    }
+    check(MaterialPile.main(kind, result) != nil, "\(kind): главное число есть")
+    // Пример стоит на линейке, а не за её краем.
+    for field in kind.sizeFields {
+        let scale = RulerScale.field(kind, field), value = CalculationEngine.parse(field.initial) ?? -1
+        check(value >= scale.low && value <= scale.high && scale.high > scale.low, "\(kind).\(field.id): \(field.initial) на линейке \(scale.low)…\(scale.high)")
+    }
+}
+check(MaterialPile.noun(.plaster, 14) == "мешков" && MaterialPile.noun(.tiles, 21) == "пачка" && MaterialPile.noun(.wallpaper, 3) == "рулона" && MaterialPile.noun(.slab, 2) == nil, "слово к числу")
+
+// Плитка на стене: подрезки у краёв, лучшая раскладка, узкая полоска под потолком.
+let tile2060 = TileCalc.sizes[3], bathWall = TileWall(width: 2.4, height: 2.7)
+let bestShift = bathWall.best(tile2060), bestEdges = bathWall.sides(tile2060, shift: bestShift)
+check(bestShift >= 0 && bestShift < 0.602 && [bestEdges.left, bestEdges.right].allSatisfy { $0 == 0 || $0 > 0.15 }, "лучшая: края не уже 15 см: \(bestEdges)")
+let badEdges = bathWall.sides(tile2060, shift: 0.022)
+check(near(badEdges.left, 0.02, 0.001), "сдвиг 2 см — полоска 2 см: \(badEdges)")
+check(bathWall.trouble(tile2060, shift: 0.022) == .side(badEdges.left) && bathWall.trouble(tile2060, shift: bestShift) == nil, "о полоске говорим, лучшую хвалим")
+check(TileWall(width: 2.4, height: 2.43).trouble(tile2060, shift: bestShift).map { if case .top = $0 { true } else { false } } == true, "узкий ряд под потолком")
+let counted = bathWall.count(tile2060, shift: bestShift)
+check(counted.tiles == 20 && counted.waste == 10, "плиток и подрезка: \(counted)")
+check(near(TileWall(width: 2, height: 2, holes: [.init(from: 0.5, bottom: 0, to: 1.3, top: 2.1)]).area, 4 - 0.8 * 2, 0.001), "дверь вычтена, выше потолка не считаем")
+check(TileWall.saved([TileWall.wideKey: "2,4", TileWall.highKey: "2,7", "area": "6,48"]) == bathWall && TileWall.saved([TileWall.wideKey: "2,4", TileWall.highKey: "2,7", "area": "25"]) == nil, "стена помнится, пока площадь её")
+check(!TileWall(width: 30, height: 30).fits(TileCalc.sizes[0]) && bathWall.fits(TileCalc.sizes[0]), "огромную стену мелкой плиткой не рисуем")
+check(TileWall.walls(hallway).count == 4, "у прямоугольной комнаты четыре стены: \(TileWall.walls(hallway).count)")
 
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")

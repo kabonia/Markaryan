@@ -7,43 +7,78 @@ struct RepairPriceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Что считаем?").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                    Text("бесплатный расчёт").captionStyle()
-                }
                 PriceChoices()
+                MaketActionGroup {
+                    PlaceRow(.calculators, "function", "Только материал", "плитка, краска, бетон", clip: "calc")
+                    PlaceRow(.quoteCheck, "checkmark.shield", "Проверить готовую", "фото или файл сметы", clip: "quotecheck", price: "quoteCheck", last: true)
+                }
             }
             .padding(20)
             .readableWidth()
         }
         .screenBackground()
-        .pageTitle("Сколько стоит ремонт")
+        .pageTitle("Что считаем?")
         .helperScreen("Сколько стоит ремонт", details: "Выбор: квартира или комната, дом, навес, по документам")
     }
 }
 
-/// Четыре ответа на «Что считаем?». Первым — подходящий объекту. Тот же список — на пустой «Смете».
+/// Четыре ответа на «Что считаем?» плитками. Первым и на тёплой плашке — подходящий объекту. Те же плитки — на пустой «Смете».
 struct PriceChoices: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let house = store.objectKind == .house
-        MaketActionGroup {
-            if house { houseRow }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize >= .xxxLarge ? 240 : 148), spacing: 10)], spacing: 10) {
+            if house { houseTile(first: true) }
             // Со своей цепочкой: дизайн и готовая смета лягут поверх расчёта, «Назад» вернёт к нему.
             NavigationLink { PlaceStep { RepairQuoteView() } } label: {
-                MaketActionRowLabel(symbol: "sofa.fill", title: "Квартира или комната", detail: "по вашим комнатам или по площади",
-                                    separator: true, clip: "apartment")
+                PriceChoiceTile(title: "Квартира или комната", detail: "по вашим комнатам или по площади", clip: "apartment", first: !house)
             }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            if !house { houseRow }
-            PlaceRow(.metalEstimate, "square.stack.3d.up.fill", "Навес, ангар, забор", "по размерам", clip: "metal")
-            PlaceRow(.estimateDocs, "doc.text.magnifyingglass", "По документам", "чертежи или ТЗ, считает ИИ", clip: "docs", price: "smeta", last: true)
+            .buttonStyle(PressScaleStyle(scale: 0.97))
+            if !house { houseTile(first: false) }
+            PlaceLink(place: .metalEstimate) { PriceChoiceTile(title: "Навес, ангар, забор", detail: "по размерам", clip: "metal") }
+                .buttonStyle(PressScaleStyle(scale: 0.97))
+            PlaceLink(place: .estimateDocs) { PriceChoiceTile(title: "По документам", detail: "чертежи или ТЗ, считает ИИ", clip: "docs", price: "smeta") }
+                .buttonStyle(PressScaleStyle(scale: 0.97))
         }
     }
 
-    private var houseRow: some View {
-        PlaceRow(.houseEstimate, "house.fill", "Дом", "от фундамента до крыши", clip: "house")
+    private func houseTile(first: Bool) -> some View {
+        PlaceLink(place: .houseEstimate) { PriceChoiceTile(title: "Дом", detail: "от фундамента до крыши", clip: "house", first: first) }
+            .buttonStyle(PressScaleStyle(scale: 0.97))
+    }
+}
+
+/// Плитка выбора: крупная живая картинка, под ней — что это и сколько стоит посчитать.
+private struct PriceChoiceTile: View {
+    /// Русские ключи.
+    let title: String
+    let detail: String
+    let clip: String
+    var first = false
+    /// Вид услуги, если она платная.
+    var price: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.aspectRatio(1.35, contentMode: .fit)
+                .overlay { GeometryReader { box in MaketShelfClipIcon(name: clip, size: max(box.size.width, 1), playing: first, radius: 0).frame(height: box.size.height).clipped() } }
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: detail.tr).font(.subheadline).foregroundStyle(Theme.muted).wholeWords(detail.tr)
+                if let price { HubPriceCaption(kind: price) }
+            }
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(first ? Theme.accentTint : Theme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

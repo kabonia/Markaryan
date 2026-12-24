@@ -23,6 +23,7 @@ struct MetalEstimateParamsView: View {
     @AppStorage("metalParams.v1") private var remembered = ""
     /// Смета, в которой нажали «Изменить»: её свои цены, строки и «не считаем» перейдут в новую.
     private let from: String?
+    @StateObject private var live = LiveEstimate()
     @State private var p = MetalParams()
     @State private var lengthText = ""
     @State private var widthText = ""
@@ -47,17 +48,14 @@ struct MetalEstimateParamsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Что строим?").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                    Text("выберите, что строим, и впишите размеры").captionStyle()
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    MaketSegments(selection: $p.type, items: MetalOptions.type.map { ($0.0, $0.1, nil) }, fill: true)
-                    note(MetalOptions.note[p.type] ?? "")
-                }
-                PriceCityRow()
-                sizeCard
+                MaketSegments(selection: $p.type.animation(.snappy), items: MetalOptions.type.map { ($0.0, $0.1, nil) }, fill: true)
+                BuildSketchView(sketch: p.sketch, roof: p.type == "fence" ? 0x8C99A8 : p.cover == "metaltile" && p.type == "canopy" ? 0x7C5340 : 0x8C99A8, height: 236)
+                LiveSum(live: live, area: p.isFence ? nil : p.length * p.width, note: p.isFence ? String(format: "%@ забора".tr, Units.length(p.length)) : Units.area(p.length * p.width, digits: 0))
+                sizeRulers
                 kindCards
+                LiveSections(live: live)
+                PriceCityRow()
+                note(MetalOptions.note[p.type] ?? "")
                 moreCard
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
                 if CADCanopy(p) != nil { MaketActionGroup { CuttingRow { focused = nil; cutting = true } } }
@@ -77,7 +75,13 @@ struct MetalEstimateParamsView: View {
         .noCityDialog(isPresented: $askCity) { Task { await calculate() } }
         .onAppear(perform: load)
         .task(id: store.priceCity.city) { facts = await store.housePriceFacts() }
-        .onChange(of: p) { _, now in if loaded, from == nil { remembered = OwnEstimate.answers(now) } }
+        .onChange(of: p) { _, now in
+            guard loaded else { return }
+            if from == nil { remembered = OwnEstimate.answers(now) }
+            count()
+        }
+        .onChange(of: store.priceCity.city) { _, _ in if loaded { count() } }
+        .onDisappear { live.stop() }
         .onChange(of: lengthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.length = min(x, 200) } }
         .onChange(of: widthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.width = min(x, 48) } }
         .onChange(of: heightText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.height = min(x, 12) } }
@@ -87,15 +91,14 @@ struct MetalEstimateParamsView: View {
         Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 
-    private var sizeCard: some View {
-        ParamCard("Размеры", icon: "ruler.fill") {
-            HStack(alignment: .bottom, spacing: 10) {
-                NumberInputField(title: "Длина, м", text: $lengthText, id: "length", focused: $focused)
-                if !p.isFence { NumberInputField(title: "Ширина, м", text: $widthText, id: "width", focused: $focused) }
-                NumberInputField(title: "Высота, м", text: $heightText, id: "height", focused: $focused)
+    private var sizeRulers: some View {
+        let big = p.type != "canopy"
+        return VStack(alignment: .leading, spacing: 8) {
+            CalculatorRuler(title: "Длина", unit: "м", id: "length", scale: big ? RulerScale(low: 1, high: 200, step: 1) : RulerScale(low: 2, high: 60, step: 0.5, major: 4), text: $lengthText, focused: $focused)
+            if !p.isFence {
+                CalculatorRuler(title: "Ширина", unit: "м", id: "width", scale: big ? RulerScale(low: 4, high: 48, step: 0.5, major: 4) : RulerScale(low: 2, high: 24, step: 0.5, major: 4), text: $widthText, focused: $focused)
             }
-            note(p.isFence ? String(format: "Площадь заполнения %@ м²".tr, CalculationEngine.format(p.length * p.height))
-                 : String(format: "Площадь %@ м²".tr, CalculationEngine.format(p.length * p.width)))
+            CalculatorRuler(title: "Высота", unit: "м", id: "height", scale: RulerScale(low: 1, high: 12, step: 0.1), text: $heightText, focused: $focused)
             if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -146,7 +149,7 @@ struct MetalEstimateParamsView: View {
         VStack(spacing: 8) {
             Text(DocEstimateResult.PriceFacts.freeText(facts, city: store.priceCity.city)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
-            PrimaryButton(title: busy ? "Считаем…" : "Посчитать", icon: busy ? "hourglass" : "function") {
+            PrimaryButton(title: busy ? "Считаем…" : "Сохранить смету", icon: busy ? "hourglass" : "bookmark") {
                 focused = nil
                 if store.priceCity.isChosen || cityAsked { Task { await calculate() } } else { cityAsked = true; askCity = true }
             }
@@ -163,6 +166,13 @@ struct MetalEstimateParamsView: View {
         lengthText = CalculationEngine.inputText(p.length)
         widthText = CalculationEngine.inputText(p.width)
         heightText = CalculationEngine.inputText(p.height)
+        count()
+    }
+
+    /// Сумма на экране: тот же бесплатный расчёт, что и по кнопке, — без сохранения.
+    private func count() {
+        guard problem == nil else { return }
+        live.ask("v1/metal/estimate", p.payload(city: store.priceCity.city, region: store.userRegion))
     }
 
     private func calculate() async {

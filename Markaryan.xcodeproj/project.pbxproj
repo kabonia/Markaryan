@@ -583,6 +583,10 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1E4F88E119398B6B01A8FCC /* Markaryan/Views/BuildSketchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E4F88E119398B6B01A8FCC /* Markaryan/Views/BuildSketchView.swift */; };
+		C137DFCC7A87F2F9026A8F40 /* Markaryan/Core/BuildSketch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C237DFCC7A87F2F9026A8F40 /* Markaryan/Core/BuildSketch.swift */; };
+		C13FFE40BDE7C19A7696B3FF /* Markaryan/Views/CalculatorPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23FFE40BDE7C19A7696B3FF /* Markaryan/Views/CalculatorPictures.swift */; };
+		C1C4D1FDFB6E699637FACE19 /* Markaryan/Core/CalculatorPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C4D1FDFB6E699637FACE19 /* Markaryan/Core/CalculatorPicture.swift */; };
 		C190FD77C3A32CC2A83E2072 /* Markaryan/Views/ContributionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C290FD77C3A32CC2A83E2072 /* Markaryan/Views/ContributionsView.swift */; };
 		C16DCBA4486C3CA7C6B97E67 /* Markaryan/Views/WarrantyViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26DCBA4486C3CA7C6B97E67 /* Markaryan/Views/WarrantyViews.swift */; };
 		C1622E47DA1B0DEA98987C18 /* Markaryan/Core/Contributions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2622E47DA1B0DEA98987C18 /* Markaryan/Core/Contributions.swift */; };
@@ -1282,6 +1286,10 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2E4F88E119398B6B01A8FCC /* Markaryan/Views/BuildSketchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/BuildSketchView.swift; sourceTree = "<group>"; };
+		C237DFCC7A87F2F9026A8F40 /* Markaryan/Core/BuildSketch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BuildSketch.swift; sourceTree = "<group>"; };
+		C23FFE40BDE7C19A7696B3FF /* Markaryan/Views/CalculatorPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CalculatorPictures.swift; sourceTree = "<group>"; };
+		C2C4D1FDFB6E699637FACE19 /* Markaryan/Core/CalculatorPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CalculatorPicture.swift; sourceTree = "<group>"; };
 		C290FD77C3A32CC2A83E2072 /* Markaryan/Views/ContributionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ContributionsView.swift; sourceTree = "<group>"; };
 		C26DCBA4486C3CA7C6B97E67 /* Markaryan/Views/WarrantyViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WarrantyViews.swift; sourceTree = "<group>"; };
 		C2622E47DA1B0DEA98987C18 /* Markaryan/Core/Contributions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Contributions.swift; sourceTree = "<group>"; };
@@ -2084,6 +2092,10 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2E4F88E119398B6B01A8FCC /* Markaryan/Views/BuildSketchView.swift */,
+				C237DFCC7A87F2F9026A8F40 /* Markaryan/Core/BuildSketch.swift */,
+				C23FFE40BDE7C19A7696B3FF /* Markaryan/Views/CalculatorPictures.swift */,
+				C2C4D1FDFB6E699637FACE19 /* Markaryan/Core/CalculatorPicture.swift */,
 				C290FD77C3A32CC2A83E2072 /* Markaryan/Views/ContributionsView.swift */,
 				C26DCBA4486C3CA7C6B97E67 /* Markaryan/Views/WarrantyViews.swift */,
 				C2622E47DA1B0DEA98987C18 /* Markaryan/Core/Contributions.swift */,
@@ -3289,6 +3301,10 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1E4F88E119398B6B01A8FCC /* Markaryan/Views/BuildSketchView.swift in Sources */,
+				C137DFCC7A87F2F9026A8F40 /* Markaryan/Core/BuildSketch.swift in Sources */,
+				C13FFE40BDE7C19A7696B3FF /* Markaryan/Views/CalculatorPictures.swift in Sources */,
+				C1C4D1FDFB6E699637FACE19 /* Markaryan/Core/CalculatorPicture.swift in Sources */,
 				C190FD77C3A32CC2A83E2072 /* Markaryan/Views/ContributionsView.swift in Sources */,
 				C16DCBA4486C3CA7C6B97E67 /* Markaryan/Views/WarrantyViews.swift in Sources */,
 				C1622E47DA1B0DEA98987C18 /* Markaryan/Core/Contributions.swift in Sources */,

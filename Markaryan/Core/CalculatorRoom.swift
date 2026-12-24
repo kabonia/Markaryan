@@ -95,7 +95,8 @@ enum TileCalc {
         var title: String { "\(Int(width))×\(Int(height))" }
     }
 
-    static let sizes = [Size(width: 30, height: 30, pack: 1.08), Size(width: 30, height: 60, pack: 1.44), Size(width: 60, height: 60, pack: 1.44)]
+    static let sizes = [Size(width: 20, height: 20, pack: 1.04), Size(width: 30, height: 30, pack: 1.08), Size(width: 30, height: 60, pack: 1.44),
+                        Size(width: 60, height: 60, pack: 1.44), Size(width: 60, height: 120, pack: 1.44)]
     /// Под этим ключом размер лежит рядом с полями расчёта; пустая строка — «Другой».
     static let key = "tileSize"
 
@@ -103,7 +104,7 @@ enum TileCalc {
     static func size(_ values: [String: String]) -> Size? {
         if let title = values[key] { return sizes.first { $0.title == title } }
         guard let pack = CalculationEngine.parse(values["package"] ?? "") else { return nil }
-        return sizes.last { abs($0.pack - pack) < 0.001 }
+        return sizes.last { abs($0.pack - pack) < 0.001 && $0.height <= 60 }
     }
 
     /// Запас на подрезку, %: прямо и по диагонали.

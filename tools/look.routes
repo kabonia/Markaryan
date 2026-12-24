@@ -64,11 +64,11 @@ maket-a2-join@7
 maket-a2-room-time@9
 maket-a2-room-lens@12
 new-object@7
-studio-3d@9
-studio-3d-eye@9
-studio-2d@9
-studio-outside@9
-studio-inspector@9
+studio-3d@16
+studio-3d-eye@16
+studio-2d@16
+studio-outside@16
+studio-inspector@16
 studio-catalog@9
 settings@7
 passport@7
@@ -91,3 +91,10 @@ maket-a2-together
 maket-a2-leftovers
 maket-a2-pay-plan
 studio-estimate@9
+maket-a2-tiles
+maket-a2-plaster
+maket-a2-slab
+calcs
+price-question
+maket-a2-house-estimate
+maket-a2-canopy

@@ -104,47 +104,17 @@ struct MaketRulerPicker: View {
     /// Число у крупного деления.
     var mark: (Double) -> String = { CalculationEngine.format($0) }
     var fill = Theme.panel
-    @State private var start: Double?
     @State private var live: Double?
-
-    private var shown: Double { live ?? value }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
-                Text(verbatim: text(scale.snapped(shown))).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(verbatim: text(scale.snapped(live ?? value))).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             .padding(.horizontal, 16)
-            GeometryReader { box in
-                Canvas { context, size in
-                    for tick in scale.ticks(at: shown, width: size.width) {
-                        let x = size.width / 2 + tick.x, big = scale.isMajor(tick.index)
-                        context.fill(Path(CGRect(x: x - 0.75, y: size.height - (big ? 22 : 13), width: 1.5, height: big ? 22 : 13)), with: .color(Theme.faint.opacity(big ? 0.9 : 0.55)))
-                        if big, abs(tick.x) > 26 {
-                            context.draw(Text(verbatim: mark(scale.value(tick.index))).font(.system(size: 12)).foregroundStyle(Theme.muted), at: CGPoint(x: x, y: 8))
-                        }
-                    }
-                    context.fill(Path(roundedRect: CGRect(x: size.width / 2 - 1.5, y: 2, width: 3, height: size.height - 2), cornerRadius: 1.5), with: .color(Theme.fill))
-                }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 4).onChanged { drag in
-                    guard abs(drag.translation.width) > abs(drag.translation.height) || start != nil else { return }
-                    let from = start ?? value
-                    if start == nil { start = value }
-                    let next = scale.moved(from: from, by: drag.translation.width)
-                    if scale.snapped(next) != scale.snapped(shown) { Haptics.selection() }
-                    live = next
-                }.onEnded { drag in
-                    guard let from = start else { return }
-                    let end = scale.snapped(scale.moved(from: from, by: drag.predictedEndTranslation.width))
-                    start = nil
-                    withAnimation(.snappy(duration: 0.3)) { live = nil; value = end }
-                })
-            }
-            .frame(height: 44)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12), .init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+            MaketRulerStrip(value: $value, scale: scale, mark: mark, live: $live)
         }
         .padding(.top, 13)
         .background(fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -153,5 +123,46 @@ struct MaketRulerPicker: View {
         .accessibilityLabel(Text(title.tr))
         .accessibilityValue(Text(verbatim: text(value)))
         .accessibilityAdjustableAction { direction in value = scale.snapped(value + (direction == .increment ? scale.step : -scale.step)) }
+    }
+}
+
+/// Сама линейка: деления едут под жёлтой чертой.
+struct MaketRulerStrip: View {
+    @Binding var value: Double
+    let scale: RulerScale
+    var mark: (Double) -> String = { CalculationEngine.format($0) }
+    /// Что под чертой, пока тянут; отпустили — nil, а число уже в `value`.
+    @Binding var live: Double?
+    @State private var start: Double?
+
+    private var shown: Double { live ?? value }
+
+    var body: some View {
+        Canvas { context, size in
+            for tick in scale.ticks(at: shown, width: size.width) {
+                let x = size.width / 2 + tick.x, big = scale.isMajor(tick.index)
+                context.fill(Path(CGRect(x: x - 0.75, y: size.height - (big ? 22 : 13), width: 1.5, height: big ? 22 : 13)), with: .color(Theme.faint.opacity(big ? 0.9 : 0.55)))
+                if big, abs(tick.x) > 26 {
+                    context.draw(Text(verbatim: mark(scale.value(tick.index))).font(.system(size: 12)).foregroundStyle(Theme.muted), at: CGPoint(x: x, y: 8))
+                }
+            }
+            context.fill(Path(roundedRect: CGRect(x: size.width / 2 - 1.5, y: 2, width: 3, height: size.height - 2), cornerRadius: 1.5), with: .color(Theme.fill))
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 4).onChanged { drag in
+            guard abs(drag.translation.width) > abs(drag.translation.height) || start != nil else { return }
+            let from = start ?? value
+            if start == nil { start = value }
+            let next = scale.moved(from: from, by: drag.translation.width)
+            if scale.snapped(next) != scale.snapped(shown) { Haptics.selection() }
+            live = next
+        }.onEnded { drag in
+            guard let from = start else { return }
+            let end = scale.snapped(scale.moved(from: from, by: drag.predictedEndTranslation.width))
+            start = nil
+            withAnimation(.snappy(duration: 0.3)) { live = nil; value = end }
+        })
+        .frame(height: 44)
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12), .init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
     }
 }

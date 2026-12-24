@@ -105,12 +105,24 @@ struct CADCanopySheet: View {
                 Text(String(format: "%@ кг".tr, CalculationEngine.format(cutting.kg))).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
             }
             ForEach(cutting.totals) { total in
-                HStack(alignment: .firstTextBaseline) {
-                    Text(total.profile).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
-                    Spacer(minLength: 8)
-                    Text(String(format: "%@ · хлыстов: %lld · отход %@ %%".tr, Units.run(total.meters), total.bars, CalculationEngine.format(total.wastePct)))
-                        .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                let waste = min(100, max(0, total.wastePct)) / 100
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: total.profile).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                        Spacer(minLength: 8)
+                        Text(verbatim: String(format: "хлыстов: %lld".tr, total.bars) + " · " + Units.run(total.meters)).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
+                    }
+                    // Хлыст целиком: жёлтое — в дело, полосатое — обрезки.
+                    GeometryReader { box in
+                        HStack(spacing: 2) {
+                            Rectangle().fill(Theme.fill).frame(width: max(0, (box.size.width - 2) * (1 - waste)))
+                            CuttingWaste()
+                        }
+                    }
+                    .frame(height: 22).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    Text(verbatim: String(format: "в отходы %@ %%".tr, CalculationEngine.format((total.wastePct * 10).rounded() / 10))).font(.footnote).foregroundStyle(Theme.muted)
                 }
+                .accessibilityElement(children: .combine)
             }
         }
         .padding(16)
@@ -140,5 +152,20 @@ struct CADCanopySheet: View {
                     canopy[keyPath: field.keyPath] = imperial ? value * Self.foot : value
                 }
             })
+    }
+}
+
+/// Обрезки хлыста — косой штрих.
+private struct CuttingWaste: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.track))
+            for x in stride(from: -size.height, to: size.width, by: 7) {
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: size.height)); path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                context.stroke(path, with: .color(Theme.faint.opacity(0.6)), lineWidth: 2)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

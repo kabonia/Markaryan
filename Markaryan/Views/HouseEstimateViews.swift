@@ -60,6 +60,7 @@ struct HouseEstimateParamsView: View {
     /// Смета, в которой нажали «Изменить»: её свои цены, строки и «не считаем» перейдут в новую.
     private let from: String?
 
+    @StateObject private var live = LiveEstimate()
     @State private var p = HouseParams()
     @State private var lengthText = ""
     @State private var widthText = ""
@@ -95,10 +96,13 @@ struct HouseEstimateParamsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HeroImageCard(image: Image("DemoPinesHero"), title: "Дом по размерам", height: 180)
+                LiveSum(live: live, area: p.area + p.basementArea, note: String(format: "%@ внутри".tr, Units.area(p.area + p.basementArea, digits: 0)))
+                BuildSketchView(sketch: p.sketch, wall: p.wallTint, roof: p.roofTint, height: 244)
                 if let date { measuredNote(date) }
+                sizeRulers
+                LiveSections(live: live)
                 PriceCityRow()
-                sizeCard
+                heightsCard
                 ParamCard("Стены", icon: "square.grid.3x3.fill") {
                     OptionChips(HouseOptions.walls, selection: Binding(get: { p.walls }, set: { p.walls = $0; p.wallThick = 0 }))
                     OptionChips((HouseOptions.thickness[p.walls] ?? []).map { (String($0), String(format: "%lld мм".tr, $0)) },
@@ -119,13 +123,15 @@ struct HouseEstimateParamsView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { bar }
         .screenBackground()
-        .pageTitle("Смета дома").featureIntro(.houseEstimate)
+        .pageTitle("Дом").featureIntro(.houseEstimate)
         .helperScreen("Смета дома", details: p.description)
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
         .navigationDestination(item: $kept) { kept in PlaceStep { KeptEstimateView(kept: kept) } }
         .onAppear(perform: load)
         .task(id: store.priceCity.city) { facts = await store.housePriceFacts() }
-        .onChange(of: p) { _, now in remember(now) }
+        .onChange(of: p) { _, now in remember(now); if loaded { count() } }
+        .onChange(of: store.priceCity.city) { _, _ in if loaded { count() } }
+        .onDisappear { live.stop() }
         .onChange(of: lengthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.length = min(x, 40) } }
         .onChange(of: widthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.width = min(x, 30) } }
         .noCityDialog(isPresented: $askCity) { Task { await calculate() } }
@@ -148,14 +154,18 @@ struct HouseEstimateParamsView: View {
             .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
     }
 
-    private var sizeCard: some View {
-        ParamCard("Размеры и этажи", icon: "ruler.fill") {
-            HStack(spacing: 12) {
-                NumberInputField(title: "Длина, м", text: $lengthText, id: "length", focused: $focused)
-                NumberInputField(title: "Ширина, м", text: $widthText, id: "width", focused: $focused)
-            }
-            if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
-            Stepper(String(format: "Этажей: %lld".tr, p.floors), value: $p.floors, in: 1...3)
+    /// Длина, ширина и этажи: рисунок и сумма меняются вслед за пальцем.
+    private var sizeRulers: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            CalculatorRuler(title: "Длина", unit: "м", id: "length", scale: RulerScale(low: 4, high: 40, step: 0.5, major: 4), text: $lengthText, focused: $focused)
+            CalculatorRuler(title: "Ширина", unit: "м", id: "width", scale: RulerScale(low: 4, high: 30, step: 0.5, major: 4), text: $widthText, focused: $focused)
+            if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+            PillSegmented(selection: $p.floors.animation(.snappy), segments: [PillSegment("1 этаж", value: 1), PillSegment("2 этажа", value: 2), PillSegment("3 этажа", value: 3)], style: .neutral)
+        }
+    }
+
+    private var heightsCard: some View {
+        ParamCard("Высота этажей и цоколь", icon: "arrow.up.and.down") {
             ForEach(0..<p.floors, id: \.self) { i in
                 HeightRow(title: String(format: "%lld этаж".tr, i + 1), value: $p.floorHeights[i])
             }
@@ -282,7 +292,7 @@ struct HouseEstimateParamsView: View {
         VStack(spacing: 8) {
             Text(DocEstimateResult.PriceFacts.freeText(facts, city: store.priceCity.city)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
-            PrimaryButton(title: busy ? "Считаем…" : "Посчитать", icon: busy ? "hourglass" : "function") {
+            PrimaryButton(title: busy ? "Считаем…" : "Сохранить смету", icon: busy ? "hourglass" : "bookmark") {
                 focused = nil
                 if store.priceCity.isChosen || cityAsked { Task { await calculate() } } else { cityAsked = true; askCity = true }
             }
@@ -302,6 +312,13 @@ struct HouseEstimateParamsView: View {
         lengthText = CalculationEngine.inputText(p.length)
         widthText = CalculationEngine.inputText(p.width)
         if p.problemPart != nil { moreOpen = true }
+        count()
+    }
+
+    /// Сумма на экране: тот же бесплатный расчёт, что и по кнопке, — без сохранения.
+    private func count() {
+        guard problem == nil else { return }
+        live.ask("v1/house/estimate", p.payload(city: store.priceCity.city, region: store.userRegion))
     }
 
     /// Размеры чужого обмера и старой сметы свою прошлую анкету не затирают.

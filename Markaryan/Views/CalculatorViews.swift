@@ -5,7 +5,13 @@ import SwiftUI
 /// Группы калькуляторов; у квартиры первой — «Отделка». Сверху — «Мои расчёты».
 struct CalculatorsView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var search = ""
+
+    /// На телефоне три в ряд, с крупным шрифтом — две: названия целиком.
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 150 : 104), spacing: 8)]
+    }
 
     private var filtered: [CalculationKind] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -38,7 +44,7 @@ struct CalculatorsView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .screenBackground()
-        .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Бетон, плитка, забор…"))
         .pageTitle("Калькуляторы")
         .helperScreen("Калькуляторы").featureIntro(.calculators)
     }
@@ -48,7 +54,7 @@ struct CalculatorsView: View {
         if !kinds.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(category.title)
-                LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
+                LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(kinds) { kind in
                         PlaceLink(place: .calculator(kind.rawValue)) { CalculatorTile(kind: kind, used: store.lastInputs[kind.rawValue] != nil) }
                             .buttonStyle(PressScaleStyle(scale: 0.97))
@@ -97,31 +103,31 @@ extension CalculationKind {
     }
 }
 
-/// Плитка калькулятора: живая картинка, название и что посчитает.
+/// Плитка калькулятора: живая картинка и название; что посчитает — скажет VoiceOver и сам экран.
 struct CalculatorTile: View {
     let kind: CalculationKind
     let used: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                GradientIconTile(kind.icon, size: 56, clip: kind.clip)
-                Spacer(minLength: 0)
-                if used {
-                    Image(systemName: "clock.arrow.circlepath").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                        .accessibilityLabel(Text("Есть сохранённые размеры"))
-                }
-            }
-            Text(kind.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                .lineLimit(kind.title.tr.wordLines == 1 ? 1 : nil).minimumScaleFactor(0.8)
-            Text(kind.summary.tr).font(.subheadline).foregroundStyle(Theme.muted).wholeWords(kind.summary.tr)
+        VStack(spacing: 9) {
+            MaketShelfClipIcon(name: kind.clip, size: 58, radius: 16)
+            Text(verbatim: kind.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .lineLimit(kind.title.tr.wordLines).minimumScaleFactor(0.75)
+                .frame(maxHeight: .infinity, alignment: .top)
         }
-        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, minHeight: 148, alignment: .topLeading)
-        .padding(14)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 6).padding(.top, 14).padding(.bottom, 10)
+        .frame(maxWidth: .infinity, minHeight: 128, alignment: .top)
+        .overlay(alignment: .topTrailing) {
+            if used {
+                Image(systemName: "clock.arrow.circlepath").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent).padding(10)
+                    .accessibilityLabel(Text("Есть сохранённые размеры"))
+            }
+        }
         .softCard()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityHint(Text(verbatim: kind.summary.tr))
     }
 }
 
@@ -146,6 +152,11 @@ struct CalculatorView: View {
     @State private var shopping = false
     /// «Сбросить к примеру»: на экране снова пример, хотя прошлые размеры записаны.
     @State private var isReset = false
+    /// Стена под плитку: её рисуем и двигаем раскладку. nil — известна только площадь.
+    @State private var wall: TileWall?
+    @State private var tileShift: Double?
+    /// Размеры стены уже меняли: дальше это не пример.
+    @State private var touched = false
     @ObservedObject private var prices = MaterialPrices.shared
     @FocusState private var focusedField: String?
     init(kind: CalculationKind, initialValues: [String: String] = [:], measurementNote: String? = nil) {
@@ -228,38 +239,46 @@ struct CalculatorView: View {
                                     subtitle: item.result.lines.first.map { "\($0.label): \($0.formatted)" }, store: store)
     }
     private func update(_ id: String, _ text: String) {
+        // Площадь вписали сами — это уже не нарисованная стена.
+        if id == "area", wall != nil { wall = nil; values[TileWall.wideKey] = nil; values[TileWall.highKey] = nil }
         values[id] = text
+        recount()
+    }
+
+    /// Сразу пересчитываем: числа видны без кнопки.
+    private func recount() {
         saved = false
-        error = nil
-        // Сразу пересчитываем: числа видны без кнопки.
-        withAnimation(.snappy) { result = try? CalculationEngine.calculate(kind, values: values) }
+        do {
+            let next = try CalculationEngine.calculate(kind, values: values)
+            error = nil
+            withAnimation(.snappy(duration: 0.2)) { result = next }
+        } catch {
+            result = nil
+            self.error = Self.message(error)
+        }
     }
     // MARK: Что на экране
 
     /// Своих размеров ещё нет: ответ — пример.
-    private var isExample: Bool { initialValues.isEmpty && (isReset || store.lastInputs[kind.rawValue] == nil) && kind.isExample(values) }
+    private var isExample: Bool {
+        guard initialValues.isEmpty, isReset || store.lastInputs[kind.rawValue] == nil else { return false }
+        return kind == .tiles ? !touched : kind.isExample(values)
+    }
     private var refined: [FieldSpec] { kind.fields.filter { kind.refineFields.contains($0.id) } }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    GradientIconTile(kind.icon, size: 64, clip: kind.clip)
-                    VStack(alignment: .leading, spacing: 2) {
-                        // Название — в шапке: второй раз под ней не пишем.
-                        Text(isExample ? "Впишите свои размеры" : "считает сразу, бесплатно").font(.headline)
-                            .foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                answer
+                picture
                 if let measurementNote { InfoNote(text: measurementNote) }
-                measuredRow
-                sizesCard
-                if kind == .tiles { tileCard }
+                if kind == .tiles { tileCard } else { rulers }
+                if let error { Label(error.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+                if let result { restCard(result) }
+                sizeSources
+                ownPriceCard
                 refineCard
-                if let error { Label(error.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger) }
                 if let result {
-                    CalculationResultPanel(result: result, example: exampleText)
-                    if kind == .tiles { groutRow }
                     pricesCard(result)
                     nextCard(result)
                 }
@@ -291,7 +310,9 @@ struct CalculatorView: View {
     }
 
     private var exampleText: String? {
-        guard isExample, let size = kind.exampleSize else { return nil }
+        guard isExample else { return nil }
+        if kind == .tiles { return "Пример — впишите свои размеры".tr }
+        guard let size = kind.exampleSize else { return nil }
         return String(format: "Пример для %@ — впишите свои размеры".tr, size.value + " " + size.unit.tr)
     }
 
@@ -301,7 +322,10 @@ struct CalculatorView: View {
         // Последние сохранённые размеры этого калькулятора — если их не передали из обмера или истории.
         if initialValues.isEmpty, let remembered = store.lastInputs[kind.rawValue] {
             for field in kind.fields { if let value = remembered[field.id] { values[field.id] = value } }
-            if let size = remembered[TileCalc.key] { values[TileCalc.key] = size }
+            for key in [TileCalc.key, TileWall.wideKey, TileWall.highKey] { if let value = remembered[key] { values[key] = value } }
+        }
+        if kind == .tiles {
+            if let known = TileWall.saved(values) { wall = known } else if initialValues.isEmpty, store.lastInputs[kind.rawValue] == nil { put(TileWall(width: 2.4, height: 2.7)) }
         }
         // «Цена работы» — из прайса работ, если её ещё не вводили.
         if initialValues["labor"] == nil, store.lastInputs[kind.rawValue]?["labor"] == nil,
@@ -316,60 +340,205 @@ struct CalculatorView: View {
 
     private struct Measured: Identifiable {
         let id: String
+        let room: String
         let title: String
         let values: [String: String]
+        var wall: TileWall? = nil
     }
 
-    /// Комнаты объекта, из которых этому калькулятору есть что взять; у плитки — отдельно пол и стены.
+    /// Комнаты объекта, из которых этому калькулятору есть что взять; у плитки — пол, каждая стена и все стены сразу.
     private var measured: [Measured] {
         store.floorPlans.flatMap { plan -> [Measured] in
-            let surfaces: [CalculatorSurface?] = kind.surfaces.isEmpty ? [nil] : kind.surfaces.map { $0 }
-            return surfaces.compactMap { surface in
-                guard let found = kind.values(from: plan, surface: surface ?? .floor) else { return nil }
-                var parts = [plan.name.tr]
-                if let surface { parts.append(surface.title.tr.lowercased()) }
-                if let first = kind.sizeFields.first(where: { found[$0.id] != nil }), let value = found[first.id] { parts.append(value + " " + first.unit.tr) }
-                return Measured(id: plan.id.uuidString + (surface?.rawValue ?? ""), title: parts.joined(separator: " · "), values: found)
+            if kind == .tiles { return tiled(plan) }
+            guard let found = kind.values(from: plan) else { return [] }
+            var parts = [plan.name.tr]
+            if let first = kind.sizeFields.first(where: { found[$0.id] != nil }), let value = found[first.id] { parts.append(value + " " + first.unit.tr) }
+            return [Measured(id: plan.id.uuidString, room: plan.name.tr, title: parts.joined(separator: ", "), values: found)]
+        }
+    }
+
+    private func tiled(_ plan: FloorPlan) -> [Measured] {
+        let room = plan.name.tr, key = plan.id.uuidString
+        var list: [Measured] = []
+        func area(_ values: [String: String]) -> String { (values["area"] ?? "") + " " + "м²".tr }
+        if let floor = kind.values(from: plan, surface: .floor) {
+            list.append(Measured(id: key + "floor", room: room, title: "Пол".tr + ", " + area(floor), values: floor, wall: TileWall.floor(plan)))
+        }
+        for side in TileWall.walls(plan) {
+            let name = String(format: "Стена %@".tr, RoomWalls.letter(side.index, russian: AppLanguage.isRussian))
+            let size = CalculationEngine.format(side.wall.width) + " × " + CalculationEngine.format(side.wall.height)
+            list.append(Measured(id: key + "wall\(side.index)", room: room, title: name + ", " + size, values: [:], wall: side.wall))
+        }
+        if let walls = kind.values(from: plan, surface: .walls) { list.append(Measured(id: key + "walls", room: room, title: "Все стены".tr + ", " + area(walls), values: walls)) }
+        return list
+    }
+
+    /// «Взять размеры комнаты» и «Не прямоугольник?» — одним списком под линейками.
+    @ViewBuilder private var sizeSources: some View {
+        let list = measured, shaped = kind.sizeFields.contains { $0.id == "area" }
+        if !list.isEmpty || shaped || kind == .archRoof {
+            VStack(alignment: .leading, spacing: 12) {
+                if !list.isEmpty { MaketActionGroup { measuredRow(list) } }
+                if shaped { SurfaceShapeEntry(kind: kind, fieldID: "area") { update($0, $1) } }
+                if kind == .archRoof { SurfaceShapeEntry(kind: kind, fieldID: "span") { update($0, $1) } }
             }
         }
     }
 
-    @ViewBuilder private var measuredRow: some View {
-        let rooms = measured
-        if let only = rooms.first, rooms.count == 1 {
-            Button { take(only) } label: { measuredFace(String(format: "Взять из обмера: %@".tr, only.title), menu: false) }
+    @ViewBuilder private func measuredRow(_ list: [Measured]) -> some View {
+        if let only = list.first, list.count == 1 {
+            Button { take(only) } label: { MaketActionRowLabel(symbol: "viewfinder", title: "Взять размеры комнаты", detail: only.title, clip: "scan") }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
-        } else if !rooms.isEmpty {
-            Menu { ForEach(rooms) { room in Button(room.title) { take(room) } } } label: { measuredFace("Взять из обмера".tr, menu: true) }
+        } else {
+            Menu {
+                let rooms = Dictionary(grouping: list, by: \.room)
+                if rooms.count == 1 || rooms.count == list.count {
+                    ForEach(list) { item in Button(item.title) { take(item) } }
+                } else {
+                    ForEach(rooms.keys.sorted(), id: \.self) { room in
+                        Menu(room) { ForEach(rooms[room] ?? []) { item in Button(item.title) { take(item) } } }
+                    }
+                }
+            } label: { MaketActionRowLabel(symbol: "viewfinder", title: "Взять размеры комнаты", detail: "из вашего обмера", clip: "scan") }
         }
     }
 
-    private func measuredFace(_ title: String, menu: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "viewfinder").font(.body.weight(.semibold))
-            Text(title).font(.body.weight(.semibold)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            if menu { Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)) }
-        }
-        .foregroundStyle(Theme.accentDeep)
-        .padding(.horizontal, 14).frame(minHeight: 52)
-        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-        .contentShape(Rectangle())
-    }
-
-    private func take(_ room: Measured) {
+    private func take(_ item: Measured) {
         focusedField = nil
         Haptics.success()
-        for (id, value) in room.values { update(id, value) }
+        if let wall = item.wall { put(wall); touched = true; return }
+        for (id, value) in item.values { update(id, value) }
+        touched = true
+    }
+
+    /// Стена под плитку: размеры — в поля, площадь — без окон и дверей, раскладка — лучшая.
+    private func put(_ next: TileWall) {
+        wall = next
+        tileShift = nil
+        values[TileWall.wideKey] = CalculationEngine.inputText(next.width)
+        values[TileWall.highKey] = CalculationEngine.inputText(next.height)
+        values["area"] = CalculationEngine.inputText((next.area * 100).rounded() / 100)
+        recount()
+    }
+
+    // MARK: Ответ и картинка
+
+    private var answer: some View {
+        VStack(spacing: 3) {
+            Text(verbatim: result.map(Self.words(kind)) ?? "—").maketFont(46, .light, relativeTo: .largeTitle, digits: true).tracking(-1.9)
+                .foregroundStyle(isExample || result == nil ? Theme.muted : Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
+            Text(verbatim: exampleText ?? answerNote).font(.subheadline).foregroundStyle(exampleText == nil ? Theme.muted : Theme.accent)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// «14 мешков», «20 м³»: на русском — словом, на других языках — единицей.
+    static func words(_ kind: CalculationKind) -> (CalculationResult) -> String {
+        { result in
+            guard let line = MaterialPile.main(kind, result) else { return "—" }
+            let number = CalculationEngine.format(line.value)
+            if AppLanguage.isRussian, let noun = MaterialPile.noun(kind, Int(line.value.rounded())) { return number + " " + noun }
+            return number + " " + line.unit.trUnit(line.value)
+        }
+    }
+
+    /// «≈ 24 500 ₽ · с запасом 10 %».
+    private var answerNote: String {
+        guard let result else { return "Проверьте размеры".tr }
+        var parts: [String] = []
+        if let total = result.total { parts.append("≈ " + MoneyText.short(total)) }
+        if reserve > 0 { parts.append(String(format: "с запасом %@ %%".tr, CalculationEngine.format(reserve))) }
+        if let pile = MaterialPile.make(kind, result), pile.shape == .mixer { parts.append(String(format: "машин по 7 м³: %lld".tr, pile.count)) }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let wall, let tile = tileSize, wall.fits(tile) {
+            let shift = tileShift ?? wall.best(tile), sum = wall.count(tile, shift: shift)
+            VStack(spacing: 12) {
+                TileWallView(wall: wall, tile: tile, shift: Binding(get: { shift }, set: { tileShift = $0 }))
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(verbatim: String(format: "плиток: %lld".tr, sum.tiles))
+                    Text(verbatim: String(format: "на подрезку %lld %%".tr, sum.waste))
+                }
+                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
+                trouble(wall, tile, shift)
+            }
+        } else if let result, let pile = MaterialPile.make(kind, result) {
+            MaterialPileView(pile: pile)
+        } else {
+            MaketShelfClipIcon(name: kind.clip, size: 168, playing: true, radius: 32).frame(maxWidth: .infinity)
+        }
+    }
+
+    /// Узкая полоска — красным и с выходом; раскладка хорошая — коротко, как её двигать.
+    @ViewBuilder private func trouble(_ wall: TileWall, _ tile: TileCalc.Size, _ shift: Double) -> some View {
+        let best = wall.best(tile)
+        switch wall.trouble(tile, shift: shift) {
+        case .side(let strip)?:
+            troubleCard(strip, "Её трудно отрезать, и видно сразу.", fixes: wall.trouble(tile, shift: best) == nil) { withAnimation(.snappy) { tileShift = best } }
+        case .top(let strip)?:
+            troubleCard(strip, "Она выйдет под потолком. Начните ряды выше или возьмите другой размер.", fixes: false) {}
+        case nil:
+            Text(abs(shift - best) < 0.003 ? "Так подрезки у краёв самые широкие. Тяните плитку вбок" : "Тяните плитку вбок").font(.subheadline).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func troubleCard(_ strip: Double, _ text: String, fixes: Bool, fix: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: String(format: "Узкая полоска %@ см".tr, CalculationEngine.format((strip * 1_000).rounded() / 10))).font(.headline.weight(.semibold)).foregroundStyle(Theme.danger)
+                Text(text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if fixes { Button { Haptics.success(); fix() } label: { MaketButtonFace(title: "Поправить", kind: .second, wide: false) }.buttonStyle(PressScaleStyle(scale: 0.97)) }
+        }
+        .padding(16)
+        .background(Theme.danger.opacity(0.14), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     // MARK: Поля
 
-    private var sizesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(kind.sizeFields) { fieldRow($0) }
-            ForEach(kind.fields.filter { $0.id == "price" || $0.id == "labor" }) { fieldRow($0) }
+    private var rulers: some View {
+        VStack(spacing: 8) { ForEach(kind.sizeFields) { ruler($0) } }
+    }
+
+    private func ruler(_ field: FieldSpec) -> some View {
+        CalculatorRuler(title: field.title, unit: field.unit, id: field.id, scale: RulerScale.field(kind, field),
+                        text: Binding(get: { values[field.id] ?? "" }, set: { update(field.id, $0) }),
+                        faded: isExample && values[field.id] == field.initial, focused: $focusedField)
+    }
+
+    /// Всё, что посчитали, кроме главного числа, и сколько это стоит.
+    @ViewBuilder private func restCard(_ result: CalculationResult) -> some View {
+        let main = MaterialPile.main(kind, result)?.label, rest = result.lines.filter { $0.label != main && $0.value > 0 }
+        VStack(spacing: 0) {
+            ForEach(rest) { line in
+                PriceRow(line.label, text: CalculationEngine.format(line.value) + " " + line.unit.trUnit(line.value), separator: line.id != rest.last?.id || result.total != nil || grout > 0)
+            }
+            if kind == .tiles, grout > 0 {
+                PriceRow("Затирка", detail: hasGrout ? "уже есть в закупке" : "", text: hasGrout ? "хватит".tr : String(format: "%@ кг".tr, CalculationEngine.format(grout)), separator: result.total != nil)
+            }
+            if let cost = result.cost { PriceRow("Материалы", text: MoneyText.full(cost), separator: result.labor != nil) }
+            if let labor = result.labor { PriceRow("Работа", text: MoneyText.full(labor), separator: false) }
         }
-        .padding(16).softCard()
+        .padding(.horizontal, 16).padding(.vertical, 4).softCard()
+    }
+
+    /// Своя цена материала и работы: вписали — рядом с ответом появится сумма.
+    private var ownPriceCard: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(kind.fields.filter { $0.id == "price" || $0.id == "labor" }) { fieldRow($0) }
+            }
+            .padding(.top, 12)
+        } label: { SmetaFoldLabel(symbol: "rublesign.circle", title: "Своя цена", detail: "материала и работы") }
+            .disclosureCard()
     }
 
     private func fieldRow(_ field: FieldSpec) -> some View {
@@ -387,7 +556,6 @@ struct CalculatorView: View {
             }
             .padding(.horizontal, 14).frame(minHeight: 52).fieldSurface(14, focused: focusedField == field.id)
             if field.id == "labor", let guide = laborGuide { laborGuideRow(guide) }
-            SurfaceShapeEntry(kind: kind, fieldID: field.id) { update($0, $1) }
         }
     }
 
@@ -418,19 +586,47 @@ struct CalculatorView: View {
     private var reserve: Double { CalculationEngine.parse(values["reserve"] ?? "") ?? TileCalc.straight }
 
     private var tileCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Размер плитки, см").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            MaketSegments(selection: Binding(get: { tileSize?.title ?? "" }, set: { pick($0) }), items: TileCalc.sizes.map { ($0.title, $0.title, nil) } + [("", "Другой", nil)], fill: true)
-            if tileSize == nil { Text("Сколько метров в упаковке — впишите в «Уточнить».").font(.subheadline).foregroundStyle(Theme.muted) }
-            Toggle(isOn: Binding(get: { reserve >= TileCalc.diagonal }, set: { on in update("reserve", CalculationEngine.inputText(on ? TileCalc.diagonal : TileCalc.straight)) })) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Диагональ").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("запас 25 % вместо 10 %").font(.subheadline).foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(TileCalc.sizes) { size in GlassChip(size.title, selected: tileSize == size) { pick(size.title) } }
+                    GlassChip("Другой", selected: tileSize == nil) { pick("") }
                 }
             }
-            .frame(minHeight: 44)
+            .scrollClipDisabled()
+            .accessibilityLabel(Text("Размер плитки, см"))
+            if tileSize == nil { Text("Сколько метров в упаковке — впишите в «Уточнить».").font(.subheadline).foregroundStyle(Theme.muted) }
+            if let wall {
+                side("Ширина", TileWall.wideKey) { TileWall(width: $0, height: wall.height) }
+                side("Высота", TileWall.highKey) { TileWall(width: wall.width, height: $0) }
+            } else if let field = kind.sizeFields.first(where: { $0.id == "area" }) {
+                ruler(field)
+            }
+            MaketActionGroup {
+                Toggle(isOn: Binding(get: { reserve >= TileCalc.diagonal }, set: { on in update("reserve", CalculationEngine.inputText(on ? TileCalc.diagonal : TileCalc.straight)) })) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Диагональ").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("запас 25 % вместо 10 %").font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                }
+                .frame(minHeight: 60)
+            }
+            Button { Haptics.tap(); if wall == nil { put(TileWall(width: 2.4, height: 2.7)); touched = true } else { update("area", values["area"] ?? ""); touched = true } } label: {
+                Text(wall == nil ? "Вписать стену: ширина и высота" : "Знаю только площадь").font(.subheadline.weight(.semibold)).maketWordLink()
+            }
+            .buttonStyle(.plain).frame(maxWidth: .infinity)
         }
-        .padding(16).softCard()
+    }
+
+    /// Сторона стены: своя стена — без окон и дверей комнаты, из которой брали размеры.
+    private func side(_ title: String, _ key: String, make: @escaping (Double) -> TileWall) -> some View {
+        CalculatorRuler(title: title, unit: "м", id: key, scale: RulerScale(low: 0.3, high: 12, step: 0.05, major: 10),
+                        text: Binding(get: { values[key] ?? "" }, set: { text in
+                            touched = true
+                            guard let value = CalculationEngine.parse(text), value > 0.05, value <= 40 else { values[key] = text; return }
+                            put(make(value))
+                            values[key] = text
+                        }), faded: isExample, focused: $focusedField)
     }
 
     private func pick(_ title: String) {
@@ -440,13 +636,6 @@ struct CalculatorView: View {
 
     private var grout: Double { tileSize.map { TileCalc.groutKg(area: CalculationEngine.parse(values["area"] ?? "") ?? 0, size: $0, reserve: reserve) } ?? 0 }
     private var hasGrout: Bool { WallMaterialApply.already("Затирка", store: store, except: "calc-" + draftID.uuidString) }
-
-    @ViewBuilder private var groutRow: some View {
-        if grout > 0 {
-            PriceRow("Затирка", detail: hasGrout ? "уже есть в закупке" : "", text: hasGrout ? "хватит".tr : String(format: "%@ кг".tr, CalculationEngine.format(grout)), separator: false)
-                .padding(.horizontal, 16).softCard()
-        }
-    }
 
     // MARK: Цены города
 
@@ -514,9 +703,6 @@ struct CalculatorView: View {
 
     @ViewBuilder private func nextCard(_ result: CalculationResult) -> some View {
         MaketActionGroup {
-            if !ShoppingImport.calculation(kind: kind, result: result, values: values).isEmpty {
-                MaketActionRow(symbol: "cart.badge.plus", title: "Добавить в закупку", detail: "сколько упаковок купить", separator: true, clip: "cart") { shopping = true }
-            }
             MaketActionRow(symbol: "doc.richtext", title: "Файл PDF", detail: "размеры, объёмы и суммы", separator: true) { exportPDF(result) }
             if let snapshot {
                 ShareLink(item: snapshot.reportText { $0.tr }) { MaketActionRowLabel(symbol: "paperplane", title: "Отправить текстом", detail: "одним сообщением") }
@@ -526,26 +712,18 @@ struct CalculatorView: View {
         CallMasterButton(scope: masterScope(result))
         // Подрядчику — объёмы без цен; своя сумма — только с «Указать мою оценку».
         PartnerOfferWithEstimate(category: kind.category.rawValue, summary: partnerSummary(result), reference: result.labor)
+        DisclosureGroup {
+            Text(result.formula.tr).font(.subheadline).foregroundStyle(Theme.muted).padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
+        } label: { Text("Как рассчитано").font(.body.weight(.semibold)).foregroundStyle(Theme.ink).frame(minHeight: 32) }
+            .disclosureCard()
     }
 
-    /// «20 упаковок · 24 500 ₽» и «Сохранить» — всегда на виду.
-    private var bar: some View {
-        VStack(spacing: 8) {
-            if let result {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(Self.headline(result, kind: kind)).font(.body.weight(.semibold)).foregroundStyle(isExample ? Theme.muted : Theme.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let total = result.total { Text(MoneyText.short(total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(isExample ? Theme.muted : Theme.ink) }
-                }
-                .lineLimit(2).minimumScaleFactor(0.8)
-                PrimaryButton(title: saved ? "Сохранено в «Мои расчёты»" : "Сохранить расчёт", icon: saved ? "checkmark" : "bookmark") { save() }.disabled(saved)
-            } else {
-                PrimaryButton(title: "Посчитать", icon: "equal") {
-                    focusedField = nil
-                    do { result = try CalculationEngine.calculate(kind, values: values); error = nil; saved = false }
-                    catch { result = nil; self.error = Self.message(error); Haptics.warning() }
-                }
-            }
+    /// «Сохранить» и «В закупку» — всегда на виду; покупать нечего (электроточки) — одна кнопка.
+    @ViewBuilder private var bar: some View {
+        let buys = result.map { !ShoppingImport.calculation(kind: kind, result: $0, values: values).isEmpty } ?? false
+        MaketButtonRow {
+            MaketButton(title: saved ? "Сохранено" : "Сохранить", icon: saved ? "checkmark" : "bookmark", primary: !buys, fill: true) { save() }.disabled(saved || result == nil)
+            if buys { MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true) { shopping = true } }
         }
     }
 
@@ -566,7 +744,8 @@ struct CalculatorView: View {
 
     private func resetToDefaults() {
         values = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
-        result = try? CalculationEngine.calculate(kind, values: values)
+        wall = nil; touched = false
+        if kind == .tiles { put(TileWall(width: 2.4, height: 2.7)) } else { recount() }
         error = nil; saved = false; isReset = true
     }
 
