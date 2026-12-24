@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Вход по почте и по номеру: спросить ключи, вписать их в настройки сервера и прислать пробный код. Под root на сервере:
+#   bash <(curl -fsSL https://raw.githubusercontent.com/kabonia/Markaryan/main/server/deploy/login-setup.sh)
+# Ключи вводятся здесь и остаются в файле настроек этого сервера. Пустой ответ — ничего не менять. Прежние настройки — в копии рядом.
+set -uo pipefail
+SYSD="${SYSD:-/etc/systemd/system}"
+MODE=""; S=""; ENVF=""; UNIT=""; PORT=""
+CID=$(docker ps -q --filter label=com.docker.compose.service=ai 2>/dev/null | head -1)
+if [ -n "$CID" ]; then
+  S=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$CID" 2>/dev/null); MODE=docker; ENVF="$S/.env"; PORT=8080
+else
+  for u in smetapro-ai artstroy-ai; do if systemctl cat "$u" >/dev/null 2>&1; then UNIT=$u; break; fi; done
+  [ -n "$UNIT" ] || UNIT=$(grep -ls 'src/index.js' "$SYSD"/*.service 2>/dev/null | grep -v prices | head -1 | xargs -r -n1 basename | sed 's/\.service$//')
+  if [ -n "$UNIT" ]; then
+    MODE=systemd
+    S=$(systemctl show -p WorkingDirectory --value "$UNIT" 2>/dev/null)
+    ENVF=$(systemctl cat "$UNIT" 2>/dev/null | sed -n 's/^EnvironmentFile=-\{0,1\}//p' | head -1)
+    PORT=$(grep -E '^PORT=' "$ENVF" 2>/dev/null | tail -1 | cut -d= -f2 | tr -d '"'"'"' '); PORT=${PORT:-8080}
+  fi
+fi
+if [ -z "$S" ] || [ ! -f "$S/src/index.js" ] || [ ! -f "$ENVF" ]; then echo "СТОП: не нашёл работающий сервер. Ничего не изменено."; exit 1; fi
+if [ ! -f "$S/src/login.js" ]; then echo "СТОП: на сервере прежняя версия без входа. Сначала обновите сервер, потом запустите эту команду ещё раз. Ничего не изменено."; exit 1; fi
+
+TTY="${LOGIN_SETUP_TTY:-/dev/tty}"
+exec 3<"$TTY" || { echo "СТОП: команду нужно запустить в окне терминала."; exit 1; }
+ask() { local answer; printf '%s ' "$1" >&2; IFS= read -r answer <&3 || true; printf '%s' "$answer" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
+secret() { local answer; printf '%s ' "$1" >&2; stty -echo <&3 2>/dev/null; IFS= read -r answer <&3 || true; stty echo <&3 2>/dev/null; printf '\n' >&2; printf '%s' "$answer" | tr -d '\r[:space:]'; }
+
+cp -p "$ENVF" "$ENVF.bak-login-$(date +%F-%H%M%S)"
+# Значение целиком: в нём бывают «&», «|» и кавычки — sed их испортит. Прежняя строка с этим именем убирается, права файла остаются.
+put() {
+  local rest; rest=$(grep -v "^$1=" "$ENVF" || true)
+  { [ -z "$rest" ] || printf '%s\n' "$rest"; printf '%s=%s\n' "$1" "$2"; } > "$ENVF.new" && cat "$ENVF.new" > "$ENVF"; rm -f "$ENVF.new"
+}
+CHANGED=0
+echo; echo "1. Почта. Ключ — на resend.com, раздел API Keys. Нажмите Enter, чтобы пропустить."
+KEY=$(secret "Ключ Resend (на экране не виден):")
+if [ -n "$KEY" ]; then
+  case $KEY in re_*) ;; *) echo "Ключ Resend начинается с re_ — проверьте, что вставили его, а не что-то другое." ;; esac
+  FROM=$(ask "С какого адреса слать письма (например code@ваш-домен):")
+  if [[ $FROM =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; then
+    put MAIL_PROVIDER resend; put RESEND_API_KEY "$KEY"; put MAIL_FROM "СтройПлан 3D <$FROM>"; CHANGED=1; echo "Почта: записано."
+  else echo "Это не адрес почты — почту пропускаю."; fi
+fi
+echo; echo "2. СМС. Адрес и вид запроса — из документации сервиса или от меня. Нажмите Enter, чтобы пропустить."
+URL=$(ask "Адрес запроса (https://…):")
+if [ -n "$URL" ]; then
+  if [[ $URL == https://* ]]; then
+    put SMS_PROVIDER http; put SMS_URL "$URL"
+    BODY=$(ask "Тело запроса, если есть ({phone} — номер, {text} — сообщение):")
+    put SMS_BODY "$BODY"
+    case $BODY in \{*) put SMS_CONTENT_TYPE application/json ;; *) put SMS_CONTENT_TYPE "" ;; esac
+    HEAD=$(ask "Имя заголовка с ключом, если есть (например X-Api-Key или Authorization):")
+    if [ -n "$HEAD" ]; then put SMS_HEADER "$HEAD: $(secret 'Ключ (на экране не виден):')"; else put SMS_HEADER ""; fi
+    CHANGED=1; echo "СМС: записано."
+  else echo "Адрес должен начинаться с https:// — СМС пропускаю."; fi
+fi
+if [ $CHANGED = 0 ]; then echo; echo "Ничего не изменено."; exit 0; fi
+
+echo; echo "Перезапускаю сервер…"
+if [ $MODE = docker ]; then (cd "$S" && docker compose up -d --force-recreate ai >/dev/null 2>&1); else systemctl restart "$UNIT"; fi
+up=0; for _ in $(seq 1 45); do if curl -fsS -m 5 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then up=1; break; fi; sleep "${LOGIN_SETUP_PAUSE:-2}"; done
+if [ $up = 0 ]; then echo "ОШИБКА: сервер не отвечает. Вернуть прежние настройки: cp \"$(ls -t "$ENVF".bak-login-* | head -1)\" \"$ENVF\" и перезапустить."; exit 1; fi
+
+TOKEN=$(grep -E '^APP_TOKEN=' "$ENVF" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')
+ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo 00000000-0000-4000-8000-0000000000fe)
+try() {
+  local answer; answer=$(curl -sS -m 30 "http://127.0.0.1:$PORT/v1/login/code" -H "X-Install-ID: $ID" ${TOKEN:+-H "X-App-Token: $TOKEN"} -H 'Content-Type: application/json' --data-raw "$1" 2>&1)
+  if grep -q '"id"' <<<"$answer"; then echo "OK: код отправлен. Проверьте $2."; else echo "НЕ ОТПРАВИЛОСЬ: $(sed -n 's/.*"error":"\([^"]*\)".*/\1/p' <<<"$answer")"
+    echo "Что ответил сервис:"; if [ $MODE = docker ]; then (cd "$S" && docker compose logs --tail 20 ai 2>&1); else journalctl -u "$UNIT" -n 20 --no-pager; fi | grep -E '\[(mail|sms)\]' | tail -2; fi
+}
+echo
+if [ -n "${FROM:-}" ]; then TO=$(ask "Ваша почта для пробы (Enter — без пробы):"); [[ $TO == *@* && $TO != *\"* ]] && try "{\"email\":\"$TO\"}" "почту, и папку «Спам» тоже"; fi
+if [ -n "$URL" ]; then TO=$(ask "Ваш номер для пробы, с + и кодом страны (Enter — без пробы):" | tr -cd '+0-9'); [ -n "$TO" ] && try "{\"phone\":\"$TO\"}" "сообщения"; fi
+echo "Готово. Кнопки входа в приложении появятся сами при следующем открытии."

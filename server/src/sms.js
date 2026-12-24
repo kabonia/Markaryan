@@ -3,7 +3,7 @@
 //   SMS_PROVIDER=log  — код пишется в журнал сервера (только для проверки);
 //   SMS_PROVIDER=http — запрос к поставщику SMS. SMS_URL — адрес, в нём {phone} (79001234567), {code} и {text} (готовая фраза);
 //     SMS_BODY — тело с теми же вставками (тогда запрос POST), SMS_CONTENT_TYPE — его вид (по умолчанию форма),
-//     SMS_AUTH — заголовок Authorization, SMS_OK — слово, которое есть в удачном ответе (без него хватает кода 200).
+//     SMS_AUTH — заголовок Authorization, SMS_HEADER — любой другой («X-Api-Key: ключ»), SMS_OK — слово, которое есть в удачном ответе (без него хватает кода 200).
 import { ApiError } from './util.js';
 import { limiter } from './guard.js';
 import { post } from './outbox.js';
