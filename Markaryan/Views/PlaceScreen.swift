@@ -495,6 +495,8 @@ extension EnvironmentValues {
 private struct PageTitle: ViewModifier {
     let title: Text
     @Environment(\.pageTitleTaken) private var taken
+    /// На широком iPad верх занят вкладками: название ставит сама система, строкой под ними.
+    @Environment(\.horizontalSizeClass) private var width
 
     func body(content: Content) -> some View {
         content
@@ -502,7 +504,7 @@ private struct PageTitle: ViewModifier {
             .navigationTitle(title)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                if !taken {
+                if !taken, width != .regular {
                     ToolbarItem(placement: .principal) {
                         title.windowTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
                     }
