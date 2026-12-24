@@ -39,7 +39,9 @@ struct Take { var sound: [Float]; var events: [String]; var first: Double }
         if first < 0, part.contains(where: { $0 != 0 }) { first = now }
         sound += part
     }
-    usleep(60_000)
+    // «Договорила» приходит через 40 мс настоящих часов: на занятой машине — позже, ждём событие, а не время.
+    let limit = Date().addingTimeInterval(2)
+    while Date() < limit, !log.lines.contains(where: { $0.hasPrefix("finished") }) { usleep(10_000) }
     player.halt()
     return Take(sound: sound, events: log.lines, first: first)
 }

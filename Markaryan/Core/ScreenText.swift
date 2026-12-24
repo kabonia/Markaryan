@@ -11,9 +11,9 @@ enum ScreenText {
     /// Русский ли интерфейс: от этого зависят формы счёта («2 места», «5 мест»).
     static var russian: () -> Bool = { (Bundle.main.preferredLocalizations.first ?? "ru").hasPrefix("ru") }
 
-    /// Длина для человека: в приложении — метры или футы по его выбору, в тестах — «0,45 м».
+    /// Длина для человека: в приложении — метры или футы по его выбору, в тестах (Linux и Mac) — «0,45 м».
     static var length: (Double) -> String = { meters in
-        #if canImport(SwiftUI)
+        #if canImport(SwiftUI) && !os(macOS)
         return Units.length(meters)
         #else
         return String(format: "%.2f", meters).replacingOccurrences(of: ".", with: ",") + " м"

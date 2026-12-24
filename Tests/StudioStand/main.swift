@@ -34,7 +34,11 @@ check(StudioStand.best(outline: []) == nil && StudioStand.best(outline: box(0, 0
 check(StudioStand.best(outline: box(0, 0, 3, 3), things: [StudioStand.Thing(corners: box(-1, -1, 5, 5), tall: true)]) == nil, "всё занято — нет ответа")
 
 let start = Date()
-for _ in 0..<5 { _ = StudioStand.best(outline: ell, things: (0..<20).map { StudioStand.Thing(corners: box(Double($0 % 7) + 0.1, Double($0 / 7) * 2.2, 0.6, 0.6), tall: $0 % 3 == 0) }) }
+let crowd = (0..<20).map { (i: Int) -> StudioStand.Thing in
+    let x = Double(i % 7) + 0.1, y = Double(i / 7) * 2.2
+    return StudioStand.Thing(corners: box(x, y, 0.6, 0.6), tall: i % 3 == 0)
+}
+for _ in 0..<5 { _ = StudioStand.best(outline: ell, things: crowd) }
 check(Date().timeIntervalSince(start) < 1, "быстро: \(Date().timeIntervalSince(start) / 5) с")
 
 print(failures == 0 ? "stand tests OK" : "FAILED \(failures)")

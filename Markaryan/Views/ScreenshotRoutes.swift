@@ -1080,7 +1080,9 @@ struct MaketA2Route: View {
             store.updateMoney { $0.spends = [SpendRecord(itemID: store.budgetItems.first?.id ?? "works", amount: 212_000, what: "Аванс", payee: name)] }
         // Траты и предел — бак «Осталось»; готовые и просроченные работы — внизу «Работ».
         case "spent", "spent-low":
-            store.updateMoney { $0.spends = [("Кухня", 412_000.0), ("Паркет", 266_000)].map { what, sum in SpendRecord(itemID: store.budgetItems.first?.id ?? "works", amount: sum, what: what) } }
+            store.setBudgetLimit(2_340_000, for: store.activeProjectID)
+            store.addSpend(412_000, what: "Кухня")
+            store.addSpend(266_000, what: "Паркет")
         case "works-low":
             fillSchedule()
             store.updateWorks { book in

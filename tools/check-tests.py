@@ -5,6 +5,10 @@ import os, queue, re, shutil, subprocess, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+# Долго считают или меряют время: собираем с -O, как в Tests/run.sh, остальное — без него, так сборка быстрее.
+HEAVY = {'Scan', 'RoomModel', 'NikaEar', 'StudioStand', 'SpeechPlayer', 'VoiceSession'}
+
+
 def parse():
     """Блоки run.sh: общее начало до первой сборки, сами блоки, присваивания и готовые файлы, которыми пользуются соседи."""
     head, blocks, cur, depth, started = [], [], [], 0, False
@@ -48,7 +52,7 @@ def main():
         while True:
             try: name, body = todo.get_nowait()
             except queue.Empty: break
-            fast = re.sub(r'(swiftc -swift-version 5) -O\b', r'\1 -Onone', body)
+            fast = body if name in HEAVY else re.sub(r'(swiftc -swift-version 5) -O\b', r'\1 -Onone', body)
             script = f'cd "{ROOT}"\n{head}\n' + '\n'.join(a for a in assign if a not in fast) + '\n' + fast
             start = time.time()
             r = subprocess.run(['bash', '-c', script], cwd=ROOT, env=env, capture_output=True, text=True, errors='replace')

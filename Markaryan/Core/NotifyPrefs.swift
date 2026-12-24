@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(UserNotifications)
+#if canImport(UserNotifications) && !os(macOS)
 import UserNotifications
 #endif
 
@@ -139,7 +139,7 @@ enum NotifyPrefs {
 
     private static func key(_ kind: NotifyKind) -> String { "notify." + kind.rawValue }
 
-    #if canImport(UserNotifications)
+    #if canImport(UserNotifications) && !os(macOS)
     /// Звук, важность и «без подробностей» — по виду и часу; звать последним, когда заголовок и текст уже стоят. false — этот вид
     /// выключен, ставить уведомление не нужно. `date` nil — придёт сейчас; `kind` nil — ответ оператора: приходит всегда.
     @discardableResult
@@ -159,7 +159,7 @@ enum NotifyPrefs {
     #endif
 }
 
-#if canImport(UserNotifications)
+#if canImport(UserNotifications) && !os(macOS)
 /// Разрешение iPhone. Спрашиваем, только когда человек сам включил вид уведомлений или поставил дату, — не при запуске и не
 /// вместе с работой ИИ.
 enum NotifyPermission {
