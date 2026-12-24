@@ -216,6 +216,7 @@ struct SignInRoute: View {
         case "account", "account-guest", "account-off": NavigationStack { AccountView() }
         case "account-profile", "account-profile-guest": NavigationStack { MaketProfileView() }
         case "sign-in-start": Theme.background.ignoresSafeArea().fullScreenCover(isPresented: .constant(true)) { MaketOnboardingView {}.environmentObject(store) }
+        case "sign-in-country": Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) { CountrySheet(countries: PhoneCountry.all, picked: PhoneCountry.all[3]) { _ in } }
         case "sign-in-guest": Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) { GuestSheet {} }
         // Как в приложении — поверх остального: часы белые и в светлой теме.
         default:

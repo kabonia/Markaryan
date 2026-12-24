@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import { ApiError } from './util.js';
 import { limiter } from './guard.js';
+import { PHONE_CODES } from './phone-codes.js';
 import * as sms from './sms.js';
 import * as mail from './mail.js';
 import * as people from './people.js';
@@ -18,19 +19,22 @@ const DAY = 86_400_000;
 const CODE_MS = 10 * 60_000, PAUSE_MS = 45_000, TRIES = 5;
 const setting = (name, fallback) => () => Math.max(0, Math.floor(Number(process.env[name] ?? fallback) || 0));
 
-/** Код страны → цифр в номере после него. Другие страны — SMS_COUNTRIES («7,374,995»): номер проверяется только по длине. */
-const LENGTHS = { 7: 10, 374: 8, 375: 9, 998: 9 };
-const countries = () => String(process.env.SMS_COUNTRIES || Object.keys(LENGTHS).join(',')).split(',').map((c) => c.replace(/\D/g, '')).filter(Boolean);
-export const ways = () => ({ phone: sms.available(), email: mail.available(), ...(sms.available() ? { countries: countries() } : {}) });
+/** Куда шлём: весь мир или только коды из SMS_COUNTRIES («7,374,995»); null — весь мир. */
+const countries = () => {
+  const only = String(process.env.SMS_COUNTRIES || '').split(',').map((c) => c.replace(/\D/g, '')).filter((c) => PHONE_CODES[c]);
+  return only.length ? only : null;
+};
+export const ways = () => ({ phone: sms.available(), email: mail.available(), ...(sms.available() && countries() ? { countries: countries() } : {}) });
 
 /** Номер с кодом страны, цифрами; привычное «8 900…» — это +7. */
 export function phoneOf(value) {
   let digits = String(value ?? '').replace(/\D/g, '');
   if (digits.length === 11 && digits.startsWith('8')) digits = `7${digits.slice(1)}`;
-  const country = countries().filter((c) => digits.startsWith(c)).sort((a, b) => b.length - a.length)[0];
-  if (!country) throw new ApiError(400, 'Сообщения в эту страну пока не отправляем. Войдите по почте.', { code: 'country' });
-  const rest = digits.slice(country.length), length = LENGTHS[country];
-  if (length ? rest.length !== length : digits.length < 9 || digits.length > 15) throw new ApiError(400, 'Проверьте номер телефона.', { code: 'phone' });
+  // Ни один код страны не начинается с другого: подойдёт только один — в одну, две или три цифры.
+  const country = [1, 2, 3].map((n) => digits.slice(0, n)).find((c) => PHONE_CODES[c]);
+  if (country && countries() && !countries().includes(country)) throw new ApiError(400, 'Сообщения в эту страну пока не отправляем. Войдите по почте.', { code: 'country' });
+  const rest = digits.slice(country?.length || 0), [least, most] = PHONE_CODES[country] || [];
+  if (!country || rest.length < least || rest.length > most) throw new ApiError(400, 'Проверьте номер телефона.', { code: 'phone' });
   return { value: digits, shown: `+${country} ${rest.slice(0, rest.length > 9 ? 3 : 2)} ••• •• ${rest.slice(-2)}` };
 }
 export function emailOf(value) {
@@ -49,6 +53,9 @@ const perNumber = limiter({ max: setting('SMS_PER_NUMBER', 3), ms: DAY }), perMa
 const perPhone = limiter({ max: setting('LOGIN_PER_PHONE', 10), ms: DAY });
 /** У мобильного оператора за одним адресом — сотни людей: подтверждённым приложениям предел впятеро больше. */
 const perPlace = limiter({ max: setting('LOGIN_PER_IP', 10), ms: DAY }), perPlaceGenuine = limiter({ max: () => setting('LOGIN_PER_IP', 10)() * 5, ms: DAY });
+/** СМС стоят денег: всем, чью подлинность Apple не подтвердила, вместе — не больше стольких в сутки, чтобы чужая программа не выбрала предел
+ * и не оставила без входа настоящих людей. */
+const strangers = limiter({ max: setting('SMS_UNVERIFIED_PER_DAY', 60), ms: DAY });
 const tooMany = () => new ApiError(429, 'Кодов на сегодня достаточно. Попробуйте завтра или войдите другим способом.', { code: 'limit' });
 
 export async function start(phone, body, { ip = '', genuine = false, lang = 'ru', now = Date.now() } = {}) {
@@ -57,7 +64,7 @@ export async function start(phone, body, { ip = '', genuine = false, lang = 'ru'
   const { value, shown } = kind === 'phone' ? phoneOf(body.phone) : emailOf(body?.email);
   const target = `${kind}:${value}`, place = genuine ? perPlaceGenuine : perPlace, own = kind === 'phone' ? perNumber : perMail;
   if (resent.full(target, now)) throw new ApiError(429, 'Код уже отправлен. Новый можно запросить через минуту.', { code: 'wait', retryable: true });
-  if (own.full(target, now) || perPhone.full(phone, now) || (ip && place.full(ip, now))) throw tooMany();
+  if (own.full(target, now) || perPhone.full(phone, now) || (ip && place.full(ip, now)) || (kind === 'phone' && !genuine && strangers.full('all', now))) throw tooMany();
   for (const [id, entry] of codes) if (now - entry.at > CODE_MS) codes.delete(id);
   let [id, entry] = [...codes].find(([, e]) => e.phone === phone && e.kind === kind && e.value === value && !e.status && e.tries < TRIES) || [];
   // Пауза — с начала отправки: второе касание, пока сообщение уходит, второго не шлёт.
@@ -68,6 +75,7 @@ export async function start(phone, body, { ip = '', genuine = false, lang = 'ru'
   }
   try { await sender.sendCode(value, entry.code, lang); } catch (error) { resent.forget(target); throw error; }
   own.add(target, now); perPhone.add(phone, now); if (ip) place.add(ip, now);
+  if (kind === 'phone' && !genuine) strangers.add('all', now);
   entry.at = now;
   codes.set(id, entry);
   return { id, shown, wait: PAUSE_MS / 1000, minutes: CODE_MS / 60_000 };
@@ -111,4 +119,4 @@ export async function route(req, res, url, { phone, installId, ip, genuine, lang
 }
 
 /** Для тестов. */
-export function reset() { codes.clear(); for (const one of [resent, perNumber, perMail, perPhone, perPlace, perPlaceGenuine]) one.reset(); sms.reset(); mail.reset(); }
+export function reset() { codes.clear(); for (const one of [resent, perNumber, perMail, perPhone, perPlace, perPlaceGenuine, strangers]) one.reset(); sms.reset(); mail.reset(); }

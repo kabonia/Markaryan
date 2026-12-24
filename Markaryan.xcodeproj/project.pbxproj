@@ -728,6 +728,7 @@
 		C137B1F3319814E930E0B024 /* Markaryan/Core/OnboardingGoal.swift in Sources */ = {isa = PBXBuildFile; fileRef = C237B1F3319814E930E0B024 /* Markaryan/Core/OnboardingGoal.swift */; };
 		C1A2A6951BEA313C928F9D0B /* Markaryan/Core/ServerAccount+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A2A6951BEA313C928F9D0B /* Markaryan/Core/ServerAccount+App.swift */; };
 		C1844ACCA39CE981E3E63668 /* Markaryan/Core/ServerAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2844ACCA39CE981E3E63668 /* Markaryan/Core/ServerAccount.swift */; };
+		C1F1AA0E2C6B25DD27722681 /* Markaryan/Core/PhoneCountries.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F1AA0E2C6B25DD27722681 /* Markaryan/Core/PhoneCountries.swift */; };
 		C1EBD0BB084EC6222881C565 /* Markaryan/Core/ObjectKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EBD0BB084EC6222881C565 /* Markaryan/Core/ObjectKeeper.swift */; };
 		C116A5312F31F86BD3570DA6 /* Markaryan/Core/AccountObjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = C216A5312F31F86BD3570DA6 /* Markaryan/Core/AccountObjects.swift */; };
 		C136FA9F399EA98F5C86E7C8 /* Markaryan/Core/SignIn+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C236FA9F399EA98F5C86E7C8 /* Markaryan/Core/SignIn+App.swift */; };
@@ -1450,6 +1451,7 @@
 		C237B1F3319814E930E0B024 /* Markaryan/Core/OnboardingGoal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/OnboardingGoal.swift; sourceTree = "<group>"; };
 		C2A2A6951BEA313C928F9D0B /* Markaryan/Core/ServerAccount+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/ServerAccount+App.swift"; sourceTree = "<group>"; };
 		C2844ACCA39CE981E3E63668 /* Markaryan/Core/ServerAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ServerAccount.swift; sourceTree = "<group>"; };
+		C2F1AA0E2C6B25DD27722681 /* Markaryan/Core/PhoneCountries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhoneCountries.swift; sourceTree = "<group>"; };
 		C2EBD0BB084EC6222881C565 /* Markaryan/Core/ObjectKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectKeeper.swift; sourceTree = "<group>"; };
 		C216A5312F31F86BD3570DA6 /* Markaryan/Core/AccountObjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AccountObjects.swift; sourceTree = "<group>"; };
 		C236FA9F399EA98F5C86E7C8 /* Markaryan/Core/SignIn+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/SignIn+App.swift"; sourceTree = "<group>"; };
@@ -2278,6 +2280,7 @@
 				C237B1F3319814E930E0B024 /* Markaryan/Core/OnboardingGoal.swift */,
 				C2A2A6951BEA313C928F9D0B /* Markaryan/Core/ServerAccount+App.swift */,
 				C2844ACCA39CE981E3E63668 /* Markaryan/Core/ServerAccount.swift */,
+				C2F1AA0E2C6B25DD27722681 /* Markaryan/Core/PhoneCountries.swift */,
 				C2EBD0BB084EC6222881C565 /* Markaryan/Core/ObjectKeeper.swift */,
 				C216A5312F31F86BD3570DA6 /* Markaryan/Core/AccountObjects.swift */,
 				C236FA9F399EA98F5C86E7C8 /* Markaryan/Core/SignIn+App.swift */,
@@ -3512,6 +3515,7 @@
 				C137B1F3319814E930E0B024 /* Markaryan/Core/OnboardingGoal.swift in Sources */,
 				C1A2A6951BEA313C928F9D0B /* Markaryan/Core/ServerAccount+App.swift in Sources */,
 				C1844ACCA39CE981E3E63668 /* Markaryan/Core/ServerAccount.swift in Sources */,
+				C1F1AA0E2C6B25DD27722681 /* Markaryan/Core/PhoneCountries.swift in Sources */,
 				C1EBD0BB084EC6222881C565 /* Markaryan/Core/ObjectKeeper.swift in Sources */,
 				C116A5312F31F86BD3570DA6 /* Markaryan/Core/AccountObjects.swift in Sources */,
 				C136FA9F399EA98F5C86E7C8 /* Markaryan/Core/SignIn+App.swift in Sources */,

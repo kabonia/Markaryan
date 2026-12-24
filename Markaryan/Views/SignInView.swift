@@ -142,7 +142,7 @@ struct SignInFlow: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
             .accessibilityLabel(Text("Страна"))
-            .accessibilityValue(Text(verbatim: phone.country.name.tr + ", +" + phone.country.code))
+            .accessibilityValue(Text(verbatim: phone.country.name() + ", +" + phone.country.code))
             TextField(text: Binding { phone.pretty } set: { phone.type($0, among: countries); trouble = nil },
                       prompt: Text(verbatim: phone.country.pretty(String(repeating: "0", count: phone.country.length))).foregroundStyle(Theme.faint)) { Text("Номер телефона") }
                 .keyboardType(.phonePad)
@@ -392,41 +392,80 @@ struct SignInFlow: View {
 
 // MARK: - Страна номера
 
-private struct CountrySheet: View {
+struct CountrySheet: View {
     @Environment(\.dismiss) private var dismiss
     let countries: [PhoneCountry]
     let picked: PhoneCountry
     let choose: (PhoneCountry) -> Void
+    @State private var query = ""
+    @FocusState private var searching: Bool
+
+    /// Выбранная — первой: её видно, как только лист открылся.
+    private var shown: [PhoneCountry] {
+        query.isEmpty ? [picked] + countries.filter { $0 != picked } : PhoneCountry.found(query, in: countries)
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Страна").maketFont(27, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                VStack(spacing: 0) {
-                    ForEach(countries) { country in
-                        Button { Haptics.selection(); choose(country); dismiss() } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "checkmark").font(.headline).foregroundStyle(Theme.accent).opacity(country == picked ? 1 : 0).frame(width: 24)
-                                Text(verbatim: country.name.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                Spacer(minLength: 8)
-                                Text(verbatim: "+" + country.code).font(.body.monospacedDigit()).foregroundStyle(Theme.muted)
-                            }
-                            .padding(.horizontal, 16).frame(minHeight: 60).contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressScaleStyle(scale: 0.99))
-                        .accessibilityAddTraits(country == picked ? .isSelected : [])
-                        if country != countries.last { Divider().overlay(Theme.hairline).padding(.leading, 52) }
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Страна").maketFont(27, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            field
+            ScrollView {
+                if shown.isEmpty {
+                    Text("Такой страны нет. Попробуйте код, например +374.").font(.body).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
+                }
+                LazyVStack(spacing: 0) {
+                    ForEach(shown) { country in
+                        row(country)
+                        if country != shown.last { Divider().overlay(Theme.hairline).padding(.leading, 52) }
                     }
                 }
                 .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .padding(.bottom, 20)
             }
-            .padding(20)
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
         }
-        .scrollIndicators(.hidden)
+        .padding(.horizontal, 20).padding(.top, 24)
         .screenBackground()
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
+    }
+
+    private var field: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.headline).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            TextField("Название или код", text: $query)
+                .font(.body).foregroundStyle(Theme.ink).tint(Theme.accent)
+                .focused($searching).submitLabel(.search).autocorrectionDisabled()
+            if !query.isEmpty {
+                Button { Haptics.tap(); query = "" } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Очистить поиск"))
+            }
+        }
+        .padding(.leading, 15).padding(.trailing, 4)
+        .frame(minHeight: 52)
+        .fieldSurface()
+        .contentShape(Rectangle())
+        .onTapGesture { searching = true }
+    }
+
+    private func row(_ country: PhoneCountry) -> some View {
+        Button { Haptics.selection(); choose(country); dismiss() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark").font(.headline).foregroundStyle(Theme.accent).opacity(country == picked ? 1 : 0).frame(width: 24)
+                Text(verbatim: country.name()).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Text(verbatim: "+" + country.code).font(.body.monospacedDigit()).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 60).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.99))
+        .accessibilityAddTraits(country == picked ? .isSelected : [])
     }
 }
 

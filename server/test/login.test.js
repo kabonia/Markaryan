@@ -46,8 +46,8 @@ test('способы входа — только подключённые; бе�
 
 test('код: неверный — сколько осталось, пять ошибок — новый код, чужой телефон чужим кодом не войдёт', async (t) => {
   const server = await startServer(t, { env });
-  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true, countries: ['7', '374', '375', '998'] });
-  for (const [body, code] of [[{ phone: '+7 900 12' }, 'phone'], [{ phone: '+44 7700 900123' }, 'country'], [{ email: 'anna@' }, 'email'], [{}, 'email']]) {
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true });
+  for (const [body, code] of [[{ phone: '+7 900 12' }, 'phone'], [{ phone: '+44 7700 90012' }, 'phone'], [{ phone: '+000 123456789' }, 'phone'], [{ email: 'anna@' }, 'email'], [{}, 'email']]) {
     const r = await server.api(A, 'POST', '/v1/login/code', body);
     assert.deepEqual([r.status, r.body.code], [400, code], JSON.stringify(body));
   }
@@ -66,6 +66,47 @@ test('код: неверный — сколько осталось, пять о�
   assert.deepEqual((({ status, body }) => [status, body.code, body.left])(await server.api(A, 'POST', '/v1/login/enter', { id: sent.id, code: wrong })), [429, 'tries', 0]);
   assert.equal((await server.api(A, 'POST', '/v1/login/enter', { id: sent.id, code: right })).body.code, 'tries', 'после пяти ошибок и верный не подходит');
   assert.equal((await ok(server, A, 'GET', '/v1/login')).me, null);
+});
+
+test('весь мир — или только страны из настроек; неподтверждённым приложениям СМС — не без счёта', async (t) => {
+  const server = await startServer(t, { env: { ...env, SMS_UNVERIFIED_PER_DAY: '4' } });
+  for (const [phone, shown] of [['+44 7700 900123', '+44 770 ••• •• 23'], ['+1 415 555-0132', '+1 415 ••• •• 32'], ['+971 50 123 4567', '+971 50 ••• •• 67'], ['+49 1512 3456789', '+49 151 ••• •• 89']]) {
+    assert.equal((await ok(server, A, 'POST', '/v1/login/code', { phone })).shown, shown);
+  }
+  assert.equal((await server.api(B, 'POST', '/v1/login/code', { phone: '+33612345678' })).body.code, 'limit');
+  assert.equal((await server.api(B, 'POST', '/v1/login/code', { email: 'b@x.test' })).status, 200, 'почта — отдельно');
+  const near = await startServer(t, { env: { ...env, SMS_COUNTRIES: '7, 374, xx' } });
+  assert.deepEqual((await ok(near, A, 'GET', '/v1/login')).ways.countries, ['7', '374']);
+  assert.equal((await near.api(A, 'POST', '/v1/login/code', { phone: '+447700900123' })).body.code, 'country');
+});
+
+test('СМС через BulkGate: русские буквы, свой отправитель, отказ', async (t) => {
+  const port = await freePort(), sent = [];
+  let answer = [200, { data: { status: 'accepted' } }];
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    sent.push({ url: req.url, ...JSON.parse(body) });
+    res.writeHead(answer[0], { 'Content-Type': 'application/json' }); res.end(JSON.stringify(answer[1]));
+  }).listen(port, '127.0.0.1');
+  t.after(() => fake.close());
+  const bulkgate = { ...env, SMS_PROVIDER: 'bulkgate', BULKGATE_ID: '77', BULKGATE_TOKEN: 'secret-token', BULKGATE_BASE: `http://127.0.0.1:${port}` };
+  const server = await startServer(t, { env: bulkgate });
+  const { id } = await ok(server, A, 'POST', '/v1/login/code', { phone: '+37491234567' });
+  const [{ text, ...rest }] = sent;
+  assert.deepEqual(rest, { url: '/api/1.0/simple/transactional', application_id: '77', application_token: 'secret-token', number: '37491234567', unicode: true, sender_id: 'gSystem' });
+  assert.equal((await ok(server, A, 'POST', '/v1/login/enter', { id, code: text.slice(-6) })).status, 'new');
+  answer = [401, { type: 'unknown_identity', code: 401, error: 'Unknown identity / unauthorized' }];
+  assert.equal((await server.api(B, 'POST', '/v1/login/code', { phone: '+37491234568' })).status, 503);
+  answer = [200, { error: 'no credit' }];
+  assert.equal((await server.api(B, 'POST', '/v1/login/code', { phone: '+37491234568' })).status, 503, 'не приняли — можно просить сразу');
+  assert.ok(!server.log.includes('secret-token') && !server.log.includes('37491234567'), server.log);
+  await server.restart({ BULKGATE_SENDER: 'StroyPlan' });
+  answer = [200, { data: { status: 'accepted' } }];
+  await server.api(B, 'POST', '/v1/login/code', { phone: '+37491234568' }, { 'X-App-Language': 'en' });
+  assert.deepEqual([sent.at(-1).sender_id, sent.at(-1).sender_id_value, sent.at(-1).unicode, sent.at(-1).text.slice(0, 18)], ['gText', 'StroyPlan', false, 'BuildPlan 3D code:']);
+  const half = await startServer(t, { env: { ...env, SMS_PROVIDER: 'bulkgate', BULKGATE_ID: '77' } });
+  assert.equal((await ok(half, A, 'GET', '/v1/login')).ways.phone, false, 'без ключа — не подключено');
 });
 
 test('новый человек: сделанное гостем остаётся; второй телефон — тот же баланс; выход и повторный вход', async (t) => {

@@ -42,8 +42,15 @@ if [ -n "$KEY" ]; then
     put MAIL_PROVIDER resend; put RESEND_API_KEY "$KEY"; put MAIL_FROM "СтройПлан 3D <$FROM>"; CHANGED=1; echo "Почта: записано."
   else echo "Это не адрес почты — почту пропускаю."; fi
 fi
-echo; echo "2. СМС. Адрес и вид запроса — из документации сервиса или от меня. Нажмите Enter, чтобы пропустить."
-URL=$(ask "Адрес запроса (https://…):")
+echo; echo "2. СМС. Номер и ключ приложения — на bulkgate.com, раздел Modules & APIs. Нажмите Enter, чтобы пропустить."
+URL=""; SMS=0
+BG=$(ask "Номер приложения BulkGate (Application ID):" | tr -cd '0-9')
+if [ -n "$BG" ]; then
+  TK=$(secret "Ключ приложения BulkGate (на экране не виден):")
+  if [ -n "$TK" ]; then put SMS_PROVIDER bulkgate; put BULKGATE_ID "$BG"; put BULKGATE_TOKEN "$TK"; CHANGED=1; SMS=1; echo "СМС: записано."; else echo "Без ключа не заработает — СМС пропускаю."; fi
+else
+  URL=$(ask "Другой сервис — адрес запроса (https://…), Enter — пропустить:")
+fi
 if [ -n "$URL" ]; then
   if [[ $URL == https://* ]]; then
     put SMS_PROVIDER http; put SMS_URL "$URL"
@@ -52,7 +59,7 @@ if [ -n "$URL" ]; then
     case $BODY in \{*) put SMS_CONTENT_TYPE application/json ;; *) put SMS_CONTENT_TYPE "" ;; esac
     HEAD=$(ask "Имя заголовка с ключом, если есть (например X-Api-Key или Authorization):")
     if [ -n "$HEAD" ]; then put SMS_HEADER "$HEAD: $(secret 'Ключ (на экране не виден):')"; else put SMS_HEADER ""; fi
-    CHANGED=1; echo "СМС: записано."
+    CHANGED=1; SMS=1; echo "СМС: записано."
   else echo "Адрес должен начинаться с https:// — СМС пропускаю."; fi
 fi
 if [ $CHANGED = 0 ]; then echo; echo "Ничего не изменено."; exit 0; fi
@@ -71,5 +78,5 @@ try() {
 }
 echo
 if [ -n "${FROM:-}" ]; then TO=$(ask "Ваша почта для пробы (Enter — без пробы):"); [[ $TO == *@* && $TO != *\"* ]] && try "{\"email\":\"$TO\"}" "почту, и папку «Спам» тоже"; fi
-if [ -n "$URL" ]; then TO=$(ask "Ваш номер для пробы, с + и кодом страны (Enter — без пробы):" | tr -cd '+0-9'); [ -n "$TO" ] && try "{\"phone\":\"$TO\"}" "сообщения"; fi
+if [ $SMS = 1 ]; then TO=$(ask "Ваш номер для пробы, с + и кодом страны (Enter — без пробы):" | tr -cd '+0-9'); [ -n "$TO" ] && try "{\"phone\":\"$TO\"}" "сообщения"; fi
 echo "Готово. Кнопки входа в приложении появятся сами при следующем открытии."

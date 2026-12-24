@@ -50,7 +50,7 @@ test('login-setup.sh: синтаксис и shellcheck', (t) => {
 });
 
 test('почта и СМС: ключи с любыми знаками — в настройках, остальное цело, на экране ключей нет, пробы ушли', async (t) => {
-  const r = await run(t, ['re_a|b&c/d', ' code@x.test ', 'https://sms.test/v1/messages?a=1&b=2', '{"to":"{phone}","text":"{text}"}', 'X-Api-Key', 'k&|"1', 'me@x.test', '+374 91 234-567']);
+  const r = await run(t, ['re_a|b&c/d', ' code@x.test ', '', 'https://sms.test/v1/messages?a=1&b=2', '{"to":"{phone}","text":"{text}"}', 'X-Api-Key', 'k&|"1', 'me@x.test', '+374 91 234-567']);
   assert.equal(r.code, 0, r.out);
   assert.equal(r.env, 'APP_TOKEN=tok\nLAST=1\nMAIL_PROVIDER=resend\nRESEND_API_KEY=re_a|b&c/d\nMAIL_FROM=СтройПлан 3D <code@x.test>\nSMS_PROVIDER=http\nSMS_URL=https://sms.test/v1/messages?a=1&b=2\n'
     + 'SMS_BODY={"to":"{phone}","text":"{text}"}\nSMS_CONTENT_TYPE=application/json\nSMS_HEADER=X-Api-Key: k&|"1\n');
@@ -60,10 +60,17 @@ test('почта и СМС: ключи с любыми знаками — в н�
   assert.match(r.out, /OK: код отправлен\. Проверьте почту/);
 });
 
+test('BulkGate: номер и ключ приложения, проба на номер', async (t) => {
+  const r = await run(t, ['', '12 345', 'tk&|1', '+7 900 123-45-67']);
+  assert.equal(r.env, 'APP_TOKEN=tok\nMAIL_PROVIDER=none\nLAST=1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=12345\nBULKGATE_TOKEN=tk&|1\n');
+  assert.ok(!r.out.includes('tk&|1'));
+  assert.deepEqual(r.asked.map((a) => a.body), [{ phone: '+79001234567' }]);
+});
+
 test('сервис отказал — причина человеку; всё пропустили — ничего не изменилось; прежний сервер — сначала обновить', async (t) => {
-  const refused = await run(t, ['re_1', 'code@x.test', '', 'me@x.test'], { reply: { error: 'Письмо сейчас не отправляется. Попробуйте позже.' } });
+  const refused = await run(t, ['re_1', 'code@x.test', '', '', 'me@x.test'], { reply: { error: 'Письмо сейчас не отправляется. Попробуйте позже.' } });
   assert.match(refused.out, /НЕ ОТПРАВИЛОСЬ: Письмо сейчас не отправляется[^\n]*\nЧто ответил сервис:\n\[mail\] поставщик не принял письмо \(403\)/);
-  const skipped = await run(t, ['', '']);
+  const skipped = await run(t, ['', '', '']);
   assert.deepEqual([skipped.env, skipped.restarted], ['APP_TOKEN=tok\nMAIL_PROVIDER=none\nSMS_PROVIDER=none\nLAST=1\n', false]);
   const old = await run(t, ['re_1'], { login: false });
   assert.deepEqual([old.code, old.restarted, old.copies.length], [1, false, 0]);

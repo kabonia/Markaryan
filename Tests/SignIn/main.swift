@@ -8,14 +8,19 @@ func equal<T: Equatable>(_ a: T, _ b: T, _ what: String) { check(a == b, "\(what
 // MARK: Номер
 
 let all = PhoneCountry.all, ru = all[0], kz = all[1], by = all[2], am = all[3], uz = all[4]
-equal(all.map(\.length), [10, 10, 9, 8, 9], "цифр в номере")
+equal(all.prefix(5).map(\.length), [10, 10, 9, 8, 9], "цифр в номере")
+equal(all.prefix(5).map(\.id), ["RU", "KZ", "BY", "AM", "UZ"], "частые страны — первыми")
+check(all.count > 240 && Set(all.map(\.id)).count == all.count, "весь мир, без повторов: \(all.count)")
+for c in all { check(!c.code.isEmpty && c.lengths.contains(c.length) && c.most <= 13, "\(c.id): \(c.code) \(c.lengths) \(c.groups)") }
+func country(_ id: String) -> PhoneCountry { all.first { $0.id == id }! }
 equal(ru.whole("9001234567"), "+7 900 123-45-67", "Россия")
 equal(am.whole("91234567"), "+374 91 234-567", "Армения")
 equal(by.whole("291234567"), "+375 29 123-45-67", "Беларусь")
 equal([ru.pretty(""), ru.pretty("9"), ru.pretty("9001"), ru.pretty("90012345670000")], ["", "9", "900 1", "900 123-45-67"], "недобранный и лишнее")
 
 equal(PhoneCountry.start(region: "AM", among: all), am, "страна по региону iPhone")
-equal(PhoneCountry.start(region: "FR", among: all), ru, "незнакомый регион")
+equal(PhoneCountry.start(region: "FR", among: all), country("FR"), "любая страна мира")
+equal(PhoneCountry.start(region: "XX", among: all), ru, "незнакомый регион")
 equal(PhoneCountry.start(region: "RU", among: [am]), am, "только та, куда шлём")
 equal(PhoneCountry.offered(["7", "374"]).map(\.id), ["RU", "KZ", "AM"], "страны сервера")
 equal(PhoneCountry.offered(nil), all, "сервер стран не назвал")
@@ -33,8 +38,18 @@ equal(typed("+7 701 123 45 67", from: kz).country, kz, "код один, стр�
 equal(typed("+374 91 234567").country, am, "страна узнаётся")
 equal(typed("+37491234567").digits, "91234567", "и номер")
 equal(typed("+998901234567", from: am).country, uz, "из любой страны")
-equal(typed("+44 7700 900123").digits, "4477009001", "незнакомая страна — просто цифры")
-equal(typed("900").left, 7, "сколько осталось")
+equal(typed("+44 7700 900123").country, country("GB"), "Великобритания")
+equal(typed("+1 (415) 555-0132").country, country("US"), "+1 — США, а не острова")
+equal(typed("+1 (416) 555-0132", from: country("CA")).country, country("CA"), "Канаду выбрали — Канада")
+equal(typed("091 234567", from: am).full, "+37491234567", "ноль впереди — для звонков внутри страны")
+equal(typed("07700 900123", from: country("GB")).full, "+447700900123", "и в Великобритании")
+equal(typed("0102030405", from: country("CI")).full, "+2250102030405", "а в Кот-д’Ивуаре он — часть номера")
+check(typed("1512345678", from: country("DE")).isWhole && typed("15123456789", from: country("DE")).isWhole, "в Германии бывает 10 и 11 цифр")
+equal(country("DE").pretty("15123456789"), "1512 3456789", "длинный номер целиком")
+equal(PhoneCountry.found("арм", in: all, language: "ru").first, am, "поиск по названию")
+equal(PhoneCountry.found("+374", in: all), [am], "и по коду")
+equal(PhoneCountry.found("Germ", in: all, language: "en").first, country("DE"), "на языке приложения")
+check(PhoneCountry.found("щщщ", in: all, language: "ru").isEmpty, "не нашлось")
 check(typed("9001234567").isWhole && !typed("900123456").isWhole, "номер набран")
 var moved = typed("9001234567")
 moved.move(to: kz); equal(moved.digits, "9001234567", "Россия → Казахстан: номер остаётся")
@@ -58,7 +73,8 @@ check(!off.works && off.me == nil, "вход не подключён — о нё
 check(!LoginState().works, "сервер ещё не ответил")
 let onlyMail = state(#"{"ways":{"phone":false,"email":true},"me":null}"#)
 check(onlyMail.works && !onlyMail.has(.phone) && onlyMail.has(.email), "только почта")
-check(!state(#"{"ways":{"phone":true,"email":false,"countries":["1"]}}"#).works, "шлёт в страны, которых приложение не знает")
+check(state(#"{"ways":{"phone":true,"email":false}}"#).hasPhone, "страны не названы — все")
+check(!state(#"{"ways":{"phone":true,"email":false,"countries":["000"]}}"#).works, "шлёт в страны, которых приложение не знает")
 let me = state(#"{"ways":{"phone":true,"email":true,"countries":["7"]},"me":{"name":"Анна","since":"x","phones":2,"ways":[{"kind":"phone","shown":"+7 900 ••• •• 67","at":"x"},{"kind":"apple","shown":"","at":"x"}]}}"#)
 equal(me.me?.shown(.phone), "+7\u{00A0}900\u{00A0}•••\u{00A0}••\u{00A0}67", "чем вошли")
 equal(me.me?.shown(.email), nil, "почты нет")
@@ -100,7 +116,7 @@ equal(AccountObjects.missing(remote: [remote(0), remote(1)], local: [mine]), 1, 
 
 // MARK: Слова
 
-let words = all.map(\.name) + ["Код не подошёл.", "Осталось попыток: %lld", "С возвращением", "С возвращением, %@", "Готово", "Готово, %@"]
+let words = ["Код не подошёл.", "Осталось попыток: %lld", "С возвращением", "С возвращением, %@", "Готово", "Готово, %@"]
 for language in ["en", "es", "zh-Hans"] {
     AppLanguage.code = language
     for word in words { _ = word.tr }

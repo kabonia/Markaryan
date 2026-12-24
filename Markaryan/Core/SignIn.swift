@@ -4,27 +4,28 @@ import Foundation
 // Паролей нет: код из сообщения или письма. Способы входа называет сервер (GET /v1/login) — кнопка есть, только если способ работает.
 // Только Foundation: проверяется тестами (Tests/SignIn). Запросы — SignIn+App.swift, экраны — Views/SignInView.swift.
 
-/// Страна номера: код и как в ней пишут номер.
+/// Страна номера: код и как в ней пишут мобильный номер. Сам список — PhoneCountries.swift.
 struct PhoneCountry: Equatable, Identifiable, Sendable {
     /// Регион по ISO: «AM».
     let id: String
-    /// Русский ключ.
-    let name: String
     let code: String
+    /// Сколько цифр бывает в номере после кода.
+    let lengths: [Int]
     /// Группы цифр: 3‑3‑2‑2 → «900 123-45-67».
     let groups: [Int]
+    /// Главная страна своего кода: «+7…» без подсказки — Россия, «+1…» — США.
+    var main = true
+    /// Номера начинаются с нуля, и он — часть номера; в остальных странах ноль впереди — для звонков внутри страны.
+    var startsWithZero = false
 
+    /// Обычная длина — та, которую показывает образец.
     var length: Int { groups.reduce(0, +) }
+    var most: Int { max(length, lengths.max() ?? 0) }
 
-    static let all: [PhoneCountry] = [
-        .init(id: "RU", name: "Россия", code: "7", groups: [3, 3, 2, 2]),
-        .init(id: "KZ", name: "Казахстан", code: "7", groups: [3, 3, 2, 2]),
-        .init(id: "BY", name: "Беларусь", code: "375", groups: [2, 3, 2, 2]),
-        .init(id: "AM", name: "Армения", code: "374", groups: [2, 3, 3]),
-        .init(id: "UZ", name: "Узбекистан", code: "998", groups: [2, 3, 2, 2]),
-    ]
+    /// Название на языке приложения — его знает сам iPhone.
+    func name(_ language: String = AppLanguage.code) -> String { Locale(identifier: language).localizedString(forRegionCode: id) ?? id }
 
-    /// Страны, куда сервер шлёт сообщения; прежний сервер их не назвал — все знакомые.
+    /// Страны, куда сервер шлёт сообщения; не назвал — все.
     static func offered(_ codes: [String]?) -> [PhoneCountry] {
         guard let codes else { return all }
         return all.filter { codes.contains($0.code) }
@@ -35,12 +36,24 @@ struct PhoneCountry: Equatable, Identifiable, Sendable {
         list.first { $0.id == region } ?? list.first ?? all[0]
     }
 
-    /// «900 123-45-67»; недобранные цифры не показываются.
+    /// Поиск в списке: по названию, коду «+374» или «374».
+    static func found(_ query: String, in list: [PhoneCountry], language: String = AppLanguage.code) -> [PhoneCountry] {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return list }
+        let digits = words.filter { $0.isASCII && $0.isNumber }
+        if !digits.isEmpty { return list.filter { $0.code.hasPrefix(digits) } }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let hits = list.compactMap { item in item.name(language).range(of: words, options: options).map { (item, $0.lowerBound == item.name(language).startIndex) } }
+        return hits.filter(\.1).map(\.0) + hits.filter { !$0.1 }.map(\.0)
+    }
+
+    /// «900 123-45-67»; недобранные цифры не показываются, лишние для образца — в последней группе.
     func pretty(_ digits: String) -> String {
-        var rest = Substring(digits.prefix(length)), parts: [Substring] = []
-        for size in groups where !rest.isEmpty {
-            parts.append(rest.prefix(size))
-            rest = rest.dropFirst(size)
+        var rest = Substring(digits.prefix(most)), parts: [Substring] = []
+        for (index, size) in groups.enumerated() where !rest.isEmpty {
+            let take = index == groups.count - 1 ? rest.count : size
+            parts.append(rest.prefix(take))
+            rest = rest.dropFirst(take)
         }
         guard let first = parts.first else { return "" }
         guard parts.count > 1 else { return String(first) }
@@ -48,6 +61,12 @@ struct PhoneCountry: Equatable, Identifiable, Sendable {
     }
     /// «+7 900 123-45-67».
     func whole(_ digits: String) -> String { "+\(code) \(pretty(digits))" }
+
+    /// Без цифры для звонков внутри страны: «8 900…», «0 91…».
+    func withoutTrunk(_ digits: String) -> String {
+        if code == "7" { return digits.hasPrefix("8") ? String(digits.dropFirst()) : digits }
+        return startsWithZero ? digits : String(digits.drop { $0 == "0" })
+    }
 }
 
 /// Номер, как его набирают: цифры без кода страны. Вставили целиком («+374 91…», «8 900…») — страна узнаётся сама.
@@ -55,8 +74,7 @@ struct PhoneInput: Equatable, Sendable {
     var country: PhoneCountry
     private(set) var digits = ""
 
-    var isWhole: Bool { digits.count == country.length }
-    var left: Int { max(0, country.length - digits.count) }
+    var isWhole: Bool { country.lengths.contains(digits.count) }
     var pretty: String { country.pretty(digits) }
     var shown: String { country.whole(digits) }
     /// Что уходит на сервер.
@@ -64,24 +82,20 @@ struct PhoneInput: Equatable, Sendable {
 
     init(country: PhoneCountry, digits: String = "") {
         self.country = country
-        self.digits = String(digits.prefix(country.length))
+        self.digits = String(digits.prefix(country.most))
     }
 
     mutating func type(_ text: String, among list: [PhoneCountry]) {
-        let clean = text.filter(\.isASCII).filter(\.isNumber)
-        if text.contains("+") || clean.count > country.length {
-            // Сначала своя страна: у России и Казахстана код один.
-            let ordered = [country] + list.filter { $0 != country }
-            if let found = ordered.first(where: { clean.hasPrefix($0.code) && clean.count - $0.code.count == $0.length }) {
+        let clean = text.filter { $0.isASCII && $0.isNumber }
+        if text.contains("+") || clean.count > country.most {
+            // Сначала своя страна (у России и Казахстана код один), потом главные своих кодов.
+            let ordered = [country] + list.filter { $0 != country && $0.main } + list.filter { !$0.main }
+            if let found = ordered.first(where: { clean.hasPrefix($0.code) && $0.lengths.contains(clean.count - $0.code.count) }) {
                 self = PhoneInput(country: found, digits: String(clean.dropFirst(found.code.count)))
                 return
             }
-            if country.code == "7", clean.count == 11, clean.hasPrefix("8") {
-                digits = String(clean.dropFirst())
-                return
-            }
         }
-        digits = String(clean.prefix(country.length))
+        digits = String(country.withoutTrunk(clean).prefix(country.most))
     }
 
     mutating func move(to next: PhoneCountry) {

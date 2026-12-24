@@ -245,7 +245,7 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE
 swiftc -swift-version 5 -O "$CORE/AIWork.swift" "$CORE/AIPrices.swift" "$CORE/AILaunch.swift" "$CORE/BillingModel.swift" "$CORE/CreditOffers.swift" "$CORE/StoreOffers.swift" "$CORE/NikaPay.swift" "$CORE/ServerAccount.swift" Tests/Credits/Stubs.swift Tests/Credits/main.swift -o "$OUT/markaryan-credits-tests"
 "$OUT/markaryan-credits-tests"
 # Вход по номеру и почте: что набрали и вставили, отказы сервера, объекты аккаунта на нескольких телефонах.
-swiftc -swift-version 5 -O "$CORE/SignIn.swift" "$CORE/AccountObjects.swift" Tests/Credits/Stubs.swift Tests/SignIn/main.swift -o "$OUT/markaryan-sign-in-tests"
+swiftc -swift-version 5 -O "$CORE/SignIn.swift" "$CORE/PhoneCountries.swift" "$CORE/AccountObjects.swift" Tests/Credits/Stubs.swift Tests/SignIn/main.swift -o "$OUT/markaryan-sign-in-tests"
 "$OUT/markaryan-sign-in-tests"
 # Первый запуск: кому показать знакомство, что советовать на этом iPhone, код приглашения, экскурсия, уведомления и тихие часы,
 # частые вопросы «Помощи», имена в архиве «Выгрузить всё».
