@@ -62,7 +62,7 @@ struct ScheduleHeadline: View {
     }
 }
 
-private struct MoveInSheet: View {
+struct MoveInSheet: View {
     let suggested: Date?
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss

@@ -102,15 +102,17 @@ struct AcceptanceActView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if act.refused { refused(act) }
-                sheet(act)
-                if !lines.isEmpty { remarks(lines, act) }
-                SectionHeader("Подписи", note: "пальцем на этом iPhone".tr)
-                VStack(spacing: 0) {
-                    signRow(name: "Вы — хозяин".tr, data: act.ownerSignature, at: act.ownerSignedAt)
-                    MWDivider()
-                    signRow(name: act.executor.isEmpty ? "Мастер".tr : act.executor, data: act.executorSignature, at: act.executorSignedAt)
+                sheet(act, lines)
+                if !act.isSigned, !store.masters.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) { ForEach(store.masters) { member in masterChip(member, on: act.executorID == member.id) } }.padding(.vertical, 1)
+                    }
+                    .scrollClipDisabled()
                 }
-                .padding(.horizontal, 16).softCard()
+                if act.isSigned {
+                    Label("Подписанный акт не меняется. Ошиблись — удалите его в «Ещё» и подпишите новый.", systemImage: "lock")
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
                 if act.signedByBoth { next(act) }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
@@ -149,32 +151,36 @@ struct AcceptanceActView: View {
         if actID == nil { dismiss() } else { open(act.roomID.map { .acceptRoom($0) } ?? .acceptance) }
     }
 
-    private func sheet(_ act: RoomAcceptanceAct) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    /// Сам акт — листом бумаги: правят и подписывают прямо на нём.
+    private func sheet(_ act: RoomAcceptanceAct, _ lines: [ActLine]) -> some View {
+        PaperCard {
+            Text("Акт приёмки").maketFont(22, .bold, relativeTo: .title2).tracking(-0.5).accessibilityAddTraits(.isHeader)
+            Text(verbatim: act.room + ", " + (act.signedAt ?? Date()).formatted(date: .long, time: .omitted)).font(.subheadline).foregroundStyle(PaperTone.muted)
+                .padding(.top, 2).padding(.bottom, 12)
+            PaperLine()
             field("Что сделали", text: \.works, placeholder: "плитка, затирка, герметик")
+            PaperLine()
             field("Мастер", text: \.executor, placeholder: "имя или фирма")
-            if !act.isSigned, !store.masters.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { ForEach(store.masters) { member in masterChip(member, on: act.executorID == member.id) } }.padding(.vertical, 1)
-                }
-                .scrollClipDisabled()
+            PaperLine()
+            HStack(alignment: .firstTextBaseline) {
+                Text("Проверено").font(.subheadline).foregroundStyle(PaperTone.muted)
+                Spacer(minLength: 8)
+                Text(String(format: "Пунктов: %lld · в порядке: %lld".tr, act.checked, act.passed)).font(.subheadline.weight(.semibold))
             }
-            HStack {
-                Text("Проверено").captionStyle()
-                Spacer()
-                Text(String(format: "Пунктов: %lld · в порядке: %lld".tr, act.checked, act.passed)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            .padding(.vertical, 12)
+            if !lines.isEmpty { PaperLine(); remarks(lines, act) }
+            PaperLine(strong: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Итог").font(.subheadline).foregroundStyle(PaperTone.muted)
+                TextField("Итог", text: binding(\.verdict), axis: .vertical).font(.body.weight(.semibold)).foregroundStyle(PaperTone.ink).disabled(act.isSigned)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Итог").captionStyle()
-                TextField("Итог", text: binding(\.verdict), axis: .vertical).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(14).fieldSurface().disabled(act.isSigned)
-            }
-            if act.isSigned {
-                Label("Подписанный акт не меняется. Ошиблись — удалите его в «Ещё» и подпишите новый.", systemImage: "lock")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 12)
+            HStack(alignment: .top, spacing: 10) {
+                signBox("Вы — хозяин".tr, data: act.ownerSignature, at: act.ownerSignedAt, waits: act.ownerSignature == nil && !act.isSigned) { sign() }
+                signBox(act.executor.isEmpty ? "Мастер".tr : act.executor, data: act.executorSignature, at: act.executorSignedAt,
+                        waits: act.ownerSignature != nil && act.executorSignature == nil) { signing = .executor }
             }
         }
-        .padding(16).softCard()
     }
 
     private func masterChip(_ member: ObjectTeamMember, on: Bool) -> some View {
@@ -190,11 +196,12 @@ struct AcceptanceActView: View {
     }
 
     private func field(_ title: String, text key: WritableKeyPath<RoomAcceptanceAct, String>, placeholder: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.tr).captionStyle()
-            TextField(placeholder.tr, text: binding(key), axis: .vertical).font(.body).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48).fieldSurface().disabled(act?.isSigned ?? false)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.tr).font(.subheadline).foregroundStyle(PaperTone.muted)
+            TextField(text: binding(key), axis: .vertical) { Text(placeholder.tr).foregroundStyle(PaperTone.muted) }
+                .font(.body.weight(.medium)).foregroundStyle(PaperTone.ink).disabled(act?.isSigned ?? false)
         }
+        .padding(.vertical, 12).frame(minHeight: 48)
     }
 
     private func binding(_ key: WritableKeyPath<RoomAcceptanceAct, String>) -> Binding<String> {
@@ -206,40 +213,48 @@ struct AcceptanceActView: View {
     }
 
     private func remarks(_ lines: [ActLine], _ act: RoomAcceptanceAct) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader("Замечания", note: "\(lines.count)", inCard: true)
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: "\(line.number). " + line.title).font(.headline).foregroundStyle(Theme.ink)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "Замечания".tr + ": \(lines.count)").font(.subheadline).foregroundStyle(PaperTone.muted)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: "\(line.number). " + line.title).font(.body.weight(.medium))
                     let caption = line.caption(whole: act.roomID == nil)
-                    if !caption.isEmpty { Text(caption).font(.subheadline).foregroundStyle(line.closed ? Theme.success : Theme.muted) }
+                    if !caption.isEmpty { Text(caption).font(.subheadline).foregroundStyle(line.closed ? PaperTone.green : PaperTone.muted) }
                     let photos = [line.before, line.after].compactMap { $0 }
                     if !photos.isEmpty { WorksPhotos(ids: photos, columns: 3, height: 86, about: String(format: "замечание №%1$lld «%2$@»".tr, line.number, line.title)) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                if index < lines.count - 1 { MWDivider() }
-            }
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-    }
-
-    private func signRow(name: String, data: Data?, at: Date?) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
-                Text(at.map { String(format: "подписано %@".tr, $0.formatted(date: .abbreviated, time: .shortened)) } ?? "ждём подпись".tr)
-                    .font(.subheadline).foregroundStyle(at == nil ? Theme.muted : Theme.success)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let data, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFit().frame(width: 116, height: 50).padding(4)
-                    .background(Theme.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, 12)
+    }
+
+    /// Место подписи на листе: пусто — распишитесь здесь, есть — сама подпись и время.
+    private func signBox(_ name: String, data: Data?, at: Date?, waits: Bool, sign: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Button { Haptics.tap(); sign() } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    shape.fill(Color.white)
+                    shape.strokeBorder(waits ? PaperTone.ink : PaperTone.line, style: StrokeStyle(lineWidth: waits ? 1.5 : 1, dash: data == nil ? [5, 4] : []))
+                    if let data, let image = UIImage(data: data) {
+                        Image(uiImage: image).resizable().scaledToFit().padding(8)
+                    } else {
+                        Text(waits ? "Распишитесь здесь" : "ждём подпись").font(.footnote).foregroundStyle(PaperTone.muted).multilineTextAlignment(.center).padding(8)
+                    }
+                }
+                .frame(height: 92)
+                Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(PaperTone.ink).lineLimit(2)
+                if let at { Text(verbatim: at.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(PaperTone.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!waits)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(verbatim: name + ", " + (at.map { String(format: "подписано %@".tr, $0.formatted(date: .abbreviated, time: .shortened)) } ?? "ждём подпись".tr)))
     }
 
     // MARK: Что дальше

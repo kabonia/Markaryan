@@ -336,6 +336,9 @@ enum ScreenshotRoute {
         } else if route == "calc-result" { NavigationStack { CalculatorView(kind: .slab) }
         } else if route == "market-estimate", let sample = Room3DDemoRoute.sample("") { NavigationStack { MarketEstimateView(plan: sample.plan, proposal: sample.proposal) }
         } else if route == "acceptance-check" { NavigationStack { PlaceView(.level) }
+        } else if route == "tender-prices" {
+            let _ = TenderCenter.shared.show(.sample)
+            NavigationStack { TenderDetailView(tenderID: Tender.sample.id) }
         } else if route == "tenders" { NavigationStack { TendersListView() }
         } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview, key: "demo")
         } else if route == "docs-nav" { NavigationStack { DocEstimateNewView() }
@@ -944,6 +947,23 @@ struct LiveActivityPreviewRoute: View {
 }
 
 #if DEBUG
+extension Tender {
+    /// Три цены за плитку в ванной: самая низкая — без затирки и вывоза мусора.
+    static let sample: Tender = {
+        let quantities: [Double] = [21, 5.7, 26.7, 1]
+        func bid(_ name: String, _ prices: [Double?], days: Int, months: Int) -> TenderBid {
+            let total = zip(prices, quantities).reduce(0) { $0 + ($1.0 ?? 0) * $1.1 }
+            return TenderBid(id: name, contractorId: name, name: name, company: nil, phone: "+7 900 000-00-00", prices: prices, total: total, missing: prices.filter { $0 == nil }.count,
+                             days: days, warrantyMonths: months, start: nil, comment: nil, at: "2026-12-20T10:00:00Z", rating: nil, contractorUrl: nil, trades: ["tiler"])
+        }
+        let lines = [("Укладка плитки на стены", "м²", 2_600.0), ("Укладка плитки на пол", "м²", 2_400), ("Затирка швов", "м²", 450), ("Вывоз мусора", "рейс", 6_000)].enumerated().map { index, line in
+            TenderLine(i: index + 1, name: line.0, unit: line.1, quantity: quantities[index], market: line.2)
+        }
+        return Tender(id: "sample-tender", url: "https://example.com", title: "Плитка в ванной", city: nil, createdAt: "2026-12-19T10:00:00Z", closed: nil, winner: nil, chosenAt: nil, reviewFrom: nil,
+                      stoppedAt: nil, lines: lines, bids: [bid("Рашид", [2_550, 2_500, nil, nil], days: 9, months: 6), bid("Николай", [2_500, 2_400, 420, 5_500], days: 6, months: 24), bid("Ильдар", [3_100, 2_900, 500, 7_000], days: 5, months: 12)])
+    }()
+}
+
 /// Пример для снимков зоны A2: дом с планом первого этажа из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
 struct MaketA2Route: View {
     fileprivate static let places: [String: AppPlace] = [
@@ -969,10 +989,12 @@ struct MaketA2Route: View {
                 switch route {
                 case "docs": NavigationStack { DocumentsView() }
                 case "plan": PlaceRoute(place: .schedule)
+                case "deadline": NavigationStack { DeadlinePage() }
                 case "plan-work": PlaceRoute(place: store.objectWorks.schedule.first { $0.status == .waiting }.map { .work($0.id) } ?? .schedule)
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "leftovers": LeftoversSheet(list: Self.leftovers)
                 case "short": NavigationStack { DocDecoderView() }
+                case "act": if let act = store.objectWorks.acts.first { NavigationStack { AcceptanceActView(actID: act.id) } }
                 case "pile-truck": NavigationStack { PileView(shape: .truck, checking: true) }
                 case "pile-long": NavigationStack { PileView(shape: .long) }
                 case "pile-pit": NavigationStack { PileView(shape: .pit) }
@@ -1014,8 +1036,17 @@ struct MaketA2Route: View {
                 MaketObjectArchive.shared.trash(store.addObject(name: name, kind: kind), at: Date().addingTimeInterval(-days * 86_400))
             }
         case "advice": AllFunctionsView.startsAdvising = true
-        case "plan", "plan-work": fillSchedule()
+        case "plan", "plan-work", "deadline": fillSchedule()
         case "warranties": fillWarranties()
+        case "act":
+            var act = RoomAcceptanceAct(roomID: store.floorPlans.first?.id, room: store.floorPlans.first?.name ?? "Гостиная")
+            act.works = "Паркет 18 м², плинтус"; act.executor = "Олег"; act.verdict = "Работа принята, замечания устранить до 28 декабря"; act.checked = 12; act.passed = 11
+            store.updateWorks { $0.acts = [act] }
+        case "diary":
+            for (days, text) in [(12.0, "Плитку начнут 25‑го, если привезут"), (6, "Решили: стены тёплые белые, номер 9003"), (2, "Рустем привезёт двери после праздников"), (0, "Паркет доложит до 28 декабря")] {
+                store.addDiary(text, date: Date().addingTimeInterval(-days * 86_400))
+            }
+        case "checklists": for key in ["start-1", "start-2", "apt-notify"] where !store.checklistDone.contains(key) { store.toggleChecklist(key) }
         case "issued":
             let history = ProposalHistoryStore.shared
             for (days, name, what, sum, answer) in [(6.0, "Тимур", "Кухня", 412_000.0, nil), (12, "Рустем", "Ванная", 286_500, ProposalRecord.Answer.accepted), (0, "Алина", "Гостиная", 325_266, nil)] {

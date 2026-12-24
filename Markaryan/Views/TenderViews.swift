@@ -767,8 +767,9 @@ struct TenderDetailView: View {
         } else {
             PillSegmented(selection: $view, segments: [PillSegment("Мастера", value: Side.masters), PillSegment("По работам", value: Side.works)], style: .neutral)
             if view == .works { table(tender) } else {
-                let best = tender.bestBid?.id ?? (tender.bids.count == 1 ? tender.bids[0].id : nil)
-                ForEach(tender.bids.sorted { $0.total < $1.total }) { bid in card(bid, tender, isMain: bid.id == best) }
+                let list = tender.honestBids, top = list.map(\.total).max() ?? 0
+                verdict(tender)
+                ForEach(list) { row in card(row.bid, tender, isMain: row.id == list.first?.id, honest: row, top: top) }
             }
             if canSend(tender) {
                 MaketButton(title: "Отправить ссылку ещё", icon: "paperplane", primary: false, fill: true) { PriceRequestLink.share(tender) }
@@ -776,7 +777,61 @@ struct TenderDetailView: View {
         }
     }
 
-    private func card(_ bid: TenderBid, _ tender: Tender, isMain: Bool = false) -> some View {
+    /// Вывод одной фразой: дешёвая цена часто дешёвая потому, что в ней не всё.
+    @ViewBuilder private func verdict(_ tender: Tender) -> some View {
+        switch tender.verdict {
+        case .single: EmptyView()
+        case .trap(let cheap, let better):
+            words("Дешёвый оказался дороже".tr,
+                  String(format: "%1$@ не посчитал часть работ. С ними выйдет ≈ %2$@, а у мастера %3$@ — %4$@.".tr, cheap.bid.name, CalculationEngine.money(cheap.total), better.bid.name,
+                         CalculationEngine.money(better.total)))
+        case .best(let first, let spread):
+            words(String(format: "Дешевле всех — %@".tr, first.bid.name), spread > 0 ? String(format: "с самым дорогим разница ≈ %@".tr, CalculationEngine.money(spread)) : "цены одинаковые".tr)
+        }
+    }
+
+    private func words(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: title).maketFont(26, .semibold, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text(verbatim: text).font(.subheadline).foregroundStyle(Theme.muted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 4)
+    }
+
+    /// Полоса цены: жёлтое — что мастер назвал, красная штриховка — работы, которые он забыл.
+    private func bar(_ row: Tender.Honest, top: Double) -> some View {
+        GeometryReader { box in
+            let own: CGFloat = top > 0 ? box.size.width * CGFloat(row.bid.total / top) : 0
+            let more: CGFloat = top > 0 ? box.size.width * CGFloat(row.added / top) : 0
+            HStack(spacing: 2) {
+                Capsule().fill(Theme.fill).frame(width: max(6, own))
+                if more > 1 {
+                    Canvas { context, size in
+                        context.clip(to: Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2))
+                        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.dangerTint))
+                        var lines = Path()
+                        for x in stride(from: -size.height, to: size.width, by: 6) {
+                            lines.move(to: CGPoint(x: x, y: size.height)); lines.addLine(to: CGPoint(x: x + size.height, y: 0))
+                        }
+                        context.stroke(lines, with: .color(Theme.danger), lineWidth: 2)
+                    }
+                    .frame(width: max(6, more - 2))
+                }
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+
+    /// «не посчитал: затирка, вывоз мусора — ещё ≈ 13 000 ₽».
+    private func forgotten(_ row: Tender.Honest) -> String {
+        let names = row.gaps.prefix(3).map(\.tr).joined(separator: ", ") + (row.gaps.count > 3 ? " " + String(format: "и ещё %lld".tr, row.gaps.count - 3) : "")
+        let list = String(format: "Не посчитал: %@".tr, names)
+        return row.added > 0 ? list + " — " + String(format: "ещё ≈ %@".tr, CalculationEngine.money(row.added)) : list
+    }
+
+    private func card(_ bid: TenderBid, _ tender: Tender, isMain: Bool = false, honest: Tender.Honest? = nil, top: Double = 0) -> some View {
         let isWinner = tender.winner == bid.id
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
@@ -786,10 +841,16 @@ struct TenderDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(verbatim: CalculationEngine.money(bid.total)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
-                    if tender.bestBid?.id == bid.id { Text("дешевле всех").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success) }
+                    if let honest, honest.added > 0 {
+                        Text(verbatim: CalculationEngine.money(bid.total)).font(.subheadline).strikethrough().monospacedDigit().foregroundStyle(Theme.muted)
+                            .accessibilityLabel(Text(verbatim: String(format: "назвал %@".tr, CalculationEngine.money(bid.total))))
+                    }
+                    Text(verbatim: (honest.map { $0.added > 0 } == true ? "≈ " : "") + CalculationEngine.money(honest?.total ?? bid.total)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    if isMain, tender.bids.count > 1 { Text("дешевле всех").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success) }
                 }
             }
+            if let honest, tender.bids.count > 1 { bar(honest, top: top) }
+            if let honest, !honest.isFull { Text(verbatim: forgotten(honest).held).font(.subheadline).foregroundStyle(Theme.danger) }
             tags(bid, tender)
             RatingByChecks(rating: bid.rating)
             if let words = bid.comment, !words.isEmpty { Text(verbatim: "«\(words)»").font(.subheadline).foregroundStyle(Theme.ink) }
@@ -810,7 +871,8 @@ struct TenderDetailView: View {
         let columns = [GridItem(.adaptive(minimum: 130), spacing: 6, alignment: .leading)]
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
             if let percent = tender.percentToMarket(bid) { market(percent) }
-            if bid.missing > 0 { StatusTag(String(format: "без цены: %lld".tr, bid.missing), kind: .warning) }
+            if bid.missing > 0, tender.winner != nil { StatusTag(String(format: "без цены: %lld".tr, bid.missing), kind: .warning) }
+            if bid.missing == 0, tender.bids.count > 1 { StatusTag("всё посчитано", kind: .success) }
             if let days = bid.days { StatusTag(String(format: "срок, дней: %lld".tr, days), kind: .neutral) }
             if let months = bid.warrantyMonths, months > 0 { StatusTag(String(format: "гарантия, мес.: %lld".tr, months), kind: .neutral) }
         }

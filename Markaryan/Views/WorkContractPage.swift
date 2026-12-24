@@ -38,6 +38,7 @@ struct ContractPage: View {
             VStack(alignment: .leading, spacing: 16) {
                 ContractHero(contract: contract)
                 notices
+                plain
                 actions
                 payments
                 ContractPaper(document: editor.document, edit: contract.isSigned ? nil : edit)
@@ -67,6 +68,26 @@ struct ContractPage: View {
             Button("Снять отметку", role: .destructive) { unsign() }
             Button("Оставить", role: .cancel) {}
         } message: { Text("Договор снова можно будет править. Приложенная бумага с подписями удалится.") }
+    }
+
+    /// Суть договора пятью ответами — до самого документа.
+    @ViewBuilder private var plain: some View {
+        let lines = contract.plain(.app)
+        if lines.count > 1 {
+            PaperCard {
+                Text("Договор простыми словами").maketFont(20, .bold, relativeTo: .title3).tracking(-0.4).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+                ForEach(lines) { line in
+                    PaperLine()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(line.question.tr).font(.subheadline.weight(.bold))
+                        Text(verbatim: line.answer).font(.subheadline).foregroundStyle(PaperTone.muted)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 10)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
     }
 
     // MARK: Меню

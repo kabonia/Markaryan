@@ -40,7 +40,7 @@ struct WorkScheduleMaketView: View {
                 }
                 MaketActionGroup {
                     MaketActionRow(symbol: "clock", title: "Сколько займёт", detail: "мастера, субботы и дата начала", separator: true, clip: "calc") { step = .duration }
-                    MaketActionRow(symbol: "flag.checkered", title: "Успеем ли к сроку", detail: "поставки и срок по договору", clip: "box") { step = .deadline }
+                    MaketActionRow(symbol: "flag.checkered", title: "Успеем к сроку?", detail: "запас, что ускорит и что задержит", clip: "box") { step = .deadline }
                 }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
@@ -64,7 +64,7 @@ struct WorkScheduleMaketView: View {
         .sheet(item: $creating) { WorkItemEditor(item: $0, isNew: true) }
         .sheet(isPresented: $filling, onDismiss: { if byHand { byHand = false; creating = .blank } }) { ScheduleFillSheet { byHand = true } }
         .navigationDestination(item: $step) { step in
-            PlaceStep { if step == .duration { ScheduleDurationPage() } else { ContractRiskPickerView() } }
+            PlaceStep { if step == .duration { ScheduleDurationPage() } else { DeadlinePage() } }
         }
     }
 
@@ -867,8 +867,8 @@ struct ContractRiskPickerView: View {
             .readableWidth()
         }
         .screenBackground()
-        .pageTitle("Успеем ли к сроку")
-        .helperScreen("Успеем ли к сроку")
+        .pageTitle("Срок по договору")
+        .helperScreen("Срок по договору")
         .navigationDestination(item: $chosen) { ContractRiskLoader(id: $0) }
     }
 

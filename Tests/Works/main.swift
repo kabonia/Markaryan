@@ -477,6 +477,25 @@ check(shift(502, -1).days == 0 && shift(501, 2).days == 0 && shift(599, 2).days 
 check(shift(504, -1).days == -1 && starts(shift(504, -9).items) == [-9, -1, 4, 3, 10], "раньше — не раньше, чем закончат паркет")
 check(starts(shift(505, -30).items).last == 9 && shift(505, 0).items == route, "покраска не налезает на плитку; ноль — ничего")
 check(ScheduleShift.room([route[3]], route[3], today: t0, calendar: utc) == 5, "перед работой пусто — можно начать сегодня")
+// Что ускорит: пустые дни перед покраской и вторая пара рук на длинной работе; доставку и выходной не перепрыгиваем.
+do {
+    let options = ScheduleRush.options(route, today: t0, calendar: utc)
+    check(options.first == ScheduleRush.Option(kind: .gap, work: id(505), title: "Покраска", days: 3), "покраску — на три дня раньше: \(options)")
+    check(options.contains { $0.kind == .helper && $0.work == id(504) && $0.days == 1 }, "плитка вдвоём: четыре дня станут тремя: \(options)")
+    check(!options.contains { $0.work == id(501) || $0.work == id(503) }, "сделанное и доставка — не варианты")
+    let quick = ScheduleRush.applied(route, options, today: t0, calendar: utc)
+    check(quick[2] == route[2] && quick[3].start == route[3].start, "плитку раньше доставки не кладут")
+    check(ScheduleShift.finish(quick)! < ScheduleShift.finish(route)! && starts(quick)[4] == Int((quick[3].end.timeIntervalSince(t0) / day).rounded()) + 1, "вместе: покраска сразу за плиткой: \(starts(quick))")
+    check(ScheduleRush.applied(route, [], today: t0, calendar: utc) == route, "ничего не выбрали — график прежний")
+    let sunday = ScheduleRush.options(route, today: t0, isDayOff: { utc.isDate($0, inSameDayAs: t0 + 9 * day) }, calendar: utc)
+    check(sunday.first { $0.kind == .gap }?.days == 2, "первый свободный день — выходной: \(sunday)")
+    check(ScheduleRush.options([], today: t0, calendar: utc).isEmpty, "нет графика — нет советов")
+
+    var worry = route; worry[1].end = t0 - day; worry[1].assignee = "Олег"
+    let threats = ScheduleRush.threats(worry, today: t0, isHoliday: { $0 >= t0 + 9 * day && $0 < t0 + 11 * day }, calendar: utc)
+    check(threats.count == 3 && threats[0] == .late(id(502), title: "Паркет", days: 1) && threats[1] == .nobody(count: 2, first: id(504)), "опоздание и работы без мастера: \(threats)")
+    if case .holidays = threats[2] {} else { check(false, "праздники впереди") }
+}
 check(ScheduleShift.before(route, route[4], calendar: utc).map(\.title) == ["Плитка", "Паркет"] && ScheduleShift.before(route, route[1], calendar: utc).isEmpty, "чего ждёт работа")
 check(ScheduleShift.spare(route, moveIn: t0 + 24 * day, calendar: utc) == 9 && ScheduleShift.spare(route, moveIn: t0 + 12 * day, calendar: utc) == -3
       && ScheduleShift.spare([], moveIn: t0, calendar: utc) == nil, "запас до переезда")

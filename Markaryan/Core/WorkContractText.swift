@@ -135,6 +135,47 @@ extension WorkContract {
         return names.prefix(2).joined(separator: ", ") + " " + String(format: "и ещё %lld".tr, names.count - 2)
     }
 
+    /// Договор простыми словами: пять вопросов, на которые в самом документе ответ искать долго.
+    struct Plain: Identifiable, Equatable {
+        /// Русские ключи.
+        let question: String
+        let answer: String
+        var id: String { question }
+    }
+
+    func plain(_ format: ContractFormat) -> [Plain] {
+        var out: [Plain] = []
+        if !works.isEmpty {
+            let names = works.map { $0.title.trNumbers }
+            let shown = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " " + String(format: "и ещё %lld".tr, names.count - 3) : "")
+            out.append(Plain(question: "Что делаем", answer: shown))
+        }
+        if price > 0 {
+            let whose: String
+            switch materials {
+            case .owner: whose = "Это за работу, материалы покупаете вы.".tr
+            case .included: whose = "Материалы уже в этой цене.".tr
+            case .receipts: whose = "Это за работу, материалы — отдельно, по чекам.".tr
+            }
+            out.append(Plain(question: "Сколько стоит", answer: format.money(price) + ". " + whose))
+        }
+        if let start, let finish {
+            var words = format.day(start) + " — " + format.day(finish) + "."
+            if penaltyPercent > 0, price > 0 { words += " " + String(format: "Опоздает — минус %@ за каждый день.".tr, format.money(penaltyPerDay)) }
+            out.append(Plain(question: "Когда", answer: words))
+        }
+        if price > 0, !payments.isEmpty {
+            let parts = zip(payments, amounts).map { payment, amount in
+                format.money(amount) + (payment.condition.isEmpty ? "" : " " + payment.condition.tr)
+            }
+            out.append(Plain(question: "Как платим", answer: parts.joined(separator: "; ") + "."))
+        }
+        if warrantyMonths > 0 {
+            out.append(Plain(question: "Если сломается", answer: String(format: "Переделает бесплатно: гарантия %1$@, на исправление — %2$@.".tr, format.months(warrantyMonths), format.days(fixDays))))
+        }
+        return out.map { Plain(question: $0.question, answer: ContractFormat.typeset($0.answer)) }
+    }
+
     /// О чём договор, двумя словами: «плитка на стены», «электрика», «отделка, электрика и ещё 1».
     var subject: String {
         var names: [String] = []

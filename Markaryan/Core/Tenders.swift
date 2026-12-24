@@ -150,6 +150,11 @@ enum TenderLoadResult { case found, missing, failed }
     }
 
     private static let cacheKey = "tenders"
+
+    #if DEBUG
+    /// Для снимков экрана: запрос с ценами без сервера.
+    func show(_ demo: Tender) { tenders = [demo] }
+    #endif
     /// Столько последних запросов сервер присылает списком.
     private static let listSize = 30
 

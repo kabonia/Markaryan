@@ -19,12 +19,13 @@ struct NearRadar: Equatable {
 
     /// `points` — от объекта на восток и на север, метры; номер точки — её место в списке.
     init(points: [(east: Double, north: Double)]) {
-        let far = points.map { ($0.east * $0.east + $0.north * $0.north).squareRoot() / 1_000 }.max() ?? 0
+        let distances: [Double] = points.map { point in hypot(point.east, point.north) / 1_000 }
+        let far: Double = distances.max() ?? 0
         let rings = Self.scales.first { far <= $0[2] } ?? Self.scales[Self.scales.count - 1]
         self.rings = rings
         dots = []
         for (index, point) in points.enumerated() {
-            let km = (point.east * point.east + point.north * point.north).squareRoot() / 1_000
+            let km: Double = distances[index]
             // Ближе 0,16 точка легла бы на сам объект.
             let radius = min(1, max(0.16, Self.radius(km, rings)))
             var angle = atan2(-point.north, point.east), step = 0

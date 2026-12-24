@@ -468,6 +468,16 @@ deal.price = 60_000
 deal.priceFrom = .own
 deal.setDates(start: on(2027, 1, 12), finish: on(2027, 1, 25), calendar: utc)
 deal.apply(.thirds)
+// Договор простыми словами: пять ответов, числа — те же, что в документе; незаполненное не выдумываем.
+do {
+    let plain = deal.plain(format("ru", app: "Приложение")).map { ($0.question, $0.answer.replacingOccurrences(of: "\u{00A0}", with: " ")) }
+    check(plain.map(\.0) == ["Что делаем", "Сколько стоит", "Когда", "Как платим", "Если сломается"], "пять вопросов: \(plain.map(\.0))")
+    check(plain[1].1.hasPrefix("60 000 ₽. "), "цена: \(plain[1].1)")
+    check(plain[2].1.contains("12 января 2027") && plain[2].1.contains("300 ₽ за каждый день"), "срок и опоздание: \(plain[2].1)")
+    check(plain[3].1.components(separatedBy: ";").count == deal.payments.count, "платежи: \(plain[3].1)")
+    check(plain[4].1.contains("24 месяца") && plain[4].1.contains("7 дней"), "гарантия: \(plain[4].1)")
+    check(WorkContract(number: 9).plain(format("ru", app: "П")).map(\.question) == ["Если сломается"], "пустой договор не обещает цену и сроки")
+}
 deal.extra = "Шумные работы — до 19 часов.\n\n  Ключи возвращает в последний день. "
 let russian = format("ru", app: "СтройПлан 3D")
 var doc = ContractDocument.make(deal, masterPhone: "+7 999 000-00-02", format: russian)

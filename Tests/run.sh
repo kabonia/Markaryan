@@ -410,7 +410,7 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 "$OUT/markaryan-acceptance-tests"
 # «Работы и приёмка»: старые сохранения, проверка → замечание → акт → подписи, путь замечания, этапы объекта, «Ждёт вас»,
 # график, скан после ремонта и слияние двух участников (Fixtures/works-284.json записан кодом прошлой версии).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/MasterFacts.swift" "$CORE/ScheduleShift.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/MasterFacts.swift" "$CORE/ScheduleShift.swift" "$CORE/ScheduleRush.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
 "$OUT/markaryan-works-tests"
 # «Ссылка мастеру»: ответы из браузера — записями объекта ровно один раз, что видит мастер, два телефона. Тело ссылки
 # пишет приложение, принимает и отвечает на него настоящий код сервера (server/src/crew.js).
@@ -507,6 +507,11 @@ swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE
 { echo 'import Foundation'; awk '/^struct DiaryEntry: /,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanDiaryEntry.swift"
 swiftc -swift-version 5 -O "$OUT/MarkaryanDiaryEntry.swift" "$CORE/DiarySearch.swift" Tests/Diary/main.swift -o "$OUT/markaryan-diary-tests"
 "$OUT/markaryan-diary-tests"
+
+# Цены мастеров по‑честному: к дешёвой прибавлены работы, которые мастер не посчитал.
+{ echo 'import Foundation'; for name in TenderLine TenderRating TenderBid Tender; do awk "/^struct $name: /,/^}/" "$CORE/Tenders.swift"; done; } > "$OUT/MarkaryanTender.swift"
+swiftc -swift-version 5 -O "$OUT/MarkaryanTender.swift" "$CORE/TenderHonest.swift" Tests/TenderHonest/main.swift -o "$OUT/markaryan-tender-honest-tests"
+"$OUT/markaryan-tender-honest-tests"
 "$OUT/markaryan-home-path-tests"
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».
