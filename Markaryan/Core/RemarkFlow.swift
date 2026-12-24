@@ -15,6 +15,8 @@ struct RemarkDraft: Equatable {
     var roomID: UUID?
     var room = ""
     var place = ""
+    /// Стена, у которой поставили метку на макете.
+    var wall: Int?
     var severity: Remark.Severity = .fix
     var assigneeID: UUID?
     var assignee = ""
@@ -27,7 +29,7 @@ struct RemarkDraft: Equatable {
 
     init(_ remark: Remark) {
         title = remark.title; detail = remark.detail
-        roomID = remark.roomID; room = remark.room; place = remark.place
+        roomID = remark.roomID; room = remark.room; place = remark.place; wall = remark.wall
         severity = remark.severity
         assigneeID = remark.assigneeID; assignee = remark.assignee
         due = remark.due; photo = remark.beforePhoto
@@ -329,10 +331,11 @@ extension ObjectWorks {
     @discardableResult
     mutating func add(_ draft: RemarkDraft, checkID: UUID? = nil, at date: Date = Date()) -> Remark {
         let draft = draft.trimmed
-        let remark = Remark(number: nextRemarkNumber, title: draft.title, roomID: draft.roomID, room: draft.room,
+        var remark = Remark(number: nextRemarkNumber, title: draft.title, roomID: draft.roomID, room: draft.room,
                             place: draft.place, detail: draft.detail, severity: draft.severity,
                             assigneeID: draft.assigneeID, assignee: draft.assignee, due: draft.due, beforePhoto: draft.photo,
                             checkID: checkID, createdAt: date)
+        remark.wall = draft.roomID == nil ? nil : draft.wall
         remarks.append(remark)
         lastNumber = max(lastNumber, remark.number)
         return remark
@@ -363,6 +366,8 @@ extension ObjectWorks {
             // Выбрали объект целиком — прежней комнаты у замечания больше нет.
             remark.room = draft.roomID == nil && before.roomID != nil ? "" : draft.room
             remark.place = draft.place
+            // Другая комната — другие стены.
+            remark.wall = before.roomID == draft.roomID ? draft.wall : nil
             remark.severity = draft.severity
             remark.due = draft.due
             remark.beforePhoto = draft.photo

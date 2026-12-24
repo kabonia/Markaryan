@@ -228,6 +228,8 @@ struct Remark: Codable, Identifiable, Equatable {
     var room: String = ""
     /// Место в комнате: «пол у ванны».
     var place: String = ""
+    /// Стена комнаты (номер из `RoomWalls`): у неё стоит метка на макете.
+    var wall: Int?
     /// Подробно для мастера: на сколько больше нормы, как исправить.
     var detail: String = ""
     var severity: Severity = .fix
@@ -273,6 +275,7 @@ struct Remark: Codable, Identifiable, Equatable {
         roomID = (try? c.decodeIfPresent(UUID.self, forKey: .roomID)) ?? nil
         room = (try? c.decodeIfPresent(String.self, forKey: .room)) ?? ""
         place = (try? c.decodeIfPresent(String.self, forKey: .place)) ?? ""
+        wall = (try? c.decodeIfPresent(Int.self, forKey: .wall)) ?? nil
         detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
         severity = (try? c.decodeIfPresent(Severity.self, forKey: .severity)) ?? .fix
         assigneeID = (try? c.decodeIfPresent(UUID.self, forKey: .assigneeID)) ?? nil
@@ -294,7 +297,7 @@ struct Remark: Codable, Identifiable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, number, title, roomID, room, place, detail, severity, assigneeID, assignee, due, beforePhoto, afterPhoto, status
+        case id, number, title, roomID, room, place, wall, detail, severity, assigneeID, assignee, due, beforePhoto, afterPhoto, status
         case createdAt, sentAt, fixedAt, closedAt, returnedAt, returnNote, editedAt, fixNote, checkID, log
     }
 

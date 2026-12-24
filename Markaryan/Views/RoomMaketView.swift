@@ -7,7 +7,7 @@ import SwiftUI
 /// макет поворачивается; касание стены открывает её.
 struct RoomMaketView: View {
     let plan: FloorPlan
-    /// Замечания у стен: номер и точка на полу.
+    /// Метки у стен: замечания, задачи и снимки.
     var pins: [Pin] = []
     /// Подписи и касания. В полосе над вкладками макет маленький: только рисунок.
     var detailed = true
@@ -16,20 +16,34 @@ struct RoomMaketView: View {
     var expand: () -> Void = {}
     /// Провели вверх (true) или вниз: страница прокручивается, макет не вертится.
     var swipe: (Bool) -> Void = { _ in }
-    var openPin: (UUID) -> Void = { _ in }
+    var openPin: (Pin) -> Void = { _ in }
+    /// Подержали палец на стене: «Что здесь?»; nil — метки здесь не ставят.
+    var hold: ((Int) -> Void)? = nil
 
     struct Pin: Identifiable {
+        enum Face: Equatable { case remark(Int), task, photos(Int) }
         let id: UUID
-        let number: Int
-        /// Что исправить — для VoiceOver.
+        let face: Face
+        /// Что исправить или сделать — для VoiceOver.
         let title: String
+        let wall: Int
         let at: PlanPoint
+
+        var spoken: String {
+            switch face {
+            case .remark(let number): return String(format: "Замечание %lld".tr, number) + ", " + title
+            case .task: return "Задача".tr + ", " + title
+            case .photos(let count): return MaketWalls.title(wall) + ", " + String(format: "снимков: %lld".tr, count)
+            }
+        }
     }
 
     @State private var scene: RoomMaketScene?
     @State private var turn: Double = 0
     @GestureState private var drag: Double = 0
     @State private var touched: Int?
+    /// Где держат палец: чтобы не открыть и стену, и «Что здесь?».
+    @State private var held = false
 
     private var angle: Double { turn + drag }
 
@@ -44,6 +58,7 @@ struct RoomMaketView: View {
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { tap($0, frame) }
                 .gesture(rotate, including: detailed ? .all : .subviews)
+                .simultaneousGesture(holding(frame), including: detailed && hold != nil ? .all : .subviews)
             }
         }
         .onChange(of: plan.lookStamp, initial: true) { _, _ in scene = RoomMaketScene(plan) }
@@ -90,7 +105,25 @@ struct RoomMaketView: View {
         open(wall)
     }
 
+    /// Подержать полсекунды на стене — поставить у неё метку.
+    private func holding(_ frame: Frame) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.45, maximumDistance: 8).sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { value in
+                guard !held, case .second(true, let drag) = value, let at = drag?.startLocation,
+                      let wall = RoomMaket.wall(atX: Double(at.x), y: Double(at.y), faces: frame.faces, in: frame.projection) else { return }
+                held = true
+                touched = wall
+                Haptics.success()
+                hold?(wall)
+            }
+            .onEnded { _ in
+                held = false
+                touched = nil
+            }
+    }
+
     private func open(_ wall: Int) {
+        guard !held else { return }
         Haptics.tap()
         touched = wall
         Task { @MainActor in
@@ -114,7 +147,7 @@ struct RoomMaketView: View {
             lengthTag(wall).position(tagPoint(wall, frame))
         }
         ForEach(pins) { pin in
-            Button { openPin(pin.id) } label: { pinFace(pin.number) }
+            Button { openPin(pin) } label: { RoomPinFace(face: pin.face) }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .position(frame.point(pin.at))
         }
@@ -142,15 +175,6 @@ struct RoomMaketView: View {
             .allowsHitTesting(false)
     }
 
-    private func pinFace(_ number: Int) -> some View {
-        Text(verbatim: "\(number)").font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
-            .frame(width: 28, height: 28)
-            .background(Theme.Day.danger, in: MaketPlate(limit: 8))
-            .overlay(MaketPlate(limit: 8).strokeBorder(Color.white, lineWidth: 2))
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-    }
-
     // MARK: VoiceOver
 
     /// Макет словами: каждая стена — кнопка «Стена А, с окном, 4,41 м». В полосе рядом есть своя кнопка «Макет и размеры».
@@ -160,9 +184,10 @@ struct RoomMaketView: View {
                 ForEach(RoomWalls.list(plan)) { wall in
                     Button { openWall(wall.index) } label: { Text(verbatim: RoomWallText.spoken(wall)) }
                         .accessibilityHint(Text("Открыть стену"))
+                        .accessibilityAction(named: Text("Поставить метку")) { hold?(wall.index) }
                 }
                 ForEach(pins) { pin in
-                    Button { openPin(pin.id) } label: { Text(verbatim: String(format: "Замечание %lld".tr, pin.number) + ", " + pin.title) }
+                    Button { openPin(pin) } label: { Text(verbatim: pin.spoken) }
                 }
             }
         }

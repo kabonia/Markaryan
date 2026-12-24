@@ -429,6 +429,20 @@ check(filled.fill(estimate, .addMissing) == 0, "переименованная �
 check(filled.fill(estimate, .replace) == 2 && filled.schedule.map(\.kind).filter { $0 == .event }.count == 1, "заменили, доставка осталась")
 check(filled.fill([], .replace) == 0 && filled.schedule.count == 3, "из пустой сметы график не стираем")
 
+// Метка у стены: хранится, а в другой комнате её нет.
+var pinned = ObjectWorks()
+var markDraft = RemarkDraft(title: "Скол", roomID: id(601), room: "Кухня")
+markDraft.wall = 2
+let markID = pinned.add(markDraft, at: t0).id
+check(pinned.remark(markID)?.wall == 2 && RemarkDraft(pinned.remark(markID)!).wall == 2, "замечание помнит стену")
+let markBack = try! JSONDecoder().decode(ObjectWorks.self, from: JSONEncoder().encode(pinned))
+check(markBack.remark(markID)?.wall == 2, "и после сохранения")
+markDraft.roomID = id(602); markDraft.room = "Ванная"
+pinned.edit(markID, with: markDraft, at: t0 + 60)
+check(pinned.remark(markID)?.wall == nil && pinned.remark(markID)?.roomID == id(602), "перенесли в другую комнату — стена не та")
+var loose = RemarkDraft(title: "Мусор"); loose.wall = 1
+check(pinned.remark(pinned.add(loose, at: t0).id)?.wall == nil, "у замечания без комнаты стены нет")
+
 // Перенести работу: остальные едут за ней, сделанное и доставки — на месте.
 
 var route: [WorkItem] = [WorkItem(id: id(501), title: "Электрика", start: t0 - 9 * day, end: t0 - 5 * day, status: .done),

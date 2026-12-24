@@ -91,6 +91,8 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     var assigneeTelegram: String? = nil
     /// Комната, для которой задача (id плана); nil — весь объект или старая задача: тогда комнату ищем по названию (`RoomTasks`).
     var roomID: UUID? = nil
+    /// Стена комнаты, у которой поставили метку на макете.
+    var wall: Int? = nil
 
     init(id: UUID = UUID(), title: String, assignee: String = "", dueDate: Date? = nil, status: ProjectTaskStatus = .planned, notes: String = "", createdAt: Date = .now,
          assigneePhone: String? = nil, assigneeTelegram: String? = nil, roomID: UUID? = nil) {
@@ -110,7 +112,7 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     fileprivate enum CodingKeys: String, CodingKey {
         case roomID
         case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram
-        case remindAt, timed, timeSetAt
+        case remindAt, timed, timeSetAt, wall
     }
 }
 
@@ -664,6 +666,7 @@ extension ProjectTask {
         assigneePhone = LossyDecoding.optional(c, .assigneePhone)
         assigneeTelegram = LossyDecoding.optional(c, .assigneeTelegram)
         roomID = LossyDecoding.optional(c, .roomID)
+        wall = LossyDecoding.optional(c, .wall)
     }
 
     /// Час срока («приедет к 8:00»); nil — у задачи только день.

@@ -70,6 +70,8 @@ private struct RoomPageBody: View {
 
     private enum Window: Identifiable {
         case rooms, style, rename, move, work, photo(UIImage)
+        /// Метка у стены: спросить, что поставить, замечание, задача.
+        case mark(Int), remark(Int), task(ProjectTask)
 
         var id: String {
             switch self {
@@ -79,9 +81,15 @@ private struct RoomPageBody: View {
             case .move: return "move"
             case .work: return "work"
             case .photo: return "photo"
+            case .mark(let wall): return "mark-\(wall)"
+            case .remark(let wall): return "remark-\(wall)"
+            case .task(let task): return "task-" + task.id.uuidString
             }
         }
     }
+
+    /// Стена, которую снимают с метки; обычное фото комнаты — без стены.
+    @State private var photoWall: Int?
 
     private enum Question: Identifiable {
         case delete, move(UUID)
@@ -115,14 +123,14 @@ private struct RoomPageBody: View {
     /// Сама комната или её раздел.
     @ViewBuilder private func page(_ facts: RoomFacts) -> some View {
         if let tab {
-            RoomFrame(plan: plan, large: tab == .dims, pins: pins, openWall: { open(.wall(plan.id, $0)) }, openPin: { open(.remark($0)) },
-                      bar: sectionBar(tab), content: content(tab, facts))
+            RoomFrame(plan: plan, large: tab == .dims, pins: pins, openWall: { open(.wall(plan.id, $0)) }, openPin: { open($0) },
+                      hold: { window = .mark($0) }, bar: sectionBar(tab), content: content(tab, facts))
                 .id(tab)
                 .maketPinned { bottom(tab, facts) }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         } else {
-            RoomHub(plan: plan, facts: facts, pins: pins, going: going, startedAt: startedAt, openWall: { open(.wall(plan.id, $0)) }, openPin: { open(.remark($0)) },
-                    press: { press($0) }, open: { show(tab: $0) }, openTime: { time = true }, bar: topBar)
+            RoomHub(plan: plan, facts: facts, pins: pins, going: going, startedAt: startedAt, openWall: { open(.wall(plan.id, $0)) }, openPin: { open($0) },
+                    hold: { window = .mark($0) }, press: { press($0) }, open: { show(tab: $0) }, openTime: { time = true }, bar: topBar)
                 .transition(.opacity)
         }
     }
@@ -140,9 +148,37 @@ private struct RoomPageBody: View {
         return deals.tasks.first { $0.status == .inProgress }.map { ($0.title, $0.dueDate) }
     }
 
-    /// Номера на макете — только замечания приёмки и только у стены с их фото.
+    /// Метки на макете: замечания, задачи и снимки — у тех стен, где их поставили.
     private var pins: [RoomMaketView.Pin] {
-        store.roomPins(plan).map { RoomMaketView.Pin(id: $0.remark.id, number: $0.remark.number, title: $0.remark.title, at: $0.at) }
+        store.roomMarks(plan).map { mark in
+            switch mark.kind {
+            case .remark(let remark): return RoomMaketView.Pin(id: mark.id, face: .remark(remark.number), title: remark.title, wall: mark.wall, at: mark.at)
+            case .task(let task): return RoomMaketView.Pin(id: mark.id, face: .task, title: task.title, wall: mark.wall, at: mark.at)
+            case .photos(let count): return RoomMaketView.Pin(id: mark.id, face: .photos(count), title: "", wall: mark.wall, at: mark.at)
+            }
+        }
+    }
+
+    private func open(_ pin: RoomMaketView.Pin) {
+        switch pin.face {
+        case .remark: open(.remark(pin.id))
+        case .task: open(.task(pin.id))
+        case .photos: open(.wall(plan.id, pin.wall))
+        }
+    }
+
+    /// «Что здесь?» → окно замечания или задачи, камера или сама стена.
+    private func put(_ choice: RoomMarkSheet.Choice, _ wall: Int) {
+        window = nil
+        switch choice {
+        case .remark: show(.remark(wall))
+        case .task:
+            var task = ProjectTask(title: "", roomID: plan.id)
+            task.wall = wall
+            show(.task(task))
+        case .photo: later { takePhoto(wall: wall) }
+        case .wall: later { open(.wall(plan.id, wall)) }
+        }
     }
 
     /// Страницу открыли ради дизайна («Сделать дизайн», «Примерить стиль»), а его нет — сразу выбор стиля.
@@ -287,7 +323,8 @@ private struct RoomPageBody: View {
 
     // MARK: Фото
 
-    private func takePhoto() {
+    private func takePhoto(wall: Int? = nil) {
+        photoWall = wall
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else { picking = true; return }
         guard !MaketCamera.blocked else { open(.cameraAccess); return }
         camera = true
@@ -334,7 +371,11 @@ private struct RoomPageBody: View {
             }
             .presentationDetents([.medium, .large])
         case .work: RoomWorkSheet(plan: plan)
-        case .photo(let image): MaketPhotoTagSheet(image: image, room: plan.id, hidden: false).presentationDetents([.medium, .large])
+        case .photo(let image): MaketPhotoTagSheet(image: image, room: plan.id, wall: photoWall, hidden: false).presentationDetents([.medium, .large])
+        case .mark(let wall): RoomMarkSheet(wall: wall) { put($0, wall) }
+        case .remark(let wall): RemarkEditor(roomID: plan.id, wall: wall)
+        case .task(let task):
+            ProjectTaskEditor(task: task, shared: store.isSharedObject, objectName: store.projectDisplayName, isNew: true, onSave: { store.saveTask($0) })
         }
     }
 
@@ -396,7 +437,8 @@ private struct RoomFrame<Bar: View, Content: View>: View {
     let large: Bool
     let pins: [RoomMaketView.Pin]
     let openWall: (Int) -> Void
-    let openPin: (UUID) -> Void
+    let openPin: (RoomMaketView.Pin) -> Void
+    let hold: (Int) -> Void
     let bar: Bar
     let content: Content
     @State private var fold = RoomFold()
@@ -415,7 +457,7 @@ private struct RoomFrame<Bar: View, Content: View>: View {
                     ZStack(alignment: .top) {
                         scroll(full)
                         if large {
-                            RoomHead(fold: fold, full: full, width: column, plan: plan, pins: pins, openWall: openWall, openPin: openPin,
+                            RoomHead(fold: fold, full: full, width: column, plan: plan, pins: pins, openWall: openWall, openPin: openPin, hold: hold,
                                      expand: { go(.top, page) }, swipe: { up in go(up ? .folded : .top, page) })
                                 .frame(maxWidth: .infinity)
                                 .background(Theme.background)
@@ -468,7 +510,8 @@ private struct RoomHead: View {
     let plan: FloorPlan
     let pins: [RoomMaketView.Pin]
     let openWall: (Int) -> Void
-    let openPin: (UUID) -> Void
+    let openPin: (RoomMaketView.Pin) -> Void
+    let hold: (Int) -> Void
     let expand: () -> Void
     /// Провели по макету вверх (true) или вниз: он сжимается и раскрывается, как будто прокрутили страницу.
     let swipe: (Bool) -> Void
@@ -486,7 +529,7 @@ private struct RoomHead: View {
         let fade: Double = 1 - Double(open) * 2
         let inset: CGFloat = 16 * (1 - open)
         HStack(spacing: 6) {
-            RoomMaketView(plan: plan, pins: pins, detailed: detailed, openWall: openWall, expand: expand, swipe: swipe, openPin: openPin)
+            RoomMaketView(plan: plan, pins: pins, detailed: detailed, openWall: openWall, expand: expand, swipe: swipe, openPin: openPin, hold: hold)
                 .frame(width: Self.small + grown)
             if !detailed { caption.opacity(fade) }
         }

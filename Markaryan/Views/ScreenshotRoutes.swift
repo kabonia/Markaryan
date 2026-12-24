@@ -1158,6 +1158,8 @@ private struct RoomShot: View {
             case "variant": if let design = room.chosenProposal { NavigationStack { RoomVariantPage(planID: room.id, proposalID: design.id) } }
             case "compare": NavigationStack { RoomComparePage(planID: room.id) }.onAppear { second(room) }
             case "room-hub": PlaceRoute(place: .room(room.id))
+            case "room-marks": PlaceRoute(place: .room(room.id)).onAppear { marks(room) }
+            case "room-mark": PlaceRoute(place: .room(room.id)).sheet(isPresented: .constant(true)) { RoomMarkSheet(wall: 0) { _ in } }
             case "room-time": RoomTimeView(plan: room) {}.onAppear { photos(room) }
             case "room-lens":
                 if let pair = store.wallLens(room.id) {
@@ -1175,6 +1177,21 @@ private struct RoomShot: View {
         for (name, hidden, days) in [("room-before", true, 40.0), ("room-clean", false, 12.0), ("room-after", false, 1.0)] {
             guard let image = UIImage(named: name) else { continue }
             _ = try? store.addProjectPhoto(image, caption: "", roomID: room.id, wall: nil, hidden: hidden, takenAt: Date().addingTimeInterval(-days * 86_400))
+        }
+    }
+
+    /// Метки у стен: замечание, задача и пара снимков.
+    private func marks(_ room: FloorPlan) {
+        guard !store.objectWorks.remarks.contains(where: { $0.roomID == room.id && $0.wall != nil }) else { return }
+        var draft = RemarkDraft(title: "Скол на углу", roomID: room.id, room: room.name)
+        draft.wall = 0
+        store.updateWorks { $0.add(draft) }
+        var task = ProjectTask(title: "Повесить карниз", roomID: room.id)
+        task.wall = 5
+        store.projectTasks.append(task)
+        for name in ["room-before", "room-clean"] {
+            guard let image = UIImage(named: name) else { continue }
+            _ = try? store.addProjectPhoto(image, caption: "", roomID: room.id, wall: 4, hidden: nil, takenAt: Date())
         }
     }
 

@@ -13,7 +13,8 @@ struct RoomHub<Bar: View>: View {
     /// Почему жёлтая кнопка сейчас не платит: ИИ ещё работает.
     let startedAt: Date?
     let openWall: (Int) -> Void
-    let openPin: (UUID) -> Void
+    let openPin: (RoomMaketView.Pin) -> Void
+    let hold: (Int) -> Void
     let press: (RoomButton) -> Void
     let open: (RoomTab) -> Void
     let openTime: () -> Void
@@ -59,8 +60,9 @@ struct RoomHub<Bar: View>: View {
                     }
                     .transition(.opacity)
             } else {
-                RoomMaketView(plan: plan, pins: pins, detailed: true, openWall: openWall, openPin: openPin)
-                    .padding(.top, picture ? 62 : 0).padding(.bottom, 22)
+                RoomMaketView(plan: plan, pins: pins, detailed: true, openWall: openWall, openPin: openPin, hold: hold)
+                    .padding(.top, picture ? 62 : 0).padding(.bottom, marked ? 22 : 44)
+                    .overlay(alignment: .bottom) { if !marked { hint } }
                     .transition(.opacity)
             }
             if picture {
@@ -68,6 +70,17 @@ struct RoomHub<Bar: View>: View {
                     .padding(.top, 6)
             }
         }
+    }
+
+    /// Метку уже ставили — подсказка больше не нужна.
+    private var marked: Bool { pins.contains { if case .photos = $0.face { return false } else { return true } } }
+
+    private var hint: some View {
+        Label("Подержите стену, чтобы поставить метку", systemImage: "hand.tap")
+            .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 20).padding(.bottom, 32)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     // MARK: Карточка

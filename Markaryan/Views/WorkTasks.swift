@@ -516,6 +516,7 @@ struct ProjectTaskEditor: View {
         task.assignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines)
         task.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         task.status = status
+        if task.roomID != room { task.wall = nil }
         task.roomID = room
         // Сначала срок, потом своё время: перенесли срок — время поехало бы вслед.
         task.dueDate = hasDueDate ? dueDate : nil

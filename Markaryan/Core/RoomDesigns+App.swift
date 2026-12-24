@@ -31,17 +31,51 @@ extension AppStore {
     /// Замечания, которые человек сам отметил на приёмке этой комнаты.
     func roomRemarks(_ planID: UUID) -> [Remark] { objectWorks.remarks.filter { $0.roomID == planID } }
 
-    /// Где на макете стоят номера незакрытых замечаний: у стены с фото «было». Стена неизвестна — номера на макете нет
-    /// (в списке замечание есть): в случайный угол не ставим.
-    func roomPins(_ plan: FloorPlan) -> [(remark: Remark, at: PlanPoint)] {
+    /// Метка на макете: замечание, задача или фото у стены.
+    struct RoomMark: Identifiable {
+        enum Kind { case remark(Remark), task(ProjectTask), photos(Int) }
+        let id: UUID
+        let kind: Kind
+        let wall: Int
+        let at: PlanPoint
+    }
+
+    /// Что стоит на макете у стен: незакрытые замечания, несделанные задачи и снимки. Стена неизвестна — метки на макете нет
+    /// (в списках всё это есть): в случайный угол не ставим.
+    func roomMarks(_ plan: FloorPlan) -> [RoomMark] {
         let walls = RoomWalls.list(plan)
-        var byWall: [Int: [Remark]] = [:]
+        var byWall: [Int: [(id: UUID, kind: RoomMark.Kind)]] = [:]
+        let shots = projectPhotos.filter { $0.roomID == plan.id && $0.wall != nil }
         for remark in roomRemarks(plan.id) where !remark.isClosed {
-            guard let photo = remark.beforePhoto, let wall = projectPhotos.first(where: { $0.id == photo && $0.roomID == plan.id })?.wall,
-                  walls.indices.contains(wall) else { continue }
-            byWall[wall, default: []].append(remark)
+            guard let wall = remark.wall ?? remark.beforePhoto.flatMap({ photo in shots.first { $0.id == photo }?.wall }) else { continue }
+            byWall[wall, default: []].append((remark.id, .remark(remark)))
         }
-        return byWall.sorted { $0.key < $1.key }.flatMap { wall, remarks in zip(remarks, walls[wall].pins(remarks.count)).map { (remark: $0, at: $1) } }
+        for task in projectTasks where task.roomID == plan.id && task.status != .done {
+            if let wall = task.wall { byWall[wall, default: []].append((task.id, .task(task))) }
+        }
+        for (wall, photos) in Dictionary(grouping: shots, by: { $0.wall ?? 0 }) {
+            if let first = photos.first { byWall[wall, default: []].append((first.id, .photos(photos.count))) }
+        }
+        return byWall.filter { walls.indices.contains($0.key) }.sorted { $0.key < $1.key }.flatMap { wall, marks in
+            zip(marks, walls[wall].pins(marks.count)).map { RoomMark(id: $0.id, kind: $0.kind, wall: wall, at: $1) }
+        }
+    }
+
+    /// Стены пронумеровались заново — метки замечаний и задач едут за ними.
+    fileprivate func renumberMarks(_ room: UUID, _ walls: [Int: Int]) {
+        if projectTasks.contains(where: { $0.roomID == room && $0.wall != nil }) {
+            projectTasks = projectTasks.map { task in
+                var kept = task
+                if task.roomID == room { kept.wall = task.wall.flatMap { walls[$0] } }
+                return kept
+            }
+        }
+        guard objectWorks.remarks.contains(where: { $0.roomID == room && $0.wall != nil }) else { return }
+        updateWorks { book in
+            for index in book.remarks.indices where book.remarks[index].roomID == room {
+                book.remarks[index].wall = book.remarks[index].wall.flatMap { walls[$0] }
+            }
+        }
     }
 
     /// Акт, с которым сейчас работают в этой комнате: пустой черновик, который приложение завело само, и «Не принято», по
@@ -248,6 +282,7 @@ extension AppStore {
                 return kept
             }
         }
+        renumberMarks(room, walls)
         MaketMeasureLog.set(MaketMeasureLog.method(fresh), for: room)
         let name = objectName(activeProjectID)
         AfterUndo { [weak self] in DataDeletionCenter.purgeScan(of: before, keeping: self?.planInAnyObject(room), projectName: name) }
@@ -266,6 +301,7 @@ extension AppStore {
         if let folder = plan.scan3D?.folder, !UserDataPaths.exists(.roomScan, key: folder) { plan.scan3D = nil }
         plan.editedAt = Date()
         updatePlanInAnyObject(plan)
+        renumberMarks(room, RoomWalls.renumbering(from: now, to: plan))
         if !link.photoWalls.isEmpty {
             projectPhotos = projectPhotos.map { photo in
                 var kept = photo

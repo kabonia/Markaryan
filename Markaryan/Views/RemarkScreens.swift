@@ -355,6 +355,8 @@ struct RemarkEditor: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     var roomID: UUID? = nil
+    /// Стена, у которой поставили метку на макете комнаты.
+    var wall: Int? = nil
     /// Окном каркаса (AppWindow): стек и «Закрыть» уже есть; листом — свой стек и «Отмена».
     var embedded = false
     /// Правим прежнее замечание.
@@ -429,6 +431,7 @@ struct RemarkEditor: View {
         } else {
             let room = roomID ?? (point == nil && store.floorPlans.count == 1 ? store.floorPlans.first?.id : nil)
             draft = store.remarkDraft(in: room != nil || point != nil ? store.acceptancePlace(room) : nil, point: point)
+            draft.wall = wall
             guard CameraAccess.ready else { start = draft; return }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
@@ -514,6 +517,7 @@ struct RemarkEditor: View {
     }
 
     private func room(_ id: UUID?, _ name: String) {
+        if draft.roomID != id { draft.wall = nil }
         draft.roomID = id
         draft.room = name
         // Мастера ещё не выбрали — предложим того, кто работал в этой комнате.
@@ -597,7 +601,7 @@ struct RemarkEditor: View {
         var saved = draft
         if let photo {
             do {
-                saved.photo = try store.addProjectPhoto(photo.image, caption: draft.cleanTitle, roomID: draft.roomID, wall: nil, hidden: nil, takenAt: photo.takenAt)
+                saved.photo = try store.addProjectPhoto(photo.image, caption: draft.cleanTitle, roomID: draft.roomID, wall: draft.wall, hidden: nil, takenAt: photo.takenAt)
             } catch {
                 HelperCenter.shared.failed(error)
                 return
