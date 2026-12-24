@@ -11,6 +11,8 @@ struct FileGroup<Actions: View>: View {
     let ownerName: ((FileEntry) -> String)?
     /// Режим «Выбрать»: отмеченные; nil — обычный список.
     let selected: Set<String>?
+    /// Рендеры — крупно: первый во всю ширину, остальные по два, название прямо на картинке.
+    var large = false
     let open: (FileEntry) -> Void
     @ViewBuilder let actions: (FileEntry) -> Actions
 
@@ -24,7 +26,12 @@ struct FileGroup<Actions: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(walks) { entry in wide(entry) }
-            if !tiles.isEmpty {
+            if large, let first = tiles.first {
+                tile(first, ratio: 1.36)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 2), spacing: 8) {
+                    ForEach(tiles.dropFirst()) { entry in tile(entry, ratio: 0.88) }
+                }
+            } else if !tiles.isEmpty {
                 LazyVGrid(columns: columns, spacing: 8) { ForEach(tiles) { entry in tile(entry) } }
             }
             if !rows.isEmpty {
@@ -39,9 +46,9 @@ struct FileGroup<Actions: View>: View {
 
     // MARK: Плитка
 
-    private func tile(_ entry: FileEntry) -> some View {
+    private func tile(_ entry: FileEntry, ratio: CGFloat = 1) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button { open(entry) } label: { face(entry) }
+            Button { open(entry) } label: { face(entry, ratio: ratio) }
                 .buttonStyle(PressScaleStyle(scale: 0.97))
                 .accessibilityLabel(Text(verbatim: spoken(entry)))
                 .accessibilityAddTraits(isOn(entry) ? .isSelected : [])
@@ -53,15 +60,26 @@ struct FileGroup<Actions: View>: View {
         }
     }
 
-    private func face(_ entry: FileEntry) -> some View {
+    private func face(_ entry: FileEntry, ratio: CGFloat) -> some View {
         Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay { picture(entry, pixel: 500) }
+            .aspectRatio(ratio, contentMode: .fit)
+            .overlay { picture(entry, pixel: large ? 1000 : 500) }
             .overlay { if entry.isVideo { FilePlayMark() } }
-            .overlay(alignment: .bottomLeading) { tag(entry).padding(6) }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .overlay(alignment: .bottomLeading) { if large { caption(entry) } else { tag(entry).padding(6) } }
+            .clipShape(RoundedRectangle(cornerRadius: large ? 22 : Theme.Radius.tile, style: .continuous))
             .overlay { frame(entry) }
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+    }
+
+    /// Название поверх низа картинки; метка «Сделано ИИ» — над ним.
+    private func caption(_ entry: FileEntry) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            tag(entry)
+            Text(verbatim: entry.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(2).multilineTextAlignment(.leading)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .bottom) { LinearGradient(colors: [.clear, .black.opacity(0.62)], startPoint: .top, endPoint: .bottom) }
     }
 
     @ViewBuilder private func picture(_ entry: FileEntry, pixel: CGFloat) -> some View {
@@ -77,7 +95,7 @@ struct FileGroup<Actions: View>: View {
     }
 
     @ViewBuilder private func frame(_ entry: FileEntry) -> some View {
-        if isOn(entry) { RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(Theme.fill, lineWidth: 4) }
+        if isOn(entry) { RoundedRectangle(cornerRadius: large ? 22 : Theme.Radius.tile, style: .continuous).strokeBorder(Theme.fill, lineWidth: 4) }
     }
 
     private func isOn(_ entry: FileEntry) -> Bool { selected?.contains(entry.id) == true }

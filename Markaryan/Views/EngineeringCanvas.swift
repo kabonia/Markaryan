@@ -137,6 +137,8 @@ struct EngineeringCanvas: View {
     let asked: Set<String>
     /// Ошибки проверки — метками, пока открыта «Проверка».
     let errors: [EngIssue]
+    /// Комнаты, где погаснет от выбранного автомата щитка.
+    var lit: Set<UUID> = []
     @Binding var viewport: EngViewport
     let insets: EdgeInsets
     /// Поля, внутри которых должно оставаться выбранное место.
@@ -331,6 +333,7 @@ struct EngineeringCanvas: View {
             floor.addLines(room.outline.map { projection.point($0, z: 0) })
             floor.closeSubpath()
             context.fill(floor, with: .color(EngPalette.floor))
+            if lit.contains(room.id) { context.fill(floor, with: .color(Theme.accent.opacity(0.45))) }
             if !threeD { drawFurniture(room, context, projection) }
         }
         // Стены: в 2D — толстая линия с проёмами, в 3D — прозрачные грани до потолка («рентген»).

@@ -213,7 +213,7 @@ struct FilesView: View {
             } else {
                 SectionHeader(title, inCard: true)
             }
-            FileGroup(entries: entries, ownerName: scope == .all ? { ownerName($0) } : nil, selected: selecting ? selected : nil,
+            FileGroup(entries: entries, ownerName: scope == .all ? { ownerName($0) } : nil, selected: selecting ? selected : nil, large: shelf == .pictures,
                       open: { tap($0, in: list) }) { entryMenu($0) }
         }
     }

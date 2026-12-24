@@ -36,7 +36,7 @@ struct ObjectPassportView: View {
                 }
                 if let measured {
                     Button { Haptics.selection(); store.passport.area = measured } label: {
-                        Label(String(format: "Вписать по обмеру: %@ м²".tr, measured), systemImage: "ruler")
+                        Label(String(format: "Вписать по обмеру: %@ м²".tr, measured).held, systemImage: "ruler")
                     }
                 }
                 Picker("Что сейчас делают", selection: $store.passport.stage) { ForEach(stages, id: \.self) { Text($0.tr).tag($0) } }

@@ -124,6 +124,8 @@ struct ObjectCard: View {
     /// «Ждут вас» — только в «Моих объектах»; в архиве они ни к чему.
     var full = true
     @EnvironmentObject private var store: AppStore
+    /// Крупный шрифт — выше карточка: имя не залезает под кнопки сверху.
+    @ScaledMetric(relativeTo: .title2) private var tall: CGFloat = 172
 
     private var waiting: Int {
         guard full else { return 0 }
@@ -133,7 +135,7 @@ struct ObjectCard: View {
     var body: some View {
         let line = ObjectLine(object, store), waiting = self.waiting
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        Color.clear.frame(height: 172)
+        Color.clear.frame(height: min(tall, 260))
             .overlay { ObjectCover(object: object) }
             .overlay {
                 LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.3), .init(color: Color.black.opacity(0.78), location: 1)], startPoint: .top, endPoint: .bottom)

@@ -1,3 +1,4 @@
+import PDFKit
 import SwiftUI
 
 // MARK: - «Документы»: единственный список бумаг объекта
@@ -18,9 +19,11 @@ struct DocumentsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if store.floorPlans.isEmpty { needRoom }
+                let input = input
                 ForEach(ObjectDocs.sections(input), id: \.section) { part in
                     section(part.section, part.rows)
                 }
+                whole(ObjectDocs.whole(input))
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
@@ -59,10 +62,44 @@ struct DocumentsView: View {
             SectionHeader(section.title)
             MaketActionGroup {
                 ForEach(rows) { row in
-                    MaketActionRow(symbol: row.symbol, title: row.title, detail: row.note, value: row.badge.isEmpty ? nil : row.badge,
+                    MaketActionRow(symbol: row.symbol, title: row.title, detail: row.note, value: value(row), valueKind: row.waits == .you ? .assistant : .neutral,
                                    disabledReason: row.problem, priceKind: price(row.open), separator: row.id != rows.last?.id) { go(row.open) }
                 }
             }
+        }
+    }
+
+    /// Справа: формат файла или чья подпись нужна.
+    private func value(_ row: ObjectDoc) -> String? {
+        switch row.waits {
+        case .you: return "подписать"
+        case .them: return "ждём"
+        case nil: return row.badge.isEmpty ? nil : row.badge
+        }
+    }
+
+    /// Все бумаги объекта одним PDF: себе в архив или покупателю квартиры.
+    @ViewBuilder private func whole(_ parts: [ObjectDocs.Part]) -> some View {
+        if !parts.isEmpty {
+            Button {
+                Haptics.tap()
+                go(.whole)
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Всё одним файлом").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(verbatim: String(format: "В нём %@. Пригодится при продаже квартиры".tr, ScreenText.list(parts.map(\.title.tr))))
+                            .font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                }
+                .padding(16)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
         }
     }
 
@@ -90,6 +127,7 @@ struct DocumentsView: View {
         }
         input.acts = acts
         input.contracts = store.contractDocs.map { ObjectDocs.Item(id: $0.id, title: $0.title, note: $0.note) }
+        input.sentContracts = Set(store.contracts.filter { $0.state == .sent }.map(\.id))
         input.payments = !store.paymentStages.isEmpty
         input.proposals = proposals.map { record in
             let who = record.customer.isEmpty ? "" : record.customer.summary
@@ -184,13 +222,14 @@ struct DocumentsView: View {
         case .presentation(let id):
             if let url = presentations[id] { preview = DocPreview(title: "Презентация", source: .file(url)) }
         case .programs: open(.cad)
+        case .whole: preview = DocPreview(title: "Всё одним файлом", source: .whole)
         }
     }
 }
 
 /// Документ, который открыли посмотреть: готовый файл или тот, что соберём сейчас.
 struct DocPreview: Identifiable, Hashable {
-    enum Source: Hashable { case file(URL), make(SendFormat) }
+    enum Source: Hashable { case file(URL), make(SendFormat), whole }
 
     /// Русский ключ.
     let title: String
@@ -231,7 +270,7 @@ struct DocPreviewPage: View {
 
     private func send(_ url: URL) {
         switch doc.source {
-        case .file: ContactActions.share([url])
+        case .file, .whole: ContactActions.share([url])
         case .make(let format): open(.sendFile(format.rawValue))
         }
     }
@@ -242,6 +281,11 @@ struct DocPreviewPage: View {
         switch doc.source {
         case .file(let ready):
             url = ready
+        case .whole:
+            do { url = try await DocBundle.make(store) } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+            }
         case .make(let format):
             let maker = SendMaker(store: store, plans: store.floorPlans, name: store.projectDisplayName, part: false, place: .document(format), recipient: .me,
                                   kit: .owner, docEstimate: ExportSendSheet.docEstimate(store), pictures: [])
@@ -254,5 +298,51 @@ struct DocPreviewPage: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// «Всё одним файлом»: чертежи, смета, подписанные акты и фото скрытых работ — страницы подряд в одном PDF.
+@MainActor enum DocBundle {
+    static func make(_ store: AppStore) async throws -> URL {
+        let estimate = ExportSendSheet.docEstimate(store)
+        var files: [URL] = []
+        func add(_ format: SendFormat) async throws {
+            let maker = SendMaker(store: store, plans: store.floorPlans, name: store.projectDisplayName, part: false, place: .document(format), recipient: .me,
+                                  kit: .owner, docEstimate: estimate, pictures: [])
+            for case .file(let url) in try await maker.files(format) { files.append(url) }
+            try Task.checkCancellation()
+        }
+        if !store.floorPlans.isEmpty { try await add(.drawings) }
+        var context = SendContext(rooms: store.floorPlans.count)
+        context.docEstimate = estimate != nil
+        context.budgetLines = store.budgetItems.filter { $0.included && $0.planned > 0 }.count
+        if SendKit.problem(.smeta, for: .me, in: context) == nil { try await add(.smeta) }
+        // Акты одной комнаты называются одинаково — забираем сразу, пока следующий не лёг на то же место.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bundle-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (index, act) in store.objectWorks.acts.filter({ $0.isSigned && !$0.refused }).sorted(by: { $0.date < $1.date }).enumerated() {
+            guard let url = AcceptanceActPDF.make(act: act, store: store) else { continue }
+            let own = folder.appendingPathComponent("\(index).pdf")
+            try FileManager.default.moveItem(at: url, to: own)
+            files.append(own)
+        }
+        if store.projectPhotos.contains(where: { $0.hidden == true }) { try await add(.act) }
+        let name = DrawingFileName.clean("Всё по объекту".tr + " — " + store.projectDisplayName) + ".pdf"
+        let parts = files
+        return try await Task.detached(priority: .userInitiated) { try join(parts, name: name) }.value
+    }
+
+    nonisolated private static func join(_ files: [URL], name: String) throws -> URL {
+        let whole = PDFDocument()
+        for file in files {
+            guard let part = PDFDocument(url: file) else { throw CocoaError(.fileReadCorruptFile) }
+            for index in 0..<part.pageCount {
+                if let page = part.page(at: index) { whole.insert(page, at: whole.pageCount) }
+            }
+        }
+        let url = ExportFiles.url(name)
+        guard whole.pageCount > 0, whole.write(to: url) else { throw CocoaError(.fileWriteUnknown) }
+        return url
     }
 }

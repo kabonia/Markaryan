@@ -431,7 +431,7 @@ struct FlowLayout: Layout {
         for row in rows(subviews, bounds.width) {
             var x = bounds.minX + (centered ? max(0, (bounds.width - row.width) / 2) : 0)
             for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = Self.whole(subviews[index])
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -439,12 +439,18 @@ struct FlowLayout: Layout {
         }
     }
 
+    /// Размер до целых точек вверх: из‑за доли точки слово обрывалось многоточием — «Моск…».
+    private static func whole(_ view: LayoutSubview) -> CGSize {
+        let size = view.sizeThatFits(.unspecified)
+        return CGSize(width: size.width.rounded(.up) + 1, height: size.height.rounded(.up))
+    }
+
     private struct Row { var items: [Int] = [], width: CGFloat = 0, height: CGFloat = 0 }
 
     private func rows(_ subviews: Subviews, _ maxWidth: CGFloat) -> [Row] {
         var out = [Row()]
         for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = Self.whole(subview)
             if !out[out.count - 1].items.isEmpty, out[out.count - 1].width + spacing + size.width > maxWidth { out.append(Row()) }
             out[out.count - 1].width += (out[out.count - 1].items.isEmpty ? 0 : spacing) + size.width
             out[out.count - 1].height = max(out[out.count - 1].height, size.height)

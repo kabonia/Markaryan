@@ -29,7 +29,7 @@ struct SendProgramsSection: View {
                 if open { rows }
             }
             if open {
-                Text("Делаете ремонт сами — эти файлы не нужны: хватит «Чертежей PDF».").captionStyle().fixedSize(horizontal: false, vertical: true)
+                Text("Не знаете, какой нужен? Отправьте DXF: его открывают почти все программы. Делаете ремонт сами — хватит «Чертежей PDF».").captionStyle().fixedSize(horizontal: false, vertical: true)
             }
         }
         .task(id: Loading(open: open, scope: scope, rooms: plans.map(\.id))) {

@@ -266,20 +266,32 @@ docs.estimates = [.init(id: "e1", title: "Смета кухни", note: "12 де
 docs.acts = [.init(id: UUID(), title: "Кухня", note: "принято 12 декабря", state: .signed), .init(id: UUID(), title: "Спальня", note: "", state: .refused),
              .init(id: UUID(), title: "Ванная", note: "", state: .waitsMaster), .init(id: UUID(), title: "Прихожая", note: "", state: .waitsOwner)]
 let deal = UUID()
-docs.contracts = [.init(id: deal, title: "Договор № 1 — Олег, плитка", note: "ждёт подписи")]
+let sent = UUID()
+docs.contracts = [.init(id: deal, title: "Договор № 1 — Олег, плитка", note: "подписан"), .init(id: sent, title: "Договор № 2 — Марат, электрика", note: "отправлен")]
+docs.sentContracts = [sent]
 docs.proposals = [.init(id: UUID(), title: "Предложение № 3", note: "987 654 ₽")]
 let shelves = ObjectDocs.sections(docs)
 func opened(_ section: ObjectDocs.Section) -> [ObjectDoc] { shelves.first { $0.section == section }?.rows ?? [] }
-check(shelves.map(\.section.title) == ["Чертежи", "Сметы", "Акты", "Договор", "Предложения и презентации", "Для программ (CAD)"], "Drawings, estimates, acts, the contract, proposals — one screen")
+check(shelves.map(\.section.title) == ["Ждут подписи", "Чертежи", "Сметы", "Акты", "Договор", "Предложения и презентации", "Для программ (CAD)"], "Drawings, estimates, acts, the contract, proposals — one screen")
 var paid = ObjectDocs.Input()
 paid.payments = true
 check(opened(.contract).map(\.open) == [.contract(deal), .contracts, .payments] && ObjectDocs.rows(.contract, paid).map(\.open) == [.contracts, .payments],
       "The contract: the ready one first, then a new one and the payments")
 check(ObjectDocs.rows(.contract, ObjectDocs.Input()).map(\.title) == ["Договор с мастером"], "No contract yet — one clear row, not an empty section")
-// Акты: чего ждём — первым, подписанные — ниже.
-check(opened(.acts).map(\.title) == ["Ванная", "Прихожая", "Спальня", "Кухня", "Принять работу", "Акт скрытых работ"]
-      && opened(.acts).prefix(4).map(\.note) == ["ждёт подписи мастера", "ждёт вашей подписи", "не принято", "принято 12 декабря"]
-      && opened(.acts).prefix(4).map(\.badge) == ["", "", "", "PDF"], "Half-signed acts are first and say whose signature is missing")
+// Ждут подписи — первым разделом: сначала ваши, потом чужие; подписанные и отказ — в «Актах».
+check(opened(.waiting).map(\.title) == ["Прихожая", "Ванная", "Договор № 2 — Марат, электрика"] && opened(.waiting).map(\.waits) == [.you, .them, .them],
+      "Papers without a signature are on top, yours first")
+check(opened(.acts).map(\.title) == ["Спальня", "Кухня", "Принять работу", "Акт скрытых работ"]
+      && opened(.acts).prefix(2).map(\.note) == ["не принято", "принято 12 декабря"] && opened(.acts).prefix(2).map(\.badge) == ["", "PDF"], "Finished acts are below")
+check(!ObjectDocs.sections(paid).contains { $0.section == .waiting }, "Nothing to sign — no empty section")
+// Всё одним файлом: только то, что уже есть.
+check(ObjectDocs.whole(ObjectDocs.Input()).isEmpty, "An empty object has nothing to join")
+var archive = docs
+archive.context.hiddenPhotos = 2
+check(ObjectDocs.whole(archive) == [.drawings, .estimate, .acts, .hidden], "One file: drawings, the estimate, signed acts and hidden works")
+archive.acts = archive.acts.filter { $0.state != .signed }
+archive.context.hiddenPhotos = 0
+check(ObjectDocs.whole(archive) == [.drawings, .estimate], "Unsigned acts and missing photos stay out")
 typealias ActState = ObjectDocs.Act.State
 check(ObjectDocs.Act.state(owner: true, master: false, refused: false) == ActState.waitsMaster && ObjectDocs.Act.state(owner: false, master: true, refused: false) == ActState.waitsOwner
       && ObjectDocs.Act.state(owner: true, master: true, refused: false) == ActState.signed && ObjectDocs.Act.state(owner: true, master: true, refused: true) == ActState.refused

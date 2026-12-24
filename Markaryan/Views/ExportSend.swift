@@ -214,13 +214,13 @@ struct ExportSendSheet: View {
             HStack(spacing: 10) {
                 MWAvatar(name: item.name, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name).font(.headline).lineLimit(1)
-                    Text(item.recipient.name.tr).font(.footnote).foregroundStyle(on ? Theme.onAccent : Theme.muted).lineLimit(1)
+                    Text(item.name).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(item.recipient.name.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
             .padding(.leading, 8).padding(.trailing, 14)
-            .frame(minHeight: 60)
-            .maketChoice(on, limit: 14)
+            .frame(minHeight: 64)
+            .modifier(SendTilePlate(on: on))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -242,12 +242,12 @@ struct ExportSendSheet: View {
 
     private func tileFace(_ symbol: String, _ title: String, on: Bool) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.title3.weight(.semibold)).frame(height: 26).accessibilityHidden(true)
-            Text(title.tr).font(.subheadline.weight(.semibold)).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+            Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.accent).frame(height: 26).accessibilityHidden(true)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 78, maxHeight: .infinity)
-        .maketChoice(on, limit: 14)
+        .frame(maxWidth: .infinity, minHeight: 82, maxHeight: .infinity)
+        .modifier(SendTilePlate(on: on))
         .contentShape(Rectangle())
     }
 
@@ -512,5 +512,15 @@ struct SendCheckRow: View {
         .disabled(reason != nil)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Плитка получателя: тёмная плашка, выбранный — в жёлтой рамке, как открытый объект.
+private struct SendTilePlate: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        content.background(Theme.panel, in: shape).overlay { if on { shape.strokeBorder(Theme.fill, lineWidth: 2.5) } }
     }
 }

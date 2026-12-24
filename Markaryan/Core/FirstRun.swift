@@ -292,7 +292,7 @@ extension String {
             // Последнее короткое слово тоже не висит одно: «минут пять» держатся вместе.
             let last = index == words.count - 2 && words[index + 1].count <= 5 && word.count <= 8
             let next = words[index + 1]
-            let small = !ends && !bare.isEmpty && (bare.count <= 2 || bare.allSatisfy(\.isNumber))
+            let small = !ends && !bare.isEmpty && (bare.count <= 2 || bare.allSatisfy { $0.isNumber || ",.×".contains($0) })
             out += small || last || next == "—" ? "\u{00A0}" : " "
         }
         return out

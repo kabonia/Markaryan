@@ -814,22 +814,43 @@ struct ParcelStage: View {
             _ = turn
             guard mode == .move else { return }
             if let building = plan.buildings.first(where: { $0.id == selected }) { gaps(building, plan, context) }
-            // Подписи не налезают друг на друга: первой — выбранная, потом те, что стоят не там, дальше крупные. Дерево узнают и так.
+            // Подписи не налезают друг на друга: первой — выбранная, потом те, что стоят не там, дальше крупные.
             var taken: [CGRect] = []
-            let marked = plan.buildings.map { building in (building, on: building.id == selected, bad: !ParcelRules.fits(building, in: plan) || clashes(building, plan)) }
-                .filter { $0.0.kind != .tree || $0.on || $0.bad }
-                .sorted { a, b in (a.on ? 2 : a.bad ? 1 : 0, a.0.width * a.0.length) > (b.on ? 2 : b.bad ? 1 : 0, b.0.width * b.0.length) }
-            for (building, on, bad) in marked {
-                let height = ParcelModelsHeight.top(building.kind)
-                guard let at = model.point(building.center, height: height) else { continue }
-                let place = plateFrame(words.tr(building.kind.title), at, context)
-                guard on || !taken.contains(where: { $0.intersects(place) }) else { continue }
-                taken.append(place)
-                plate(words.tr(building.kind.title), at, context, fill: bad ? Theme.sceneDanger : on ? Theme.sceneAccent : Theme.photoTag.opacity(0.82),
-                      ink: bad ? Theme.onScene : on ? Theme.onAccent : Theme.onScene)
-            }
+            for mark in ordered(plan) { name(mark, &taken, context) }
         }
         .accessibilityHidden(true)
+    }
+
+    /// Подпись постройки: выбрана ли и стоит ли не там.
+    private struct Mark {
+        let building: ParcelBuilding
+        let on: Bool
+        let bad: Bool
+        var rank: Int { on ? 2 : bad ? 1 : 0 }
+        var area: Double { building.width * building.length }
+    }
+
+    /// Дерево узнают и без подписи — подписываем, только если его выбрали или оно мешает.
+    private func ordered(_ plan: ParcelPlan) -> [Mark] {
+        var marks: [Mark] = []
+        for building in plan.buildings {
+            let on = building.id == selected
+            let bad = !ParcelRules.fits(building, in: plan) || clashes(building, plan)
+            if building.kind == .tree && !on && !bad { continue }
+            marks.append(Mark(building: building, on: on, bad: bad))
+        }
+        return marks.sorted { a, b in a.rank == b.rank ? a.area > b.area : a.rank > b.rank }
+    }
+
+    private func name(_ mark: Mark, _ taken: inout [CGRect], _ context: GraphicsContext) {
+        let kind = mark.building.kind, title = words.tr(kind.title)
+        guard let at = model.point(mark.building.center, height: ParcelModelsHeight.top(kind)) else { return }
+        let place = plateFrame(title, at, context)
+        guard mark.on || !taken.contains(where: { $0.intersects(place) }) else { return }
+        taken.append(place)
+        let fill: Color = mark.bad ? Theme.sceneDanger : mark.on ? Theme.sceneAccent : Theme.photoTag.opacity(0.82)
+        let ink: Color = mark.on && !mark.bad ? Theme.onAccent : Theme.onScene
+        plate(title, at, context, fill: fill, ink: ink)
     }
 
     private func clashes(_ building: ParcelBuilding, _ plan: ParcelPlan) -> Bool {

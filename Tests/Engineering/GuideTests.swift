@@ -20,6 +20,49 @@ func guideTests() {
     wallTests()
     moneyTests()
     estimateTests()
+    stripTests()
+}
+
+// MARK: Щиток как в жизни и наклейки
+
+private func stripTests() {
+    let cases: [(String, EngineeringPlan)] = [("flat", flat), ("us", usFlat), ("villa", villaGround)]
+    for (name, plan) in cases {
+        guard let panel = plan.panel else { check(false, "Strip \(name): panel"); continue }
+        let items = PanelStrip.items(panel)
+        check(items.first?.kind == .main, "Strip \(name): the main breaker is first")
+        check(items.reduce(0) { $0 + $1.modules } == panel.modules, "Strip \(name): widths add up to the panel's modules")
+        check(items.compactMap(\.circuit).sorted() == panel.circuits.map(\.number).sorted(), "Strip \(name): every circuit once")
+        check(Set(items.map(\.id)).count == items.count, "Strip \(name): no repeated devices")
+        for rcd in panel.rcds {
+            guard let at = items.firstIndex(where: { $0.kind == .rcd(rcd.number) }) else { check(false, "Strip \(name): RCD \(rcd.number)"); continue }
+            let next = items[(at + 1)...].prefix(rcd.circuits.count).compactMap(\.circuit)
+            check(Set(next) == Set(rcd.circuits), "Strip \(name): circuits stand right after their RCD")
+            check(Set(PanelStrip.off(items[at], panel).map(\.number)) == Set(rcd.circuits), "Strip \(name): an RCD turns off its own circuits")
+        }
+        check(PanelStrip.off(items[0], panel).count == panel.circuits.count, "Strip \(name): the main breaker turns off everything")
+        if let last = items.last(where: { $0.circuit != nil }) {
+            check(PanelStrip.off(last, panel).map(\.number) == [last.circuit ?? -1], "Strip \(name): a breaker turns off one circuit")
+        }
+        let rows = PanelStrip.rows(items)
+        let kept: Bool = Array(rows.joined()) == items
+        let narrow: Bool = rows.allSatisfy { row in row.reduce(0) { $0 + $1.modules } <= 12 }
+        check(kept && narrow, "Strip \(name): rails keep order and hold 12 modules")
+        let sheet = PanelStickers(panel)
+        var stuck: [PanelStrip.Item] = []
+        var inside = true, real = true
+        for strip in sheet.strips {
+            stuck += strip.cells.map(\.item)
+            if strip.x + strip.width > PanelStickers.sheet.width - PanelStickers.margin { inside = false }
+            if strip.y + PanelStickers.stripHeight > PanelStickers.sheet.height - PanelStickers.margin { inside = false }
+            for cell in strip.cells where abs(cell.width - Double(cell.item.modules) * 17.5) > 1e-9 { real = false }
+        }
+        check(stuck == items, "Stickers \(name): one for every device")
+        check(inside, "Stickers \(name): fit on A4")
+        check(real, "Stickers \(name): real width")
+    }
+    let wide = (0..<60).map { PanelStrip.Item(kind: .circuit($0), modules: $0 % 3 + 1) }
+    check(PanelStrip.rows(wide).allSatisfy { !$0.isEmpty } && PanelStrip.rows([]).isEmpty, "Strip: no empty rails")
 }
 
 private func planned(_ plans: [FloorPlan], _ edits: EngineeringEdits = EngineeringEdits(), _ options: EngineeringOptions = EngineeringOptions(),

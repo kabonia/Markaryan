@@ -263,6 +263,8 @@ struct EngineeringScreen: View {
     @State private var level = 0
     @State private var threeD = false
     @State private var tab: EngineeringTab = .layers
+    /// Автомат, которого коснулись на щитке.
+    @State private var breaker: PanelStrip.Kind?
     @State private var expanded = false
     @State private var selection: EngSelection?
     @State private var mode: EngMode = .look
@@ -356,6 +358,7 @@ struct EngineeringScreen: View {
         .helperScreen("Электрика и трубы")
         .onAppear(perform: load)
         .onChange(of: store.activeProjectID) { _, _ in load() }
+        .onChange(of: breaker) { _, kind in follow(kind) }
         .task(id: computeKey) { await compute() }
         .task(id: wallKey) { await readWall() }
         .navigationDestination(item: $pushed) { step in PlaceView(step.place) }
@@ -397,6 +400,7 @@ struct EngineeringScreen: View {
         // Другой объект — другая схема: прежний план, выбор и режим к нему не относятся.
         ready = nil
         selection = nil
+        breaker = nil
         mode = .look
         asked = []
         viewport = EngViewport()
@@ -702,7 +706,7 @@ struct EngineeringScreen: View {
             let safe = EdgeInsets(top: topHeight + 40, leading: 40, bottom: selection == nil ? bottom : cardHeight + 44, trailing: m.side + 40)
             EngineeringCanvas(plan: result, level: level, layers: visible, threeD: threeD, selection: selection, mark: ready?.mark(selection),
                               walls: mode == .walls && !threeD ? walls(result) : [], editing: mode == .move && !threeD, asked: asked,
-                              errors: tab == .lint ? result.errors : [], viewport: $viewport, insets: insets, safe: safe,
+                              errors: tab == .lint ? result.errors : [], lit: litRooms(result), viewport: $viewport, insets: insets, safe: safe,
                               onSelect: { selection = $0 }, onMove: { move($0, to: $1) })
                 .ignoresSafeArea(edges: .bottom)
         } else {
@@ -915,7 +919,7 @@ struct EngineeringScreen: View {
             case .layers:
                 EngineeringLayersPane(plan: ready.plan, level: level, visible: $visible, onSettings: { window = .settings })
             case .panel:
-                EngineeringPanelPane(plan: ready.plan)
+                EngineeringPanelPane(plan: ready.plan, title: title, picked: $breaker)
             case .lint:
                 EngineeringLintPane(plan: ready.plan, review: ready.review, demo: isDemo, onShow: { group in show(.issue(group: group.id, index: 0)) },
                                     onSend: { who in send(SendRecipient(who)) })
@@ -927,6 +931,19 @@ struct EngineeringScreen: View {
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(30)
         }
+    }
+
+    /// Комнаты выбранного автомата — пока открыт «Щиток». Вводной и реле гасят всё — красить весь план незачем.
+    private func litRooms(_ plan: EngineeringPlan) -> Set<UUID> {
+        guard tab == .panel, let panel = plan.panel, let item = PanelStrip.items(panel).first(where: { $0.kind == breaker }),
+              item.kind != .main, item.kind != .relay else { return [] }
+        return PanelStrip.rooms(item, panel)
+    }
+
+    /// Линия на другом этаже — показываем её этаж.
+    private func follow(_ kind: PanelStrip.Kind?) {
+        guard case .circuit(let number) = kind, let circuit = ready?.plan.panel?.circuits.first(where: { $0.number == number }) else { return }
+        if circuit.level != level, ready?.plan.levels.contains(circuit.level) == true { level = circuit.level }
     }
 
     /// Место замечания на плане: его этаж, сеть и комната.

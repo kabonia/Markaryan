@@ -196,11 +196,16 @@ struct ParcelView: View {
                 MaketButton(title: "Добавить", icon: "plus", primary: false, fill: true) { step = .kinds }
             }
             .disabled(placing)
-            HStack(spacing: 22) {
-                MaketLink("Границы участка") { inner = .borders }
-                if house == nil || !list.isEmpty { MaketLink("Все отступы") { inner = .gaps } } else { MaketLink("Отправить план") { step = .send } }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 22) { links(clean: list.isEmpty && house != nil) }.fixedSize(horizontal: true, vertical: false)
+                VStack(spacing: 0) { links(clean: list.isEmpty && house != nil) }
             }
         }
+    }
+
+    @ViewBuilder private func links(clean: Bool) -> some View {
+        MaketLink("Границы участка") { inner = .borders }
+        if clean { MaketLink("Отправить план") { step = .send } } else { MaketLink("Все отступы") { inner = .gaps } }
     }
 
     private func panelWords(_ title: String, _ note: String, bad: Bool) -> some View {

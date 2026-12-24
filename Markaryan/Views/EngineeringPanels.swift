@@ -468,12 +468,23 @@ struct EngineeringLayersPane: View {
 
 struct EngineeringPanelPane: View {
     let plan: EngineeringPlan
+    /// Чьё — для имени файла с наклейками.
+    var title = ""
+    /// Автомат под пальцем: его комнаты подсвечены на плане.
+    @Binding var picked: PanelStrip.Kind?
 
     var body: some View {
         if let panel = plan.panel {
             VStack(alignment: .leading, spacing: 14) {
-                intro
+                PanelStripView(panel: panel, picked: $picked)
+                answer(panel)
+                MaketActionGroup {
+                    MaketActionRow(symbol: "printer", title: panel.standard == .us ? "Список линий на дверцу" : "Наклейки на щиток",
+                                   detail: panel.standard == .us ? "распечатать и наклеить" : "распечатать подписи в размер автоматов") { print(panel) }
+                }
                 header(panel)
+                Text("Схема для электрика").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 4)
+                intro
                 diagram(panel)
                 groups(panel)
                 VStack(alignment: .leading, spacing: 8) {
@@ -484,9 +495,34 @@ struct EngineeringPanelPane: View {
                 .padding(12)
                 .softCard(radius: 18)
             }
+            .onAppear {
+                // Сразу видно, как это работает: выбрана линия мощного прибора, а нет её — первая.
+                guard picked == nil else { return }
+                picked = (panel.circuits.first { $0.duty.dedicated } ?? panel.circuits.first).map { .circuit($0.number) }
+            }
         } else {
             Text("Щит появится, когда в объекте будут комнаты с дверями.").font(.subheadline).foregroundStyle(Theme.muted)
         }
+    }
+
+    /// Что выключит выбранный автомат — простыми словами.
+    @ViewBuilder private func answer(_ panel: EngPanel) -> some View {
+        let item = PanelStrip.items(panel).first { $0.kind == picked }
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: item.map { PanelWords.name($0, panel) } ?? "Коснитесь автомата".tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(verbatim: item.map { PanelWords.explain($0, panel) } ?? "Покажем, что он выключит, и подсветим комнату на плане".tr)
+                .font(.subheadline).foregroundStyle(Theme.muted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func print(_ panel: EngPanel) {
+        guard let url = PanelStickersPDF.make(panel, title: title) else { return }
+        ContactActions.share([url])
     }
 
     /// Что это за схема и что с ней делать — до автоматов и сечений.
@@ -635,7 +671,9 @@ struct EngineeringPanelPane: View {
         VStack(spacing: 0) {
             ForEach(panel.circuits) { circuit in
                 HStack(alignment: .top, spacing: 10) {
-                    Text(verbatim: "\(circuit.number)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).frame(width: 24)
+                    Text(verbatim: "\(circuit.number)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(picked == .circuit(circuit.number) ? Theme.onAccent : Theme.ink).frame(width: 28, height: 24)
+                        .background { if picked == .circuit(circuit.number) { Capsule().fill(Theme.fill) } }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: EngText.circuit(circuit)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(verbatim: [circuit.breakerTitle + protection(circuit), circuit.cable,
@@ -646,6 +684,12 @@ struct EngineeringPanelPane: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.2)) { picked = .circuit(circuit.number) }
+                }
+                .accessibilityAddTraits(.isButton)
                 if circuit.number != panel.circuits.last?.number { Divider() }
             }
         }
