@@ -202,6 +202,7 @@ struct PlaceScreen: View {
         case .myFiles: return AnyView(FilesView(.mine))
         case .siri: return AnyView(SmetaSiriGuideView())
         case .privacy: return AnyView(MaketDataAccountView())
+        case .account: return AnyView(AccountView())
         case .aiConsent: return AnyView(AIConsentSettingsView())
         case .about: return AnyView(AboutAppView())
         default: return nil

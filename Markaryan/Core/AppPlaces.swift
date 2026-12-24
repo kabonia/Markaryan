@@ -66,7 +66,7 @@ enum AppPlace: Hashable, Sendable {
     case addRoom, send, sendRoom(UUID), sendTo(UUID), sendFile(String), cad
     /// `inbox` — «Сообщения»: что ждёт решения и что просто знать.
     case inbox
-    case profile, credits, creditsHistory, requisites, settings, city, notifications, nikaSettings, help, support, ticket(String)
+    case profile, account, credits, creditsHistory, requisites, settings, city, notifications, nikaSettings, help, support, ticket(String)
     /// `offline` — «Нет интернета», `space` — «Место на iPhone».
     case myFiles, siri, privacy, aiConsent, about, offline, space
     // Ника и ход задачи — поверх всего, прежними способами
@@ -91,7 +91,7 @@ extension AppPlace {
         // Окна
         case .inbox, .offline, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)
-        case .profile, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
+        case .profile, .account, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
              .myFiles, .siri, .privacy, .aiConsent, .about, .space, .nikaHome, .nikaLog: return (.home, .window)
         case .newRemark: return (.works, .window)
         // Страницы
@@ -117,7 +117,7 @@ extension AppPlace {
         switch self {
         case .objectCard, .library, .archive, .trash, .newObject, .joinByCode: return .objects
         case .cad: return .send
-        case .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket, .myFiles,
+        case .account, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket, .myFiles,
              .siri, .privacy, .aiConsent, .about, .space, .nikaHome, .nikaLog: return .profile
         default: return nil
         }

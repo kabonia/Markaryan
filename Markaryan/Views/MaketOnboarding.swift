@@ -3,12 +3,13 @@ import SwiftUI
 // MARK: - Вход и знакомство
 // Приветствие с роликом → линейка ремонта (одна комната от голых стен до готовой) → «Что у вас?» → «Что с ремонтом?» → «Где ремонт?» →
 // «С чего начнём?». Что спросить, с чего советовать и какие способы умеет этот iPhone — Core/FirstRun.swift. Камеру и уведомления здесь не
-// просим: спросит само дело. Аккаунтов в приложении пока нет — кнопки входа появятся вместе с ними, а до тех пор стоит то, что работает:
-// начать и открыть объект по приглашению. Показывается один раз, новичку (`MarkaryanApp`); ещё раз — «Помощь» → «Знакомство ещё раз».
+// просим: спросит само дело. Вход — по номеру и почте (SignInView.swift): кнопка есть, когда сервер говорит, что способ работает; нет ни
+// одного — «Начать» и приглашение. Показывается один раз, новичку (`MarkaryanApp`); ещё раз — «Помощь» → «Знакомство ещё раз».
 
 struct MaketOnboardingView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var login = LoginCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let onFinish: () -> Void
 
@@ -17,6 +18,9 @@ struct MaketOnboardingView: View {
     @State private var stage = FirstRun.Stage.planning
     @State private var picked: FirstRun.Way?
     @State private var otherCity = false
+    /// Открытый вход: номер или почта.
+    @State private var signIn: LoginKind?
+    @State private var asGuest = false
     /// Закрываем один раз: второе касание во время ухода экрана ничего не откроет.
     @State private var left = false
 
@@ -33,15 +37,21 @@ struct MaketOnboardingView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Theme.background.ignoresSafeArea()
-            content.id(page).transition(.opacity)
-            if page != .hello { top }
+            if let signIn {
+                SignInFlow(signIn) { turn(signIn: nil) } done: { entered($0) }.id(signIn).transition(.opacity)
+            } else {
+                content.id(page).transition(.opacity)
+                if page != .hello { top }
+            }
         }
         .environment(\.colorScheme, .dark)
         // Часы и заряд — белые и на светлой теме: под ними всегда тёмный снимок.
         .preferredColorScheme(.dark)
         .holdsScreen(true)
         .sheet(isPresented: $otherCity) { RegionPickerView().environmentObject(store) }
+        .sheet(isPresented: $asGuest) { GuestSheet { turn(to: .story) } }
         .task { if billing.me == nil { await billing.refreshBalance() } }
+        .task { await login.refresh() }
         .onAppear { QAPerf.firstFrame("onboarding") }
     }
 
@@ -84,6 +94,38 @@ struct MaketOnboardingView: View {
 
     private var hello: some View {
         EntryPage(clip: "home-login", share: 1, title: "Весь ремонт в вашем телефоне", note: "От голых стен до последнего чека") {
+            if login.state.works, login.me == nil {
+                VStack(spacing: 10) {
+                    if login.state.hasPhone { MaketButton(title: "Продолжить по номеру", icon: "iphone", fill: true) { turn(signIn: .phone) } }
+                    if login.state.hasMail { MaketButton(title: "Продолжить по почте", icon: "envelope", primary: !login.state.hasPhone, fill: true) { turn(signIn: .email) } }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { others }
+                        VStack(spacing: 0) { others }
+                    }
+                    legal
+                }
+            } else {
+                begin
+            }
+        } options: { EmptyView() }
+    }
+
+    /// Без входа: гостем или сразу к чужому объекту.
+    @ViewBuilder private var others: some View {
+        plain("Войти как гость") { Haptics.tap(); asGuest = true }
+        plain("По приглашению") { finish(.joinByCode, "code") }
+    }
+
+    private func plain(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(1).fixedSize()
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    private var begin: some View {
+        Group {
             VStack(spacing: 10) {
                 Button { Haptics.tap(); turn(to: .story) } label: { MaketButtonFace(title: "Начать", kind: .primary) }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -98,7 +140,17 @@ struct MaketOnboardingView: View {
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 legal
             }
-        } options: { EmptyView() }
+        }
+    }
+
+    /// Новый человек идёт знакомиться дальше, а тот, кто вернулся, — сразу к своим объектам.
+    private func entered(_ result: SignInResult) {
+        if result == .known { finish(nil, "login") } else { turn(signIn: nil); turn(to: .story) }
+        Task { await ObjectKeeper.shared.refresh(store, force: true) }
+    }
+
+    private func turn(signIn next: LoginKind?) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { signIn = next }
     }
 
     @ViewBuilder private var legal: some View {

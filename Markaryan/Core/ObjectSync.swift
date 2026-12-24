@@ -47,6 +47,8 @@ enum MemberName {
     /// `sent` — когда сделан снимок, который теперь есть и на сервере; nil — свои правки ещё не ушли.
     fileprivate static func remember(_ id: UUID, code: String?, version: Int, sent: Date? = nil) {
         UserDefaults.standard.set(code, forKey: "objectShareCode.\(id.uuidString)")
+        // Дальше объект обменивается по коду сам: отметка о копии в аккаунте не нужна.
+        if code != nil { ObjectKeeper.shared.shares(id) }
         UserDefaults.standard.set(version, forKey: "objectShareVersion.\(id.uuidString)")
         if code == nil {
             UserDefaults.standard.removeObject(forKey: "objectShareSynced.\(id.uuidString)")
@@ -68,7 +70,7 @@ enum MemberName {
     }
 
     /// `base` — другой сервер (ссылки могут жить на сервере ИИ), `install` — прежний номер установки удалённого аккаунта.
-    fileprivate static func request(_ path: String, method: String, body: [String: Any]? = nil, query: [URLQueryItem] = [],
+    static func request(_ path: String, method: String, body: [String: Any]? = nil, query: [URLQueryItem] = [],
                                     base: URL? = nil, install: String? = nil) async throws -> [String: Any] {
         guard let base = base ?? AIServerConfig.marketURL else { throw ClaudeError.api("Нет связи с сервером.") }
         var r = AIServerConfig.request(base, path, method: method, timeout: 60)
@@ -102,7 +104,7 @@ enum MemberName {
 
     /// Объект в JSON для сервера: без того, что по таблице SharedObject остаётся в телефоне. Из команды — только те, кого
     /// отметили «Видно участникам объекта», и без личных заметок; в задачах — без контактов исполнителей, которых не показали.
-    private static func payload(_ w: ProjectWorkspace) throws -> Any {
+    static func payload(_ w: ProjectWorkspace) throws -> Any {
         var copy = w
         copy.stampSpends()
         // Код домофона и у кого ключи — только на этом iPhone.
@@ -146,7 +148,7 @@ enum MemberName {
         if let note = ObjectAccessCenter.shared.estimateToSend(w.id) { json[EstimateNote.field] = note.json }
         return json
     }
-    private static func decode(_ any: Any?) -> ProjectWorkspace? {
+    static func decode(_ any: Any?) -> ProjectWorkspace? {
         guard let any, let data = try? JSONSerialization.data(withJSONObject: any) else { return nil }
         return try? JSONDecoder().decode(ProjectWorkspace.self, from: data)
     }
@@ -173,8 +175,8 @@ enum MemberName {
         return body.merging(["name": name]) { $1 }
     }
 
-    /// Открыть чужой объект по коду: он появится в «Мои объекты» и станет текущим.
-    static func join(_ code: String, store: AppStore) async throws {
+    /// Открыть чужой объект по коду: он появится в «Мои объекты» и станет текущим (`opens`).
+    static func join(_ code: String, store: AppStore, opens: Bool = true) async throws {
         let entered = code.uppercased().filter { $0.isLetter || $0.isNumber }
         let json = try await request("v1/objects/\(entered)", method: "GET")
         guard let remote = decode(json["workspace"]) else { throw ClaudeError.badResponse }
@@ -203,7 +205,7 @@ enum MemberName {
         ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: remote.id)
         remember(remote.id, code: clean, version: json["version"] as? Int ?? 1, sent: sent)
         ObjectAccessCenter.shared.entered(remote.id, code: clean, owner: owner, answer: json)
-        store.selectProject(remote.id)
+        if opens { store.selectProject(remote.id) }
         if let name = MemberName.answer, !name.isEmpty { try? await ObjectAccessCenter.shared.rename(name, in: remote.id) }
     }
 
@@ -324,8 +326,8 @@ enum MemberName {
 
     /// Здесь что‑то поправили: отправить, когда человек остановится (15 секунд без новых правок).
     static func changed(_ store: AppStore) {
-        guard !ScreenshotMode.active, let id = store.activeProjectID, exchanges(id) else { return }
-        sendLater(id, store)
+        guard !ScreenshotMode.active, let id = store.activeProjectID else { return }
+        if exchanges(id) { sendLater(id, store) } else { ObjectKeeper.shared.changed(store) }
     }
 
     private static func sendLater(_ id: UUID, _ store: AppStore) {
@@ -342,7 +344,7 @@ enum MemberName {
     /// Уходят из приложения: недосланное и недозакрытое — сейчас, пока iOS даёт на это время.
     static func leaving(_ store: AppStore) {
         let waiting = Array(pending.keys)
-        guard !waiting.isEmpty || ObjectAccessCenter.shared.hasWork else { return }
+        guard !waiting.isEmpty || ObjectAccessCenter.shared.hasWork || ObjectKeeper.shared.hasWork else { return }
         for id in waiting { pending.removeValue(forKey: id)?.cancel() }
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask {
@@ -356,6 +358,7 @@ enum MemberName {
                 for _ in 0..<40 where busy.contains(id) { try? await Task.sleep(for: .milliseconds(500)) }
                 await refresh(store, object: id, force: true)
             }
+            await ObjectKeeper.shared.finish(store)
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
     }
@@ -377,6 +380,7 @@ enum MemberName {
 
     /// Объект удаляют с iPhone: код и ссылки закрываются тем же путём — нет связи, закроются, когда появится.
     static func closeDeleted(_ id: UUID, name: String) {
+        ObjectKeeper.shared.removed(id)
         let center = ObjectAccessCenter.shared
         guard !ScreenshotMode.active, center.mayBeOpen(id) else { return center.forget(id) }
         // В очередь — сразу: приложение могут закрыть в ту же секунду.
@@ -387,6 +391,7 @@ enum MemberName {
 
     /// Объект лёг в «Удалённое»: другим он закрыт сразу. Вернут — объект снова свой, без общего доступа.
     static func closeRemoved(_ id: UUID, name: String) {
+        ObjectKeeper.shared.removed(id)
         guard code(id) != nil || ObjectAccessCenter.shared.mayBeOpen(id) else { return }
         closeDeleted(id, name: name)
         remember(id, code: nil, version: 0)

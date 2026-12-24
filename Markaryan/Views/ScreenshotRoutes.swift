@@ -138,6 +138,8 @@ enum ScreenshotRoute {
             SmetaView()
         } else if route == "maket-team" {
             WorksTeamMaketView()
+        } else if route.hasPrefix("sign-in") || route.hasPrefix("account") {
+            SignInRoute(route: route)
         } else if route.hasPrefix("who-sees") {
             WhoSeesRoute(route: route)
         } else if route.hasPrefix("model-link") {

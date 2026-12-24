@@ -110,6 +110,11 @@ import Combine
                 store.emptyExpiredTrash()
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
+                // Кто вошёл и что лежит в аккаунте: правки с другого телефона.
+                Task {
+                    await LoginCenter.shared.refresh()
+                    await ObjectKeeper.shared.refresh(store)
+                }
                 // Мастера прислали цены — видно в «Ждут вас», даже если сравнение никто не открывал.
                 Task { await TenderCenter.shared.refreshIfNeeded() }
                 // Оплата прошла, а сервер тогда не ответил — дослать покупку сейчас.

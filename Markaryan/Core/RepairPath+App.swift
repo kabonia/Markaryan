@@ -217,7 +217,7 @@ extension AppStore {
     }
 
     /// Объект ничей: в нём пусто и снаружи — в закупке, приёмке, среди смет и картинок — тоже ничего его нет.
-    private func isSpare(_ object: ProjectWorkspace) -> Bool {
+    func isSpare(_ object: ProjectWorkspace) -> Bool {
         guard object.canBecomeNew(outside: MaketPath.Outside.of(object.id, store: self), shared: ObjectSync.code(object.id) != nil),
               ObjectLinks.shared.count(in: object.id) == 0, !MaketObjectArchive.shared.contains(object.id) else { return false }
         let bought = ShoppingListStore().load(object.id.uuidString).map { !$0.items.isEmpty } ?? false

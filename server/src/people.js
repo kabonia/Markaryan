@@ -46,6 +46,9 @@ export function idFor(raw) {
   return person ? person.wallet : load().guests[phoneTag(raw)] ?? aliases.resolve(raw);
 }
 
+/** Под этим номером — чей-то аккаунт, а не гость. */
+export const isWallet = (installId) => Object.values(load().people).some((p) => p.wallet === installId);
+
 /** Аккаунт для экрана приложения; null — гость. */
 export function look(raw) {
   const person = personOf(raw);

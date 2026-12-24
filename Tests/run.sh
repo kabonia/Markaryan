@@ -244,6 +244,9 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE
 # согласие на платные вопросы Нике, запуск (потолок цены, ключ повтора, комната) и переводы всех этих слов.
 swiftc -swift-version 5 -O "$CORE/AIWork.swift" "$CORE/AIPrices.swift" "$CORE/AILaunch.swift" "$CORE/BillingModel.swift" "$CORE/CreditOffers.swift" "$CORE/StoreOffers.swift" "$CORE/NikaPay.swift" "$CORE/ServerAccount.swift" Tests/Credits/Stubs.swift Tests/Credits/main.swift -o "$OUT/markaryan-credits-tests"
 "$OUT/markaryan-credits-tests"
+# Вход по номеру и почте: что набрали и вставили, отказы сервера, объекты аккаунта на нескольких телефонах.
+swiftc -swift-version 5 -O "$CORE/SignIn.swift" "$CORE/AccountObjects.swift" Tests/Credits/Stubs.swift Tests/SignIn/main.swift -o "$OUT/markaryan-sign-in-tests"
+"$OUT/markaryan-sign-in-tests"
 # Первый запуск: кому показать знакомство, что советовать на этом iPhone, код приглашения, экскурсия, уведомления и тихие часы,
 # частые вопросы «Помощи», имена в архиве «Выгрузить всё».
 swiftc -swift-version 5 -O "$CORE/FirstRun.swift" "$CORE/OnboardingGoal.swift" "$CORE/AIWork.swift" "$CORE/AppTour.swift" "$CORE/NotifyPrefs.swift" "$CORE/AccountArchive.swift" "$CORE/DataFacts.swift" "$CORE/HelpContent.swift" "$CORE/UserName.swift" Tests/Credits/Stubs.swift Tests/FirstRun/main.swift -o "$OUT/markaryan-first-run-tests"

@@ -1082,7 +1082,7 @@ async function handle(req, res) {
   // Ссылка мастеру: создать, обновить, забрать ответы и фото, закрыть.
   if (url.pathname === '/v1/crew' || url.pathname.startsWith('/v1/crew/')) return crew.api(req, res, url, { installId, ip, send, readBody, readRaw });
   // Совместный доступ к объекту по коду.
-  if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000)));
+  if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000), people.isWallet(installId) ? { max: 100 } : {}));
   const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})$/.exec(url.pathname);
   if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1]));
   if (objectPath && req.method === 'PUT') return send(res, 200, objectSync.put(installId, objectPath[1], await readBody(req, 6_000_000)));
@@ -1845,7 +1845,7 @@ every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
 every(24 * 3600_000, 'shares', () => shares.cleanup());
 every(3 * 3600_000, 'crew', () => crew.sweep());
-every(24 * 3600_000, 'objects', () => objectSync.cleanup());
+every(24 * 3600_000, 'objects', () => objectSync.cleanup(Date.now(), people.isWallet));
 every(24 * 3600_000, 'tenders', () => tenders.cleanup());
 every(24 * 3600_000, 'attest', () => attest.cleanup());
 every(24 * 3600_000, 'support', () => support.cleanup());

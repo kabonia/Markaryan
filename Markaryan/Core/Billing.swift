@@ -139,6 +139,12 @@ final class BillingCenter: ObservableObject {
         while balanceLoad != nil, Date() < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
+    /// Человек вошёл или вышел: ответ, который ещё идёт, — о прежнем счёте. Дождаться его и спросить заново.
+    func reloadBalance() async {
+        await balanceLoad?.value
+        await refreshBalance()
+    }
+
     private func loadBalance(timeout: TimeInterval) async {
         defer { balanceLoad = nil }
         guard let base = AIServerConfig.marketURL else { serverFailed = true; return }

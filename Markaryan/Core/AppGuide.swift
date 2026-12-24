@@ -333,8 +333,10 @@ enum AppGuide {
           "написать вам, связаться с вами, сообщить об ошибке, пожаловаться, contact us, report a problem"),
         p("myFiles", .profile, "Мои файлы", "My files", "", "рендеры, ролики и проверки всех объектов", "мои ролики, мои pdf, оплаченные файлы, история файлов, paid files"),
         p("siri", .profile, "Siri и виджеты", "Siri & Widgets", "", "", "сири, виджет, виджеты, быстрые команды, siri, siri and widgets, widgets, shortcuts"),
+        p("account", .profile, "Аккаунт", "Account", "", "вход, номер, почта",
+          "аккаунт, мой аккаунт, войти, вход, войти в аккаунт, выйти из аккаунта, регистрация, зарегистрироваться, account, sign in, log in, log out, sign out"),
         p("privacy", .profile, "Данные и аккаунт", "Data and account", "", "согласие на ИИ, копия и удаление",
-          "аккаунт, мой аккаунт, удалить аккаунт, удалить данные, удалить мои данные, конфиденциальность, персональные данные, account, delete account, "
+          "удалить аккаунт, удалить данные, удалить мои данные, конфиденциальность, персональные данные, delete account, "
             + "delete my account, privacy"),
         p("about", .profile, "О приложении", "About", "", "версия и документы", "версия, версия приложения, о программе, политика, about the app, version"),
         p("helper", .profile, "Ника", "Nika", "", "шар справа внизу: говорить или написать", "помощник, голосовой помощник, assistant, voice assistant"),
@@ -663,7 +665,7 @@ extension AppGuide {
         "whoSees": .whoSees, "tasks": .tasks, "findMaster": .findMaster,
         // Профиль
         "credits": .credits, "creditsHistory": .creditsHistory, "requisites": .requisites, "settings": .settings, "city": .city, "notifications": .notifications, "nikaSettings": .nikaSettings,
-        "help": .help, "support": .support, "myFiles": .myFiles, "privacy": .privacy, "aiConsent": .aiConsent, "about": .about,
+        "help": .help, "support": .support, "myFiles": .myFiles, "privacy": .privacy, "account": .account, "aiConsent": .aiConsent, "about": .about,
     ]
 }
 

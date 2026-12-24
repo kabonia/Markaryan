@@ -9,6 +9,7 @@ struct MaketProfileView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var support = SupportCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
+    @ObservedObject private var login = LoginCenter.shared
     @AppStorage(MaketUserName.key) private var ownName = ""
     @AppStorage(HomeSimple.key) private var simple = false
 
@@ -19,6 +20,7 @@ struct MaketProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 person
+                signIn
                 ProfileCreditsCard().padding(.top, 4)
                 tiles
                 simpleRow
@@ -32,6 +34,7 @@ struct MaketProfileView: View {
         .pageTitle(Text("Профиль"))
         .helperScreen("Профиль")
         .task { await support.refresh() }
+        .task { await login.refresh() }
     }
 
     /// Буква и имя; имени ещё нет — тем же касанием спрашиваем его.
@@ -55,6 +58,15 @@ struct MaketProfileView: View {
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text("Изменить имя и реквизиты"))
+    }
+
+    /// Гостю — вход, вошедшему — его номер или почта. Сервер вход не включил — строки нет.
+    @ViewBuilder private var signIn: some View {
+        if let me = login.me {
+            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.checkmark", "Аккаунт", me.ways.first?.shown ?? "", last: true) }
+        } else if login.state.works {
+            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.plus", "Войти в аккаунт", "объекты и кредиты — на всех ваших телефонах", last: true) }
+        }
     }
 
     /// Компания, если она вписана; имени нет — зачем оно; иначе сколько объектов.

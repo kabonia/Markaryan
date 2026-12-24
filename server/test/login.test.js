@@ -172,6 +172,31 @@ test('гость вошёл в прежний аккаунт: всё его — 
   assert.deepEqual([await credits(server, A), await credits(server, B), (await ok(server, A, 'GET', '/v1/login')).me], [0, 0, null], 'и подарка второй раз нет');
 });
 
+test('копии объектов в аккаунте: другой телефон видит их, версии и людей; без срока и до ста', async (t) => {
+  const { default: fsp } = await import('node:fs/promises');
+  const server = await startServer(t, { env });
+  const guest = await ok(server, OTHER, 'POST', '/v1/objects', { workspace: { id: 'G1' } });
+  await signIn(server, A, { email: 'a@x.test' });
+  await signIn(server, B, { email: 'a@x.test' });
+  const { code } = await ok(server, A, 'POST', '/v1/objects', { workspace: { id: 'W1', passport: { name: 'Дача' } } });
+  const list = async (who) => (await ok(server, who, 'GET', '/v1/login/objects')).objects.map(({ updatedAt: _, ...o }) => o);
+  assert.deepEqual(await list(B), [{ code, id: 'W1', name: 'Дача', version: 1, owner: true, members: 1 }]);
+  await ok(server, B, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace: { id: 'W1', passport: { name: 'Дом' } } });
+  assert.deepEqual((await list(A)).map((o) => [o.name, o.version]), [['Дом', 2]]);
+  assert.equal((await ok(server, A, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace: { id: 'W1' } })).conflict, true);
+  for (let i = 0; i < 31; i += 1) await ok(server, A, 'POST', '/v1/objects', { workspace: { id: `M${i}` } });
+  assert.equal((await list(B)).length, 32);
+  assert.deepEqual(await list(OTHER), [], 'гостю списка нет');
+  // Год никто не открывал: копия в аккаунте остаётся, чужая — удаляется.
+  const old = new Date(Date.now() - 400 * 86_400_000);
+  for (const one of [code, guest.code]) await fsp.utimes(path.join(server.dir, 'objects', `${one}.json`), old, old);
+  await server.stop();
+  config.dataDir = server.dir;
+  const [objects, people] = [await import('../src/object-sync.js'), await import('../src/people.js')];
+  assert.equal(objects.cleanup(Date.now(), people.isWallet), 1);
+  assert.deepEqual([code, guest.code].map((one) => fs.existsSync(path.join(server.dir, 'objects', `${one}.json`))), [true, false]);
+});
+
 test('сервер упал посреди переноса: счёт гостя сливается при запуске', async (t) => {
   const server = await startServer(t, { env, files: { ...work, 'aliases.json': { [B]: A } } });
   assert.deepEqual([await credits(server, A), await credits(server, B)], [157, 157]);
