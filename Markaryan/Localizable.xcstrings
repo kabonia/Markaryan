@@ -260796,29 +260796,6 @@
         }
       }
     },
-    "Что умеет приложение": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What the app can do"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qué puede hacer la app"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "应用能做什么"
-          }
-        }
-      }
-    },
     "Что учесть в схеме": {
       "extractionState": "manual",
       "localizations": {
@@ -354602,29 +354579,6 @@
         }
       }
     },
-    "Ваш объект: макет, этап ремонта и одно ближайшее дело. Здесь же комнаты и всё, чтобы измерить.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your project: the model, the renovation stage and the one next thing to do. Rooms and everything for measuring are here too."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu proyecto: la maqueta, la etapa de la reforma y lo próximo por hacer. Aquí también están las habitaciones y todo para medir."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的项目：模型、装修阶段和下一件要做的事。房间和测量工具也在这里。"
-          }
-        }
-      }
-    },
     "Как будет: комната в новом стиле, прогулка по ней, мебель, материалы и чертежи.": {
       "extractionState": "manual",
       "localizations": {
@@ -354667,29 +354621,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "花多少、花在哪：预算、采购、收据和付款。也可在这里核查施工方报价。"
-          }
-        }
-      }
-    },
-    "Кто и когда: график, замечания, приёмка, отчёты и команда.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Who and when: schedule, issues, final walkthrough, reports and team."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién y cuándo: calendario, observaciones, recepción de obra, informes y equipo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "谁做、何时做：进度、问题、验收、报告和团队。"
           }
         }
       }
@@ -426132,29 +426063,6 @@
         }
       }
     },
-    "Ничего не ждёт: замечания, отчёты, подписи и сроки появятся здесь.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing is waiting. Issues, reports, signatures and due dates will show up here."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nada pendiente. Aquí aparecerán observaciones, informes, firmas y plazos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无待办：问题、日报、签字和期限会显示在这里。"
-          }
-        }
-      }
-    },
     "Соберём его из сметы комнат: этапы и сроки встанут сами. Или добавьте работы вручную.": {
       "extractionState": "manual",
       "localizations": {
@@ -445452,29 +445360,6 @@
         }
       }
     },
-    "Увидеть её в новом стиле": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See it in a new style"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verla con un nuevo estilo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看看新风格的效果"
-          }
-        }
-      }
-    },
     "Узнать цену ремонта": {
       "extractionState": "manual",
       "localizations": {
@@ -445517,29 +445402,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "2 分钟，免费"
-          }
-        }
-      }
-    },
-    "около минуты, за кредиты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "about a minute, uses credits"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "cerca de un minuto, usa créditos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "约一分钟，消耗点数"
           }
         }
       }
@@ -445682,29 +445544,6 @@
         }
       }
     },
-    "Свет зажёгся": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The light is on"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se encendió la luz"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "灯亮了"
-          }
-        }
-      }
-    },
     "Вот какой она станет": {
       "extractionState": "manual",
       "localizations": {
@@ -445747,98 +445586,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "您已经上手了"
-          }
-        }
-      }
-    },
-    "Три дела на первый вечер, всего минут пять": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Three things for the first evening, about five minutes in all"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tres cosas para la primera tarde, unos cinco minutos en total"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "第一晚只做三件事，总共约五分钟"
-          }
-        }
-      }
-    },
-    "Комната снята: план и размеры готовы": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The room is captured: plan and measurements are ready"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Habitación medida: el plano y las medidas están listos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "房间已测好：平面图和尺寸已就绪"
-          }
-        }
-      }
-    },
-    "Новый стиль сохранён. Осталось узнать цену": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The new style is saved. Now find out the cost"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El nuevo estilo está guardado. Solo falta saber el precio"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新风格已保存，接下来了解费用"
-          }
-        }
-      }
-    },
-    "Теперь каждое окно — ваша комната. Готова — горит, ждёт вас — мигает": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Now every window is one of your rooms. Ready ones are lit, those waiting for you blink"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ahora cada ventana es una habitación tuya. Si está lista, brilla; si te espera, parpadea"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "现在每扇窗都是您的一个房间：完成的亮灯，等您处理的闪烁"
           }
         }
       }
@@ -446690,29 +446437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "大字：一件事和四个按钮"
-          }
-        }
-      }
-    },
-    "Начнём с одной комнаты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Let’s start with one room"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Empecemos por una habitación"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "先从一个房间开始"
           }
         }
       }
@@ -470265,6 +469989,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "上一周"
+          }
+        }
+      }
+    },
+    "Ваш объект и одно ближайшее дело. Нажмите на окно дома — откроется комната или новая возможность.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your project and the one next thing to do. Tap a window of the house to open a room or a new feature."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su proyecto y la tarea más próxima. Toque una ventana de la casa: se abrirá una habitación o una función nueva."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的项目和最近的一件事。点按房子的窗户，即可打开房间或新功能。"
+          }
+        }
+      }
+    },
+    "Кто и когда: график, приёмка, отчёты и команда. Здесь же незаконченное и готовое.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who and when: schedule, acceptance, reports and team. Unfinished and finished work is here too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quién y cuándo: calendario, aceptación, informes y equipo. Aquí también está lo pendiente y lo terminado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "谁、何时：进度、验收、报告和团队。未完成和已完成的工作也在这里。"
           }
         }
       }
