@@ -325,7 +325,7 @@ struct PanoramaCaptureView: View {
             Circle().trim(from: 0, to: model.hold).stroke(Theme.fill, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .frame(width: 64, height: 64).rotationEffect(.degrees(-90))
             if let arrow = model.arrow {
-                Image(systemName: "arrow.right").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.fill).shadow(radius: 4)
+                Image(systemName: "arrow.right").font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.fill).shadow(radius: 4)
                     .rotationEffect(.radians(arrow))
                     .offset(x: CGFloat(cos(arrow)) * 82, y: CGFloat(sin(arrow)) * 82)
                     .animation(.easeOut(duration: 0.15), value: arrow)
@@ -409,7 +409,7 @@ struct PanoramaCaptureView: View {
                 ForEach(0..<PanoramaCaptureModel.ringSizes.count, id: \.self) { i in
                     let done = model.rings[i] >= PanoramaCaptureModel.ringSizes[i]
                     Text("\(PanoramaCaptureModel.ringTitles[i].tr) \(model.rings[i])/\(PanoramaCaptureModel.ringSizes[i])")
-                        .font(.footnote.weight(.bold)).monospacedDigit()
+                        .font(.footnote.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(done ? Theme.onAccent : Theme.ink)
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
@@ -439,7 +439,7 @@ struct PanoramaCaptureView: View {
                     }
                     Button { model.finish(title: "Панорама".tr + " " + Date().formatted(date: .abbreviated, time: .shortened)) } label: {
                         // Поверх камеры: пока рано — графитовая плашка с белым, готово — жёлтая.
-                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline.weight(.heavy))
+                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline.weight(.semibold))
                             .foregroundStyle(model.canFinish ? Theme.onAccent : Theme.onScene)
                             .frame(maxWidth: .infinity).padding(15)
                             .background(model.canFinish ? Theme.fill : Theme.darkGlass, in: MaketPlate())
@@ -649,7 +649,7 @@ struct PanoramaPage: View {
 
     private func action(_ title: String, _ icon: String, _ tint: Color, run: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); run() } label: {
-            Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(tint)
+            Label(title.tr, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
                 .frame(maxWidth: .infinity).frame(minHeight: 44).quietPlate()
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))

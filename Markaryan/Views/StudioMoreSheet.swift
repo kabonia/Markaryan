@@ -104,7 +104,7 @@ struct StudioMoreSheet: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.tr).maketFont(20, .black, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text(title.tr).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             MaketActionGroup { content() }
         }
     }

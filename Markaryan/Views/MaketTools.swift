@@ -25,13 +25,13 @@ struct MaketMaterialEntry: View {
                 }
                 ForEach(plans) { plan in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(plan.name.tr).font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text(plan.name.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(Array(MaketWalls.sides(plan).enumerated()), id: \.offset) { index, side in
                                     Button { choice = MaketWallChoice(planID: plan.id, wall: index) } label: {
                                         Text(MaketWalls.title(index) + " · " + Units.length(side.length))
-                                            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                             .padding(.horizontal, 15).frame(minHeight: 48).maketChoice(false)
                                     }
                                     .buttonStyle(PressScaleStyle(scale: 0.96))

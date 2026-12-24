@@ -285,7 +285,7 @@ struct ShoppingListView: View {
         var text = String(format: "Куплено %lld из %lld".tr, t.bought, t.items)
         if t.remaining > 0 { text += " · " + String(format: "осталось ≈ %@".tr, CalculationEngine.money(t.remaining)) }
         return VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: text).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: text).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             MaketRuler(progress: t.progress, height: 14).accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,7 +298,7 @@ struct ShoppingListView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Куплено, но не записано").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     Text(verbatim: draft.total > 0 ? CalculationEngine.money(draft.total) : AppStore.purchaseText(draft.names))
-                        .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                        .font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
@@ -379,7 +379,7 @@ struct ShoppingListView: View {
         // «Сейчас · Электрика»: к чему готовиться, видно без фильтра.
         let stage = group.id == "now" && stageFilter == nil ? list.currentStage.map { " · " + $0.shortTitle.tr } ?? "" : ""
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: group.title.tr + stage).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+            Text(verbatim: group.title.tr + stage).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if group.planned > 0, group.id != "bought" {
@@ -454,13 +454,13 @@ struct ShoppingListView: View {
                             withAnimation(.snappy) { _ = list.addCustom(name: tip.name.tr, unit: tip.unit, count: tip.count, stage: .tools) }
                             Haptics.tap()
                         } label: {
-                            Label("Добавить", systemImage: "plus").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                            Label("Добавить", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 12).frame(minHeight: 44).quietPlate()
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.96))
                         .accessibilityLabel(Text(verbatim: "Добавить".tr + ", " + tip.name.tr))
                         Button { withAnimation(.snappy) { list.dismissedSuggestions.append(tip.name) } } label: {
-                            Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
+                            Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.94))
                         .accessibilityLabel(Text("Скрыть подсказку"))
@@ -783,7 +783,7 @@ private struct ShoppingItemRow: View {
             Circle().strokeBorder(item.isBought ? Theme.fill : Theme.outline, lineWidth: 2)
             if item.isBought {
                 Circle().fill(Theme.fill)
-                Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
             }
         }
         .frame(width: 32, height: 32)
@@ -792,7 +792,7 @@ private struct ShoppingItemRow: View {
     }
 
     private var cartFace: some View {
-        Image(systemName: isInCart ? "cart.fill" : "cart.badge.plus").font(.body.weight(.bold))
+        Image(systemName: isInCart ? "cart.fill" : "cart.badge.plus").font(.body.weight(.semibold))
             .foregroundStyle(isInCart ? Theme.onAccent : Theme.accent)
             .frame(width: 50, height: 44)
             .background(isInCart ? Theme.fill : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -802,11 +802,11 @@ private struct ShoppingItemRow: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: item.name.tr).font(.body.weight(.bold)).foregroundStyle(item.isBought ? Theme.muted : Theme.ink)
+            Text(verbatim: item.name.tr).font(.body.weight(.semibold)).foregroundStyle(item.isBought ? Theme.muted : Theme.ink)
                 .strikethrough(item.isBought, color: Theme.muted)
             Text(verbatim: amount).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(item.isBought ? Theme.muted : Theme.inkSecondary)
             if let rest = item.topUpCount(reserve: reserve) {
-                Text(String(format: "докупить %@".tr, item.countText(rest))).font(.subheadline.weight(.bold)).foregroundStyle(Theme.warning)
+                Text(String(format: "докупить %@".tr, item.countText(rest))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
             }
             if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2) }
         }
@@ -1013,7 +1013,7 @@ struct StoreSearchLinksList: View {
                         Text(verbatim: link.domain).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
                 }
                 .contentShape(Rectangle())
             }

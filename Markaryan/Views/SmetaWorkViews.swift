@@ -190,7 +190,7 @@ struct DocReadingCard: View {
                 Spacer(minLength: 4)
                 if let kind = suggestedKind {
                     Button { Haptics.selection(); doc.kind = kind } label: {
-                        Text(String(format: "Тип «%@»".tr, kind.short.tr)).font(.footnote.weight(.bold))
+                        Text(String(format: "Тип «%@»".tr, kind.short.tr)).font(.footnote.weight(.semibold))
                             .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.orange)
                     }
                     .buttonStyle(.plain)
@@ -238,10 +238,10 @@ struct DocReadingDetails: View {
             block("Ловушки", icon: "exclamationmark.triangle.fill", color: Theme.danger, guide.traps)
             block("Что перенести в смету", icon: "arrow.down.doc.fill", color: Theme.accent, guide.toEstimate)
             if !marks.isEmpty {
-                Text("Найдено в тексте").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 2)
+                Text("Найдено в тексте").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 2)
                 ForEach(marks) { mark in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(mark.label.tr).font(.footnote.weight(.bold)).foregroundStyle(color(mark.level))
+                        Text(mark.label.tr).font(.footnote.weight(.semibold)).foregroundStyle(color(mark.level))
                         (Text("…" + mark.before) + Text(mark.hit).bold().foregroundColor(color(mark.level)) + Text(mark.after + "…"))
                             .font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
@@ -252,7 +252,7 @@ struct DocReadingDetails: View {
                 Text("Текста в файле нет (скан или фото) — пометки найдёт сметчик при расчёте.").font(.footnote).foregroundStyle(Theme.muted)
             }
             if !terms.isEmpty {
-                Text("Термины").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 2)
+                Text("Термины").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 2)
                 ForEach(terms.prefix(12)) { term in
                     (Text(term.term).bold() + Text(" — " + term.meaning.tr)).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
@@ -278,7 +278,7 @@ struct DocReadingDetails: View {
     @ViewBuilder private func block(_ title: String, icon: String, color: Color, _ lines: [String]) -> some View {
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
-                Label(title.tr, systemImage: icon).font(.footnote.weight(.bold)).foregroundStyle(color)
+                Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(color)
                 ForEach(lines, id: \.self) { Text("• " + $0.tr).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             }
         }
@@ -410,7 +410,7 @@ struct SupplyPanel: View {
         HStack {
             Text(title.tr).font(.subheadline).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(color)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(color)
         }
         .accessibilityElement(children: .combine)
     }
@@ -465,7 +465,7 @@ struct SupplyPanel: View {
                 }
             }
         } label: {
-            Text(party.short.tr).font(.footnote.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical)
+            Text(party.short.tr).font(.footnote.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical)
                 .background(partyColor(party).opacity(0.14), in: MaketPlate()).foregroundStyle(partyColor(party))
         }
         .accessibilityLabel(String(format: "Кто покупает: %@".tr, party.title.tr))
@@ -485,7 +485,7 @@ struct SupplyPanel: View {
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 6) {
-                    Text(CalculationEngine.money(line.sum)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(CalculationEngine.money(line.sum)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     partyMenu(line.party) { model.workspace.overrides[line.input.key] = $0 }
                 }
             }
@@ -507,7 +507,7 @@ struct SupplyPanel: View {
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 8)
-                Text(CalculationEngine.money(item.quantity * (item.price?.typical ?? 0))).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(CalculationEngine.money(item.quantity * (item.price?.typical ?? 0))).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             DocSourcesRow(price: item.price)
         }
@@ -683,7 +683,7 @@ struct ContractRiskView: View {
         HStack {
             Text(title.tr).font(.subheadline).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
-            Text(value).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(color)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(color)
         }
         .accessibilityElement(children: .combine)
     }
@@ -854,7 +854,7 @@ struct DeliveryEditor: View {
 
     private func chip<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         Menu { content() } label: {
-            Text(title.tr).font(.footnote.weight(.bold)).lineLimit(1).padding(.horizontal, 10).padding(.vertical, 6)
+            Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).padding(.horizontal, 10).padding(.vertical, 6)
                 .background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.orange)
         }
     }

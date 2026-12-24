@@ -345,7 +345,7 @@ enum HiddenWorksAct {
         try UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { context in
             context.beginPage()
             var y = margin
-            write("Акт освидетельствования скрытых работ".tr, CGRect(x: margin, y: y, width: width, height: 50), 20, .heavy, ink)
+            write("Акт освидетельствования скрытых работ".tr, CGRect(x: margin, y: y, width: width, height: 50), 20, .semibold, ink)
             y += 52
             write(head, CGRect(x: margin, y: y, width: width, height: 20), 11, .regular, muted)
             y += 30

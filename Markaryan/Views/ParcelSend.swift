@@ -89,9 +89,9 @@ struct ParcelPaper: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: title.isEmpty ? "План участка".tr : "План участка".tr + " · " + title).font(.system(size: 21, weight: .black)).lineLimit(2)
+            Text(verbatim: title.isEmpty ? "План участка".tr : "План участка".tr + " · " + title).font(.system(size: 21, weight: .semibold)).lineLimit(2)
             if !place.isEmpty { Text(verbatim: place).font(.system(size: 11)).foregroundStyle(Theme.paperMuted).lineLimit(2) }
-            Text(verbatim: headline.text).font(.system(size: 15, weight: .heavy))
+            Text(verbatim: headline.text).font(.system(size: 15, weight: .semibold))
             Text(verbatim: summary).font(.system(size: 12, weight: .semibold))
             drawing
             facts
@@ -128,7 +128,7 @@ struct ParcelPaper: View {
 
     private func scale(_ ruler: (metres: Double, points: Double)) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: words.length(ruler.metres)).font(.system(size: 9, weight: .bold))
+            Text(verbatim: words.length(ruler.metres)).font(.system(size: 9, weight: .semibold))
             Rectangle().fill(Theme.paperInk).frame(width: ruler.points, height: 3)
         }
         .padding(8)
@@ -147,7 +147,7 @@ struct ParcelPaper: View {
 
     private func row(_ name: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: name).font(.system(size: 10.5, weight: .bold)).frame(width: 130, alignment: .leading)
+            Text(verbatim: name).font(.system(size: 10.5, weight: .semibold)).frame(width: 130, alignment: .leading)
             Text(verbatim: value).font(.system(size: 10.5)).frame(maxWidth: .infinity, alignment: .leading)
         }
     }

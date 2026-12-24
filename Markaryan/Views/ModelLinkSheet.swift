@@ -116,7 +116,7 @@ struct ModelLinkSheet: View {
 
     private func line(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol).font(.footnote.weight(.black)).foregroundStyle(Theme.success).frame(width: 22).accessibilityHidden(true)
+            Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(Theme.success).frame(width: 22).accessibilityHidden(true)
             Text(text.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         }
     }

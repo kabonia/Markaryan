@@ -91,7 +91,7 @@ struct WorkContractsView: View {
 
     private func reason(_ symbol: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).font(.title3.weight(.bold)).foregroundStyle(Theme.accent).frame(width: 30).accessibilityHidden(true)
+            Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 30).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                 Text(text.tr).captionStyle()
@@ -118,7 +118,7 @@ struct WorkContractsView: View {
                 Button { copy(contract) } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
                 Button(role: .destructive) { askRemove(contract) } label: { Label("Удалить договор", systemImage: "trash") }
             } label: {
-                Image(systemName: "ellipsis").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                Image(systemName: "ellipsis").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44).quietPlate()
             }
             .accessibilityLabel(String(format: "Ещё: %@".tr, contract.title))
@@ -134,7 +134,7 @@ struct WorkContractsView: View {
                 Text(name.isEmpty ? "Мастер не выбран".tr : name).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(2)
                 Text([contract.title, contract.subject].filter { !$0.isEmpty }.joined(separator: " · ")).captionStyle().lineLimit(2)
                 if contract.price > 0 {
-                    Text(CalculationEngine.money(contract.price)).maketFont(20, .black, relativeTo: .title3, digits: true).foregroundStyle(Theme.ink)
+                    Text(CalculationEngine.money(contract.price)).maketFont(20, .semibold, relativeTo: .title3, digits: true).foregroundStyle(Theme.ink)
                 }
                 ContractStateTag(contract: contract).padding(.top, 2)
             }

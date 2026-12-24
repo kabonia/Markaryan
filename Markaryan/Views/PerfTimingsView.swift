@@ -266,7 +266,7 @@ struct PerfTimingsView: View {
                 ForEach(list) { entry in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: Self.symbol(entry.outcome))
-                            .font(.footnote.weight(.bold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(Self.tint(entry.outcome))
                             .frame(width: 18)
                             .padding(.top, 2)

@@ -501,9 +501,9 @@ private struct PageTitleMode: ViewModifier {
 private struct WindowCloseFace: View {
     var body: some View {
         if #available(iOS 26, *) {
-            Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.ink)
+            Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
         } else {
-            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.ink)
+            Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 34, height: 34).background(Theme.panel, in: MaketRound())
         }
     }

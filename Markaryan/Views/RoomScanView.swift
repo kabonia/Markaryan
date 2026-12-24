@@ -341,7 +341,7 @@ struct RoomScanView: View {
                 guard on, !AIConsent.shared.isGranted else { return }
                 Task { if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false } }
             }
-            if let aiRoomPrice { Text(aiRoomPrice).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
+            if let aiRoomPrice { Text(aiRoomPrice).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
@@ -555,7 +555,7 @@ struct RoomScanView: View {
                 }
                 Button { showHelp = true } label: { Label("Как пользоваться", systemImage: "questionmark") }
             } label: {
-                Text("Ещё").font(.callout.weight(.heavy)).foregroundStyle(Theme.onScene)
+                Text("Ещё").font(.callout.weight(.semibold)).foregroundStyle(Theme.onScene)
                     .frame(width: 56, height: 48).glassSurface(in: MaketPlate(), tone: .dark)
                     .contentShape(Rectangle())
             }
@@ -705,7 +705,7 @@ struct RoomScanView: View {
     private func labelPanel(_ feature: PlanFeature) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: feature.symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                Image(systemName: feature.symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 34, height: 34).background(Theme.accentGradient, in: MaketPlate())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(feature.displayTitle).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
@@ -748,7 +748,7 @@ struct RoomScanView: View {
             Text(toast.text).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(2).minimumScaleFactor(0.8)
             Spacer(minLength: 6)
             Button { undo(toast) } label: {
-                Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.bold)).foregroundStyle(Theme.Day.ink)
+                Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Day.ink)
                     .padding(.horizontal, 12).frame(minHeight: 44)
                     .background(Color.white, in: MaketPlate())
             }
@@ -974,7 +974,7 @@ struct RoomScanView: View {
             ForEach(Array(saved.enumerated()), id: \.element) { index, id in
                 if let plan = store.floorPlans.first(where: { $0.id == id }) {
                     HStack(spacing: 10) {
-                        Text("\(index + 1)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                        Text("\(index + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                             .frame(width: 22, height: 22).background(Theme.accentGradient, in: MaketPlate())
                         Text(plan.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Spacer()
@@ -3331,7 +3331,7 @@ struct ScanReviewView: View {
                             }
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                             .rotationEffect(.degrees(isSelected ? 180 : 0))
                             .accessibilityHidden(true)
                     }
@@ -3341,13 +3341,13 @@ struct ScanReviewView: View {
                 .accessibilityHint(Text("Поправить размер или удалить"))
                 if column.needsCheck {
                     Button { model.confirm(column.id) } label: {
-                        Text("Верно").font(.footnote.weight(.bold)).foregroundStyle(Theme.accentDeep)
+                        Text("Верно").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(Theme.accentTint, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 } else {
-                    Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
+                    Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                         .frame(width: 34, height: 34).background(Theme.accentTint, in: MaketPlate())
                         .transition(.scale.combined(with: .opacity))
                 }
@@ -3409,7 +3409,7 @@ struct ScanReviewView: View {
                             .font(.footnote).foregroundStyle(model.calibrationNote == nil ? Theme.muted : Theme.success)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(showTape ? 180 : 0))
                 }
                 .contentShape(Rectangle())
@@ -3439,7 +3439,7 @@ struct ScanReviewView: View {
                     Text(side.map(names.title) ?? "Выберите стену".tr)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
                 .padding(14).fieldSurface(14)
             }
@@ -3549,7 +3549,7 @@ struct ScanReviewPlan: View {
                         ZStack {
                             Color.clear.frame(width: 44, height: 44).contentShape(Rectangle())
                             if column.needsCheck {
-                                Text("?").font(.footnote.weight(.heavy)).foregroundStyle(Theme.Day.ink)
+                                Text("?").font(.footnote.weight(.semibold)).foregroundStyle(Theme.Day.ink)
                                     .frame(width: 22, height: 22)
                                     .background(Theme.fill, in: Circle())
                                     .overlay(Circle().strokeBorder(.white, lineWidth: 2))
@@ -3606,7 +3606,7 @@ struct ScanReviewPlan: View {
             }
             let label = String(format: "%lld×%lld", Int((column.width * 100).rounded()), Int((column.depth * 100).rounded()))
             // Размер — на белой плашке и целиком внутри комнаты: у стены он ложился на её чёрную линию.
-            let text = context.resolve(Text(label).font(.system(size: 13, weight: .bold)).foregroundColor(Theme.Day.ink))
+            let text = context.resolve(Text(label).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.Day.ink))
             let size = text.measure(in: CGSize(width: 160, height: 30))
             let x = min(max(fit(column.center).x, rect.minX + size.width / 2 + 10), rect.maxX - size.width / 2 - 10)
             var y = path.boundingRect.maxY + 11
@@ -3630,7 +3630,7 @@ struct ScanReviewPlan: View {
             guard let side = names.side(wall.number) else { continue }
             let long = wall.length * fit.k > 84
             let title = MaketWalls.letter(side) + (long ? " · " + Units.length(wall.length) : "")
-            let text = context.resolve(Text(title).font(.system(size: 13, weight: .bold)).foregroundColor(on ? Theme.onAccent : Theme.Day.ink))
+            let text = context.resolve(Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(on ? Theme.onAccent : Theme.Day.ink))
             let size = text.measure(in: CGSize(width: 160, height: 30))
             let mid = fit(wall.point(wall.length / 2, offset: 0.02))
             // Подпись стоит внутри комнаты, вплотную к стене: снаружи на узком экране её обрезало бы краем.

@@ -78,7 +78,7 @@ struct MWCircleIcon: View {
     var size: CGFloat = 44
 
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(tint)
+        Image(systemName: symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(tint)
             .frame(width: size, height: size).background(Theme.panelRaised, in: MaketPlate())
             .accessibilityHidden(true)
     }
@@ -109,7 +109,7 @@ struct MWAvatar: View {
     }
 
     var body: some View {
-        Text(Self.initials(name)).font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(Color.white)
+        Text(Self.initials(name)).font(.system(size: size * 0.34, weight: .semibold)).foregroundStyle(Color.white)
             .frame(width: size, height: size).background(color, in: MaketPlate())
             .overlay(alignment: .bottomTrailing) {
                 if online {
@@ -137,7 +137,7 @@ struct MWChips<Value: Hashable>: View {
                         Haptics.selection()
                         withAnimation(.snappy) { selection = item.0 }
                     } label: {
-                        Text(item.1).font(.subheadline.weight(.bold)).lineLimit(1)
+                        Text(item.1).font(.subheadline.weight(.semibold)).lineLimit(1)
                             .padding(.horizontal, 15).frame(minHeight: 44)
                             .maketChoice(on)
                     }

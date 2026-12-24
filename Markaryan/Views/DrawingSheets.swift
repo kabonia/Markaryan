@@ -136,7 +136,7 @@ struct DrawingListSheet: View {
         let on = entry.page == page
         return Button { Haptics.selection(); onPick(entry.page); dismiss() } label: {
             HStack(spacing: 12) {
-                Text(verbatim: String(entry.page + 1)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted)
+                Text(verbatim: String(entry.page + 1)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     .frame(minWidth: 28, alignment: .leading)
                 Text(entry.title).font(.headline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -264,7 +264,7 @@ struct DrawingFullScreen: View {
         .screenBackground()
         .maketPinned {
             if let note { Text(note).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
-            Text(index.header(page)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
+            Text(index.header(page)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
             MaketButtonRow {
                 MaketButton(title: "Закрыть", icon: "xmark", primary: false) { dismiss() }
                 MaketButton(title: "Отправить этот лист", icon: "paperplane.fill") { send() }.disabled(sending != nil)
@@ -282,7 +282,7 @@ struct DrawingFullScreen: View {
     }
 
     private var pinch: some View {
-        Label("Разведите пальцы — станет крупнее", systemImage: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+        Label("Разведите пальцы — станет крупнее", systemImage: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 16).frame(minHeight: 48)
             .glassPanel(in: MaketPlate(), chip: true)
             .padding(.top, 12)

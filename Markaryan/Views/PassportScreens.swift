@@ -324,7 +324,7 @@ struct ChecklistView: View {
         MaketList {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(String(format: "Проверено: %lld из %lld".tr, done, keys.count)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(String(format: "Проверено: %lld из %lld".tr, done, keys.count)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     MaketRuler(progress: Double(done) / Double(max(1, keys.count)))
                         .accessibilityHidden(true)
                 }
@@ -422,7 +422,7 @@ struct ConstructionDiaryView: View {
                 Text(item.text).font(.body).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
-            Image(systemName: "pencil").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+            Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())

@@ -227,9 +227,9 @@ struct TilesWowShowcase: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: "33 %").maketFont(44, .black).foregroundStyle(Theme.ink)
+            Text(verbatim: "33 %").maketFont(44, .semibold).foregroundStyle(Theme.ink)
             MaketRuler(progress: 0.33)
-            Text("Готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+            Text("Готово").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
         }
         .maketHero()
     }

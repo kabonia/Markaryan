@@ -99,7 +99,7 @@ private struct MaketClarityBadge: View {
 
     var body: some View {
         Text(title.tr)
-            .font(.footnote.weight(.heavy))
+            .font(.footnote.weight(.semibold))
             .foregroundStyle(ink)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -134,7 +134,7 @@ private struct MaketClarityTitle: View {
 
     private var titleText: some View {
         Text(title.tr)
-            .font(.headline.weight(.heavy))
+            .font(.headline.weight(.semibold))
             .foregroundStyle(ink)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -150,7 +150,7 @@ private struct MaketClarityReason: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: symbol)
-                .font(.footnote.weight(.bold))
+                .font(.footnote.weight(.semibold))
                 .accessibilityHidden(true)
             Text(text.tr)
                 .font(.subheadline.weight(.medium))
@@ -217,7 +217,7 @@ struct MaketCheckMark: View {
         ZStack {
             if on {
                 shape.fill(Theme.fill)
-                Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .black)).foregroundStyle(Theme.onAccent)
+                Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(Theme.onAccent)
             } else {
                 shape.strokeBorder(Theme.stroke, lineWidth: 2)
             }
@@ -511,7 +511,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
         let locked: Bool = mode.disabledReason != nil
         let ink: Color = on ? Theme.onAccent : (locked ? Theme.faint : Theme.ink)
         let layout: AnyLayout = stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
-        let textFont: Font = stacked ? Font.footnote.weight(.bold) : Font.subheadline.weight(.heavy)
+        let textFont: Font = stacked ? Font.footnote.weight(.semibold) : Font.subheadline.weight(.semibold)
         let hint: String = (mode.disabledReason ?? mode.detail).tr
         return Button {
             pick(mode)
@@ -522,7 +522,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
                     .overlay(alignment: .topTrailing) {
                         if locked {
                             Image(systemName: "lock.fill")
-                                .font(.system(size: 8, weight: .bold))
+                                .font(.system(size: 8, weight: .semibold))
                                 .offset(x: 7, y: -4)
                         }
                     }
@@ -661,7 +661,7 @@ struct MaketToolLabel: View {
                 .frame(height: 25)
                 .accessibilityHidden(true)
             Text(title.tr)
-                .font(.system(size: min(captionSize, 15), weight: .bold))
+                .font(.system(size: min(captionSize, 15), weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -803,7 +803,7 @@ struct MaketActionRowLabel: View {
             icon
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.tr)
-                    .font(.headline.weight(.heavy))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(titleInk)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -856,7 +856,7 @@ struct MaketActionRowLabel: View {
             MaketTag(value, kind: valueKind == .success ? .dark : .action)
         } else if let value, !value.isEmpty {
             Text(value.tr)
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(off ? Theme.faint : valueKind.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -1039,9 +1039,9 @@ struct MaketHint: View {
             } label: {
                 HStack(spacing: 3) {
                     Text(actionTitle.tr)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
                 }
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -1055,7 +1055,7 @@ struct MaketHint: View {
             close()
         } label: {
             Image(systemName: "xmark")
-                .font(.footnote.weight(.heavy))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(tone == .page ? Theme.accentDeep : tone.detailInk)
                 .frame(width: 28, height: 28)
                 .tapArea(8)
@@ -1148,7 +1148,7 @@ private struct MaketInfoCard: View {
                     .foregroundStyle(Theme.accent)
                     .accessibilityHidden(true)
                 Text(title.tr)
-                    .font(.title3.weight(.black))
+                    .font(.title3.weight(.semibold))
                     .tracking(-0.4)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1254,7 +1254,7 @@ struct MaketNextSteps: View {
         if !steps.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title.tr)
-                    .font(.title3.weight(.black))
+                    .font(.title3.weight(.semibold))
                     .tracking(-0.4)
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -1293,12 +1293,12 @@ struct MaketNextSteps: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: step.symbol)
-                    .font(.title3.weight(.bold))
+                    .font(.title3.weight(.semibold))
                     .frame(width: 34)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(step.title.tr)
-                        .maketFont(18, .heavy)
+                        .maketFont(18, .semibold)
                         .fixedSize(horizontal: false, vertical: true)
                     if !step.detail.isEmpty {
                         Text(step.detail.tr)
@@ -1309,7 +1309,7 @@ struct MaketNextSteps: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "arrow.right")
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .accessibilityHidden(true)
             }
             .foregroundStyle(Theme.onAccent)
@@ -1347,7 +1347,7 @@ struct MaketDisabledReason: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: symbol)
-                    .font(.footnote.weight(.bold))
+                    .font(.footnote.weight(.semibold))
                     .accessibilityHidden(true)
                 Text(text.tr)
                     .font(.subheadline)
@@ -1371,9 +1371,9 @@ struct MaketDisabledReason: View {
             } label: {
                 HStack(spacing: 3) {
                     Text(actionTitle.tr)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
                 }
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -1454,7 +1454,7 @@ struct MaketClarityGallery: View {
 
     private func heading(_ text: String, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: text).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(verbatim: text).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(verbatim: note).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 2)

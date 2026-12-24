@@ -36,7 +36,7 @@ struct CallMasterButton: View {
                 Image(systemName: "person.wave.2.fill")
                 Text(title.tr).lineLimit(1)
             }
-            .font(.footnote.weight(.bold))
+            .font(.footnote.weight(.semibold))
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 11).padding(.vertical, 7)
             .background(Theme.accentTint, in: MaketPlate())
@@ -271,7 +271,7 @@ struct CallMasterSheet: View {
                         Text("адрес, срок, бюджет, материалы").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     Spacer()
-                    Image(systemName: detailed ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                    Image(systemName: detailed ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
                 .padding(16)
                 .contentShape(Rectangle())
@@ -329,12 +329,12 @@ struct CallMasterSheet: View {
             Text("Кому отправить").font(.headline).foregroundStyle(Theme.ink)
             let team = teamRecipients
             if !team.isEmpty {
-                Text("Команда объекта").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Команда объекта").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 ForEach(team) { r in recipientRow(r) }
             }
             let mine = bookRecipients
             if !mine.isEmpty {
-                Text("Мастера из вашей книги").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Мастера из вашей книги").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 ForEach(mine) { r in recipientRow(r) }
             }
             if let preset = selected, preset.kind == .book, !mine.contains(preset), !team.contains(preset) {

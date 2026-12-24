@@ -78,7 +78,7 @@ struct WorksTabView: View {
         switch start {
         case .master:
             VStack(alignment: .leading, spacing: 12) {
-                Text("Кто делает ремонт?").maketFont(24, .black, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.onHero)
+                Text("Кто делает ремонт?").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.onHero)
                 Text("Добавьте мастера — у него будут работы, замечания и звонок в одно касание.").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
                 PrimaryButton(title: "Добавить мастера", icon: "person.badge.plus") { adding = true }
                 MaketButton(title: "Найти мастера", icon: "magnifyingglass", primary: false, fill: true) { open(.findMaster) }
@@ -88,7 +88,7 @@ struct WorksTabView: View {
         case .schedule:
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Составьте график работ").maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
+                    Text("Составьте график работ").maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
                     Text("из сметы или вручную").captionStyle()
                 }
                 PrimaryButton(title: "Начать", icon: "calendar") { open(.schedule) }
@@ -144,7 +144,7 @@ struct WorksTabView: View {
             HStack(alignment: .firstTextBaseline) {
                 SectionHeader("Ждут вас", note: items.isEmpty ? nil : "\(items.count)")
                 Button { Haptics.tap(); newTask = ProjectTask(title: "", dueDate: Date()) } label: {
-                    Label("Задача", systemImage: "plus").font(.subheadline.weight(.bold)).frame(minHeight: 44)
+                    Label("Задача", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                 }
                 .buttonStyle(.quiet)
                 .accessibilityLabel("Новая задача")
@@ -202,8 +202,8 @@ private struct WeekStrip: View {
         return Button { Haptics.selection(); withAnimation(.snappy) { day = date } } label: {
             VStack(spacing: 2) {
                 Text(date.formatted(.dateTime.weekday(.abbreviated)).lowercased()).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(date.formatted(.dateTime.day())).maketFont(21, .black, relativeTo: .title3, digits: true)
-                Group { if let mark { Image(systemName: mark.symbol).font(.footnote.weight(.bold)) } else { Color.clear } }.frame(height: 15)
+                Text(date.formatted(.dateTime.day())).maketFont(21, .semibold, relativeTo: .title3, digits: true)
+                Group { if let mark { Image(systemName: mark.symbol).font(.footnote.weight(.semibold)) } else { Color.clear } }.frame(height: 15)
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 74)
@@ -267,7 +267,7 @@ struct OnSiteCard: View {
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if opens { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
+            if opens { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -302,7 +302,7 @@ private struct WaitingRow: View {
         HStack(spacing: 12) {
             GradientIconTile(item.kind.symbol, size: 48, clip: item.kind.clip).accessibilityHidden(true)
             WaitingWords(item: item)
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())

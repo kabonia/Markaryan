@@ -106,7 +106,7 @@ struct PriceRow: View {
     }
 
     private var money: some View {
-        Text(sum).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+        Text(sum).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
     }
 }
@@ -128,16 +128,16 @@ struct PriceCityRow: View {
         let about = note ?? (city.isChosen ? city.note : "цены по Москве".tr)
         PlaceLink(place: city.isChosen ? .priceSources : .city) {
             HStack(spacing: 12) {
-                Image(systemName: "mappin.and.ellipse").font(.body.weight(.bold)).foregroundStyle(Theme.accent)
+                Image(systemName: "mappin.and.ellipse").font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
                     .frame(width: 36, height: 36).quietPlate().accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(city.title).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(city.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(about).font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(city.button.tr).font(.subheadline.weight(.bold)).maketWordLink()
+                Text(city.button.tr).font(.subheadline.weight(.semibold)).maketWordLink()
             }
             .padding(plain ? 0 : 14)
             .frame(minHeight: 48)

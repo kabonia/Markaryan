@@ -120,7 +120,7 @@ struct SurfaceShapeSheet: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(SurfaceGuide.purpose.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                             ForEach(Array(SurfaceGuide.steps.enumerated()), id: \.offset) { index, step in
-                                Label { Text(step.tr).font(.subheadline) } icon: { Text("\(index + 1)").font(.subheadline.weight(.bold)) }
+                                Label { Text(step.tr).font(.subheadline) } icon: { Text("\(index + 1)").font(.subheadline.weight(.semibold)) }
                                     .foregroundStyle(Theme.muted)
                             }
                         }

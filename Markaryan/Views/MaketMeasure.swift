@@ -37,7 +37,7 @@ struct MaketPlanDrawing: View {
                 }
                 if title != nil || subtitle != nil {
                     VStack(spacing: 2) {
-                        if let title { Text(title).font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink) }
+                        if let title { Text(title).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink) }
                         if let subtitle { Text(subtitle).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted) }
                     }
                     .position(fit.center)
@@ -62,7 +62,7 @@ struct MaketPlanDrawing: View {
         return layout {
             HStack(spacing: 2) {
                 Text(MaketWalls.letter(index)).fontWeight(.black)
-                if checked.contains(index) { Image(systemName: "checkmark").font(.caption2.weight(.black)) }
+                if checked.contains(index) { Image(systemName: "checkmark").font(.caption2.weight(.semibold)) }
             }
             if !short { Text(Units.length(fit.length(index))).fontWeight(.semibold).monospacedDigit() }
         }
@@ -293,11 +293,11 @@ struct MaketNumberSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.title3.weight(.black)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                        Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                         Text(hint.tr).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     Spacer()
-                    Text(text.isEmpty ? "0" : text).maketFont(34, .heavy, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(text.isEmpty ? "0" : text).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
                     Text(unit.tr).font(.headline).foregroundStyle(Theme.muted)
                 }
                 if failed {
@@ -491,12 +491,12 @@ struct MaketManualRoomView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((isCeiling ? "Потолок" : shape.parameters[current].title).tr).font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                    Text((isCeiling ? "Потолок" : shape.parameters[current].title).tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text((isCeiling ? "от пола до потолка" : shape.parameters[current].hint).tr).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 // Число примера — серым: его ещё никто не мерил.
-                Text(typed.isEmpty ? example : typed).maketFont(34, .heavy, relativeTo: .largeTitle).monospacedDigit()
+                Text(typed.isEmpty ? example : typed).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit()
                     .foregroundStyle(typed.isEmpty ? Theme.faint : Theme.ink)
                 Text("м").font(.headline).foregroundStyle(Theme.muted)
             }
@@ -646,7 +646,7 @@ struct RoomNamePicker: View {
                 ForEach(MeasuredRoomNames.common(kind), id: \.self) { key in
                     let on = MeasuredRoomNames.matches(name, key.tr)
                     Button { Haptics.selection(); name = key.tr } label: {
-                        Text(key.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
+                        Text(key.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.96))
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -670,7 +670,7 @@ struct OpeningAddRow: View {
 
     private func button(_ title: String, _ kind: PlanSegment.Kind) -> some View {
         Button { Haptics.tap(); add(kind) } label: {
-            Label(title.tr, systemImage: "plus").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Label(title.tr, systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))

@@ -100,7 +100,7 @@ struct OwnWorkSheet: View {
     private func chosenCard(_ rate: WorkRate) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(rate.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text(rate.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Text(Self.price(rate.typical, unit: rate.unit)).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -152,7 +152,7 @@ struct OwnWorkSheet: View {
                 HStack {
                     Text("Итого").font(.headline).foregroundStyle(Theme.ink)
                     Spacer()
-                    Text(MoneyText.full(price * count)).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(MoneyText.full(price * count)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
             }
         }

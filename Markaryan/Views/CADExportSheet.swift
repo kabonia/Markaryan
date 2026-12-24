@@ -102,7 +102,7 @@ struct CADPriceRow: View {
         return HStack {
             Text("На счёте").font(.subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
-            if short { Image(systemName: "exclamationmark.circle.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.danger).accessibilityHidden(true) }
+            if short { Image(systemName: "exclamationmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger).accessibilityHidden(true) }
             Text(short ? CreditsText.count(balance) + " · " + "не хватает".tr : CreditsText.count(balance))
                 .font(.headline).monospacedDigit()
                 .foregroundStyle(short ? Theme.danger : Theme.ink)

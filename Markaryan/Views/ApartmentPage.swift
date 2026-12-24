@@ -139,7 +139,7 @@ private struct ApartmentPageBody: View {
         HStack(spacing: 12) {
             MaketRoomPicture(planID: room.id).frame(width: 72, height: 56).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: room.name.tr + " · " + Units.area(room.area)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: room.name.tr + " · " + Units.area(room.area)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(room.step.short.tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -270,10 +270,10 @@ private struct ApartmentRoomRow: View {
         HStack(spacing: 6) {
             Button { Haptics.tap(); open(.room(room.id)) } label: {
                 HStack(spacing: 12) {
-                    Text(verbatim: "\(room.number)").font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(verbatim: "\(room.number)").font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .frame(width: 40, height: 40).background(Theme.panelRaised, in: MaketPlate(limit: 11))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(room.name.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text(room.name.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -288,7 +288,7 @@ private struct ApartmentRoomRow: View {
                     Button { open(.studioRoom(room.id)) } label: { Label("Открыть в 3D", systemImage: "cube") }
                     RoomLevelMenu(plan: plan)
                 } label: {
-                    Text("Ещё").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Ещё").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).frame(minHeight: 44).background(Theme.panelRaised, in: MaketPlate(limit: 12)).contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text(verbatim: "Ещё".tr + ", " + room.name.tr))
@@ -315,11 +315,11 @@ private struct ApartmentNumbers: View {
             let projection = MaketProjection(layout: layout, threeD: false, angle: 0, frame: frame, top: 4)
             ForEach(layout.rooms) { room in
                 VStack(spacing: 2) {
-                    Text(verbatim: "\(numbers[room.id] ?? 0)").maketFont(13, .heavy, relativeTo: .footnote, digits: true)
+                    Text(verbatim: "\(numbers[room.id] ?? 0)").maketFont(13, .semibold, relativeTo: .footnote, digits: true)
                         .foregroundStyle(room.id == selected ? Theme.onSelectedChip : Theme.onScene)
                         .frame(width: 26, height: 26).background(room.id == selected ? Theme.selectedChip : Theme.photoTag, in: Circle())
                     if fits(room, projection) {
-                        Text(verbatim: room.name.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.Day.ink).lineLimit(1).fixedSize()
+                        Text(verbatim: room.name.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.Day.ink).lineLimit(1).fixedSize()
                     }
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)

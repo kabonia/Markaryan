@@ -242,8 +242,8 @@ struct ExportSendSheet: View {
 
     private func tileFace(_ symbol: String, _ title: String, on: Bool) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.title3.weight(.bold)).frame(height: 26).accessibilityHidden(true)
-            Text(title.tr).font(.subheadline.weight(.bold)).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+            Image(systemName: symbol).font(.title3.weight(.semibold)).frame(height: 26).accessibilityHidden(true)
+            Text(title.tr).font(.subheadline.weight(.semibold)).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 78, maxHeight: .infinity)
@@ -495,7 +495,7 @@ struct SendCheckRow: View {
                     .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(reason == nil ? Theme.ink : Theme.muted)
+                    Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(reason == nil ? Theme.ink : Theme.muted)
                     Text((reason ?? note).tr).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.leading)

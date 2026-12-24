@@ -34,7 +34,7 @@ struct DeleteProjectSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             GradientIconTile("trash.fill", palette: .pink, size: 56)
             Text(String(format: "Удалить «%@»?".tr, summary.name))
-                .font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
+                .font(.title2.weight(.semibold)).tracking(-0.5).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Объект пропадёт отовсюду: с главной, из «Недавних», списков и экрана блокировки. Вернуть его будет нельзя.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
@@ -58,7 +58,7 @@ struct DeleteProjectSheet: View {
         HStack(alignment: .top, spacing: 12) {
             GradientIconTile("archivebox.fill", palette: .green, size: 40)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Оплаченное не пропадёт").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text("Оплаченное не пропадёт").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(paidText).font(.footnote).foregroundStyle(Theme.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -111,7 +111,7 @@ private struct DeletionGroupRow: View {
             GradientIconTile(row.group.symbol, palette: IconPalette(rawValue: row.group.palette) ?? .slate, size: 34)
             Text(row.group.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
-            Text("\(row.count)").font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted)
+            Text("\(row.count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .overlay(alignment: .bottom) {

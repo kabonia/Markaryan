@@ -364,8 +364,8 @@ private struct LivePeekCard: View {
             .frame(width: 320, height: (320 / LiveClips.aspect(for: clip)).rounded())
             .clipped()
             HStack(spacing: 8) {
-                Image(systemName: "play.circle.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
-                Text(title.tr).font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                Image(systemName: "play.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
@@ -470,8 +470,8 @@ struct HowItWorksCard: View {
             Theme.gypsum
             HowToPlayerLayer(step: $step, jump: jump, playing: onScreen && phase == .active && runs)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Как это работает").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.9))
-                Text(current.title.tr).font(.title3.weight(.black)).foregroundStyle(Color.white)
+                Text("Как это работает").font(.footnote.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
+                Text(current.title.tr).font(.title3.weight(.semibold)).foregroundStyle(Color.white)
                 Text(current.text.tr).font(.subheadline).foregroundStyle(Color.white.opacity(0.94)).lineLimit(3).minimumScaleFactor(0.85)
             }
             .multilineTextAlignment(.leading)
@@ -481,7 +481,7 @@ struct HowItWorksCard: View {
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
         .overlay(alignment: .topTrailing) {
-            Image(systemName: runs ? "pause.fill" : "play.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+            Image(systemName: runs ? "pause.fill" : "play.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
                 .frame(width: 36, height: 36).background(Theme.photoTag, in: MaketPlate()).padding(10)
                 .accessibilityHidden(true)
         }

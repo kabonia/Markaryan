@@ -91,9 +91,9 @@ struct HouseScanDistanceChip: View {
         if let meters {
             let good = meters >= 3 && meters <= 6
             HStack(spacing: 5) {
-                Image(systemName: "arrow.left.and.right").font(.caption2.weight(.bold))
+                Image(systemName: "arrow.left.and.right").font(.caption2.weight(.semibold))
                 Text(Units.length(Double(meters), digits: 1) + (good ? "" : " · " + (meters < 3 ? "отойдите" : "подойдите").tr))
-                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
             }
             .foregroundStyle(good ? Theme.onScene : Theme.onAccent)
             .padding(.horizontal, 11).padding(.vertical, 7)
@@ -135,7 +135,7 @@ struct RoomScanMiniMap: View {
                 context.fill(path, with: .color(Theme.fill.opacity(0.22)))
                 context.stroke(path, with: .color(.white), lineWidth: 2)
                 let c = room.outline.reduce(SIMD2<Float>(0, 0), +) / Float(room.outline.count)
-                context.draw(Text("\(room.number)").font(.caption2.weight(.bold)).foregroundColor(.white), at: point(c))
+                context.draw(Text("\(room.number)").font(.caption2.weight(.semibold)).foregroundColor(.white), at: point(c))
             }
             if let here {
                 let c = point(here.position)

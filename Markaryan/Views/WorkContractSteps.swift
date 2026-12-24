@@ -51,12 +51,12 @@ struct ContractNumberField: View {
         HStack(spacing: 6) {
             TextField(title.tr, text: $text, prompt: Text(verbatim: "0"))
                 .keyboardType(.decimalPad)
-                .maketFont(size, .black, relativeTo: size > 24 ? .title : .headline, digits: true)
+                .maketFont(size, .semibold, relativeTo: size > 24 ? .title : .headline, digits: true)
                 .foregroundStyle(Theme.ink)
                 .minimumScaleFactor(0.6)
                 .focused($focused)
             if !suffix.isEmpty {
-                Text(suffix).maketFont(size, .bold, relativeTo: size > 24 ? .title : .headline).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                Text(suffix).maketFont(size, .semibold, relativeTo: size > 24 ? .title : .headline).foregroundStyle(Theme.muted).accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 14).frame(minHeight: size > 24 ? 64 : 50)
@@ -142,10 +142,10 @@ struct ContractChip: View {
     var body: some View {
         Button { Haptics.selection(); action() } label: {
             HStack(spacing: 7) {
-                if let icon { Image(systemName: icon).font(.footnote.weight(.heavy)).accessibilityHidden(true) }
+                if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)).accessibilityHidden(true) }
                 Text(title.tr).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.subheadline.weight(.bold))
+            .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 44)
             .maketChoice(selected)
             .contentShape(Rectangle())
@@ -208,7 +208,7 @@ struct ContractMasterStep: View {
             }
             if shown.count < people.count {
                 Button { withAnimation(.snappy) { showAll = true } } label: {
-                    Text(String(format: "Показать всех: %lld".tr, people.count)).font(.subheadline.weight(.bold)).maketWordLink()
+                    Text(String(format: "Показать всех: %lld".tr, people.count)).font(.subheadline.weight(.semibold)).maketWordLink()
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -319,7 +319,7 @@ struct ContractMasterStep: View {
             ContractField(title: "Телефон мастера", prompt: "+7", text: $editor.papers.masterPhone, keyboard: .phonePad, content: .telephoneNumber)
         } else {
             HStack(spacing: 10) {
-                Image(systemName: "phone").font(.body.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                Image(systemName: "phone").font(.body.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
                 Text(PhoneRU.display(known)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 Text("из команды").captionStyle()
@@ -544,11 +544,11 @@ struct ContractWorksStep: View {
         let all = count == stage.options.count, spoken = all ? "Снять все".tr : "Отметить все".tr
         let face = HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(stage.id.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(stage.id.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(String(format: "отмечено %lld из %lld".tr, count, stage.options.count)).captionStyle()
             }
             .multilineTextAlignment(.leading)
-            if folds { Image(systemName: isOpen ? "chevron.up" : "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true) }
+            if folds { Image(systemName: isOpen ? "chevron.up" : "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true) }
             Spacer(minLength: 0)
         }
         .frame(minHeight: 54).contentShape(Rectangle())
@@ -607,7 +607,7 @@ struct ContractWorksStep: View {
 
     private func pencil(_ work: WorkContract.Work) -> some View {
         Button { Haptics.tap(); editing = work } label: {
-            Image(systemName: "pencil").font(.body.weight(.bold)).foregroundStyle(Theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
+            Image(systemName: "pencil").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(format: "Изменить: %@".tr, work.title.trNumbers))
@@ -626,7 +626,7 @@ struct ContractWorksStep: View {
                             workText(work, isOn: true).padding(.vertical, 10)
                             pencil(work)
                             Button { Haptics.tap(); withAnimation(.snappy) { editor.contract.removeWork(work.id) } } label: {
-                                Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle())
+                                Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(String(format: "Убрать: %@".tr, work.title.trNumbers))
@@ -641,7 +641,7 @@ struct ContractWorksStep: View {
                     .submitLabel(.done).focused($typing).onSubmit(add)
                     .padding(.horizontal, 14).frame(minHeight: 50).fieldSurface(14, focused: typing)
                 Button { add() } label: {
-                    Image(systemName: "plus").font(.headline.weight(.black)).frame(width: 50, height: 50).maketActionPlate(!clean(newTitle).isEmpty)
+                    Image(systemName: "plus").font(.headline.weight(.semibold)).frame(width: 50, height: 50).maketActionPlate(!clean(newTitle).isEmpty)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95)).disabled(clean(newTitle).isEmpty)
                 .accessibilityLabel("Добавить работу")
@@ -922,18 +922,18 @@ struct ContractMoneyStep: View {
         let percent = (payment.percent * 10).rounded() / 10, share = CalculationEngine.format(percent)
         return Button { Haptics.tap(); editing = payment } label: {
             HStack(alignment: .top, spacing: 12) {
-                Text("\(index + 1)").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).frame(width: 30, height: 30).quietPlate().accessibilityHidden(true)
+                Text("\(index + 1)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 30, height: 30).quietPlate().accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(payment.title.tr).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(payment.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     if !when.isEmpty { Text(when).captionStyle() }
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(CalculationEngine.money(amount)).maketFont(17, .black, relativeTo: .headline, digits: true).foregroundStyle(amount < 1 ? Theme.danger : Theme.ink)
+                    Text(CalculationEngine.money(amount)).maketFont(17, .semibold, relativeTo: .headline, digits: true).foregroundStyle(amount < 1 ? Theme.danger : Theme.ink)
                     Text(verbatim: "\(share) %").captionStyle()
                 }
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 5).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).padding(.top, 5).accessibilityHidden(true)
             }
             .padding(.vertical, 12).contentShape(Rectangle())
         }
@@ -1021,7 +1021,7 @@ struct ContractPaymentSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Сумма").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             if isLast {
-                Text(CalculationEngine.money(amount)).maketFont(24, .black, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink)
+                Text(CalculationEngine.money(amount)).maketFont(24, .semibold, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink)
                 Text("Последний платёж забирает остаток — сумма всегда сойдётся с ценой.").captionStyle().fixedSize(horizontal: false, vertical: true)
             } else {
                 ContractNumberField(title: "Сумма", value: $amount, suffix: "₽", size: 24)
@@ -1081,7 +1081,7 @@ struct ContractDatesStep: View {
         .onAppear { if contract.start == nil || contract.finish == nil { suggest() } }
     }
 
-    private func label(_ title: String) -> some View { Text(title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink) }
+    private func label(_ title: String) -> some View { Text(title.tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink) }
 
     private var start: Binding<Date> {
         Binding { editor.contract.start ?? Date() } set: { day in
@@ -1116,7 +1116,7 @@ struct ContractDatesStep: View {
         let isPast = contract.start.map { Calendar.current.startOfDay(for: $0) < Calendar.current.startOfDay(for: Date()) } ?? false
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(ContractWords.workdays(days)).maketFont(24, .black, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink)
+                Text(ContractWords.workdays(days)).maketFont(24, .semibold, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 Button("+ неделя запаса") {
                     Haptics.selection()
@@ -1220,7 +1220,7 @@ struct ContractTermsStep: View {
                 ContractChips(selection: $editor.contract.penaltyCap, items: percents([5, 10, 20], now: contract.penaltyCap, zero: nil))
                 if contract.price > 0 {
                     Text(String(format: "%@ за день опоздания, всего не больше %@.".tr, CalculationEngine.money(contract.penaltyPerDay), CalculationEngine.money(contract.penaltyLimit)))
-                        .font(.body.weight(.bold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

@@ -263,9 +263,9 @@ struct FloatingTabBar: View {
     /// От верха плашки до содержимого экрана над ней.
     static let topPadding: CGFloat = 8
     /// Высота графитовой плашки.
-    static let barHeight: CGFloat = 70
+    static let barHeight: CGFloat = 64
     /// Поле внутри плашки вкладок.
-    static let innerPadding: CGFloat = 6
+    static let innerPadding: CGFloat = 4
 
     /// Размеры по ширине экрана: на узком (iPhone SE, увеличенный экран) поля и зазор — 8, плашка поиска уже — панель
     /// помещается целиком, вкладки делят остаток поровну.
@@ -278,12 +278,12 @@ struct FloatingTabBar: View {
             let narrow = width < 360
             edge = narrow ? 8 : 14
             gap = narrow ? 8 : 10
-            search = narrow ? 58 : 70
+            search = narrow ? 58 : 64
         }
     }
     /// Высота панели над нижним отступом (`bottomPadding`).
     static let height: CGFloat = topPadding + barHeight
-    static let cornerRadius: CGFloat = 20
+    static let cornerRadius: CGFloat = 32
     /// На сколько что‑то выступает над верхом панели: ничего — шар Ники плавает отдельно, в окне помощника.
     static let orbLift: CGFloat = 0
     /// Шар Ники над вкладками, пока его не двигали: от низа безопасной зоны до шара. Считается от панели: на iPhone с
@@ -415,16 +415,16 @@ struct FloatingTabBar: View {
                     .symbolEffect(.bounce, value: bounces[item.id] ?? 0)
                     .frame(height: 26)
                 Text(verbatim: item.id.name)
-                    .maketFont(13, .bold, relativeTo: .footnote)
+                    .maketFont(13, .semibold, relativeTo: .footnote)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+            .foregroundStyle(on ? Theme.tabOn : Theme.tabInactive)
             .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if on {
-                    MaketPlate().fill(Theme.fill)
+                    MaketRound().fill(Theme.tabPlate)
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }
             }
@@ -439,14 +439,11 @@ struct FloatingTabBar: View {
     private func searchButton(_ side: CGFloat) -> some View {
         let searching = current == .search
         return Button { tap(.search) } label: {
-            VStack(spacing: 2) {
-                Image(systemName: "magnifyingglass").font(.system(size: 21, weight: .semibold)).frame(height: 26)
-                Text("Поиск").maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(searching ? Theme.onAccent : Theme.onBar)
+            Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(searching ? Theme.tabOn : Theme.onBar)
             .padding(.horizontal, 4)
             .frame(width: side, height: Self.barHeight)
-            .background { plate(searching ? Theme.fill : Theme.bar) }
+            .background { plate(Theme.bar) }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))

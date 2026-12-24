@@ -52,7 +52,7 @@ struct VoiceContactSheet: View {
                     Text(verbatim: person.detail).captionStyle()
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)

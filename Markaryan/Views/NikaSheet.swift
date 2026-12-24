@@ -140,7 +140,7 @@ private struct NikaChatHeader: View {
             if !type.isAccessibilitySize { NikaOrb(size: 36, isOff: consent.record?.granted == false) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: memory.name)
-                    .maketFont(18, .heavy, relativeTo: .headline)
+                    .maketFont(18, .semibold, relativeTo: .headline)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 Text(verbatim: about)
@@ -192,7 +192,7 @@ private struct NikaChatHeader: View {
 
     private func face(_ icon: String) -> some View {
         Image(systemName: icon)
-            .font(.system(size: 17, weight: .bold))
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(Theme.ink)
             .frame(width: MaketRound.side, height: MaketRound.side)
             .background(Theme.panel, in: MaketRound())
@@ -241,7 +241,7 @@ private struct NikaExampleList: View {
                 .buttonStyle(.quiet)
             ForEach(Self.order, id: \.self) { group in
                 Text(verbatim: (Self.titles[group] ?? "").tr)
-                    .maketFont(17, .heavy, relativeTo: .headline)
+                    .maketFont(17, .semibold, relativeTo: .headline)
                     .foregroundStyle(Theme.ink)
                     .padding(.top, 8)
                     .accessibilityAddTraits(.isHeader)
@@ -330,7 +330,7 @@ private struct NikaTalk: View {
             VStack(alignment: .leading, spacing: 8) {
                 if model.stage.ask == nil {
                     Text(verbatim: words.detail.isEmpty ? words.title : words.title + " · " + words.detail)
-                        .maketFont(15, .bold, relativeTo: .subheadline)
+                        .maketFont(15, .semibold, relativeTo: .subheadline)
                         .foregroundStyle(Theme.ink)
                 }
                 NikaAnswers(buttons: line.buttons, state: model.stage.ask?.state, onSheet: true)
@@ -573,8 +573,8 @@ private struct NikaComposer: View {
     private func plate(_ title: Text, _ icon: String?, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 16, weight: .bold)) }
-                title.maketFont(17, .heavy, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.8)
+                if let icon { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
+                title.maketFont(17, .semibold, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 18)
@@ -632,7 +632,7 @@ private struct NikaPlanCard: View {
     private func row(_ number: Int, _ step: AssistantPlanStep) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: "\(number)")
-                .maketFont(15, .heavy, relativeTo: .subheadline, digits: true)
+                .maketFont(15, .semibold, relativeTo: .subheadline, digits: true)
                 .foregroundStyle(Theme.muted)
             Text(verbatim: step.title)
                 .maketFont(16, .semibold, relativeTo: .body)

@@ -140,7 +140,7 @@ struct ParcelView: View {
     private func notice(_ symbol: String, _ title: String, _ text: String, ink: Color, button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: symbol).font(.title2.weight(.bold)).foregroundStyle(ink).accessibilityHidden(true)
+                Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(ink).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     Text(text.tr).captionStyle()
@@ -174,7 +174,7 @@ struct ParcelView: View {
         let head = parcel.map { words.headline($0, room: nil) }
         return VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: head?.text ?? "Дом, забор и отступы".tr)
-                .maketFont(25, .black, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
+                .maketFont(25, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: head?.note ?? "Отметьте границы — скажем, где поставить дом и сколько нужно забора.".tr)
                 .font(.subheadline).foregroundStyle(Theme.onHeroMuted)
@@ -202,9 +202,9 @@ struct ParcelView: View {
         let ink = head.mood == .bad ? Theme.sceneDanger : Theme.sceneAccent
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
-                if let symbol { Image(systemName: symbol).font(.title2.weight(.bold)).foregroundStyle(ink).padding(.top, 2).accessibilityHidden(true) }
+                if let symbol { Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(ink).padding(.top, 2).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: head.text).maketFont(25, .black, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
+                    Text(verbatim: head.text).maketFont(25, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
                         .accessibilityAddTraits(.isHeader)
                     if !head.note.isEmpty { Text(verbatim: head.note).font(.subheadline).foregroundStyle(Theme.onHeroMuted) }
                 }
@@ -228,7 +228,7 @@ struct ParcelView: View {
     }
 
     private func heroLine(_ text: String) -> some View {
-        Text(verbatim: text).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.onHero).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: text).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onHero).fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Чертёж
@@ -281,8 +281,8 @@ struct ParcelView: View {
     private func tool(_ title: String, _ symbol: String, danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 4) {
-                Image(systemName: symbol).font(.headline.weight(.bold)).accessibilityHidden(true)
-                Text(title.tr).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: symbol).font(.headline.weight(.semibold)).accessibilityHidden(true)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(danger ? Theme.danger : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 56)
@@ -378,7 +378,7 @@ struct ParcelView: View {
         let look = Self.look(verdict.answer)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: look.0).font(.title2.weight(.bold)).foregroundStyle(look.1).accessibilityHidden(true)
+                Image(systemName: look.0).font(.title2.weight(.semibold)).foregroundStyle(look.1).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: verdict.title.render(words.tr)).font(.cardTitle).foregroundStyle(Theme.ink)
                     Text(verbatim: verdict.detail.render(words.tr)).captionStyle()
@@ -687,7 +687,7 @@ struct FindingRow: View {
     var body: some View {
         let tr: (String) -> String = { $0.tr }
         return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon.0).font(.title3.weight(.bold)).foregroundStyle(icon.1).accessibilityHidden(true)
+            Image(systemName: icon.0).font(.title3.weight(.semibold)).foregroundStyle(icon.1).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: finding.titleText.render(tr)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: finding.detailText.render(tr)).font(.footnote).foregroundStyle(Theme.muted)

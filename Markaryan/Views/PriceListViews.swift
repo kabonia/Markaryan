@@ -11,9 +11,9 @@ struct PriceRegionChip: View {
     var body: some View {
         Button { Haptics.tap(); explain = true } label: {
             HStack(spacing: 6) {
-                Image(systemName: "mappin.and.ellipse").font(.footnote.weight(.bold))
+                Image(systemName: "mappin.and.ellipse").font(.footnote.weight(.semibold))
                 Text(store.priceCity.note).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
@@ -68,11 +68,11 @@ struct PriceSourcesView: View {
             HStack(spacing: 12) {
                 GradientIconTile("mappin.and.ellipse", size: 48)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.priceCity.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(store.priceCity.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(store.priceCity.isChosen ? RegionPriceFactor.comparison(table) : "без города считаем по ценам Москвы".tr).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(store.priceCity.button.tr).font(.subheadline.weight(.bold)).maketWordLink()
+                Text(store.priceCity.button.tr).font(.subheadline.weight(.semibold)).maketWordLink()
             }
             .padding(16).contentShape(Rectangle())
         }
@@ -84,7 +84,7 @@ struct PriceSourcesView: View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle(isOn: $own.animation(.snappy)) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Своя поправка").font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Своя поправка").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("если мастера у вас берут дороже или дешевле").font(.subheadline).foregroundStyle(Theme.muted)
                 }
             }
@@ -145,7 +145,7 @@ struct WorksPriceListView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                Button { adding = true } label: { Label("Добавить свою работу", systemImage: "plus").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                Button { adding = true } label: { Label("Добавить свою работу", systemImage: "plus").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
                 Button { scale(1.1) } label: { Label("+10 % ко всем", systemImage: "arrow.up.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
             }
             ForEach(groups, id: \.stage) { group in
@@ -158,7 +158,7 @@ struct WorksPriceListView: View {
                         .buttonStyle(.plain)
                         if rate.custom == true {
                             Button { Haptics.tap(); toEstimate = rate } label: {
-                                Label("Добавить в смету", systemImage: "plus.square.on.square").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                                Label("Добавить в смету", systemImage: "plus.square.on.square").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             }
                             .accessibilityLabel(Text(String(format: "Добавить в смету: %@".tr, rate.title.tr)))
@@ -308,7 +308,7 @@ struct WorkRateRow: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(MoneyText.full(price.value)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(MoneyText.full(price.value)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 if objectOnly && price.source == .user {
                     Text("цена этого объекта").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                 } else {
@@ -477,7 +477,7 @@ struct CrewFactorSheet: View {
         NavigationStack {
             MaketForm {
                 Section {
-                    Text(Self.words(value)).font(.title2.weight(.heavy)).monospacedDigit().frame(maxWidth: .infinity)
+                    Text(Self.words(value)).font(.title2.weight(.semibold)).monospacedDigit().frame(maxWidth: .infinity)
                     Slider(value: $value, in: 0.5...2, step: 0.05).tint(Theme.fill)
                         .accessibilityLabel(Text("Мастера дороже или дешевле"))
                         .accessibilityValue(Text(Self.words(value)))

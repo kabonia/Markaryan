@@ -468,7 +468,7 @@ struct MarketEstimateView: View {
     @ViewBuilder private var errorLabel: some View {
         if let failure {
             Label(failure.text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
-            if failure.needsTopUp { PlaceLink(place: .credits) { Text("Пополнить").font(.subheadline.weight(.bold)).maketWordLink() }.frame(minHeight: 44) }
+            if failure.needsTopUp { PlaceLink(place: .credits) { Text("Пополнить").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44) }
         }
     }
 
@@ -506,7 +506,7 @@ struct MarketEstimateView: View {
                 PrimaryButton(title: "Найти цены", icon: "magnifyingglass") { search() }
                     .maketDisabled(store.priceCity.searchBlock, dims: false)
                 if store.priceCity.searchBlock != nil {
-                    PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.bold)).maketWordLink() }.frame(minHeight: 44)
+                    PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44)
                 }
             }
         }
@@ -521,7 +521,7 @@ struct MarketEstimateView: View {
         let materials = rows.filter { $0.kind == "material" }.reduce(0) { $0 + $1.total }
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(MoneyText.short(total)).maketFont(38, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+                Text(MoneyText.short(total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 if high > low { Text(MoneyText.usual(low, high)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink) }
                 Text(String(format: "Цены города: %@".tr, estimate.city)).font(.subheadline).foregroundStyle(Theme.muted)

@@ -163,7 +163,7 @@ struct FloorPlanCanvas: View {
                     }
                     let center = p(wall.point(wall.length / 2, offset: 0.32))
                     context.fill(Path(ellipseIn: CGRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20)), with: .color(self.wall))
-                    context.draw(Text(verbatim: mark).font(.system(size: 13, weight: .bold)).foregroundColor(paper), at: center)
+                    context.draw(Text(verbatim: mark).font(.system(size: 13, weight: .semibold)).foregroundColor(paper), at: center)
                 }
             }
         }
@@ -462,7 +462,7 @@ extension FloorPlanCanvas {
         let circle = CGRect(x: right - size / 2, y: top - size / 2, width: size, height: size)
         context.fill(Path(ellipseIn: circle), with: .color(Self.checkAmber))
         context.stroke(Path(ellipseIn: circle), with: .color(paper), lineWidth: 1.2)
-        let mark = Text(verbatim: "?").font(.system(size: 13, weight: .heavy)).foregroundColor(ink)
+        let mark = Text(verbatim: "?").font(.system(size: 13, weight: .semibold)).foregroundColor(ink)
         context.draw(mark, at: CGPoint(x: circle.midX, y: circle.midY))
     }
 

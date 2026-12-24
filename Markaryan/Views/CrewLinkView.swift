@@ -212,7 +212,7 @@ private struct CrewLinkPage: View {
             Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             ForEach(items, id: \.self) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: symbol).font(.footnote.weight(.black)).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
+                    Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
                     Text(item.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -307,7 +307,7 @@ private struct CrewLinkPage: View {
     private func status(_ link: CrewLink, _ known: CrewMemory?, quiet: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: headline(known)).maketFont(22, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+                Text(verbatim: headline(known)).maketFont(22, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: explanation(known)).font(.subheadline).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -456,7 +456,7 @@ private struct CrewHero: View {
         layout {
             MaketShelfClipIcon(name: clip, size: 84, playing: true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(title.tr).maketFont(20, .black, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.onHero)
+                Text(title.tr).maketFont(20, .semibold, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.onHero)
                 Text(text.tr).font(.subheadline).foregroundStyle(Theme.onHeroMuted)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -477,7 +477,7 @@ private struct CrewNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: symbol).font(.subheadline.weight(.bold)).foregroundStyle(tint).accessibilityHidden(true)
+                Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(tint).accessibilityHidden(true)
                 Text(text.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             }
             if let button {
@@ -520,7 +520,7 @@ struct CrewDoneCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     tag(item)
-                    if titled { Text(verbatim: title).font(.title3.weight(.black)).tracking(-0.3).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                    if titled { Text(verbatim: title).font(.title3.weight(.semibold)).tracking(-0.3).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                     Text(verbatim: from).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 if !item.note.isEmpty { Text(verbatim: item.note).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }

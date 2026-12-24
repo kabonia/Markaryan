@@ -684,7 +684,7 @@ private struct StudioToolCard<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let close {
                 Button { Haptics.tap(); close() } label: {
-                    Text("Готово").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
+                    Text("Готово").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, 14).frame(minHeight: 44)
                         .background(Theme.fill, in: MaketPlate())
@@ -706,7 +706,7 @@ private struct StudioMoreChip<Items: View>: View {
     @ViewBuilder let items: Items
     var body: some View {
         Menu { items } label: {
-            Label("Ещё", systemImage: "ellipsis").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+            Label("Ещё", systemImage: "ellipsis").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .background { MaketChoicePlate(selected: false) }
                 .contentShape(Rectangle())
@@ -716,7 +716,7 @@ private struct StudioMoreChip<Items: View>: View {
 
 private func studioCardTitle(_ text: String, detail: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-        Text(text).maketFont(17, .bold).foregroundStyle(Theme.ink).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        Text(text).maketFont(17, .semibold).foregroundStyle(Theme.ink).monospacedDigit().fixedSize(horizontal: false, vertical: true)
         if let detail {
             Text(detail).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
@@ -959,7 +959,7 @@ private struct StudioOpeningsCard: View {
             Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.inkSecondary)
             Spacer(minLength: 8)
             stepButton("minus", label: "Меньше") { step(-0.05) }
-            Text(StudioNumber.length(value, units: canvas.planPrefs.units)).maketFont(17, .bold).monospacedDigit()
+            Text(StudioNumber.length(value, units: canvas.planPrefs.units)).maketFont(17, .semibold).monospacedDigit()
                 .foregroundStyle(Theme.ink).frame(minWidth: 72)
             stepButton("plus", label: "Больше") { step(0.05) }
         }
@@ -967,7 +967,7 @@ private struct StudioOpeningsCard: View {
 
     private func stepButton(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.ink)
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 48, height: 44).quietPlate()
         }
         .buttonStyle(.plain)
@@ -990,7 +990,7 @@ private struct StudioMeasureCard: View {
             HStack(spacing: 10) {
                 if model.measure.count == 2 {
                     Text(StudioNumber.length(model.measure[0].distance(to: model.measure[1]), units: prefs.units))
-                        .maketFont(24, .heavy, relativeTo: .title2).monospacedDigit().foregroundStyle(Theme.ink)
+                        .maketFont(24, .semibold, relativeTo: .title2).monospacedDigit().foregroundStyle(Theme.ink)
                 } else {
                     studioCardTitle(model.measure.isEmpty ? "Коснитесь двух точек".tr : "Коснитесь второй точки".tr,
                                     detail: "Точки липнут к углам и стенам".tr)
@@ -2747,10 +2747,10 @@ enum StudioPlanFont {
     var font: Font {
         let size = size * Self.scale
         switch self {
-        case .name: return .system(size: size, weight: .bold)
+        case .name: return .system(size: size, weight: .semibold)
         case .area: return .system(size: size, weight: .semibold)
         case .wall, .outer, .pill: return .system(size: size, weight: .semibold).monospacedDigit()
-        case .wallFocus: return .system(size: size, weight: .bold).monospacedDigit()
+        case .wallFocus: return .system(size: size, weight: .semibold).monospacedDigit()
         }
     }
 
@@ -3084,7 +3084,7 @@ enum StudioPlanDraw {
             let top = corners.min { $0.y < $1.y } ?? .zero
             let badge = CGRect(x: top.x - 9, y: top.y - 9, width: 18, height: 18)
             context.fill(Path(ellipseIn: badge), with: .color(alarm))
-            context.draw(Text("!").font(.system(size: 13, weight: .heavy)).foregroundColor(Theme.onStatus), at: CGPoint(x: badge.midX, y: badge.midY))
+            context.draw(Text("!").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onStatus), at: CGPoint(x: badge.midX, y: badge.midY))
         }
     }
 

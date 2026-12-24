@@ -357,7 +357,7 @@ struct NearbyStoresView: View {
                 Image(systemName: "map.fill").foregroundStyle(Theme.accent).frame(width: 22)
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
@@ -403,7 +403,7 @@ struct NearbyPlaceRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: place.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                     if let chain = place.chain {
-                        Text(chain.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                        Text(chain.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
                     if let address = place.address, !address.isEmpty {
                         Text(verbatim: address).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
@@ -413,7 +413,7 @@ struct NearbyPlaceRow: View {
                     }
                 }
                 Spacer(minLength: 6)
-                Text(CraftText.distance(place.distance)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
+                Text(CraftText.distance(place.distance)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -467,7 +467,7 @@ struct NearbyPlaceRow: View {
             Image(systemName: icon)
             Text(title.tr).lineLimit(1)
         }
-        .font(.footnote.weight(.bold))
+        .font(.footnote.weight(.semibold))
         .foregroundStyle(Theme.accent)
         .padding(.horizontal, 11).padding(.vertical, 7)
         .background(Theme.accentTint, in: MaketPlate())

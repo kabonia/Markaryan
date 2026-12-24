@@ -306,7 +306,7 @@ struct WallMaterialView: View {
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Text(title.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
+            Text(title.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -419,16 +419,16 @@ struct WallMaterialCard: View {
             .clipped()
             .overlay(alignment: .topTrailing) {
                 if on {
-                    Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                    Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 24, height: 24).background(Theme.fill, in: MaketPlate()).padding(8)
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(material.custom ? material.name : material.name.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(material.custom ? material.name : material.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text((material.custom ? material.detail : material.detail.tr) + " · " + String(format: "%lld упак.".tr, packs))
                     .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 Text(material.packPrice > 0 ? CalculationEngine.money(Double(packs) * material.packPrice) : "цена — в закупке".tr)
-                    .font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             .padding(10)
         }
@@ -475,13 +475,13 @@ struct WallMaterialApplySheet: View {
                     .frame(width: 48, height: 48)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(material.custom ? material.name : material.name.tr).font(.headline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(material.custom ? material.name : material.name.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                         Text((material.custom ? material.detail : material.detail.tr) + " · " + material.packTitle.tr)
                             .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     Text(price > 0 ? CalculationEngine.money(Double(packs) * price) : "—")
-                        .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                        .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
                 WallTryOn(plan: plan, wall: wall, zone: zone, material: material)
                 MaketSegments(selection: $zone, items: WallMaterialArea.allCases.map { item -> (WallMaterialArea, String, String?) in (item, item.title, nil) }, fill: true)
@@ -494,7 +494,7 @@ struct WallMaterialApplySheet: View {
                     HStack {
                         Text("Купить").foregroundStyle(Theme.ink)
                         Spacer()
-                        Text(String(format: "%lld упак.".tr, packs)).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text(String(format: "%lld упак.".tr, packs)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     }
                     .padding(.vertical, 12)
                     Divider().overlay(Theme.hairline)
@@ -514,12 +514,12 @@ struct WallMaterialApplySheet: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(String(format: (exists ? "%@ уже есть" : "%@ — добавим").tr, extra.name.tr))
-                                .font(.subheadline.weight(.bold)).foregroundStyle(exists ? Theme.accent : Theme.ink)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(exists ? Theme.accent : Theme.ink)
                             Text(String(format: "%@ %@ на эту стену".tr, CalculationEngine.format((area * (1 + material.reserve) * extra.perM2 * 10).rounded() / 10), extra.unit.tr))
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        if exists { Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent) }
+                        if exists { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
                     }
                     .padding(12)
                     .background((exists ? Theme.accentTint : Theme.panelRaised), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

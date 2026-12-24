@@ -17,10 +17,10 @@ struct SharedObjectLists: View {
 
     private func list(_ title: String, _ lines: [String], symbol: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             ForEach(lines, id: \.self) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: symbol).font(.subheadline.weight(.bold)).foregroundStyle(tint).frame(width: 20).accessibilityHidden(true)
+                    Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(tint).frame(width: 20).accessibilityHidden(true)
                     Text(line.tr).font(.subheadline).foregroundStyle(tint == Theme.ink ? Theme.inkSecondary : Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -66,7 +66,7 @@ struct HostEstimateCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(note.heading).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                    Text(sum).maketFont(24, .black, relativeTo: .title2).tracking(-0.7).foregroundStyle(Theme.ink)
+                    Text(sum).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).foregroundStyle(Theme.ink)
                     Text([ObjectPeople.day(note.at), note.title].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     Text("Сам файл сметы по коду не передаётся.").font(.subheadline).foregroundStyle(Theme.muted)

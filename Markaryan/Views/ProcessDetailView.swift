@@ -78,12 +78,12 @@ struct ProcessDetailView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: function.known ? function.function.glyph : item.symbol)
-                                    .font(.caption.weight(.bold))
+                                    .font(.caption.weight(.semibold))
                                 Text(item.title.tr).lineLimit(1)
                                 Text(verbatim: item.finished ? (item.failed ? "!" : "✓") : "\(ProcessDetailPage.percent(item)) %")
                                     .monospacedDigit().opacity(0.8)
                             }
-                            .font(.subheadline.weight(.bold))
+                            .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 14).frame(minHeight: 44)
                             .maketChoice(on)
                         }
@@ -191,7 +191,7 @@ private struct ProcessDetailPage: View {
                 GradientIconTile(resolved.known ? function.glyph : item.symbol, size: 60, clip: work?.clip)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: titleText).maketFont(21, .black, relativeTo: .title3).foregroundStyle(Theme.ink)
+                    Text(verbatim: titleText).maketFont(21, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if let placeText {
                         Text(verbatim: placeText).font(.subheadline).foregroundStyle(Theme.muted)
@@ -212,7 +212,7 @@ private struct ProcessDetailPage: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: "\(Self.percent(item)) %")
-                    .maketFont(46, .black, relativeTo: .largeTitle, digits: true)
+                    .maketFont(46, .semibold, relativeTo: .largeTitle, digits: true)
                     .foregroundStyle(Theme.ink)
                     .contentTransition(.numericText(value: fraction))
                     .animation(.snappy, value: fraction)
@@ -245,9 +245,9 @@ private struct ProcessDetailPage: View {
     private var outcome: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label {
-                Text(item.failed ? "Не получилось" : "Готово").maketFont(21, .black, relativeTo: .title3)
+                Text(item.failed ? "Не получилось" : "Готово").maketFont(21, .semibold, relativeTo: .title3)
             } icon: {
-                Image(systemName: item.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").font(.title3.weight(.bold))
+                Image(systemName: item.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").font(.title3.weight(.semibold))
             }
             .foregroundStyle(item.failed ? Theme.danger : Theme.success)
             // «Готово» уже сказано — этап повторяем, только если в нём есть подробность или причина.
@@ -328,11 +328,11 @@ private struct ProcessDetailPage: View {
                     ZStack {
                         Circle().fill(done ? Theme.fill : (now ? Theme.accentTint : Theme.panelRaised))
                         if done {
-                            Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                            Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         } else if failedHere {
-                            Image(systemName: "exclamationmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.danger)
+                            Image(systemName: "exclamationmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                         } else {
-                            Text(verbatim: "\(index + 1)").font(.footnote.weight(.heavy).monospacedDigit())
+                            Text(verbatim: "\(index + 1)").font(.footnote.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(now ? Theme.accentDeep : Theme.faint)
                         }
                     }
@@ -344,7 +344,7 @@ private struct ProcessDetailPage: View {
                     Spacer(minLength: 6)
                     if now {
                         Text("сейчас")
-                            .font(.footnote.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(Theme.accentTint, in: MaketPlate())
                     }
@@ -367,7 +367,7 @@ private struct ProcessDetailPage: View {
             ForEach(Array(frames.enumerated()), id: \.offset) { _, frame in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 10) {
-                        Image(systemName: Self.icon(frame.step)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                        Image(systemName: Self.icon(frame.step)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                             .frame(width: 22)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: frame.title.isEmpty ? "Картинка".tr : frame.title.tr)
@@ -377,7 +377,7 @@ private struct ProcessDetailPage: View {
                         }
                         Spacer(minLength: 6)
                         Text(verbatim: "\(Int((frame.fraction * 100).rounded())) %")
-                            .font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
+                            .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                     }
                     MaketRuler(progress: max(0.02, frame.fraction), height: 14)
                 }

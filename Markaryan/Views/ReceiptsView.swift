@@ -55,9 +55,9 @@ struct ReceiptsView: View {
                 ProjectPhotoByID(id: row.receipt.photoID, maxPixel: 300)
                     .frame(width: 56, height: 68).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: row.title).font(.body.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(verbatim: row.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(verbatim: row.subtitle).font(.subheadline).foregroundStyle(row.recorded == 0 && row.receipt.stageID == nil ? Theme.warning : Theme.muted).lineLimit(3)
-                    Text(verbatim: CalculationEngine.money(row.receipt.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(verbatim: CalculationEngine.money(row.receipt.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -145,7 +145,7 @@ struct ReceiptPage: View {
 
     private func facts(_ row: ReceiptRow) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: CalculationEngine.money(row.receipt.total)).maketFont(38, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+            Text(verbatim: CalculationEngine.money(row.receipt.total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
             if row.receipt.total < 0 { Text("Возврат").captionStyle() }
             Text(verbatim: row.articles.isEmpty ? place(row) : row.articles.joined(separator: ", "))
@@ -214,7 +214,7 @@ private struct ReceiptFileSheet: View {
         MaketFitSheet {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Куда записать")
-                Text(verbatim: CalculationEngine.money(receipt.total)).maketFont(34, .black, relativeTo: .largeTitle, digits: true).tracking(-1.2).foregroundStyle(Theme.ink)
+                Text(verbatim: CalculationEngine.money(receipt.total)).maketFont(34, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.2).foregroundStyle(Theme.ink)
                 if let twin { ReceiptTwinCard(twin: twin, isSame: $isSame, isOther: $isOther) }
                 if twin == nil || isOther {
                     let words = receipt.items.isEmpty ? receipt.storeName + " " + receipt.what : receipt.items.map(\.name).joined(separator: " ")

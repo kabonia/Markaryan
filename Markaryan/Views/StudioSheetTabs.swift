@@ -773,7 +773,7 @@ private struct StudioCatalogChip: View {
     var body: some View {
         Button { Haptics.selection(); action() } label: {
             HStack(spacing: 5) {
-                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .bold)) }
+                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
                 Text(title.tr).font(.system(size: 13, weight: selected ? .bold : .semibold)).lineLimit(1)
             }
             .foregroundStyle(selected ? Theme.onAccent : Theme.inkSecondary)
@@ -796,7 +796,7 @@ private struct StudioStarButton: View {
     var body: some View {
         Button(action: toggle) {
             Image(systemName: on ? "star.fill" : "star")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(on ? Theme.pick : Theme.muted)
                 .frame(width: 28, height: 28)
                 .background(Theme.panel.opacity(0.94), in: MaketPlate())
@@ -975,7 +975,7 @@ private struct StudioPickView: View {
             VStack(alignment: .leading, spacing: 6) {
                 picture(height: 88, radius: 12)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(StudioPickText.name(pick)).maketFont(14, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    Text(StudioPickText.name(pick)).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.85)
                     Text(StudioPickText.cardLine(pick)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -1118,7 +1118,7 @@ private struct StudioTabSection: View {
     let title: String
 
     var body: some View {
-        Text(title).maketFont(14, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink).padding(.top, 2)
+        Text(title).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).padding(.top, 2)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -1279,7 +1279,7 @@ private struct StudioRoomsTab: View {
                 HStack(spacing: 12) {
                     GradientIconTile(StudioPalette.icon(kind), palette: StudioPalette.room(kind), size: 40, selected: on)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(room.plan.name.tr).maketFont(17, .bold).foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(room.plan.name.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink).lineLimit(2)
                         Text(details).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     Spacer(minLength: 6)
@@ -1298,7 +1298,7 @@ private struct StudioRoomsTab: View {
             Menu { menu(index, room: room, kind: kind) } label: {
                 HStack(spacing: 4) {
                     Text("Изменить").maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.85)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 10)
@@ -1377,7 +1377,7 @@ private struct StudioRoomsTab: View {
             withAnimation(.snappy) { adding = true }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "plus").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.accent)
+                Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accent)
                     .frame(width: 40, height: 40)
                     .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
@@ -1486,10 +1486,10 @@ private struct StudioNewRoomCard: View {
         let units = StudioPrefs.shared.units
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Новая комната").maketFont(16, .heavy).foregroundStyle(Theme.ink)
+                Text("Новая комната").maketFont(16, .semibold).foregroundStyle(Theme.ink)
                 Spacer()
                 Button { done(false) } label: {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
                         .frame(width: 30, height: 30).quietPlate(in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -1516,7 +1516,7 @@ private struct StudioNewRoomCard: View {
                 Text(units.title.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.muted)
             }
             Button(action: add) {
-                Text("Добавить комнату").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
+                Text("Добавить комнату").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -1918,7 +1918,7 @@ private struct StudioFurnitureTab: View {
             } icon: {
                 Image(systemName: "star.fill").foregroundStyle(Theme.pick)
             }
-            .font(.system(size: 14, weight: .heavy))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(Theme.ink)
             .accessibilityAddTraits(.isHeader)
             if picks.isEmpty {
@@ -2136,7 +2136,7 @@ private struct StudioFurnitureTab: View {
             HStack(spacing: 12) {
                 GradientIconTile(StudioPalette.icon(kind), palette: StudioPalette.room(kind), size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(room.plan.name.tr).maketFont(17, .bold).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(room.plan.name.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(StudioArea.text(room.plan)).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)

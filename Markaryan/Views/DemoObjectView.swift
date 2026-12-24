@@ -50,10 +50,10 @@ struct DemoObjectView: View {
     /// Всегда на виду: это не ваш объект и как выйти.
     private var band: some View {
         HStack(spacing: 10) {
-            Text("Это пример").font(.headline.weight(.heavy)).foregroundStyle(Theme.onAccent)
+            Text("Это пример").font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
             Spacer(minLength: 4)
             Button { Haptics.tap(); dismiss() } label: {
-                Text("Выйти").font(.headline.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                Text("Выйти").font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
                     .overlay(MaketPlate().strokeBorder(Theme.onAccent, lineWidth: 1.5))
             }
@@ -105,7 +105,7 @@ struct DemoObjectView: View {
             VStack(alignment: .leading, spacing: 0) {
                 DemoRoomPicture(plan: plan).frame(height: 104).frame(maxWidth: .infinity).clipped()
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(plan.name.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(plan.name.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(verbatim: Units.area(plan.area, digits: 1)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.leading)
@@ -199,7 +199,7 @@ private struct DemoRoomSheet: View {
 
     private func words(_ design: DesignProposal) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: Units.area(plan.area, digits: 1) + " · " + design.style.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(verbatim: Units.area(plan.area, digits: 1) + " · " + design.style.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             if !design.summary.isEmpty { Text(design.summary.tr).captionStyle() }
             ForEach(Array(design.materials.enumerated()), id: \.offset) { _, item in
                 Text(verbatim: item.where.tr + ": " + item.name.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
@@ -226,7 +226,7 @@ struct PinesEstimateSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Смета под ключ").captionStyle()
                         Text(CalculationEngine.money(shown ? (facts.estimateTotal ?? 0) : 0))
-                            .maketFont(38, .heavy, relativeTo: .largeTitle).monospacedDigit().tracking(-1)
+                            .maketFont(38, .semibold, relativeTo: .largeTitle).monospacedDigit().tracking(-1)
                             .foregroundStyle(Theme.ink)
                             .contentTransition(.numericText(value: shown ? (facts.estimateTotal ?? 0) : 0))
                     }
@@ -258,7 +258,7 @@ struct PinesEstimateSheet: View {
             HStack {
                 Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Text(CalculationEngine.money(section.amount)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(CalculationEngine.money(section.amount)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {

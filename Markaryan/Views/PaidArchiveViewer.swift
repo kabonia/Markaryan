@@ -174,7 +174,7 @@ private struct ArchiveLines: View {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(verbatim: line.name).font(.body).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(verbatim: line.value).font(.body.weight(.bold)).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
+                        Text(verbatim: line.value).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
                     }
                     .padding(.vertical, 12)
                     .overlay(alignment: .top) { if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) } }

@@ -118,7 +118,7 @@ private struct HelpScreen: View {
             Haptics.tap()
             withAnimation(.snappy) { opened = id; reader.scrollTo("faq-" + id, anchor: .top) }
         } label: {
-            Label(title.tr, systemImage: symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Label(title.tr, systemImage: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.leading)
                 .padding(.horizontal, 13).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
@@ -271,7 +271,7 @@ private struct HelpAnswerRow: View {
                     Text(question.title.tr).font(.headline).foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(open ? 180 : 0)).accessibilityHidden(true)
                 }
                 .padding(.vertical, 12).frame(minHeight: 56)
@@ -772,7 +772,7 @@ struct SupportTicketView: View {
 
     private var helped: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Помогли?").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text("Помогли?").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             MaketButtonRow {
                 MaketButton(title: "Да", icon: "hand.thumbsup") { rate(true) }
                 MaketButton(title: "Нет", icon: nil, primary: false) { rate(false) }
@@ -805,7 +805,7 @@ struct SupportTicketView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
                 Button { Task { await send() } } label: {
                     Group {
-                        if sending { ProgressView() } else { Image(systemName: "arrow.up").font(.headline.weight(.black)) }
+                        if sending { ProgressView() } else { Image(systemName: "arrow.up").font(.headline.weight(.semibold)) }
                     }
                     .frame(width: 48, height: 48).maketActionPlate(canSend)
                 }
@@ -855,7 +855,7 @@ struct SupportBubble: View {
         HStack {
             if !message.isManager { Spacer(minLength: 40) }
             VStack(alignment: message.isManager ? .leading : .trailing, spacing: 4) {
-                if message.isManager { Text("Оператор").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent) }
+                if message.isManager { Text("Оператор").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent) }
                 Text(message.text).font(.subheadline).foregroundStyle(message.isManager ? Theme.ink : Theme.onAccent)
                     .fixedSize(horizontal: false, vertical: true)
                 if let credits = message.credits {

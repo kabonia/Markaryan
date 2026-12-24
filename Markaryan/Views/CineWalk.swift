@@ -156,7 +156,7 @@ struct CineWalkPlayer: View {
         if let map, rooms.indices.contains(state.shot), let r = rooms[state.shot], map.rooms.indices.contains(r) {
             let room = map.rooms[r]
             Text(room.name + " · " + Units.area(room.area))
-                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.onScene)
+                .font(.system(.subheadline, design: .default, weight: .semibold)).foregroundStyle(Theme.onScene)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(Theme.darkGlass, in: MaketPlate())
                 .padding(12)
@@ -240,7 +240,7 @@ struct CineWalkScreen: View {
                     .contentShape(Rectangle())
                     .onTapGesture { if busy == nil { Haptics.tap(); player.toggle() } }
                 if player.held, busy == nil {
-                    Image(systemName: "play.fill").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.onScene)
+                    Image(systemName: "play.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.onScene)
                         .frame(width: 84, height: 84).background(Theme.darkGlass, in: Circle())
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
@@ -316,7 +316,7 @@ struct CineWalkScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button { Haptics.tap(); confirmRedraw = true } label: {
-                Label(redrawTitle, systemImage: "wand.and.stars").font(.subheadline.weight(.bold)).foregroundStyle(Theme.sceneAccent)
+                Label(redrawTitle, systemImage: "wand.and.stars").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent)
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -432,7 +432,7 @@ struct CineWalkScreen: View {
                 Spacer(minLength: 8)
                 Text(verbatim: AIWait.clock(player.time) + " / " + AIWait.clock(player.duration)).monospacedDigit()
             }
-            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
         }
         .padding(.horizontal, 14).padding(.bottom, 10)
         .background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -555,7 +555,7 @@ struct CineWalkScreen: View {
                 HStack(alignment: .top, spacing: 8) {
                     Text(note.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { withAnimation { self.note = nil } } label: { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.onScene).tapArea(14) }
+                    Button { withAnimation { self.note = nil } } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene).tapArea(14) }
                         .buttonStyle(.plain).accessibilityLabel("Закрыть")
                 }
                 .padding(14).background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

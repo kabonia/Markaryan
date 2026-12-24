@@ -322,7 +322,7 @@ struct LiveShowcaseView: View {
         HStack(spacing: 10) {
             CircleGlassButton("chevron.left", label: "Назад", tone: .dark) { dismiss() }
             Spacer(minLength: 0)
-            Text(verbatim: reel.counter).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.onScene)
+            Text(verbatim: reel.counter).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onScene)
                 .padding(.horizontal, 14).frame(minHeight: 40).background(Theme.photoTag, in: MaketPlate())
         }
         .padding(.horizontal, 16).padding(.top, 8)
@@ -331,7 +331,7 @@ struct LiveShowcaseView: View {
     private func words(_ item: ShowcaseItem?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(reel.current.title.tr).maketFont(30, .black, relativeTo: .title).tracking(-0.7)
+                Text(reel.current.title.tr).maketFont(30, .semibold, relativeTo: .title).tracking(-0.7)
                     .accessibilityAddTraits(.isHeader)
                 Text(reel.current.note.tr).font(.headline).foregroundStyle(Theme.onScene.opacity(0.9))
             }
@@ -353,7 +353,7 @@ struct LiveShowcaseView: View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(item.steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: "\(index + 1)").font(.subheadline.weight(.black)).foregroundStyle(Theme.onAccent)
+                    Text(verbatim: "\(index + 1)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 24, height: 24).background(Theme.fill, in: MaketPlate(limit: 7))
                     Text(step.tr).font(.subheadline.weight(.semibold))
                 }
@@ -510,7 +510,7 @@ struct ShowcasePanoCard: View {
             ShowcasePanorama(active: active)
                 .overlay(alignment: .top) {
                     Label("Наклоните телефон — смотрите вокруг", systemImage: "iphone.gen3")
-                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.onScene)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .glassSurface(in: MaketPlate(), tone: .dark)
                         .padding(.top, geo.size.height * 0.15)
@@ -696,15 +696,15 @@ struct ShowcaseHowto: View {
                     }
                 }
                 HStack {
-                    Text(String(format: "Как это работает · %@".tr, item.name.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(String(format: "Как это работает · %@".tr, item.name.tr)).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
                     Spacer()
                     CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
                 }
                 .padding(.top, 8)
                 Spacer()
-                Text(String(format: "Шаг %lld из %lld".tr, step + 1, item.steps.count)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.mint)
+                Text(String(format: "Шаг %lld из %lld".tr, step + 1, item.steps.count)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.mint)
                     .contentTransition(.numericText())
-                Text(item.steps[step].tr).maketFont(30, .heavy, relativeTo: .title).tracking(-0.8).foregroundStyle(.white)
+                Text(item.steps[step].tr).maketFont(30, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     .id(step).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 Button { onTry() } label: {

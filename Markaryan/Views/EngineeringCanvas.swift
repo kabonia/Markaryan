@@ -408,7 +408,7 @@ struct EngineeringCanvas: View {
                 context.stroke(ring, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
             }
             if device.assumed {
-                context.draw(Text(verbatim: "?").font(.system(size: 13, weight: .heavy)).foregroundColor(Theme.warning),
+                context.draw(Text(verbatim: "?").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.warning),
                              at: CGPoint(x: at.x + size * 0.9, y: at.y - size * 0.9))
             }
         }
@@ -435,7 +435,7 @@ struct EngineeringCanvas: View {
     /// Имя комнаты — не мельче 13 и только там, где помещается.
     private func drawNames(_ rooms: [EngRoom], _ context: GraphicsContext, _ projection: EngProjection) {
         for room in rooms {
-            let name = context.resolve(Text(room.name.tr).font(.footnote.weight(.bold)).foregroundColor(Theme.inkSecondary))
+            let name = context.resolve(Text(room.name.tr).font(.footnote.weight(.semibold)).foregroundColor(Theme.inkSecondary))
             let size = name.measure(in: CGSize(width: 400, height: 60))
             let span = CGFloat(room.labelSpan(height: Double(size.height / projection.scale))) * projection.scale
             guard size.width <= span else { continue }
@@ -461,7 +461,7 @@ struct EngineeringCanvas: View {
         let circle = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
         context.fill(circle, with: .color(color.opacity(0.2)))
         context.stroke(circle, with: .color(color), lineWidth: 2.5)
-        context.draw(Text(verbatim: "!").font(.system(size: max(13, r), weight: .heavy)).foregroundColor(color), at: p)
+        context.draw(Text(verbatim: "!").font(.system(size: max(13, r), weight: .semibold)).foregroundColor(color), at: p)
     }
 
     /// Угол, от которого мерить до выбранной точки: линия вдоль стены и точка в углу.
@@ -488,7 +488,7 @@ struct EngineeringCanvas: View {
             let circle = Path(ellipseIn: CGRect(x: p.x - 14, y: p.y - 14, width: 28, height: 28))
             context.fill(circle, with: .color(badge.photos > 0 ? Theme.fill : Theme.panel))
             context.stroke(circle, with: .color(Theme.stroke), lineWidth: 1)
-            context.draw(Text(verbatim: badge.letter).font(.system(size: 14, weight: .heavy)).foregroundColor(badge.photos > 0 ? Theme.onAccent : Theme.ink), at: p)
+            context.draw(Text(verbatim: badge.letter).font(.system(size: 14, weight: .semibold)).foregroundColor(badge.photos > 0 ? Theme.onAccent : Theme.ink), at: p)
         }
     }
 }

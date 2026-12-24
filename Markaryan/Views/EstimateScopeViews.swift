@@ -28,7 +28,7 @@ struct EstimateScopeCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Button { Haptics.tap(); Task { if voice.listening { voice.stop() } else { found = nil; await voice.start() } } } label: {
-                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.body.weight(.bold))
+                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.body.weight(.semibold))
                         .foregroundStyle(voice.listening ? Theme.onStatus : Theme.accent)
                         .frame(width: 48, height: 48)
                         .background { if voice.listening { MaketPlate().fill(Theme.danger) } else { MaketPlate().fill(Theme.panelRaised) } }
@@ -84,7 +84,7 @@ struct EstimateScopeCard: View {
             if result.isEmpty {
                 Text("Назовите позицию или раздел и что с ними сделать: «окна не надо», «электрику отдельно», «раздел 3 убери», «только отделку», «с НДС».")
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                Button { withAnimation(.snappy) { found = nil } } label: { Text("Понятно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle()) }
+                Button { withAnimation(.snappy) { found = nil } } label: { Text("Понятно").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle()) }
                     .buttonStyle(.quiet)
             } else {
                 HStack(spacing: 14) {
@@ -92,10 +92,10 @@ struct EstimateScopeCard: View {
                         Haptics.success()
                         withAnimation(.snappy) { scope = result.applied(to: scope); found = nil; typed = ""; voice.text = "" }
                     } label: {
-                        Text("Применить").font(.subheadline.weight(.bold)).padding(.horizontal, 18).frame(minHeight: 48).maketActionPlate(true)
+                        Text("Применить").font(.subheadline.weight(.semibold)).padding(.horizontal, 18).frame(minHeight: 48).maketActionPlate(true)
                     }
                     .buttonStyle(.pressScale)
-                    Button { withAnimation(.snappy) { found = nil } } label: { Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44).contentShape(Rectangle()) }
+                    Button { withAnimation(.snappy) { found = nil } } label: { Text("Отмена").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44).contentShape(Rectangle()) }
                         .buttonStyle(.quiet)
                 }
             }

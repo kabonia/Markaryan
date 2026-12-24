@@ -385,7 +385,7 @@ struct TendersListView: View {
         } trailing: {
             HStack(spacing: 8) {
                 if news > 0 { StatusTag(String(format: "Новые: %lld".tr, news), kind: .accent) }
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
             }
         }
     }
@@ -739,7 +739,7 @@ struct TenderDetailView: View {
 
     private func head(_ tender: Tender) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: tender.title.tr).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+            Text(verbatim: tender.title.tr).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
             Text(verbatim: summary(tender)).font(.subheadline).foregroundStyle(Theme.onHeroMuted)
             if let total = center.linesInEstimate(of: tender) {
                 Text(String(format: "Ушли первые работы: %lld из %lld. Об остальных договоритесь с выбранным мастером.".tr, tender.lines.count, total))
@@ -786,8 +786,8 @@ struct TenderDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(verbatim: CalculationEngine.money(bid.total)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                    if tender.bestBid?.id == bid.id { Text("дешевле всех").font(.subheadline.weight(.bold)).foregroundStyle(Theme.success) }
+                    Text(verbatim: CalculationEngine.money(bid.total)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    if tender.bestBid?.id == bid.id { Text("дешевле всех").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success) }
                 }
             }
             tags(bid, tender)

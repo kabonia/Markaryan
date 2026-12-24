@@ -265,13 +265,13 @@ struct StudioRenderCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title.tr).maketFont(17, .bold).foregroundStyle(Theme.ink)
+                    Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink)
                     Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
-                Text(price).maketFont(15, .heavy, relativeTo: .subheadline).monospacedDigit()
+                Text(price).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
                     .foregroundStyle(Theme.ink).lineLimit(1).layoutPriority(1)
                 MaketCheckMark(on: on)
             }
@@ -307,7 +307,7 @@ struct StudioRenderCard: View {
         return Button { run() } label: {
             HStack(spacing: 8) {
                 if busy && option == .hd { ProgressView().controlSize(.small).tint(Theme.muted) }
-                Text(label).maketFont(19, .heavy).monospacedDigit()
+                Text(label).maketFont(19, .semibold).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 14)
@@ -338,7 +338,7 @@ struct StudioRenderCard: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
             Text("Рендер этого вида")
-                .maketFont(21, .black, relativeTo: .title3).tracking(-0.4)
+                .maketFont(21, .semibold, relativeTo: .title3).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
@@ -347,7 +347,7 @@ struct StudioRenderCard: View {
                 Haptics.tap()
                 close()
             } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
                     .quietPlate(in: Circle())
             }
@@ -465,7 +465,7 @@ struct StudioAspectFrame: View {
                     .position(x: frame.midX, y: frame.midY)
                     .shadow(color: Theme.photoTag.opacity(0.35), radius: 3)
                 Text(aspect.title)
-                    .maketFont(13, .heavy, relativeTo: .footnote).monospacedDigit()
+                    .maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Theme.panel.opacity(0.92), in: MaketPlate())
@@ -504,7 +504,7 @@ struct StudioRenderProgress: View {
         HStack(spacing: 10) {
             ProgressView().controlSize(.small).tint(Theme.accent)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Рендер").maketFont(15, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                Text("Рендер").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     let seconds = max(0, Int(context.date.timeIntervalSince(started)))
                     Text(stage + " · " + String(format: "%lld:%02lld", seconds / 60, seconds % 60))
@@ -520,7 +520,7 @@ struct StudioRenderProgress: View {
                 asking = true
             } label: {
                 Text("Остановить")
-                    .maketFont(15, .bold, relativeTo: .subheadline)
+                    .maketFont(15, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(stopping ? Theme.faint : Theme.danger)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -633,9 +633,9 @@ struct StudioRenderResult: View {
                     if let openFiles {
                         Button { Haptics.tap(); openFiles() } label: {
                             HStack(spacing: 5) {
-                                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
-                                Text("Сохранено · Открыть «Фото и файлы»").maketFont(15, .bold, relativeTo: .subheadline)
-                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                                Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
+                                Text("Сохранено · Открыть «Фото и файлы»").maketFont(15, .semibold, relativeTo: .subheadline)
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
                             }
                             .foregroundStyle(Theme.sceneAccent)
                             .frame(minHeight: 44)
@@ -777,9 +777,9 @@ struct StudioRenderResult: View {
                 if busy, kind != .hd {
                     ProgressView().controlSize(.small).tint(enabled ? Theme.onAccent : Theme.muted)
                 } else {
-                    Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                    Image(systemName: icon).font(.system(size: 15, weight: .semibold))
                 }
-                Text(title).maketFont(19, .heavy).monospacedDigit()
+                Text(title).maketFont(19, .semibold).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 14)
@@ -795,8 +795,8 @@ struct StudioRenderResult: View {
             action()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 13, weight: .bold))
-                Text(title.tr).maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit()
+                Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
             }
             .foregroundStyle(enabled ? Theme.paperInk : Theme.faint)

@@ -37,20 +37,20 @@ extension View {
 
 extension Font {
     /// Крупный заголовок экрана: 34, самый жирный. Трекинг −1.1 — `.screenTitleStyle()`.
-    static var screenTitle: Font { .largeTitle.weight(.black) }
+    static var screenTitle: Font { .largeTitle.weight(.semibold) }
     /// Заголовок раздела: 22, самый жирный. Трекинг −0.6 — `.sectionTitleStyle()`.
-    static var sectionTitle: Font { .title2.weight(.black) }
+    static var sectionTitle: Font { .title2.weight(.semibold) }
     /// Заголовок карточки: 17 bold.
-    static var cardTitle: Font { .headline.weight(.bold) }
+    static var cardTitle: Font { .headline.weight(.semibold) }
     /// Заголовок маленькой карточки или строки: 15 bold.
-    static var cardTitleSmall: Font { .subheadline.weight(.bold) }
+    static var cardTitleSmall: Font { .subheadline.weight(.semibold) }
     /// Подпись: 13 medium (цвет — `Theme.muted`). Мельче 13 в приложении ничего нет.
     static var captionMedium: Font { .footnote.weight(.medium) }
     static var captionSmall: Font { .footnote.weight(.medium) }
     /// Подпись кнопки в строке: 17 heavy.
-    static var buttonLabel: Font { .headline.weight(.heavy) }
+    static var buttonLabel: Font { .headline.weight(.semibold) }
     /// Крупное число в карточке (сумма, площадь): 22 с моноширинными цифрами.
-    static var metric: Font { .title2.weight(.black).monospacedDigit() }
+    static var metric: Font { .title2.weight(.semibold).monospacedDigit() }
 }
 
 extension View {
@@ -72,7 +72,7 @@ private struct MaketWindowTitle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .maketFont(27, .black, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
+            .maketFont(27, .semibold, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
             .lineLimit(typeSize.isAccessibilitySize ? max(lines, 2) : lines)
             .minimumScaleFactor(typeSize >= .xxxLarge ? 0.7 : 0.8)
             .accessibilityAddTraits(.isHeader)
@@ -97,8 +97,8 @@ extension View {
 
 // MARK: - Форма плашек
 
-/// Форма кнопок, чипов, меток и плашек вида: скруглённый прямоугольник вместо капсул и кружков. Скругление 14, у низких
-/// плашек — 30 % высоты: метка 26 pt получает 8, чип 44 pt — 13, полоска хода 6 pt — 2.
+/// Форма кнопок, чипов, меток и плашек вида: низкие — капсула, высокие (плитка, карточка) — скругление не больше `limit × 2`.
+/// Чип 44 pt и кнопка 56 pt — капсула, плитка 70 pt — 28.
 struct MaketPlate: InsettableShape {
     var limit: CGFloat = 14
     var inset: CGFloat = 0
@@ -106,7 +106,7 @@ struct MaketPlate: InsettableShape {
     func path(in rect: CGRect) -> Path {
         let box = rect.insetBy(dx: inset, dy: inset)
         guard box.width > 0, box.height > 0 else { return Path() }
-        let radius = max(0, min(limit, min(rect.width, rect.height) * 0.3) - inset)
+        let radius = max(0, min(limit * 2, min(rect.width, rect.height) / 2) - inset)
         return Path(roundedRect: box, cornerRadius: radius, style: .continuous)
     }
 
@@ -471,8 +471,8 @@ struct MaketTag: View {
     var body: some View {
         let font: Font = large || price ? .subheadline : .footnote
         HStack(spacing: 5) {
-            if let icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
-            Text(title.tr).font(font.weight(.heavy)).lineLimit(1)
+            if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
+            Text(title.tr).font(font.weight(.semibold)).lineLimit(1)
         }
         .foregroundStyle(ink)
         .padding(.horizontal, large ? 12 : 8)
@@ -667,7 +667,7 @@ struct IconTileLabel: View {
         VStack(spacing: 8) {
             GradientIconTile(symbol, palette: palette)
             Text(title.tr)
-                .font(.footnote.weight(.heavy)).tracking(-0.2)
+                .font(.footnote.weight(.semibold)).tracking(-0.2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.ink)
                 .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
@@ -716,7 +716,7 @@ struct MaketTile: View {
                 .clipped()
                 .overlay(alignment: .topLeading) { label.padding(8) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
                 Text(note.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
                     .lineLimit(note.tr.wordLines).minimumScaleFactor(0.85)
@@ -753,7 +753,7 @@ struct MaketAddTile: View {
         return Button { Haptics.tap(); action() } label: {
             VStack(spacing: 8) {
                 Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).accessibilityHidden(true)
-                Text(title.tr).font(.headline.weight(.heavy)).multilineTextAlignment(.center)
+                Text(title.tr).font(.headline.weight(.semibold)).multilineTextAlignment(.center)
             }
             .foregroundStyle(Theme.ink)
             .padding(12)
@@ -908,13 +908,13 @@ struct PillSegmented<Value: Hashable>: View {
     @ViewBuilder private func segmentFace(_ segment: PillSegment<Value>, _ size: CGFloat) -> some View {
         if stacked {
             VStack(spacing: 3) {
-                if let icon = segment.icon { Image(systemName: icon).font(.body.weight(.bold)) }
-                Text(segment.title.tr).maketFont(size, .heavy, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.75)
+                if let icon = segment.icon { Image(systemName: icon).font(.body.weight(.semibold)) }
+                Text(segment.title.tr).maketFont(size, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.75)
             }
         } else {
             HStack(spacing: 5) {
-                if let icon = segment.icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
-                Text(segment.title.tr).maketFont(size, .heavy, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.8)
+                if let icon = segment.icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
+                Text(segment.title.tr).maketFont(size, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
     }
@@ -962,10 +962,10 @@ struct GlassChip: View {
     var body: some View {
         Button { Haptics.selection(); action() } label: {
             HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
+                if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
                 Text(title.tr).lineLimit(1)
             }
-            .font(.subheadline.weight(.bold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
@@ -1042,7 +1042,7 @@ struct CircleGlassButton: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: symbol)
-                .font(.system(size: size * 0.4, weight: .bold))
+                .font(.system(size: size * 0.4, weight: .semibold))
                 .foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
                 .frame(width: size, height: size)
                 .glassSurface(in: MaketRound(), tone: tone)
@@ -1103,7 +1103,7 @@ struct MaketButtonFace: View {
     private func line(_ scale: CGFloat, bare: Bool = false) -> some View {
         HStack(spacing: 7) {
             if let icon, !bare {
-                Image(systemName: icon).maketFont(size * scale, .bold).accessibilityHidden(true)
+                Image(systemName: icon).maketFont(size * scale, .semibold).accessibilityHidden(true)
             }
             words(scale).lineLimit(1)
         }
@@ -1114,7 +1114,7 @@ struct MaketButtonFace: View {
     }
 
     private func words(_ scale: CGFloat) -> some View {
-        Text(title.tr).maketFont(size * scale, .heavy).tracking(-0.2)
+        Text(title.tr).maketFont(size * scale, .semibold).tracking(-0.2)
     }
 }
 
@@ -1218,7 +1218,7 @@ private struct MaketButtonPlateModifier: ViewModifier {
 
     private var plate: Color {
         guard isEnabled else { return Theme.panelRaised }
-        return kind == .primary ? Theme.fill : Theme.panel
+        return kind == .primary ? Theme.fill : Theme.secondPlate
     }
 
     private var line: Color {
@@ -1341,7 +1341,7 @@ struct SectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title.tr)
-                .font(inCard ? Font.title3.weight(.black) : Font.sectionTitle)
+                .font(inCard ? Font.title3.weight(.semibold) : Font.sectionTitle)
                 .tracking(-0.6)
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
@@ -1374,9 +1374,9 @@ struct MaketLink: View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 4) {
                 Text(title.tr).lineLimit(1).minimumScaleFactor(0.8)
-                if chevron { Image(systemName: "chevron.right").font(.caption.weight(.heavy)).accessibilityHidden(true) }
+                if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).accessibilityHidden(true) }
             }
-            .font(.subheadline.weight(.bold))
+            .font(.subheadline.weight(.semibold))
             .maketWordLink(dotted: !chevron)
             .tapArea(12)
         }
@@ -1420,7 +1420,7 @@ struct KickerLabel: View {
             if let icon { Image(systemName: icon) }
             Text(title.tr)
         }
-        .font(.footnote.weight(.bold))
+        .font(.footnote.weight(.semibold))
         .foregroundStyle(color)
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(Theme.accentTint, in: MaketPlate(limit: Theme.Radius.tag))
@@ -1444,11 +1444,11 @@ struct StatusTag: View {
     var body: some View {
         HStack(spacing: 5) {
             if let icon {
-                Image(systemName: icon).font(.caption.weight(.heavy))
+                Image(systemName: icon).font(.caption.weight(.semibold))
             } else {
                 Circle().frame(width: 6, height: 6)
             }
-            Text(title.tr).font(.footnote.weight(.bold)).lineLimit(1)
+            Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1)
         }
         .foregroundStyle(kind.ink)
         .padding(.horizontal, 9).padding(.vertical, 4)
@@ -1513,7 +1513,7 @@ struct ProgressRing: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: -1) {
                 Text(value, format: .percent.precision(.fractionLength(0)))
-                    .font(.system(size: max(13, size * 0.25), weight: .black).monospacedDigit())
+                    .font(.system(size: max(13, size * 0.25), weight: .semibold).monospacedDigit())
                     .contentTransition(.numericText(value: value))
                 if let caption, size >= 76 {
                     Text(caption.tr).font(.system(size: 13, weight: .semibold)).opacity(0.9)
@@ -1546,7 +1546,7 @@ struct MaketNumbers: View {
             ForEach(items.indices, id: \.self) { index in
                 if index > 0 { Rectangle().fill(Theme.hairline).frame(width: 1.5, height: 48) }
                 VStack(spacing: 1) {
-                    Text(items[index].value).maketFont(23, .black, relativeTo: .title2, digits: true).tracking(-0.8)
+                    Text(items[index].value).maketFont(23, .semibold, relativeTo: .title2, digits: true).tracking(-0.8)
                         .foregroundStyle(Theme.ink)
                     Text(items[index].label).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                 }
@@ -1578,12 +1578,12 @@ struct MaketStep<Content: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 13) {
-            Text(verbatim: "\(number)").font(.system(size: 21, weight: .black)).foregroundStyle(Theme.onAccent)
+            Text(verbatim: "\(number)").font(.system(size: 21, weight: .semibold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 44, height: 44)
                 .background(Theme.fill, in: MaketPlate(limit: 13))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).maketFont(19, .black, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text(title.tr).maketFont(19, .semibold, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 if !text.isEmpty {
                     Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted)
@@ -1652,7 +1652,7 @@ struct MaketEmptyState: View {
         VStack(spacing: 14) {
             picture
             VStack(spacing: 6) {
-                Text(title.tr).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 if !text.isEmpty { Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted) }
             }
@@ -1735,7 +1735,7 @@ struct HeroImageCard<Accessory: View, Actions: View>: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title.tr)
-                    .font(.title2.weight(.black)).tracking(-0.7)
+                    .font(.title2.weight(.semibold)).tracking(-0.7)
                     .foregroundStyle(Color.white)
                     .lineLimit(2)
                 if let subtitle {
@@ -1775,7 +1775,7 @@ struct HeroTag: View {
     var body: some View {
         HStack(spacing: 7) {
             if dot { LiveDot() }
-            Text(title.tr).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onScene).lineLimit(1)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(1)
         }
         .padding(.leading, dot ? 11 : 12).padding(.trailing, 12)
         .frame(minHeight: 34)

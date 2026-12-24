@@ -23,7 +23,7 @@ struct HouseSectionGrid: View {
                 } label: {
                     VStack(spacing: 5) {
                         Image(systemName: item.symbol).font(.system(size: 20, weight: .semibold)).frame(height: 24)
-                        Text(item.title.tr).font(.footnote.weight(.bold)).lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.center)
+                        Text(item.title.tr).font(.footnote.weight(.semibold)).lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.center)
                     }
                     .padding(.horizontal, 4).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, minHeight: 80)
@@ -136,7 +136,7 @@ struct HouseFact: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 12)
-            Text(value).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
         }
         .accessibilityElement(children: .combine)
     }
@@ -153,7 +153,7 @@ struct HouseChips: View {
             ForEach(options, id: \.id) { option in
                 let on = option.id == selected
                 Button { Haptics.tap(); withAnimation(.snappy) { pick(option.id) } } label: {
-                    Text(option.title.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
+                    Text(option.title.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -176,7 +176,7 @@ struct HouseSwatches: View {
                     HStack(spacing: 8) {
                         Circle().fill(Color(colors[index].1)).frame(width: 26, height: 26)
                             .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
-                        Text(colors[index].0.tr).font(.footnote.weight(.bold)).lineLimit(colors[index].0.tr.wordLines).minimumScaleFactor(0.8)
+                        Text(colors[index].0.tr).font(.footnote.weight(.semibold)).lineLimit(colors[index].0.tr.wordLines).minimumScaleFactor(0.8)
                             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, 8).frame(minHeight: 48)
@@ -368,7 +368,7 @@ struct HouseSunSection: View {
 
     var body: some View {
         HouseCard("Солнце и тени") {
-            Text(line).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).contentTransition(.numericText())
+            Text(line).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).contentTransition(.numericText())
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Image(systemName: "sunrise").foregroundStyle(Theme.muted).accessibilityHidden(true)
@@ -390,7 +390,7 @@ struct HouseSunSection: View {
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Text(title.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
+            Text(title.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -559,7 +559,7 @@ struct HouseAroundSection: View {
         return HStack(spacing: 10) {
             Image(systemName: symbol).font(.body).foregroundStyle(dim ? Theme.faint : Theme.ink).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: name).font(.subheadline.weight(.bold)).foregroundStyle(dim ? Theme.muted : Theme.ink)
+                Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(dim ? Theme.muted : Theme.ink)
                 Text(verbatim: dim ? "спрятан".tr : note).font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 6)
@@ -665,11 +665,11 @@ struct HouseEnergySection: View {
 
     private func heating(_ report: EnergyReport) -> some View {
         HouseCard("Отопление за год") {
-            Text(CalculationEngine.money(report.fuelCost)).maketFont(30, .black, relativeTo: .largeTitle, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
+            Text(CalculationEngine.money(report.fuelCost)).maketFont(30, .semibold, relativeTo: .largeTitle, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
                 .contentTransition(.numericText(value: report.fuelCost))
             Text(String(format: "Тепла %@ кВт·ч · класс %@".tr, HouseTakeoff.fmt(report.heatKWh, 0), Self.grade(report.perSquareMeter)))
                 .font(.subheadline).foregroundStyle(Theme.muted)
-            Text("Куда уходит тепло").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink).padding(.top, 2)
+            Text("Куда уходит тепло").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 2)
             let total = max(1, report.heatKWh)
             ForEach(report.elements) { e in share(e, of: total) }
             HouseFact("Вентиляция и щели", "\(Int(report.ventilationKWh / total * 100)) %")
@@ -687,7 +687,7 @@ struct HouseEnergySection: View {
                 Text(e.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if !e.ok { MaketTag("холоднее нормы", kind: .danger) }
                 Spacer(minLength: 6)
-                Text("\(Int(e.kWh / total * 100)) %").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
+                Text("\(Int(e.kWh / total * 100)) %").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
             }
             MaketRuler(progress: e.kWh / total, over: !e.ok, height: 12)
             if details {
@@ -735,7 +735,7 @@ struct HouseEnergySection: View {
         HouseCard("Что утеплить — выгоднее всего") {
             ForEach(report.upgrades) { u in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(u.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(u.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(note(u)).font(.subheadline).foregroundStyle(rub && u.paybackYears < 8 ? Theme.success : Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -931,9 +931,9 @@ struct HouseMaterialsSection: View {
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(line.name { $0.tr }).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text(line.name { $0.tr }).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
-                        Text("\(HouseTakeoff.fmt(line.quantity, line.quantity < 20 ? 1 : 0)) \(line.unit.trUnit(line.quantity))").font(.subheadline.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.ink)
+                        Text("\(HouseTakeoff.fmt(line.quantity, line.quantity < 20 ? 1 : 0)) \(line.unit.trUnit(line.quantity))").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                     }
                     Text(line.note { $0.tr }).font(.footnote).foregroundStyle(Theme.muted)
                 }
@@ -945,7 +945,7 @@ struct HouseMaterialsSection: View {
     private func cost(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
         return HouseCard(String(format: "Цены · %@".tr, estimate.city)) {
-            Text(CalculationEngine.money(total)).maketFont(27, .black, relativeTo: .title, digits: true).tracking(-0.7).foregroundStyle(Theme.ink)
+            Text(CalculationEngine.money(total)).maketFont(27, .semibold, relativeTo: .title, digits: true).tracking(-0.7).foregroundStyle(Theme.ink)
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
                 VStack(alignment: .leading, spacing: 4) {

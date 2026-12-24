@@ -288,14 +288,14 @@ struct WalkFloorPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             // Подпись сверху: цифры ниже — этажи, а не счётчик.
-            Text("Этаж").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(ink)
+            Text("Этаж").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(ink)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(minWidth: 36).frame(height: 18)
                 .accessibilityHidden(true)
             ForEach(Array(floors.levels.enumerated().reversed()), id: \.element) { index, level in
                 floorButton(index: index, level: level)
             }
-            Image(systemName: "stairs").font(.footnote.weight(.bold)).foregroundStyle(ink)
+            Image(systemName: "stairs").font(.footnote.weight(.semibold)).foregroundStyle(ink)
                 .frame(height: 16)
                 .accessibilityHidden(true)
         }
@@ -309,7 +309,7 @@ struct WalkFloorPanel: View {
             guard !on else { return }
             floors.select(level)
         } label: {
-            Text("\(index + 1)").maketFont(15, .heavy, relativeTo: .subheadline).monospacedDigit()
+            Text("\(index + 1)").maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
                 .foregroundStyle(on ? Theme.onAccent : ink)
                 .frame(width: 36, height: 36)
                 .background { if on { Circle().fill(Theme.accentGradient) } }

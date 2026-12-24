@@ -72,7 +72,7 @@ struct StyleStrip: View {
                 }
                 .frame(width: 152, height: 104)
                 .modifier(StyleTileFrame(on: on))
-                Text(style.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Text(style.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
                     .frame(width: 152, alignment: .leading)
             }
             .contentShape(Rectangle())
@@ -88,7 +88,7 @@ struct StyleStrip: View {
                 Image(systemName: "photo").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 104, height: 104).background(Theme.panelRaised)
                     .modifier(StyleTileFrame(on: selection == nil))
-                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
                     .frame(width: 104, alignment: .leading)
             }
             .contentShape(Rectangle())
@@ -107,7 +107,7 @@ struct StyleTileFrame: ViewModifier {
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(on ? Theme.fill : Theme.hairline, lineWidth: on ? 4 : 1))
             .overlay(alignment: .topTrailing) {
                 if on {
-                    Image(systemName: "checkmark").font(.footnote.weight(.black)).foregroundStyle(Theme.onAccent)
+                    Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 28, height: 28).background(Theme.fill, in: MaketPlate()).padding(8)
                 }
             }
@@ -172,7 +172,7 @@ struct AnotherPhotoMenu: View {
     }
 
     private var face: some View {
-        Label("Другое фото", systemImage: "arrow.triangle.2.circlepath").font(.subheadline.weight(.bold))
+        Label("Другое фото", systemImage: "arrow.triangle.2.circlepath").font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).frame(minHeight: 44).contentShape(MaketPlate())
     }
 }

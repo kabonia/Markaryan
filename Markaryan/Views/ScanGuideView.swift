@@ -190,7 +190,7 @@ struct ScanGuideView<Extras: View>: View {
                         GradientIconTile("list.bullet", palette: .slate, size: 40)
                         Text("Как снимать").font(.cardTitle).foregroundStyle(Theme.ink)
                         Spacer()
-                        Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                        Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                             .rotationEffect(.degrees(showSteps ? 180 : 0))
                     }
                     .padding(14).contentShape(Rectangle())
@@ -215,7 +215,7 @@ struct ScanGuideView<Extras: View>: View {
                 HStack(spacing: 6) {
                     Text(step.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     if step.isNew {
-                        Text("Новое").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onScene)
+                        Text("Новое").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
                             .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.photoTag, in: MaketPlate())
                     }
                 }
@@ -473,7 +473,7 @@ struct ScanGuideIllustration: View {
         return ZStack(alignment: .topLeading) {
             tag("пилон").position(offset(iso(0.14, 1.3, Self.height + 0.55), dy: 0))
             tag("колонна").position(offset(iso(cx, cy, Self.height + 0.35), dy: 0))
-            Text("1–1,5 м").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
+            Text("1–1,5 м").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Theme.accentGradient, in: MaketPlate())
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
@@ -484,7 +484,7 @@ struct ScanGuideIllustration: View {
     private func offset(_ p: CGPoint, dy: CGFloat) -> CGPoint { CGPoint(x: p.x, y: p.y + dy) }
 
     private func tag(_ title: String) -> some View {
-        Text(title.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.Day.accentDeep)
+        Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.Day.accentDeep)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Color.white, in: MaketPlate())
             .overlay(MaketPlate().strokeBorder(Theme.orangeSoft, lineWidth: 1.5))
@@ -605,7 +605,7 @@ struct ScanCoachPill: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(warning ? Theme.onScene : Theme.onAccent)
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(warning ? Theme.onScene : Theme.onAccent)
                 .frame(width: 36, height: 36)
                 .background(warning ? Theme.Day.danger : Theme.fill, in: MaketPlate())
                 .symbolEffect(.bounce, value: text)
@@ -668,7 +668,7 @@ struct CameraStripButton: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 2) {
-                Image(systemName: symbol).font(.headline.weight(.bold))
+                Image(systemName: symbol).font(.headline.weight(.semibold))
                 Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(enabled ? Theme.onScene : Theme.onScene.opacity(0.45))
@@ -695,7 +695,7 @@ struct ScanShutterButton: View {
                     .frame(width: size + 14, height: size + 14)
                     .glassSurface(in: MaketPlate(), tone: .dark)
                 Circle().fill(Theme.fill).frame(width: size, height: size)
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 8)
             }
             .frame(width: size + 14, height: size + 14)

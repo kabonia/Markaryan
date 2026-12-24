@@ -49,7 +49,7 @@ struct RegionPickerView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Сейчас").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     Text(store.priceCity.title)
-                        .font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
+                        .font(.title2.weight(.semibold)).tracking(-0.5).foregroundStyle(Theme.ink)
                         .contentTransition(.opacity)
                     if let region = store.userRegion, !region.region.isEmpty, region.region != region.city {
                         Text(region.region).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
@@ -104,11 +104,11 @@ struct RegionPickerView: View {
         NavigationLink { PlaceView(.priceSources) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Откуда цены").font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Откуда цены").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(store.priceCity.note).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -152,7 +152,7 @@ struct RegionPickerView: View {
         return Button { choose(region) } label: {
             HStack(spacing: 12) {
                 Text(String(region.city.prefix(1)).uppercased())
-                    .font(.subheadline.weight(.heavy))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(selected ? Theme.onAccent : Theme.inkSecondary)
                     .frame(width: 34, height: 34)
                     .background(selected ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised),
@@ -234,7 +234,7 @@ struct PartnerOfferSection: View {
             } else if !partners.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(verbatim: "Подрядчики".tr + " · " + (store.userRegion?.city ?? ""))
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     Text("Сравните рыночную оценку с ценой подрядчика: отправьте ему расчёт.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     ForEach(partners) { partner in PartnerCard(partner: partner, summary: summary) }
@@ -301,7 +301,7 @@ struct PartnerCard: View {
                 // Рейтинг — только с указанным источником («4,8 · Яндекс Карты»).
                 if let rating = partner.rating, rating > 0, let source = partner.ratingSource {
                     Label(rating.formatted(.number.precision(.fractionLength(1))) + " · " + source, systemImage: "star.fill")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.warning)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
@@ -334,7 +334,7 @@ struct PartnerCard: View {
     /// «Реклама» и данные рекламодателя (38‑ФЗ, ст. 18.1).
     private var adMark: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Реклама").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
+            Text("Реклама").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             let advertiser = partner.advertiser ?? partner.name
             if let inn = partner.inn {
                 Text(String(format: "Рекламодатель: %@, ИНН %@".tr, advertiser, inn)).font(.subheadline).foregroundStyle(Theme.faint)

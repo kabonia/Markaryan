@@ -100,7 +100,7 @@ struct CADCanopySheet: View {
     private func cuttingCard(_ cutting: CADExport.Cutting) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Раскрой").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Раскрой").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 Text(String(format: "%@ кг".tr, CalculationEngine.format(cutting.kg))).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
             }

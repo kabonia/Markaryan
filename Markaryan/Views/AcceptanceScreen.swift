@@ -271,11 +271,11 @@ struct PlaceStrip: View {
         return Button { Haptics.selection(); selection = place.roomID } label: {
             HStack(spacing: 7) {
                 if state.state == .accepted {
-                    Image(systemName: "checkmark").font(.footnote.weight(.heavy))
+                    Image(systemName: "checkmark").font(.footnote.weight(.semibold))
                 } else if state.state != .notChecked || !state.toCheck.isEmpty {
                     Circle().fill(on ? Theme.onAccent : AcceptanceLook.ink(state)).frame(width: 8, height: 8)
                 }
-                Text(place.name).font(.subheadline.weight(.bold)).lineLimit(1)
+                Text(place.name).font(.subheadline.weight(.semibold)).lineLimit(1)
             }
             .padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }

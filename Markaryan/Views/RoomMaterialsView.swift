@@ -199,8 +199,8 @@ struct RoomMaterialsView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(room.purposeTitle.tr).font(.title3.weight(.black)).foregroundStyle(Theme.ink)
-                Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink)
+                Text(room.purposeTitle.tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 44).contentShape(Rectangle())
@@ -234,7 +234,7 @@ struct RoomMaterialsView: View {
         Button { Haptics.selection(); withAnimation(.snappy) { choose() } } label: {
             VStack(spacing: 6) {
                 if let clip { MaketShelfClipIcon(name: clip, size: 52, playing: on) } else { GradientIconTile("minus", size: 52) }
-                Text(title.tr).font(.footnote.weight(.bold)).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
             }
             .padding(.vertical, 10).padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: 100)
@@ -279,7 +279,7 @@ struct RoomMaterialsView: View {
     private func sum(_ fit: MaterialPriceFit, _ groups: [MaterialGroup]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Материалы").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(verbatim: CalculationEngine.money(fit.total)).maketFont(34, .black, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.ink)
+            Text(verbatim: CalculationEngine.money(fit.total)).maketFont(34, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.ink)
                 .contentTransition(.numericText(value: fit.total)).lineLimit(1).minimumScaleFactor(0.6)
             Text(verbatim: String(format: "от %@ до %@".tr, CalculationEngine.money(fit.low), CalculationEngine.money(fit.high))).font(.body).foregroundStyle(Theme.inkSecondary)
             if fit.notFound > 0 {
@@ -289,7 +289,7 @@ struct RoomMaterialsView: View {
                 HStack {
                     Text("Цены и ссылки на магазины").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).rotationEffect(.degrees(goodsOpen ? 180 : 0))
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).rotationEffect(.degrees(goodsOpen ? 180 : 0))
                 }
                 .frame(minHeight: 48).contentShape(Rectangle())
             }
@@ -305,7 +305,7 @@ struct RoomMaterialsView: View {
     private func goods(_ groups: [MaterialGroup]) -> some View {
         ForEach(groups) { group in
             VStack(alignment: .leading, spacing: 0) {
-                Text(group.title.tr).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).padding(.bottom, 4)
+                Text(group.title.tr).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).padding(.bottom, 4)
                 ForEach(group.lines) { line in goodsRow(line) }
             }
             .padding(16).softCard()
@@ -320,7 +320,7 @@ struct RoomMaterialsView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(line.name.trNumbers).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
-                Text(verbatim: packs ?? amount).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
+                Text(verbatim: packs ?? amount).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
                     .contentTransition(.numericText(value: line.quantity))
             }
             Text(verbatim: packs == nil ? line.norm.trNumbers : amount + " · " + line.norm.trNumbers).font(.subheadline).foregroundStyle(Theme.muted)
@@ -362,7 +362,7 @@ struct RoomMaterialsView: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).rotationEffect(.degrees(open.wrappedValue ? 180 : 0))
+                Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).rotationEffect(.degrees(open.wrappedValue ? 180 : 0))
             }
             .frame(minHeight: 48).contentShape(Rectangle())
         }
@@ -585,7 +585,7 @@ struct RoomMaterialsView: View {
 
     private var visualSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Рендер с этой отделкой").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("Рендер с этой отделкой").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             Text("Ваша комната с полом и стенами из расчёта. Цвета можно поменять.").font(.subheadline).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if let render { picture(render) }
@@ -695,7 +695,7 @@ private struct MaterialPriceLine: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(row.name.trNumbers).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
-                Text(verbatim: row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr).font(.body.weight(.heavy)).monospacedDigit()
+                Text(verbatim: row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr).font(.body.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(row.hasPrice ? Theme.ink : Theme.muted)
             }
             if let example = row.example, !example.isEmpty { Text(verbatim: example).font(.subheadline).foregroundStyle(Theme.muted) }

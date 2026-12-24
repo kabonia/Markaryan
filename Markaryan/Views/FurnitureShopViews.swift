@@ -478,7 +478,7 @@ private struct FurnitureStoreRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(String(store.name.tr.prefix(1)))
-                .maketFont(16, .heavy)
+                .maketFont(16, .semibold)
                 .foregroundStyle(Theme.accent)
                 .frame(width: 34, height: 34)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -638,7 +638,7 @@ struct FurnitureShoppingListView: View {
                     .font(.headline).foregroundStyle(Theme.ink)
                 if total > 0 {
                     Text(CalculationEngine.money(total))
-                        .maketFont(28, .heavy, relativeTo: .title).tracking(-0.5).foregroundStyle(Theme.accent).monospacedDigit()
+                        .maketFont(28, .semibold, relativeTo: .title).tracking(-0.5).foregroundStyle(Theme.accent).monospacedDigit()
                 }
                 if missing > 0 {
                     Text(String(format: "Без цены: %lld — впишите цену в товаре".tr, missing)).font(.footnote).foregroundStyle(Theme.muted)
@@ -685,7 +685,7 @@ struct FurnitureShoppingListView: View {
                     }
                     Spacer(minLength: 6)
                     if item.product == nil {
-                        Text("Подобрать").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accentDeep)
+                        Text("Подобрать").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 12).frame(minHeight: 36)
                             .background(Theme.accentTint, in: MaketPlate())
                     }

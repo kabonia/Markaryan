@@ -69,7 +69,7 @@ struct PaymentView: View {
         return HStack(spacing: 12) {
             if !name.isEmpty { MWAvatar(name: name, size: 44) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: name.isEmpty ? "Кому платим?".tr : name).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: name.isEmpty ? "Кому платим?".tr : name).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: name.isEmpty ? "выбрать из команды или вписать".tr : role ?? "получатель".tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -88,7 +88,7 @@ struct PaymentView: View {
             if line.isOverdue() { StatusTag("Просрочен", kind: .danger) }
         }
         Text(verbatim: big > 0 ? CalculationEngine.money(big) : "сумма не указана".tr)
-            .maketFont(38, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+            .maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
             .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText(value: big))
         if line.isPaid, line.isOpen {
             Text(verbatim: String(format: "Оплачено %@ из %@".tr, CalculationEngine.money(line.paid), CalculationEngine.money(line.full))).font(.body).foregroundStyle(Theme.muted)
@@ -279,7 +279,7 @@ private struct PayPaymentSheet: View {
                 .padding(.horizontal, 16).softCard()
                 if asksItems {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("За что платим").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                        Text("За что платим").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                         PaymentItemChips(selected: $items)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -509,7 +509,7 @@ private struct PaymentActsSheet: View {
             HStack(spacing: 12) {
                 MaketCheckMark(on: isOn)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: act.room.isEmpty ? "Весь объект".tr : act.room).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: act.room.isEmpty ? "Весь объект".tr : act.room).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(verbatim: act.date.moneyDay + " · " + (act.signedByBoth ? "подписан обоими" : "ещё не подписан").tr)
                         .font(.subheadline).foregroundStyle(act.signedByBoth ? Theme.success : Theme.muted)
                 }

@@ -382,7 +382,7 @@ struct ContactActionsMenu: View {
                 Image(systemName: notice == nil ? "phone.fill" : "checkmark")
                 Text((notice ?? "Связаться").tr).lineLimit(1)
             }
-            .font(.footnote.weight(.bold))
+            .font(.footnote.weight(.semibold))
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 11).padding(.vertical, 7)
             .background(Theme.accentTint, in: MaketPlate())

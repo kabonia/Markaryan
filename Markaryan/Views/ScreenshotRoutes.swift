@@ -1234,7 +1234,7 @@ private struct SelfTestReport: View {
     private func plate(_ state: SelfTestLog.State) -> some View {
         let lines = state.shown(last: 5)
         return VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: state.title).font(.system(size: 14, weight: .bold))
+            Text(verbatim: state.title).font(.system(size: 14, weight: .semibold))
             ForEach(lines.indices, id: \.self) { Text(verbatim: lines[$0]) }
         }
         .font(.system(size: 11)).foregroundStyle(Color.white).padding(8)

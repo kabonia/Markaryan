@@ -1078,7 +1078,7 @@ extension ProStudioView {
     /// «Сохранено» — галочкой на «×»: пару секунд после правки.
     private var savedMark: some View {
         Image(systemName: "checkmark.circle.fill")
-            .font(.system(size: 15, weight: .bold))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(Theme.success)
             .background(Circle().fill(Theme.panel).padding(1))
             .offset(x: 3, y: 3)
@@ -1212,7 +1212,7 @@ extension ProStudioView {
                 Haptics.selection()
                 withAnimation(modeAnimation) { studio.setHousePreset(on ? .outside : .cutaway) }
             } label: {
-                Text("В разрезе").maketFont(15, .bold, relativeTo: .subheadline)
+                Text("В разрезе").maketFont(15, .semibold, relativeTo: .subheadline)
                     .padding(.horizontal, 14).frame(minHeight: 44)
                     .maketChoice(on)
                     .fixedSize()
@@ -1225,7 +1225,7 @@ extension ProStudioView {
     @ViewBuilder private var ownProjectButton: some View {
         if isDemo {
             Button { Haptics.tap(); startOwnProject() } label: {
-                Text("Начать свой").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
+                Text("Начать свой").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).frame(minHeight: 44)
                     .background(Theme.fill, in: MaketPlate())
                     .fixedSize()
@@ -1237,9 +1237,9 @@ extension ProStudioView {
     private var placeMenu: some View {
         Menu { placeItems } label: {
             HStack(spacing: 6) {
-                Text(placeTitle).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                Text(placeTitle).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     .lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 14).frame(minHeight: 44)
             .glassSurface(in: MaketPlate())
@@ -1415,7 +1415,7 @@ extension ProStudioView {
             Text(brushText).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Готово") { Haptics.tap(); studio.brush = false }
-                .font(.subheadline.weight(.bold)).buttonStyle(.quiet)
+                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .glassSurface(in: MaketPlate())
@@ -1601,7 +1601,7 @@ extension ProStudioView {
                 HStack(spacing: 4) {
                     StudioTabRow(items: tabItems, selected: selectedTabID) { selectTab($0) }
                     Button { Haptics.tap(); collapseSheet() } label: {
-                        Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
                             .frame(width: 44, height: 44).quietPlate(in: Circle())
                     }
                     .buttonStyle(.plain)
@@ -4331,7 +4331,7 @@ struct StudioLabelsOverlay: View {
         GeometryReader { _ in
             ZStack(alignment: .topLeading) {
                 if let label = labels.selection {
-                    Text(label.text).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent).lineLimit(1)
+                    Text(label.text).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         // Жёлтая, как всё выбранное в приложении.
                         .background(Theme.fill, in: MaketPlate())
@@ -4340,7 +4340,7 @@ struct StudioLabelsOverlay: View {
                         .position(label.point)
                 }
                 if let label = labels.measure {
-                    Text(label.text).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(label.text).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(Theme.panel, in: MaketPlate())
                         .shadow(color: Theme.raisedShadow, radius: 8, y: 4)

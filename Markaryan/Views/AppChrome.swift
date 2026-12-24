@@ -7,13 +7,13 @@ import Combine
 // сейчас: режим из настроек («Тема»), для «Авто» — восход и закат в точке объекта. Тема ставится у корня
 // (`.preferredColorScheme`) и всем окнам UIKit (листы, окно помощника, системные окна).
 
-/// Режим оформления. Порядок — как в выборе темы: «День», «Вечер», «Авто». Значения в UserDefaults прежние
+/// Режим оформления: «Чёрный» — основной, «Светлый» и «Авто» — по желанию. Значения в UserDefaults прежние
 /// (day / evening / auto) — выбор, сделанный в прошлых версиях («Шёлк», «Эспрессо»), не теряется.
 enum AppearanceMode: String, CaseIterable, Identifiable {
-    /// Светлая тема, основная.
-    case day
-    /// Тёмная тема.
+    /// Чёрная тема, основная.
     case evening
+    /// Светлая тема.
+    case day
     /// По солнцу в городе объекта: после заката и до восхода — «Вечер». Город неизвестен — как в настройках iPhone.
     case auto
 
@@ -22,8 +22,8 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     /// Подпись — русский ключ каталога.
     var title: String {
         switch self {
-        case .day: return "День"
-        case .evening: return "Вечер"
+        case .day: return "Светлый"
+        case .evening: return "Чёрный"
         case .auto: return "Авто"
         }
     }
@@ -37,8 +37,8 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «День»;
-/// «Вечер» и «Авто» — в настройках, «Тема»),
+/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «Чёрный»;
+/// «Светлый» и «Авто» — в настройках, «Вид»),
 /// точка для «Авто» — там же (последняя известная, чтобы при запуске тема была верной сразу).
 @MainActor final class AppearanceCenter: ObservableObject {
     static let shared = AppearanceCenter()
@@ -69,7 +69,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     private init() {
         let defaults = UserDefaults.standard
-        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .day
+        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .evening
         if let latitude = defaults.object(forKey: Self.latitudeKey) as? Double,
            let longitude = defaults.object(forKey: Self.longitudeKey) as? Double {
             place = (latitude, longitude)
@@ -325,7 +325,7 @@ extension View {
 
 // MARK: - Баланс в шапке
 
-/// Плитка кредитов в шапке вкладок: число крупно, слово под ним («21 / кредит»), тихая жёлтая. Пока баланс грузится —
+/// Кредиты в шапке вкладок: одно число в тихой капсуле, слово говорит VoiceOver. Пока баланс грузится —
 /// «…»; без сервера оплаты или с выключенной оплатой — не показывается. Сама экран не открывает: её кладут в
 /// `PlaceLink(place: .credits)`.
 struct BalanceChip: View {
@@ -337,27 +337,23 @@ struct BalanceChip: View {
     var body: some View {
         if Self.hasServer && billing.me?.enabled != false {
             let credits = billing.shownCredits
-            VStack(spacing: -1) {
-                Text(verbatim: credits.map { $0.formatted() } ?? "…")
-                    .maketFont(19, .black, relativeTo: .headline, digits: true)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: credits)
-                Text(verbatim: CreditsText.word(credits ?? 0))
-                    .font(.footnote.weight(.semibold))
-            }
-            .foregroundStyle(Theme.accentDeep)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, 9)
-            .frame(minWidth: 62, minHeight: 50)
-            .background(Theme.accentTint, in: MaketPlate())
-            .fixedSize()
-            .contentShape(Rectangle())
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: accessibilityText))
-            .accessibilityAddTraits(.isButton)
-            .task { if billing.me == nil { await billing.refresh() } }
+            Text(verbatim: credits.map { $0.formatted() } ?? "…")
+                .maketFont(17, .semibold, relativeTo: .headline, digits: true)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: credits)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 15)
+                .frame(minWidth: 54, minHeight: MaketRound.side)
+                .background(Theme.panelRaised, in: MaketRound())
+                .fixedSize()
+                .contentShape(Rectangle())
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: accessibilityText))
+                .accessibilityAddTraits(.isButton)
+                .task { if billing.me == nil { await billing.refresh() } }
         }
     }
 
@@ -371,11 +367,10 @@ struct BalanceChip: View {
 
 // MARK: - Плитка профиля в шапке
 
-/// Плитка профиля в шапке (слева): буква имени или значок человека; днём графитовая с жёлтой буквой, вечером жёлтая
-/// с чёрной. Красная цифра — новые ответы поддержки. Касание открывает профиль: на iPhone — окно, на iPad — раздел
-/// боковой панели.
+/// Кружок профиля в шапке (слева): буква имени или значок человека. Красная цифра — новые ответы поддержки. Касание
+/// открывает профиль: на iPhone — окно, на iPad — раздел боковой панели.
 struct AvatarButton: View {
-    var size: CGFloat = 50
+    var size: CGFloat = 44
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var support = SupportCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
@@ -402,24 +397,22 @@ struct AvatarButton: View {
     private var initial: String { UserName.letter(own: name, signer: company.profile.signerName) ?? "" }
 }
 
-/// Сама плитка с буквой имени (без имени — значок человека): шапка вкладок, профиль, меню.
+/// Кружок с буквой имени (без имени — значок человека): шапка вкладок, профиль, меню. Жёлтый с чёрной буквой в обоих видах.
 struct MaketAvatarTile: View {
     let letter: String
-    var size: CGFloat = 50
-    @Environment(\.colorScheme) private var scheme
+    var size: CGFloat = 44
 
     var body: some View {
-        let evening = scheme == .dark
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(evening ? Theme.fill : Theme.tag)
+            Circle().fill(Theme.fill)
             Group {
                 if letter.isEmpty {
-                    Image(systemName: "person.fill").font(.system(size: size * 0.42, weight: .bold))
+                    Image(systemName: "person.fill").font(.system(size: size * 0.42, weight: .semibold))
                 } else {
-                    Text(verbatim: letter).font(.system(size: size * 0.44, weight: .black))
+                    Text(verbatim: letter).font(.system(size: size * 0.42, weight: .semibold))
                 }
             }
-            .foregroundStyle(evening ? Theme.onAccent : Theme.fill)
+            .foregroundStyle(Theme.onAccent)
         }
         .frame(width: size, height: size)
     }
@@ -526,10 +519,10 @@ struct MaketTabHeader: View {
                 .lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 5) {
                 // Длинное имя сначала чуть сжимается, потом обрезается; стрелка и кредиты видны всегда.
-                Text(verbatim: name).maketFont(21.5, .black, relativeTo: .title3).tracking(-0.7).foregroundStyle(Theme.ink)
+                Text(verbatim: name).maketFont(21.5, .semibold, relativeTo: .title3).tracking(-0.7).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.82).truncationMode(.tail)
                 if !store.isFreshStart {
-                    Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink)
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .layoutPriority(1)
                 }
             }

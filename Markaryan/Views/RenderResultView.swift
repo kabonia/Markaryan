@@ -91,7 +91,7 @@ struct RenderResultView: View {
         HStack(alignment: .top, spacing: 10) {
             CircleGlassButton("chevron.left", label: "Назад", tone: .dark) { dismiss() }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.onScene).lineLimit(2)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(2)
                 Text([origin == .photo ? "Сделано ИИ по вашему фото".tr : origin == .example ? "Сделано в СтройПлан 3D".tr : "Рендер по вашему 3D‑макету".tr, done]
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.footnote).foregroundStyle(Theme.onScene.opacity(0.8)).lineLimit(2)
@@ -144,7 +144,7 @@ struct RenderResultView: View {
 
     private func darkButton(_ title: String, icon: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title.tr, systemImage: icon).font(.headline.weight(.bold)).foregroundStyle(Theme.onScene)
+            Label(title.tr, systemImage: icon).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene)
                 .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                 .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(minHeight: 52)
                 .background(Theme.darkGlass, in: MaketPlate())
@@ -162,7 +162,7 @@ struct RenderResultView: View {
             Spacer(minLength: 6)
             if note.opensFiles {
                 Button { Haptics.tap(); dismiss(); open(.files) } label: {
-                    Text("Открыть").font(.subheadline.weight(.bold)).foregroundStyle(Theme.sceneAccent).frame(minHeight: 44).contentShape(Rectangle())
+                    Text("Открыть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -174,7 +174,7 @@ struct RenderResultView: View {
     /// Прошлые рендеры этого варианта: касание показывает, поправить можно любой.
     private var history: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Раньше").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+            Text("Раньше").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(earlier.indices, id: \.self) { index in

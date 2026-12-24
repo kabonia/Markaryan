@@ -235,11 +235,11 @@ struct EngNormRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(verbatim: (norm.status == .norm ? "норма" : "рекомендация").tr)
-                    .font(.footnote.weight(.heavy))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(norm.status == .norm ? Theme.accentDeep : Theme.warning)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background((norm.status == .norm ? Theme.accentTint : Theme.warningTint), in: MaketPlate())
-                Text(verbatim: EngText.source(norm)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(verbatim: EngText.source(norm)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
             }
             Text(norm.rule.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
@@ -278,7 +278,7 @@ struct EngineeringCard: View {
         HStack(alignment: .top, spacing: 10) {
             if let color { Circle().fill(color).frame(width: 12, height: 12).padding(.top, 6).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -315,7 +315,7 @@ struct EngineeringCard: View {
         HStack(alignment: .top, spacing: 18) {
             ForEach(items.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: items[index].1).maketFont(24, .black, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink)
+                    Text(verbatim: items[index].1).maketFont(24, .semibold, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text(verbatim: items[index].0).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                 }
@@ -389,7 +389,7 @@ struct EngineeringLayersPane: View {
                 let layers = section.layers.filter { plan.layers.contains($0) }
                 if !layers.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: section.label(plan.standard)).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
+                        Text(verbatim: section.label(plan.standard)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                         VStack(spacing: 0) {
                             ForEach(layers) { layer in row(layer) }
                         }
@@ -413,7 +413,7 @@ struct EngineeringLayersPane: View {
         let signs = EngLegend.signs(plan, level: level, layers: visible)
         if !signs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Что на плане").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
+                Text("Что на плане").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 10) {
                     ForEach(signs) { sign in sample(sign) }
                 }
@@ -506,7 +506,7 @@ struct EngineeringPanelPane: View {
         let place = plan.room(panel.roomID)?.name.tr ?? ""
         let size = panel.standard == .us ? "Щит на %ld мест · занято %ld" : "Щит на %ld модулей · занято %ld"
         return VStack(alignment: .leading, spacing: 6) {
-            Text(String(format: size.tr, panel.enclosure, panel.modules)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(String(format: size.tr, panel.enclosure, panel.modules)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(verbatim: place + " · " + (panel.assumed ? "у входной двери — уточните место".tr : "место отмечено".tr) + " · h "
                  + Units.length(MEPNorms.panelHeight, digits: 1))
                 .font(.subheadline).foregroundStyle(Theme.muted)
@@ -548,10 +548,10 @@ struct EngineeringPanelPane: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     device(title: "Ввод", detail: panel.mainTitle, symbol: "arrow.down.to.line", tint: Theme.ink)
-                    Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     if panel.voltageRelay {
                         device(title: "Реле напряжения", detail: panel.phases == 3 ? "3P" : "2P", symbol: "waveform.path.ecg", tint: Theme.ink)
-                        Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                        Image(systemName: "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
                     Text(verbatim: (panel.standard == .us ? "шины L1, L2, N, заземление" : "шины L, N, PE").tr)
                         .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -564,7 +564,7 @@ struct EngineeringPanelPane: View {
                             case .rcd(let rcd, let members):
                                 VStack(spacing: 6) {
                                     Text(String(format: "УЗО %ld · %ld А · %ld мА".tr, rcd.number, rcd.rating, rcd.leakage))
-                                        .font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                         .padding(.horizontal, 8).padding(.vertical, 5)
                                         .frame(maxWidth: .infinity)
                                         .background(Theme.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -592,9 +592,9 @@ struct EngineeringPanelPane: View {
 
     private func device(title: String, detail: String, symbol: String, tint: Color) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.caption.weight(.bold))
+            Image(systemName: symbol).font(.caption.weight(.semibold))
             VStack(alignment: .leading, spacing: 0) {
-                Text(title.tr).font(.footnote.weight(.bold))
+                Text(title.tr).font(.footnote.weight(.semibold))
                 Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted)
             }
         }
@@ -605,14 +605,14 @@ struct EngineeringPanelPane: View {
 
     private func column(_ circuit: EngCircuit) -> some View {
         VStack(spacing: 4) {
-            Text(verbatim: "QF\(circuit.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
+            Text(verbatim: "QF\(circuit.number)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             VStack(spacing: 1) {
-                Text(verbatim: circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : "")).font(.footnote.weight(.heavy)).monospacedDigit()
+                Text(verbatim: circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : "")).font(.footnote.weight(.semibold)).monospacedDigit()
                 if circuit.gfci || circuit.afci {
                     Text(verbatim: [circuit.afci ? "AFCI" : nil, circuit.gfci ? "GFCI" : nil].compactMap { $0 }.joined(separator: "/"))
-                        .font(.footnote.weight(.bold))
+                        .font(.footnote.weight(.semibold))
                 } else if case .differential(let mA) = circuit.protection {
-                    Text(verbatim: String(format: "%ld мА".tr, mA)).font(.footnote.weight(.bold))
+                    Text(verbatim: String(format: "%ld мА".tr, mA)).font(.footnote.weight(.semibold))
                 }
             }
             .foregroundStyle(Theme.ink)
@@ -624,7 +624,7 @@ struct EngineeringPanelPane: View {
             Text(verbatim: EngText.circuit(circuit)).font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                 .frame(width: 64).fixedSize(horizontal: false, vertical: true)
             if circuit.phase > 1 || plan.panel?.phases == 3 {
-                Text(verbatim: "L\(circuit.phase)").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                Text(verbatim: "L\(circuit.phase)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
         .frame(width: 64)
@@ -635,7 +635,7 @@ struct EngineeringPanelPane: View {
         VStack(spacing: 0) {
             ForEach(panel.circuits) { circuit in
                 HStack(alignment: .top, spacing: 10) {
-                    Text(verbatim: "\(circuit.number)").font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).frame(width: 24)
+                    Text(verbatim: "\(circuit.number)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).frame(width: 24)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: EngText.circuit(circuit)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(verbatim: [circuit.breakerTitle + protection(circuit), circuit.cable,
@@ -691,9 +691,9 @@ struct EngineeringLintPane: View {
                 if !demo { sendButtons }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Схема по строительным нормам").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Схема по строительным нормам").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(plan.standard.title.tr).font(.subheadline).foregroundStyle(Theme.muted)
-                Text("Что проверяем").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted).padding(.top, 6)
+                Text("Что проверяем").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 6)
                 Text(verbatim: checks.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -702,7 +702,7 @@ struct EngineeringLintPane: View {
     private func section(_ title: String, _ groups: [EngIssueGroup], note: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title.tr).font(.title3.weight(.black)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(title.tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 if let note { Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted) }
             }
             VStack(spacing: 0) {
@@ -808,7 +808,7 @@ struct EngineeringSpecPane: View {
 
     private func list(_ section: EngSection, _ lines: [EngSpecLine]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: section.label(plan.standard)).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
+            Text(verbatim: section.label(plan.standard)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             VStack(spacing: 0) {
                 ForEach(lines) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -818,7 +818,7 @@ struct EngineeringSpecPane: View {
                             if !line.note.isEmpty { Text(line.note.tr).font(.footnote).foregroundStyle(Theme.muted) }
                         }
                         Spacer(minLength: 6)
-                        Text(verbatim: EngText.quantity(line)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                        Text(verbatim: EngText.quantity(line)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     }
                     .padding(.vertical, 8)
                     if line.id != lines.last?.id { MWDivider() }
@@ -837,7 +837,7 @@ struct EngineeringSpecPane: View {
         let sum = CalculationEngine.money(total.work + total.materials)
         let details = "работы %@ · материалы %@ · электроточек %lld, сантехточек %lld"
         return VStack(alignment: .leading, spacing: 10) {
-            Text(String(format: "Электрика и сантехника — примерно %@".tr, sum)).font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+            Text(String(format: "Электрика и сантехника — примерно %@".tr, sum)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(String(format: details.tr, CalculationEngine.money(total.work), CalculationEngine.money(total.materials), ready.money.points, ready.money.waterPoints))
                 .font(.subheadline).foregroundStyle(Theme.muted)
             if let missing = ready.money.missingText { Text(missing).font(.subheadline).foregroundStyle(Theme.warning) }
@@ -941,7 +941,7 @@ struct EngineeringClarifySheet: View {
     private func card(_ question: EngQuestion) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(question.heading).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(question.heading).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let plan = ready?.plan { Text(question.text(plan)).font(.subheadline).foregroundStyle(Theme.muted) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -1084,12 +1084,12 @@ struct EngineeringNormsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(verbatim: standard.title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                    Text(verbatim: standard.title.tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                     Text("Схема строится автоматически по нормам страны: из планировки, мебели и сантехники. Где пункт нормы подтверждён — он указан; где это практика монтажа или укрупнённый расчёт — помечено «рекомендация».")
                         .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     ForEach([EngNorm.Status.norm, .recommendation], id: \.self) { status in
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(verbatim: (status == .norm ? "Нормы" : "Рекомендации").tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                            Text(verbatim: (status == .norm ? "Нормы" : "Рекомендации").tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                             ForEach(EngNorms.list(for: standard).filter { $0.status == status }, id: \.id) { norm in
                                 EngNormRow(norm: norm)
                                     .padding(12)

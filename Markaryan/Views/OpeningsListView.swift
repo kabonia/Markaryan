@@ -552,7 +552,7 @@ private struct OpeningsSummaryCard: View {
                 Text("Всего, примерно".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                 Spacer(minLength: 8)
                 Text(model.total > 0 ? "≈ " + CalculationEngine.money(model.total) : "—")
-                    .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             if model.untypedCount > 0 {
                 Label(String(format: "Без типа: %lld шт. Нажмите на строку — выберите тип, и цена станет точнее.".tr, model.untypedCount),
@@ -572,7 +572,7 @@ private struct OpeningsSummaryCard: View {
     private func tile(_ title: String, icon: String, count: Int, total: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text("\(count) " + "шт".tr).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+            Text("\(count) " + "шт".tr).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             Text(total > 0 ? "≈ " + CalculationEngine.money(total) : "—").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
         }
         .padding(12)
@@ -591,7 +591,7 @@ private struct OpeningsListRowView: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 12) {
-                Text(row.mark).font(.footnote.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent)
+                Text(row.mark).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.accent)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 8).padding(.vertical, 5)
                     .frame(minWidth: 52)
@@ -602,10 +602,10 @@ private struct OpeningsListRowView: View {
                 }
                 Spacer(minLength: 8)
                 if row.price > 0 {
-                    Text("≈ " + CalculationEngine.money(row.price)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text("≈ " + CalculationEngine.money(row.price)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .lineLimit(1).fixedSize()
                 }
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)

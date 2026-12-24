@@ -74,7 +74,7 @@ struct PageStrip: View {
             .overlay(alignment: .topTrailing) {
                 if let remove {
                     Button { Haptics.tap(); remove(index) } label: {
-                        Image(systemName: "xmark").font(.footnote.weight(.black)).foregroundStyle(Theme.onScene)
+                        Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
                             .frame(width: 28, height: 28).background(Theme.darkGlass, in: Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -135,7 +135,7 @@ struct SavedList: View {
             Menu {
                 Button(role: .destructive) { withAnimation(.snappy) { remove(item.id) } } label: { Label("Удалить", systemImage: "trash") }
             } label: {
-                Image(systemName: "ellipsis").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + item.title))
         }
@@ -168,7 +168,7 @@ struct PriceAgeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "clock").font(.body.weight(.bold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+                Image(systemName: "clock").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                 Text(verbatim: line).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if items > 0 { MaketLink(asking ? "Скрыть" : "Обновить", chevron: false) { withAnimation(.snappy) { asking.toggle() } } }

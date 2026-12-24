@@ -108,7 +108,7 @@ struct DesignRequestSheet: View {
                 Menu {
                     ForEach(examples) { item in Button { pick(item) } label: { Text(verbatim: item.name.tr + " · " + item.style.tr) } }
                 } label: {
-                    Text("Другая комната").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
+                    Text("Другая комната").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
                 }
             }
         }
@@ -131,7 +131,7 @@ struct DesignRequestSheet: View {
                 ForEach(tastes, id: \.self) { taste in
                     let on = !skipped.contains(taste)
                     Button { Haptics.selection(); if on { skipped.insert(taste) } else { skipped.remove(taste) } } label: {
-                        Text(verbatim: taste).font(.subheadline.weight(.bold)).padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44).maketChoice(on)
+                        Text(verbatim: taste).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44).maketChoice(on)
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.96))
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -406,7 +406,7 @@ struct FlowChips: View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
                 Button { Haptics.tap(); selection = item } label: {
-                    Text(item.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(selection == item)
+                    Text(item.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(selection == item)
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityAddTraits(selection == item ? .isSelected : [])

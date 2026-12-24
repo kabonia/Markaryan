@@ -86,7 +86,7 @@ struct DailyReportsView: View {
             }
         } trailing: {
             if report.awaitsAccept { StatusTag("новый", kind: .accent) }
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
         }
     }
 }
@@ -404,7 +404,7 @@ struct DailyReportEditor: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 Button { report.photos.removeAll { $0 == id } } label: {
-                    Image(systemName: "xmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onScene)
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
                         .frame(width: 28, height: 28).background(Theme.photoTag, in: Circle()).frame(width: 44, height: 44, alignment: .topTrailing).padding(4)
                 }
                 .buttonStyle(.plain)

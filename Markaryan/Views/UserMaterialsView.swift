@@ -11,7 +11,7 @@ struct AddUserMaterialTile: View {
     var size: CGFloat = 54
     var body: some View {
         VStack(spacing: 4) {
-            Image(systemName: "plus").font(.title3.weight(.bold)).foregroundStyle(Theme.accent)
+            Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
                 .frame(width: size, height: size)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
@@ -377,14 +377,14 @@ struct UserMaterialsView: View {
             Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
             Text(verbatim: [item.paint == true ? "краска".tr : item.sizeText, item.uses.map { $0.title.tr }.joined(separator: ", ")].joined(separator: " · "))
                 .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
-            if let price = item.pricePerM2 { Text(verbatim: CalculationEngine.money(price) + " / " + "м²".tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
+            if let price = item.pricePerM2 { Text(verbatim: CalculationEngine.money(price) + " / " + "м²".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Button { Haptics.tap(); editing = item } label: {
-                    Text("Изменить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(minHeight: 44).quietPlate()
+                    Text("Изменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(minHeight: 44).quietPlate()
                 }
                 Button { remove(item) } label: {
-                    Image(systemName: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44).quietPlate()
+                    Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44).quietPlate()
                 }
                 .accessibilityLabel(Text(verbatim: "Удалить".tr + ": " + item.name.tr))
             }
@@ -405,7 +405,7 @@ struct UserMaterialsView: View {
             }
             Spacer(minLength: 6)
             Button("В комнату") { Haptics.tap(); place() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-            Button { Haptics.tap(); delete() } label: { Image(systemName: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44) }
+            Button { Haptics.tap(); delete() } label: { Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44) }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
                 .accessibilityLabel(Text(verbatim: "Удалить".tr + ": " + name.tr))
         }

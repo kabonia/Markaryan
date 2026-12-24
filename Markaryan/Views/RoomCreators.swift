@@ -48,7 +48,7 @@ struct StudioCoach: View {
                     Haptics.tap()
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { shown = false }
                 } label: {
-                    Text("Понятно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    Text("Понятно").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity).padding(.vertical, 11).background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(.plain)

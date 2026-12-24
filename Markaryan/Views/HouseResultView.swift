@@ -278,7 +278,7 @@ struct HouseSizesSection: View {
 
     private var roof: some View {
         HouseCard("Крыша") {
-            Text(house.roofTitle.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(house.roofTitle.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             MeasureRow(title: "Высота конька", measure: house.roof?.ridgeHeight, unit: "м")
             MeasureRow(title: "Уклон", measure: house.roof?.pitchDeg, unit: "°", digits: 1)
             if let left = house.roof?.pitchLeftDeg, let right = house.roof?.pitchRightDeg, house.roof?.symmetric == false {
@@ -307,7 +307,7 @@ struct HouseSizesSection: View {
     private var openings: some View {
         HouseCard("Окна и двери") {
             if let s = house.openingsSummary {
-                Text(String(format: "Окон: %lld, дверей: %lld".tr, s.windows ?? 0, s.doors ?? 0) + " · " + Units.area(s.area ?? 0)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(String(format: "Окон: %lld, дверей: %lld".tr, s.windows ?? 0, s.doors ?? 0) + " · " + Units.area(s.area ?? 0)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             ForEach(house.openings ?? []) { o in
                 HStack(spacing: 8) {
@@ -315,7 +315,7 @@ struct HouseSizesSection: View {
                     Text(o.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("\(Units.length(o.width ?? 0)) × \(Units.length(o.height ?? 0))").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
+                        Text("\(Units.length(o.width ?? 0)) × \(Units.length(o.height ?? 0))").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                         if let sill = o.sill, sill > 0.15 { Text(String(format: "от земли %@".tr, Units.length(sill))).font(.footnote).foregroundStyle(Theme.muted) }
                     }
                 }
@@ -488,7 +488,7 @@ private struct HouseUnsentRow: View {
             HStack(spacing: 12) {
                 GradientIconTile("icloud.and.arrow.up", size: 48, clip: "housescan")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Скан дома не отправлен").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Скан дома не отправлен").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(verbatim: scan.state.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted)
                     Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
@@ -541,7 +541,7 @@ struct HouseScanRow: View {
         HStack(spacing: 12) {
             GradientIconTile(scan.isFailed ? "exclamationmark.triangle" : "house", size: 48, clip: scan.isFailed ? nil : "house")
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: note).font(.subheadline).foregroundStyle(scan.isFailed ? Theme.danger : Theme.muted).fixedSize(horizontal: false, vertical: true)
                 if scan.isWorking { MaketRuler(progress: max(0.04, scan.progress ?? 0), height: 12) }
             }

@@ -164,7 +164,7 @@ struct RoomWallPage: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if guide == nil { ProgressView() }
-                Text(verbatim: WallGuide.title(guide)).font(.title3.weight(.heavy)).foregroundStyle(guide?.isEmpty == true ? Theme.muted : Theme.ink)
+                Text(verbatim: WallGuide.title(guide)).font(.title3.weight(.semibold)).foregroundStyle(guide?.isEmpty == true ? Theme.muted : Theme.ink)
             }
             if let drops = guide?.dropsText { Text(verbatim: drops).font(.headline).foregroundStyle(Theme.ink) }
             if !legend.isEmpty { colors }
@@ -272,10 +272,10 @@ struct RoomWallPage: View {
     private func send(_ plan: FloorPlan, _ shown: RoomWall) {
         let title = plan.name.tr + ", " + MaketWalls.title(wall, length: shown.length)
         let sheet = VStack(alignment: .leading, spacing: 16) {
-            Text(verbatim: title).font(.system(size: 34, weight: .heavy))
+            Text(verbatim: title).font(.system(size: 34, weight: .semibold))
             canvas(plan, shown).frame(width: 940, height: 640)
             if side == .inside {
-                Text(verbatim: WallGuide.title(guide)).font(.system(size: 26, weight: .bold))
+                Text(verbatim: WallGuide.title(guide)).font(.system(size: 26, weight: .semibold))
                 Text(verbatim: WallGuide.note.tr).font(.system(size: 22))
             }
         }
@@ -452,7 +452,7 @@ struct RoomWallDrawing: View {
         context.stroke(path, with: .color(trace.color), style: style)
     }
 
-    private func label(_ text: String, size: CGFloat) -> Text { Text(verbatim: text).font(.system(size: size, weight: .bold)).foregroundColor(Theme.Day.ink) }
+    private func label(_ text: String, size: CGFloat) -> Text { Text(verbatim: text).font(.system(size: size, weight: .semibold)).foregroundColor(Theme.Day.ink) }
 
     /// Внизу — отступы между проёмами или вся длина, слева — высота.
     private func sizes(_ context: GraphicsContext, _ frame: Frame) {
@@ -465,12 +465,12 @@ struct RoomWallDrawing: View {
         ruler.move(to: CGPoint(x: side, y: frame.y(0))); ruler.addLine(to: CGPoint(x: side, y: frame.y(wall.height)))
         context.stroke(ruler, with: .color(Theme.muted), lineWidth: 1)
         for (from, to) in zip(points, points.dropFirst()) where CGFloat(to - from) * frame.scale > 44 {
-            let text = Text(verbatim: Units.length(to - from)).font(.system(size: 13, weight: .bold)).foregroundColor(Theme.muted)
+            let text = Text(verbatim: Units.length(to - from)).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
             context.draw(text, at: CGPoint(x: (frame.x(from) + frame.x(to)) / 2, y: bottom + 11))
         }
         var turned = context
         turned.translateBy(x: side - 8, y: frame.rect.midY)
         turned.rotate(by: .degrees(-90))
-        turned.draw(Text(verbatim: Units.length(wall.height)).font(.system(size: 13, weight: .bold)).foregroundColor(Theme.muted), at: .zero)
+        turned.draw(Text(verbatim: Units.length(wall.height)).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted), at: .zero)
     }
 }

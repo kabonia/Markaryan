@@ -193,7 +193,7 @@ struct MaketModelView: View {
     /// Перед названием — номер комнаты (цвет кружка — её состояние) или значок состояния.
     @ViewBuilder private func chipMark(_ id: UUID, _ status: MaketStatus) -> some View {
         if let number = numbers[id] {
-            Text(verbatim: "\(number)").maketFont(13, .heavy, relativeTo: .footnote, digits: true)
+            Text(verbatim: "\(number)").maketFont(13, .semibold, relativeTo: .footnote, digits: true)
                 .foregroundStyle(status == .idle ? Theme.onScene : status.onFill)
                 .frame(width: compactChips ? 20 : 24, height: compactChips ? 20 : 24)
                 .background(status == .idle ? Theme.photoTag : status.fill, in: Circle())
@@ -213,7 +213,7 @@ struct MaketModelView: View {
                 chipMark(room.id, status)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(captions[room.id] ?? info?.name ?? room.name.tr)
-                        .font((compactChips ? Font.footnote : Font.subheadline).weight(.heavy))
+                        .font((compactChips ? Font.footnote : Font.subheadline).weight(.semibold))
                         .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
                         .lineLimit(1)
                     // На плане (2D) — площадь под названием, как на макете.

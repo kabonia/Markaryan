@@ -580,7 +580,7 @@ struct ARMeasureView: View {
     private func topRow(help: Bool) -> some View {
         HStack(spacing: 10) {
             CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { close() }
-            Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.onScene)
+            Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .glassSurface(in: MaketPlate(), tone: .dark)
@@ -647,7 +647,7 @@ struct ARMeasureView: View {
 
     private var readoutLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(readout).maketFont(28, .black, relativeTo: .title, digits: true).tracking(-0.6).foregroundStyle(Theme.onScene)
+            Text(readout).maketFont(28, .semibold, relativeTo: .title, digits: true).tracking(-0.6).foregroundStyle(Theme.onScene)
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: readout)
             Spacer(minLength: 0)
@@ -925,7 +925,7 @@ struct RulerResultSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: title)
-                Text("≈ " + value).maketFont(40, .black, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.ink)
+                Text("≈ " + value).maketFont(40, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                 if case .wall(let wall) = result.kind { wallCard(wall) }
                 Text("Камера ошибается на несколько сантиметров. Перед закупкой проверьте рулеткой.").captionStyle()

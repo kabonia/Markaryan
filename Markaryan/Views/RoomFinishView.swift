@@ -250,12 +250,12 @@ struct RoomSizesCard: View {
     private func fact(_ value: String, _ caption: String, pencil: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(value).maketFont(23, .black, relativeTo: .title2, digits: true).tracking(-0.6).foregroundStyle(Theme.ink)
+                Text(value).maketFont(23, .semibold, relativeTo: .title2, digits: true).tracking(-0.6).foregroundStyle(Theme.ink)
                 Text(caption.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
             }
             .lineLimit(1).minimumScaleFactor(0.65)
             Spacer(minLength: 0)
-            if pencil { Image(systemName: "pencil").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).accessibilityHidden(true) }
+            if pencil { Image(systemName: "pencil").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityHidden(true) }
         }
         .padding(14)
         .frame(maxWidth: .infinity)
@@ -288,14 +288,14 @@ struct RoomTapeRow: View {
                     .foregroundStyle(report.isVerified ? Theme.success : Theme.accentDeep)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(note ?? MeasureWords.lead(report)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(note ?? MeasureWords.lead(report)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     if let hint { Text(hint).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let next = report.next, MeasureWords.hint(report) != nil {
-                Button("Сверить") { check(next) }.font(.subheadline.weight(.bold)).buttonStyle(.quiet).fixedSize()
+                Button("Сверить") { check(next) }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet).fixedSize()
                     .padding(.leading, large ? 34 : 0)
             }
         }

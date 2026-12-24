@@ -88,7 +88,7 @@ struct RepairPathView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: path.stepLine).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+                    Text(verbatim: path.stepLine).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
                     MaketRuler(progress: path.overall).accessibilityHidden(true)
                 }
                 .maketHero()
@@ -117,8 +117,8 @@ struct RepairPathView: View {
             HStack(alignment: .top, spacing: 12) {
                 GradientIconTile(stage.symbol, size: 60, clip: stage.clip).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: stage.title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                    Text(verbatim: step.title).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(verbatim: stage.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text(verbatim: step.title).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     if !step.detail.isEmpty { Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -253,7 +253,7 @@ struct StageScreenView: View {
     private func header(_ path: MaketPath) -> some View {
         HStack(spacing: 14) {
             GradientIconTile(stage.symbol, size: 64, clip: stage.clip).accessibilityHidden(true)
-            Text(verbatim: StageWords.detail(stage, path)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(verbatim: StageWords.detail(stage, path)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if path.isDone(stage) { StatusTag("Готово", kind: .success) } else if path.current == stage { StatusTag("Сейчас", kind: .accent) }
@@ -438,7 +438,7 @@ struct StageScreenView: View {
     private func card<Content: View>(_ title: String, value: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            if let value { Text(verbatim: value).maketFont(30, .black, relativeTo: .largeTitle, digits: true).foregroundStyle(Theme.ink) }
+            if let value { Text(verbatim: value).maketFont(30, .semibold, relativeTo: .largeTitle, digits: true).foregroundStyle(Theme.ink) }
             content()
         }
         .padding(16)
@@ -452,7 +452,7 @@ struct StageScreenView: View {
             Text(verbatim: title).font(.body).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
             Spacer(minLength: 6)
             Text(verbatim: value).font(.subheadline.weight(.semibold)).foregroundStyle(late ? Theme.danger : Theme.inkSecondary).lineLimit(1)
-            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
+            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
         }
         .frame(minHeight: chevron ? 44 : 30)
         .contentShape(Rectangle())
@@ -565,7 +565,7 @@ struct MaketCameraView: View {
                 .frame(maxWidth: .infinity).frame(height: 260).clipped()
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 6)
-            Text("Камера — для скана и фото").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text("Камера — для скана и фото").font(.largeTitle.weight(.semibold)).foregroundStyle(Theme.ink)
             VStack(alignment: .leading, spacing: 12) {
                 Label("Скан комнаты за 2 минуты", systemImage: "viewfinder")
                 Label("Фото до и после — к этапам", systemImage: "camera")
@@ -600,13 +600,13 @@ struct MaketCameraView: View {
                 }
                 MaketIcon(asset: "i3d_scan", symbol: "viewfinder", size: 140)
                     .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "video.slash.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.onStatus)
+                        Image(systemName: "video.slash.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onStatus)
                             .frame(width: 54, height: 54).background(Theme.danger, in: MaketPlate())
                             .overlay(MaketPlate().strokeBorder(Theme.background, lineWidth: 4))
                             .offset(x: 14, y: 14)
                     }
                     .padding(.vertical, 10)
-                Text("Нужен доступ к камере").font(.title.weight(.heavy)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                Text("Нужен доступ к камере").font(.title.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                 Text("Камера снимает комнату, а мы собираем из снимков 3D‑макет и план. Сейчас доступ выключен.")
                     .font(.body).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 VStack(alignment: .leading, spacing: 0) {
@@ -634,7 +634,7 @@ struct MaketCameraView: View {
 
     private func step(_ number: Int, symbol: String, title: String, toggle: Bool = false) -> some View {
         HStack(spacing: 14) {
-            Text(verbatim: "\(number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+            Text(verbatim: "\(number)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 .frame(width: 30, height: 30).background(Theme.panelRaised, in: MaketPlate())
             Image(systemName: symbol).font(.headline).foregroundStyle(Theme.ink)
                 .frame(width: 40, height: 40).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

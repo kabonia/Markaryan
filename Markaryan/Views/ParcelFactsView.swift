@@ -94,7 +94,7 @@ struct ParcelFactsFields: View {
                         .font(.body.weight(.semibold)).foregroundStyle(now.isEmpty ? Theme.muted : Theme.ink)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)

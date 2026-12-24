@@ -86,14 +86,14 @@ struct FileGroup<Actions: View>: View {
     @ViewBuilder private func corner(_ entry: FileEntry, onPicture: Bool) -> some View {
         if selected != nil {
             Image(systemName: isOn(entry) ? "checkmark.circle.fill" : "circle")
-                .font(.title2.weight(.bold))
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(isOn(entry) ? Theme.onAccent : onPicture ? Theme.onScene : Theme.muted, isOn(entry) ? Theme.fill : Theme.darkGlass)
                 .frame(width: 44, height: 44)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         } else {
             Menu { actions(entry) } label: {
-                Image(systemName: "ellipsis").font(.subheadline.weight(.black))
+                Image(systemName: "ellipsis").font(.subheadline.weight(.semibold))
                     .foregroundStyle(onPicture ? Theme.onScene : Theme.ink)
                     .frame(width: 30, height: 30)
                     .background { if onPicture { Circle().fill(Theme.darkGlass) } }
@@ -248,7 +248,7 @@ struct HiddenWorkRooms: View {
     private func wall(_ plan: FloorPlan, _ index: Int, _ photos: [FileEntry], last: Bool) -> some View {
         PlaceLink(place: .wall(plan.id, index)) {
             HStack(spacing: 12) {
-                Text(MaketWalls.letter(index)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(MaketWalls.letter(index)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 40, height: 40)
                     .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
@@ -264,7 +264,7 @@ struct HiddenWorkRooms: View {
                             .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.panel, lineWidth: 2))
                     }
                 }
-                Image(systemName: "chevron.right").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.faint)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(.vertical, 9).frame(minHeight: 60)
             .contentShape(Rectangle())
@@ -302,7 +302,7 @@ struct MaketPhotoGrid: View {
             .overlay(alignment: .topTrailing) {
                 if let selected {
                     let on = selected.contains(photo.id)
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2.weight(.bold))
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2.weight(.semibold))
                         .foregroundStyle(on ? Theme.onAccent : Theme.onScene, on ? Theme.fill : Theme.darkGlass)
                         .padding(8)
                 }

@@ -65,7 +65,7 @@ struct ObjectsSheet: View {
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 .accessibilityAddTraits(isOpen ? .isSelected : [])
             Menu { menu(object) } label: {
-                Image(systemName: "ellipsis").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Image(systemName: "ellipsis").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 56).contentShape(Rectangle())
             }
             .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + object.displayName))
@@ -178,10 +178,10 @@ struct ObjectRowFace: View {
             ObjectThumb(object: object).frame(width: 58, height: 58)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(object.displayName).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(object.displayName).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
                 if waiting > 0 {
-                    Text(verbatim: String(format: "ждут вас: %lld".tr, waiting)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger)
+                    Text(verbatim: String(format: "ждут вас: %lld".tr, waiting)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                 }
             }
             .multilineTextAlignment(.leading)

@@ -122,7 +122,7 @@ struct DrawingSetView: View {
                         titleAction: choices?.single == false ? { sheet = .choices } : nil) { menu }
                 .padding(.horizontal, 16)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Кому чертежи?").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Кому чертежи?").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
                 recipients
                 about.padding(.horizontal, 20)
@@ -168,10 +168,10 @@ struct DrawingSetView: View {
     private func sheetPlate(_ index: DrawingIndex, _ entry: DrawingSheetEntry) -> some View {
         Button { Haptics.tap(); sheet = .list } label: {
             HStack(spacing: 8) {
-                Image(systemName: entry.section.symbol).font(.subheadline.weight(.bold)).accessibilityHidden(true)
-                Text(index.header(page)).font(.subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                Image(systemName: entry.section.symbol).font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+                Text(index.header(page)).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.down").font(.footnote.weight(.black)).accessibilityHidden(true)
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).accessibilityHidden(true)
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14).frame(minHeight: 44)

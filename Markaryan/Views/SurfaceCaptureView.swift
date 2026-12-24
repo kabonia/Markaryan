@@ -346,11 +346,11 @@ struct SurfaceCaptureView: View {
     @ViewBuilder private func outcomeView(_ outcome: SurfaceCaptureOutcome) -> some View {
         switch outcome {
         case .meshArea(let area):
-            Text("≈ " + Units.area(area, digits: 2)).maketFont(34, .heavy, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
+            Text("≈ " + Units.area(area, digits: 2)).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
             Text("Площадь поверхности внутри обведённого контура.").font(.subheadline).foregroundStyle(Theme.muted)
         case .shape(let result):
             if let measure = try? SurfaceGeometry.measure(result.kind, result.values, points: result.points.map { ($0.x, $0.y) }) {
-                Text("≈ " + Units.area(measure.area, digits: 2)).maketFont(34, .heavy, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
+                Text("≈ " + Units.area(measure.area, digits: 2)).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
             }
             Text(summary(result)).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
             if let warning = result.warning {

@@ -61,7 +61,7 @@ struct FindMasterView: View {
         return Button { Haptics.selection(); withAnimation(.snappy) { way = value } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: symbol).font(.title2.weight(.semibold)).accessibilityHidden(true)
-                Text(title.tr).font(.headline.weight(.heavy))
+                Text(title.tr).font(.headline.weight(.semibold))
                 Text(note.tr).font(.footnote).opacity(0.75)
             }
             .multilineTextAlignment(.leading)

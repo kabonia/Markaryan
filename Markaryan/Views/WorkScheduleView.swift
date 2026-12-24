@@ -59,7 +59,7 @@ struct WorkScheduleView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text(subtitle.map { String(format: "Вариант «%@»".tr, $0) } ?? "Этапы ремонта по смете: что за чем и сколько ждать".tr)
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
@@ -159,7 +159,7 @@ struct WorkScheduleSummaryCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Срок ремонта по смете".tr).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
-            Text(String(format: "≈ %lld нед.".tr, schedule.weeks)).maketFont(40, .heavy, relativeTo: .largeTitle).tracking(-1)
+            Text(String(format: "≈ %lld нед.".tr, schedule.weeks)).maketFont(40, .semibold, relativeTo: .largeTitle).tracking(-1)
                 .foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
             Text(WorkScheduleView.range(schedule.start, schedule.end)).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
             HStack {

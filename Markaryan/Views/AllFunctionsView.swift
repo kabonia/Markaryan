@@ -140,7 +140,7 @@ private struct AllFunctionsRow: View {
     @ViewBuilder private var example: some View {
         if let clip = item.showcase {
             Button { Haptics.tap(); open(.clips(clip)) } label: {
-                Label("Пример", systemImage: "play.fill").font(.subheadline.weight(.bold))
+                Label("Пример", systemImage: "play.fill").font(.subheadline.weight(.semibold))
                     .lineLimit(1).fixedSize()
                     .frame(minHeight: 44).contentShape(Rectangle())
             }
@@ -153,7 +153,7 @@ private struct AllFunctionsRow: View {
         HStack(alignment: .center, spacing: 12) {
             icon
             VStack(alignment: .leading, spacing: 2) {
-                Text(SearchMark.text(title.tr, query: query)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(SearchMark.text(title.tr, query: query)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(item.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .multilineTextAlignment(.leading)
@@ -187,7 +187,7 @@ private struct FunctionSearchField: View {
                 .focused($focused).submitLabel(.search).autocorrectionDisabled()
             if !text.isEmpty {
                 Button { Haptics.tap(); text = "" } label: {
-                    Image(systemName: "xmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

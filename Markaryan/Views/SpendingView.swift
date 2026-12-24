@@ -85,7 +85,7 @@ struct SpendingView: View {
     /// Сумма и «Изменить» не помещаются рядом с названием (крупный шрифт, узкий экран) — встают под ним, а не рвутся.
     private func limitRow(_ limit: Double) -> some View {
         let name = Text("Мой бюджет").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-        let link = Text(limit > 0 ? "Изменить" : "Указать").font(.subheadline.weight(.bold)).maketWordLink().fixedSize()
+        let link = Text(limit > 0 ? "Изменить" : "Указать").font(.subheadline.weight(.semibold)).maketWordLink().fixedSize()
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
                 name.fixedSize()
@@ -106,7 +106,7 @@ struct SpendingView: View {
     }
 
     private func amount(_ text: String, isBad: Bool = false) -> some View {
-        Text(verbatim: text).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(isBad ? Theme.danger : Theme.ink)
+        Text(verbatim: text).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(isBad ? Theme.danger : Theme.ink)
             .lineLimit(1).minimumScaleFactor(0.7)
     }
 
@@ -135,7 +135,7 @@ struct SpendingView: View {
             if !item.isPayment {
                 Button { Haptics.tap(); sheet = .new(article: item.id) } label: {
                     Label("Трата", systemImage: "plus").labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).lineLimit(1)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1)
                         .padding(.horizontal, 12).frame(minHeight: 44).quietPlate()
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
@@ -150,11 +150,11 @@ struct SpendingView: View {
     private func articleFace(_ item: ProjectBudgetItem) -> some View {
         let over = item.overspent
         return VStack(alignment: .leading, spacing: 5) {
-            Text(item.displayTitle).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(item.displayTitle).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(item.amountsText).font(.subheadline).monospacedDigit().foregroundStyle(over > 0 ? Theme.danger : Theme.muted)
             if item.planned > 0 { MaketRuler(progress: item.actual / item.planned, marks: 5, minor: 4, over: over > 0, height: 14).accessibilityHidden(true) }
             if over > 0 {
-                Text(String(format: "Перерасход %@".tr, CalculationEngine.money(over))).font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger)
+                Text(String(format: "Перерасход %@".tr, CalculationEngine.money(over))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
             }
         }
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)

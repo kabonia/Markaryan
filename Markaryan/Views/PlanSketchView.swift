@@ -830,7 +830,7 @@ struct PlanSketchView: View {
                 HStack(spacing: 8) {
                     hintLabel("Проведите пальцем по стене на фото, длину которой знаете.", icon: "ruler")
                     Button { calibrating = false; calibrationLine = nil } label: {
-                        Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text("Отмена").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                             .padding(.horizontal, 14).frame(minHeight: 44)
                             .glassSurface(in: MaketPlate())
                     }
@@ -854,8 +854,8 @@ struct PlanSketchView: View {
     private var summaryPill: some View {
         let s = Sketch.summary(roomsOnLevel)
         return HStack(spacing: 6) {
-            Image(systemName: "square.on.square.dashed").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-            Text(String(format: "Комнат: %d".tr, s.rooms)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+            Image(systemName: "square.on.square.dashed").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            Text(String(format: "Комнат: %d".tr, s.rooms)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             if s.area > 0 {
                 Text(Units.area(s.area)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     .contentTransition(.numericText(value: s.area))
@@ -879,8 +879,8 @@ struct PlanSketchView: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "square.3.layers.3d").font(.caption.weight(.bold))
-                Text(levelTitle(level)).font(.footnote.weight(.bold))
+                Image(systemName: "square.3.layers.3d").font(.caption.weight(.semibold))
+                Text(levelTitle(level)).font(.footnote.weight(.semibold))
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 11).frame(minHeight: 44)
@@ -960,7 +960,7 @@ struct PlanSketchView: View {
         Button { Haptics.selection(); action() } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 19, weight: .semibold)).frame(height: 22)
-                Text(title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 56)
@@ -1127,7 +1127,7 @@ struct SketchCanvas: View {
         // Название и площадь.
         let center = screen(Sketch.labelPoint(polygon))
         let area = abs(PlanMath.signedArea2(polygon)) / 2
-        let name = context.resolve(Text(room.plan.name.tr).font(.footnote.weight(.bold)).foregroundColor(Theme.ink))
+        let name = context.resolve(Text(room.plan.name.tr).font(.footnote.weight(.semibold)).foregroundColor(Theme.ink))
         let areaText = context.resolve(Text(Units.area(area)).font(.footnote.weight(.semibold)).foregroundColor(Theme.muted))
         let nameSize = name.measure(in: CGSize(width: 200, height: 40))
         let roomScreenSize = polygon.count > 2 ? CGFloat(sqrt(area)) * scale : 0
@@ -1148,7 +1148,7 @@ struct SketchCanvas: View {
             if PlanMath.contains(polygon, (a + b) * 0.5 + n * 0.05) { n = n * -1 }
             let gap = Double((wallWidth / 2 + 11) / scale)
             let at = screen((a + b) * 0.5 + n * gap)
-            let text = context.resolve(Text(Units.length(length)).font(.footnote.weight(.bold)).monospacedDigit()
+            let text = context.resolve(Text(Units.length(length)).font(.footnote.weight(.semibold)).monospacedDigit()
                 .foregroundColor(selected ? Theme.accent : Theme.inkSecondary))
             let size = text.measure(in: CGSize(width: 160, height: 30))
             let box = CGRect(x: at.x - size.width / 2 - 5, y: at.y - size.height / 2 - 2, width: size.width + 10, height: size.height + 4)
@@ -1213,7 +1213,7 @@ struct SketchCanvas: View {
     }
 
     private func bubble(_ context: inout GraphicsContext, _ text: String, at point: CGPoint) {
-        let resolved = context.resolve(Text(text).font(.footnote.weight(.bold)).monospacedDigit().foregroundColor(Theme.onAccent))
+        let resolved = context.resolve(Text(text).font(.footnote.weight(.semibold)).monospacedDigit().foregroundColor(Theme.onAccent))
         let size = resolved.measure(in: CGSize(width: 240, height: 40))
         let box = CGRect(x: point.x - size.width / 2 - 8, y: point.y - size.height / 2 - 4, width: size.width + 16, height: size.height + 8)
         context.fill(Path(roundedRect: box, cornerRadius: box.height * 0.3), with: .color(Theme.fill))

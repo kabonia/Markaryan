@@ -17,7 +17,7 @@ enum LauncherNote: String, Identifiable {
 /// Метка «Пример» на карточках и экранах, которые открывают образец, а не своё.
 struct DemoBadge: View {
     var body: some View {
-        Text("Пример").maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.onAccent)
+        Text("Пример").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Theme.accentGradient, in: MaketPlate())
             .fixedSize()

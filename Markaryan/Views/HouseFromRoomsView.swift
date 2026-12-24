@@ -703,7 +703,7 @@ private struct HouseRoomsStepper: View {
             Circle().fill(current ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(finished ? Theme.accentTint : Theme.panel))
             Circle().stroke(current ? Color.clear : (finished ? Theme.pick : Theme.stroke), lineWidth: 1)
             Image(systemName: finished ? "checkmark" : icon)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(current ? Theme.onAccent : (finished ? Theme.accent : Theme.muted))
         }
         .frame(width: 44, height: 44)
@@ -768,7 +768,7 @@ private struct HouseRoomsStepIntro: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(text.todo.enumerated()), id: \.offset) { index, line in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(index + 1)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                            Text("\(index + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                 .frame(width: 22, height: 22).background(Theme.accentGradient, in: MaketPlate())
                             Text(line.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -979,7 +979,7 @@ private struct HouseRoomRow: View {
                 .frame(width: 52, height: 52)
                 .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(room.name).font(.headline.weight(.heavy)).foregroundStyle(included ? Theme.ink : Theme.faint).lineLimit(2)
+                Text(room.name).font(.headline.weight(.semibold)).foregroundStyle(included ? Theme.ink : Theme.faint).lineLimit(2)
                 Text(Units.area(room.area)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 6)
@@ -992,7 +992,7 @@ private struct HouseRoomRow: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(String(format: "Этаж %lld".tr, room.level + 1)).font(.footnote.weight(.semibold))
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
                 }
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).frame(minHeight: 44)
@@ -1085,7 +1085,7 @@ private struct HouseRoomsAssembleStep: View {
                 plate("Вернуть как было", "arrow.uturn.backward") { model.putBack() }
             }
             if model.working {
-                HStack(spacing: 8) { ProgressView(); Text("Собираем…").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
+                HStack(spacing: 8) { ProgressView(); Text("Собираем…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
                     .padding(.horizontal, 14).frame(minHeight: 48).glassPanel(in: MaketPlate(), chip: true)
             } else if model.assembled, !model.loose.isEmpty {
                 plate("Поставить новые", "wand.and.stars") { model.autoAssemble(keeping: true) }
@@ -1103,7 +1103,7 @@ private struct HouseRoomsAssembleStep: View {
 
     private func plate(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title.tr, systemImage: symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Label(title.tr, systemImage: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(minHeight: 48).glassPanel(in: MaketPlate(), chip: true)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -1316,13 +1316,13 @@ private struct HouseRoomsFacadeStep: View {
             Image(systemName: model.progress.scanID == scan.id ? "checkmark.circle.fill" : "house.lodge.fill")
                 .foregroundStyle(model.progress.scanID == scan.id ? Theme.success : Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "Дом снаружи".tr + (scan.date.map { " · " + $0.formatted(.dateTime.day().month(.wide)) } ?? "")).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(verbatim: "Дом снаружи".tr + (scan.date.map { " · " + $0.formatted(.dateTime.day().month(.wide)) } ?? "")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let area = scan.result?.footprintArea {
                     Text(String(format: "Пятно застройки %@".tr, Units.area(area))).font(.subheadline).foregroundStyle(Theme.muted)
                 }
             }
             Spacer()
-            Text((model.progress.scanID == scan.id ? "Совмещён" : "Совместить").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+            Text((model.progress.scanID == scan.id ? "Совмещён" : "Совместить").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
         }
         .padding(12)
         .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1368,7 +1368,7 @@ private struct HouseRoomsFacadeStep: View {
 
     private var roofPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Крыша").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text("Крыша").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             PillSegmented(selection: Binding(get: { model.progress.roof }, set: { kind in
                 model.changed { model.progress.roof = kind; model.progress.pitch = kind.defaultPitch }
             }), segments: HouseAssembly.RoofKind.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
@@ -1384,11 +1384,11 @@ private struct HouseRoomsFacadeStep: View {
 
     private var materialPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Фасад").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text("Фасад").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             HouseChips(options: HouseAssembly.FacadeMaterial.allCases.map { ($0.rawValue, $0.title) }, selected: model.progress.facade.rawValue) { id in
                 if let picked = HouseAssembly.FacadeMaterial(rawValue: id) { model.changed { model.progress.facade = picked }; model.saveFinish() }
             }
-            Text("Кровля").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text("Кровля").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             HouseChips(options: HouseAssembly.RoofCovering.allCases.map { ($0.rawValue, $0.title) }, selected: model.progress.covering.rawValue) { id in
                 if let picked = HouseAssembly.RoofCovering(rawValue: id) { model.changed { model.progress.covering = picked }; model.saveFinish() }
             }
@@ -1574,7 +1574,7 @@ private struct HouseRoomsStudioStep: View {
 
     private func stat(_ title: String, _ value: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+            Image(systemName: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
             Text(value).font(.metric).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
             Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
         }

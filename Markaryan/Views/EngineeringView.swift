@@ -609,7 +609,7 @@ struct EngineeringScreen: View {
             }
         } label: {
             Label(String(format: "Этаж %lld".tr, level + 1), systemImage: "square.stack.3d.up")
-                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .glassPanel(in: MaketPlate(), chip: true)
         }
@@ -638,7 +638,7 @@ struct EngineeringScreen: View {
         } label: {
             HStack(spacing: 6) {
                 if let color { Circle().fill(color).frame(width: 10, height: 10).overlay(Circle().strokeBorder(Theme.panel, lineWidth: on ? 1.5 : 0)) }
-                Text(view.title.tr).font(.subheadline.weight(.bold)).lineLimit(1)
+                Text(view.title.tr).font(.subheadline.weight(.semibold)).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 44)
             .maketChoice(on)
@@ -869,7 +869,7 @@ struct EngineeringScreen: View {
                     if status.tick { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success).accessibilityHidden(true) }
                     Text(status.title).foregroundStyle(Theme.ink)
                 }
-                .font(.headline.weight(.heavy))
+                .font(.headline.weight(.semibold))
                 .lineLimit(2)
                 // Подсказка — целиком: три строки, при нехватке места — чуть мельче.
                 Text(status.hint.tr).font(.footnote).foregroundStyle(Theme.muted)
@@ -902,7 +902,7 @@ struct EngineeringScreen: View {
     }
 
     private func errorBadge(_ count: Int) -> some View {
-        Text(verbatim: "\(count)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onStatus)
+        Text(verbatim: "\(count)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onStatus)
             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
             .background(Theme.danger, in: MaketPlate())
             .padding(.top, 2).padding(.trailing, 6)

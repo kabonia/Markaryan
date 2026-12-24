@@ -47,7 +47,7 @@ struct QuoteCheckView: View {
         Menu {
             Button { another() } label: { Label("Проверить другую смету", systemImage: "plus") }
             Button(role: .destructive) { remove(record.id) } label: { Label("Удалить проверку", systemImage: "trash") }
-        } label: { Text("Ещё").font(.callout.weight(.heavy)).frame(minWidth: 44, minHeight: 44) }
+        } label: { Text("Ещё").font(.callout.weight(.semibold)).frame(minWidth: 44, minHeight: 44) }
     }
 
     private func another() {
@@ -103,7 +103,7 @@ struct QuoteCheckView: View {
                 HStack(alignment: .top, spacing: 14) {
                     MaketShelfClipIcon(name: "quotecheck", size: 84, playing: true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Не переплатите").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                        Text("Не переплатите").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text("Снимите смету — скажем, что дороже обычного и что забыли.").font(.body).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -173,7 +173,7 @@ struct QuoteCheckView: View {
     @ViewBuilder private func unread(_ record: QuoteCheckRecord) -> some View {
         let failure = checks.failures[record.id]
         VStack(alignment: .leading, spacing: 14) {
-            Text("Смету ещё не прочитали").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+            Text("Смету ещё не прочитали").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
             PageStrip(images: images(record))
             if let failure { FailureNote(failure) }
             if failure?.needsNewPhotos == true {
@@ -247,7 +247,7 @@ struct QuoteResult: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: record.title(.app)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(verbatim: record.headline(.app)).maketFont(28, .black, relativeTo: .title).tracking(-0.8).foregroundStyle(ink)
+            Text(verbatim: record.headline(.app)).maketFont(28, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: sums).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -285,10 +285,10 @@ struct QuoteResult: View {
 
     private func head(_ title: String, _ count: Int, open: Bool?) -> some View {
         HStack(spacing: 8) {
-            Text(title.tr).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+            Text(title.tr).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
             Text(verbatim: "\(count)").font(.headline).foregroundStyle(Theme.muted)
             Spacer(minLength: 0)
-            if let open { Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).rotationEffect(.degrees(open ? 180 : 0)) }
+            if let open { Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).rotationEffect(.degrees(open ? 180 : 0)) }
         }
         .frame(minHeight: 48).contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -298,7 +298,7 @@ struct QuoteResult: View {
     @ViewBuilder private var forgotten: some View {
         if let missing = record.reading?.possiblyMissing, !missing.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Возможно, забыли").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text("Возможно, забыли").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 ForEach(missing, id: \.self) { item in
                     Label { Text(verbatim: item).foregroundStyle(Theme.ink) } icon: { Image(systemName: "plus.circle").foregroundStyle(Theme.warning) }.font(.body)
                 }
@@ -337,7 +337,7 @@ private struct QuoteVerdictRow: View {
             HStack(spacing: 8) {
                 StatusTag(verdict.label(.app), kind: kind)
                 if verdict.overpay > 0 {
-                    Text(verbatim: "+" + CalculationEngine.money(verdict.overpay)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.danger)
+                    Text(verbatim: "+" + CalculationEngine.money(verdict.overpay)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.danger)
                 }
             }
             if verdict.marketUnit != nil { PriceSourceLinks(sources: verdict.market?.sources ?? [], hasPrice: true) }
@@ -383,12 +383,12 @@ private struct QuoteCompareSection: View {
                 Button { Haptics.selection(); withAnimation(.snappy) { opened.toggle() } } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Сравнить со своей сметой").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                            Text("Сравнить со своей сметой").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                             Text("объёмы, цены и чего не хватает — бесплатно").font(.subheadline).foregroundStyle(Theme.muted)
                         }
                         .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).rotationEffect(.degrees(opened ? 180 : 0))
+                        Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).rotationEffect(.degrees(opened ? 180 : 0))
                     }
                     .frame(minHeight: 48).contentShape(Rectangle())
                 }
@@ -412,7 +412,7 @@ private struct QuoteCompareSection: View {
             }
         }
         if let result {
-            Text(verbatim: result.headline(.app)).font(.title3.weight(.black)).foregroundStyle(result.difference > 0 && !result.rows.isEmpty ? Theme.danger : Theme.ink)
+            Text(verbatim: result.headline(.app)).font(.title3.weight(.semibold)).foregroundStyle(result.difference > 0 && !result.rows.isEmpty ? Theme.danger : Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(all ? result.rows : Array(result.rows.prefix(12))) { CompareRow(row: $0) }
             if result.rows.count > 12, !all {

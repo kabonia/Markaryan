@@ -90,7 +90,7 @@ struct IdeasGalleryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear.frame(width: 220, height: 156).overlay { Image(uiImage: item.image).resizable().scaledToFill() }.clipped()
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-                Text(item.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             }
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))

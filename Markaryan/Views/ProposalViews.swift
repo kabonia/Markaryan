@@ -212,8 +212,8 @@ struct ProposalExportSheet: View {
             HStack(spacing: 14) {
                 GradientIconTile("signature", size: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(result.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
-                    Text(CalculationEngine.money(current.totals.typical.total)).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(result.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(CalculationEngine.money(current.totals.typical.total)).font(.system(.title3, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     if abs(current.totals.typical.total - result.totals.typical.total) > 0.5 {
                         Text(String(format: "В смете: %@".tr, CalculationEngine.money(result.totals.typical.total)))
                             .font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
@@ -630,7 +630,7 @@ struct ProposalHistoryView: View {
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 .disabled(record.pdfURL == nil && record.tableURL == nil)
             Menu { menu(record) } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(Text("Ещё"))
         }
@@ -641,9 +641,9 @@ struct ProposalHistoryView: View {
     private func face(_ record: ProposalRecord) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
-                Text(record.number).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(record.number).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
-                Text(MoneyText.short(record.total)).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(MoneyText.short(record.total)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             Text(record.estimateTitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
             Text([record.date.formatted(date: .abbreviated, time: .omitted), record.customer.isEmpty ? "" : record.customer.summary].filter { !$0.isEmpty }.joined(separator: " · "))

@@ -30,7 +30,7 @@ struct DocEstimateProgressCard: View {
     }
 
     private var name: some View {
-        Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        Text(job.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -241,7 +241,7 @@ struct DocEstimateNewView: View {
                 Text(String(format: "Листов: %lld из %lld. У каждого документа проверьте вид — его читают по‑своему.".tr, pages, DocAttachment.maxPages))
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            NavigationLink { DocDecoderView() } label: { Text("Что значат сокращения").font(.subheadline.weight(.bold)).maketWordLink() }
+            NavigationLink { DocDecoderView() } label: { Text("Что значат сокращения").font(.subheadline.weight(.semibold)).maketWordLink() }
                 .frame(minHeight: 44)
         }
         .padding(16).softCard()
@@ -265,7 +265,7 @@ struct DocEstimateNewView: View {
                     let index = docs.firstIndex { $0.id == gone.id } ?? 0
                     docs.removeAll { $0.id == gone.id }
                     UndoCenter.shared.deleted("Документ убран".tr) { docs.insert(gone, at: min(index, docs.count)) }
-                } label: { Image(systemName: "xmark").font(.body.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel(Text(String(format: "Убрать: %@".tr, doc.wrappedValue.name)))
             }
             HStack(spacing: 8) {
@@ -328,7 +328,7 @@ struct DocEstimateNewView: View {
     /// Что нашли в документах: позиции, листы с объёмами и без, время.
     private func quoteCard(_ q: DocEstimateQuote) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(format: "Нашли позиций: %lld".tr, q.positions)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(String(format: "Нашли позиций: %lld".tr, q.positions)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             if q.pages > 0 { quoteLine(String(format: "Листов с объёмами: %lld из %lld".tr, q.usefulPages, q.pages)) }
             if q.skippedPages > 0 { quoteLine(String(format: "Листов без объёмов: %lld — их не читаем, это бесплатно".tr, q.skippedPages)) }
             if q.resume { quoteLine("Объёмы уже посчитаны в прошлый раз — осталось посчитать цены.".tr) }
@@ -364,7 +364,7 @@ struct DocEstimateNewView: View {
                 Text("Сначала посчитаем позиции и покажем цену — это бесплатно").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 PrimaryButton(title: "Посчитать", icon: "function") { Task { await count() } }.maketDisabled(busy ? "Читаем файлы…" : problem, dims: false)
                 if hasInput, store.priceCity.searchBlock != nil {
-                    PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.bold)).maketWordLink() }.frame(minHeight: 44)
+                    PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44)
                 }
             }
         }
@@ -702,7 +702,7 @@ struct DocCrewCard: View {
             }
             Spacer(minLength: 8)
             Button { Haptics.tap(); calling = CallScope(scope: scope(crew)) } label: {
-                Text("Позвать").font(.footnote.weight(.bold)).padding(.horizontal, 12).padding(.vertical, 7)
+                Text("Позвать").font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 7)
                     .background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.accent)
                     .tapArea(6, .vertical)
             }
@@ -808,7 +808,7 @@ struct DocEstimateCompareView: View {
     private func summary(_ a: DocEstimateResult, _ b: DocEstimateResult) -> some View {
         let old = a.totals.typical.total, new = b.totals.typical.total
         return VStack(alignment: .leading, spacing: 8) {
-            deltaLabel(new - old, base: old).maketFont(30, .black, relativeTo: .title, digits: true).minimumScaleFactor(0.7)
+            deltaLabel(new - old, base: old).maketFont(30, .semibold, relativeTo: .title, digits: true).minimumScaleFactor(0.7)
             Text(String(format: "Было %@".tr, MoneyText.full(old))).font(.body).foregroundStyle(Theme.muted)
             Text(String(format: "Стало %@".tr, MoneyText.full(new))).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
         }

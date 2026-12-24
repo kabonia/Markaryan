@@ -162,7 +162,7 @@ private struct RoomWayRow: View {
             MaketShelfClipIcon(name: way.clip, size: 58, playing: way.missing == nil, radius: 14)
                 .saturation(way.missing == nil ? 1 : 0)
             VStack(alignment: .leading, spacing: 2) {
-                Text(way.title.tr).font(.headline.weight(.heavy)).foregroundStyle(way.missing == nil ? Theme.ink : Theme.muted)
+                Text(way.title.tr).font(.headline.weight(.semibold)).foregroundStyle(way.missing == nil ? Theme.ink : Theme.muted)
                 Text(way.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
                 // Крупный шрифт: цена не теснит название, а встаёт под ним.
                 if typeSize > .xLarge { tag }

@@ -125,32 +125,32 @@ enum Theme {
         static let raisedShadow = UIColor(white: 0, alpha: 0.14)
     }
 
-    /// «Вечер» в UIKit.
+    /// «Чёрный» в UIKit — основной вид приложения: почти чёрная страница, карточки светлее на шаг, один жёлтый.
     private enum EveningUI {
-        static let background = hex(0x17181A)
-        static let panel = hex(0x26282B)
-        static let panelRaised = hex(0x303236)
-        static let stroke = UIColor(white: 1, alpha: 0.17)
-        static let hairline = UIColor(white: 1, alpha: 0.11)
-        static let ink = hex(0xF5F5F2)
-        static let accent = hex(0xFFC400)            // вечером действие написано жёлтым
-        static let accentDeep = hex(0xFFD84D)
-        static let accentTint = hex(0x3A3420)
-        static let muted = hex(0xABAEB3)
-        static let success = hex(0x4CC38A)
-        static let danger = hex(0xFF7A6B)
-        static let warning = hex(0xFFC24D)
-        static let sky = hex(0x8DB9E3)
+        static let background = hex(0x0B0B0C)
+        static let panel = hex(0x1A1A1C)             // карточка: белый 6 % на странице
+        static let panelRaised = hex(0x29292C)       // поле, чип, вторая кнопка внутри карточки
+        static let stroke = UIColor(white: 1, alpha: 0.12)
+        static let hairline = UIColor(white: 1, alpha: 0.08)
+        static let ink = UIColor.white
+        static let accent = hex(0xFFC400)
+        static let accentDeep = hex(0xFFC400)
+        static let accentTint = hex(0x2D250A)        // жёлтый 14 % на странице
+        static let muted = hex(0xA6A6A8)
+        static let success = hex(0x7DDC9A)
+        static let danger = hex(0xFF8A78)
+        static let warning = hex(0xFFC94D)
+        static let sky = hex(0x8FC4EE)
         static let sage = hex(0xA3C27C)
-        static let inkSecondary = hex(0xD8DADD)
-        static let faint = hex(0x969A9F)
-        static let segmentTrack = UIColor(white: 1, alpha: 0.10)
-        static let heroPanel = hex(0x26282B)
-        static let bar = hex(0x2B2D31)
-        static let cardShadowTight = UIColor(white: 0, alpha: 0.18)
-        static let cardShadow = UIColor(white: 0, alpha: 0.20)
-        static let raisedShadowTight = UIColor(white: 0, alpha: 0.28)
-        static let raisedShadow = UIColor(white: 0, alpha: 0.40)
+        static let inkSecondary = hex(0xDCDCDE)
+        static let faint = hex(0x8C8C90)
+        static let segmentTrack = hex(0x1F1F21)
+        static let heroPanel = hex(0x2A2616)         // главная карточка: тёплый графит
+        static let bar = hex(0x232326)
+        static let cardShadowTight = UIColor.clear   // на чёрном тени не видно — карточка держится заливкой
+        static let cardShadow = UIColor.clear
+        static let raisedShadowTight = UIColor(white: 0, alpha: 0.30)
+        static let raisedShadow = UIColor(white: 0, alpha: 0.55)
     }
 
     /// Неизменные цвета «Дня» — для всего, что рисуется в файлы, картинки и 3D: PDF, КП, чертежи, подписи и материалы
@@ -251,10 +251,10 @@ enum Theme {
     static let sage = adaptive(DayUI.sage, EveningUI.sage)
     /// Подложки статусов с текстом `success`, `danger`, `warning`, `sky` — сплошные: слово одинаково читается и на
     /// карточке, и прямо на странице. Прозрачных (`danger.opacity(0.1)`) больше не ставим.
-    static let successTint = adaptive(hex(0xE4EEE8), hex(0x2B3B36))
-    static let dangerTint = adaptive(hex(0xF9EAEA), hex(0x3C3031))
-    static let warningTint = adaptive(hex(0xFFF4D1), hex(0x443C22))
-    static let skyTint = adaptive(hex(0xE5ECF1), hex(0x323941))
+    static let successTint = adaptive(hex(0xE4EEE8), hex(0x1A2A20))
+    static let dangerTint = adaptive(hex(0xF9EAEA), hex(0x351C18))
+    static let warningTint = adaptive(hex(0xFFF4D1), hex(0x2D250A))
+    static let skyTint = adaptive(hex(0xE5ECF1), hex(0x1A252E))
     /// Текст и значок на плотной заливке статуса (`danger`, `success`, `sky`): днём белый, вечером графит. Поверх камеры
     /// и фото плашка беды — `Day.danger` с белым текстом: вечерний красный светлый.
     static let onStatus = adaptive(UIColor.white, graphite)
@@ -275,16 +275,23 @@ enum Theme {
     static let onTag = adaptive(UIColor.white, graphite)
     /// Метка на картинке («Смета», «В 3D», размер стены) — графит и белый текст в обеих темах.
     static let photoTag = Color(uiColor: graphite)
-    /// Рамка второй кнопки: днём графит, вечером белая 40 % — плотная белая спорила бы с жёлтой кнопкой.
-    static let outline = readable(DayUI.ink, UIColor(white: 1, alpha: 0.40), strongDay: .black, strongEvening: .white)
-    /// Неактивная вкладка на графитовой панели.
-    static let tabInactive = onBar
+    /// Рамка второй кнопки: в светлом виде графит; на чёрном рамки нет — кнопку держит заливка.
+    static let outline = readable(DayUI.ink, UIColor.clear, strongDay: .black, strongEvening: .white)
+    /// Вкладки нижней панели: открытая — жёлтым на тихой светлой плашке, остальные — серым.
+    static let tabInactive = Color(uiColor: hex(0xA9A9AD))
+    static let tabOn = fill
+    static let tabPlate = Color.white.opacity(0.10)
+    /// Вторая кнопка: белая в светлом виде, на чёрном — серая заливка без рамки (видна и на странице, и на карточке).
+    static let secondPlate = adaptive(DayUI.panel, EveningUI.panelRaised)
     /// Подпись невыбранного сегмента.
     static let segmentLabel = inkSecondary
     /// Дорожка сегментов: тихая заливка по теме.
     static let segmentTrack = adaptive(DayUI.segmentTrack, EveningUI.segmentTrack)
-    /// Выбранный сегмент — жёлтый.
-    static let segmentThumb = fill
+    /// Выбранное в ряду равных (сегмент, чип, вид): светлая плашка на чёрном, графитовая — в светлом виде. Жёлтый занят
+    /// главным действием экрана — двух жёлтых рядом не бывает.
+    static let chosen = adaptive(graphite, hex(0xECECEC))
+    static let onChosen = adaptive(UIColor.white, graphite)
+    static let segmentThumb = chosen
     /// Пустая часть полосок и путей.
     static let track = adaptive(UIColor(white: 0, alpha: 0.12), UIColor(white: 1, alpha: 0.16))
     /// Выбранная комната на макете: жёлтая плашка с чёрным текстом.
@@ -365,16 +372,17 @@ enum Theme {
 
     /// Радиусы скругления.
     enum Radius {
-        static let card: CGFloat = 18
-        static let hero: CGFloat = 18
-        static let button: CGFloat = 14
-        static let sheet: CGFloat = 26
-        static let tile: CGFloat = 15
+        static let card: CGFloat = 26
+        static let hero: CGFloat = 30
+        /// Кнопка 56–60 pt — полная капсула.
+        static let button: CGFloat = 30
+        static let sheet: CGFloat = 38
+        static let tile: CGFloat = 24
         /// Метка на картинке и маленькая плашка.
-        static let tag: CGFloat = 8
+        static let tag: CGFloat = 13
 
-        /// Скругление карточки: старые экраны просят 20–30 — в новом виде не больше 18.
-        static func fit(_ radius: CGFloat) -> CGFloat { min(radius, card) }
+        /// Скругление карточки: старые экраны просят от 12 до 30 — в новом виде почти всё 22–26.
+        static func fit(_ radius: CGFloat) -> CGFloat { radius >= 12 ? min(max(radius * 1.45, 22), hero) : radius }
     }
 
     // Бумага: документы, PDF, чертежи и планы всегда светлые с тёмным текстом — как на печати (в обеих темах).
@@ -427,11 +435,11 @@ struct FieldSurfaceModifier: ViewModifier {
     let radius: CGFloat
     var focused = false
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: min(radius, Theme.Radius.button), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(max(radius, 20) * 1.3, Theme.Radius.card), style: .continuous)
         return content
             .tint(Theme.accent)
             .background(Theme.panelRaised, in: shape)
-            .overlay(shape.strokeBorder(focused ? Theme.accent : Theme.stroke, lineWidth: focused ? 2 : 1))
+            .overlay(shape.strokeBorder(focused ? Theme.accent : Color.clear, lineWidth: 2))
             .animation(.easeOut(duration: 0.15), value: focused)
     }
 }

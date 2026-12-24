@@ -178,7 +178,7 @@ struct HouseEstimateParamsView: View {
                 HStack(spacing: 12) {
                     Text(p.foldedText).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                    Text((moreOpen ? "свернуть" : "изменить").tr).font(.subheadline.weight(.bold)).maketWordLink()
+                    Text((moreOpen ? "свернуть" : "изменить").tr).font(.subheadline.weight(.semibold)).maketWordLink()
                 }
                 .padding(16).frame(minHeight: 60).contentShape(Rectangle())
             }
@@ -350,7 +350,7 @@ struct HouseEstimateParamsView: View {
                     .buttonStyle(PressScaleStyle(scale: 0.98))
             }
             if store.priceCity.searchBlock != nil {
-                PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.bold)).maketWordLink() }
+                PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }
             }
         }
     }
@@ -457,11 +457,11 @@ struct HouseCrewSection: View {
                 HStack(spacing: 12) {
                     GradientIconTile("doc.text.fill", palette: .green, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Смета готова").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text("Смета готова").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(MoneyText.short(result.totals.typical.total)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 6)
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
                 }
                 .padding(14)
                 .softCard(radius: 20)
@@ -526,7 +526,7 @@ struct MultiOptionChips: View {
                 let on = selected.contains(option.0)
                 Button { withAnimation(.snappy) { toggle(option.0) }; Haptics.tap() } label: {
                     HStack(spacing: 5) {
-                        if on { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
+                        if on { Image(systemName: "checkmark").font(.caption2.weight(.semibold)) }
                         Text(option.1.tr).font(.subheadline.weight(on ? .semibold : .regular))
                     }
                     .padding(.horizontal, 14).frame(minHeight: 44)

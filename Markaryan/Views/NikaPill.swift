@@ -255,7 +255,7 @@ private struct NikaPill: View {
                 .matchedGeometryEffect(id: "orb", in: space)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: words.title)
-                    .maketFont(16, .heavy, relativeTo: .headline)
+                    .maketFont(16, .semibold, relativeTo: .headline)
                     .foregroundStyle(Theme.onHero)
                     .lineLimit(model.stage.ask != nil ? 5 : big ? 3 : whole ? 2 : 1)
                     .minimumScaleFactor(0.8)
@@ -299,7 +299,7 @@ private struct NikaPill: View {
             model.send(.mic)
         } label: {
             Image(systemName: on ? "mic.fill" : "mic.slash.fill")
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(on ? Theme.onAccent : Theme.onHero)
                 .frame(width: 48, height: 48)
                 .background(on ? Theme.fill : Theme.onHero.opacity(0.12), in: Circle())
@@ -316,7 +316,7 @@ private struct NikaPill: View {
             model.send(.close)
         } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.onHero)
                 .frame(width: 48, height: 48)
                 .background(Theme.onHero.opacity(0.12), in: Circle())
@@ -362,7 +362,7 @@ private struct NikaPanel: View {
             .accessibilityHint(Text("Коснитесь, чтобы перебить"))
             .accessibilityFocused(spot, equals: .panel)
             Text(verbatim: words.title)
-                .maketFont(22, .black, relativeTo: .title3)
+                .maketFont(22, .semibold, relativeTo: .title3)
                 .foregroundStyle(Theme.onHero)
                 .multilineTextAlignment(.center)
                 .contentTransition(.opacity)
@@ -396,7 +396,7 @@ private struct NikaPanel: View {
             ForEach(Self.starters, id: \.self) { phrase in
                 Button { model.sayExample(phrase.tr) } label: {
                     Text(verbatim: "«" + phrase.tr + "»")
-                        .maketFont(15, .bold, relativeTo: .subheadline)
+                        .maketFont(15, .semibold, relativeTo: .subheadline)
                         .foregroundStyle(Theme.onHero)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -426,8 +426,8 @@ private struct NikaPanel: View {
             action()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 15, weight: .bold))
-                Text(title).maketFont(16, .heavy, relativeTo: .headline).lineLimit(1).fixedSize()
+                Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+                Text(title).maketFont(16, .semibold, relativeTo: .headline).lineLimit(1).fixedSize()
             }
             .foregroundStyle(ink)
             .padding(.horizontal, 10)
@@ -483,7 +483,7 @@ struct NikaAnswers: View {
         let fill = kind == .main ? Theme.fill : kind == .danger ? Theme.Day.danger : quietFill
         return Button { model.press(button) } label: {
             Text(verbatim: button.title { $0.tr })
-                .maketFont(16, .heavy, relativeTo: .headline)
+                .maketFont(16, .semibold, relativeTo: .headline)
                 .foregroundStyle(ink)
                 .lineLimit(wide ? 3 : 1)
                 .multilineTextAlignment(.center)

@@ -129,7 +129,7 @@ struct RoomRenderViewer: View {
         VStack(alignment: .leading, spacing: 10) {
             if let note { ViewerNoteLine(note: note) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: render.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.onScene)
+                Text(verbatim: render.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene)
                 if render.exact { Text(GeometryLockedRender.fallbackNote.tr).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.85)) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -144,7 +144,7 @@ struct RoomRenderViewer: View {
 
     private func dark(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title.tr, systemImage: icon).font(.headline.weight(.bold)).foregroundStyle(Theme.onScene)
+            Label(title.tr, systemImage: icon).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene)
                 .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52)
                 .background(Theme.darkGlass, in: MaketPlate())
@@ -299,7 +299,7 @@ struct RoomVariantPage: View {
 
     private func about(_ design: DesignProposal) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !design.title.isEmpty { Text(design.title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink) }
+            if !design.title.isEmpty { Text(design.title.tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink) }
             if design.isSimple { RoomSimpleNote() }
             if !design.summary.isEmpty { Text(design.summary.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
             ForEach(design.layoutNotes, id: \.self) { note in
@@ -494,7 +494,7 @@ struct RoomVariantMoney: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text(quote.isTurnkey ? "Ремонт под ключ" : "Отделка").font(.headline).foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
-                    Text(verbatim: MoneyText.fromTo(quote.total.low, quote.total.high)).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(verbatim: MoneyText.fromTo(quote.total.low, quote.total.high)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.trailing)
                 }
                 .padding(.vertical, 14)
@@ -607,7 +607,7 @@ struct RoomComparePage: View {
                 } label: {
                     HStack(spacing: 6) {
                         name(variant)
-                        Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
@@ -621,7 +621,7 @@ struct RoomComparePage: View {
     }
 
     private func name(_ variant: DesignVariant) -> some View {
-        Text(verbatim: String(format: "Вариант %lld".tr, variant.number)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+        Text(verbatim: String(format: "Вариант %lld".tr, variant.number)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
     }
 
     private func choose(_ variant: DesignVariant, gold: Bool) -> some View {

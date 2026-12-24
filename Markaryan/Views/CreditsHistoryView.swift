@@ -384,7 +384,7 @@ struct CreditsSummaryCard: View {
 
     private func cell(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: value).maketFont(27, .black, relativeTo: .title, digits: true).foregroundStyle(Theme.onHero)
+            Text(verbatim: value).maketFont(27, .semibold, relativeTo: .title, digits: true).foregroundStyle(Theme.onHero)
             Text(caption.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
         }
     }
@@ -437,9 +437,9 @@ struct CreditOperationRow: View {
             if result == .open {
                 HStack(spacing: 4) {
                     Text("Открыть")
-                    Image(systemName: "chevron.right").font(.caption.weight(.heavy)).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).accessibilityHidden(true)
                 }
-                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
         }
         if result == .missing {
@@ -515,7 +515,7 @@ struct AIActionRow: View {
                         .lineLimit(2)
                     Spacer(minLength: 4)
                     if let credits = entry.credits {
-                        Text(verbatim: "−" + CreditsText.count(credits)).font(.subheadline.weight(.bold)).monospacedDigit()
+                        Text(verbatim: "−" + CreditsText.count(credits)).font(.subheadline.weight(.semibold)).monospacedDigit()
                             .foregroundStyle(Theme.ink).lineLimit(1).fixedSize()
                     }
                 }
@@ -546,7 +546,7 @@ struct AIActionRow: View {
             Spacer(minLength: 4)
             if canUndo {
                 Button(action: onUndo) {
-                    Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 14).frame(minHeight: 44).quietPlate()
                 }
                 .buttonStyle(.pressScale)
@@ -577,7 +577,7 @@ private struct RunningTaskRow: View {
                 ProgressView(value: item.progress)
             }
             Button(action: onOpen) {
-                Text("Открыть").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text("Открыть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).frame(minHeight: 44).quietPlate()
             }
             .buttonStyle(.pressScale)
@@ -643,7 +643,7 @@ private struct PaidArchiveRow: View {
                 Button(role: .destructive, action: onDelete) { Label("Удалить навсегда", systemImage: "trash") }
             } label: {
                 // Подписанная кнопка вместо безымянного «…»: здесь же «Удалить навсегда».
-                Text("Ещё").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text("Ещё").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).frame(minHeight: 44).quietPlate()
             }
             .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + item.title.tr))

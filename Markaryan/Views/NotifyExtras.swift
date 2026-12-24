@@ -32,7 +32,7 @@ struct NotifyExtras: View {
         HStack(spacing: 12) {
             GradientIconTile("eye.slash", size: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(NotifyPrefs.discreetTitle.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(NotifyPrefs.discreetTitle.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(NotifyPrefs.discreetDetail.tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .fixedSize(horizontal: false, vertical: true)

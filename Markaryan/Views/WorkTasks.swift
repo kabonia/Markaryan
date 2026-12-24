@@ -88,7 +88,7 @@ struct ProjectTasksView: View {
                 TextField("Что сделать?", text: $quick).font(.body).focused($typing).submitLabel(.done).onSubmit(add)
                     .padding(.horizontal, 14).frame(minHeight: 56).fieldSurface(focused: typing)
                 Button { Haptics.tap(); add() } label: {
-                    Image(systemName: "plus").font(.title3.weight(.heavy)).frame(width: 56, height: 56).maketActionPlate(!clean.isEmpty)
+                    Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 56, height: 56).maketActionPlate(!clean.isEmpty)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
                 .disabled(clean.isEmpty)
@@ -225,7 +225,7 @@ struct TaskPage: View {
                 // Мастер сдал задачу по ссылке: «Принять» или «Ещё не готово».
                 CrewDoneCard(id: taskID, titled: false)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(task.title.tr).maketFont(24, .black, relativeTo: .title2).foregroundStyle(Theme.ink)
+                    Text(task.title.tr).maketFont(24, .semibold, relativeTo: .title2).foregroundStyle(Theme.ink)
                     fact("calendar", TaskWords.due(task), alarm: ProjectTaskFilter.isOverdue(task))
                     if let room = task.roomID.flatMap({ store.roomNames[$0] }) { fact("mappin.and.ellipse", room) }
                     let reminder = task.status == .done ? "" : TaskWords.reminder(task)
@@ -481,7 +481,7 @@ struct ProjectTaskEditor: View {
             Haptics.selection()
             if on { (assignee, phone, telegram) = ("", "", "") } else { choose(member) }
         } label: {
-            Text(member.name).font(.subheadline.weight(.bold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
+            Text(member.name).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

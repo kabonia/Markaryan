@@ -118,8 +118,8 @@ struct RoomNumbers: View {
         VStack(spacing: 1) {
             // Карандаш — у числа: рядом с подписью ей не хватало ширины («высота…»).
             HStack(spacing: 3) {
-                Text(verbatim: item.value).maketFont(23, .black, relativeTo: .title2, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
-                if pencil { Image(systemName: "pencil").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent).accessibilityHidden(true) }
+                Text(verbatim: item.value).maketFont(23, .semibold, relativeTo: .title2, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
+                if pencil { Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true) }
             }
             Text(verbatim: item.label).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
         }
@@ -245,7 +245,7 @@ struct RoomEstimateTab: View {
         let total = MoneyText.fromTo(quote.total.low, quote.total.high)
         return VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: String(format: (quote.isTurnkey ? "%@ под ключ" : "%@: отделка").tr, plan.name.tr)).font(.subheadline).foregroundStyle(Theme.onHeroMuted)
-            Text(verbatim: total).maketFont(30, .black, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.onHero)
+            Text(verbatim: total).maketFont(30, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.onHero)
                 .lineLimit(2).minimumScaleFactor(0.6)
             ViewThatFits(in: .horizontal) {
                 HStack { part("Работы", quote.works); Spacer(minLength: 12); part("Материалы", quote.materials) }
@@ -265,7 +265,7 @@ struct RoomEstimateTab: View {
     }
 
     private func part(_ title: String, _ money: MoneyRange) -> some View {
-        Text(verbatim: title.tr + " " + MoneyText.short(money.typical)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).fixedSize()
+        Text(verbatim: title.tr + " " + MoneyText.short(money.typical)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).fixedSize()
     }
 }
 
@@ -366,7 +366,7 @@ private struct RoomDealRow: View {
             }
             .frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: [word.tr, note].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -437,7 +437,7 @@ struct RoomWorkSheet: View {
                 FlowLayout(spacing: 8) {
                     ForEach(Self.common, id: \.self) { word in
                         Button { Haptics.selection(); title = word.tr; writing = false } label: {
-                            Text(word.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(clean == word.tr)
+                            Text(word.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(clean == word.tr)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.96))
                         .accessibilityAddTraits(clean == word.tr ? .isSelected : [])

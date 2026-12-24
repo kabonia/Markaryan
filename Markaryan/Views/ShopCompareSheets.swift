@@ -123,7 +123,7 @@ struct ShopItemSheet: View {
                 Button { open(url, offer) } label: {
                     HStack(spacing: 5) {
                         Text(verbatim: offer.price.product.isEmpty ? "Открыть страницу".tr : offer.price.product).lineLimit(2).multilineTextAlignment(.leading)
-                        Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).accessibilityHidden(true)
+                        Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).accessibilityHidden(true)
                     }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     .frame(minHeight: 44, alignment: .top).contentShape(Rectangle())
@@ -145,7 +145,7 @@ struct ShopItemSheet: View {
                 Button(role: .destructive) { drop(offer.price) } label: { Label("Убрать цену", systemImage: "trash") }
             }
         } label: {
-            Image(systemName: "ellipsis").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 40, height: 40).quietPlate().tapArea(2)
+            Image(systemName: "ellipsis").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 40, height: 40).quietPlate().tapArea(2)
         }
         .padding(.top, 10)
         .accessibilityLabel(Text(verbatim: String(format: "Ещё: %@".tr, offer.shop.title)))
@@ -225,14 +225,14 @@ struct ShopPriceForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(verbatim: draft.shop.map { String(format: "Сколько стоит в «%@»?".tr, $0.title) } ?? "Цена в другом магазине".tr)
-                .font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                .font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             if draft.shop == nil {
                 TextField("Название магазина", text: $draft.name).focused($focus, equals: .shop).submitLabel(.next).onSubmit { focus = .price }
                     .font(.body.weight(.semibold)).padding(14).fieldSurface(14, focused: focus == .shop)
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 TextField("0", text: $draft.price).keyboardType(.decimalPad).focused($focus, equals: .price)
-                    .maketFont(28, .black, relativeTo: .title, digits: true).foregroundStyle(Theme.ink)
+                    .maketFont(28, .semibold, relativeTo: .title, digits: true).foregroundStyle(Theme.ink)
                     .accessibilityLabel(Text("Цена"))
                 Text(verbatim: CalculationEngine.currencySymbol + " " + per).font(.headline).foregroundStyle(Theme.muted).lineLimit(2).minimumScaleFactor(0.8)
             }
@@ -346,7 +346,7 @@ struct ShopStoreSheet: View {
         .screenBackground()
         .maketPinned {
             if isChosen {
-                Label("Уже в закупке", systemImage: "checkmark.circle.fill").font(.headline.weight(.heavy)).foregroundStyle(Theme.success).frame(minHeight: 60)
+                Label("Уже в закупке", systemImage: "checkmark.circle.fill").font(.headline.weight(.semibold)).foregroundStyle(Theme.success).frame(minHeight: 60)
             } else if !here.isEmpty {
                 ShopApplyButton(plan: plan) { commit(); choose(); dismiss() }
             }
@@ -359,7 +359,7 @@ struct ShopStoreSheet: View {
     private var delivery: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Доставка").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Доставка").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Необязательно. Прибавим к сумме магазина.").font(.subheadline).foregroundStyle(Theme.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -383,13 +383,13 @@ struct ShopStoreSheet: View {
                 if row.id != rows.first?.id { MWDivider() }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: row.need.name.trNumbers).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text(verbatim: row.need.name.trNumbers).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(verbatim: details(row)).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if let offer = plan.picks[row.id] {
-                        Text(verbatim: ShopWords.money(offer.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                        Text(verbatim: ShopWords.money(offer.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     }
                 }
                 .padding(.vertical, 11)

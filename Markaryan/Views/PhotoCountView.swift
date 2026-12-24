@@ -127,7 +127,7 @@ private struct CountScreen: View {
             HStack(alignment: .top, spacing: 14) {
                 MaketShelfClipIcon(name: "count", size: 84, playing: true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Снимите пачку с торца").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                    Text("Снимите пачку с торца").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("ИИ отметит каждую штуку. Большую пачку снимайте частями — итог сложится сам.").font(.body).foregroundStyle(Theme.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -283,13 +283,13 @@ private struct CountScreen: View {
         let record = session.record
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: "\(session.total)").maketFont(56, .black, relativeTo: .largeTitle, digits: true).tracking(-1.6).foregroundStyle(Theme.ink)
+                Text(verbatim: "\(session.total)").maketFont(56, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.6).foregroundStyle(Theme.ink)
                     .contentTransition(.numericText(value: Double(session.total)))
-                Text("шт.").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                Text("шт.").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
-            Text(verbatim: record.title(.app)).font(.title3.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+            Text(verbatim: record.title(.app)).font(.title3.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
             if session.countingCount > 0 {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -424,7 +424,7 @@ private struct CountPartCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(String(format: "Часть %lld · %lld шт.".tr, number, part.points.count)).font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                Text(String(format: "Часть %lld · %lld шт.".tr, number, part.points.count)).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 4)
                 Text("касание — метка").font(.subheadline).foregroundStyle(Theme.muted)
             }
@@ -449,7 +449,7 @@ private struct CountPartCard: View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.headline)
-                Text(title.tr).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(on ? Theme.ink : Theme.faint)
             .frame(maxWidth: .infinity, minHeight: 56).quietPlate()
@@ -461,7 +461,7 @@ private struct CountPartCard: View {
     private var counting: some View {
         VStack(spacing: 8) {
             ProgressView().tint(Theme.onScene)
-            Text("ИИ считает…").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+            Text("ИИ считает…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
         }
         .padding(16).background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
     }
@@ -657,7 +657,7 @@ struct LiveCountCameraView: View {
                 VStack(spacing: 14) {
                     Text("Нет доступа к камере").font(.title3.bold()).foregroundStyle(.white)
                     Link("Открыть настройки", destination: URL(string: UIApplication.openSettingsURLString)!)
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 18).padding(.vertical, 11).background(Theme.fill, in: MaketPlate())
                 }
             }
@@ -668,9 +668,9 @@ struct LiveCountCameraView: View {
                     if camera.authorized { TorchButton() }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(session.detectedName.isEmpty ? "Итого".tr : session.detectedName).font(.footnote.weight(.bold))
+                        Text(session.detectedName.isEmpty ? "Итого".tr : session.detectedName).font(.footnote.weight(.semibold))
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(session.total)").font(.system(size: 34, weight: .bold, design: .default)).monospacedDigit().contentTransition(.numericText())
+                            Text("\(session.total)").font(.system(size: 34, weight: .semibold, design: .default)).monospacedDigit().contentTransition(.numericText())
                             Text("шт.").font(.subheadline.weight(.semibold))
                         }
                         if session.countingCount > 0 { HStack(spacing: 5) { ProgressView().controlSize(.mini).tint(.white); Text("считаем \(session.countingCount)").font(.footnote) } }
@@ -695,7 +695,7 @@ struct LiveCountCameraView: View {
                     }
                 }
                 if billing.me?.enabled == true {
-                    Text(verbatim: String(format: "1 снимок — %@".tr, billing.price(.photoCount).text)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+                    Text(verbatim: String(format: "1 снимок — %@".tr, billing.price(.photoCount).text)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
                         .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.darkGlass, in: MaketPlate())
                 }
                 HStack {
@@ -860,7 +860,7 @@ struct MarkedPhoto: View {
                             ZStack {
                                 Circle().fill(Theme.fill)
                                 Circle().stroke(.white, lineWidth: 1.5)
-                                if points.count <= 200 { Text("\(index + 1)").font(.system(size: dot * 0.42, weight: .bold)).foregroundStyle(Theme.onAccent).minimumScaleFactor(0.5) }
+                                if points.count <= 200 { Text("\(index + 1)").font(.system(size: dot * 0.42, weight: .semibold)).foregroundStyle(Theme.onAccent).minimumScaleFactor(0.5) }
                             }
                             .frame(width: dot, height: dot)
                             .position(x: point.x * size.width, y: point.y * size.height)

@@ -257,7 +257,7 @@ struct StudioSettingsSheet: View {
                         withAnimation(reduceMotion ? nil : .snappy) { item.run() }
                     } label: {
                         Label { Text(item.title.tr) } icon: { Image(systemName: item.icon) }
-                            .maketFont(15, .bold, relativeTo: .subheadline)
+                            .maketFont(15, .semibold, relativeTo: .subheadline)
                             .padding(.horizontal, 14).frame(minHeight: 44)
                             .maketChoice(item.on)
                     }
@@ -287,7 +287,7 @@ struct StudioSettingsSheet: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.tr).maketFont(20, .black, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text(title.tr).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) { content() }
                 .padding(.horizontal, 16)
                 .softCard()

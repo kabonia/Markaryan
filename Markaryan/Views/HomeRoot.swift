@@ -219,7 +219,7 @@ private struct HomeHero: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 1) {
-                    if !store.isKindGuess { Text(verbatim: store.objectKind.futureTitle.tr).font(.headline.weight(.heavy)) }
+                    if !store.isKindGuess { Text(verbatim: store.objectKind.futureTitle.tr).font(.headline.weight(.semibold)) }
                     Text("Здесь появится ваш макет").font(.subheadline.weight(.semibold))
                 }
                 .foregroundStyle(Theme.onScene)
@@ -244,7 +244,7 @@ private struct HomeHero: View {
     }
 
     private var title: some View {
-        Text(verbatim: readiness.title).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+        Text(verbatim: readiness.title).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
             .lineLimit(2).multilineTextAlignment(.leading)
     }
 
@@ -292,8 +292,8 @@ private struct HomeNextCard: View {
         let layout = typeSize > .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: step.kicker).font(.footnote.weight(.bold)).foregroundStyle(step.isLate ? Theme.danger : Theme.muted)
-                Text(verbatim: step.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(verbatim: step.kicker).font(.footnote.weight(.semibold)).foregroundStyle(step.isLate ? Theme.danger : Theme.muted)
+                Text(verbatim: step.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 if !step.detail.isEmpty {
                     Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
                 }
@@ -418,7 +418,7 @@ private struct HomeRoomTile<Picture: View>: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(title.wordLines).minimumScaleFactor(0.85)
+            Text(verbatim: title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(title.wordLines).minimumScaleFactor(0.85)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityLabel(Text(state.title.tr)) }
                 Text(verbatim: line).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2)
@@ -445,16 +445,16 @@ private struct MovedObjectsHint: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "arrow.up").font(.headline.weight(.black)).foregroundStyle(Theme.onAccent)
+            Image(systemName: "arrow.up").font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 40, height: 40).background(Theme.fill, in: MaketPlate())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Ваши объекты теперь здесь").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Ваши объекты теперь здесь").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Нажмите на название объекта вверху — оно есть на каждой вкладке.").font(.subheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: close) {
-                Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -208,7 +208,7 @@ struct WhoSeesView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Объект видят").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             Text(ObjectPeople.headline(others: code == nil ? 0 : list.othersCount))
-                .maketFont(28, .black, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
+                .maketFont(28, .semibold, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
             if links > 0 {
                 Text(String(format: "Ссылок открыто: %lld".tr, links)).font(.subheadline).foregroundStyle(Theme.muted)
             } else if list.linksKnown == true {
@@ -227,7 +227,7 @@ struct WhoSeesView: View {
         return HStack(alignment: .top, spacing: 12) {
             WhoSeesFace(name: mine)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Вы — хозяин").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Вы — хозяин").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Видите и меняете всё, закрываете доступ").font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 if list.detailed {
                     Text(mine.isEmpty ? "Вы без имени: другие видят «Хозяин»".tr : String(format: "Другие видят имя: %@".tr, mine))
@@ -311,7 +311,7 @@ struct WhoSeesView: View {
     private var nobodyElse: some View {
         HStack(spacing: 10) {
             MaketCheckMark(on: true, size: 24)
-            Text("Больше никто").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text("Больше никто").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
         }
         .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
@@ -548,7 +548,7 @@ private struct WhoSeesPersonRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text(title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         if person.owner, !person.name.isEmpty { StatusTag("хозяин", kind: .accent, icon: "key.fill") }
                     }
                     Text(sees.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
@@ -603,7 +603,7 @@ private struct WhoSeesLinkRow: View {
             GradientIconTile("link", size: 48, clip: clip)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(link.name).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(link.name).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(link.sees).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                     Text(ObjectPeople.life(link) + maker).font(.subheadline).foregroundStyle(Theme.muted)
                 }
@@ -664,7 +664,7 @@ private struct WhoSeesCountCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(String(format: "Вошли по коду: %lld".tr, others)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(String(format: "Вошли по коду: %lld".tr, others)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             if others > 0 {
                 Text(owner ? "Кто именно, сейчас не видно. Закрыть доступ можно всем сразу." : "Кто именно, сейчас не видно.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
@@ -685,7 +685,7 @@ private struct WhoSeesNobodyCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Пока никто не вошёл").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Пока никто не вошёл").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Код создан. Отправьте его тому, кого зовёте.").font(.subheadline).foregroundStyle(Theme.muted)
             }
             .accessibilityElement(children: .combine)
@@ -735,7 +735,7 @@ private struct WhoSeesLostCard: View {
             HStack(alignment: .top, spacing: 12) {
                 MWCircleIcon(symbol: "lock.fill", tint: Theme.ink, size: 48)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(lost.title).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    Text(lost.title).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(ObjectPeople.when(lost.at)).font(.subheadline).foregroundStyle(Theme.muted)
                 }
@@ -844,7 +844,7 @@ struct ObjectInviteSheet: View {
         VStack(spacing: 10) {
             Text("Код объекта").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             Text(verbatim: String(code.prefix(4)) + " " + String(code.dropFirst(4)))
-                .font(.system(.largeTitle, design: .monospaced, weight: .heavy)).foregroundStyle(Theme.ink)
+                .font(.system(.largeTitle, design: .monospaced, weight: .semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityLabel(Text(verbatim: code.map(String.init).joined(separator: " ")))
             MaketLink(copied ? "Скопировано" : "Скопировать", chevron: false) {
@@ -886,7 +886,7 @@ struct MemberNameField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Как вас подписать?").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text("Как вас подписать?").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             TextField("Имя", text: $name)
                 .textContentType(.givenName)
                 .submitLabel(.done)

@@ -370,7 +370,7 @@ struct WorkGantt: View {
         let late = item.isLate()
         return Button { Haptics.tap(); open(item) } label: {
             VStack(alignment: .leading, spacing: 5) {
-                (Text(item.titleWithPlace).font(.subheadline.weight(.bold)).foregroundStyle(late ? Theme.danger : Theme.ink)
+                (Text(item.titleWithPlace).font(.subheadline.weight(.semibold)).foregroundStyle(late ? Theme.danger : Theme.ink)
                     + Text(item.assignee.isEmpty ? "" : " · " + item.assignee).font(.subheadline).foregroundStyle(Theme.muted))
                     .lineLimit(1).minimumScaleFactor(0.85)
                 bar(item, width: chart.length(item)).offset(x: chart.x(item.start))
@@ -520,7 +520,7 @@ struct WorkItemEditor: View {
 
     private func chip(_ title: String, on: Bool, action: @escaping (Bool) -> Void) -> some View {
         Button { Haptics.selection(); action(on) } label: {
-            Text(title).font(.subheadline.weight(.bold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

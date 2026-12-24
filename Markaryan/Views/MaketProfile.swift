@@ -39,7 +39,7 @@ struct MaketProfileView: View {
             HStack(spacing: 14) {
                 MaketAvatarTile(letter: letter, size: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: name ?? "Как к вам обращаться?".tr).font(.title2.weight(.black)).tracking(-0.6).foregroundStyle(Theme.ink)
+                    Text(verbatim: name ?? "Как к вам обращаться?".tr).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.7)
                     Text(verbatim: second).font(.subheadline).foregroundStyle(Theme.muted)
                         .lineLimit(4).fixedSize(horizontal: false, vertical: true)
@@ -98,7 +98,7 @@ private struct ProfileCreditsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: billing.balance.text).maketFont(30, .black, relativeTo: .largeTitle, digits: true).tracking(-0.9)
+                Text(verbatim: billing.balance.text).maketFont(30, .semibold, relativeTo: .largeTitle, digits: true).tracking(-0.9)
                     .foregroundStyle(Theme.onHero).contentTransition(.numericText())
                 if let line { Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.onHeroMuted) }
             }
@@ -152,7 +152,7 @@ struct MaketThemeChooser: View {
                     .overlay(alignment: .topTrailing) {
                         if selected {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.body.weight(.bold))
+                                .font(.body.weight(.semibold))
                                 .symbolRenderingMode(.palette)
                                 .foregroundStyle(Theme.onAccent, Theme.fill)
                                 .padding(6)
@@ -184,7 +184,7 @@ struct MaketThemeChooser: View {
             }
             .overlay {
                 Image(systemName: "circle.lefthalf.filled")
-                    .font(.title3.weight(.bold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.onAccent)
                     .padding(8)
                     .background(Theme.fill, in: MaketPlate())
@@ -203,7 +203,7 @@ private struct ThemeSwatchFace: View {
             page
             if showsPlate {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: "Аа").font(.system(size: 17, weight: .black)).foregroundStyle(ink)
+                    Text(verbatim: "Аа").font(.system(size: 17, weight: .semibold)).foregroundStyle(ink)
                     RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.fill).frame(width: 44, height: 12)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)

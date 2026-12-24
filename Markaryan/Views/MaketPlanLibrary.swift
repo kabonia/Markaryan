@@ -356,7 +356,7 @@ struct MaketPlanLibraryView: View {
     /// Чьи это комнаты, сколько их и общая площадь.
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).maketFont(27, .black, relativeTo: .title).tracking(-0.7).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(title).maketFont(27, .semibold, relativeTo: .title).tracking(-0.7).foregroundStyle(Theme.ink).lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
             if !plans.isEmpty {
                 Text(verbatim: PlanCounts.rooms(plans.count) + " · " + Units.area(plans.reduce(0) { $0 + $1.area }))
@@ -392,10 +392,10 @@ struct MaketPlanLibraryView: View {
 
     private var looseNote: some View {
         HStack(spacing: 12) {
-            Image(systemName: "arrow.down.to.line").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+            Image(systemName: "arrow.down.to.line").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 44, height: 44).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Сделаны, пока объект не был выбран").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text("Сделаны, пока объект не был выбран").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Перенесите в объект — там будут смета, этапы и команда.").font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -405,7 +405,7 @@ struct MaketPlanLibraryView: View {
                 selected = Set(plans.map(\.id))
                 moving = true
             } label: {
-                Text("Перенести").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                Text("Перенести").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).frame(minHeight: 44)
                     .background(Theme.fill, in: MaketPlate())
             }
@@ -536,7 +536,7 @@ struct MaketPlanLibraryView: View {
     }
 
     private func badge(_ text: String) -> some View {
-        Text(text).font(.footnote.weight(.bold))
+        Text(text).font(.footnote.weight(.semibold))
             .foregroundStyle(Theme.accentDeep)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Theme.accentTint, in: MaketPlate())
@@ -582,7 +582,7 @@ struct MaketPlanLibraryView: View {
         Button { Haptics.tap(); run() } label: {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.title3.weight(.semibold))
-                Text(title).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(enabled ? tint : Theme.faint)
             .frame(maxWidth: .infinity, minHeight: 52)

@@ -235,7 +235,7 @@ struct ParcelCanvas: View {
         at.x = min(max(at.x, 24), max(24, size.width - 24))
         at.y = min(max(at.y, 24), max(24, size.height - 24))
         return Image(systemName: "arrow.triangle.2.circlepath")
-            .font(.system(size: 16, weight: .black))
+            .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(Theme.onBar)
             .frame(width: 38, height: 38)
             .background(Theme.bar, in: Circle())
@@ -274,8 +274,8 @@ struct ParcelNorth: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Image(systemName: "arrowtriangle.up.fill").font(.system(size: 11, weight: .black))
-            Text(verbatim: AppLanguage.isRussian ? "С" : "N").font(.system(size: 13, weight: .black))
+            Image(systemName: "arrowtriangle.up.fill").font(.system(size: 11, weight: .semibold))
+            Text(verbatim: AppLanguage.isRussian ? "С" : "N").font(.system(size: 13, weight: .semibold))
         }
         .foregroundStyle(ink.text)
         .frame(width: 30, height: 36)

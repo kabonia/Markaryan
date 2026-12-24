@@ -271,7 +271,7 @@ struct RemarkRows: View {
                 Text(state(remark)).font(.subheadline.weight(.semibold)).foregroundStyle(stateInk(remark)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
@@ -283,7 +283,7 @@ struct RemarkRows: View {
             .frame(width: 72, height: 72)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .overlay(alignment: .topLeading) {
-                Text(verbatim: "\(remark.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onScene)
+                Text(verbatim: "\(remark.number)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
                     .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24).background(Theme.photoTag, in: MaketPlate()).padding(4)
             }
             .accessibilityLabel(Text(String(format: "Замечание %lld".tr, remark.number)))
@@ -500,7 +500,7 @@ struct RemarkEditor: View {
                     }
                 }
                 Button { Haptics.tap(); adding = true } label: {
-                    Label("Добавить мастера", systemImage: "plus").font(.subheadline.weight(.bold))
+                    Label("Добавить мастера", systemImage: "plus").font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 15).frame(minHeight: 44).maketChoice(false)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -581,7 +581,7 @@ struct RemarkEditor: View {
     // MARK: Детали
 
     private func label(_ text: String) -> some View {
-        Text(text.tr).maketFont(19, .black, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+        Text(text.tr).maketFont(19, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
     }
 
     private func chips<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -593,7 +593,7 @@ struct RemarkEditor: View {
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 .padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -692,7 +692,7 @@ struct RemarkDetailView: View {
 
     private func details(_ remark: Remark) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(remark.title).maketFont(22, .black, relativeTo: .title2).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(remark.title).maketFont(22, .semibold, relativeTo: .title2).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             if remark.severity != .fix {
                 StatusTag(remark.severity.title, kind: remark.severity == .reject ? .danger : .neutral)
             }
@@ -866,7 +866,7 @@ private struct RemarkPathRow: View {
             .padding(.top, 4)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(step.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(step.date == nil ? Theme.muted : Theme.ink)
+                Text(step.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(step.date == nil ? Theme.muted : Theme.ink)
                 Text(step.date.map { $0.formatted(.dateTime.day().month(.abbreviated).hour().minute()) } ?? "сейчас".tr)
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if !step.note.isEmpty { Text(step.note).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
@@ -941,7 +941,7 @@ struct RemarkCompare: View {
                 .accessibilityAction { full = true }
                 .overlay(alignment: .bottomTrailing) {
                     Button { Haptics.tap(); full = true } label: {
-                        Label("Во весь экран", systemImage: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.bold))
+                        Label("Во весь экран", systemImage: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.onScene).padding(.horizontal, 14).frame(minHeight: 44)
                             .background(Theme.photoTag, in: MaketPlate())
                     }
@@ -962,7 +962,7 @@ struct RemarkCompare: View {
                 ProjectPhotoByID(id: before, maxPixel: 1400, about: about).frame(width: width, height: proxy.size.height).clipped()
                     .mask(alignment: .leading) { Rectangle().frame(width: width * split) }
                 Rectangle().fill(Theme.onScene).frame(width: 3).offset(x: width * split - 1.5)
-                Image(systemName: "arrow.left.and.right").font(.headline.weight(.bold)).foregroundStyle(Theme.Day.ink)
+                Image(systemName: "arrow.left.and.right").font(.headline.weight(.semibold)).foregroundStyle(Theme.Day.ink)
                     .frame(width: 48, height: 48).background(Theme.onScene, in: MaketPlate())
                     .offset(x: width * split - 24)
             }
@@ -1127,7 +1127,7 @@ struct WorksPhotos: View {
     private func moreMark(_ count: Int) -> some View {
         ZStack {
             Theme.darkGlass
-            Text(verbatim: "+\(count)").font(.title3.weight(.heavy)).foregroundStyle(Theme.onScene)
+            Text(verbatim: "+\(count)").font(.title3.weight(.semibold)).foregroundStyle(Theme.onScene)
         }
     }
 

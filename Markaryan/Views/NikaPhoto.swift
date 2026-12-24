@@ -131,7 +131,7 @@ struct NikaAttachedPhoto: View {
             .overlay(alignment: .topTrailing) {
                 Button(action: remove) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.onHero)
                         .frame(width: 28, height: 28)
                         .background(Theme.heroPanel, in: Circle())

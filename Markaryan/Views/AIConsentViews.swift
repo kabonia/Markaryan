@@ -171,7 +171,7 @@ struct AIConsentSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 14) {
                     GradientIconTile("hand.raised.fill", palette: .violet, size: 50)
-                    Text("Обработка нейросетью").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Обработка нейросетью").font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 8)
                 // Коротко и простыми словами — до юридического текста.
@@ -272,7 +272,7 @@ struct AIConsentDetails: View {
 
     private func row(_ title: LocalizedStringKey, _ text: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(text).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }

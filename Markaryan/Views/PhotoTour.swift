@@ -258,7 +258,7 @@ struct PhotoTourScreen: View {
         HStack(alignment: .top, spacing: 8) {
             Text(text.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { withAnimation { note = nil } } label: { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.onScene).tapArea(14) }
+            Button { withAnimation { note = nil } } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene).tapArea(14) }
                 .buttonStyle(.plain).accessibilityLabel("Закрыть")
         }
         .padding(14).background(Theme.darkGlass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

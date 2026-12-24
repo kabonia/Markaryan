@@ -98,8 +98,8 @@ struct VariantsRow: View {
     /// Вариант с пояснением мелким: что значит «эконом», «средний», «премиум».
     private func variant(_ title: String, _ note: String, _ value: Double, _ color: Color) -> some View {
         VStack(spacing: 4) {
-            Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(color)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(color)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
             Text(note.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
         }
         .padding(.horizontal, 4)

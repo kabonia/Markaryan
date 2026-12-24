@@ -87,7 +87,7 @@ struct AIGateBox: View {
     }
 
     private func priceText(_ gate: AIGate) -> some View {
-        Text(verbatim: gate.price.text(rate: billing.rate)).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+        Text(verbatim: gate.price.text(rate: billing.rate)).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
     }
 
     @ViewBuilder private func noteText(_ gate: AIGate) -> some View {

@@ -56,7 +56,7 @@ struct VoiceSkillsView: View {
                 .background(Circle().fill(Color.white.opacity(0.10)).frame(width: 84, height: 84))
             VStack(alignment: .leading, spacing: 4) {
                 Text("Скажите — и всё сделаю")
-                    .font(.title3.weight(.heavy))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.white)
                 Text("Обмер, мебель, стены, отделка, смета и прогулка — просто голосом, на любом экране.")
                     .font(.subheadline.weight(.medium))
@@ -79,7 +79,7 @@ struct VoiceSkillsView: View {
             HStack(spacing: 12) {
                 GradientIconTile(group.symbol, palette: group.palette, size: 44)
                 Text(group.title.tr)
-                    .font(.title3.weight(.bold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
             }

@@ -175,7 +175,7 @@ struct StudioCameraHint: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             Image(systemName: "xmark")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.onScene.opacity(0.8))
         }
         .padding(.horizontal, 12)

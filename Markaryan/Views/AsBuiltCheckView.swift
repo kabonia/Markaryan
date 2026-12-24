@@ -335,7 +335,7 @@ private struct AsBuiltSummaryCard: View {
                         .stroke(AsBuiltPalette.verdict(report.verdict), style: StrokeStyle(lineWidth: 10, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
-                        Text(verbatim: "\(report.score)").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
+                        Text(verbatim: "\(report.score)").font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(Theme.ink)
                         Text("из 100").font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
@@ -343,7 +343,7 @@ private struct AsBuiltSummaryCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if isSample { StatusTag("Пример", kind: .info, icon: "sparkles") }
                     Text(report.verdict.title.tr)
-                        .font(.title3.weight(.bold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(AsBuiltPalette.verdict(report.verdict))
                         .fixedSize(horizontal: false, vertical: true)
                     Text(AsBuiltText.alignmentNote(report.alignment))
@@ -362,7 +362,7 @@ private struct AsBuiltSummaryCard: View {
             }
             if !report.worst.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Главное").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                    Text("Главное").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     ForEach(report.worst) { finding in
                         HStack(spacing: 8) {
                             Circle().fill(AsBuiltPalette.status(finding.status)).frame(width: 8, height: 8)
@@ -486,7 +486,7 @@ private struct AsBuiltZoomableMap: View {
             .overlay(alignment: .bottomTrailing) {
                 if scale > 1.01 {
                     Text(verbatim: "×\(AsBuiltText.number(Double(scale), 1))")
-                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(Theme.panelRaised, in: MaketPlate())
                         .padding(8)
@@ -598,7 +598,7 @@ struct AsBuiltDeviationMap: View {
             }
             let color = AsBuiltPalette.status(finding.status)
             let label = finding.group == .height ? "↕ " + AsBuiltText.value(finding) : AsBuiltText.value(finding)
-            let text = context.resolve(Text(verbatim: label).font(.system(size: 11 / z, weight: .bold).monospacedDigit())
+            let text = context.resolve(Text(verbatim: label).font(.system(size: 11 / z, weight: .semibold).monospacedDigit())
                 .foregroundColor(finding.id == selected ? Theme.onAccent : Theme.onStatus))
             let measured = text.measure(in: CGSize(width: 400, height: 100))
             // Подпись у стены с краю не выходит за рисунок: «+26 мм» обрезалась до «26 мм».

@@ -244,7 +244,7 @@ struct FlatnessScanView: View {
             HStack {
                 HStack(spacing: 8) {
                     LiveDot()
-                    Text(verbatim: "Ровность стен".tr + " · " + room).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(verbatim: "Ровность стен".tr + " · " + room).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .glassSurface(in: MaketPlate(), tone: .dark)

@@ -143,7 +143,7 @@ struct ParcelSidesView: View {
             Text("Сколько углов").font(.cardTitle).foregroundStyle(Theme.ink)
             Spacer(minLength: 0)
             step("minus", "Меньше углов", count > ParcelSides.limit.lowerBound) { setCount(count - 1) }
-            Text(verbatim: String(count)).maketFont(24, .black, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink).frame(minWidth: 34)
+            Text(verbatim: String(count)).maketFont(24, .semibold, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink).frame(minWidth: 34)
             step("plus", "Больше углов", count < ParcelSides.limit.upperBound) { setCount(count + 1) }
         }
         .padding(14).softCard()
@@ -151,7 +151,7 @@ struct ParcelSidesView: View {
 
     private func step(_ symbol: String, _ label: LocalizedStringKey, _ on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Image(systemName: symbol).font(.headline.weight(.black)).foregroundStyle(on ? Theme.ink : Theme.faint).frame(width: 52, height: 48).quietPlate()
+            Image(systemName: symbol).font(.headline.weight(.semibold)).foregroundStyle(on ? Theme.ink : Theme.faint).frame(width: 52, height: 48).quietPlate()
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .disabled(!on)
@@ -172,10 +172,10 @@ struct ParcelSidesView: View {
 
     private func field(_ title: String, id: String, text: Binding<String>) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: title).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted).fixedSize()
+            Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).fixedSize()
             TextField("0", text: text)
                 .keyboardType(.decimalPad).focused($focus, equals: id)
-                .font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.trailing)
                 .accessibilityLabel(Text(verbatim: words.text("Сторона %@, метры", title)))
         }
@@ -208,8 +208,8 @@ struct ParcelSidesView: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Text(verbatim: String(index + 1)).font(.headline.weight(.black))
-                if kind != nil { Image(systemName: kind == .inner ? "arrow.turn.down.left" : "checkmark").font(.footnote.weight(.black)) }
+                Text(verbatim: String(index + 1)).font(.headline.weight(.semibold))
+                if kind != nil { Image(systemName: kind == .inner ? "arrow.turn.down.left" : "checkmark").font(.footnote.weight(.semibold)) }
             }
             .frame(maxWidth: .infinity, minHeight: 48)
             .maketChoice(kind != nil)
@@ -234,7 +234,7 @@ struct ParcelSidesView: View {
                         Button { shown.append(ParcelDiagonal(from: rest[index].from, to: rest[index].to, length: 0)) } label: { Text(verbatim: "\(rest[index].from + 1)–\(rest[index].to + 1)") }
                     }
                 } label: {
-                    Label("Ещё диагональ", systemImage: "plus").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Label("Ещё диагональ", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 48).quietPlate()
                 }
             }

@@ -269,7 +269,7 @@ struct HouseVisualCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 GradientIconTile("wand.and.stars", size: 32)
-                Text("Дом с этой отделкой").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
+                Text("Дом с этой отделкой").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             Text(hasModel ? "Нарисуем ваш дом по 3D‑модели — с фасадом и кровлей из сметы. Поверните модель выше, чтобы выбрать ракурс."
                           : "Нарисуем дом по вашим размерам — с фасадом и кровлей из сметы.")

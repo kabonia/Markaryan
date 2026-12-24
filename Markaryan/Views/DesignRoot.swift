@@ -75,7 +75,7 @@ private struct DesignRooms: View {
 
     private func chip(_ title: String, _ choice: DesignTab.Choice, on: Bool) -> some View {
         Button { Haptics.selection(); withAnimation(.snappy) { saved = choice.key } } label: {
-            Text(verbatim: title).font(.subheadline.weight(.bold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
+            Text(verbatim: title).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -152,9 +152,9 @@ private struct DesignRooms: View {
 
     private func row(_ title: String) -> some View {
         HStack {
-            Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityHidden(true)
         }
         .padding(.horizontal, 4).frame(minHeight: 48).contentShape(Rectangle())
     }
@@ -227,7 +227,7 @@ private struct DesignStart: View {
             .overlay(alignment: .topLeading) { MaketTag("Было и стало", kind: .photo).padding(12) }
             .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Комната в новом стиле").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("Комната в новом стиле").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             PhotoStartBar(title: "Сфотографировать комнату", note: note) { photo(.camera) } gallery: { photo(.gallery) }
         }
         .padding(14)

@@ -288,7 +288,7 @@ struct ObjectBackupCard: View {
             HStack(spacing: 12) {
                 GradientIconTile("archivebox.fill", palette: .slate, size: 44).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Резервная копия объекта").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    Text("Резервная копия объекта").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text("Один файл: комнаты, смета, задачи, журнал и фото — в «Файлы» или на новый iPhone")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)

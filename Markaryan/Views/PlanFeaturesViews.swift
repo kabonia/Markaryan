@@ -331,9 +331,9 @@ struct PlanFeaturesList: View {
 
     private func groupHeader(_ group: PlanFeature.Group, count: Int) -> some View {
         HStack {
-            Text(PlanFeatureText.groupTitle(group)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
+            Text(PlanFeatureText.groupTitle(group)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             Spacer()
-            Text("\(count)").font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
+            Text("\(count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
         .accessibilityAddTraits(.isHeader)
@@ -371,13 +371,13 @@ struct PlanFeaturesList: View {
                 .accessibilityHint(Text("Изменить размеры"))
                 if check {
                     Button { confirm(feature.id) } label: {
-                        Text("Верно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accentDeep)
+                        Text("Верно").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 14).frame(minHeight: 44)
                             .background(Theme.accentTint, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 } else {
-                    Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                    Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                         .frame(width: 32, height: 32).background(Theme.accentTint, in: MaketPlate())
                         .accessibilityLabel(Text("Проверено"))
                 }
@@ -497,7 +497,7 @@ struct PlanFeaturesList: View {
                 Text(f.kind == .riser ? "Что в стояке?" : "Что в трубе?").font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 Text((RiserPurpose.of(f)?.title ?? "Не указано").tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 12).frame(minHeight: 48)
             .fieldSurface(14)
@@ -517,7 +517,7 @@ struct PlanFeaturesList: View {
                 Text(f.wall.map(names.name) ?? "Не у стены".tr)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 12).padding(.vertical, 11)
             .fieldSurface(14)

@@ -63,7 +63,7 @@ struct MaketJoinByCodeSheet: View {
                 .keyboardType(.asciiCapable)
                 .submitLabel(.go)
                 .focused($focused)
-                .maketFont(32, .black, relativeTo: .title, digits: true).tracking(4)
+                .maketFont(32, .semibold, relativeTo: .title, digits: true).tracking(4)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.6)

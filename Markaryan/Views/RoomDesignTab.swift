@@ -69,7 +69,7 @@ private struct RoomDesignJobCard: View {
                 Text(reason.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button { Haptics.tap(); RoomDesignJobs.shared.clear(plan.id) } label: {
-                    Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).padding(.top, -12).padding(.trailing, -10)
                 .accessibilityLabel(Text("Закрыть"))
@@ -287,7 +287,7 @@ private struct RoomVariantTile: View {
             DesignPicture(plan: plan, design: variant.proposal).frame(height: 112)
                 .overlay(alignment: .topLeading) { if variant.chosen { MaketTag("Выбран", kind: .action).padding(8) } }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: String(format: "Вариант %lld".tr, variant.number)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: String(format: "Вариант %lld".tr, variant.number)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(variant.caption.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
                 if variant.proposal.isSimple { Text("Простой вариант, бесплатно").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted) }
             }
@@ -311,7 +311,7 @@ private struct RoomVariantTile: View {
             }
             Button(role: .destructive) { delete(variant) } label: { Label("Удалить вариант", systemImage: "trash") }
         } label: {
-            Text("Ещё").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onScene)
+            Text("Ещё").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
                 .padding(.horizontal, 10).frame(minHeight: 30).background(Theme.photoTag, in: MaketPlate(limit: 9))
                 .frame(minWidth: 56, minHeight: 46).contentShape(Rectangle())
         }
@@ -456,7 +456,7 @@ struct RoomEditSheet: View {
                 FlowLayout(spacing: 8) {
                     ForEach(examples, id: \.self) { example in
                         Button { Haptics.selection(); add(example.tr) } label: {
-                            Text(example.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(false)
+                            Text(example.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(false)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.96))
                     }

@@ -54,7 +54,7 @@ struct MaketCountBadge: View {
     var body: some View {
         if count > 0 {
             Text(verbatim: count > 99 ? "99+" : "\(count)")
-                .font(.footnote.weight(.heavy).monospacedDigit())
+                .font(.footnote.weight(.semibold).monospacedDigit())
                 .foregroundStyle(Theme.onStatus)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 22, minHeight: 22)
@@ -192,14 +192,14 @@ struct MaketClipShelf: View {
         VStack(spacing: 0) {
             MaketShelfClipTile(name: item.icon, badge: item.badge, playing: playing)
             VStack(spacing: 1) {
-                Text(item.title.tr).maketFont(titleSize, .heavy, relativeTo: .subheadline).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text(item.title.tr).maketFont(titleSize, .semibold, relativeTo: .subheadline).tracking(-0.4).foregroundStyle(Theme.ink)
                     .lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.85)
                 if !item.note.isEmpty {
                     Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(item.alarm ? Theme.danger : Theme.muted)
                         .lineLimit(item.note.tr.wordLines).minimumScaleFactor(0.85)
                 }
                 if let cost = price(item.id) {
-                    Text(cost).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(cost).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }

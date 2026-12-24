@@ -130,7 +130,7 @@ struct MaketPhotoViewer: View {
                     .focused($writing).submitLabel(.done)
                     .onChange(of: caption) { _, text in if text.contains("\n") { caption = text.replacingOccurrences(of: "\n", with: " "); writing = false } }
                 if writing {
-                    Button("Готово") { writing = false }.font(.subheadline.weight(.bold)).foregroundStyle(Theme.sceneAccent)
+                    Button("Готово") { writing = false }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent)
                         .frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(.plain)
                 } else {
                     Image(systemName: "pencil").font(.headline).foregroundStyle(Theme.onScene.opacity(0.8)).accessibilityHidden(true)
@@ -324,7 +324,7 @@ struct ViewerCounter: View {
     let count: Int
 
     var body: some View {
-        Text(verbatim: String(format: "%lld из %lld".tr, index + 1, count)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.onScene)
+        Text(verbatim: String(format: "%lld из %lld".tr, index + 1, count)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onScene)
             .padding(.horizontal, 14).frame(minHeight: 40).background(Theme.darkGlass, in: MaketPlate())
             .accessibilityHidden(true) // номер уже в имени снимка
     }
@@ -333,7 +333,7 @@ struct ViewerCounter: View {
 /// «Ещё» на тёмном.
 struct ViewerMoreFace: View {
     var body: some View {
-        Text("Ещё").font(.callout.weight(.heavy)).foregroundStyle(Theme.onScene).lineLimit(1)
+        Text("Ещё").font(.callout.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(1)
             .padding(.horizontal, 14).frame(minWidth: 48, minHeight: 48)
             .background(Theme.darkGlass, in: MaketPlate()).contentShape(MaketPlate())
     }

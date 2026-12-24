@@ -99,13 +99,13 @@ struct StudioPanelHeader: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).maketFont(24, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title.tr).maketFont(24, .semibold, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                 if let subtitle { Text(subtitle.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             Spacer(minLength: 8)
             if let close {
                 Button { Haptics.tap(); close() } label: {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
                         .frame(width: 34, height: 34).quietPlate(in: Circle())
                         .tapArea(5)
                 }
@@ -128,7 +128,7 @@ struct StudioChip: View {
     var body: some View {
         Button { Haptics.selection(); action() } label: {
             HStack(spacing: 5) {
-                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .bold)) }
+                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
                 Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).lineLimit(1)
             }
             .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
@@ -164,7 +164,7 @@ struct StudioLightCard: View {
             HStack {
                 Text(title.tr).maketFont(16, .semibold).foregroundStyle(Theme.ink)
                 Spacer(minLength: 4)
-                Text(Self.clock(hour)).maketFont(16, .bold).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(Self.clock(hour)).maketFont(16, .semibold).monospacedDigit().foregroundStyle(Theme.ink)
             }
             GeometryReader { geo in
                 let width = max(1, geo.size.width - 28)
@@ -223,14 +223,14 @@ struct StudioMeasureBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "ruler").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+                Image(systemName: "ruler").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                 Text(studio.measureText ?? hint.tr)
                     .maketFont(studio.measureText == nil ? 15 : 20, studio.measureText == nil ? .semibold : .heavy, relativeTo: .subheadline)
                     .monospacedDigit().foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button("Готово") { Haptics.tap(); studio.tool = .select }
-                    .font(.subheadline.weight(.bold)).buttonStyle(.quiet)
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             }
             PillSegmented(selection: $studio.measureKind,
                           segments: ProStudioController.MeasureKind.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
@@ -583,7 +583,7 @@ struct StudioFinishPanel: View {
     /// Заголовок группы образцов во всю ширину сетки. Строки — русские ключи.
     private func gridHeader(_ title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.ink)
+            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -613,7 +613,7 @@ struct StudioFinishPanel: View {
                     .lineLimit(3).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: 34, alignment: .top)
                 if let price {
-                    Text(price).maketFont(13, .bold, relativeTo: .footnote).monospacedDigit()
+                    Text(price).maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit()
                         .foregroundStyle(on && !allRooms ? Theme.accent : Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity)
@@ -690,7 +690,7 @@ private struct StudioSurfacePicker: View {
             withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { selection = item.surface }
         } label: {
             Text(LocalizedStringKey(item.title))
-                .maketFont(15, .bold, relativeTo: .subheadline)
+                .maketFont(15, .semibold, relativeTo: .subheadline)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
                 .padding(.horizontal, 6)
@@ -918,13 +918,13 @@ struct StudioEstimatePanel: View {
                 Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 26).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title.tr).maketFont(17, .bold).foregroundStyle(Theme.ink)
+                    Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(detail.tr).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint)
                     .padding(.top, 3).accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1098,13 +1098,13 @@ struct StudioEstimatePanel: View {
             HStack(spacing: 12) {
                 GradientIconTile(row.icon, palette: row.palette, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.title).maketFont(16, .bold).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(row.title).maketFont(16, .semibold).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(row.detail).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(2)
                     StudioSplitBar(materials: row.materials, works: row.works, furniture: row.furniture, total: row.total, top: top)
                 }
-                Text(StudioMoney.full(row.total)).maketFont(16, .heavy).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1).layoutPriority(1)
+                Text(StudioMoney.full(row.total)).maketFont(16, .semibold).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1).layoutPriority(1)
                 if expandable {
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }
             }
@@ -1146,7 +1146,7 @@ struct StudioEstimateTotalCard: View {
                             .rotationEffect(.degrees(-90))
                     }
                     VStack(spacing: 0) {
-                        Text(StudioMoney.shortNumber(e.total)).maketFont(20, .heavy, relativeTo: .title3).foregroundStyle(Theme.ink)
+                        Text(StudioMoney.shortNumber(e.total)).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
                             .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText(value: e.total))
                         // Под числом — валюта из настроек денег: «рублей» у рубля, иначе знак («$», «€»).
                         Text(StudioMoney.currencyCaption).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
@@ -1401,7 +1401,7 @@ struct EstimatePriceSettingsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Подпись цен — своей строкой: рядом с заголовком «Цены: ориентир по Москве, 2026» обрезалась.
-            Text("Как считаем").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+            Text("Как считаем").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
             PriceRegionChip()
             if store.activeProjectID != nil {
                 tierPicker
@@ -1484,7 +1484,7 @@ struct EstimateHintsCard: View {
         let hints = store.activeProjectID == nil ? [] : store.estimateHints(rooms, estimate: estimate)
         if !hints.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Label("Проверка сметы", systemImage: "checklist").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                Label("Проверка сметы", systemImage: "checklist").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 ForEach(hints) { hint in
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(alignment: .top, spacing: 9) {
@@ -1500,7 +1500,7 @@ struct EstimateHintsCard: View {
                         HStack(spacing: 10) {
                             if canAdd(hint) {
                                 Button { add(hint) } label: {
-                                    Text("Добавить").maketFont(15, .bold, relativeTo: .subheadline)
+                                    Text("Добавить").maketFont(15, .semibold, relativeTo: .subheadline)
                                         .padding(.horizontal, 16).frame(minHeight: 44).maketActionPlate()
                                 }
                                 .buttonStyle(.pressScale)
@@ -1560,9 +1560,9 @@ struct TierCompareCard: View {
                 withAnimation(.snappy) { open.toggle() }
             } label: {
                 HStack {
-                    Label("Сравнить варианты", systemImage: "rectangle.split.3x1").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    Label("Сравнить варианты", systemImage: "rectangle.split.3x1").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     Spacer()
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }
                 .contentShape(Rectangle())
@@ -1616,13 +1616,13 @@ struct TierCompareCard: View {
         let chosen = store.objectPriceSettings.tier == item.tier
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
-                Text(item.tier.title.tr).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                Text(item.tier.title.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 if chosen {
                     Text("выбрано").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.accentTint, in: MaketPlate())
                 }
                 Spacer()
-                Text(StudioMoney.full(item.total)).maketFont(15, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit()
+                Text(StudioMoney.full(item.total)).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit()
             }
             Text(String(format: "работы %@ · материалы и мебель %@".tr, StudioMoney.full(item.works), StudioMoney.full(item.materials)))
                 .font(.footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
@@ -1677,7 +1677,7 @@ private struct StudioOutsideCard: View {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "house").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 26)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Дом снаружи").maketFont(17, .bold).foregroundStyle(Theme.ink)
+                        Text("Дом снаружи").maketFont(17, .semibold).foregroundStyle(Theme.ink)
                         Text(twin.look.facade.title.tr + " · " + twin.look.covering.title.tr).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                         Text("Количество есть, в сумму не вошло: цены на фасад и кровлю смотрите отдельно")
                             .maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
@@ -1685,7 +1685,7 @@ private struct StudioOutsideCard: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }
                 .contentShape(Rectangle())
@@ -1698,7 +1698,7 @@ private struct StudioOutsideCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Text(HouseTakeoff.fmt(item.line.quantity, item.line.quantity < 20 ? 1 : 0) + " " + item.line.unit.trUnit(item.line.quantity))
-                            .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(Theme.ink)
+                            .maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(Theme.ink)
                     }
                 }
                 if let prices {
@@ -1781,7 +1781,7 @@ struct StudioOpeningsEstimateCard: View {
                                 .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         Spacer(minLength: 4)
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.faint)
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint)
                     }
                     .padding(12)
                     .softCard(radius: 20)
@@ -1806,7 +1806,7 @@ struct StudioOpeningsEstimateCard: View {
             HStack(alignment: .top, spacing: 12) {
                 GradientIconTile("window.vertical.closed", palette: .amber, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Окна и двери не в смете").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    Text("Окна и двери не в смете").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     Text(String(format: "Без типа: окна — %lld, двери — %lld".tr, tally.untypedWindows, tally.untypedDoors))
                         .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 }
@@ -1815,7 +1815,7 @@ struct StudioOpeningsEstimateCard: View {
                 .maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button { Haptics.tap(); showList = true } label: {
-                    Text("Выбрать тип").maketFont(14, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
+                    Text("Выбрать тип").maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
@@ -1946,7 +1946,7 @@ struct StudioInfoPanel: View {
         HStack {
             Text(title.tr).maketFont(15, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
-            Text(value).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing).monospacedDigit()
+            Text(value).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing).monospacedDigit()
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
     }
@@ -2033,10 +2033,10 @@ struct StudioCoachOverlay: View {
                 GradientIconTile(item.icon, palette: .green, size: 54)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(item.title.tr).maketFont(20, .bold, relativeTo: .title3).foregroundStyle(Theme.ink)
+                        Text(item.title.tr).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
                         Spacer(minLength: 4)
                         if !single {
-                            Text(String(format: "%lld из %lld".tr, index + 1, Self.steps.count)).maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accentDeep)
+                            Text(String(format: "%lld из %lld".tr, index + 1, Self.steps.count)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accentDeep)
                                 .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: MaketPlate())
                         }
                     }
@@ -2061,7 +2061,7 @@ struct StudioCoachOverlay: View {
                     Button("Пропустить") { finish() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
                 Button { next() } label: {
-                    Text((single || index == Self.steps.count - 1 ? "Понятно" : "Дальше").tr).maketFont(16, .bold)
+                    Text((single || index == Self.steps.count - 1 ? "Понятно" : "Дальше").tr).maketFont(16, .semibold)
                         .padding(.horizontal, 22).frame(minHeight: 48).maketActionPlate()
                 }
                 .buttonStyle(.pressScale)

@@ -102,7 +102,7 @@ struct LevelView: View {
                 modes(row: true)
                 soundButton
                 Button { Haptics.tap(); open(.accuracy) } label: {
-                    Text("Настроить").font(.callout.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7).maketHeaderPill()
+                    Text("Настроить").font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).maketHeaderPill()
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
             }
@@ -158,12 +158,12 @@ struct LevelView: View {
         return Button { Haptics.selection(); model.pin(mode) } label: {
             layout {
                 if locked {
-                    Image(systemName: "lock.fill").font(.system(size: 17, weight: .bold)).frame(height: 22).accessibilityHidden(true)
+                    Image(systemName: "lock.fill").font(.system(size: 17, weight: .semibold)).frame(height: 22).accessibilityHidden(true)
                 } else {
                     LevelModeIcon(mode: mode, size: 18)
                 }
                 Text(LevelWords.mode(mode))
-                    .font((row ? Font.subheadline : Font.footnote).weight(.heavy))
+                    .font((row ? Font.subheadline : Font.footnote).weight(.semibold))
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
@@ -182,8 +182,8 @@ struct LevelView: View {
         Button { Haptics.tap(); model.toggleSound() } label: {
             VStack(spacing: 2) {
                 Image(systemName: model.soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                    .font(.system(size: 18, weight: .bold)).frame(height: 22).accessibilityHidden(true)
-                Text("Звук").font(.footnote.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(.system(size: 18, weight: .semibold)).frame(height: 22).accessibilityHidden(true)
+                Text("Звук").font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 8)
             .frame(minWidth: 66, minHeight: 54)
@@ -232,12 +232,12 @@ struct LevelView: View {
         } label: {
             HStack(spacing: 8) {
                 Text(tip == .camera ? "Камера мешает лечь ровно" : "Коснитесь числа — сменятся единицы")
-                    .font(.subheadline.weight(.bold)).multilineTextAlignment(.leading)
+                    .font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
                     .lineLimit(2).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 4) {
-                    Text(tip == .camera ? "Что делать" : "Понятно").font(.subheadline.weight(.heavy)).lineLimit(1)
-                    if tip == .camera { Image(systemName: "chevron.right").font(.footnote.weight(.heavy)).accessibilityHidden(true) }
+                    Text(tip == .camera ? "Что делать" : "Понятно").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if tip == .camera { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true) }
                 }
             }
             .foregroundStyle(Theme.accentDeep)
@@ -265,7 +265,7 @@ struct LevelView: View {
         ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Text("Нужный уклон").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink).padding(.trailing, 2)
+                    Text("Нужный уклон").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.trailing, 2)
                     ForEach(LevelSlope.presets, id: \.self) { slope in
                         slopeChip(LevelWords.slope(slope), selected: model.slope == slope) { model.choose(slope) }.id(slope)
                     }
@@ -295,7 +295,7 @@ struct LevelView: View {
 
     private func slopeChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .maketChoice(selected)
                 .contentShape(Rectangle())

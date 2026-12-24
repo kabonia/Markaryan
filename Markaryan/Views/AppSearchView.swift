@@ -139,13 +139,13 @@ struct AppSearchView: View {
             ForEach(recents, id: \.self) { recent in
                 HStack(spacing: 0) {
                     Button { Haptics.selection(); query = recent; remember() } label: {
-                        Text(verbatim: recent).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text(verbatim: recent).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                             .padding(.leading, 14).frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint(Text("Недавние"))
                     Button { withAnimation(.snappy) { recentRaw = AppSearchRecents.removing(recent, from: recentRaw) } } label: {
-                        Image(systemName: "xmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
+                        Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                             .frame(width: 40, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -465,7 +465,7 @@ private struct SearchField: View {
 
 private struct SearchChipFace: ViewModifier {
     func body(content: Content) -> some View {
-        content.font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+        content.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             .padding(.horizontal, 14).frame(minHeight: 44)
             .glassPanel(in: MaketPlate(), chip: true)
             .contentShape(Rectangle())
@@ -510,7 +510,7 @@ private struct SearchRow: View {
         HStack(spacing: 12) {
             icon
             VStack(alignment: .leading, spacing: 2) {
-                Text(SearchMark.text(title, query: query)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(SearchMark.text(title, query: query)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 if !detail.isEmpty { Text(SearchMark.text(detail, query: query)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             .multilineTextAlignment(.leading)
@@ -550,7 +550,7 @@ private struct SearchAskRow: View {
             HStack(spacing: 12) {
                 NikaOrb(size: 34, isOff: consent.record?.granted == false)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: String(format: words.tr, topic)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(verbatim: String(format: words.tr, topic)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                     if let price { Text(verbatim: price).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted) }
                 }
                 .multilineTextAlignment(.leading)

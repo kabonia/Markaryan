@@ -65,7 +65,7 @@ struct PurchaseSheet: View {
                 MoneySumField(text: $sum, label: "Сколько заплатили")
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(verbatim: CalculationEngine.money(draft.total)).maketFont(36, .black, relativeTo: .largeTitle, digits: true).tracking(-1.3).foregroundStyle(Theme.ink)
+                    Text(verbatim: CalculationEngine.money(draft.total)).maketFont(36, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.3).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Spacer(minLength: 0)
                     Button("Другая сумма") { withAnimation(.snappy) { editsSum = true } }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
@@ -90,7 +90,7 @@ struct PurchaseSheet: View {
             .disabled(amount == nil)
             if amount == nil { MaketDisabledReason("Впишите сумму") }
             Button { skip() } label: {
-                Text("Не записывать").font(.body.weight(.bold)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                Text("Не записывать").font(.body.weight(.semibold)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
         }
@@ -99,7 +99,7 @@ struct PurchaseSheet: View {
     private func same(_ twin: SpendPurchase) -> some View {
         let words = [twin.date?.moneyDay ?? "", twin.payee.isEmpty ? twin.what : twin.payee, CalculationEngine.money(twin.total)].filter { !$0.isEmpty }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 12) {
-            Text(twin.receiptID == nil ? "Эта покупка уже записана?" : "Чек этой покупки уже записан?").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+            Text(twin.receiptID == nil ? "Эта покупка уже записана?" : "Чек этой покупки уже записан?").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
             Text(verbatim: words).font(.body).foregroundStyle(Theme.muted)
             PrimaryButton(title: "Да, та же покупка", icon: "checkmark") {
                 store.claimReceipt(twin, for: draft, list: $list)
@@ -361,7 +361,7 @@ struct ShoppingItemEditor: View {
                     HStack {
                         Text(verbatim: code).monospacedDigit()
                         Spacer(minLength: 8)
-                        Button { item.barcodes.removeAll { $0 == code } } label: { Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
+                        Button { item.barcodes.removeAll { $0 == code } } label: { Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
                             .buttonStyle(.plain)
                             .accessibilityLabel(Text("Забыть код"))
                     }
@@ -502,7 +502,7 @@ struct ShoppingReminderSheet: View {
                 PrimaryButton(title: "Напомнить", icon: "bell") { onSave(date); dismiss() }
                 if isSet {
                     Button { onSave(nil); dismiss() } label: {
-                        Text("Убрать напоминание").font(.body.weight(.bold)).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                        Text("Убрать напоминание").font(.body.weight(.semibold)).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
                 }

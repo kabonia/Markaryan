@@ -60,10 +60,10 @@ struct MoneyGaugeCard: View {
             HStack {
                 Text("Потрачено").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
                 Spacer(minLength: 8)
-                if chevron { Image(systemName: "chevron.right").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onHeroMuted).accessibilityHidden(true) }
+                if chevron { Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted).accessibilityHidden(true) }
             }
             Text(verbatim: CalculationEngine.money(gauge.spent))
-                .maketFont(40, .black, relativeTo: .largeTitle, digits: true).tracking(-1.6).foregroundStyle(Theme.onHero)
+                .maketFont(40, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.6).foregroundStyle(Theme.onHero)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .contentTransition(.numericText(value: gauge.spent))
             if gauge.cap > 0 {
@@ -95,7 +95,7 @@ struct MoneyGaugeCard: View {
             HStack(spacing: 8) { verdict; Spacer(minLength: 8); cap }
             VStack(alignment: .leading, spacing: 2) { verdict; cap }
         }
-        .font(.subheadline.weight(.bold))
+        .font(.subheadline.weight(.semibold))
     }
 
     @ViewBuilder private var verdict: some View {
@@ -118,13 +118,13 @@ struct MoneySumField: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if isRefund { Text(verbatim: "−").maketFont(36, .black, relativeTo: .largeTitle).foregroundStyle(Theme.ink) }
+            if isRefund { Text(verbatim: "−").maketFont(36, .semibold, relativeTo: .largeTitle).foregroundStyle(Theme.ink) }
             TextField("0", text: $text)
                 .keyboardType(.decimalPad)
-                .maketFont(36, .black, relativeTo: .largeTitle, digits: true).tracking(-1)
+                .maketFont(36, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1)
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel(Text(label.tr))
-            Text(verbatim: CalculationEngine.currencySymbol).maketFont(28, .heavy, relativeTo: .title).foregroundStyle(Theme.muted)
+            Text(verbatim: CalculationEngine.currencySymbol).maketFont(28, .semibold, relativeTo: .title).foregroundStyle(Theme.muted)
         }
         .frame(minHeight: 56)
     }
@@ -224,7 +224,7 @@ struct ReminderLine: View {
                 .foregroundStyle(fix == nil ? Theme.muted : Theme.warning)
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if fix != nil { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.warning).accessibilityHidden(true) }
+            if fix != nil { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning).accessibilityHidden(true) }
         }
         .frame(minHeight: fix == nil ? 0 : 44)
         .contentShape(Rectangle())

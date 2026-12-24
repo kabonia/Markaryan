@@ -565,7 +565,7 @@ struct ReelMakerView: View {
             Text("Свои кадры появятся здесь после рендера комнаты, видеоролика прогулки или фото объекта.").captionStyle()
                 .fixedSize(horizontal: false, vertical: true)
             PlaceLink(place: .files) {
-                Label("Добавить фото объекта", systemImage: "photo.badge.plus").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                Label("Добавить фото объекта", systemImage: "photo.badge.plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -622,7 +622,7 @@ struct ReelMakerView: View {
                 ZStack {
                     Circle().fill(order == nil ? AnyShapeStyle(Theme.darkGlass) : AnyShapeStyle(Theme.accentGradient))
                     if let order {
-                        Text(verbatim: "\(order + 1)").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        Text(verbatim: "\(order + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     } else {
                         Circle().strokeBorder(Theme.onScene, lineWidth: 1.5)
                     }
@@ -652,7 +652,7 @@ struct ReelMakerView: View {
                             .frame(width: 64, height: 48).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             HStack(spacing: 2) {
                                 orderButton("chevron.left", label: "Раньше", enabled: index > 0) { model.move(item.id, by: -1) }
-                                Text(verbatim: "\(index + 1)").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).frame(minWidth: 14)
+                                Text(verbatim: "\(index + 1)").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).frame(minWidth: 14)
                                 orderButton("chevron.right", label: "Позже", enabled: index < model.chosen.count - 1) { model.move(item.id, by: 1) }
                             }
                         }
@@ -665,7 +665,7 @@ struct ReelMakerView: View {
 
     private func orderButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.footnote.weight(.bold)).frame(width: 30, height: 30)
+            Image(systemName: symbol).font(.footnote.weight(.semibold)).frame(width: 30, height: 30)
                 .foregroundStyle(enabled ? Theme.accent : Theme.faint)
                 .background(Theme.accentTint.opacity(enabled ? 1 : 0.4), in: MaketPlate())
                 .tapArea(7)

@@ -15,7 +15,7 @@ struct HubPriceCaption: View {
     var body: some View {
         if kind == AIWork.quoteCheck.rawValue {
             // Чтение сметы и сверка цен — две работы: одна цена «от N», как на самом экране.
-            if billing.me != nil { Text(verbatim: billing.price(.quoteCheck).text).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
+            if billing.me != nil { Text(verbatim: billing.price(.quoteCheck).text).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
         } else {
             single
         }
@@ -28,7 +28,7 @@ struct HubPriceCaption: View {
                 Image(systemName: "shippingbox.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
                 Text(verbatim: "× \(packs)").foregroundStyle(Theme.ink).monospacedDigit()
             }
-            .font(.footnote.weight(.bold))
+            .font(.footnote.weight(.semibold))
             .lineLimit(1).minimumScaleFactor(0.8)
             .accessibilityElement(children: .combine)
         } else if let credits = kind == "priceEstimate25" ? billing.priceEstimateCredits(items: BillingCenter.priceItemsLimit) : billing.credits(for: kind) {

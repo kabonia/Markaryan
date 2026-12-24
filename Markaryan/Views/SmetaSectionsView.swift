@@ -76,10 +76,10 @@ extension DocEstimateResultView {
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 GradientIconTile(SmetaSymbol.of(section.title), size: 40)
-                Text(section.title.tr).font(.headline.weight(.heavy)).foregroundStyle(off ? Theme.muted : Theme.ink)
+                Text(section.title.tr).font(.headline.weight(.semibold)).foregroundStyle(off ? Theme.muted : Theme.ink)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
                     .rotationEffect(.degrees(isOpen ? 180 : 0)).accessibilityHidden(true)
             }
             .frame(minHeight: 48)
@@ -87,7 +87,7 @@ extension DocEstimateResultView {
                 if off {
                     Text(state == .optional ? "По желанию, отдельной ценой" : "Не считаем").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                 } else {
-                    Text(MoneyText.short(now.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(MoneyText.short(now.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Text(Self.parts(now)).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                 }
             }
@@ -157,7 +157,7 @@ extension DocEstimateResultView {
 private extension Text {
     /// Небольшая кнопка внутри карточки: не ниже 44.
     func smallAction() -> some View {
-        font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).padding(.horizontal, 16).frame(minHeight: 44).quietPlate()
+        font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 16).frame(minHeight: 44).quietPlate()
     }
 }
 
@@ -193,7 +193,7 @@ struct ScopeCheck: View {
         Button { Haptics.selection(); withAnimation(.snappy) { onPick(state == .included ? .excluded : .included) } } label: {
             Group {
                 if state == nil {
-                    Image(systemName: "minus").font(.footnote.weight(.black)).foregroundStyle(Theme.onAccent)
+                    Image(systemName: "minus").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 26, height: 26).background(Theme.fill, in: MaketPlate(limit: 8))
                 } else {
                     MaketCheckMark(on: state == .included)
@@ -256,7 +256,7 @@ struct DocWorkRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(quantity).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
             HStack(spacing: 8) {
-                Text(MoneyText.full(work.sum ?? 0)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(off ? Theme.muted : Theme.ink)
+                Text(MoneyText.full(work.sum ?? 0)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(off ? Theme.muted : Theme.ink)
                     .strikethrough(state == .excluded)
                 if work.price?.own == true { PriceMarkTag(.own) } else if work.price?.estimated == true { PriceMarkTag(.guide) }
             }
@@ -331,9 +331,9 @@ struct OwnPriceEditor: View {
                 Text(String(format: "Цена за %@, ₽".tr, unit.tr)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 HStack(spacing: 8) {
                     TextField("0", text: $text).keyboardType(.decimalPad).focused($focused)
-                        .font(.title3.weight(.heavy)).monospacedDigit().padding(.horizontal, 12).frame(minHeight: 48).fieldSurface(14, focused: focused)
+                        .font(.title3.weight(.semibold)).monospacedDigit().padding(.horizontal, 12).frame(minHeight: 48).fieldSurface(14, focused: focused)
                         .accessibilityLabel(Text("Своя цена"))
-                    Button { save() } label: { Text("Готово").font(.subheadline.weight(.heavy)).padding(.horizontal, 16).frame(minHeight: 48).maketActionPlate(value != nil) }
+                    Button { save() } label: { Text("Готово").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 48).maketActionPlate(value != nil) }
                         .buttonStyle(PressScaleStyle(scale: 0.97)).disabled(value == nil)
                 }
             } else {
@@ -435,7 +435,7 @@ struct SmetaSourcesView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 GradientIconTile(icon, size: 36)
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text("• " + line.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)

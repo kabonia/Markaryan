@@ -53,7 +53,7 @@ struct StudioOutsideDock: View {
             tile("Из файла", icon: "doc.badge.plus", action: fromFile)
         }
         if !twin.userObjects.isEmpty {
-            Text("Стоит на участке").maketFont(17, .heavy).foregroundStyle(Theme.ink).padding(.top, 4)
+            Text("Стоит на участке").maketFont(17, .semibold).foregroundStyle(Theme.ink).padding(.top, 4)
             VStack(spacing: 0) {
                 ForEach(twin.userObjects) { object in placed(object, last: object.id == twin.userObjects.last?.id) }
             }
@@ -83,7 +83,7 @@ struct StudioOutsideDock: View {
             Text(name).maketFont(16, .semibold).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button { Haptics.tap(); twin.movingObject = moves ? nil : object.id } label: {
-                Text(moves ? "Готово" : "Передвинуть").maketFont(15, .bold, relativeTo: .subheadline)
+                Text(moves ? "Готово" : "Передвинуть").maketFont(15, .semibold, relativeTo: .subheadline)
                     .padding(.horizontal, 12).frame(minHeight: 44)
                     .maketChoice(moves)
             }
@@ -113,7 +113,7 @@ struct StudioOutsideDock: View {
             Text("Ведите пальцем по земле — предмет едет следом").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            Button("Готово") { twin.movingObject = nil }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
+            Button("Готово") { twin.movingObject = nil }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
         }
         .padding(12)
         .softCard()
@@ -133,7 +133,7 @@ struct StudioOutsideDock: View {
 
     private func header(_ title: String, _ detail: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title.tr).maketFont(20, .black, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text(title.tr).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 6)
             if let detail { Text(detail).maketFont(15, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted).monospacedDigit() }
         }
@@ -175,7 +175,7 @@ struct StudioOutsideDock: View {
         ChipFlow(spacing: 8) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 Button { Haptics.selection(); pick(index) } label: {
-                    Text(item.title.tr).maketFont(15, .bold, relativeTo: .subheadline)
+                    Text(item.title.tr).maketFont(15, .semibold, relativeTo: .subheadline)
                         .padding(.horizontal, 14).frame(minHeight: 44)
                         .maketChoice(item.on)
                 }

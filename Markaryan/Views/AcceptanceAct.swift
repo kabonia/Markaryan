@@ -183,7 +183,7 @@ struct AcceptanceActView: View {
             act?.executor = member.name
             act?.executorID = member.id
         } label: {
-            Text(member.name).font(.subheadline.weight(.bold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
+            Text(member.name).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -466,16 +466,16 @@ struct SignatureSheet: View {
             try UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { context in
                 context.beginPage()
                 var y = margin
-                draw("Акт приёмки работ".tr, &y, size: 20, weight: .heavy, height: 28)
+                draw("Акт приёмки работ".tr, &y, size: 20, weight: .semibold, height: 28)
                 let when = act.signedAt.map { $0.formatted(date: .long, time: .omitted) } ?? "не подписан".tr
                 let head = [act.room, place, address, when].filter { !$0.isEmpty }
                 draw(head.joined(separator: " · "), &y, size: 11, color: muted)
-                if act.refused { draw("Работа не принята".tr, &y, weight: .bold) }
+                if act.refused { draw("Работа не принята".tr, &y, weight: .semibold) }
                 y += 8
                 draw(String(format: "Работы: %@".tr, act.works.isEmpty ? "—" : act.works), &y)
                 draw(String(format: "Мастер: %@".tr, act.executor.isEmpty ? "—" : act.executor), &y)
                 draw(String(format: "Проверено пунктов: %lld, в порядке: %lld".tr, act.checked, act.passed), &y)
-                draw(act.verdict, &y, weight: .bold, height: 36)
+                draw(act.verdict, &y, weight: .semibold, height: 36)
                 y += 6
                 for line in lines {
                     if y > page.height - 260 { context.beginPage(); y = margin }

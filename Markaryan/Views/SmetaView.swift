@@ -109,10 +109,10 @@ struct SmetaView: View {
         let item = center.saved.first { $0.id == id }
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text((item?.title ?? "Смета").tr).font(.headline.weight(.bold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text((item?.title ?? "Смета").tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if let item { Text(Self.note(item)).font(.subheadline).foregroundStyle(Theme.muted) }
             }
-            Text(MoneyText.short(total)).maketFont(38, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+            Text(MoneyText.short(total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
             if let quote, !quote.isEmpty, item?.own != .repair {
                 Text(String(format: "По комнатам сейчас: ≈ %@".tr, MoneyText.short(quote.total.typical))).font(.subheadline).foregroundStyle(Theme.muted)
@@ -145,7 +145,7 @@ struct SmetaView: View {
                     store.objectPriceSettings = settings
                     Haptics.success()
                     UndoCenter.shared.offer("Добавлено в смету") { store.objectPriceSettings = before }
-                } label: { Text("Добавить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).padding(.horizontal, 16).frame(minHeight: 44).quietPlate() }
+                } label: { Text("Добавить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 16).frame(minHeight: 44).quietPlate() }
                     .buttonStyle(PressScaleStyle(scale: 0.96))
             }
             .padding(14).softCard()
@@ -173,8 +173,8 @@ struct SmetaView: View {
                 HStack(spacing: 12) {
                     GradientIconTile(SmetaKind.symbol(item.own), size: 48, clip: SmetaKind.clip(item.own))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title.tr).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
-                        Text(MoneyText.short(item.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                        Text(item.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(MoneyText.short(item.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                         Text(Self.note(item)).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -191,7 +191,7 @@ struct SmetaView: View {
                 }
                 Button(role: .destructive) { center.deleteWithUndo(item.id) } label: { Label("Удалить", systemImage: "trash") }
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 48, height: 60).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 48, height: 60).contentShape(Rectangle())
             }
             .accessibilityLabel(Text(String(format: "Ещё: %@".tr, item.title.tr)))
         }
@@ -381,7 +381,7 @@ struct SmetaIncludedView: View {
         HStack(alignment: .firstTextBaseline) {
             Text("Сейчас").font(.headline).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
-            Text(MoneyText.short(quote.total.typical)).maketFont(28, .black, relativeTo: .title, digits: true).foregroundStyle(Theme.ink)
+            Text(MoneyText.short(quote.total.typical)).maketFont(28, .semibold, relativeTo: .title, digits: true).foregroundStyle(Theme.ink)
                 .contentTransition(.numericText(value: quote.total.typical))
         }
         .maketHero()
@@ -423,7 +423,7 @@ struct SmetaIncludedView: View {
                 PriceMarkTag(scheme ? .scheme : .rough)
                 note(scheme ? "точки и трубы — как на ней" : Self.lightsNote(store))
             }
-            PlaceLink(place: .networks) { Text("Электрика и трубы").font(.subheadline.weight(.bold)).maketWordLink() }
+            PlaceLink(place: .networks) { Text("Электрика и трубы").font(.subheadline.weight(.semibold)).maketWordLink() }
                 .frame(minHeight: 44)
         }
         .padding(16).softCard()

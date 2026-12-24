@@ -52,7 +52,7 @@ struct ApartmentCanvas: View {
         let named = room.fits(width: Double(max(name.count, area.count)) * 7.6, height: 62, scale: scale)
         let number = CGPoint(x: center.x, y: named ? center.y - 18 : center.y)
         context.fill(Path(ellipseIn: CGRect(x: number.x - 13, y: number.y - 13, width: 26, height: 26)), with: .color(ink))
-        context.draw(Text(verbatim: "\(room.number)").font(.system(size: 13, weight: .bold)).foregroundColor(paper), at: number)
+        context.draw(Text(verbatim: "\(room.number)").font(.system(size: 13, weight: .semibold)).foregroundColor(paper), at: number)
         guard named else { return }
         context.draw(Text(verbatim: name).font(.system(size: 13, weight: .semibold)).foregroundColor(ink), at: CGPoint(x: center.x, y: center.y + 6))
         context.draw(Text(verbatim: area).font(.system(size: 13).monospacedDigit()).foregroundColor(ink.opacity(0.75)), at: CGPoint(x: center.x, y: center.y + 23))

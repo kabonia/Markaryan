@@ -145,7 +145,7 @@ struct SpendForm: View {
         }
         .padding(.horizontal, 16).softCard()
         VStack(alignment: .leading, spacing: 10) {
-            Text("Статья расходов").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("Статья расходов").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             ArticleChips(selected: $article, suggested: suggested)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -192,7 +192,7 @@ struct SpendForm: View {
 
     private var fixNote: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: CalculationEngine.money(line?.record.amount ?? 0)).maketFont(34, .black, relativeTo: .largeTitle, digits: true).foregroundStyle(Theme.ink)
+            Text(verbatim: CalculationEngine.money(line?.record.amount ?? 0)).maketFont(34, .semibold, relativeTo: .largeTitle, digits: true).foregroundStyle(Theme.ink)
             Text("Сумму статьи уменьшили после записи трат. Удалите поправку — в «Потрачено» останется сумма самих трат.").captionStyle()
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -209,9 +209,9 @@ struct SpendForm: View {
                 HStack(spacing: 12) {
                     ProjectPhotoByID(id: found.photoID, maxPixel: 300).frame(width: 52, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).accessibilityHidden(true)
-                    Text("Чек").font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Чек").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
-                    Text(verbatim: CalculationEngine.money(found.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(verbatim: CalculationEngine.money(found.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
                 }
                 .padding(12).softCard()
@@ -306,7 +306,7 @@ struct ArticleForm: View {
                 ForEach(lines) { line in
                     SpendRowButton(line: line, separator: false) { editing = line }
                 }
-                Button { adding = true } label: { Label("Записать трату", systemImage: "plus").font(.body.weight(.bold)).foregroundStyle(Theme.accent).frame(minHeight: 44) }
+                Button { adding = true } label: { Label("Записать трату", systemImage: "plus").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44) }
             } header: {
                 Text(verbatim: "Потрачено".tr + " " + CalculationEngine.money(item.actual))
             }
@@ -394,7 +394,7 @@ struct BudgetLimitSheet: View {
                 MoneySaveBar(reason: value == nil ? "Впишите сумму" : nil) { save(value ?? 0) }
                 if limit > 0 {
                     Button { save(0) } label: {
-                        Text("Убрать бюджет").font(.body.weight(.bold)).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                        Text("Убрать бюджет").font(.body.weight(.semibold)).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
                 }

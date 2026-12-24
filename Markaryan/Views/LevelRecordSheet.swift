@@ -102,7 +102,7 @@ struct LevelRecordSheet: View {
                 .padding(.horizontal, 14).softCard()
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle(isOn: Binding(get: { isRemark }, set: { remark = $0 })) {
-                        Text("Это замечание мастеру").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text("Это замечание мастеру").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     }
                     .frame(minHeight: 44)
                     Text(advice).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -122,7 +122,7 @@ struct LevelRecordSheet: View {
         let on = chosen == item
         return Button { Haptics.selection(); place = item } label: {
             HStack(spacing: 12) {
-                Text(item.name).font(.headline.weight(.bold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Text(item.name).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 MaketCheckMark(on: on)
             }

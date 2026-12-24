@@ -107,7 +107,7 @@ struct RoomMaketView: View {
         let long = RoomWalls.labelled(scene.walls, turn: angle)
         let named = Set(long.map(\.index))
         ForEach(scene.walls.filter { !named.contains($0.index) && isLetterShown($0, frame) }) { wall in
-            Text(MaketWalls.letter(wall.index)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.Day.muted)
+            Text(MaketWalls.letter(wall.index)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.Day.muted)
                 .position(frame.point(wall.middle - wall.outward * 0.28))
         }
         ForEach(long) { wall in
@@ -133,7 +133,7 @@ struct RoomMaketView: View {
 
     private func lengthTag(_ wall: RoomWall) -> some View {
         Text(verbatim: MaketWalls.letter(wall.index) + " · " + Units.length(wall.length))
-            .maketFont(15, .heavy, relativeTo: .subheadline, digits: true)
+            .maketFont(15, .semibold, relativeTo: .subheadline, digits: true)
             .foregroundStyle(Theme.onScene).lineLimit(1)
             .padding(.horizontal, 10).frame(minHeight: 30)
             .background(Theme.photoTag, in: MaketPlate(limit: 9))
@@ -143,7 +143,7 @@ struct RoomMaketView: View {
     }
 
     private func pinFace(_ number: Int) -> some View {
-        Text(verbatim: "\(number)").font(.footnote.weight(.heavy)).foregroundStyle(Color.white)
+        Text(verbatim: "\(number)").font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
             .frame(width: 28, height: 28)
             .background(Theme.Day.danger, in: MaketPlate(limit: 8))
             .overlay(MaketPlate(limit: 8).strokeBorder(Color.white, lineWidth: 2))

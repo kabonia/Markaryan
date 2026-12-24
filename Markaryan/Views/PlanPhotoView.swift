@@ -104,7 +104,7 @@ struct PlanFromImageView: View {
             HStack(alignment: .top, spacing: 14) {
                 MaketShelfClipIcon(name: "planfoto", size: 84, playing: true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Снимите план сверху и ровно").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                    Text("Снимите план сверху и ровно").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("От застройщика, БТИ или от руки — главное, чтобы были видны размеры или площади комнат.").font(.body).foregroundStyle(Theme.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -130,7 +130,7 @@ struct PlanFromImageView: View {
 
     private var choose: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Выберите страницу").font(.title3.weight(.black)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("Выберите страницу").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             Text("На которой план квартиры.").font(.subheadline).foregroundStyle(Theme.muted)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
                 ForEach(Array(sheets.enumerated()), id: \.element.id) { index, page in
@@ -153,7 +153,7 @@ struct PlanFromImageView: View {
     @ViewBuilder private var check: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: plans.indices.contains(shown) ? plans[shown].name.tr : "").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                Text(verbatim: plans.indices.contains(shown) ? plans[shown].name.tr : "").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 4)
                 Text(verbatim: sum).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
@@ -161,7 +161,7 @@ struct PlanFromImageView: View {
         }
         .padding(16).softCard()
         VStack(alignment: .leading, spacing: 0) {
-            Text("Проверьте комнаты").font(.title3.weight(.black)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).padding(.bottom, 6)
+            Text("Проверьте комнаты").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).padding(.bottom, 6)
             ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in row(plan, index) }
         }
         .padding(16).softCard()

@@ -215,7 +215,7 @@ private struct CreditsScreen: View {
     private func autopay(_ pay: BillingMe.Autopay) -> some View {
         Toggle(isOn: Binding(get: { pay.on }, set: { on in if !on { autopayOff = true } })) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Автопродление подписки").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Автопродление подписки").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: pay.on ? (pay.title ?? "включено".tr) : "выключено".tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
         }
@@ -268,19 +268,19 @@ struct CreditsBalanceCard: View {
 
     @ViewBuilder private var number: some View {
         if billing.me?.enabled == false {
-            Text(verbatim: billing.balance.text).font(.title2.weight(.black)).foregroundStyle(Theme.onHero)
+            Text(verbatim: billing.balance.text).font(.title2.weight(.semibold)).foregroundStyle(Theme.onHero)
         } else if let credits = billing.shownCredits {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 MaketCountUp(value: Double(credits)) { "\(Int($0.rounded()))" }
-                    .maketFont(54, .black, relativeTo: .largeTitle, digits: true).tracking(-1.6)
+                    .maketFont(54, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.6)
                     .lineLimit(1).minimumScaleFactor(0.5)
-                Text(verbatim: CreditsText.word(credits)).font(.title3.weight(.heavy))
+                Text(verbatim: CreditsText.word(credits)).font(.title3.weight(.semibold))
             }
             .foregroundStyle(Theme.onHero)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: CreditsText.count(credits)))
         } else if billing.serverFailed {
-            Text(verbatim: billing.balance.text).font(.title2.weight(.black)).foregroundStyle(Theme.onHero)
+            Text(verbatim: billing.balance.text).font(.title2.weight(.semibold)).foregroundStyle(Theme.onHero)
         } else {
             SkeletonBlock(height: 48, radius: 12).frame(width: 150).accessibilityLabel(Text(verbatim: billing.balance.text))
         }
@@ -328,7 +328,7 @@ private struct CreditsOffersWait: View {
                 .accessibilityLabel(Text("Загружаем наборы…"))
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Наборы не загрузились").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Наборы не загрузились").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("App Store не ответил. Проверьте интернет.").font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if !billing.serverFailed {
@@ -352,9 +352,9 @@ private struct CreditsPackCard: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         Button(action: pick) {
             VStack(spacing: 2) {
-                Text(verbatim: "\(offer.credits ?? 0)").maketFont(27, .black, relativeTo: .title, digits: true)
+                Text(verbatim: "\(offer.credits ?? 0)").maketFont(27, .semibold, relativeTo: .title, digits: true)
                 Text(verbatim: CreditsText.word(offer.credits ?? 0)).font(.footnote.weight(.semibold))
-                Text(verbatim: offer.shown).font(.headline.weight(.heavy)).padding(.top, 8)
+                Text(verbatim: offer.shown).font(.headline.weight(.semibold)).padding(.top, 8)
                 if let each = offer.each { Text(verbatim: each).font(.footnote).multilineTextAlignment(.center).foregroundStyle(picked ? Theme.accentDeep : Theme.muted) }
             }
             .foregroundStyle(picked ? Theme.accentDeep : Theme.ink)
@@ -395,12 +395,12 @@ private struct CreditsOfferRow: View {
             HStack(spacing: 12) {
                 GradientIconTile("shippingbox.fill", size: 48, clip: clip)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: offer.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(verbatim: offer.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     if let note { Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted) }
                     if let trial = billing.product(offer).flatMap({ BillingView.trialLine($0) }) {
                         Text(verbatim: trial).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
                     } else {
-                        Text(verbatim: offer.shown).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text(verbatim: offer.shown).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -448,9 +448,9 @@ private struct CreditsOutcomeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: symbol).font(.title.weight(.bold)).foregroundStyle(ink).accessibilityHidden(true)
+                Image(systemName: symbol).font(.title.weight(.semibold)).foregroundStyle(ink).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: outcome.title).font(.title2.weight(.black)).tracking(-0.6).foregroundStyle(Theme.ink)
+                    Text(verbatim: outcome.title).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(verbatim: outcome.detail(russia: billing.russia)).font(.body).foregroundStyle(Theme.inkSecondary)
                 }
@@ -502,7 +502,7 @@ private struct CreditsFold<Content: View>: View {
             Button { Haptics.tap(); withAnimation(.snappy) { open.toggle() } } label: {
                 HStack(spacing: 8) {
                     MaketActionRowLabel(symbol: symbol, title: title, detail: detail, chevron: false, clip: clip)
-                    Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(open ? 180 : 0)).accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
@@ -540,7 +540,7 @@ private struct CreditsPriceList: View {
 
     private func words(_ work: AIWork) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(work.title.tr).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(work.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(verbatim: work == .question ? NikaPayText.rule(billing.me?.questions) : work.note.tr)
                 .font(.subheadline).foregroundStyle(Theme.muted)
         }

@@ -97,7 +97,7 @@ struct StudioRailIcon: View {
             .frame(height: 24)
             .accessibilityHidden(true)
             Text(caption.tr)
-                .font(.system(size: min(captionSize, 16), weight: .bold))
+                .font(.system(size: min(captionSize, 16), weight: .semibold))
                 .foregroundStyle(enabled ? Theme.inkSecondary : Theme.faint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -197,7 +197,7 @@ struct StudioModeSegment: View {
             pick(item.id)
         } label: {
             Text(item.title.tr)
-                .maketFont(15, .heavy, relativeTo: .subheadline)
+                .maketFont(15, .semibold, relativeTo: .subheadline)
                 .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
                 .fixedSize()
                 .padding(.horizontal, pad)
@@ -287,7 +287,7 @@ struct StudioTabRow: View {
             VStack(spacing: 4) {
                 Group {
                     if let value = item.value, !value.isEmpty {
-                        Text(value).maketFont(15, .heavy, relativeTo: .subheadline).monospacedDigit().minimumScaleFactor(0.7)
+                        Text(value).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit().minimumScaleFactor(0.7)
                     } else {
                         Image(systemName: item.icon).font(.system(size: 20, weight: .semibold))
                     }
@@ -295,7 +295,7 @@ struct StudioTabRow: View {
                 .lineLimit(1)
                 .frame(height: 24)
                 Text(item.title.tr)
-                    .maketFont(13, .bold, relativeTo: .footnote)
+                    .maketFont(13, .semibold, relativeTo: .footnote)
                     .multilineTextAlignment(.center)
                     // «Комнаты» — одно слово: сжимается, а не рвётся.
                     .lineLimit(item.title.tr.wordLines)
@@ -526,7 +526,7 @@ struct StudioBottomSheet<Content: View>: View {
     /// «Готово»: лист опускается, студия и сделанное остаются.
     private var doneButton: some View {
         Button { Haptics.tap(); setDetent(.collapsed) } label: {
-            Text("Готово").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+            Text("Готово").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
                 .quietPlate()
@@ -601,12 +601,12 @@ struct StudioStatusChip: View {
             if busy {
                 ProgressView().controlSize(.small).tint(Theme.accent)
             } else {
-                Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accent)
+                Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             Text(text.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.leading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             if let action {
-                Text(action.tr).maketFont(14, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent).lineLimit(1)
+                Text(action.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent).lineLimit(1)
                     .padding(.horizontal, 10).frame(minHeight: 30)
                     .background(Theme.fill, in: MaketPlate())
                     .layoutPriority(1)
@@ -680,7 +680,7 @@ struct StudioUndoToast: View {
             }
             .buttonStyle(.plain)
             Button { Haptics.tap(); undo() } label: {
-                Text("Отменить").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.sceneAccent)
+                Text("Отменить").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.sceneAccent)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -706,12 +706,12 @@ struct StudioCard<Extra: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: icon).font(.system(size: 18, weight: .bold))
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(danger ? Theme.danger : Theme.accent)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title.tr).maketFont(17, .heavy).foregroundStyle(Theme.ink)
+                    Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if let text {
                         Text(text.tr).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
@@ -721,7 +721,7 @@ struct StudioCard<Extra: View>: View {
                 Spacer(minLength: 0)
                 if let close {
                     Button { Haptics.tap(); close() } label: {
-                        Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
                             .frame(width: 32, height: 32).quietPlate(in: Circle())
                             .tapArea(6)
                     }
@@ -749,8 +749,8 @@ struct StudioCardButton: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 7) {
-                if let icon { Image(systemName: icon).font(.system(size: 15, weight: .bold)) }
-                Text(title.tr).maketFont(16, .bold).multilineTextAlignment(.center)
+                if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
+                Text(title.tr).maketFont(16, .semibold).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 12)

@@ -871,7 +871,7 @@ struct PhotoDesignRow: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
         }
         .padding(10)
         .softCard(radius: 20)
@@ -1109,7 +1109,7 @@ struct BeforeAfterSlider: View {
                 Image(uiImage: before).resizable().scaledToFill().frame(width: width, height: height).clipped()
                     .mask(alignment: .leading) { Rectangle().frame(width: max(0, width * split)) }
                 Rectangle().fill(Theme.onScene).frame(width: 3, height: height).offset(x: width * split - 1.5)
-                Image(systemName: "arrow.left.and.right").font(.subheadline.weight(.black)).foregroundStyle(Theme.onAccent)
+                Image(systemName: "arrow.left.and.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 44, height: 44).background(Theme.fill, in: MaketPlate())
                     .offset(x: min(width - 44, max(0, width * split - 22)))
                 MaketTag("Сейчас", kind: .photo).opacity(split > 0.18 ? 1 : 0)
@@ -1147,8 +1147,8 @@ struct BeforeAfterSlider: View {
 struct MadeByAIBadge: View {
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "sparkles").font(.caption2.weight(.bold))
-            Text("Сделано ИИ").font(.footnote.weight(.bold))
+            Image(systemName: "sparkles").font(.caption2.weight(.semibold))
+            Text("Сделано ИИ").font(.footnote.weight(.semibold))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 9).padding(.vertical, 5)

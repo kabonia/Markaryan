@@ -54,11 +54,11 @@ struct SendProgramsSection: View {
                 .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Для программ (CAD)").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Для программ (CAD)").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("DXF, IFC, STEP и 3D‑модель").font(.subheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 .rotationEffect(.degrees(open ? 180 : 0)).accessibilityHidden(true)
         }
         .padding(.vertical, 10)
@@ -126,13 +126,13 @@ struct SendProgramsSection: View {
                 .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(file.title.tr).font(.headline.weight(.heavy)).foregroundStyle(reason == nil ? Theme.ink : Theme.muted)
+                Text(file.title.tr).font(.headline.weight(.semibold)).foregroundStyle(reason == nil ? Theme.ink : Theme.muted)
                 Text((reason ?? row.note ?? file.note).tr).font(.subheadline).foregroundStyle(Theme.muted)
                 if reason == nil {
                     if let badge = row.badge {
                         StatusTag(badge, kind: row.isReady ? .success : .warning)
                     } else {
-                        Text(price).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text(price).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     }
                 }
             }
@@ -153,7 +153,7 @@ struct SendProgramsSection: View {
     @ViewBuilder private func older(_ file: ProgramFile, _ records: [CADJobRecord]) -> some View {
         if !records.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Прежние варианты").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Прежние варианты").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 ForEach(records) { record in
                     Button(record.createdAt.formatted(date: .abbreviated, time: .shortened)) { page = ProgramPage(file: file, record: record) }
                         .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)

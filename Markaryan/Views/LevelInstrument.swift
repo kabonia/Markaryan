@@ -191,7 +191,7 @@ private struct LevelReadout: View {
 
     private var number: some View {
         Text(text.main)
-            .font(.system(size: plan.digits * (lit ? 0.9 : 1), weight: .black).monospacedDigit())
+            .font(.system(size: plan.digits * (lit ? 0.9 : 1), weight: .semibold).monospacedDigit())
             .tracking(-plan.digits * 0.035)
             .multilineTextAlignment(.center)
             // «Уклон верный» на боку — в две строки, иначе буквы станут мелкими.
@@ -203,7 +203,7 @@ private struct LevelReadout: View {
 
     private func caption(lines: Int) -> some View {
         Text(text.caption)
-            .maketFont(20, .heavy, relativeTo: .title3, digits: true)
+            .maketFont(20, .semibold, relativeTo: .title3, digits: true)
             .tracking(-0.2)
             .multilineTextAlignment(lines == 2 && !plan.wide ? .leading : .center)
             .lineLimit(lines)
@@ -233,7 +233,7 @@ private struct LevelNote: View {
             plate("Задержано".tr, symbol: "pause.fill", after: false, ink: Theme.onScene)
         case .done:
             Image(systemName: "checkmark")
-                .font(.system(size: 22, weight: .black))
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Theme.Day.success)
                 .frame(width: 46, height: LevelPlan.pill)
                 .background(Color.white, in: MaketPlate(limit: 12))
@@ -241,9 +241,9 @@ private struct LevelNote: View {
     }
 
     @ViewBuilder private func plate(_ words: String, symbol: String, after: Bool, ink: Color) -> some View {
-        let icon = Image(systemName: symbol).font(.system(size: tall ? 24 : 17, weight: .black))
+        let icon = Image(systemName: symbol).font(.system(size: tall ? 24 : 17, weight: .semibold))
         let label = Text(words)
-            .maketFont(17, .heavy, relativeTo: .headline)
+            .maketFont(17, .semibold, relativeTo: .headline)
             .multilineTextAlignment(.center)
             .lineLimit(tall ? 3 : 1)
             .minimumScaleFactor(0.6)
@@ -484,7 +484,7 @@ struct LevelModeIcon: View {
 
     var body: some View {
         Image(systemName: mode == .flat ? "circle.circle" : "level.fill")
-            .font(.system(size: size, weight: .bold))
+            .font(.system(size: size, weight: .semibold))
             .rotationEffect(.degrees(mode == .plumb ? 90 : 0))
             .frame(height: size * 1.2)
             .accessibilityHidden(true)

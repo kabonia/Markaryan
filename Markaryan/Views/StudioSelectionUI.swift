@@ -346,7 +346,7 @@ struct StudioObjectSheet: View {
                 .accessibilityAction { closeSheet() }
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(name).maketFont(17, .heavy).tracking(-0.3).foregroundStyle(Theme.ink)
+                    Text(name).maketFont(17, .semibold).tracking(-0.3).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.8)
                         .fixedSize(horizontal: false, vertical: true)
                     subtitle(item, price: price)
@@ -359,7 +359,7 @@ struct StudioObjectSheet: View {
                 }
                 Spacer(minLength: 8)
                 Button { closeSheet() } label: {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
                         .frame(width: 36, height: 36).quietPlate(in: Circle())
                         .tapArea(4)
                 }
@@ -548,8 +548,8 @@ struct StudioObjectSheet: View {
             Text("Пропорции").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
             Button { Haptics.selection(); prefs.keepProportions.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: keep ? "lock.fill" : "lock.open").font(.system(size: 12, weight: .bold))
-                    Text(LocalizedStringKey(word)).maketFont(14, .bold, relativeTo: .subheadline).lineLimit(2).minimumScaleFactor(0.75)
+                    Image(systemName: keep ? "lock.fill" : "lock.open").font(.system(size: 12, weight: .semibold))
+                    Text(LocalizedStringKey(word)).maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(2).minimumScaleFactor(0.75)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(keep ? Theme.accentDeep : Theme.inkSecondary)
@@ -578,10 +578,10 @@ private struct StudioObjectChipLabel: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 14, weight: .bold))
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold))
             Text(title.tr).maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.85)
             if menu {
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(on ? Theme.onAccent : Theme.muted)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(on ? Theme.onAccent : Theme.muted)
             }
         }
         .foregroundStyle(on ? Theme.onAccent : Theme.ink)
@@ -661,7 +661,7 @@ private struct StudioNumberCell: View {
                     .autocorrectionDisabled()
                     .multilineTextAlignment(.center)
                     .focused($focused)
-                    .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit()
+                    .maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                     .onSubmit { focused = false }
                     .accessibilityLabel(Text(LocalizedStringKey(title)))
@@ -706,7 +706,7 @@ private struct StudioStepButton: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 13, weight: .bold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(Theme.inkSecondary)
             .frame(width: 36, height: 44)
             .contentShape(Rectangle())

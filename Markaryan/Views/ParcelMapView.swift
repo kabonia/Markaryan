@@ -154,7 +154,7 @@ struct ParcelMapView: View {
                 let a = points[index], b = points[(index + 1) % points.count]
                 if outline.count > 2 || index == 0, hypot(a.x - b.x, a.y - b.y) > 46 {
                     Text(verbatim: words.length(plan.sideLengths[index]))
-                        .font(.system(size: 14, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.onScene)
+                        .font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.onScene)
                         .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Theme.darkGlass, in: MaketPlate(limit: 7))
                         .position(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
@@ -171,7 +171,7 @@ struct ParcelMapView: View {
     private func corner(_ index: Int, _ point: CGPoint, _ grid: ParcelMapGrid) -> some View {
         let on = selected == index
         return Text(verbatim: "\(index + 1)")
-            .font(.system(size: 14, weight: .black))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(on ? Theme.onAccent : Theme.onScene)
             .frame(width: on ? 34 : 28, height: on ? 34 : 28)
             .background(on ? Theme.fill : Theme.darkGlass, in: Circle())
@@ -209,7 +209,7 @@ struct ParcelMapView: View {
                 Path { path in path.addLines(building.footprint.map(screen)); path.closeSubpath() }.fill(Theme.onScene.opacity(0.7))
             }
             ForEach(placed.corners.indices, id: \.self) { index in
-                Text(verbatim: "\(index + 1)").font(.system(size: 13, weight: .black)).foregroundStyle(Theme.onScene)
+                Text(verbatim: "\(index + 1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.onScene)
                     .frame(width: 24, height: 24).background(Theme.darkGlass, in: Circle()).position(screen(placed.corners[index].v))
             }
         }
@@ -225,7 +225,7 @@ struct ParcelMapView: View {
             HStack(spacing: 10) {
                 CircleGlassButton("chevron.left", label: "Назад", tone: .dark) { if changed { asksLeave = true } else { dismiss() } }
                 Text(shape == nil ? "Границы на карте" : "Поставьте участок на место")
-                    .font(.headline.weight(.heavy)).foregroundStyle(Theme.onScene).lineLimit(2).minimumScaleFactor(0.7)
+                    .font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(2).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(Theme.darkGlass, in: MaketPlate(limit: 14))
                 CircleGlassButton("magnifyingglass", label: "Найти адрес", tone: .dark) {
@@ -257,7 +257,7 @@ struct ParcelMapView: View {
                     .focused($typing).submitLabel(.search).autocorrectionDisabled()
                     .foregroundStyle(Theme.onScene).tint(Theme.sceneAccent)
                     .onSubmit { Task { await find() } }
-                Button { Task { await find() } } label: { Text("Найти").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.sceneAccent).frame(minWidth: 52, minHeight: 44) }
+                Button { Task { await find() } } label: { Text("Найти").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent).frame(minWidth: 52, minHeight: 44) }
             }
             if nothingFound { Text("Не нашли. Впишите ближайший посёлок — дальше найдёте на снимке.").font(.footnote).foregroundStyle(Theme.onScene) }
         }
@@ -345,7 +345,7 @@ struct ParcelMapView: View {
 
     private func turnButton(_ symbol: String, _ label: LocalizedStringKey, _ step: Double) -> some View {
         Button { Haptics.selection(); turn = ParcelShape.normal(turn + step) } label: {
-            Image(systemName: symbol).font(.headline.weight(.bold)).foregroundStyle(Theme.onScene).frame(width: 48, height: 48).contentShape(Rectangle())
+            Image(systemName: symbol).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene).frame(width: 48, height: 48).contentShape(Rectangle())
         }
         .accessibilityLabel(Text(label))
     }
@@ -353,8 +353,8 @@ struct ParcelMapView: View {
     private func small(_ title: String, _ symbol: String, enabled: Bool = true, strong: Bool = false, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 3) {
-                Image(systemName: symbol).font(.headline.weight(.bold)).accessibilityHidden(true)
-                Text(verbatim: title.tr).font(.subheadline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: symbol).font(.headline.weight(.semibold)).accessibilityHidden(true)
+                Text(verbatim: title.tr).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(enabled ? (strong ? Theme.sceneAccent : Theme.onScene) : Theme.onHeroMuted.opacity(0.7))
             .frame(maxWidth: .infinity, minHeight: 56)

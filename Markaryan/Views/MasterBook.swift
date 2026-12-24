@@ -203,7 +203,7 @@ private struct ContactsBookPage: View {
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); withAnimation(.snappy, action) } label: {
-            Text(title.tr).font(.subheadline.weight(.bold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
+            Text(title.tr).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -217,7 +217,7 @@ private struct ContactsBookPage: View {
                 ForEach(used) { item in Button { trade = item } label: { Label(item.title.tr, systemImage: item.icon) } }
             } label: {
                 Label((trade?.title ?? "Специальность").tr, systemImage: "line.3.horizontal.decrease")
-                    .font(.subheadline.weight(.bold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(trade != nil)
+                    .font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(trade != nil)
             }
         }
     }
@@ -342,7 +342,7 @@ struct ContactCardView: View {
         HStack(alignment: .top, spacing: 14) {
             MWAvatar(name: contact.name, size: 60)
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: contact.name.isEmpty ? "Без имени".tr : contact.name).maketFont(22, .black, relativeTo: .title2).foregroundStyle(Theme.ink)
+                Text(verbatim: contact.name.isEmpty ? "Без имени".tr : contact.name).maketFont(22, .semibold, relativeTo: .title2).foregroundStyle(Theme.ink)
                 Text(verbatim: contact.subtitle).captionStyle()
                 let phone = contact.phone ?? ""
                 Text(verbatim: phone.isEmpty ? "Телефон не указан".tr : PhoneRU.display(phone)).font(.subheadline.weight(.semibold)).monospacedDigit()
@@ -430,7 +430,7 @@ struct ContactCardView: View {
         return MWRow(title: quote.scope.isEmpty ? (quote.trade?.title ?? "Цена").tr : quote.scope, subtitle: line) { EmptyView() } trailing: {
             HStack(spacing: 8) {
                 MWAmount(value: CalculationEngine.money(quote.amount))
-                Image(systemName: "pencil").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
             }
         }
     }
@@ -550,7 +550,7 @@ struct QuoteSheet: View {
         NavigationStack {
             MaketForm {
                 Section {
-                    TextField("Сумма, ₽", text: $amount).keyboardType(.numbersAndPunctuation).font(.title3.weight(.heavy)).focused($typing)
+                    TextField("Сумма, ₽", text: $amount).keyboardType(.numbersAndPunctuation).font(.title3.weight(.semibold)).focused($typing)
                     if let sum { Text(verbatim: CalculationEngine.money(sum)).foregroundStyle(Theme.muted) }
                     TextField("За что: плитка в санузле, 28 м²", text: $scope, axis: .vertical).lineLimit(1...3)
                 } header: { Text("Сколько назвал") } footer: { Text("Эту цену видите только вы.") }
@@ -637,7 +637,7 @@ struct FoldCard<Content: View>: View {
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    Image(systemName: on ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: on ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -723,7 +723,7 @@ struct CraftCheckLinks: View {
             HStack(spacing: 10) {
                 Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())

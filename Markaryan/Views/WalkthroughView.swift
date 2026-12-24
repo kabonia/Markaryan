@@ -2249,7 +2249,7 @@ struct WalkJoystick: View {
             Circle().fill(Color.clear).glassSurface(in: Circle(), tone: tone)
             Circle().strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(14)
             // Подпись внутри круга, под ручкой: раскладка не меняется, при движении ручки подпись гаснет.
-            Text("Идти").font(.footnote.weight(.bold)).foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
+            Text("Идти").font(.footnote.weight(.semibold)).foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: 70, maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 16)
@@ -2258,7 +2258,7 @@ struct WalkJoystick: View {
             Circle().fill(Theme.accentGradient).frame(width: 50, height: 50)
                 .overlay(Circle().strokeBorder(Theme.onScene.opacity(0.55), lineWidth: 1))
                 .shadow(color: Theme.cardShadow, radius: 10, y: 4)
-                .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.onAccent)
+                .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.onAccent)
                     .symbolEffect(.bounce, value: knob == .zero))
                 .scaleEffect(knob == .zero ? 1 : 1.06)
                 .offset(knob)
@@ -2765,7 +2765,7 @@ struct WalkthroughView: View {
                         // Метка «План» — видно, что мини‑план нажимается и открывает большой план.
                         .overlay(alignment: .bottom) {
                             Label("План", systemImage: "arrow.up.left.and.arrow.down.right")
-                                .font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                                 .lineLimit(1).fixedSize()
                                 .padding(.horizontal, 8).padding(.vertical, 3)
                                 .glassSurface(in: MaketPlate())
@@ -2789,7 +2789,7 @@ struct WalkthroughView: View {
                             if model.goal == nil { model.restartGuide() } else { model.guideOn = true }
                         }
                     } label: {
-                        Label("Маршрут", systemImage: "signpost.right.fill").font(.subheadline.weight(.bold)).foregroundStyle(model.hudInk)
+                        Label("Маршрут", systemImage: "signpost.right.fill").font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk)
                             .padding(.horizontal, 13).frame(minHeight: 44).glassSurface(in: MaketPlate(), tone: glassTone)
                     }
                     .buttonStyle(PremiumPressStyle())
@@ -2818,7 +2818,7 @@ struct WalkthroughView: View {
                 // Старый рендер: показ без переходов по глубине — предложить точный.
                 Button { Haptics.tap(); refreshPrices(); paying = .rooms } label: {
                     VStack(spacing: 2) {
-                        Label("Обновить фото 360° — будет точнее", systemImage: "arrow.triangle.2.circlepath").font(.subheadline.weight(.bold))
+                        Label("Обновить фото 360° — будет точнее", systemImage: "arrow.triangle.2.circlepath").font(.subheadline.weight(.semibold))
                         Text(verbatim: prices.rooms.line).font(.headline)
                     }
                     .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
@@ -2840,7 +2840,7 @@ struct WalkthroughView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if let caption = model.caption {
-                Text(caption).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(model.hudInk)
+                Text(caption).font(.system(.headline, design: .default, weight: .semibold)).foregroundStyle(model.hudInk)
                     .padding(.horizontal, 16).padding(.vertical, 9).glassSurface(in: MaketPlate(), tone: glassTone)
                     .padding(.top, 10)
                     // Без съезда сверху: подпись проезжала под подсказкой над ней.
@@ -2850,7 +2850,7 @@ struct WalkthroughView: View {
                 VStack(spacing: 10) {
                     Text("У этой комнаты ещё нет дизайна — она показана как есть.").font(.subheadline.weight(.semibold))
                         .foregroundStyle(model.hudInk).multilineTextAlignment(.center)
-                    Button("Сделать дизайн") { Haptics.tap(); makeDesign(room) }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
+                    Button("Сделать дизайн") { Haptics.tap(); makeDesign(room) }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
                 .padding(12).glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tone: glassTone)
                 .padding(.top, 10).padding(.horizontal, 24)
@@ -2907,7 +2907,7 @@ struct WalkthroughView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Button { Haptics.tap(); withAnimation { note = nil } } label: {
-                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(model.hudInkSecondary)
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(model.hudInkSecondary)
                     .frame(width: 22, height: 22)
                     .tapArea(12)
             }
@@ -3073,7 +3073,7 @@ struct WalkthroughView: View {
                 Label("Рисуем…".tr, systemImage: "camera.fill").hidden()
                 Label("Фото и видео".tr, systemImage: "camera.fill").hidden()
                 Label((aiBusy ? "Рисуем…" : "Фото и видео").tr, systemImage: "camera.fill")
-            }.font(.subheadline.weight(.bold))
+            }.font(.subheadline.weight(.semibold))
                 .modifier(WalkPillText(wraps: bigText))
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Theme.accentGradient, in: MaketPlate())
@@ -3432,7 +3432,7 @@ struct WalkthroughView: View {
                 if let icon { Image(systemName: icon).accessibilityHidden(true) }
                 Text(text.tr)
             }
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Theme.onAccent : model.hudInk)
                 .padding(.horizontal, 11).frame(minHeight: 38)   // + 3 + 3 рамки = 44 pt
@@ -3512,7 +3512,7 @@ struct WalkthroughView: View {
 
     private var closePlanButton: some View {
         Button { Haptics.tap(); withAnimation { bigMap = false } } label: {
-            Label("Закрыть план", systemImage: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+            Label("Закрыть план", systemImage: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, 12).frame(minHeight: 44)
                 .background(Theme.accentTint, in: MaketPlate())
@@ -3835,7 +3835,7 @@ private struct PhotoTourNoticeBar: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { Haptics.tap(); withAnimation { hidden = true } } label: {
-                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+                    Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                         .frame(width: 22, height: 22)
                         .tapArea(12)
                 }

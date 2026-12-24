@@ -50,9 +50,9 @@ struct MaketOnboardingView: View {
                 CircleGlassButton("chevron.left", label: "Назад") { turn(to: FirstRun.Page(rawValue: page.rawValue - 1) ?? .film) }
             }
             Text(String(format: "%lld из %lld".tr, page.rawValue + 1, FirstRun.Page.allCases.count))
-                .font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.muted)
+                .font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
             Spacer()
-            Button { finish(nil) } label: { Text("Пропустить").font(.subheadline.weight(.bold)).maketHeaderPill() }
+            Button { finish(nil) } label: { Text("Пропустить").font(.subheadline.weight(.semibold)).maketHeaderPill() }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .accessibilityHint(Text("Закрыть знакомство и открыть «Дом»"))
         }

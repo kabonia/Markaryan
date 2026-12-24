@@ -142,7 +142,7 @@ struct FileViewer: View {
         VStack(alignment: .leading, spacing: 12) {
             if let note { ViewerNoteLine(note: note) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.title.tr).font(.title3.weight(.black)).foregroundStyle(Theme.onScene).lineLimit(2)
+                Text(verbatim: item.title.tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(2)
                 if !about(item).isEmpty { Text(verbatim: about(item)).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.85)).lineLimit(2) }
             }
             .accessibilityElement(children: .combine)
@@ -279,7 +279,7 @@ struct PanoramaPager: View {
                 .padding(.horizontal, 16).padding(.top, 8)
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: title).font(.title3.weight(.black)).foregroundStyle(Theme.onScene)
+                    Text(verbatim: title).font(.title3.weight(.semibold)).foregroundStyle(Theme.onScene)
                     if spots.count > 1 {
                         MaketButtonRow {
                             MaketButton(title: "Другое место", icon: "arrow.right", primary: false) { index = (index + 1) % spots.count }

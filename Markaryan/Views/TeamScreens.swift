@@ -184,7 +184,7 @@ struct TeamMemberPage: View {
         HStack(spacing: 14) {
             MWAvatar(name: member.name, size: 60)
             VStack(alignment: .leading, spacing: 3) {
-                Text(member.name).maketFont(22, .black, relativeTo: .title2).foregroundStyle(Theme.ink)
+                Text(member.name).maketFont(22, .semibold, relativeTo: .title2).foregroundStyle(Theme.ink)
                 let phone = TeamWords.phone(member)
                 Text(phone.isEmpty ? "Телефон не указан".tr : phone).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted).textSelection(.enabled)
                 if member.shared { Label("Видно участникам объекта", systemImage: "eye").font(.footnote).foregroundStyle(Theme.muted) }
@@ -235,7 +235,7 @@ struct TeamMemberPage: View {
 
     private func dutyRow(_ symbol: String, _ title: String, _ detail: String, alarm: Bool) -> some View {
         MWRow(title: title, subtitle: detail, subtitleTint: alarm ? Theme.danger : Theme.muted) { MWCircleIcon(symbol: symbol) } trailing: {
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
         }
     }
 
@@ -520,7 +520,7 @@ struct InviteScreen: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: way == .family ? "chevron.right" : on ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: way == .family ? "chevron.right" : on ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
                 }
                 .contentShape(Rectangle())
             }

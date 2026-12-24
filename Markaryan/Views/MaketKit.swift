@@ -96,7 +96,7 @@ struct MaketStatusDot: View {
             Circle().fill(status.fill)
             if status != .idle {
                 Image(systemName: status.symbol)
-                    .font(.system(size: size * 0.5, weight: .heavy))
+                    .font(.system(size: size * 0.5, weight: .semibold))
                     .foregroundStyle(status.onFill)
             }
         }
@@ -170,9 +170,9 @@ struct MaketTopBar<Menu: View>: View {
     private var titleFace: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                Text(title).maketFont(21, .black, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
+                Text(title).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
                 if titleAction != nil {
-                    Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink)
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 }
             }
             if !subtitle.isEmpty {
@@ -203,7 +203,7 @@ struct MaketTopBar<Menu: View>: View {
 
     private var trailingFace: some View {
         Text((trailingCaption ?? "Ещё").tr)
-            .font(.callout.weight(.heavy))
+            .font(.callout.weight(.semibold))
             .maketHeaderPill()
             .fixedSize()
     }
@@ -211,7 +211,7 @@ struct MaketTopBar<Menu: View>: View {
 
 /// «Ещё» в системной полосе — словом, как в своих шапках, а не значком с точками.
 struct MaketMoreLabel: View {
-    var body: some View { Text("Ещё").font(.callout.weight(.heavy)).foregroundStyle(Theme.ink).frame(minWidth: 44, minHeight: 44) }
+    var body: some View { Text("Ещё").font(.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(minWidth: 44, minHeight: 44) }
 }
 
 extension View {
@@ -314,7 +314,7 @@ struct SegmentRow: Layout {
 
 // MARK: Сегменты «2D | 3D», «3D | Фото | Как станет»
 
-/// Графитовая плашка с сегментами; выбранный — жёлтый с чёрным. `fill` — во всю ширину (вкладки страницы комнаты): место
+/// Дорожка с сегментами; выбранный — светлая плашка с чёрным. `fill` — во всю ширину (вкладки страницы комнаты): место
 /// делится по длине слов, размер букв у всех сегментов один.
 struct MaketSegments<Value: Hashable>: View {
     @Binding var selection: Value
@@ -336,7 +336,7 @@ struct MaketSegments<Value: Hashable>: View {
             }
         }
         .padding(5)
-        .background(Theme.bar, in: MaketPlate(limit: 15))
+        .background(Theme.segmentTrack, in: MaketRound())
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
@@ -354,15 +354,15 @@ struct MaketSegments<Value: Hashable>: View {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { selection = value }
         } label: {
             HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.subheadline.weight(.bold)) }
-                Text(title.tr).maketFont(size, .heavy, relativeTo: fill ? .subheadline : .callout).lineLimit(1).minimumScaleFactor(0.7)
+                if let icon { Image(systemName: icon).font(.subheadline.weight(.semibold)) }
+                Text(title.tr).maketFont(size, .semibold, relativeTo: fill ? .subheadline : .callout).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+            .foregroundStyle(on ? Theme.onChosen : Theme.inkSecondary)
             .padding(.horizontal, fill ? 4 : 16)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
             .background {
                 if on {
-                    MaketPlate(limit: 11).fill(Theme.fill).matchedGeometryEffect(id: "seg", in: space)
+                    MaketRound().fill(Theme.segmentThumb).matchedGeometryEffect(id: "seg", in: space)
                 }
             }
             .contentShape(Rectangle())
@@ -407,7 +407,7 @@ struct MaketSheetTab: View {
         Button { Haptics.selection(); action() } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).frame(height: 25)
-                Text(title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
             .frame(maxWidth: .infinity, minHeight: 62)
@@ -461,11 +461,11 @@ struct MaketStageDots: View {
         ZStack {
             if done {
                 shape.fill(Theme.fill)
-                Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
             } else {
                 shape.fill(Theme.panel)
                 shape.strokeBorder(now ? Theme.accent : Theme.stroke, lineWidth: now ? 2 : 1)
-                Text(verbatim: "\(stage.number)").font(.subheadline.weight(.heavy))
+                Text(verbatim: "\(stage.number)").font(.subheadline.weight(.semibold))
                     .foregroundStyle(now ? Theme.accent : Theme.muted)
             }
         }
@@ -524,9 +524,9 @@ struct MaketPinView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text(verbatim: "\(pin.id)").font(.footnote.weight(.heavy)).foregroundStyle(Color.white)
+                Text(verbatim: "\(pin.id)").font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
                     .frame(width: 24, height: 24).background(Theme.Day.danger, in: MaketPlate(limit: 7))
-                Text(pin.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.Day.ink).lineLimit(1)
+                Text(pin.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Day.ink).lineLimit(1)
             }
             .padding(.leading, 5).padding(.trailing, 12)
             .frame(minHeight: 32)

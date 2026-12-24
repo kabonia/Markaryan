@@ -404,7 +404,7 @@ struct PhotoScanHubView: View {
 
     private func lockedRow(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -508,7 +508,7 @@ struct PhotoScanHubView: View {
                     HStack(spacing: 12) {
                         GradientIconTile(draft.area ? "map" : (draft.heap ? "mountain.2" : "cube"), size: 48)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text((draft.area ? "Двор" : (draft.heap ? "Куча или яма" : "Предмет")).tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                            Text((draft.area ? "Двор" : (draft.heap ? "Куча или яма" : "Предмет")).tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                             Text(verbatim: draft.createdAt.formatted(date: .abbreviated, time: .shortened) + " · " + String(format: "кадров: %lld".tr, draft.shots))
                                 .font(.subheadline).foregroundStyle(Theme.muted)
                         }
@@ -575,7 +575,7 @@ private struct OwnModelTile: View {
             }
             .frame(height: 124).frame(maxWidth: .infinity).clipped()
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: model.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Text(verbatim: model.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
                 Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -1418,7 +1418,7 @@ struct PhotoModelView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if pts.count >= 2 {
                 let a = pts[pts.count - 2], b = pts[pts.count - 1]
-                Text(Units.length((b - a).length)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(Units.length((b - a).length)).font(.system(.largeTitle, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                 let horizontal = P2(x: b.x - a.x, z: b.z - a.z).length
                 Text(Self.segmentInfo(horizontal: horizontal, rise: abs(b.y - a.y)))
@@ -1444,9 +1444,9 @@ struct PhotoModelView: View {
                 let loose = controller.pit ? h.volume * MeshMeasure.swell : h.volume
                 let small = MeshMeasure.trucks(loose, body: Self.truckSmall), big = MeshMeasure.trucks(loose, body: Self.truckBig)
                 Label((controller.pit ? "Яма / котлован — объём выемки" : "Куча — объём над землёй").tr, systemImage: controller.pit ? "arrow.down.to.line" : "arrow.up.to.line")
-                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.warning)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(Units.volume(h.volume)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(Units.volume(h.volume)).font(.system(.largeTitle, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Spacer()
                     Text("≈ " + Units.weight(h.volume * material.density)).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(Theme.ink)
                 }
@@ -1469,7 +1469,7 @@ struct PhotoModelView: View {
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: 110)
                     Text(CalculationEngine.currencySymbol).font(.subheadline).foregroundStyle(Theme.muted)
                     Spacer()
-                    Text("Вывоз".tr + " ≈ " + CalculationEngine.money(Double(small) * tripPrice)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Вывоз".tr + " ≈ " + CalculationEngine.money(Double(small) * tripPrice)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 }
                 if controller.pit {
                     Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.subheadline).foregroundStyle(Theme.muted)
@@ -1495,7 +1495,7 @@ struct PhotoModelView: View {
             Text("Материал").font(.subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
             Text(current).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 12).frame(minHeight: 44)
         .fieldSurface(12)
@@ -1506,7 +1506,7 @@ struct PhotoModelView: View {
         HStack(spacing: 8) {
             Image(systemName: "truck.box.fill").foregroundStyle(Theme.ink)
             VStack(alignment: .leading, spacing: 0) {
-                Text("\(trips) × \(body)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).monospacedDigit()
+                Text("\(trips) × \(body)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).monospacedDigit()
                 Text("рейсов с запасом").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }

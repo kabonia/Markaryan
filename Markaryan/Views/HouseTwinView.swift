@@ -435,7 +435,7 @@ struct HouseOutsideView: View {
     }
 
     private func chip(_ title: String, _ symbol: String, on: Bool) -> some View {
-        Label(title, systemImage: symbol).font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
+        Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
     }
 
     /// Рисуем: сколько готово, сколько ждать, можно ли уйти.

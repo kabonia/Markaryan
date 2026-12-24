@@ -179,7 +179,7 @@ struct DocEstimateResultView: View {
     private var sumCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(MoneyText.short(t.total)).maketFont(38, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4)
+                Text(MoneyText.short(t.total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4)
                     .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText(value: t.total))
                 Text(MoneyText.usual(result.totals.low.total, result.totals.high.total)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -232,7 +232,7 @@ struct DocEstimateResultView: View {
         let old = oldPrices
         if !old.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text(String(format: "Ваши прежние цены: %lld".tr, old.count)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(String(format: "Ваши прежние цены: %lld".tr, old.count)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Вы вписывали их в прежней смете дома. Поставить в эту?").font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 MaketButtonRow {
@@ -309,7 +309,7 @@ struct DocEstimateResultView: View {
                 ContractorLinkButton(title: result.title, text: { DocEstimateExport.scopeText(result) })
                 PartnerOfferWithEstimate(category: "house", summary: partnerRequest, reference: t.works)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Ещё — для мастера").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Ещё — для мастера").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     SmetaTaxRow(tax: scoped.tax) { workspace.workspace.scope.taxMode = $0.rawValue }
                 }
             }
@@ -443,7 +443,7 @@ struct SmetaSplit: View {
             Circle().fill(slice.color).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 0) {
                 Text(slice.title.tr).font(.subheadline).foregroundStyle(Theme.muted)
-                Text(MoneyText.short(slice.value)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(MoneyText.short(slice.value)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
         }
         .accessibilityElement(children: .combine)
@@ -460,7 +460,7 @@ struct SmetaFoldLabel: View {
         HStack(spacing: 12) {
             GradientIconTile(symbol, size: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(detail.tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .multilineTextAlignment(.leading)
@@ -494,7 +494,7 @@ struct SmetaTaxRow: View {
                     Text("Налоги").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
                     Text(tax.title.tr).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
-                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
                 }
                 .frame(minHeight: 48).contentShape(Rectangle())
             }

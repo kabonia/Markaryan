@@ -173,7 +173,7 @@ struct WalkPaySheet: View {
     /// Цена — самой крупной строкой, под ней время и число кадров.
     private var cost: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: price.line).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: price.line).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text(verbatim: price.wait + " · " + amount).font(.headline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .monospacedDigit()
@@ -208,7 +208,7 @@ struct WalkPaySheet: View {
 
     private func get(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.success).accessibilityHidden(true)
+            Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success).accessibilityHidden(true)
             Text(text.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -313,7 +313,7 @@ struct WalkWaysSheet: View {
 
     private func priceLine(_ price: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(price.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(price.tr).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             if !detail.isEmpty { Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
         }
         .monospacedDigit()

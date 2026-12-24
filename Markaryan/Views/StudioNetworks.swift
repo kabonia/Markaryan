@@ -223,14 +223,14 @@ struct StudioNetworksCard: View {
         let drawing = studio.networkDrawing
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "bolt.horizontal.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.accent)
+                Image(systemName: "bolt.horizontal.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                     .accessibilityHidden(true)
-                Text(title(drawing).tr).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                Text(title(drawing).tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if studio.networksBusy { ProgressView().controlSize(.small) }
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); studio.layers.networks = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
                         .frame(width: 32, height: 32).quietPlate(in: Circle())
                         .tapArea(6)
                 }
@@ -248,10 +248,10 @@ struct StudioNetworksCard: View {
                 Button { Haptics.tap(); open(count > 0) } label: {
                     HStack(spacing: 6) {
                         Text(verbatim: count > 0 ? String(format: Self.places(count).tr, count) : "Щиток и вся схема".tr)
-                            .maketFont(15, .bold, relativeTo: .subheadline)
+                            .maketFont(15, .semibold, relativeTo: .subheadline)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 12).frame(minHeight: 44)

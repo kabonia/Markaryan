@@ -244,7 +244,7 @@ struct NikaSettingsView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 StatusTag(consent.isGranted ? "Согласие дано" : "Нет согласия", kind: consent.isGranted ? .success : .neutral)
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -356,7 +356,7 @@ private struct AssistantVoicePicker: View {
     private func title(_ value: String, kind: String, chosen: Bool) -> some View {
         HStack(alignment: .top, spacing: 6) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: memory.name(voice: value)).maketFont(21, .black, relativeTo: .title3).foregroundStyle(Theme.ink)
+                Text(verbatim: memory.name(voice: value)).maketFont(21, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
                 Text(verbatim: kind.tr).captionStyle()
             }
             .lineLimit(typeSize > .xLarge ? 3 : 1)
@@ -375,8 +375,8 @@ private struct AssistantVoicePicker: View {
             if sounding { trial.stop() } else { trial.listen(value) }
         } label: {
             HStack(spacing: 7) {
-                Image(systemName: sounding ? "stop.fill" : "play.fill").font(.footnote.weight(.bold)).accessibilityHidden(true)
-                Text(verbatim: (sounding ? "Остановить" : "Послушать").tr).maketFont(16, .bold, relativeTo: .callout)
+                Image(systemName: sounding ? "stop.fill" : "play.fill").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                Text(verbatim: (sounding ? "Остановить" : "Послушать").tr).maketFont(16, .semibold, relativeTo: .callout)
             }
             .foregroundStyle(Theme.ink)
             .lineLimit(1)
@@ -392,7 +392,7 @@ private struct AssistantVoicePicker: View {
     @ViewBuilder private func chooseButton(_ value: String, chosen: Bool) -> some View {
         if chosen {
             Text("Выбран")
-                .maketFont(16, .bold, relativeTo: .callout)
+                .maketFont(16, .semibold, relativeTo: .callout)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .accessibilityHidden(true)
@@ -402,7 +402,7 @@ private struct AssistantVoicePicker: View {
                 HumanVoice.choose(value)
             } label: {
                 Text("Выбрать")
-                    .maketFont(16, .heavy, relativeTo: .callout)
+                    .maketFont(16, .semibold, relativeTo: .callout)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .frame(maxWidth: .infinity, minHeight: 48)
@@ -477,7 +477,7 @@ private struct NikaFactRow: View {
             .accessibilityAction(named: Text("Забыть")) { forget() }
             Button(action: forget) {
                 Image(systemName: "xmark")
-                    .font(.footnote.weight(.bold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.muted)
                     .frame(width: 34, height: 34)
                     .quietPlate()

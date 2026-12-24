@@ -477,13 +477,13 @@ private struct RoomHead: View {
         return Button { Haptics.tap(); expand() } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Макет и размеры").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Макет и размеры").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(verbatim: String(format: "стены %@, потолок %@".tr, Units.length(perimeter), Units.length(plan.ceilingHeight)))
                         .font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(.trailing, 20).frame(maxHeight: .infinity).contentShape(Rectangle())
         }
@@ -566,7 +566,7 @@ struct RoomWaitBar: View {
         Button { Haptics.tap(); open() } label: {
             VStack(spacing: 8) {
                 HStack {
-                    Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
                     if let startedAt { Text(startedAt, style: .timer).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted) }
                 }

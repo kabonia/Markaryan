@@ -71,7 +71,7 @@ struct RoomTemplatesView: View {
                 }
                 Spacer(minLength: 4)
                 // Видно, что карточка — кнопка: касание создаёт свою комнату из образца.
-                Text("Взять").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text("Взять").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                     .padding(.horizontal, 10).frame(minHeight: 32).quietPlate()
             }
         }

@@ -187,7 +187,7 @@ struct OpeningTypeSheet: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text((draft?.ownPrice == nil ? "Примерно, 2026" : "Ваша цена").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 Text(total > 0 ? (draft?.ownPrice == nil ? "≈ " : "") + CalculationEngine.money(total) : "—")
-                    .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText(value: total))
                     .animation(.snappy, value: total)
             }
@@ -566,7 +566,7 @@ private struct OpeningPresetsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Готовые наборы".tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+            Text("Готовые наборы".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(chips) { chip in
@@ -587,11 +587,11 @@ struct EntranceDoorChip: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 8) {
-                Image(systemName: "lock.shield").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                Image(systemName: "lock.shield").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 Text("Похоже, это входная").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
-                Text("Сделать входной").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent).lineLimit(1)
+                Text("Сделать входной").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .frame(minHeight: 44)
@@ -618,7 +618,7 @@ struct OpeningFormCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 .accessibilityAddTraits(.isHeader)
             content
             if let detail {
@@ -738,7 +738,7 @@ private struct WindowSashesCard: View {
 
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
-            Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
+            Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
                 .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
@@ -798,7 +798,7 @@ private struct SashCell: View {
                 .padding(8)
             Rectangle().strokeBorder(Theme.paperInk.opacity(0.7), lineWidth: 2)
             if AppLanguage.isRussian {
-                Text(OpeningLabels.sashLetter(sash)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.paperInk)
+                Text(OpeningLabels.sashLetter(sash)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.paperInk)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.white.opacity(0.9), in: MaketPlate())
                     .padding(.bottom, 6)
@@ -1042,7 +1042,7 @@ private struct DoorKitCard: View {
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(String(format: "Толщина стены: %lld см".tr, Int((thickness * 100).rounded())))
                 .font(.subheadline).foregroundStyle(Theme.inkSecondary).monospacedDigit()
-            Text("из скана".tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+            Text("из скана".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(Theme.accentTint, in: MaketPlate())
             Spacer(minLength: 8)
@@ -1061,7 +1061,7 @@ private struct DoorKitCard: View {
 
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
+            Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
                 .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
@@ -1091,7 +1091,7 @@ struct OpeningHints: View {
     var body: some View {
         let hints = Self.hints(segment: segment, plan: plan, city: city, latitude: latitude, house: house)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Подсказки".tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+            Text("Подсказки".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 .accessibilityAddTraits(.isHeader)
             ForEach(hints) { hint in
                 Label {
@@ -1252,14 +1252,14 @@ struct OpeningPriceCard: View {
         let labor = lines.reduce(0) { $0 + $1.labor }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Цена".tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Цена".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 Text((own ? "ваша цена" : "примерно").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Theme.accentTint, in: MaketPlate())
             }
             Text(total > 0 ? (own ? "" : "≈ ") + CalculationEngine.money(total) : "—")
-                .maketFont(30, .heavy, relativeTo: .title).monospacedDigit().tracking(-0.6).foregroundStyle(Theme.ink)
+                .maketFont(30, .semibold, relativeTo: .title).monospacedDigit().tracking(-0.6).foregroundStyle(Theme.ink)
             HStack(spacing: 10) {
                 part("Изделие и материалы", material)
                 part("Работа", labor)
@@ -1269,7 +1269,7 @@ struct OpeningPriceCard: View {
                     HStack {
                         Text(expanded ? "Скрыть расчёт".tr : "Из чего цена".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                         Spacer()
-                        Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                             .rotationEffect(.degrees(expanded ? 180 : 0))
                     }
                     .frame(minHeight: 36)
@@ -1296,7 +1296,7 @@ struct OpeningPriceCard: View {
     private func part(_ title: String, _ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1315,7 +1315,7 @@ private struct OpeningPriceLineRow: View {
                     .font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
             }
             Spacer(minLength: 8)
-            Text(CalculationEngine.money(line.total)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            Text(CalculationEngine.money(line.total)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
         }
         .accessibilityElement(children: .combine)
     }

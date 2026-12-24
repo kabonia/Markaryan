@@ -95,7 +95,7 @@ struct RoomRenameSheet: View {
 
     private func chip(_ item: RoomKind) -> some View {
         Button { choose(item) } label: {
-            Text(item.purposeTitle.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(kind == item)
+            Text(item.purposeTitle.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(kind == item)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityAddTraits(kind == item ? .isSelected : [])
@@ -211,12 +211,12 @@ struct RoomChoiceSheet: View {
                 image.frame(width: 68, height: 52).background(Theme.panelRaised)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(verbatim: title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                if on { Image(systemName: "checkmark").font(.headline.weight(.heavy)).foregroundStyle(Theme.accent).accessibilityHidden(true) }
+                if on { Image(systemName: "checkmark").font(.headline.weight(.semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true) }
             }
             .padding(.vertical, 8).frame(minHeight: 68)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }

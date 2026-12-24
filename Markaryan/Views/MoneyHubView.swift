@@ -88,7 +88,7 @@ struct MoneyHubView: View {
     private func start(_ entry: SmetaEntry) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Посчитайте ремонт за 2 минуты").maketFont(24, .black, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.onHero)
+                Text("Посчитайте ремонт за 2 минуты").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.onHero)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Сумма «от и до» по ценам вашего города").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
                 PrimaryButton(title: "Посчитать бесплатно", icon: "arrow.right") { open(.price) }
@@ -110,7 +110,7 @@ struct MoneyHubView: View {
     @ViewBuilder private var limitLink: some View {
         if store.moneyGauge.limit <= 0 {
             Button { Haptics.tap(); sheet = .limit } label: {
-                Text("Знаю, сколько готов потратить").font(.body.weight(.bold)).maketWordLink()
+                Text("Знаю, сколько готов потратить").font(.body.weight(.semibold)).maketWordLink()
                     .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -134,10 +134,10 @@ struct MoneyHubView: View {
                 HStack {
                     Text("Ремонт обойдётся").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onHeroMuted).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted).accessibilityHidden(true)
                 }
                 Text(verbatim: range.map { $0.high < 1 ? "У комнат нет размеров".tr : MoneyText.fromTo($0.low, $0.high) } ?? "Считаем…".tr)
-                    .maketFont(30, .black, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.onHero)
+                    .maketFont(30, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.onHero)
                     .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
                 Text("Начнёте тратить — здесь будет видно, сколько уже ушло").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -244,7 +244,7 @@ private struct MoneyDealCard: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: texts.caption).font(.subheadline.weight(.semibold)).foregroundStyle(isLate ? Theme.danger : Theme.muted)
-            Text(verbatim: texts.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(verbatim: texts.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

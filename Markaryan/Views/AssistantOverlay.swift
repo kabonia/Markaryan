@@ -743,7 +743,7 @@ private struct NikaHintCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Нажмите на шар и скажите, что сделать").maketFont(16, .heavy, relativeTo: .headline).foregroundStyle(Theme.ink)
+            Text("Нажмите на шар и скажите, что сделать").maketFont(16, .semibold, relativeTo: .headline).foregroundStyle(Theme.ink)
             Text("«Хочу ремонт в ванной»").maketFont(15, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -752,7 +752,7 @@ private struct NikaHintCard: View {
         .overlay(alignment: .topTrailing) {
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.muted)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -836,7 +836,7 @@ struct AssistantConversationsView: View {
             HStack(spacing: 6) {
                 Text(verbatim: item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 if item.id == model.currentConversation {
-                    Text("Сейчас").font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
+                    Text("Сейчас").font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
                 }
             }
             if let last = item.turns.last(where: { $0.role == "assistant" }) {
@@ -905,7 +905,7 @@ private struct AssistantConversationDetail: View {
             VStack(alignment: .leading, spacing: 3) {
                 if let photo = turn.photo { NikaTalkPhoto(name: photo, talk: id) }
                 if !mine {
-                    Text(verbatim: memory.name).font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
+                    Text(verbatim: memory.name).font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
                 }
                 Text(verbatim: turn.text).font(.body).foregroundStyle(Theme.ink).textSelection(.enabled)
             }

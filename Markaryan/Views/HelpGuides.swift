@@ -48,12 +48,12 @@ struct HelpLessonCard: View {
             ZStack {
                 Theme.panelRaised
                 if let poster { Image(uiImage: poster).resizable().scaledToFill().transition(.opacity) }
-                Image(systemName: "play.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.onAccent)
+                Image(systemName: "play.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 52, height: 52).background(Theme.fill, in: MaketPlate())
             }
             .frame(width: 220, height: 138)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-            Text(item.name.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(item.name.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading)
         }
         .frame(width: 220, alignment: .leading)
@@ -112,7 +112,7 @@ struct HelpGuideView: View {
 
     private func stepRow(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Text(verbatim: String(number)).font(.headline.weight(.black)).foregroundStyle(Theme.onAccent)
+            Text(verbatim: String(number)).font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 36, height: 36).background(Theme.fill, in: MaketPlate())
             Text(text.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)

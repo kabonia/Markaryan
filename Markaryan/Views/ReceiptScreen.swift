@@ -245,7 +245,7 @@ struct ReceiptScreen: View {
             MaketEmptyState(clip: "receipt", title: "Снимите чек целиком", text: "Чтобы были видны сумма и QR‑код. С кодом — бесплатно и сразу.")
             SourcePicker(camera: "Снять чек") { picked in if let image = picked.first?.image { take(image) } }
             Button { wipe(); withAnimation(.snappy) { step = .result } } label: {
-                Text("Вписать сумму самому").font(.body.weight(.bold)).maketWordLink().frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                Text("Вписать сумму самому").font(.body.weight(.semibold)).maketWordLink().frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -317,7 +317,7 @@ struct ReceiptScreen: View {
             SourcePicker(camera: "Снять чек", more: "Другое фото") { picked in if let image = picked.first?.image { take(image) } }
         case .ready, nil:
             VStack(alignment: .leading, spacing: 6) {
-                Text("QR‑кода не видно").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text("QR‑кода не видно").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                 Text("Прочитаем сумму, магазин и покупки по фото — или впишите сумму сами.").captionStyle()
             }
             SourcePicker(camera: "Снять чек", more: "Другое фото") { picked in if let image = picked.first?.image { take(image) } }
@@ -451,7 +451,7 @@ struct ReceiptScreen: View {
         if let twin, !isOther { ReceiptTwinCard(twin: twin, isSame: $isSame, isOther: $isOther) }
         if asksArticle, !isDuplicate {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Куда записать").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text("Куда записать").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 ArticleChips(selected: $article, suggested: hint)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -501,7 +501,7 @@ struct ReceiptScreen: View {
 
     private func warning(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title.tr, systemImage: "exclamationmark.circle").font(.body.weight(.bold)).foregroundStyle(Theme.warning)
+            Label(title.tr, systemImage: "exclamationmark.circle").font(.body.weight(.semibold)).foregroundStyle(Theme.warning)
             Text(text.tr).captionStyle()
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -530,8 +530,8 @@ struct ReceiptScreen: View {
         let places = store.ledger.recorded(saved.receipt).itemIDs.compactMap { store.ledger.item($0)?.displayTitle }.joined(separator: ", ")
         VStack(alignment: .leading, spacing: 8) {
             Label(payment == nil ? "Записано в «Потрачено»" : "Чек приложен к платежу", systemImage: "checkmark.circle.fill")
-                .font(.headline.weight(.heavy)).foregroundStyle(Theme.success)
-            Text(verbatim: CalculationEngine.money(saved.receipt.total)).maketFont(38, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+                .font(.headline.weight(.semibold)).foregroundStyle(Theme.success)
+            Text(verbatim: CalculationEngine.money(saved.receipt.total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
             if !places.isEmpty { Text(verbatim: places).captionStyle() }
         }
@@ -604,7 +604,7 @@ struct ReceiptTwinCard: View {
         let words = [twin.date?.moneyDay ?? "", twin.what.isEmpty ? twin.payee : twin.what].filter { !$0.isEmpty }.joined(separator: " · ")
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Похоже, эта покупка уже записана").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Похоже, эта покупка уже записана").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: CalculationEngine.money(twin.total) + (words.isEmpty ? "" : " · " + words)).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .fixedSize(horizontal: false, vertical: true)

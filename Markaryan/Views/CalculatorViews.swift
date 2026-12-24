@@ -112,7 +112,7 @@ struct CalculatorTile: View {
                         .accessibilityLabel(Text("Есть сохранённые размеры"))
                 }
             }
-            Text(kind.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(kind.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(kind.title.tr.wordLines == 1 ? 1 : nil).minimumScaleFactor(0.8)
             Text(kind.summary.tr).font(.subheadline).foregroundStyle(Theme.muted)
         }
@@ -346,9 +346,9 @@ struct CalculatorView: View {
 
     private func measuredFace(_ title: String, menu: Bool) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "viewfinder").font(.body.weight(.bold))
-            Text(title).font(.body.weight(.bold)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            if menu { Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.bold)) }
+            Image(systemName: "viewfinder").font(.body.weight(.semibold))
+            Text(title).font(.body.weight(.semibold)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            if menu { Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)) }
         }
         .foregroundStyle(Theme.accentDeep)
         .padding(.horizontal, 14).frame(minHeight: 52)
@@ -381,7 +381,7 @@ struct CalculatorView: View {
             HStack {
                 TextField(optional ? "Не учитывать".tr : "0", text: Binding(get: { values[field.id] ?? "" }, set: { update(field.id, $0) }))
                     .keyboardType(.decimalPad).focused($focusedField, equals: field.id)
-                    .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(faded ? Theme.faint : Theme.ink)
+                    .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(faded ? Theme.faint : Theme.ink)
                     .accessibilityLabel(Text(field.title.tr + ", " + field.unit.tr))
                 Text(field.unit.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
@@ -462,7 +462,7 @@ struct CalculatorView: View {
                 } else if fit == nil || fit?.missing.isEmpty == false { searchRow(result, owner: owner, count: fit?.missing.count ?? result.purchasableLines(for: kind).count) }
                 if let failure = prices.failures[owner] {
                     Label(failure.text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
-                    if failure.needsTopUp { PlaceLink(place: .credits) { Text("Пополнить").font(.subheadline.weight(.bold)).maketWordLink() } }
+                    if failure.needsTopUp { PlaceLink(place: .credits) { Text("Пополнить").font(.subheadline.weight(.semibold)).maketWordLink() } }
                 }
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -470,7 +470,7 @@ struct CalculatorView: View {
     }
 
     @ViewBuilder private func foundPrices(_ fit: MaterialPriceFit) -> some View {
-        Text(MoneyText.short(fit.total)).maketFont(30, .black, relativeTo: .title, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
+        Text(MoneyText.short(fit.total)).maketFont(30, .semibold, relativeTo: .title, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
         ForEach(fit.rows) { row in
             VStack(alignment: .leading, spacing: 4) {
                 PriceRow(row.name, text: row.hasPrice ? MoneyText.full(row.total) : "не нашли".tr, separator: false)
@@ -533,9 +533,9 @@ struct CalculatorView: View {
         VStack(spacing: 8) {
             if let result {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(Self.headline(result, kind: kind)).font(.body.weight(.heavy)).foregroundStyle(isExample ? Theme.muted : Theme.ink)
+                    Text(Self.headline(result, kind: kind)).font(.body.weight(.semibold)).foregroundStyle(isExample ? Theme.muted : Theme.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if let total = result.total { Text(MoneyText.short(total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(isExample ? Theme.muted : Theme.ink) }
+                    if let total = result.total { Text(MoneyText.short(total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(isExample ? Theme.muted : Theme.ink) }
                 }
                 .lineLimit(2).minimumScaleFactor(0.8)
                 PrimaryButton(title: saved ? "Сохранено в «Мои расчёты»" : "Сохранить расчёт", icon: saved ? "checkmark" : "bookmark") { save() }.disabled(saved)
@@ -606,12 +606,12 @@ struct CalculationResultPanel: View {
 
     private func hero(_ first: ResultLine) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let example { Text(example).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent) }
+            if let example { Text(example).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
             Text(first.label.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(CalculationEngine.format(first.value)).maketFont(42, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4)
+                Text(CalculationEngine.format(first.value)).maketFont(42, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4)
                     .contentTransition(.numericText(value: first.value)).minimumScaleFactor(0.5).lineLimit(1)
-                Text(first.unit.tr).font(.title3.weight(.bold))
+                Text(first.unit.tr).font(.title3.weight(.semibold))
             }
             .foregroundStyle(example == nil ? Theme.ink : Theme.muted)
             if let cost = result.cost { sum("Материалы", cost) }
@@ -628,7 +628,7 @@ struct CalculationResultPanel: View {
         HStack(alignment: .firstTextBaseline) {
             Text(title.tr).font(.body).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
-            Text(MoneyText.full(value)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).contentTransition(.numericText(value: value))
+            Text(MoneyText.full(value)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).contentTransition(.numericText(value: value))
         }
     }
 }
@@ -743,12 +743,12 @@ private struct CalculationHistoryRow: View {
         HStack(spacing: 12) {
             GradientIconTile(item.kind.icon, size: 48, clip: item.kind.clip)
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.kind.title.tr).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(item.kind.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(CalculatorView.headline(item.result, kind: item.kind)).font(.subheadline).foregroundStyle(Theme.ink)
                 Text([item.object, item.date.formatted(date: .abbreviated, time: .omitted)].joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let total = item.result.total { Text(MoneyText.short(total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink) }
+            if let total = item.result.total { Text(MoneyText.short(total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink) }
         }
         .padding(.vertical, 4)
     }

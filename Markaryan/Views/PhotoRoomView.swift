@@ -61,7 +61,7 @@ struct PhotoRoomView: View {
         Menu {
             Button { again() } label: { Label("Другая комната", systemImage: "plus") }
             Button(role: .destructive) { remove(record.id) } label: { Label("Удалить", systemImage: "trash") }
-        } label: { Text("Ещё").font(.callout.weight(.heavy)).frame(minWidth: 44, minHeight: 44) }
+        } label: { Text("Ещё").font(.callout.weight(.semibold)).frame(minWidth: 44, minHeight: 44) }
     }
 
     private func again() {
@@ -128,7 +128,7 @@ struct PhotoRoomView: View {
                 HStack(alignment: .top, spacing: 14) {
                     MaketShelfClipIcon(name: "photomeasure", size: 84, playing: true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Снимите комнату из угла").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                        Text("Снимите комнату из угла").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text("Чтобы были видны пол, потолок и дверь. ИИ оценит размеры, вы поправите.").font(.body).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -191,7 +191,7 @@ struct PhotoRoomView: View {
     @ViewBuilder private func unread(_ record: RoomSizesRecord) -> some View {
         let failure = sizes.failures[record.id], other = failure?.needsNewPhotos == true
         VStack(alignment: .leading, spacing: 14) {
-            Text("Размеры ещё не оценили").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+            Text("Размеры ещё не оценили").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
             PageStrip(images: images(record))
             if let failure { FailureNote(failure) }
             if other {
@@ -233,7 +233,7 @@ struct PhotoRoomView: View {
     private func openings(_ record: RoomSizesRecord) -> some View {
         let drafts = record.drafts
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Проверьте место окон и дверей").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("Проверьте место окон и дверей").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             Text(verbatim: count(record)).font(.subheadline).foregroundStyle(Theme.muted).padding(.bottom, 6)
             ForEach(drafts) { draft in
                 MaketActionRow(symbol: draft.kind == .window ? "window.vertical.closed" : "door.left.hand.closed", title: draft.title,

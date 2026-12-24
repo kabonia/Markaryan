@@ -319,7 +319,7 @@ struct MeshEditorView: View {
                 .glassSurface(in: MaketPlate())
             Spacer()
             Button { save() } label: {
-                Text("Сохранить").font(.headline.weight(.heavy))
+                Text("Сохранить").font(.headline.weight(.semibold))
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .maketActionPlate(model.changed)
             }
@@ -369,7 +369,7 @@ struct MeshEditorView: View {
                     Button { tool = item; model.notice = nil; Haptics.selection() } label: {
                         VStack(spacing: 6) {
                             Image(systemName: item.icon).font(.system(size: 20, weight: .semibold)).frame(height: 24)
-                            Text(item.title.tr).font(.footnote.weight(.bold))
+                            Text(item.title.tr).font(.footnote.weight(.semibold))
                                 .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                         }
                         .foregroundStyle(tool == item ? Theme.onAccent : Theme.ink)

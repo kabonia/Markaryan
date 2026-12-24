@@ -134,7 +134,7 @@ struct FilesView: View {
         let on = shelf == value
         return Button { Haptics.selection(); withAnimation(.snappy) { shelf = value }; selected = [] } label: {
             HStack(spacing: 6) {
-                Text(title.tr).font(.subheadline.weight(.bold))
+                Text(title.tr).font(.subheadline.weight(.semibold))
                 if count > 0 { Text(verbatim: "\(count)").font(.subheadline).monospacedDigit() }
             }
             .padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
@@ -150,7 +150,7 @@ struct FilesView: View {
         } label: {
             HStack(spacing: 6) {
                 Text(roomName(room) ?? "Все комнаты".tr).font(.headline).foregroundStyle(Theme.ink)
-                Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             .frame(minHeight: 44).contentShape(Rectangle())
         }
@@ -229,7 +229,7 @@ struct FilesView: View {
                         Text("Рендеры прогулок").font(.headline).foregroundStyle(Theme.ink)
                         Text(verbatim: "\(minor.count)").font(.subheadline).foregroundStyle(Theme.muted)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.down").font(.subheadline.weight(.black)).rotationEffect(.degrees(shown ? 180 : 0)).foregroundStyle(Theme.ink)
+                        Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).rotationEffect(.degrees(shown ? 180 : 0)).foregroundStyle(Theme.ink)
                     }
                     .padding(.horizontal, 14).frame(minHeight: 52).softCard()
                 }

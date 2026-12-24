@@ -21,7 +21,7 @@ struct SketchNameChips: View {
                 ForEach(SketchRoomNames.all, id: \.self) { key in
                     let title = key.tr
                     Button { Haptics.selection(); pick(title) } label: {
-                        Text(title).font(.subheadline.weight(.bold))
+                        Text(title).font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 13).frame(minHeight: 44)
                             .maketChoice(current == title)
                     }
@@ -88,7 +88,7 @@ private struct SketchLengthField: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .fieldSurface(12, focused: focused)
             Button { commit() } label: {
-                Text("Задать").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                Text("Задать").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16).frame(minHeight: 48)
                     .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -115,7 +115,7 @@ struct SketchPointsPanel: View {
         SketchCard {
             HStack {
                 Label(String(format: "Углов: %d".tr, points.count), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer()
                 if points.count >= 2 {
                     Text(Units.length(points[points.count - 2].distance(to: points[points.count - 1])))
@@ -284,7 +284,7 @@ struct SketchSelectionPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label(names.side(side.number).map(MaketWalls.title) ?? "Перегородка".tr, systemImage: "line.diagonal")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                     Spacer()
                     Text(Units.length(side.length)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.accent)
                 }
@@ -336,7 +336,7 @@ struct SketchSelectionPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label(title.tr, systemImage: segment.kind == .window ? "window.vertical.closed" : "door.left.hand.open")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer()
                     Text(Units.length(width)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.accent)
                 }
@@ -591,7 +591,7 @@ struct SketchSettingsSheet: View {
                                 ForEach(Sketch.wallThicknesses, id: \.self) { t in
                                     let on = abs(sketch.wallThickness - t) < 1e-9
                                     Button { _ = edit(nil) { s in s.wallThickness = t }; Haptics.selection() } label: {
-                                        Text(thicknessTitle(t)).font(.subheadline.weight(.bold)).monospacedDigit()
+                                        Text(thicknessTitle(t)).font(.subheadline.weight(.semibold)).monospacedDigit()
                                             .padding(.horizontal, 14).frame(minHeight: 44)
                                             .maketChoice(on)
                                     }
@@ -649,7 +649,7 @@ struct SketchSettingsSheet: View {
 
     private func chip(_ title: String, icon: String, danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(danger ? Theme.danger : Theme.ink)
+            Label(title.tr, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(danger ? Theme.danger : Theme.ink)
                 .lineLimit(title.tr.wordLines).minimumScaleFactor(0.8)
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48)
                 .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -659,7 +659,7 @@ struct SketchSettingsSheet: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             content()
         }
         .padding(14)
@@ -738,7 +738,7 @@ struct SketchCoach: View {
         ZStack {
             Theme.heroShade.opacity(0.5).ignoresSafeArea().onTapGesture(perform: done)
             VStack(alignment: .leading, spacing: 14) {
-                Text("Рисуйте, как на бумаге").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                Text("Рисуйте, как на бумаге").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                 row("scribble.variable", "Обведите комнату пальцем", "Стены выпрямятся, углы станут прямыми. Не страшно, если криво.")
                 row("ruler", "Впишите точный размер", "Нажмите на стену и впишите длину по рулетке — план подстроится.")
                 row("rectangle.righthalf.inset.filled.arrow.right", "Квартира и дом", "Рисуйте следующую комнату рядом — она примагнитится через стену. Этажи — кнопкой сверху.")
@@ -758,7 +758,7 @@ struct SketchCoach: View {
                 .frame(width: 36, height: 36)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(text.tr).font(.footnote).foregroundStyle(Theme.muted)
             }
         }

@@ -63,7 +63,7 @@ struct MaketSettingsView: View {
     private var unitsLabel: some View {
         HStack(spacing: 12) {
             GradientIconTile("ruler", size: 48)
-            Text("Единицы").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize()
+            Text("Единицы").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize()
         }
     }
 
@@ -94,7 +94,7 @@ private struct TextSizeHint: View {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Крупный текст")
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Настройки iPhone → Экран и яркость → Размер текста").font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                    Text("Настройки iPhone → Экран и яркость → Размер текста").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("Приложение подстроится само. Ещё крупнее — в разделе «Универсальный доступ».").font(.body).foregroundStyle(Theme.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -155,7 +155,7 @@ struct MaketNotificationsView: View {
             HStack(spacing: 12) {
                 GradientIconTile(kind.symbol, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(kind.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(kind.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(kind.detail.tr).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -174,7 +174,7 @@ struct MaketNotificationsView: View {
                 HStack(spacing: 12) {
                     GradientIconTile("moon", size: 44)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Не беспокоить").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text("Не беспокоить").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text("22:00–8:00 — без звука").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                 }
@@ -260,7 +260,7 @@ struct MaketPermissionsView: View {
             GradientIconTile(access.symbol, size: 44)
             layout {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(access.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(access.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(access.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -289,7 +289,7 @@ struct MaketPermissionsView: View {
 
     private func small(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(minHeight: 44).quietPlate()
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))

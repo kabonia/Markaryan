@@ -315,7 +315,7 @@ struct ContractHero: View {
         VStack(alignment: .leading, spacing: 14) {
             track
             VStack(alignment: .leading, spacing: 2) {
-                Text(CalculationEngine.money(contract.price)).maketFont(36, .black, relativeTo: .largeTitle, digits: true).tracking(-0.8)
+                Text(CalculationEngine.money(contract.price)).maketFont(36, .semibold, relativeTo: .largeTitle, digits: true).tracking(-0.8)
                     .foregroundStyle(Theme.onHero).lineLimit(1).minimumScaleFactor(0.6)
                 Text(terms).font(.subheadline.weight(.medium)).foregroundStyle(Theme.onHeroMuted)
             }
@@ -378,10 +378,10 @@ struct ContractNotice: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label { Text(text).font(.subheadline.weight(.semibold)) } icon: { Image(systemName: symbol).font(.subheadline.weight(.bold)) }
+            Label { Text(text).font(.subheadline.weight(.semibold)) } icon: { Image(systemName: symbol).font(.subheadline.weight(.semibold)) }
                 .foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
             if let button, let action {
-                Button(button.tr) { Haptics.tap(); action() }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
+                Button(button.tr) { Haptics.tap(); action() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             }
         }
         .padding(14)
@@ -420,7 +420,7 @@ struct ContractPaper: View {
             ForEach(document.sections) { section in part(section) }
             Rectangle().fill(Theme.paperStroke).frame(height: 1)
             ForEach(document.parties.indices, id: \.self) { index in party(document.parties[index], isOwner: index == 0) }
-            Text(document.warning).font(.subheadline.weight(.bold)).foregroundStyle(Theme.paperInk).fixedSize(horizontal: false, vertical: true)
+            Text(document.warning).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperInk).fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -433,9 +433,9 @@ struct ContractPaper: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle().fill(Theme.fill).frame(width: 44, height: 5).accessibilityHidden(true)
-            Text(document.title).maketFont(25, .black, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.paperInk).accessibilityAddTraits(.isHeader)
+            Text(document.title).maketFont(25, .semibold, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.paperInk).accessibilityAddTraits(.isHeader)
             Text(document.subtitle).font(.subheadline.weight(.medium)).foregroundStyle(Theme.paperMuted)
-            Text([document.place, document.date].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline.weight(.bold)).foregroundStyle(Theme.paperInk)
+            Text([document.place, document.date].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperInk)
             Text(document.preamble).font(.body).foregroundStyle(Theme.paperInk).padding(.top, 4)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -444,7 +444,7 @@ struct ContractPaper: View {
     private func part(_ section: ContractDocument.Section) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(section.number). " + section.title).font(.title3.weight(.black)).foregroundStyle(Theme.paperInk)
+                Text("\(section.number). " + section.title).font(.title3.weight(.semibold)).foregroundStyle(Theme.paperInk)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 if let edit, let step = section.step {
@@ -473,7 +473,7 @@ struct ContractPaper: View {
         switch block {
         case .clause(let number, let text):
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(number).font(.subheadline.weight(.bold)).foregroundStyle(Theme.paperMuted).frame(minWidth: 30, alignment: .leading)
+                Text(number).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperMuted).frame(minWidth: 30, alignment: .leading)
                 Text(text).font(.body).foregroundStyle(Theme.paperInk).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
@@ -495,14 +495,14 @@ struct ContractPaper: View {
         let hasSum = table.kind == .payments || table.columns.last?.isRight == true && table.total != nil
         let details = cells.dropFirst(2).dropLast(hasSum ? 1 : 0).filter { !$0.isEmpty && $0 != "—" }.joined(separator: " · ")
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(cells[0]).font(.footnote.weight(.bold)).foregroundStyle(Theme.paperMuted).frame(minWidth: 18, alignment: .leading)
+            Text(cells[0]).font(.footnote.weight(.semibold)).foregroundStyle(Theme.paperMuted).frame(minWidth: 18, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(cells[1]).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperInk)
                 if !details.isEmpty { Text(details).font(.footnote).foregroundStyle(Theme.paperMuted) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 6)
-            if hasSum, let sum = cells.last { Text(sum).font(.subheadline.weight(.bold)).foregroundStyle(Theme.paperInk).lineLimit(1).fixedSize() }
+            if hasSum, let sum = cells.last { Text(sum).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperInk).lineLimit(1).fixedSize() }
         }
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)
@@ -514,7 +514,7 @@ struct ContractPaper: View {
             Spacer(minLength: 8)
             Text(cells.last ?? "")
         }
-        .font(.subheadline.weight(.black)).foregroundStyle(Theme.paperInk)
+        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperInk)
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(Theme.accentTint)
         .padding(.horizontal, -12)
@@ -524,7 +524,7 @@ struct ContractPaper: View {
     private func party(_ party: ContractDocument.Party, isOwner: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(party.role).font(.footnote.weight(.bold)).foregroundStyle(Theme.paperMuted)
+                Text(party.role).font(.footnote.weight(.semibold)).foregroundStyle(Theme.paperMuted)
                 Spacer(minLength: 4)
                 if let edit {
                     Button("Изменить") { Haptics.tap(); edit(.master, isOwner ? .owner : nil) }
@@ -532,7 +532,7 @@ struct ContractPaper: View {
                         .accessibilityLabel(String(format: "Изменить: %@".tr, party.role))
                 }
             }
-            Text(party.name).font(.headline.weight(.heavy)).foregroundStyle(Theme.paperInk)
+            Text(party.name).font(.headline.weight(.semibold)).foregroundStyle(Theme.paperInk)
             ForEach(party.lines.indices, id: \.self) { index in Text(party.lines[index]).font(.subheadline).foregroundStyle(Theme.paperInk) }
         }
         .fixedSize(horizontal: false, vertical: true)

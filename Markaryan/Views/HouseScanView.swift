@@ -161,7 +161,7 @@ private struct HouseScanWalkView: View {
     private var header: some View {
         HStack(spacing: 10) {
             CircleGlassButton("xmark", label: "Закрыть") { close() }
-            Text(title.tr).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
+            Text(title.tr).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
             // Памятка — про обход с камерой: там, где снять нельзя, она ни к чему.
@@ -297,7 +297,7 @@ private struct HouseScanWalkView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .accessibilityHidden(true)
                 Text("Обойдите дом с камерой — получите макет с размерами стен, окон и крыши.")
-                    .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    .font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
                     Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.accentDeep)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -325,7 +325,7 @@ private struct HouseScanWalkView: View {
         HouseCard("Как снимать") {
             ForEach(Self.steps.indices, id: \.self) { index in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: "\(index + 1)").font(.subheadline.weight(.black)).foregroundStyle(Theme.onAccent)
+                    Text(verbatim: "\(index + 1)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 26, height: 26).background(Theme.fill, in: MaketPlate())
                     Text(Self.steps[index].tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
@@ -349,7 +349,7 @@ private struct HouseScanWalkView: View {
 
     private func use(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -477,7 +477,7 @@ private struct HouseScanWalkView: View {
         let short = walls < 85 || roof < 50
         return VStack(alignment: .leading, spacing: 10) {
             Label(String(format: "Снято: стены %lld %%, крыша %lld %%".tr, walls, roof), systemImage: short ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                .font(.headline.weight(.heavy)).foregroundStyle(short ? Theme.warning : Theme.success)
+                .font(.headline.weight(.semibold)).foregroundStyle(short ? Theme.warning : Theme.success)
             if short {
                 Text(walls < 85 ? "Часть стен не снята — макет будет неполным." : "Крыша снята мало — поднимите камеру на скаты и фронтоны.")
                     .font(.subheadline).foregroundStyle(Theme.ink)
@@ -493,7 +493,7 @@ private struct HouseScanWalkView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     scanSummary
-                    Text("Измерили стену рулеткой? Впишите — сверим масштаб.").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Измерили стену рулеткой? Впишите — сверим масштаб.").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     TextField("Длина любой стены по низу, м", text: $controlText)
                         .keyboardType(.decimalPad).focused($typing).font(.body.monospacedDigit()).padding(14).fieldSurface(14, focused: !controlText.isEmpty)
@@ -623,7 +623,7 @@ struct ScanPercentChip: View {
     var body: some View {
         let percent = Int((min(1, max(0, value)) * 100).rounded())
         HStack(spacing: 7) {
-            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+            Image(systemName: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
                 .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
             Text("\(percent) %").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.7))

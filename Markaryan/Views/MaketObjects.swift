@@ -64,7 +64,7 @@ struct MaketObjectArchiveView: View {
                 Menu {
                     Button(role: .destructive) { deleting = object } label: { Label("Удалить", systemImage: "trash") }
                 } label: {
-                    Image(systemName: "ellipsis").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Image(systemName: "ellipsis").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .frame(width: 44, height: 56).contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + object.displayName))

@@ -72,7 +72,7 @@ struct ObjectChoiceList: View {
                     .submitLabel(.done)
                     .onSubmit(create)
                 Button(action: create) {
-                    Text("Создать").font(.headline.weight(.heavy)).padding(.horizontal, 18).frame(minHeight: 50).maketActionPlate(!clean.isEmpty)
+                    Text("Создать").font(.headline.weight(.semibold)).padding(.horizontal, 18).frame(minHeight: 50).maketActionPlate(!clean.isEmpty)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.97))
                 .disabled(clean.isEmpty)

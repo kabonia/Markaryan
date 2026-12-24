@@ -24,7 +24,7 @@ struct ShopAnswerCard: View {
                 ShopOption(caption: advice.lowest ? "По самым низким ценам" : "В нескольких магазинах — дешевле", name: ShopWords.shops(many.parts.count),
                            plan: many, count: advice.count, on: isChoice ? variant == .many : nil) { pick(.many) }
             }
-            if let difference { Text(verbatim: difference).font(.headline.weight(.heavy)).foregroundStyle(Theme.accent) }
+            if let difference { Text(verbatim: difference).font(.headline.weight(.semibold)).foregroundStyle(Theme.accent) }
             if let warning { Label(warning, systemImage: "exclamationmark.triangle").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning) }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -112,11 +112,11 @@ private struct ShopOption: View {
     }
 
     private var title: some View {
-        Text(verbatim: name).maketFont(22, .black, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
+        Text(verbatim: name).maketFont(22, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
     }
 
     private var sum: some View {
-        Text(verbatim: ShopWords.money(plan.total)).maketFont(26, .black, relativeTo: .title).tracking(-0.8).monospacedDigit()
+        Text(verbatim: ShopWords.money(plan.total)).maketFont(26, .semibold, relativeTo: .title).tracking(-0.8).monospacedDigit()
             .foregroundStyle(Theme.onHero).lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText(value: plan.total))
     }
 
@@ -157,7 +157,7 @@ struct ShopFailureCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text((failure.needsTopUp ? "Не хватает кредитов" : "Поиск не получился").tr).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    Text((failure.needsTopUp ? "Не хватает кредитов" : "Поиск не получился").tr).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                     Text(verbatim: failure.text).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,10 +179,10 @@ struct ShopFoundCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: found.priced > 0 ? "checkmark.circle.fill" : "magnifyingglass").font(.title3.weight(.bold))
+            Image(systemName: found.priced > 0 ? "checkmark.circle.fill" : "magnifyingglass").font(.title3.weight(.semibold))
                 .foregroundStyle(found.priced > 0 ? Theme.success : Theme.muted).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: ShopSearch.text(found)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: ShopSearch.text(found)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let note = found.note { Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted) }
                 if found.skipped > 0 {
                     Text(verbatim: String(format: "Не успели посмотреть: %@. Они остались для следующего поиска.".tr, ShopWords.items(found.skipped)))
@@ -203,7 +203,7 @@ struct ShopCloseButton: View {
     let action: () -> Void
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 36, height: 36).quietPlate(in: Circle()).tapArea(4)
+            Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 36, height: 36).quietPlate(in: Circle()).tapArea(4)
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityLabel(Text("Скрыть"))
@@ -226,7 +226,7 @@ struct ShopNoteCard<Action: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title.tr).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text(title.tr).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                 Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -251,7 +251,7 @@ struct ShopQuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Это тот же товар?").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text("Это тот же товар?").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
                 line("В чеке: %@", price.product + ", " + ShopWords.each(price.price, package, unit: need.unit))
                 Text(verbatim: price.shop.title + " · " + ShopWords.source(price)).font(.subheadline).foregroundStyle(Theme.muted)
                 line("В закупке: %@", need.name.trNumbers)
@@ -290,9 +290,9 @@ struct ShopScoreRow: View {
         Button { Haptics.tap(); action() } label: {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: score.shop.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(verbatim: score.shop.title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(verbatim: ShopWords.money(score.total)).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(verbatim: ShopWords.money(score.total)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
                 }
                 MaketRuler(progress: Double(score.items) / Double(max(count, 1)), height: 14).accessibilityHidden(true)
@@ -337,7 +337,7 @@ struct ShopRowCard: View {
             Button { Haptics.tap(); open() } label: {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: row.need.name.trNumbers).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text(verbatim: row.need.name.trNumbers).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(verbatim: ShopWords.need(row.need)).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -404,10 +404,10 @@ struct ShopOfferButton: View {
         .accessibilityHint(Text("Купить здесь"))
     }
 
-    private var name: some View { Text(verbatim: offer.shop.title).font(.body.weight(.bold)).foregroundStyle(Theme.ink) }
+    private var name: some View { Text(verbatim: offer.shop.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink) }
 
     private var sum: some View {
-        Text(verbatim: ShopWords.money(offer.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1)
+        Text(verbatim: ShopWords.money(offer.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1)
     }
 
     /// Метка: русский ключ и вид.
@@ -435,12 +435,12 @@ struct ShopUnpricedRow: View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: row.need.name.trNumbers).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(verbatim: row.need.name.trNumbers).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(verbatim: details).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text("Вписать цену").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 40).quietPlate()
+                Text("Вписать цену").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 40).quietPlate()
             }
             .padding(.vertical, 12)
             .contentShape(Rectangle())
@@ -465,7 +465,7 @@ struct ShopApplyButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 1) {
-                Text((plan.parts.count > 1 ? "Разложить по магазинам" : "Купить всё здесь").tr).maketFont(19, .heavy).tracking(-0.2)
+                Text((plan.parts.count > 1 ? "Разложить по магазинам" : "Купить всё здесь").tr).maketFont(19, .semibold).tracking(-0.2)
                 Text(verbatim: note).font(.subheadline.weight(.semibold))
             }
             .lineLimit(1).minimumScaleFactor(0.7)
@@ -497,7 +497,7 @@ struct ShopDoneButtons: View {
             HStack(spacing: 10) {
                 openButton
                 ShareLink(item: message) {
-                    Image(systemName: "square.and.arrow.up").font(.title3.weight(.bold)).frame(width: 60).maketButtonPlate(.second, wide: true).frame(width: 64)
+                    Image(systemName: "square.and.arrow.up").font(.title3.weight(.semibold)).frame(width: 60).maketButtonPlate(.second, wide: true).frame(width: 64)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .accessibilityLabel(Text("Отправить"))

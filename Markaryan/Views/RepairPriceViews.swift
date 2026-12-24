@@ -173,7 +173,7 @@ struct RepairQuoteView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                 ForEach(RepairQuote.Place.allCases) { place in
                     Button { Haptics.selection(); withAnimation(.snappy) { input.place = place } } label: {
-                        Text(place.title.tr).font(.subheadline.weight(.bold)).multilineTextAlignment(.center)
+                        Text(place.title.tr).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 8)
                             .maketChoice(input.place == place)
                     }
@@ -185,7 +185,7 @@ struct RepairQuoteView: View {
                 Text("Площадь, м²").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 TextField("", text: $areaText, prompt: Text(verbatim: CalculationEngine.inputText(input.place.sample)))
                     .keyboardType(.decimalPad).focused($typing)
-                    .maketFont(24, .heavy, relativeTo: .title2, digits: true)
+                    .maketFont(24, .semibold, relativeTo: .title2, digits: true)
                     .padding(.horizontal, 14).frame(minHeight: 56).fieldSurface(14, focused: typing)
                     .accessibilityLabel(Text("Площадь, м²"))
                 // Пустое поле — не ошибка: причину пишет закрытая кнопка внизу.
@@ -213,13 +213,13 @@ struct RepairQuoteView: View {
         let on = item.tier == tier
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.tier.title.tr).font(.headline.weight(.heavy))
+                Text(item.tier.title.tr).font(.headline.weight(.semibold))
                 Text(item.tier.plainDetail.tr).font(.subheadline).foregroundStyle(on ? Theme.onAccent.opacity(0.8) : Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(MoneyText.short(item.total.typical)).font(.headline.weight(.heavy)).monospacedDigit()
+            Text(MoneyText.short(item.total.typical)).font(.headline.weight(.semibold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -296,7 +296,7 @@ struct QuoteSumCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text((heading ?? (quote.isTurnkey ? "Под ключ" : "Отделка")).tr).font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text((heading ?? (quote.isTurnkey ? "Под ключ" : "Отделка")).tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if !quote.finishText.isEmpty {
                     Text(quote.finishText).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
@@ -353,7 +353,7 @@ struct MoneyHeadline: View {
     private func part(_ word: String, _ sum: String, size: CGFloat) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(word.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(sum).maketFont(size, .black, relativeTo: .title, digits: true).tracking(-1).lineLimit(1).minimumScaleFactor(0.6)
+            Text(sum).maketFont(size, .semibold, relativeTo: .title, digits: true).tracking(-1).lineLimit(1).minimumScaleFactor(0.6)
         }
     }
 }
@@ -376,7 +376,7 @@ struct WorksMaterialsBars: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
-                Text(MoneyText.span(sum.low, sum.high)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(MoneyText.span(sum.low, sum.high)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             GeometryReader { geo in

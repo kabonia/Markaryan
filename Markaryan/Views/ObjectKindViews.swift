@@ -216,7 +216,7 @@ struct ObjectKindAskChip: View {
             store.dismissKindAsk()
         } label: {
             Image(systemName: "xmark")
-                .font(.footnote.weight(.bold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -259,10 +259,10 @@ struct ObjectKindAskChip: View {
             if let kind = item.kind { answer(kind) } else { withAnimation { changing = true } }
         } label: {
             HStack(spacing: 6) {
-                if icon { Image(systemName: item.icon).font(.footnote.weight(.bold)) }
+                if icon { Image(systemName: item.icon).font(.footnote.weight(.semibold)) }
                 Text(item.title.tr).lineLimit(1).fixedSize()
             }
-            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background { MaketChoicePlate(selected: false) }
@@ -319,7 +319,7 @@ struct ObjectKindAskChip: View {
             Button {
                 store.kindNotice = nil
             } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 36, height: 44)
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 36, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))

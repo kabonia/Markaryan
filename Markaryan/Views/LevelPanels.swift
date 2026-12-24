@@ -16,7 +16,7 @@ struct LevelPanelCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Text(title.tr)
-                    .maketFont(21, .black, relativeTo: .title3).tracking(-0.5)
+                    .maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,7 +84,7 @@ struct LevelAccuracyPanel: View {
                     .background(Theme.panelRaised, in: MaketPlate(limit: 12))
                 VStack(alignment: .leading, spacing: 2) {
                     Text((surface == .flat ? "Плашмя: пол, стол, поддон" : "На ребре: полка, стена, труба").tr)
-                        .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                        .font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text(ready ? status(surface) : why(surface))
                         .font(.subheadline).foregroundStyle(Theme.muted)
                 }
@@ -124,7 +124,7 @@ struct LevelAccuracyPanel: View {
             Text("Настройка сброшена").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button { Haptics.tap(); model.undoReset() } label: {
-                Text("Отменить").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                     .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -151,7 +151,7 @@ struct LevelCustomPanel: View {
             HStack(spacing: 10) {
                 step("minus", label: "Меньше", by: -1)
                 Text(LevelWords.target(.custom(percent), unit))
-                    .maketFont(46, .black, relativeTo: .largeTitle, digits: true).tracking(-1.5)
+                    .maketFont(46, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.5)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity)
@@ -179,7 +179,7 @@ struct LevelCustomPanel: View {
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Text(title).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 46).maketChoice(selected)
+            Text(title).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 46).maketChoice(selected)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -188,7 +188,7 @@ struct LevelCustomPanel: View {
     /// Держите — число бежит дальше само.
     private func step(_ symbol: String, label: String, by sign: Double) -> some View {
         Button { Haptics.selection(); change(by: sign) } label: {
-            Image(systemName: symbol).font(.system(size: 24, weight: .black)).foregroundStyle(Theme.ink)
+            Image(systemName: symbol).font(.system(size: 24, weight: .semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 64, height: 64)
                 .glassPanel(in: MaketPlate(), chip: true)
                 .contentShape(Rectangle())
@@ -249,7 +249,7 @@ struct LevelTuningView: View {
 
     private var words: some View {
         VStack(spacing: 8) {
-            Text(LevelWords.tuningTitle(tuning)).maketFont(24, .black, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink)
+            Text(LevelWords.tuningTitle(tuning)).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink)
                 .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
             Text(LevelWords.tuningDetail(tuning)).maketFont(17, .medium, relativeTo: .body, digits: true).foregroundStyle(Theme.muted)
@@ -273,7 +273,7 @@ struct LevelTuningView: View {
 
     private func mark(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 46, weight: .black))
+            .font(.system(size: 46, weight: .semibold))
             .foregroundStyle(Theme.onStatus)
             .frame(width: 96, height: 96)
             .background(isDone ? Theme.success : Theme.danger, in: RoundedRectangle(cornerRadius: 26, style: .continuous))

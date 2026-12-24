@@ -586,7 +586,7 @@ struct LidarScanView: View {
 
     private func doneChip(_ title: String, done: Bool, icon: String) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: done ? "checkmark" : icon).font(.caption.weight(.bold)).foregroundStyle(done ? Theme.onAccent : Theme.onScene)
+            Image(systemName: done ? "checkmark" : icon).font(.caption.weight(.semibold)).foregroundStyle(done ? Theme.onAccent : Theme.onScene)
                 .frame(width: 26, height: 26)
                 .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.2)), in: MaketPlate())
                 .symbolEffect(.bounce, value: done)

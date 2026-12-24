@@ -96,11 +96,11 @@ struct PaymentsView: View {
         let paid = lines.reduce(0) { $0 + $1.paid }, total = store.paymentContractSum
         return VStack(alignment: .leading, spacing: 8) {
             Text("Оплачено").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
-            Text(verbatim: CalculationEngine.money(paid)).maketFont(36, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.onHero)
+            Text(verbatim: CalculationEngine.money(paid)).maketFont(36, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.onHero)
                 .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText(value: paid))
             if total > 0 {
                 MaketRuler(progress: paid / total, over: paid > total + 1).accessibilityHidden(true)
-                Text(String(format: "из %@ по договору".tr, CalculationEngine.money(total))).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onHeroMuted)
+                Text(String(format: "из %@ по договору".tr, CalculationEngine.money(total))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,7 +155,7 @@ private struct PaymentRow: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: String(format: "Платёж %lld".tr, line.number)).font(.subheadline).foregroundStyle(Theme.muted)
-            Text(verbatim: line.stage.title.tr).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(verbatim: line.stage.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
             Text(verbatim: when).font(.subheadline.weight(line.isOverdue() ? .bold : .regular)).foregroundStyle(line.isOverdue() ? Theme.danger : Theme.muted)
             if let contract { Text(verbatim: contract).font(.footnote).foregroundStyle(Theme.muted) }
         }
@@ -177,7 +177,7 @@ private struct PaymentRow: View {
     @ViewBuilder private var money: some View {
         let sum = line.isOpen ? line.now : line.paid
         if sum > 0 {
-            Text(verbatim: CalculationEngine.money(sum)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(line.isOpen ? Theme.ink : Theme.muted)
+            Text(verbatim: CalculationEngine.money(sum)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(line.isOpen ? Theme.ink : Theme.muted)
                 .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
         }
     }
@@ -233,7 +233,7 @@ struct PaymentPlanSheet: View {
         MaketForm {
             Section {
                 HStack(spacing: 6) {
-                    TextField("Например, 1 500 000", text: $sumText).keyboardType(.decimalPad).font(.title3.weight(.bold)).monospacedDigit()
+                    TextField("Например, 1 500 000", text: $sumText).keyboardType(.decimalPad).font(.title3.weight(.semibold)).monospacedDigit()
                     Text(verbatim: CalculationEngine.currencySymbol).foregroundStyle(Theme.muted)
                 }
                 .frame(minHeight: 44)

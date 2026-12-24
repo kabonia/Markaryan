@@ -77,9 +77,9 @@ struct ParcelBuildingSheet: View {
                 Button { pick(house.building) } label: {
                     HStack(spacing: 12) {
                         MaketCheckMark(on: on)
-                        Text(house.title.tr).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text(house.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                         Spacer(minLength: 0)
-                        Text(verbatim: words.text("%@ м", size)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                        Text(verbatim: words.text("%@ м", size)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     }
                     .padding(.horizontal, 14).frame(minHeight: 56).softCard()
                     .contentShape(Rectangle())
@@ -110,7 +110,7 @@ struct ParcelBuildingSheet: View {
                     .font(.subheadline.weight(gap.ok ? .regular : .bold))
                 }
             } else {
-                Text(verbatim: words.troubles(draft, in: plan).first ?? "").font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger)
+                Text(verbatim: words.troubles(draft, in: plan).first ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
             }
             Text(verbatim: ParcelRules.setbackNorm).font(.footnote).foregroundStyle(Theme.muted)
         }
