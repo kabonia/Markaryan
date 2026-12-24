@@ -1,17 +1,17 @@
-name: Снимки нового вида — на машинах GitHub
+name: Снимки входа — на машинах GitHub
 
 # Собирает приложение один раз и снимает экраны частями рядом: чёрная тема, светлая, маленький iPhone с крупным шрифтом, iPad.
 # Листы по три экрана — в ветках ui-shots-look-<часть>. Запуск: отправить код в ветку claude/shots-look. Что снимать — tools/look.routes.
 # В снимках только примеры из приложения.
 on:
   push:
-    branches: ['claude/shots-look']
+    branches: ['claude/shots-login']
 
 permissions:
   contents: write
 
 concurrency:
-  group: look-shots
+  group: login-shots
   cancel-in-progress: true
 
 jobs:
@@ -45,16 +45,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: evening, routes: tools/look.routes, from: 1, step: 1, looks: evening }
-          - { part: day, routes: tools/look.routes, from: 1, step: 1, looks: day }
-          - { part: small, routes: tools/look.routes, from: 1, step: 1, looks: evening, small: '1', text: accessibility-medium }
-          - { part: pad-1, routes: tools/look.routes, from: 1, step: 2, looks: evening, pad: '1' }
-          - { part: pad-2, routes: tools/look.routes, from: 2, step: 2, looks: evening, pad: '1' }
-          - { part: all-1, routes: tools/look-all.routes, from: 1, step: 5, looks: evening }
-          - { part: all-2, routes: tools/look-all.routes, from: 2, step: 5, looks: evening }
-          - { part: all-3, routes: tools/look-all.routes, from: 3, step: 5, looks: evening }
-          - { part: all-4, routes: tools/look-all.routes, from: 4, step: 5, looks: evening }
-          - { part: all-5, routes: tools/look-all.routes, from: 5, step: 5, looks: evening }
+          - { part: login, routes: tools/login.routes, from: 1, step: 1, looks: evening }
+          - { part: login-day, routes: tools/login.routes, from: 1, step: 1, looks: day }
+          - { part: login-small, routes: tools/login.routes, from: 1, step: 1, looks: evening, small: '1', text: accessibility-medium }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
