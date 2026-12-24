@@ -114,7 +114,7 @@ struct CalculatorTile: View {
             }
             Text(kind.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(kind.title.tr.wordLines == 1 ? 1 : nil).minimumScaleFactor(0.8)
-            Text(kind.summary.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            Text(kind.summary.tr).font(.subheadline).foregroundStyle(Theme.muted).wholeWords(kind.summary.tr)
         }
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, minHeight: 148, alignment: .topLeading)

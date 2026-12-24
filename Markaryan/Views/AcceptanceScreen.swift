@@ -716,7 +716,7 @@ struct WallFlatnessScreen: View {
                 if !store.floorPlans.isEmpty { PlaceStrip(selection: $room) }
                 if !last.isEmpty { result(place) }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(lidar ? "Наведите iPhone на стену, пол или потолок" : "Приложите к стене ровную рейку 2 метра").font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(verbatim: (lidar ? "Наведите iPhone на стену, пол или потолок" : "Приложите к стене ровную рейку 2 метра").tr.held).font(.cardTitle).foregroundStyle(Theme.ink)
                     Text(lidar ? "Покажем горбы и ямы цветом и сравним с нормой. Точность — около 2 мм, спорное место проверьте рейкой."
                                : "Померьте самую большую щель под рейкой и впишите её — скажем, в норме ли она.").captionStyle()
                 }

@@ -148,6 +148,10 @@ enum ObjectDashboard {
 
     func start() async {
         guard !listening, !starting else { return }
+        #if DEBUG
+        // Снимки экранов: системный вопрос про речь остался бы поверх всех следующих экранов.
+        if ScreenshotRoute.current != nil { return }
+        #endif
         starting = true
         defer { starting = false }
         problem = nil

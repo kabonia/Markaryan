@@ -184,11 +184,11 @@ struct HouseSizesSection: View {
 
     private var house: HouseResult { result ?? HouseResult() }
 
-    /// Четыре вкладки: значок над словом — «Размеры, Крыша, Проёмы, Площади» видны целиком.
-    private var parts: [MaketChoice<Part>] {
-        var list = [MaketChoice(id: Part.walls, symbol: "ruler", title: "Стены", detail: ""), MaketChoice(id: Part.roof, symbol: "triangle", title: "Крыша", detail: "")]
-        if !(house.openings ?? []).isEmpty { list.append(MaketChoice(id: Part.openings, symbol: "window.vertical.closed", title: "Окна", detail: "")) }
-        list.append(MaketChoice(id: Part.areas, symbol: "square.dashed", title: "Площади", detail: ""))
+    /// Второй уровень под разделами дома — одними словами: жёлтым выбран только раздел.
+    private var parts: [PillSegment<Part>] {
+        var list = [PillSegment("Стены", value: Part.walls), PillSegment("Крыша", value: Part.roof)]
+        if !(house.openings ?? []).isEmpty { list.append(PillSegment("Окна", value: Part.openings)) }
+        list.append(PillSegment("Площади", value: Part.areas))
         return list
     }
 
@@ -201,7 +201,7 @@ struct HouseSizesSection: View {
             }
             MaketNumbers(items: numbers)
             if result == nil, let twin { plain(twin) } else {
-                MaketModeSwitch(parts, selection: $part)
+                PillSegmented(selection: $part, segments: parts, style: .neutral)
                 Group {
                     switch part {
                     case .walls: walls

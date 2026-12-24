@@ -129,7 +129,7 @@ struct PhotoRoomView: View {
                     MaketShelfClipIcon(name: "photomeasure", size: 84, playing: true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Снимите комнату из угла").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("Чтобы были видны пол, потолок и дверь. ИИ оценит размеры, вы поправите.").font(.body).foregroundStyle(Theme.inkSecondary)
+                        Text("Чтобы были видны пол, потолок и дверь. ИИ оценит размеры, вы поправите.").wholeWords("Чтобы были видны пол, потолок и дверь. ИИ оценит размеры, вы поправите.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)

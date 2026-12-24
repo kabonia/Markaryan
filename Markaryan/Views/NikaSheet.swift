@@ -217,7 +217,7 @@ private struct NikaStart: View {
                 .padding(.top, 6)
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
-                let title = question.title { $0.tr }
+                let title = question.title { $0.tr }.held
                 NikaPhraseRow(icon: question.symbol, text: title) { model.send(typed: title) }
             }
             NikaPhraseRow(icon: "text.bubble", text: "Ещё примеры".tr, action: showExamples)

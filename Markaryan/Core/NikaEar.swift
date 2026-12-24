@@ -253,6 +253,10 @@ import UIKit
     private func permitted() async -> Bool {
         var speech = SFSpeechRecognizer.authorizationStatus()
         if speech == .notDetermined {
+            #if DEBUG
+            // Снимки экранов: системный вопрос остался бы поверх всех следующих экранов.
+            if ScreenshotRoute.current != nil { return false }
+            #endif
             speech = await withCheckedContinuation { continuation in
                 SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
             }

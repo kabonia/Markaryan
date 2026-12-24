@@ -118,7 +118,7 @@ struct CineWalkPlayer: View {
                 } else {
                     CineVideoLayer(player: video.player, fill: true)
                 }
-                if showMap, let map, let state { minimap(map, state: state) }
+                if showMap, let map, let state { minimap(map, state: state).padding(.top, geo.safeAreaInsets.top) }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .bottomLeading) {

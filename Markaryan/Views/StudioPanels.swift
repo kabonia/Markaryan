@@ -116,13 +116,11 @@ struct StudioPanelHeader: View {
     }
 }
 
-/// Чип выбора внутри панелей (как на макете): белый с тонкой рамкой, выбранный — жёлтый с чёрным текстом.
+/// Чип выбора внутри панелей: тихая плашка, выбранный — светлая. Жёлтый — только у главного действия («Готово»).
 struct StudioChip: View {
     let title: String
     var icon: String? = nil
     var selected = false
-    /// Заливка выбранного чипа — жёлтая, как всё выбранное.
-    var tint: Color = Theme.fill
     let action: () -> Void
 
     var body: some View {
@@ -131,10 +129,9 @@ struct StudioChip: View {
                 if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
                 Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).lineLimit(1)
             }
-            .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
+            .foregroundStyle(selected ? Theme.onChosen : Theme.ink)
             .padding(.horizontal, 14).frame(minHeight: 44)
-            .background(selected ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.panel), in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Theme.stroke, lineWidth: 1))
+            .background(selected ? Theme.chosen : Theme.panelRaised, in: MaketPlate())
         }
         .buttonStyle(.pressScale)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -692,12 +689,12 @@ private struct StudioSurfacePicker: View {
             Text(LocalizedStringKey(item.title))
                 .maketFont(15, .semibold, relativeTo: .subheadline)
                 .lineLimit(1).minimumScaleFactor(0.8)
-                .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
+                .foregroundStyle(on ? Theme.onChosen : Theme.inkSecondary)
                 .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background {
                     if on {
-                        MaketPlate().fill(Theme.fill)
+                        MaketPlate().fill(Theme.chosen)
                             .matchedGeometryEffect(id: "surface", in: namespace)
                     }
                 }

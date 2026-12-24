@@ -104,7 +104,7 @@ struct QuoteCheckView: View {
                     MaketShelfClipIcon(name: "quotecheck", size: 84, playing: true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Не переплатите").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("Снимите смету — скажем, что дороже обычного и что забыли.").font(.body).foregroundStyle(Theme.inkSecondary)
+                        Text("Снимите смету — скажем, что дороже обычного и что забыли.").wholeWords("Снимите смету — скажем, что дороже обычного и что забыли.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)

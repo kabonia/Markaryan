@@ -22,12 +22,14 @@ struct HouseSectionGrid: View {
                     withAnimation(.snappy) { selection = item }
                 } label: {
                     VStack(spacing: 5) {
-                        Image(systemName: item.symbol).font(.system(size: 20, weight: .semibold)).frame(height: 24)
+                        Image(systemName: item.symbol).font(.system(size: 20, weight: .semibold)).frame(height: 24).foregroundStyle(on ? Theme.onAccent : Theme.accent)
                         Text(item.title.tr).font(.footnote.weight(.semibold)).lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.center)
                     }
                     .padding(.horizontal, 4).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, minHeight: 80)
-                    .maketChoice(on)
+                    .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+                    // Вкладка со значком над словом: выбранная — жёлтая, как во всём приложении.
+                    .background(on ? Theme.fill : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .accessibilityAddTraits(on ? .isSelected : [])
