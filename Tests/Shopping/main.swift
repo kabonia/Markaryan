@@ -731,4 +731,24 @@ let orderData = try! JSONEncoder().encode(order)
 check((try? JSONDecoder().decode(ShoppingList.self, from: orderData))?.requests.count == 1, "заявки сохраняются")
 check(old?.requests.isEmpty == true, "старый список без заявок читается")
 
+// «Одна поездка»: вес, поездки и длинномер.
+func bag(_ name: String, _ unit: String, _ quantity: Double, _ pack: ShoppingPackage? = nil) -> ShoppingItem {
+    ShoppingItem(key: name, name: name, unit: unit, quantity: quantity, package: pack, stage: .rough, section: ShoppingClassifier.section(for: name))
+}
+let mix = bag("Штукатурка гипсовая", "кг", 226, ShoppingPackage(kind: .bag, size: 30, unit: "кг"))
+check(CarTrip.weight(mix, count: mix.buyCount()) == 240, "мешки: \(CarTrip.weight(mix, count: mix.buyCount()) ?? -1)")
+let slabs = bag("Плитка напольная", "м²", 12, ShoppingPackage(kind: .box, size: 1.44, unit: "м²"))
+check(abs((CarTrip.weight(slabs, count: slabs.buyCount()) ?? 0) - 9 * 1.44 * 17) < 0.01, "плитка коробками")
+check(CarTrip.weight(bag("Клей для плитки, 25 кг", "мешок", 3), count: 3) == 75, "вес из названия")
+check(CarTrip.written("Краска 2,5 кг") == 2.5 && CarTrip.written("Расход 5 кг/м²") == nil && CarTrip.written("Валик") == nil, "вес в названии")
+check(CarTrip.weight(bag("Люстра", "шт", 1), count: 1) == nil, "не знаем — не придумываем")
+let road = CarTrip.cargo([mix, slabs, bag("Люстра", "шт", 1), bag("Плинтус напольный", "м", 20, ShoppingPackage(kind: .plank, size: 2.5, unit: "м"))], reserve: 0)
+let trip = CarTrip(cargo: road, car: .sedan)
+check(road.count == 4 && trip.unknown == 1 && !trip.fits && trip.trips == 2, "две поездки: \(trip.weight)")
+check(trip.tooLong.map(\.name) == ["Плинтус напольный"] && CarTrip(cargo: road, car: .minivan).tooLong.isEmpty, "длинное не входит в легковую")
+check(CarTrip(cargo: road, car: .minivan).fits && CarTrip(cargo: [], car: .sedan).trips == 0, "минивэн увезёт")
+var got = mix
+got.status = .bought
+check(CarTrip.cargo([got], reserve: 0).isEmpty, "купленное не везём")
+
 print("Shopping tests passed: \(passed)")

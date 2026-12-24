@@ -332,6 +332,11 @@ enum Theme {
     static let mint = fill
     /// Красный на графите: «Удалить» в тёмном меню, ошибка поверх камеры.
     static let sceneDanger = Color(uiColor: hex(0xFF7A6B))
+    /// Машина на рисунке «Одна поездка»: кузов, багажник, шины и колпаки.
+    static let sceneCar = Color(uiColor: hex(0x3A3B40))
+    static let sceneCarHold = Color(uiColor: hex(0x17181A))
+    static let sceneCarTyre = Color(uiColor: hex(0x8C8C90))
+    static let sceneCarHub = Color(uiColor: hex(0x232428))
     /// Тихий светлый текст на тёмных фото и камере (историческое имя).
     static let goldLight = Color(uiColor: hex(0xFFE9A6))
     /// Графитовая плашка поверх камеры и тёмных 3D‑сцен.

@@ -184,7 +184,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/CarTrip.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
 # Деньги объекта: список трат внутри статей (правки, «Отменить», старые суммы и файлы), закупка без двойного счёта с чеком,
 # платежи с удержанием и актами, когда придёт напоминание, бюджет и смета, статьи по типу объекта, слияние двух участников.
@@ -193,7 +193,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingL
   awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
   awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanMoneyModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$CORE/PaymentSplit.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
 "$OUT/markaryan-money-tests"
 
 # «Сравнить магазины»: магазин по адресу и имени, фасовки, чеки, один магазин и набор из нескольких, устаревшие цены, «Купить здесь».

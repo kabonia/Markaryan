@@ -377,6 +377,8 @@ enum ScreenshotRoute {
         } else if route == "asbuilt-hub" { NavigationStack { PlaceView(.comparePlan) }
         } else if route == "shopping" {
             NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
+        } else if route == "shopping-trip" {
+            CarTripSheet(title: "Закупка".tr, cargo: CarTrip.cargo(ShoppingList.sample().items.filter { !$0.isBought }, reserve: 0)) {}
         } else if route == "shoppingEmpty" {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
         } else if route == "shops" || route.hasPrefix("shops-") { NavigationStack { ShopCompareView(demo: .make(route)) }

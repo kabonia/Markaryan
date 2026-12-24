@@ -88,6 +88,7 @@ struct ShoppingListView: View {
     @State private var loaded = false
     @AppStorage("shopping.order") private var order: ShoppingOrder = .queue
     @AppStorage("shopping.hideBought") private var hideBought = false
+    @AppStorage("shopping.car") private var carName = TripCar.sedan.rawValue
     @State private var stageFilter: ShoppingStage?
     /// «Куплено» свёрнуто до трёх строк: главное — что ещё купить.
     @State private var showsBought = false
@@ -267,6 +268,7 @@ struct ShoppingListView: View {
 
     @ViewBuilder private var content: some View {
         summary
+        tripCard
         missed
         reminderLine
         stageChips
@@ -289,6 +291,14 @@ struct ShoppingListView: View {
             MaketRuler(progress: t.progress, height: 14).accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Что ещё купить — одной машиной: карточка есть, когда набралось хотя бы на багажник.
+    private var cargo: [TripCargo] { CarTrip.cargo(list.items.filter { !$0.isBought }, reserve: list.reservePercent / 100) }
+
+    @ViewBuilder private var tripCard: some View {
+        let trip = CarTrip(cargo: cargo, car: TripCar(rawValue: carName) ?? .sedan)
+        if trip.weight >= 60 { CarTripCard(trip: trip) { sheet = .trip } }
     }
 
     /// Купили, а в «Потрачено» не записали: закрыли окно или отмечали кружком.
@@ -631,6 +641,13 @@ struct ShoppingListView: View {
         case .record(let draft): PurchaseSheet(draft: draft, list: $list, isDemo: demo != nil)
         case .whereToBuy(let id):
             if let item = list.item(id) { ShoppingWhereToBuySheet(item: item) { list.update($0, was: item) } }
+        case .trip:
+            CarTripSheet(title: list.title, cargo: cargo) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    self.sheet = .storeRequest
+                }
+            }
         case .storeRequest:
             StoreRequestSheet(list: list, demo: demo != nil) { storeName, ids in
                 list.logRequest(store: storeName, itemIDs: ids)
@@ -737,6 +754,8 @@ private enum ShoppingSheet: Identifiable {
     case whereToBuy(UUID)
     /// «Заявка в магазин»: нумерованный список с доставкой — продавцу или снабженцу.
     case storeRequest
+    /// «Одна поездка»: вес и что взять сейчас.
+    case trip
 
     var id: String {
         switch self {
@@ -746,6 +765,7 @@ private enum ShoppingSheet: Identifiable {
         case .reminder: return "reminder"
         case .whereToBuy(let id): return "where-" + id.uuidString
         case .storeRequest: return "storeRequest"
+        case .trip: return "trip"
         }
     }
 }

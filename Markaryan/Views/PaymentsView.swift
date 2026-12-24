@@ -234,6 +234,8 @@ struct PaymentPlanSheet: View {
     @State private var plan: PaymentPlan?
     @State private var sumText: String
     @State private var retention: Bool
+    /// Доли, которые поправили пальцем: выбрали другой шаблон — снова его доли.
+    @State private var edited: [PaymentStage]?
     private let current: [PaymentStage]
     /// Договора ещё нет: сумма подставлена из сметы объекта, материалы и мебель тоже в ней.
     private let fromEstimate: Bool
@@ -253,6 +255,7 @@ struct PaymentPlanSheet: View {
 
     /// Этапы по выбранному шаблону (или текущие) с удержанием или без.
     private func stages() -> [PaymentStage] {
+        if let edited { return edited }
         let base = plan.map { $0.stages(for: nil) } ?? current
         let held = base.contains(where: \.isRetention)
         if retention == held { return base }
@@ -298,8 +301,17 @@ struct PaymentPlanSheet: View {
             } footer: {
                 Text("5 % из последнего этапа — через 30 дней после итогового акта, если нет замечаний.")
             }
+            if PaymentStage.isComplete(preview), preview.count > 1 {
+                Section {
+                    PaymentSplitBar(stages: Binding(get: { preview }, set: { edited = $0 }))
+                } header: {
+                    Text("Тяните границы")
+                }
+            }
             previewSection(preview)
         }
+        .onChange(of: plan) { _, _ in edited = nil }
+        .onChange(of: retention) { _, _ in edited = nil }
     }
 
     private func previewSection(_ preview: [PaymentStage]) -> some View {

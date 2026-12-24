@@ -1833,4 +1833,15 @@ do {
     same(book.shares(limit: 5).count, 5, "ровно поместились — без «Остального»")
 }
 
+// Как платим: границы долей тянут пальцем.
+let split = [30.0, 25, 25, 15].map { PaymentStage(title: "Этап", percent: $0) } + [PaymentStage(title: "Удержание", percent: 5, isRetention: true)]
+func shares(_ stages: [PaymentStage]) -> [Double] { stages.map(\.percent) }
+check(shares(PaymentSplit.moving(split, border: 0, by: 11)) == [40, 15, 25, 15, 5], "шаг пять процентов, соседу меньше")
+check(shares(PaymentSplit.moving(split, border: 0, by: 90)) == [50, 5, 25, 15, 5] && shares(PaymentSplit.moving(split, border: 0, by: -90)) == [5, 50, 25, 15, 5], "доля не меньше пяти")
+check(shares(PaymentSplit.moving(split, border: 0, by: 2)) == shares(split) && shares(PaymentSplit.moving(split, border: 9, by: 5)) == shares(split), "чуть тронули — ничего")
+check(PaymentSplit.borders(split) == [0, 1, 2] && PaymentSplit.borders([split[0]]).isEmpty, "удержание не тянут")
+check(PaymentStage.isComplete(PaymentSplit.moving(split, border: 2, by: 10)), "вместе всегда 100 %")
+check(PaymentSplit.advice(split) == .good && PaymentSplit.advice(PaymentSplit.moving(split, border: 0, by: 20)) == .bigAdvance(50), "большой аванс — предупреждаем")
+check(PaymentSplit.advice([40, 55, 5].map { PaymentStage(title: "", percent: $0) }) == .smallFinal(5) && PaymentSplit.advice([]) == .bigAdvance(100), "мало на конец")
+
 print("money tests OK: \(passed)")
