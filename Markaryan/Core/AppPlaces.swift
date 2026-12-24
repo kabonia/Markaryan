@@ -65,7 +65,8 @@ enum AppPlace: Hashable, Sendable {
     /// `inbox` — «Сообщения»: что ждёт решения и что просто знать.
     case inbox
     case profile, credits, creditsHistory, requisites, settings, city, notifications, nikaSettings, help, support, ticket(String)
-    case myFiles, siri, privacy, aiConsent, about
+    /// `offline` — «Нет интернета», `space` — «Место на iPhone».
+    case myFiles, siri, privacy, aiConsent, about, offline, space
     // Ника и ход задачи — поверх всего, прежними способами
     case nika, process(String)
     // Без названной вещи: её выберет навигатор (последняя комната, вся квартира)
@@ -84,10 +85,10 @@ extension AppPlace {
         case .scanRoom, .outlineFloor, .houseOutside, .ruler, .area, .process: return (.home, .cover)
         case .studio, .studioRoom, .walk, .walkRoom: return (.design, .cover)
         // Окна
-        case .inbox, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
+        case .inbox, .offline, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)
         case .profile, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
-             .myFiles, .siri, .privacy, .aiConsent, .about: return (.home, .window)
+             .myFiles, .siri, .privacy, .aiConsent, .about, .space: return (.home, .window)
         case .newRemark: return (.works, .window)
         // Страницы
         case .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .openings, .variants, .ideas, .movie, .clientVideo,
@@ -113,7 +114,7 @@ extension AppPlace {
         case .objectCard, .library, .archive, .trash, .newObject, .joinByCode: return .objects
         case .cad: return .send
         case .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket, .myFiles,
-             .siri, .privacy, .aiConsent, .about: return .profile
+             .siri, .privacy, .aiConsent, .about, .space: return .profile
         default: return nil
         }
     }

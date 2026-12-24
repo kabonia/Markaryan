@@ -105,10 +105,9 @@ struct ProposalProfileView: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .tint(Theme.accent)
-        .navigationTitle(Text("Имя и реквизиты"))
+        .pageTitle(Text("Имя и реквизиты"))
         .helperScreen("Имя и реквизиты")
         .onDisappear { ownName = UserName.clean(ownName) }
-        .pageTitleMode()
         .onChange(of: logoItem) { _, item in
             guard let item else { return }
             Task {
@@ -196,7 +195,7 @@ struct ProposalExportSheet: View {
             .scrollContentBackground(.hidden)
             .background { MeshBackground() }
             .tint(Theme.accent)
-            .navigationTitle("Предложение заказчику")
+            .pageTitle("Предложение заказчику")
             .windowBar { dismiss() }
             .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
             .task(id: form) {
@@ -502,8 +501,7 @@ struct ProposalItemsEditor: View {
         .scrollContentBackground(.hidden)
         .background { MeshBackground() }
         .tint(Theme.accent)
-        .navigationTitle("Позиции и цены")
-        .pageTitleMode()
+        .pageTitle("Позиции и цены")
         .toolbar {
             if !edits.items.isEmpty {
                 Button("Сбросить") {
@@ -618,8 +616,7 @@ struct ProposalHistoryView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Выданные")
-        .pageTitleMode()
+        .pageTitle("Выданные")
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
         .sheet(item: $editing) { ProposalExportSheet(form: $0.form) }
     }
@@ -719,7 +716,7 @@ struct ProposalPage: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Предложение заказчику").pageTitleMode()
+        .pageTitle("Предложение заказчику")
         .helperScreen("Предложение заказчику")
         .task(id: store.quoteKey) { quote = store.objectQuote() }
         .sheet(item: $making) { ProposalExportSheet(result: $0.result, key: $0.id) }
@@ -819,8 +816,7 @@ struct PaymentStagesEditor: View {
         .scrollContentBackground(.hidden)
         .background { MeshBackground() }
         .tint(Theme.accent)
-        .navigationTitle("Этапы оплаты")
-        .pageTitleMode()
+        .pageTitle("Этапы оплаты")
         .toolbar { if !stages.isEmpty { EditButton() } }
     }
 

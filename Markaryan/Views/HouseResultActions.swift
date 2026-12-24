@@ -177,7 +177,7 @@ struct HouseSendSheet: View {
                 .padding(20).readableWidth()
             }
             .screenBackground()
-            .navigationTitle("Отправить дом")
+            .pageTitle("Отправить дом")
             .windowBar { dismiss() }
             .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
         }

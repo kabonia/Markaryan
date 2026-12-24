@@ -452,7 +452,7 @@ struct SketchDimensionsSheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle("По размерам")
+            .pageTitle("По размерам")
             .windowBar("Отмена") { dismiss() }
         }
     }
@@ -633,7 +633,7 @@ struct SketchSettingsSheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle("Настройки рисунка")
+            .pageTitle("Настройки рисунка")
             .windowBar { dismiss() }
             .onAppear {
                 name = sketch.name

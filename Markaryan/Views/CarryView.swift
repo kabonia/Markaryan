@@ -47,8 +47,7 @@ struct CarryView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Измерить дверь рулеткой", icon: "ruler") { open(.ruler) } }
-        .navigationTitle(Text("Пронесём?"))
-        .pageTitleMode()
+        .pageTitle(Text("Пронесём?"))
         .hidesFloatingTabBar()
         .helperScreen("Пронесём?")
     }

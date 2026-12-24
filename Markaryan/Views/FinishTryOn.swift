@@ -57,7 +57,7 @@ struct TryFinishPage: View {
                 .padding(.horizontal, 20).padding(.vertical, 8)
                 .background(Theme.background)
         }
-        .navigationTitle("Примерить отделку").pageTitleMode()
+        .pageTitle("Примерить отделку")
     }
 }
 
@@ -131,7 +131,7 @@ struct FinishTryOnView: View {
         }
         .screenBackground()
         .maketPinned { bar }
-        .navigationTitle("Примерить отделку").pageTitleMode()
+        .pageTitle("Примерить отделку")
         .helperScreen("Примерить отделку")
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }

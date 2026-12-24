@@ -202,7 +202,7 @@ private struct ModelRoomPicker: View {
                 .padding(20).readableWidth()
             }
             .screenBackground()
-            .navigationTitle("В какую комнату?")
+            .pageTitle("В какую комнату?")
             .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.medium, .large])
@@ -247,8 +247,7 @@ private struct ImportedModelView: View {
             }
         }
         .screenBackground()
-        .navigationTitle(meta.name)
-        .pageTitleMode()
+        .pageTitle(meta.name)
         .hidesFloatingTabBar()
         .quickLookPreview($arURL)
         .task {
@@ -301,7 +300,7 @@ struct PhotoScanHubView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .navigationTitle("Предмет в 3D").pageTitleMode()
+        .pageTitle("Предмет в 3D")
         .featureIntro(.photoScan, auto: false)
         .hidesFloatingTabBar()
         .modifier(HubCovers(resuming: $resuming, capture: $capture, lidar: $lidar, reload: reload, done: done))
@@ -1339,7 +1338,7 @@ struct PhotoModelView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .hidesFloatingTabBar()
-        .navigationTitle(title).pageTitleMode()
+        .pageTitle(title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

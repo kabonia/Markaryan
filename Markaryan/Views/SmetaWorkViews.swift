@@ -349,8 +349,7 @@ struct DocDecoderView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Что значат сокращения")
-        .pageTitleMode()
+        .pageTitle("Что значат сокращения")
         .task(id: text) {
             let text = self.text
             guard text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3 else { scan = nil; return }
@@ -623,8 +622,7 @@ struct ContractRiskView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("График и риски".tr)
-        .pageTitleMode()
+        .pageTitle("График и риски".tr)
         .onAppear {
             today = Calendar.current.startOfDay(for: Date())
             if !model.workspace.deliveriesSeeded {

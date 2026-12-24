@@ -697,8 +697,7 @@ struct PlanFeaturesScreen: View {
             }
         }
         .screenBackground(mesh: false)
-        .navigationTitle("Детали комнаты")
-        .pageTitleMode()
+        .pageTitle("Детали комнаты")
         .helperScreen("Детали комнаты", details: plan.map { PlanFeatureText.listing($0.features) } ?? "")
     }
 

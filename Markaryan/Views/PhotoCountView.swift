@@ -21,7 +21,7 @@ struct PhotoCountView: View {
     var body: some View {
         CountScreen(session: holder.session) { id in holder.session = CountSession.open(id) ?? CountSession() }
             .id(ObjectIdentifier(holder.session))
-            .navigationTitle("Посчитать штуки").pageTitleMode()
+            .pageTitle("Посчитать штуки")
             .helperScreen("Посчитать штуки")
             .hidesFloatingTabBar()
     }

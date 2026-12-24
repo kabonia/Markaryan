@@ -105,8 +105,7 @@ struct RepairPathView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Путь ремонта")
-        .pageTitleMode()
+        .pageTitle("Путь ремонта")
         .task { await PurchaseFacts.shared.refresh(store) }
         .helperScreen("Путь ремонта")
     }
@@ -230,7 +229,7 @@ struct StageScreenView: View {
                 MaketStageDots(path: path, selected: $stage)
                     .padding(14)
                     .softCard()
-                if !network.online { MaketOfflineBanner() }
+                if !network.online { PlaceLink(place: .offline) { MaketOfflineBanner() }.buttonStyle(PressScaleStyle(scale: 0.98)) }
                 header(path)
                 if blank {
                     noRooms
@@ -522,7 +521,9 @@ struct MaketOfflineBanner: View {
                 Text("Всё сохранится. ИИ и цены — когда связь вернётся.").font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
         }
+        .multilineTextAlignment(.leading)
         .padding(12)
         .softCard(radius: 20)
         .accessibilityElement(children: .combine)

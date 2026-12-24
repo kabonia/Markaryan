@@ -106,7 +106,7 @@ struct SpendForm: View {
         .scrollDismissesKeyboard(.interactively)
         .modifier(PinnedWhen(on: !isFix) { MoneySaveBar(title: isRest ? "Выделить трату" : "Сохранить", reason: reason) { save() } })
         .screenBackground()
-        .navigationTitle(title.tr)
+        .pageTitle(title.tr)
         .windowBar("Отмена") { dismiss() }
         .navigationBarBackButtonHidden()
         .holdsScreen(isDirty)
@@ -317,7 +317,7 @@ struct ArticleForm: View {
             }
         }
         .maketPinned { MoneySaveBar(reason: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Впишите название" : nil) { save() } }
-        .navigationTitle(item.displayTitle)
+        .pageTitle(item.displayTitle)
         .windowBar("Отмена") { dismiss() }
         .onAppear { load(item) }
         .navigationDestination(item: $editing) { SpendForm(line: $0, article: $0.record.itemID) }
@@ -343,7 +343,7 @@ struct ArticleForm: View {
                 Text("Статья удалится, а её траты перейдут в выбранную.")
             }
         }
-        .navigationTitle("Куда перенести").pageTitleMode()
+        .pageTitle("Куда перенести")
     }
 
     private func load(_ item: ProjectBudgetItem) {

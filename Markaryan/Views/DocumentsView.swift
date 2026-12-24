@@ -223,8 +223,7 @@ struct DocPreviewPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .screenBackground()
         .maketPinned { if let url { PrimaryButton(title: "Отправить", icon: "paperplane.fill") { send(url) } } }
-        .navigationTitle(Text(doc.title.tr))
-        .pageTitleMode()
+        .pageTitle(Text(doc.title.tr))
         .toolbar(.visible, for: .navigationBar)
         .hidesFloatingTabBar()
         .task(id: attempt) { await load() }

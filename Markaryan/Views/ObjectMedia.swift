@@ -373,7 +373,7 @@ struct PhotoTagSheet: View {
                 }
             }
             .maketPinned { PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(saving) }
-            .navigationTitle(batch.photos.count > 1 ? Text(verbatim: String(format: "%lld фото".tr, batch.photos.count)) : Text("Куда привязать фото"))
+            .pageTitle(batch.photos.count > 1 ? Text(verbatim: String(format: "%lld фото".tr, batch.photos.count)) : Text("Куда привязать фото"))
             .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.large])

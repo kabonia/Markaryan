@@ -288,8 +288,7 @@ struct RoomItemsPage: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Все позиции").helperScreen("Все позиции")
-        .pageTitleMode()
+        .pageTitle("Все позиции").helperScreen("Все позиции")
         .task(id: store.quoteKey) { quote = store.roomQuote(planID) }
     }
 }

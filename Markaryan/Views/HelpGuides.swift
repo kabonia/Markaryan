@@ -104,8 +104,7 @@ struct HelpGuideView: View {
                     .buttonStyle(PressScaleStyle(scale: 0.98))
             }
         }
-        .navigationTitle(Text("Инструкция"))
-        .pageTitleMode()
+        .pageTitle(Text("Инструкция"))
         .helperScreen(guide.title)
         .modifier(HelpLessonCover(lesson: $lesson))
     }

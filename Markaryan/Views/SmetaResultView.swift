@@ -112,7 +112,7 @@ struct DocEstimateResultView: View {
             }
         }
         .screenBackground()
-        .navigationTitle("Смета").pageTitleMode()
+        .pageTitle("Смета")
         .helperScreen("Смета: \(result.title)", details: helperDetails)
         .showsResult(saveID.map { ResultAddress(.estimate, id: $0) })
         .navigationDestination(item: $page) { pageView($0) }
@@ -511,7 +511,7 @@ struct HouseLookPage: View {
     var body: some View {
         ScrollView { HouseVisualCard(params: params).padding(20).readableWidth() }
             .screenBackground()
-            .navigationTitle("Как будет выглядеть дом").pageTitleMode()
+            .pageTitle("Как будет выглядеть дом")
             .helperScreen("Как будет выглядеть дом")
     }
 }
@@ -523,7 +523,7 @@ struct SmetaCrewPage: View {
     var body: some View {
         ScrollView { DocCrewCard(result: result, key: key).padding(20).readableWidth() }
             .screenBackground()
-            .navigationTitle("Кого позвать").pageTitleMode()
+            .pageTitle("Кого позвать")
             .helperScreen("Кого позвать по смете")
     }
 }

@@ -1059,8 +1059,7 @@ struct EngineeringSettingsSheet: View {
                     }
                 }
             }
-            .navigationTitle(Text("Настройки схемы"))
-            .pageTitleMode()
+            .pageTitle(Text("Настройки схемы"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1103,7 +1102,7 @@ struct EngineeringNormsSheet: View {
                 .readableWidth()
             }
             .screenBackground()
-            .navigationTitle(Text("Нормы и как считаем"))
+            .pageTitle(Text("Нормы и как считаем"))
             .windowBar { dismiss() }
         }
     }

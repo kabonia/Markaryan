@@ -30,6 +30,7 @@ struct MaketDataAccountView: View {
                     .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
                 .task(id: store.activeProjectID) { await access.freshen(object, store: store) }
+                MaketActionGroup { PlaceRow(.space, "internaldrive", "Место на iPhone", "чем занято и что можно убрать", last: true) }
                 AccountExportCard(export: export, size: size)
                 documents
                 notes
@@ -39,8 +40,7 @@ struct MaketDataAccountView: View {
             .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("Данные и аккаунт"))
-        .pageTitleMode()
+        .pageTitle(Text("Данные и аккаунт"))
         .helperScreen("Данные и аккаунт")
         .holdsScreen(export.working || erasing || server.state == .deleting)
         .task { size = await Task.detached(priority: .utility) { AccountData.size() }.value }
@@ -229,8 +229,7 @@ struct ServerEraseView: View {
                 .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("Удалить с сервера"))
-        .pageTitleMode()
+        .pageTitle(Text("Удалить с сервера"))
         .helperScreen("Удалить с сервера")
         .task { await server.look() }
         .onDisappear { server.reset() }
@@ -334,8 +333,7 @@ struct DataFactsView: View {
             .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("Как хранятся данные"))
-        .pageTitleMode()
+        .pageTitle(Text("Как хранятся данные"))
         .helperScreen("Как хранятся данные")
     }
 

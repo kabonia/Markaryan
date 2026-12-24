@@ -37,12 +37,11 @@ struct DrawingsPage: View {
             } else if ready {
                 MaketEmptyState(clip: "draw", title: "Сначала нужна комната", text: "Чертежи соберутся сами по размерам комнаты.",
                                 button: "Добавить комнату", icon: "plus", page: true) { open(.addRoom) }
-                    .navigationTitle(Text("Чертежи"))
+                    .pageTitle(Text("Чертежи"))
             } else {
                 Color.clear.screenBackground()
             }
         }
-        .pageTitleMode()
         .hidesFloatingTabBar(shown != nil)
         .helperScreen("Чертежи")
         .onAppear { if shown == nil { load() } }
@@ -178,7 +177,7 @@ struct DrawingOptionsSheet: View {
                 standard
                 stamp
             }
-            .navigationTitle(Text("Настроить листы"))
+            .pageTitle(Text("Настроить листы"))
             .windowBar { dismiss() }
         }
         .presentationDetents([.large])

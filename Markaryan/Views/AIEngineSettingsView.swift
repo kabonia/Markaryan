@@ -73,7 +73,6 @@ struct AIEngineSettingsView: View {
             .foregroundStyle(Theme.ink)
         }
         .tint(Theme.accent)
-        .navigationTitle("ИИ‑движок").helperScreen("ИИ‑движок")
-        .pageTitleMode()
+        .pageTitle("ИИ‑движок").helperScreen("ИИ‑движок")
     }
 }

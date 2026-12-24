@@ -23,8 +23,7 @@ struct ObjectPage: View {
             if let object { page(object) } else { MaketEmptyState(symbol: "tray", title: "Этого объекта больше нет", text: "Он удалён или убран в архив.", page: true) }
         }
         .screenBackground()
-        .navigationTitle("Объект")
-        .pageTitleMode()
+        .pageTitle("Объект")
         .helperScreen("Объект")
         .onAppear { if name.isEmpty { name = object?.displayName ?? "" } }
         .onDisappear { rename() }
@@ -170,8 +169,7 @@ struct ObjectTrashView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Удалённое")
-        .pageTitleMode()
+        .pageTitle("Удалённое")
         .helperScreen("Удалённое")
         .confirmationDialog("Удалить насовсем?", isPresented: Binding(get: { !erasing.isEmpty }, set: { if !$0 { erasing = [] } }), titleVisibility: .visible) {
             Button("Удалить насовсем", role: .destructive) { erase() }

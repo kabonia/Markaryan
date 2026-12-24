@@ -875,8 +875,7 @@ struct SmetaSiriGuideView: View {
             .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("Siri и виджеты"))
-        .pageTitleMode()
+        .pageTitle(Text("Siri и виджеты"))
         .helperScreen("Siri и виджеты")
     }
 
@@ -1157,7 +1156,7 @@ struct SmetaSiriSnippetGallery: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle(Text(verbatim: "Siri"))
+        .pageTitle(Text(verbatim: "Siri"))
     }
 }
 #endif

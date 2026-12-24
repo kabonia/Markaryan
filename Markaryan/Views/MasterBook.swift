@@ -137,8 +137,7 @@ private struct ContactsBookPage: View {
             }
         }
         .screenBackground()
-        .navigationTitle("Мои мастера и магазины")
-        .pageTitleMode()
+        .pageTitle("Мои мастера и магазины")
         .helperScreen("Мои мастера и магазины")
         .confirmationDialog("Откуда добавить?", isPresented: $adding, titleVisibility: .visible) {
             Button("Из Контактов iPhone") { ContactImporter.pick { editing = ContactDraft(contact: $0, isNew: true) } }
@@ -563,7 +562,7 @@ struct QuoteSheet: View {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(sum == nil)
                 if sum == nil { MaketDisabledReason("Впишите сумму") }
             }
-            .navigationTitle(draft.index == nil ? "Цена мастера" : "Изменить цену")
+            .pageTitle(draft.index == nil ? "Цена мастера" : "Изменить цену")
             .windowBar("Отмена") { dismiss() }
             .onAppear { if draft.index == nil { typing = true } }
         }

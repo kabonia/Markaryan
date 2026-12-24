@@ -40,8 +40,7 @@ struct AllFunctionsView: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
-        .navigationTitle("Все функции")
-        .pageTitleMode()
+        .pageTitle("Все функции")
         .helperScreen("Все функции")
         .sheet(item: $card, onDismiss: go) { item in
             FunctionCard(item: item, title: item.shownTitle(whole: store.wholeTitle), needsPro: item.needsPro && !pro) { next = $0; card = nil }

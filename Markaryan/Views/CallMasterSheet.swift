@@ -217,7 +217,7 @@ struct CallMasterSheet: View {
             .screenBackground()
             .maketPinned { sendBar }
             .holdsScreen(custom != nil || (useNew && !(newName + newPhone).isEmpty))
-            .navigationTitle("Задание мастеру")
+            .pageTitle("Задание мастеру")
             .windowBar(shown: !embedded) { dismiss() }
             .task { await locateArea() }
         }

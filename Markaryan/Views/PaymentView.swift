@@ -432,7 +432,7 @@ struct PaymentWhenSheet: View {
                 }
             }
             .maketPinned { MoneySaveBar { save() } }
-            .navigationTitle(title.tr)
+            .pageTitle(title.tr)
             .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.medium, .large])
@@ -494,7 +494,7 @@ private struct PaymentActsSheet: View {
                     dismiss()
                 }
             })
-            .navigationTitle("Акты к этому платежу")
+            .pageTitle("Акты к этому платежу")
             .windowBar("Отмена") { dismiss() }
         }
         .presentationDragIndicator(.visible)

@@ -159,8 +159,7 @@ struct PerfTimingsView: View {
             }
         }
         .screenBackground()
-        .navigationTitle("Скорость рендеров").helperScreen("Скорость рендеров")
-        .pageTitleMode()
+        .pageTitle("Скорость рендеров").helperScreen("Скорость рендеров")
         .toolbar {
             if !entries.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {

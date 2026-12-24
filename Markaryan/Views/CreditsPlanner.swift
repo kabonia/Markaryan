@@ -46,8 +46,7 @@ struct CreditsPlanner: View {
                     .disabled(plan.total == 0)
             }
         }
-        .navigationTitle(Text("Сколько мне нужно"))
-        .pageTitleMode()
+        .pageTitle(Text("Сколько мне нужно"))
         .helperScreen("Сколько мне нужно")
         .onAppear { if plan.lines.isEmpty { plan = CreditPlan { billing.me?.listCredits($0) } } }
     }

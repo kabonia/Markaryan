@@ -440,7 +440,7 @@ struct ProjectTaskEditor: View {
                 PrimaryButton(title: isNew ? "Добавить задачу" : "Сохранить", icon: "checkmark") { save() }.disabled(cleanTitle.isEmpty)
                 if cleanTitle.isEmpty { MaketDisabledReason("Напишите, что сделать") }
             }
-            .navigationTitle(isNew ? "Новая задача" : "Изменить задачу")
+            .pageTitle(isNew ? "Новая задача" : "Изменить задачу")
             .windowBar("Отмена") { dismiss() }
             .holdsScreen(changed)
             .interactiveDismissDisabled(changed)

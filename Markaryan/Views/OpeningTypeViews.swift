@@ -32,7 +32,7 @@ struct OpeningTypeSheet: View {
                 if let segment = original { content(segment) } else { missing }
             }
             .background(Theme.background)
-            .navigationTitle(navigationTitle).pageTitleMode()
+            .pageTitle(navigationTitle)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() }.disabled(original == nil) }
@@ -467,8 +467,7 @@ struct OpeningTypeEditor: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
-        .navigationTitle(kind == .window ? "Тип окна".tr : "Тип двери".tr)
-        .pageTitleMode()
+        .pageTitle(kind == .window ? "Тип окна".tr : "Тип двери".tr)
         .onAppear {
             // Открыли тип — значит, выбирают: без типа берём типовой, чтобы цена была видна сразу.
             if kind == .window && window == nil { window = OpeningTypeSheet.defaultWindow(for: segment) }

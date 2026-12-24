@@ -265,6 +265,26 @@ check(!exists("ai-actions.json") && AIActionLog.shared.entries.isEmpty, "AI log 
 check(exists("Panoramas/keep/pano.jpg"), "project files untouched by personal wipe")
 check(DataDeletion.removePersonalData() == 0, "personal wipe twice")
 
+// Место на iPhone: что чем занято и что убираем.
+do {
+    let own = tmp.appendingPathComponent("space-own"), cache = tmp.appendingPathComponent("space-cache")
+    func put(_ root: URL, _ path: String, _ size: Int) {
+        let url = root.appendingPathComponent(path)
+        try! fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! Data(count: size).write(to: url)
+    }
+    put(own, "photos/a.JPG", 100); put(own, "scans/x/model.usdz", 200); put(own, "projects.json", 30)
+    put(cache, "Showcase/clip.mp4", 400); put(cache, "com.apple.nsurlsessiond/x", 50); put(cache, "Snapshots/s.ktx", 7)
+    let sizes = PhoneSpace.measure(own: [own, tmp.appendingPathComponent("space-none")], temporary: [cache])
+    check(sizes[.media] == 100 && sizes[.scans] == 200 && sizes[.records] == 30, "свои данные по видам: \(sizes)")
+    check(sizes[.temporary] == 457, "временное — отдельно, ролики каталога не «Фото»")
+    check(PhoneSpace.clean([cache]) == 0 && fm.fileExists(atPath: cache.appendingPathComponent("Showcase/clip.mp4").path), "только что скачанное не трогаем")
+    check(PhoneSpace.clean([cache], now: Date().addingTimeInterval(7200)) == 400, "освободили ролик")
+    check(!fm.fileExists(atPath: cache.appendingPathComponent("Showcase").path), "ролика больше нет")
+    check(fm.fileExists(atPath: cache.appendingPathComponent("com.apple.nsurlsessiond/x").path) && fm.fileExists(atPath: cache.appendingPathComponent("Snapshots/s.ktx").path), "папки iOS на месте")
+    check(fm.fileExists(atPath: own.appendingPathComponent("photos/a.JPG").path), "своё не тронуто")
+}
+
 // «Удалённое»: объект месяц можно вернуть.
 do {
     let now = Date(timeIntervalSince1970: 1_800_000_000), day = 86_400.0

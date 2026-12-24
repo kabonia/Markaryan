@@ -43,8 +43,7 @@ struct MaketSettingsView: View {
             .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("Настройки"))
-        .pageTitleMode()
+        .pageTitle(Text("Настройки"))
         .helperScreen("Настройки")
         .sheet(isPresented: $showTextSize) { TextSizeHint() }
         .onChange(of: imperial) { _, value in Units.imperial = value; Haptics.selection() }
@@ -133,8 +132,7 @@ struct MaketNotificationsView: View {
         }
         .screenBackground()
         .modifier(NotifyAskBar(shown: !asked) { ask() })
-        .navigationTitle(Text("Уведомления"))
-        .pageTitleMode()
+        .pageTitle(Text("Уведомления"))
         .helperScreen("Уведомления")
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in Task { await reload() } }
@@ -245,8 +243,7 @@ struct MaketPermissionsView: View {
             .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("Разрешения"))
-        .pageTitleMode()
+        .pageTitle(Text("Разрешения"))
         .helperScreen("Разрешения")
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in Task { await reload() } }

@@ -628,7 +628,7 @@ struct RoomScan3DItemsSheet: View {
                     }
                 }
             }
-            .navigationTitle("Предметы")
+            .pageTitle("Предметы")
             .windowBar { dismiss() }
         }
         .presentationDetents([.medium, .large])

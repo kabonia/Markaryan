@@ -35,8 +35,7 @@ struct InboxView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .navigationTitle(Text("Сообщения"))
-        .pageTitleMode()
+        .pageTitle(Text("Сообщения"))
         .helperScreen("Сообщения")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

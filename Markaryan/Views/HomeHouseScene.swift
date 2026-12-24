@@ -126,7 +126,11 @@ extension Theme {
 // MARK: - Верх «Дома»
 
 /// Плашка внизу снимка: «Нажмите на окно», «Нет сети».
-struct HomeHeroChip: Equatable { let symbol: String, text: String }
+struct HomeHeroChip: Equatable {
+    let symbol: String, text: String
+    /// Нажали — это место; nil — просто слова.
+    var place: AppPlace?
+}
 
 /// Ярлык над окном комнаты, которая ждёт приёмки.
 struct HomeHeroTag: Equatable {
@@ -201,14 +205,10 @@ struct HomeHero<Scene: View>: View {
 
     private var bottom: some View {
         VStack(spacing: 12) {
-            if let chip {
-                Label { Text(verbatim: chip.text).font(.subheadline.weight(.semibold)) } icon: {
-                    Image(systemName: chip.symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent)
-                }
-                .foregroundStyle(Theme.onScene)
-                .lineLimit(1)
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Theme.photoTag.opacity(0.78), in: Capsule())
+            if let place = chip?.place {
+                PlaceLink(place: place) { words }.buttonStyle(PressScaleStyle(scale: 0.96))
+            } else {
+                words.allowsHitTesting(false).accessibilityHidden(true)
             }
             if pages > 1 {
                 HStack(spacing: 7) {
@@ -216,11 +216,24 @@ struct HomeHero<Scene: View>: View {
                         Capsule().fill(index == page ? Theme.sceneAccent : Theme.onScene.opacity(0.4)).frame(width: index == page ? 20 : 6, height: 6)
                     }
                 }
+                .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .padding(.bottom, 14).padding(.horizontal, 16)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var words: some View {
+        if let chip {
+            Label { Text(verbatim: chip.text).font(.subheadline.weight(.semibold)) } icon: {
+                Image(systemName: chip.symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent)
+            }
+            .foregroundStyle(Theme.onScene)
+            .lineLimit(1)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(Theme.photoTag.opacity(0.78), in: Capsule())
+            .frame(minHeight: chip.place == nil ? nil : 44)
+            .contentShape(Rectangle())
+        }
     }
 }
 

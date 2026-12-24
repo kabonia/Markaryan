@@ -398,7 +398,7 @@ struct TeamMemberEditor: View {
                 PrimaryButton(title: isNew ? "Добавить" : "Сохранить", icon: "checkmark") { save() }.disabled(cleanName.isEmpty)
                 if cleanName.isEmpty { MaketDisabledReason("Впишите имя") }
             }
-            .navigationTitle((isNew ? "Новый человек" : "Изменить").tr)
+            .pageTitle((isNew ? "Новый человек" : "Изменить").tr)
             .windowBar("Отмена") { dismiss() }
             .holdsScreen(member != start)
             .interactiveDismissDisabled(member != start)
@@ -483,7 +483,7 @@ struct MasterPicker: View {
                 }
             }
             .searchable(text: $query, prompt: "Имя, специальность или номер")
-            .navigationTitle(title.tr)
+            .pageTitle(title.tr)
             .windowBar { dismiss() }
         }
         .tint(Theme.accent)

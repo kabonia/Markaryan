@@ -28,7 +28,7 @@ struct MoneyPage<Menu: View, Content: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .maketHeader { MaketTopBar(title: title.tr, subtitle: subtitle, back: { dismiss() }) { menu } }
         .screenBackground()
-        .navigationTitle(title.tr)
+        .pageTitle(title.tr)
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen(title)
     }

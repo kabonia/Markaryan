@@ -75,8 +75,7 @@ private struct CreditsScreen: View {
             }
         }
         .screenBackground()
-        .navigationTitle(Text("Кредиты"))
-        .pageTitleMode()
+        .pageTitle(Text("Кредиты"))
         .helperScreen("Кредиты")
         .featureIntro(.billing)
         .holdsScreen(billing.busy)

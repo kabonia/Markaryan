@@ -43,8 +43,7 @@ struct HouseYardView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Дом и участок").helperScreen("Дом и участок")
-        .pageTitleMode()
+        .pageTitle("Дом и участок").helperScreen("Дом и участок")
         .onAppear(perform: load)
         .onReceive(NotificationCenter.default.publisher(for: ParcelStore.changed)) { _ in load() }
     }

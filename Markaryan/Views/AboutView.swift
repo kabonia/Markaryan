@@ -42,8 +42,7 @@ struct AboutAppView: View {
             .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("О приложении"))
-        .pageTitleMode()
+        .pageTitle(Text("О приложении"))
         .helperScreen("О приложении")
     }
 
@@ -96,8 +95,7 @@ struct AboutAppView: View {
 struct AnswerSpeedView: View {
     var body: some View {
         MaketList { AssistantLatencySection() }
-            .navigationTitle(Text("Скорость ответа"))
-            .pageTitleMode()
+            .pageTitle(Text("Скорость ответа"))
             .helperScreen("Скорость ответа")
     }
 }

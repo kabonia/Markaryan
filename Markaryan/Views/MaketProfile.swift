@@ -29,8 +29,7 @@ struct MaketProfileView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .navigationTitle(Text("Профиль"))
-        .pageTitleMode()
+        .pageTitle(Text("Профиль"))
         .helperScreen("Профиль")
         .task { await support.refresh() }
     }

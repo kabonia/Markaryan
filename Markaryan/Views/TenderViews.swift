@@ -112,7 +112,7 @@ struct PriceRequestSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .maketPinned { bar }
-        .navigationTitle("Что увидят мастера")
+        .pageTitle("Что увидят мастера")
         .windowBar("Отмена", disabled: busy) { dismiss() }
         .holdsScreen(busy || (source == .own && !(draft?.lines.isEmpty ?? true)))
         .helperScreen("Что увидят мастера")

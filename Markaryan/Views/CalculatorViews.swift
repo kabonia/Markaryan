@@ -39,7 +39,7 @@ struct CalculatorsView: View {
         .scrollDismissesKeyboard(.immediately)
         .screenBackground()
         .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
-        .navigationTitle("Калькуляторы").pageTitleMode()
+        .pageTitle("Калькуляторы")
         .helperScreen("Калькуляторы").featureIntro(.calculators)
     }
 
@@ -271,7 +271,7 @@ struct CalculatorView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { bar }
         .screenBackground()
-        .navigationTitle(kind.title.tr).pageTitleMode()
+        .pageTitle(kind.title.tr)
         .helperScreen("Калькулятор: \(kind.title)", details: kind.note).featureIntro(.calculator)
         .assistantScreen("calculator", title: kind.title.tr, tools: assistantTools, details: { assistantDetails }, handle: { action in voiceHandle(action) })
         .toolbar {
@@ -684,7 +684,7 @@ struct CalculationHistoryView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-        }.navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
+        }.pageTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
     }
 
     /// «Только этот объект», «Все» и калькуляторы, что есть в истории.
@@ -790,7 +790,7 @@ struct SavedCalculationView: View {
             ShareLink(item: item.reportText { $0.tr }) { MaketButtonFace(title: "Отправить", icon: "paperplane.fill") }.buttonStyle(PressScaleStyle(scale: 0.98))
         }
         .screenBackground()
-        .navigationTitle(item.kind.title.tr).helperScreen(item.object).pageTitleMode()
+        .pageTitle(item.kind.title.tr).helperScreen(item.object)
     }
 
     /// Цены, которые уже искали для этого калькулятора, — по размерам этого расчёта.

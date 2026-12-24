@@ -1062,7 +1062,7 @@ struct ShoppingWhereToBuySheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle("Где купить")
+            .pageTitle("Где купить")
             .windowBar { dismiss() }
         }
         .presentationDetents([.medium, .large])
@@ -1219,7 +1219,7 @@ private struct StoreRequestSheet: View {
                 previewSection
                 sendSection
             }
-            .navigationTitle("Заявка в магазин")
+            .pageTitle("Заявка в магазин")
             .windowBar { dismiss() }
             .sheet(isPresented: $sharing) { ActivityShareSheet(items: shareItems) }
             .onAppear(perform: prepare)

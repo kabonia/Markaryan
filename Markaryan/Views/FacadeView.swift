@@ -97,8 +97,7 @@ struct FacadeView: View {
         .screenBackground()
         .maketPinned { bar }
         // Пока фото нет, под шапкой снимок во всю ширину: название — крупно на нём.
-        .navigationTitle(started ? "Фасад дома".tr : "").helperScreen("Фасад дома")
-        .pageTitleMode()
+        .pageTitle(started ? "Фасад дома".tr : "").helperScreen("Фасад дома")
         .toolbarBackground(started ? .automatic : .hidden, for: .navigationBar)
         .onAppear(perform: restore)
         .onAppear { center.watching += 1 }

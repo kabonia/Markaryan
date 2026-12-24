@@ -133,7 +133,7 @@ struct FurnitureShopSheet: View {
                 photoSection
                 actionSection
             }
-            .navigationTitle("Подобрать товар")
+            .pageTitle("Подобрать товар")
             .maketPinned {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save(applySize: false) }
                     .maketDisabled(draft.hasProduct || photo != nil ? nil : "Вставьте ссылку, название или фото товара.", dims: false)
@@ -617,8 +617,7 @@ struct FurnitureShoppingListView: View {
             }
             if !chosen.isEmpty { actions }
         }
-        .navigationTitle("Мебель к покупке")
-        .pageTitleMode()
+        .pageTitle("Мебель к покупке")
         .overlay {
             if rooms.isEmpty {
                 MaketEmptyState(clip: "studio", title: "Мебели пока нет",
@@ -821,8 +820,7 @@ struct FurniturePage: View {
     var body: some View {
         content
             .maketPinned { PrimaryButton(title: "Каталог в 3D", icon: "sofa") { open(.studio) } }
-            .navigationTitle("Мебель")
-            .pageTitleMode()
+            .pageTitle("Мебель")
     }
 
     @ViewBuilder private var content: some View {

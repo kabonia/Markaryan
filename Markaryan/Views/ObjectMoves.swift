@@ -122,7 +122,7 @@ struct ObjectPickerSheet: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle(title.tr)
+        .pageTitle(title.tr)
         .windowBar("Отмена") { dismiss() }
     }
 }
@@ -207,8 +207,7 @@ struct LooseWorkPage: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Без объекта")
-        .pageTitleMode()
+        .pageTitle("Без объекта")
         .helperScreen("Без объекта")
         .maketPinned {
             if !contents.isEmpty { PrimaryButton(title: "Перенести в объект", icon: "arrow.right") { moving = true } }
@@ -256,8 +255,7 @@ private struct LooseMoveObjectStep: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("В какой объект")
-        .pageTitleMode()
+        .pageTitle("В какой объект")
         .navigationDestination(isPresented: $next) {
             if let target { LooseMovePartsStep(contents: contents, target: target) }
         }
@@ -303,8 +301,7 @@ private struct LooseMovePartsStep: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Что перенести?")
-        .pageTitleMode()
+        .pageTitle("Что перенести?")
         .maketPinned {
             VStack(alignment: .leading, spacing: 8) {
                 if chosen.isEmpty {

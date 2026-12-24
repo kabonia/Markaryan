@@ -77,8 +77,7 @@ private struct HelpScreen: View {
             PrimaryButton(title: "Написать оператору", icon: "bubble.left.fill") { open(.support) }
             Text(HelpContent.operatorHours.tr).font(.footnote).foregroundStyle(Theme.muted)
         }
-        .navigationTitle(Text("Помощь"))
-        .pageTitleMode()
+        .pageTitle(Text("Помощь"))
         .helperScreen("Помощь")
         .featureIntro(.support)
         .refreshable { await support.refresh() }
@@ -336,8 +335,7 @@ struct SupportTicketsView: View {
             .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle(Text("Мои обращения"))
-        .pageTitleMode()
+        .pageTitle(Text("Мои обращения"))
         .refreshable { await support.refresh() }
         .task { await support.refresh() }
     }
@@ -396,7 +394,7 @@ struct SupportAssistantChat: View {
 
     var body: some View {
         HelperChatContent { callOperator() }
-            .navigationTitle(Text("Ника · поддержка"))
+            .pageTitle(Text("Ника · поддержка"))
             .windowBar(shown: showsDone) { dismiss() }
             .hidesFloatingTabBar()
             .toolbar {
@@ -567,7 +565,7 @@ struct SupportComposeView: View {
         }
         .tint(Theme.accent)
         .maketPinned { bar }
-        .navigationTitle(Text("Написать нам"))
+        .pageTitle(Text("Написать нам"))
         .windowBar("Отмена", shown: sheet) { if hasDraft { confirmDiscard = true } else { dismiss() } }
         .helperScreen("Написать нам")
         .onChange(of: pickerItem) { _, item in
@@ -711,8 +709,7 @@ struct SupportTicketView: View {
         }
         .screenBackground()
         .hidesFloatingTabBar()
-        .navigationTitle(ticket.map { Text(verbatim: String(format: "Обращение №%lld".tr, $0.number)) } ?? Text("Обращение"))
-        .pageTitleMode()
+        .pageTitle(ticket.map { Text(verbatim: String(format: "Обращение №%lld".tr, $0.number)) } ?? Text("Обращение"))
         .helperScreen("Написать нам")
         .holdsScreen(sending)
         .onChange(of: pickerItem) { _, item in

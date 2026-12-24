@@ -59,7 +59,7 @@ struct SmetaView: View {
         }
         .maketPinned { bar(entry) }
         .screenBackground()
-        .navigationTitle("Смета").pageTitleMode()
+        .pageTitle("Смета")
         .helperScreen("Смета", details: helperDetails(entry))
         .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
         .task(id: store.quoteKey) { count() }
@@ -382,7 +382,7 @@ struct SmetaView: View {
     private func stepPage<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         ScrollView { content().padding(20).readableWidth() }
             .screenBackground()
-            .navigationTitle(title.tr).pageTitleMode()
+            .pageTitle(title.tr)
             .helperScreen(title)
     }
 }
@@ -434,7 +434,7 @@ struct SmetaIncludedView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Что вошло").pageTitleMode()
+        .pageTitle("Что вошло")
         .helperScreen("Что вошло в смету")
         .task(id: store.quoteKey) { quote = store.objectQuote() }
         .sheet(isPresented: $adding) { AddOwnWorkSheet() }

@@ -166,6 +166,8 @@ struct PlaceScreen: View {
     private func windowScreen(_ place: AppPlace) -> AnyView? {
         switch place {
         case .objects: return AnyView(ObjectsSheet())
+        case .offline: return AnyView(OfflineView())
+        case .space: return AnyView(PhoneSpaceView())
         case .library(AppStore.looseWorkID): return AnyView(LooseWorkPage())
         case .library(let id): return AnyView(MaketPlanLibraryView(workspaceID: id))
         case .objectCard(let id): return AnyView(ObjectPage(id: id))
@@ -469,8 +471,40 @@ extension View {
         modifier(WindowBar(label: label, shown: shown, disabled: disabled, close: close))
     }
 
-    /// Название страницы в системной полосе: слева, рядом с «Назад» или крестиком, как в своих шапках.
-    func pageTitleMode() -> some View { toolbarTitleDisplayMode(.inlineLarge) }
+    /// Название страницы: слева, рядом с «Назад» или крестиком, — как в своих шапках (`MaketTopBar`, `WindowHeader`). Ставится вместо
+    /// `navigationTitle`: система пишет название по середине или строкой ниже кнопки.
+    func pageTitle(_ title: Text) -> some View { modifier(PageTitle(title: title)) }
+    func pageTitle(_ key: LocalizedStringKey) -> some View { pageTitle(Text(key)) }
+    @_disfavoredOverload func pageTitle<S: StringProtocol>(_ title: S) -> some View { pageTitle(Text(title)) }
+}
+
+private struct PageTitleTakenKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Название в полосе уже поставил экран снаружи (с выбором комнаты): внутренний своё не ставит.
+    var pageTitleTaken: Bool {
+        get { self[PageTitleTakenKey.self] }
+        set { self[PageTitleTakenKey.self] = newValue }
+    }
+}
+
+private struct PageTitle: ViewModifier {
+    let title: Text
+    @Environment(\.pageTitleTaken) private var taken
+
+    func body(content: Content) -> some View {
+        content
+            // Системе название тоже нужно: меню «Назад» по долгому нажатию и VoiceOver.
+            .navigationTitle(title)
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                if !taken {
+                    ToolbarItem(placement: .principal) {
+                        title.windowTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+    }
 }
 
 private struct WindowBar: ViewModifier {
@@ -484,7 +518,7 @@ private struct WindowBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.windowTop, shown || top)
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 if shown {
                     ToolbarItem(placement: .topBarLeading) {

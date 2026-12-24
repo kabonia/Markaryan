@@ -69,7 +69,7 @@ struct MetalEstimateParamsView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { bar }
         .screenBackground()
-        .navigationTitle("Навес, ангар, забор").pageTitleMode().featureIntro(.metalEstimate)
+        .pageTitle("Навес, ангар, забор").featureIntro(.metalEstimate)
         .helperScreen("Навес, ангар, забор", details: "\(MetalOptions.type.first { $0.0 == p.type }?.1 ?? ""): \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))×\(CalculationEngine.format(p.height)) м")
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
         .navigationDestination(item: $kept) { kept in PlaceStep { KeptEstimateView(kept: kept) } }

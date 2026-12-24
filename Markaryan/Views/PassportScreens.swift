@@ -66,8 +66,7 @@ struct ObjectPassportView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
-        .navigationTitle("Паспорт объекта")
-        .pageTitleMode()
+        .pageTitle("Паспорт объекта")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -343,8 +342,7 @@ struct ChecklistView: View {
                 Text("Это ваш личный список. Он не заменяет проект, технадзор и условия договора.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
-        .navigationTitle("Что проверять")
-        .pageTitleMode()
+        .pageTitle("Что проверять")
         .helperScreen("Что проверять по ходу ремонта")
     }
 
@@ -393,8 +391,7 @@ struct ConstructionDiaryView: View {
                 list.maketPinned { PrimaryButton(title: "Записать", icon: "square.and.pencil") { add() } }
             }
         }
-        .navigationTitle("Дневник")
-        .pageTitleMode()
+        .pageTitle("Дневник")
         .toolbar {
             if !store.diary.isEmpty {
                 ShareLink(item: text) { Label("Отправить", systemImage: "square.and.arrow.up") }
@@ -490,7 +487,7 @@ private struct DiaryEditor: View {
             .maketPinned {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(clean.isEmpty)
             }
-            .navigationTitle(draft.entry == nil ? "Новая запись" : "Изменить запись")
+            .pageTitle(draft.entry == nil ? "Новая запись" : "Изменить запись")
             .windowBar("Отменить") { dismiss() }
             .interactiveDismissDisabled(clean != draft.text)
             .onAppear { if draft.entry == nil { typing = true } }

@@ -587,7 +587,7 @@ struct RoomScanView: View {
                     }
                 }
             }
-            .navigationTitle("Что нашли")
+            .pageTitle("Что нашли")
             .windowBar { showFound = false }
         }
         .presentationDetents([.medium, .large])

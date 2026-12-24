@@ -57,7 +57,7 @@ struct PriceSourcesView: View {
         .refreshable { await update() }
         .maketPinned { PrimaryButton(title: updating ? "Обновляем…" : "Обновить цены", icon: "arrow.clockwise") { Task { await update() } }.disabled(updating) }
         .screenBackground()
-        .navigationTitle("Откуда цены").pageTitleMode()
+        .pageTitle("Откуда цены")
         .helperScreen("Откуда цены", details: store.priceCity.note)
         .onChange(of: own) { _, on in store.setRegionPriceOverride(on ? value : nil) }
         .onChange(of: value) { _, v in if own { store.setRegionPriceOverride(v) } }
@@ -175,7 +175,7 @@ struct WorksPriceListView: View {
             }
         }
         .searchable(text: $search, prompt: Text("Штукатурка, плитка, розетка…"))
-        .navigationTitle("Прайс работ").pageTitleMode()
+        .pageTitle("Прайс работ")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -412,7 +412,7 @@ struct WorkRateEditor: View {
                     }
                 }
             }
-            .navigationTitle("Своя цена").pageTitleMode()
+            .pageTitle("Своя цена")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Сохранить") { save() } }
@@ -485,7 +485,7 @@ struct CrewFactorSheet: View {
                     Text("Все цены работ станут вашими — с этой поправкой. Например, ваши мастера берут на 15 % дороже обычного.")
                 }
             }
-            .navigationTitle("Мастера дороже или дешевле").pageTitleMode()
+            .pageTitle("Мастера дороже или дешевле")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Применить") { apply(value); dismiss() }.disabled(abs(value - 1) < 0.001) }
@@ -525,7 +525,7 @@ struct NewPriceWorkSheet: View {
                 }
                 .maketDisabled(problem, dims: false)
             }
-            .navigationTitle("Своя работа")
+            .pageTitle("Своя работа")
             .windowBar { dismiss() }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }

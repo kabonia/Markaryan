@@ -311,7 +311,7 @@ struct DailyReportEditor: View {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(empty)
                 if empty { MaketDisabledReason("Добавьте работу, фото или пару слов") }
             }
-            .navigationTitle(Text(isNew ? "Отчёт за день" : "Изменить отчёт"))
+            .pageTitle(Text(isNew ? "Отчёт за день" : "Изменить отчёт"))
             .windowBar("Отмена") { dismiss() }
             .holdsScreen(report != start)
             .interactiveDismissDisabled(report != start)

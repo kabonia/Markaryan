@@ -119,7 +119,7 @@ struct HouseEstimateParamsView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { bar }
         .screenBackground()
-        .navigationTitle("Смета дома").pageTitleMode().featureIntro(.houseEstimate)
+        .pageTitle("Смета дома").featureIntro(.houseEstimate)
         .helperScreen("Смета дома", details: p.description)
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
         .navigationDestination(item: $kept) { kept in PlaceStep { KeptEstimateView(kept: kept) } }

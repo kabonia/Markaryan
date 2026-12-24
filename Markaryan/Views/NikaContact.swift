@@ -32,7 +32,7 @@ struct VoiceContactSheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle(title(one))
+            .pageTitle(title(one))
             .windowBar { close() }
             .sheet(isPresented: $findMaster) { CallMasterSheet(scope: scope) }
         }

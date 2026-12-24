@@ -444,7 +444,7 @@ struct MarketEstimateView: View {
         }
         .maketPinned { bar }
         .screenBackground()
-        .navigationTitle("Цена этого дизайна").pageTitleMode()
+        .pageTitle("Цена этого дизайна")
         .helperScreen("Цена этого дизайна", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
         .navigationDestination(isPresented: $openShopping) { ShoppingListView() }
         // Платный поиск — только по кнопке; готовая цена этого дизайна открывается сразу, без нового списания.

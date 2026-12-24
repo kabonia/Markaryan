@@ -761,8 +761,7 @@ struct ARMeasureView: View {
                     }
                 }
             }
-            .navigationTitle("Размеры макета")
-            .pageTitleMode()
+            .pageTitle("Размеры макета")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showSizes = false }.disabled(!previewSizesValid) } }
         }
         .presentationDetents([.medium, .large])

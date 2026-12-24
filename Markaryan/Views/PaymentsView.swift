@@ -263,7 +263,7 @@ struct PaymentPlanSheet: View {
         NavigationStack {
             form(stages())
                 .maketPinned { MoneySaveBar(reason: sum == nil ? "Впишите сумму договора" : nil) { save() } }
-                .navigationTitle(current.isEmpty ? "Составить график" : "Изменить график")
+                .pageTitle(current.isEmpty ? "Составить график" : "Изменить график")
                 .windowBar("Отмена") { dismiss() }
         }
         .presentationDragIndicator(.visible)

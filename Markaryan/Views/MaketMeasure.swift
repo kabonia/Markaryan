@@ -777,8 +777,7 @@ struct MaketOpeningEditor: View {
                     }
                 }
             }
-            .navigationTitle(Text(draft.title.tr))
-            .pageTitleMode()
+            .pageTitle(Text(draft.title.tr))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отменить") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

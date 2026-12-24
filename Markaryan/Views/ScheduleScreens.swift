@@ -191,8 +191,7 @@ private struct ScheduleDurationPage: View {
                             button: store.floorPlans.isEmpty ? "Добавить комнату" : "Сделать дизайн", icon: store.floorPlans.isEmpty ? "plus" : "wand.and.stars", page: true) {
                 open(store.floorPlans.isEmpty ? .addRoom : .roomDesign)
             }
-            .navigationTitle("Сколько займёт")
-            .pageTitleMode()
+            .pageTitle("Сколько займёт")
         }
     }
 }
@@ -467,7 +466,7 @@ struct WorkItemEditor: View {
                 PrimaryButton(title: isNew ? "Добавить в график" : "Сохранить", icon: "checkmark") { save() }.disabled(empty)
                 if empty { MaketDisabledReason("Напишите, что делаем") }
             }
-            .navigationTitle(Text(isNew ? "Новая работа" : "Изменить работу"))
+            .pageTitle(Text(isNew ? "Новая работа" : "Изменить работу"))
             .windowBar("Отмена") { dismiss() }
             .holdsScreen(item != start)
             .interactiveDismissDisabled(item != start)
@@ -775,8 +774,7 @@ struct ContractRiskPickerView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Успеем ли к сроку")
-        .pageTitleMode()
+        .pageTitle("Успеем ли к сроку")
         .helperScreen("Успеем ли к сроку")
         .navigationDestination(item: $chosen) { ContractRiskLoader(id: $0) }
     }

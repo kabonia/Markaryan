@@ -51,8 +51,7 @@ struct HousePage: View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .screenBackground()
-            .navigationTitle("Дом снаружи")
-            .pageTitleMode()
+            .pageTitle("Дом снаружи")
             .hidesFloatingTabBar()
     }
 
@@ -125,8 +124,7 @@ struct HouseBareView: View {
             .padding(20).readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Дом снаружи")
-        .pageTitleMode()
+        .pageTitle("Дом снаружи")
         .hidesFloatingTabBar()
         .navigationDestination(isPresented: $estimating) { HouseEstimateDoor(result: result, page: page) }
         .sheet(isPresented: $asScanned) { if let page { HouseAsScanned(id: page.scan.id) } }
@@ -159,7 +157,7 @@ struct HouseAsScanned: View {
                         .buttonStyle(PressScaleStyle(scale: 0.97)).padding(20)
                 }
             }
-            .navigationTitle("Как снято, в 3D")
+            .pageTitle("Как снято, в 3D")
             .windowBar { dismiss() }
         }
         .task { await load() }
@@ -565,7 +563,7 @@ struct HouseStatesDemo: View {
     }
 
     var body: some View {
-        NavigationStack { page.navigationTitle("Дом снаружи").windowBar {} }
+        NavigationStack { page.pageTitle("Дом снаружи").windowBar {} }
     }
 
     private var page: some View {

@@ -54,9 +54,8 @@ struct CreditsHistoryView: View {
             .readableWidth(720)
         }
         .screenBackground(mesh: false)
-        .navigationTitle("На что ушли")
+        .pageTitle("На что ушли")
         .sheet(isPresented: $complain) { NavigationStack { SupportComposeView(topic: "paid", feature: lastSeen ?? "Кредиты") } }
-        .pageTitleMode()
         .helperScreen("На что ушли")
         .task { await start() }
         .refreshable { await reload() }

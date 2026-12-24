@@ -47,7 +47,7 @@ struct AppSearchView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
         }
         .screenBackground()
-        .navigationTitle("Поиск")
+        .pageTitle("Поиск")
         .toolbar(.hidden, for: .navigationBar)
         .maketStatusBarPlate()
         .helperScreen("Поиск")

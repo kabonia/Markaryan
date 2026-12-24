@@ -138,7 +138,7 @@ struct HomeRootView: View {
     }
 
     private func chip(rooms: Bool) -> HomeHeroChip? {
-        if !network.online { return HomeHeroChip(symbol: "wifi.slash", text: "Нет сети, всё сохранится".tr) }
+        if !network.online { return HomeHeroChip(symbol: "wifi.slash", text: "Нет сети, всё сохранится".tr, place: .offline) }
         guard !rooms else { return nil }
         let left = HomeWindow.all.count - HomeWindow.seen(seenWindows).count
         if isFlat { return left == 0 ? nil : HomeHeroChip(symbol: "eye", text: "Что умеет приложение".tr) }

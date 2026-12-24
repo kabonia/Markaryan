@@ -422,7 +422,7 @@ struct ManualMeasureSheet: View {
             PrimaryButton(title: "Записать", icon: "checkmark") { save() }.disabled(deviation == nil)
             if deviation == nil { MaketDisabledReason("Впишите, сколько намерили") }
         }
-        .navigationTitle("Вписать замер".tr)
+        .pageTitle("Вписать замер".tr)
         .windowBar("Отмена") { dismiss() }
         .holdsScreen(!value.isEmpty)
     }

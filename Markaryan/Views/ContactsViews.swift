@@ -561,7 +561,7 @@ struct CallRecapSheet: View {
                 PrimaryButton(title: "Записать", icon: "checkmark") { save() }.disabled(isEmpty)
                 if isEmpty { MaketDisabledReason("Впишите, о чём договорились, или отметьте срок") }
             }
-            .navigationTitle(Text(verbatim: call.name))
+            .pageTitle(Text(verbatim: call.name))
             .windowBar("Не нужно") { skip() }
             .holdsScreen(!isEmpty)
             .interactiveDismissDisabled(!isEmpty)
@@ -696,7 +696,7 @@ struct ContactEditorView: View {
                     Text("Контакты хранятся только на этом iPhone и никуда не отправляются.")
                 }
             }
-            .navigationTitle((isNew ? "Новый контакт" : "Изменить контакт").tr)
+            .pageTitle((isNew ? "Новый контакт" : "Изменить контакт").tr)
             .windowBar("Отмена") { dismiss() }
             .maketPinned {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(!canSave)
@@ -885,8 +885,7 @@ struct TradePickerView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .navigationTitle("Специальность")
-        .pageTitleMode()
+        .pageTitle("Специальность")
     }
 }
 

@@ -446,8 +446,7 @@ struct ReelMakerView: View {
             .frame(maxWidth: .infinity)
         }
         .screenBackground()
-        .navigationTitle("Видео для заказчика").helperScreen("Видео для заказчика")
-        .pageTitleMode()
+        .pageTitle("Видео для заказчика").helperScreen("Видео для заказчика")
         .maketPinned { bottomBar }
         .onAppear {
             guard !loaded else { refreshOnReturn(); return }

@@ -29,8 +29,7 @@ struct MoviePage: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Видеоролик")
-        .pageTitleMode()
+        .pageTitle("Видеоролик")
         .helperScreen("Видеоролик")
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reload() }

@@ -224,7 +224,7 @@ private struct PhotoDateSheet: View {
                         .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .navigationTitle("Когда снято")
+            .pageTitle("Когда снято")
             .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.large])
@@ -249,7 +249,7 @@ private struct PhotoPlaceSheet: View {
                         dismiss()
                     }
                 }
-                .navigationTitle("Где снято")
+                .pageTitle("Где снято")
                 .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.medium, .large])

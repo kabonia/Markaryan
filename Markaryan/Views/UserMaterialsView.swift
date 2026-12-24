@@ -88,7 +88,7 @@ struct UserMaterialEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .maketPinned { bar }
-            .navigationTitle((editing == nil ? "Свой материал" : "Изменить материал").tr)
+            .pageTitle((editing == nil ? "Свой материал" : "Изменить материал").tr)
             .windowBar { close() }
             .onAppear(perform: load)
             .photosPicker(isPresented: $showGallery, selection: $picked, matching: .images)
@@ -345,8 +345,7 @@ struct UserMaterialsView: View {
         }
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Добавить материал", icon: "plus") { adding = true } }
-        .navigationTitle("Материалы").helperScreen("Материалы")
-        .pageTitleMode()
+        .pageTitle("Материалы").helperScreen("Материалы")
         .onAppear { store.adoptWallPhotos(); models = ImportedModels.all() }
         .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) }
         .sheet(item: $editing) { item in UserMaterialEditor(use: item.uses.first ?? .wall, editing: item) }

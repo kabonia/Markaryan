@@ -603,8 +603,7 @@ struct PanoramaPage: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Панорама")
-        .pageTitleMode()
+        .pageTitle("Панорама")
         .helperScreen("Панорама")
         .maketPinned {
             VStack(spacing: 8) {

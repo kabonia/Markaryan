@@ -814,7 +814,7 @@ struct AssistantConversationsView: View {
                     }
                 }
             }
-            .navigationTitle("Разговоры")
+            .pageTitle("Разговоры")
             .windowBar(close: close)
             .toolbar {
                 ToolbarItem(placement: .destructiveAction) {
@@ -868,8 +868,7 @@ private struct AssistantConversationDetail: View {
             .padding(16)
         }
         .background(Theme.background)
-        .navigationTitle(item?.updated.formatted(date: .abbreviated, time: .shortened) ?? "")
-        .pageTitleMode()
+        .pageTitle(item?.updated.formatted(date: .abbreviated, time: .shortened) ?? "")
         .safeAreaInset(edge: .bottom) {
             Button {
                 close()

@@ -17,7 +17,7 @@ struct PaidArchiveViewer: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(item.title.tr)
+                .pageTitle(item.title.tr)
                 .windowBar { dismiss() }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {

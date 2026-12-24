@@ -50,8 +50,7 @@ struct IdeasGalleryView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Идеи").helperScreen("Идеи")
-        .pageTitleMode()
+        .pageTitle("Идеи").helperScreen("Идеи")
         .fullScreenCover(item: $opened) { item in
             RenderResultView(image: item.image, title: item.title, origin: .example, onTryOn: { item.inside ? tryOn(item.style) : open(.facade) })
         }

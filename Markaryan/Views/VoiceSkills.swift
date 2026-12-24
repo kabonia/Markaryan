@@ -44,8 +44,7 @@ struct VoiceSkillsView: View {
             .padding(.vertical, 12)
         }
         .screenBackground()
-        .navigationTitle("Что можно сказать")
-        .pageTitleMode()
+        .pageTitle("Что можно сказать")
         .toolbar(.visible, for: .navigationBar)
     }
 
@@ -226,7 +225,7 @@ struct VoiceStoresSheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle("Магазины рядом")
+            .pageTitle("Магазины рядом")
             .windowBar { close() }
             .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
         }

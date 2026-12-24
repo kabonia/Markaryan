@@ -163,9 +163,8 @@ struct PlanSketchView: View {
             if !coachSeen { SketchCoach { withAnimation(.snappy) { coachSeen = true } }.transition(.opacity) }
         }
         .background { MeshBackground() }
-        .navigationTitle("Нарисовать комнату")
+        .pageTitle("Нарисовать комнату")
         .helperScreen("Нарисовать комнату")
-        .pageTitleMode()
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

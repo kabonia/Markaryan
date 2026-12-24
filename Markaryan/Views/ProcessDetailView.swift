@@ -49,7 +49,7 @@ struct ProcessDetailView: View {
                 }
             }
             .screenBackground()
-            .navigationTitle("Что сейчас происходит")
+            .pageTitle("Что сейчас происходит")
             // Не «Готово»: рядом с идущей задачей это слово читалось бы как её итог.
             .windowBar { dismiss() }
             .modifier(StopTaskConfirmation(item: $stopping))

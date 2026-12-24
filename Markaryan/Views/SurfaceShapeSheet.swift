@@ -166,7 +166,7 @@ struct SurfaceShapeSheet: View {
             }
             .screenBackground()
             .helperScreen("Площадь по форме")
-            .navigationTitle(Text("Площадь по форме"))
+            .pageTitle(Text("Площадь по форме"))
             .windowBar { dismiss() }
             .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind) { apply($0) } }
             .onChange(of: texts) { _, _ in meshArea = nil; captureNote = nil }

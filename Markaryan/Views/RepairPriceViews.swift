@@ -17,7 +17,7 @@ struct RepairPriceView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Сколько стоит ремонт").pageTitleMode()
+        .pageTitle("Сколько стоит ремонт")
         .helperScreen("Сколько стоит ремонт", details: "Выбор: квартира или комната, дом, навес, по документам")
     }
 }
@@ -109,7 +109,7 @@ struct RepairQuoteView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { bar }
         .screenBackground()
-        .navigationTitle("Квартира или комната").pageTitleMode()
+        .pageTitle("Квартира или комната")
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { typing = false } } }
         .helperScreen("Сколько стоит ремонт", details: helperDetails)
         .onAppear(perform: load)

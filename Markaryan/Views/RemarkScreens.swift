@@ -398,7 +398,7 @@ struct RemarkEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .maketPinned { buttons }
-            .navigationTitle(Text(isNew ? "Новое замечание" : "Изменить замечание"))
+            .pageTitle(Text(isNew ? "Новое замечание" : "Изменить замечание"))
             .windowBar("Отмена", shown: !embedded) { dismiss() }
             .onAppear(perform: load)
             .onDisappear { voice.stop() }

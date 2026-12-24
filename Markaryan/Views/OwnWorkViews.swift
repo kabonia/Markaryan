@@ -57,7 +57,7 @@ struct OwnWorkSheet: View {
                 }
             }
             .screenBackground()
-            .navigationTitle("Добавить свою работу")
+            .pageTitle("Добавить свою работу")
             .windowBar { dismiss() }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }
@@ -215,7 +215,7 @@ struct OwnLineSheet: View {
                     .maketDisabled(problem, dims: false)
             }
             .screenBackground()
-            .navigationTitle(isNew ? "Добавить в смету" : "Своя работа")
+            .pageTitle(isNew ? "Добавить в смету" : "Своя работа")
             .windowBar { dismiss() }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }

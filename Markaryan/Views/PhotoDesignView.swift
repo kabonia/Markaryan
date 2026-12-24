@@ -120,8 +120,7 @@ struct PhotoDesignView: View {
         .screenBackground()
         .maketPinned { bar }
         // Пока фото нет, под шапкой снимок во всю ширину: название — крупно на нём.
-        .navigationTitle(source == nil ? "" : "Дизайн по фото".tr).helperScreen("Дизайн по фото")
-        .pageTitleMode()
+        .pageTitle(source == nil ? "" : "Дизайн по фото".tr).helperScreen("Дизайн по фото")
         .toolbarBackground(source == nil ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }

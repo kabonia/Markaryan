@@ -403,8 +403,7 @@ struct ResultScreen: View {
         closable {
             DrawingPDFView(url: url)
                 .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(Text(verbatim: title))
-                .pageTitleMode()
+                .pageTitle(Text(verbatim: title))
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(Text("Отправить"))

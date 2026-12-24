@@ -668,7 +668,7 @@ private struct AsBuiltToleranceSheet: View {
                         .disabled(tolerances == .standard)
                 }
             }
-            .navigationTitle("Допуски")
+            .pageTitle("Допуски")
             .windowBar { dismiss() }
         }
     }
@@ -713,7 +713,7 @@ private struct AsBuiltPlanPicker: View {
                     Text("Выберите скан готовой комнаты — его сравним с проектом.")
                 }
             }
-            .navigationTitle("Скан готовой комнаты")
+            .pageTitle("Скан готовой комнаты")
             .windowBar("Отмена") { dismiss() }
         }
     }

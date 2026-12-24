@@ -57,7 +57,7 @@ struct DesignRequestSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .maketPinned { bottom }
-        .navigationTitle("Сделать дизайн").helperScreen("Сделать дизайн")
+        .pageTitle("Сделать дизайн").helperScreen("Сделать дизайн")
         .windowBar { dismiss() }
         .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: style?.title ?? "Рендер") }
         .holdsScreen(styleName != nil || !wishes.isEmpty)

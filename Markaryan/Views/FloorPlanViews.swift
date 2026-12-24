@@ -281,8 +281,7 @@ struct PlanMeasurementsView: View {
         }
         // Своя цепочка мест: «Сколько купить» из правки ляжет в этом же окне, а не под ним.
         .sheet(isPresented: $editing) { NavigationStack { PlaceStep { PlanEditorView(planID: plan.id) } } }
-        .navigationTitle("Все размеры").helperScreen("Все размеры")
-        .pageTitleMode()
+        .pageTitle("Все размеры").helperScreen("Все размеры")
     }
 
     /// Чертёж с буквами и стены списком: касание открывает стену.

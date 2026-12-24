@@ -23,8 +23,7 @@ struct MaketJoinByCodeSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .maketPinned { openButton }
             .screenBackground()
-            .navigationTitle(Text("Открыть по коду"))
-            .pageTitleMode()
+            .pageTitle(Text("Открыть по коду"))
             .helperScreen("Открыть по коду")
             .opensBackupFile($pickingFile)
             .holdsScreen(busy)
@@ -54,34 +53,50 @@ struct MaketJoinByCodeSheet: View {
         }
     }
 
+    /// Восемь клеток, а под ними — обычное поле: «Вставить», автоподстановка и VoiceOver работают как везде.
     private var field: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return VStack(alignment: .leading, spacing: 10) {
-            TextField("Код объекта", text: $code, prompt: Text(verbatim: "AB12CD34").foregroundColor(Theme.faint))
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .keyboardType(.asciiCapable)
-                .submitLabel(.go)
-                .focused($focused)
-                .maketFont(32, .semibold, relativeTo: .title, digits: true).tracking(4)
-                .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 12).frame(minHeight: 72)
-                .background(Theme.panel, in: shape)
-                .overlay { shape.strokeBorder(whole ? Theme.fill : Theme.outline, lineWidth: whole ? 3 : 1.5) }
-                .accessibilityLabel(Text("Код объекта"))
-                .onChange(of: code) { _, value in
-                    // Вставили всё сообщение — код достаём из него.
-                    let clean = value.count > ObjectCode.length + 2 ? ObjectCode.find(in: value) ?? ObjectCode.typed(value) : ObjectCode.typed(value)
-                    if clean != value { code = clean }
-                    if !clean.isEmpty { error = nil }
-                }
-                .onSubmit { if whole { Task { await open() } } }
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack {
+                cells.accessibilityHidden(true)
+                TextField("Код объекта", text: $code)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
+                    .submitLabel(.go)
+                    .focused($focused)
+                    .font(.system(size: 24))
+                    .foregroundStyle(Color.clear).tint(Color.clear)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: 62)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel(Text("Код объекта"))
+                    .onChange(of: code) { _, value in
+                        // Вставили всё сообщение — код достаём из него.
+                        let clean = value.count > ObjectCode.length + 2 ? ObjectCode.find(in: value) ?? ObjectCode.typed(value) : ObjectCode.typed(value)
+                        if clean != value { code = clean }
+                        if !clean.isEmpty { error = nil }
+                    }
+                    .onSubmit { if whole { Task { await open() } } }
+            }
             Button { paste() } label: { SecondaryActionLabel(title: "Вставить код", icon: "doc.on.clipboard") }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 .disabled(busy)
         }
+    }
+
+    private var cells: some View {
+        let letters = Array(code), shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return HStack(spacing: 6) {
+            ForEach(0..<ObjectCode.length, id: \.self) { index in
+                let next = focused && index == letters.count
+                Text(verbatim: index < letters.count ? String(letters[index]) : "")
+                    .maketFont(26, .semibold, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink).minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, minHeight: 62)
+                    .background(Theme.panel, in: shape)
+                    .overlay { shape.strokeBorder(next || whole ? Theme.fill : Theme.outline, lineWidth: next || whole ? 2.5 : 1) }
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: code)
     }
 
     private func problem(_ text: String) -> some View {

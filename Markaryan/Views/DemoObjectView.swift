@@ -49,7 +49,7 @@ struct DemoObjectView: View {
         .ignoresSafeArea(.container, edges: .top)
         .screenBackground()
         .overlay(alignment: .top) { band }
-        .navigationTitle(DemoVilla.name.tr)
+        .pageTitle(DemoVilla.name.tr)
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Пример «Дом в соснах»")
@@ -282,7 +282,7 @@ struct PinesEstimateSheet: View {
                 .padding(20)
             }
             .screenBackground()
-            .navigationTitle("Смета примера")
+            .pageTitle("Смета примера")
             .windowBar { dismiss() }
             .onAppear { withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(0.2)) { shown = true } }
         }

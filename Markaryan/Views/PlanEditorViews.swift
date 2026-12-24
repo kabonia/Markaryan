@@ -61,10 +61,9 @@ struct PlanEditorView: View {
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Theme.background)
-        .navigationTitle("Изменить размеры").helperScreen("Изменить размеры")
+        .pageTitle("Изменить размеры").helperScreen("Изменить размеры")
         .assistantScreen("planEditor", title: "Изменить размеры".tr, tools: Self.assistantTools,
                          details: { assistantDetails }, handle: { action in voiceHandle(action) })
-        .pageTitleMode()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(history.isEmpty ? "Закрыть" : "Отменить") { if history.isEmpty { dismiss() } else { confirmDiscard = true } }
@@ -595,8 +594,7 @@ struct OpeningFormView: View {
             }
         }
         .tint(Theme.accent)
-        .navigationTitle(title.tr)
-        .pageTitleMode()
+        .pageTitle(title.tr)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() } }
