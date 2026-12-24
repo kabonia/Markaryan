@@ -211,7 +211,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/Studio
 "$OUT/markaryan-studioplan-tests"
 
 # Студия: живая смета по ценам, отделка и мебель; настоящая мебель — магазины, ссылки, «встанет ли» (FurnitureShop).
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/FurnitureShop.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/FurnitureShop.swift" "$CORE/RoomBudget.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
 "$OUT/markaryan-studio-tests"
 # «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами,
 # сохранённые сметы без документов, куда ведёт «Смета», размеры комнаты для калькуляторов.

@@ -743,6 +743,8 @@ struct StudioEstimatePanel: View {
     /// Раскрыты «Уровень ремонта и что считаем» и «Проверить: 5 мест».
     @State private var settingsOpen = false
     @State private var checksOpen = false
+    /// Раскрыто «Уложиться в сумму».
+    @State private var budgetOpen = false
     /// «Цены фасада и кровли» — страница снятого дома (номер обмера); nil — своего дома нет.
     var housePrices: (() -> Void)? = nil
 
@@ -786,6 +788,7 @@ struct StudioEstimatePanel: View {
                                                                  PillSegment("Работы", value: Split.works), PillSegment("Закупка", value: Split.purchase)], style: .neutral)
                     list
                     pdfButton
+                    budgetRow
                     settingsRow(proxy)
                     checksRow
                     StudioOutsideEstimate(studio: studio, prices: housePrices)
@@ -845,6 +848,19 @@ struct StudioEstimatePanel: View {
     // MARK: Уровень, состав и проверка — строками под сметой
 
     private var tierTitle: String { store.objectPriceSettings.tier?.title ?? "Как в дизайне" }
+
+    /// «Уложиться в сумму»: ведёте ползунок — пол, стены и уровень подбираются под деньги.
+    @ViewBuilder private var budgetRow: some View {
+        if !estimate.lines.isEmpty, studio.rooms.contains(where: { $0.proposal != nil }) {
+            MaketActionGroup {
+                MaketActionRow(symbol: "target", title: "Уложиться в сумму", detail: "подберём отделку под ваши деньги",
+                               value: budgetOpen ? "Скрыть" : nil, chevron: !budgetOpen) {
+                    withAnimation(.snappy) { budgetOpen.toggle() }
+                }
+            }
+            if budgetOpen { StudioBudgetCard(studio: studio, isObject: isObject) }
+        }
+    }
 
     /// «Уровень ремонта: Стандарт · Изменить»: что считаем и по каким ценам. Раскрывается на месте.
     @ViewBuilder private func settingsRow(_ proxy: ScrollViewProxy) -> some View {

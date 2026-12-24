@@ -304,4 +304,34 @@ if let shopRoom = FloorPlanBuilder.manual(name: "Гостиная", width: 4, de
     check(false, "комната для «встанет ли» не построилась")
 }
 
+// «Уложиться в сумму»: пол, стены и уровень под деньги.
+check(RoomBudget.floor(0, now: "oak") == "oak-light" && RoomBudget.floor(3, now: "") == "loft" && RoomBudget.floor(9, now: "oak") == "loft", "дерево по ступеням")
+check(RoomBudget.floor(0, now: "tile-azulejo") == "tile-white" && RoomBudget.floor(3, now: "marble") == "marble", "в ванной остаётся плитка")
+check(RoomBudget.floor(1, now: "user-1") == nil && RoomBudget.walls(0, now: "user-1") == nil, "свой материал не трогаем")
+check(RoomBudget.walls(0, now: "") == nil && RoomBudget.walls(0, now: "panel-oak") == "" && RoomBudget.walls(3, now: "panel-oak") == nil
+      && RoomBudget.walls(0, now: "tile-marble") == "tile-square", "стены по ступеням")
+check(RoomBudget.choices(tier: nil, canChangeTier: true).count == 15 && RoomBudget.choices(tier: .economy, canChangeTier: true).count == 15
+      && RoomBudget.choices(tier: nil, canChangeTier: false).count == 5, "сколько вариантов считаем")
+let budgetOptions = RoomBudget.choices(tier: nil, canChangeTier: true).map { choice -> RoomBudget.Option in
+    var options = StudioEstimate.Options()
+    options.tier = choice.tier
+    return RoomBudget.Option(choice: choice, total: StudioEstimate.make([(plan: room, proposal: RoomBudget.design(proposal, step: choice.step))], options: options).total)
+}
+let budgetNow = budgetOptions.first { $0.choice == .now }?.total ?? 0
+check(abs(budgetNow - estimate.total) < 0.5, "«как сейчас» — та же смета")
+check(RoomBudget.pick(budgetOptions, under: budgetNow)?.choice == .now, "денег ровно на нынешнее — ничего не меняем")
+var lastTotal = 0.0
+if let range = RoomBudget.range(budgetOptions) {
+    check(range.contains(budgetNow), "нынешняя сумма на ползунке")
+    for sum in stride(from: range.lowerBound, through: range.upperBound, by: 5_000) {
+        guard let option = RoomBudget.pick(budgetOptions, under: sum) else { check(false, "вариант на \(sum)"); continue }
+        check(option.total <= sum + 0.5 && option.total >= lastTotal * 0.97, "сумма \(sum): \(option.total)")
+        lastTotal = option.total
+    }
+    check(RoomBudget.pick(budgetOptions, under: range.upperBound)?.choice.tier == .premium, "денег с запасом — самый дорогой")
+} else { check(false, "границы ползунка") }
+let cheapest = budgetOptions.map(\.total).min() ?? 0
+check(RoomBudget.pick(budgetOptions, under: cheapest - 50_000)?.total == cheapest, "мало денег — самый дешёвый, а не пусто")
+check(RoomBudget.pick([], under: 100) == nil && RoomBudget.range([]) == nil, "считать нечего")
+
 if failures == 0 { print("Studio: all checks passed") } else { print("Studio: \(failures) failed"); exit(1) }
