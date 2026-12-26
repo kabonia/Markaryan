@@ -164,30 +164,23 @@ enum TwinTextures {
         }
     }
 
-    /// Небо и земля вокруг дома. На экране — спокойный бетон днём и графит вечером; для снимка ИИ — настоящее небо
-    /// и трава участка: по ним он рисует двор, а не бетонную площадку.
-    enum Around { case day, evening, photo }
+    /// У горизонта небо светлое, и трава участка растворяется в нём.
+    static let horizon = UIColor(red: 0.86, green: 0.92, blue: 0.97, alpha: 1)
 
-    /// Небо для кадра ИИ. На экране неба нет: дом стоит на ровном бетоне, как макет на столе.
+    /// Небо вокруг дома: дом стоит на своём участке, а не в пустоте. То же небо видит и ИИ на кадре для рендера.
     static func sky() -> UIImage {
-        let colors = [UIColor(red: 0.45, green: 0.66, blue: 0.90, alpha: 1), UIColor(red: 0.86, green: 0.92, blue: 0.97, alpha: 1)]
+        let colors = [UIColor(red: 0.45, green: 0.66, blue: 0.90, alpha: 1), horizon]
         return image(CGSize(width: 8, height: 256)) { ctx, size in
             let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors.map(\.cgColor) as CFArray, locations: [0, 1])!
             ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
         }
     }
 
-    static func ground(_ around: Around) -> UIColor {
-        switch around {
-        case .day: return UIColor(red: 0.80, green: 0.80, blue: 0.78, alpha: 1)
-        case .evening: return UIColor(red: 0.20, green: 0.21, blue: 0.22, alpha: 1)
-        case .photo: return UIColor(red: 0.50, green: 0.58, blue: 0.41, alpha: 1)
-        }
-    }
+    static let grass = UIColor(red: 0.56, green: 0.68, blue: 0.42, alpha: 1)
 
     /// Рельеф участка: тот же цвет с мелким зерном — видно, где земля поднимается.
-    static func terrain(_ around: Around) -> UIImage {
-        let color = ground(around)
+    static func terrain() -> UIImage {
+        let color = grass
         var seed: UInt64 = 3
         return image(CGSize(width: 256, height: 256)) { ctx, size in
             shade(color, 0.97).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
@@ -424,14 +417,15 @@ struct TwinObjectState: Codable, Equatable {
         finishKey = houseKey ?? stateKey
         self.look = (keepsLook ? HouseFinishStore.load([houseKey ?? "", stateKey]).map { TwinLook($0) } : nil) ?? look
         self.stateKey = "twinObjects." + stateKey
-        scene.background.contents = ProStudioController.stage(dark: false)
+        scene.background.contents = TwinTextures.sky()
         // Земля — принимает тени; рельеф из обмера лежит поверх, дальше — ровная земля чуть ниже.
         let floor = SCNFloor()
         floor.reflectivity = 0
-        groundMaterial.diffuse.contents = TwinTextures.ground(.day)
-        groundMaterial.lightingModel = .shadowOnly
-        groundMaterial.roughness.contents = 1.0
-        floor.materials = [groundMaterial]
+        let grass = SCNMaterial()
+        grass.diffuse.contents = TwinTextures.grass
+        grass.lightingModel = .physicallyBased
+        grass.roughness.contents = 1.0
+        floor.materials = [grass]
         let floorNode = SCNNode(geometry: floor)
         floorNode.name = "lawn" // земля участка: для эскиза ИИ — «снаружи», не пол комнаты
         scene.rootNode.addChildNode(floorNode)
@@ -483,44 +477,21 @@ struct TwinObjectState: Codable, Equatable {
         buildPanels()
         buildObjects()
         // Дом открывается при хорошем свете, а не в декабрьской темноте: настоящий день и час ставит раздел «Солнце».
+        paintHaze()
         setSun(TwinSun.clear(longitude: twin.longitude ?? 37.62))
     }
 
-    // MARK: Вокруг дома: бетон днём, графит вечером
+    // MARK: Вокруг дома: трава участка до горизонта и небо
 
-    private let groundMaterial = SCNMaterial()
-    private var terrainMaterial: SCNMaterial?
-    private var evening = false
-    private var around = TwinTextures.Around.day
+    /// Кадр для ИИ — без дымки: он нарисует по ней туман.
+    var shootsPhoto = false { didSet { paintHaze() } }
 
-    /// Оформление приложения: «День» — светлый бетон, «Вечер» — графит.
-    func setEvening(_ on: Bool) { evening = on; paintAround() }
-
-    /// Снимаем кадры для ИИ: небо и трава участка вместо бетона.
-    var shootsPhoto = false { didSet { paintAround() } }
-
-    /// Дымка к горизонту (студия). Кадру для ИИ она не нужна: он нарисует туман.
-    var haze: UIColor? { didSet { paintHaze() } }
-
+    /// Дымка к горизонту: край земли не виден.
     private func paintHaze() {
-        guard let haze else { return }
-        scene.fogColor = haze
+        scene.fogColor = TwinTextures.horizon
         scene.fogDensityExponent = 1
         scene.fogStartDistance = CGFloat(max(40, twin.size * 5))
         scene.fogEndDistance = shootsPhoto ? 0 : CGFloat(max(120, twin.size * 14))
-    }
-
-    private func paintAround() {
-        paintHaze()
-        let wanted: TwinTextures.Around = shootsPhoto ? .photo : (evening ? .evening : .day)
-        guard wanted != around else { return }
-        around = wanted
-        // На экране фон один — тот же бетон (вечером графит), что в 3D‑студии: земля показывает только тени, горизонта не видно.
-        // Кадру для ИИ нужны настоящие земля и небо.
-        if wanted == .photo { scene.background.contents = TwinTextures.sky() } else { scene.background.contents = ProStudioController.stage(dark: wanted == .evening) }
-        groundMaterial.lightingModel = wanted == .photo ? .physicallyBased : .shadowOnly
-        groundMaterial.diffuse.contents = TwinTextures.ground(wanted)
-        terrainMaterial?.diffuse.contents = TwinTextures.terrain(wanted)
     }
 
     // MARK: Рельеф
@@ -556,9 +527,7 @@ struct TwinObjectState: Codable, Equatable {
         guard !tris.isEmpty else { return nil }
         let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(normals: normals), SCNGeometrySource(textureCoordinates: uvs)],
                                    elements: [SCNGeometryElement(indices: tris, primitiveType: .triangles)])
-        let ground = material(TwinTextures.terrain(.day), tile: CGSize(width: 1, height: 1), roughness: 0.95)
-        terrainMaterial = ground
-        geometry.materials = [ground]
+        geometry.materials = [material(TwinTextures.terrain(), tile: CGSize(width: 1, height: 1), roughness: 0.95)]
         let node = SCNNode(geometry: geometry)
         node.name = "terrain"
         node.castsShadow = false
@@ -698,14 +667,14 @@ struct TwinObjectState: Codable, Equatable {
             trunk.materials = [color(UIColor(red: 0.36, green: 0.26, blue: 0.18, alpha: 1), roughness: 0.9)]
             let t = SCNNode(geometry: trunk); t.position = SCNVector3(0, Float((trunkH + crown * 0.5) / 2), 0); t.castsShadow = true
             root.addChildNode(t)
-            let leaves = color(UIColor(red: 0.40, green: 0.46, blue: 0.36, alpha: 1), roughness: 0.95)
+            let leaves = color(UIColor(red: 0.22, green: 0.42, blue: 0.2, alpha: 1), roughness: 0.95)
             for (dy, r, dx) in [(0.0, 1.0, 0.0), (crown * 0.45, 0.75, crown * 0.3), (crown * 0.2, 0.7, -crown * 0.35)] {
                 let s = SCNSphere(radius: CGFloat(crown * r)); s.materials = [leaves]; s.segmentCount = 18
                 let n = SCNNode(geometry: s); n.position = SCNVector3(Float(dx), Float(trunkH + crown * 0.8 + dy), 0); n.castsShadow = true
                 root.addChildNode(n)
             }
         case "bush":
-            let s = SCNSphere(radius: 0.5); s.materials = [color(UIColor(red: 0.45, green: 0.51, blue: 0.40, alpha: 1), roughness: 0.95)]
+            let s = SCNSphere(radius: 0.5); s.materials = [color(UIColor(red: 0.27, green: 0.47, blue: 0.24, alpha: 1), roughness: 0.95)]
             let n = SCNNode(geometry: s); n.scale = SCNVector3(Float(l), Float(h), Float(w)); n.position = SCNVector3(0, Float(h / 2), 0); n.castsShadow = true
             root.addChildNode(n)
         case "fence":
@@ -715,13 +684,13 @@ struct TwinObjectState: Codable, Equatable {
             root.addChildNode(box(o.length, 0.05, o.width, 0.03, stone, chamfer: 0))
         case "pool":
             root.addChildNode(box(o.length + 0.4, 0.08, o.width + 0.4, 0.04, color(UIColor(white: 0.9, alpha: 1), roughness: 0.6), chamfer: 0))
-            let water = color(UIColor(red: 0.42, green: 0.58, blue: 0.66, alpha: 1), roughness: 0.05, metalness: 0.1)
+            let water = color(UIColor(red: 0.2, green: 0.6, blue: 0.82, alpha: 1), roughness: 0.05, metalness: 0.1)
             water.transparency = 0.85
             root.addChildNode(box(o.length, 0.06, o.width, 0.06, water, chamfer: 0))
         case "flowerbed", "garden":
             root.addChildNode(box(o.length, 0.2, o.width, 0.1, color(UIColor(red: 0.36, green: 0.27, blue: 0.2, alpha: 1), roughness: 1), chamfer: 0.02))
-            let plants = kind == "garden" ? [UIColor(red: 0.44, green: 0.51, blue: 0.38, alpha: 1)]
-                : [UIColor(red: 0.45, green: 0.51, blue: 0.40, alpha: 1), UIColor(red: 0.86, green: 0.74, blue: 0.42, alpha: 1), UIColor(red: 0.84, green: 0.82, blue: 0.78, alpha: 1)]
+            let plants = kind == "garden" ? [UIColor(red: 0.3, green: 0.55, blue: 0.25, alpha: 1)]
+                : [UIColor(red: 0.85, green: 0.3, blue: 0.4, alpha: 1), UIColor(red: 0.95, green: 0.8, blue: 0.3, alpha: 1), UIColor(red: 0.6, green: 0.4, blue: 0.85, alpha: 1)]
             let rows = max(2, Int(o.length / 0.4)), cols = max(1, Int(o.width / 0.4))
             for i in 0..<rows {
                 for j in 0..<cols {
@@ -747,7 +716,7 @@ struct TwinObjectState: Codable, Equatable {
                 root.addChildNode(box(l * 0.5, 0.75, w * 0.35, 0.375, wood))
             } else {
                 root.addChildNode(box(l, 0.1, 0.1, h * 0.8, wood, chamfer: 0))
-                let slide = box(0.5, 0.05, w * 0.9, h * 0.3, color(UIColor(red: 0.86, green: 0.70, blue: 0.30, alpha: 1), roughness: 0.4))
+                let slide = box(0.5, 0.05, w * 0.9, h * 0.3, color(UIColor(red: 0.9, green: 0.35, blue: 0.25, alpha: 1), roughness: 0.4))
                 slide.eulerAngles.x = 0.6
                 root.addChildNode(slide)
             }
@@ -1172,7 +1141,6 @@ struct TwinSceneView: UIViewRepresentable {
         // Пока двигаем предмет — камера стоит, палец двигает предмет.
         // В точке 360° вращения вокруг дома нет: только осмотреться на месте.
         let inside360 = controller.live360Current != nil
-        controller.setEvening(context.environment.colorScheme == .dark)
         controller.cameraRig.isEnabled = controller.movingObject == nil && !inside360
         context.coordinator.panRecognizer?.isEnabled = controller.movingObject != nil && !inside360
         context.coordinator.lookRecognizer?.isEnabled = inside360

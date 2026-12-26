@@ -12,7 +12,7 @@ import Metal
     static let shared = StudioCatalogThumbs()
 
     /// Меняйте, когда меняются модели каталога или свет снимка: старые файлы перестанут подходить по ключу.
-    nonisolated static let version = 2
+    nonisolated static let version = 3
     /// Размер снимка в пикселях (4 : 3): плитка 78 pt и карточка «Избранного» на экране @3x.
     nonisolated static let pixels = CGSize(width: 264, height: 198)
 
@@ -298,21 +298,22 @@ final class StudioThumbRenderer: @unchecked Sendable {
 // MARK: - Пастель плитки по виду предмета (как на макете каталога)
 
 enum StudioCatalogPastel {
-    /// Подложка картинки: свой спокойный цвет у каждого вида (диваны — мятный, столы и кресла — бежевый…).
-    /// Токены темы с прозрачностью поверх белого листа: оттенки близки к макету, у каждого вида — свой.
+    /// Подложка картинки: свой светлый цвет у каждого вида (диваны — мятный, кресла — розовый, столы — песочный…). Одна
+    /// и та же днём и вечером: на ней видны и чёрная ножка торшера, и белая раковина.
     static func color(_ kind: String) -> Color {
         switch kind {
-        case "sofa": return Theme.meshMint.opacity(0.19)
-        case "chair", "table", "desk": return Theme.meshPeach.opacity(0.12)
-        case "bed": return Theme.meshBlue.opacity(0.13)
-        case "storage": return Theme.meshPeach.opacity(0.16)
-        case "tv": return Theme.meshMint.opacity(0.08)
-        case "light": return Theme.meshPeach.opacity(0.24)
-        case "decor", "plant": return Theme.meshLilac.opacity(0.11)
-        case "kitchen", "appliance": return Theme.accentDeep.opacity(0.11)
-        case "toilet", "sink", "shower", "bathtub", "washer", "towel", "boiler", "mirror":
-            return Theme.meshBlue.opacity(0.2)
-        default: return Theme.panelRaised
+        case "sofa": return Theme.rgb(0xDDF0E8)
+        case "chair": return Theme.rgb(0xFBE3E1)
+        case "table", "desk": return Theme.rgb(0xF8EBD6)
+        case "bed": return Theme.rgb(0xE9E3F6)
+        case "storage": return Theme.rgb(0xF6E6DA)
+        case "tv": return Theme.rgb(0xE3E9EE)
+        case "light": return Theme.rgb(0xFCF1CC)
+        case "decor": return Theme.rgb(0xF3E4F2)
+        case "plant": return Theme.rgb(0xE2F1D9)
+        case "kitchen", "appliance": return Theme.rgb(0xDFEBF4)
+        case "toilet", "sink", "shower", "bathtub", "washer", "towel", "boiler", "mirror": return Theme.rgb(0xDCEFF6)
+        default: return Theme.rgb(0xEFEDE8)
         }
     }
 
