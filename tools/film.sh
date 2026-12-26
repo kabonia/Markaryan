@@ -27,9 +27,11 @@ while read -r name route wait kind arg delay dur; do
   [ -n "$data" ] || data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
   for _ in $(seq 100); do [ -f "$data/Documents/shot-ready" ] && break; sleep 0.5; done
   if [ -n "${kind:-}" ]; then
-    if [ "$kind" = rec ]; then sleep "$delay"; else for _ in $(seq 160); do [ -f "$data/Documents/film-ready" ] && break; sleep 0.25; done; fi
-    xcrun simctl io "$udid" recordVideo --codec hevc --force "$OUT/$name.mp4" >/dev/null 2>&1 & rec=$!
-    sleep "$dur"; kill -INT $rec; ( sleep 25; kill -9 $rec 2>/dev/null ) & w=$!; wait $rec 2>/dev/null; kill $w 2>/dev/null
+    case "$kind" in rec) sleep "$delay" ;; spin) for _ in $(seq 280); do [ -f "$data/Documents/film-ready" ] && break; sleep 0.25; done ;; esac
+    # Запись начинается не сразу: ждём её слова, потом считаем секунды.
+    xcrun simctl io "$udid" recordVideo --codec h264 --force "$OUT/$name.mp4" > "$OUT/$name.log" 2>&1 & rec=$!
+    for _ in $(seq 100); do grep -q started "$OUT/$name.log" 2>/dev/null && break; sleep 0.2; done
+    sleep "$dur"; kill -INT $rec; ( sleep 90; kill -9 $rec 2>/dev/null ) & w=$!; wait $rec 2>/dev/null; kill $w 2>/dev/null; rm -f "$OUT/$name.log"
     echo "$(date +%H:%M:%S) видео $name $(du -h "$OUT/$name.mp4" | cut -f1)"
   else
     sleep "$wait"

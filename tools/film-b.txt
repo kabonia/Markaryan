@@ -1,4 +1,3 @@
-v-result evening:houseresult 0 spin 0.08 14 24
-v-shade evening:parcel-shade 0 live x 8 12
-v-home evening:look-evening 0 rec x 6 10
-v-walk evening:renderwalk 0 rec x 3 14
+renderwalk evening:renderwalk 6
+v-home evening:look-evening 0 rec x 8 8
+v-walk evening:renderwalk 0 rec x 4 12

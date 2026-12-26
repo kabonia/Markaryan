@@ -1,2 +1,2 @@
-v-finish evening:studio-film-finish 0 spin 0.05 14 36
-v-nets evening:studio-3d-networks 0 spin 0.07 16 20
+v-finish2 evening:studio-film-finish 0 spin 0.05 14 38
+v-nets2 evening:studio-3d-networks 0 spin 0.07 28 20

@@ -7,34 +7,14 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: film-shots
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Сборка для симулятора
-        run: |
-          cp Markaryan/AIServer.example.plist Markaryan/AIServer.plist
-          if ! xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug -destination 'generic/platform=iOS Simulator' \
-              -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES build > build.log 2>&1; then
-            grep -E "error:" build.log | sort -u | head -60 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
-            exit 1
-          fi
-          tar czf "$RUNNER_TEMP/app.tgz" -C dd/Build/Products/Debug-iphonesimulator .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app
-          path: ${{ runner.temp }}/app.tgz
-          retention-days: 1
-
   shots:
-    needs: build
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
@@ -47,10 +27,12 @@ jobs:
         with:
           name: app
           path: ${{ runner.temp }}
+          run-id: 52002506218
+          github-token: ${{ github.token }}
       - name: Кадры
         env:
           PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
         run: |
           mkdir -p "$RUNNER_TEMP/app" && tar xzf "$RUNNER_TEMP/app.tgz" -C "$RUNNER_TEMP/app"
           export APP=$(ls -d "$RUNNER_TEMP"/app/*.app | head -1)
-          bash tools/film.sh ui-shots-film-2${{ matrix.part }} tools/film-${{ matrix.part }}.txt
+          bash tools/film.sh ui-shots-film-3${{ matrix.part }} tools/film-${{ matrix.part }}.txt

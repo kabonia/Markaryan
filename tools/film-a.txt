@@ -1,6 +1,1 @@
-houseresult evening:houseresult 14
-house-estimate evening:estimate-nav 6
-tender-prices evening:tender-prices 5
-studio-house evening:studio-house 26
-studio-house-cut evening:studio-house-cut 26
-studio-outside evening:studio-outside 18
+v-cut evening:studio-house-cut 0 spin 0.07 45 24
