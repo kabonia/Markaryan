@@ -505,6 +505,14 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         for other in objectGestures { orbit.require(toFail: other) }
         orbitPan = orbit; twoPan = pan; self.pinch = pinch; self.twist = twist; doubleTap = tap2
         recognizers = [orbit, pan, pinch, twist, tap2]
+        FilmDemo.spin(self)
+    }
+
+    /// Съёмка: ровный медленный поворот.
+    func film(yaw: Double) {
+        slide = nil
+        guard begin(touching: false) != nil else { return }
+        core?.hold(zoom: 0, yaw: yaw)
     }
 
     func uninstall() {

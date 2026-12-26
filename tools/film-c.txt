@@ -1,0 +1,12 @@
+studio-2d evening:studio-2d 9
+studio-2d-networks evening:studio-2d-networks 10
+studio-3d evening:studio-3d 12
+studio-catalog evening:studio-catalog 12
+studio-finish evening:studio-finish 12
+studio-inspector evening:studio-inspector 12
+studio-2d-sheet evening:studio-2d-sheet 10
+studio-light evening:studio-light 12
+v-room evening:studio-film-room 0 spin 0.07 14 22
+v-finish evening:studio-film-finish 0 spin 0.05 14 36
+v-bg evening:studio-film-bg 0 spin 0.05 14 28
+v-nets evening:studio-3d-networks 0 spin 0.07 14 20

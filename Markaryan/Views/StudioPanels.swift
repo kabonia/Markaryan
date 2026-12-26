@@ -2158,7 +2158,7 @@ struct StudioDemoRoute: View {
 
     var body: some View {
         let demo = StudioDemo.project()
-        let first = demo.plans.first
+        let first = state.hasPrefix("film") ? demo.plans.first { $0.name == "Гостиная" } ?? demo.plans.first : demo.plans.first
         ProStudioView(plans: demo.plans, focus: first.map { ($0.id, nil) }, title: demo.title, house: demo.house,
                       startOutside: state == "outside", persist: false,
                       startMode: Self.mode(state), startPanel: Self.panel(state), isDemo: true,
@@ -2176,6 +2176,7 @@ struct StudioDemoRoute: View {
             case "2d-measure": studio.planTool = .measure
             case "2d-columns": studio.planTool = StudioPlanCanvas.supportsColumns ? .columns : .select
             case "2d-level2": if let upper = studio.levels.dropFirst().first { studio.setLevel(upper) }
+            case "film-room", "film-finish", "film-bg": Task { @MainActor in await FilmDemo.play(studio, state) }
             case "house": studio.enterHouse(.outside)
             case "house-cut": studio.enterHouse(studio.houseCutPreset)
             // Разрез по второму этажу: первый — целиком под ним.

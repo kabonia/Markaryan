@@ -27,10 +27,10 @@ struct ParcelDemo {
         }
         var plan = ParcelPlan(outline: outline, way: .map)
         plan.setSide(2, .street)
-        var house = ParcelBuilding(kind: .house, width: 12, length: 10, source: .estimate)
+        var house = MainActor.assumeIsolated({ FilmDemo.parcelHouse() }) ?? ParcelBuilding(kind: .house, width: 12, length: 10, source: .estimate)
         house = ParcelShape.place(house, in: plan) ?? house
         plan.buildings = [house]
-        for kind in [SiteBuilding.Kind.bathhouse, .garage, .greenhouse, .well, .gazebo, .tree, .tree] {
+        for kind in [SiteBuilding.Kind.bathhouse, .greenhouse, .well, .gazebo, .tree, .tree] {
             if let next = ParcelShape.place(ParcelBuilding(kind), in: plan) { plan.buildings.append(next) }
         }
         demo.selected = house.id

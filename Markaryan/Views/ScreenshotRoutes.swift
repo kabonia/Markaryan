@@ -42,7 +42,7 @@ enum ScreenshotRoute {
         guard route.hasPrefix(sample) else { return false }
         let name = String(route.dropFirst(sample.count))
         // Страница комнаты ставит себе всё сама (`RoomShot`): второй стек вокруг дал бы вторую шапку.
-        return MaketA2Route.places[name] != nil || name.hasPrefix("room") || ["flat", "wall", "variant", "compare"].contains(name)
+        return MaketA2Route.places[name] != nil || name.hasPrefix("room") || ["flat", "variant", "compare"].contains(name) || name.hasPrefix("wall")
     }
 
     static func sampleHouse(lShape: Bool = false) -> HouseResult { DemoContent.house(lShape: lShape) }
@@ -345,7 +345,7 @@ enum ScreenshotRoute {
         } else if route == "tenders" { NavigationStack { TendersListView() }
         } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview, key: "demo")
         } else if route == "docs-nav" { NavigationStack { DocEstimateNewView() }
-        } else if route == "estimate-nav" { NavigationStack { HouseEstimateParamsView() }
+        } else if route == "estimate-nav" { NavigationStack { HouseEstimateParamsView(prefill: FilmDemo.house) }
         } else if route == "room-materials" { if let plan = DemoContent.apartment().rooms.first { NavigationStack { RoomMaterialsView(plan: plan) } }
         } else if route == "design-request" { NavigationStack { DesignRequestSheet(suggested: .living, reason: nil, plan: DemoContent.apartment().rooms.first) { _, _, _ in } }
         } else if route == "scan-guide" { ScanGuideView(kind: .room, hasLiDAR: true, backTitle: "Новый проект", onClose: {}, onStart: {}, onManual: {})
@@ -370,7 +370,7 @@ enum ScreenshotRoute {
         } else if route == "tour-offer" {
             RootView().onAppear { HelperCenter.shared.offerTour() }
         } else if route == "houseresult" {
-            NavigationStack { HouseTwinEntry(result: Self.sampleHouse(), section: .sizes) }
+            NavigationStack { HouseTwinEntry(result: StudioHouseSource.demoHouseNow() ?? Self.sampleHouse(), section: .sizes) }
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { FilesView(.mine) }
@@ -396,6 +396,8 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "apartment")
         } else if route == "studio-apartment-whole" {
             StudioDemoRoute(state: "apartment-whole")
+        } else if route.hasPrefix("studio-film") {
+            StudioDemoRoute(state: String(route.dropFirst("studio-".count)))
         } else if route == "studio-house" {
             StudioDemoRoute(state: "house")
         } else if route == "studio-house-cut" {
@@ -584,7 +586,7 @@ struct FloorsDemoRoute: View {
                 var copy = plan
                 copy.id = UUID()
                 copy.apartmentID = id
-                copy.apartmentName = "Двухэтажная квартира"
+                copy.apartmentName = "Дом в соснах"
                 copy.createdAt = Date().addingTimeInterval(Double(index) * 0.001)
                 return copy
             }
@@ -1058,7 +1060,7 @@ struct MaketA2Route: View {
                 case "pay-plan": PaymentPlanSheet(current: [], contractSum: 0, estimate: 1_200_000)
                 case "flat": PlaceRoute(place: .objectMap)
                 case "orb": ZStack { PlaceRoute(place: .tab(.home)); NikaFloatingOrb(defaultBottom: 16) {} }
-                case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
+                case let room where room.hasPrefix("room") || room.hasPrefix("wall") || room == "variant" || room == "compare": RoomShot(route: room)
                 case "object": PlaceRoute(place: store.activeProjectID.map { .objectCard($0) } ?? .objects)
                 default: PlaceRoute(place: Self.places[route] ?? .tab(.money))
                 }
@@ -1195,13 +1197,13 @@ struct MaketA2Route: View {
     /// про уведомления, который всплывал бы поверх снимков (его задаёт только правка срока человеком).
     @MainActor fileprivate static func seed(_ store: AppStore) {
         if store.floorPlans.isEmpty {
-            let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом на Лесной", address: ""))
-                                    : store.createProject(name: "Дом на Лесной", address: "")
+            let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом в соснах", address: ""))
+                                    : store.createProject(name: "Дом в соснах", address: "")
             if var workspace = store.workspaceSnapshot(id) {
                 let calendar = Calendar.current
                 let now = Date()
-                workspace.passport.name = "Дом на Лесной"
-                workspace.floorPlans = ScreenshotRoute.sampleApartment().rooms
+                workspace.passport.name = "Дом в соснах"
+                workspace.floorPlans = FilmDemo.rooms()
                 workspace.team = [ObjectTeamMember(name: "Олег", role: "master", phone: "+79990000000")]
                 workspace.tasks = [
                     ProjectTask(title: "Плитка в санузле", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 2, to: now), status: .inProgress),
@@ -1240,9 +1242,9 @@ struct HomeLookRoute: View {
         defaults.set(state == "simple", forKey: HomeSimple.key)
         HomeDemo.hour = ["morning": 8, "day": 13, "evening": 21][state]
         if state == "peek" { HomeDemo.open = 3; return }
-        let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом на Лесной", address: "")) : store.createProject(name: "Дом на Лесной", address: "")
+        let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом в соснах", address: "")) : store.createProject(name: "Дом в соснах", address: "")
         guard var workspace = store.workspaceSnapshot(id) else { return }
-        workspace.passport.name = "Дом на Лесной"
+        workspace.passport.name = "Дом в соснах"
         let rooms = ScreenshotRoute.sampleApartment().rooms
         workspace.floorPlans = rooms
         works(&workspace, rooms)
@@ -1315,7 +1317,7 @@ private struct RoomShot: View {
     var body: some View {
         if let room = store.floorPlans.first(where: { !$0.proposals.isEmpty }) ?? store.floorPlans.first {
             switch route {
-            case "wall": PlaceRoute(place: .wall(room.id, 0))
+            case "wall", "wall1", "wall2", "wall3", "wall4", "wall5": PlaceRoute(place: .wall(room.id, Int(String(route.last ?? "0")) ?? 0))
             case "variant": if let design = room.chosenProposal { NavigationStack { RoomVariantPage(planID: room.id, proposalID: design.id) } }
             case "compare": NavigationStack { RoomComparePage(planID: room.id) }.onAppear { second(room) }
             case "room-hub": PlaceRoute(place: .room(room.id))

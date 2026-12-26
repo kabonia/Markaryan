@@ -1,0 +1,64 @@
+import SwiftUI
+import SceneKit
+
+// Только ветка съёмок (claude/film-pines): живые кадры для фильма про «Дом в соснах». В приложение не вливается.
+@MainActor enum FilmDemo {
+    static var on: Bool { UserDefaults.standard.bool(forKey: "film") }
+    static var live: Bool { UserDefaults.standard.bool(forKey: "filmLive") }
+    static var delay: Double { max(1, UserDefaults.standard.double(forKey: "filmDelay")) }
+    private static var rate: Double { UserDefaults.standard.double(forKey: "filmSpin") }
+
+    /// Движение началось — можно писать видео.
+    static func ready() {
+        guard let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        try? Data().write(to: folder.appendingPathComponent("film-ready"))
+    }
+
+    static func spin(_ rig: StudioCameraRig) {
+        guard rate != 0 else { return }
+        Task { @MainActor [weak rig] in
+            try? await Task.sleep(for: .seconds(delay))
+            rig?.film(yaw: rate)
+            ready()
+        }
+    }
+
+    /// Гостиная — первой: про неё все экраны комнаты.
+    static func rooms() -> [FloorPlan] {
+        var rooms = ScreenshotRoute.sampleApartment().rooms
+        if on, !(ScreenshotRoute.current ?? "").contains("carry"), let i = rooms.firstIndex(where: { $0.name == "Гостиная" }) { rooms.insert(rooms.remove(at: i), at: 0) }
+        return rooms
+    }
+
+    static var house: HouseParams {
+        var p = HouseParams()
+        p.length = 18; p.width = 11; p.floors = 2; p.roof = "flat"; p.facade = "plaster"
+        return p
+    }
+
+    static func parcelHouse() -> ParcelBuilding? {
+        guard let house = StudioHouseSource.demoHouseNow(), let twin = HouseTwin.from(house), twin.polygon.count >= 3 else { return nil }
+        return ParcelBuilding(contour: twin.polygon.map { SIMD2($0.x, -$0.z) })
+    }
+
+    /// Гостиная крупно: полы, стены и фон меняются на ходу.
+    static func play(_ studio: ProStudioController, _ state: String) async {
+        try? await Task.sleep(for: .seconds(max(2, delay - 4)))
+        StudioDemoRoute.selectSofa(studio)
+        try? await Task.sleep(for: .seconds(1.5))
+        studio.selection = nil
+        guard state != "film-room" else { return }
+        try? await Task.sleep(for: .seconds(2.5 + 6))
+        if state == "film-bg" {
+            for light in [true, false, true] {
+                AppearanceCenter.shared.setStudio(light: light)
+                try? await Task.sleep(for: .seconds(7))
+            }
+            return
+        }
+        func floor(_ id: String) { if let f = FinishCatalog.floors.first(where: { $0.id == id }) { studio.setFloor(f) } }
+        func wall(_ id: String) { if let w = FinishCatalog.walls.first(where: { $0.id == id }) { studio.setWallPaint(w) } }
+        let steps: [() -> Void] = [{ floor("walnut") }, { wall("sage") }, { floor("marble") }, { wall("terracotta") }, { floor("oak-light") }, { wall("warm-white") }]
+        for step in steps { step(); try? await Task.sleep(for: .seconds(4)) }
+    }
+}

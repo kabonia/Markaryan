@@ -1,0 +1,40 @@
+#!/bin/bash
+# Съёмка для фильма: полные PNG и видео экранов. bash tools/film.sh <ветка> <файл со списком>
+# Строка списка: имя маршрут секунд [spin delay dur | live delay dur | rec delay dur]
+set -uo pipefail
+cd "$(dirname "$0")/.."
+OUT=build/film; rm -rf $OUT; mkdir -p $OUT
+udid=$(xcrun simctl list devices available -j | python3 -c "
+import json,sys
+d=json.load(sys.stdin)['devices']
+p=[x for r in sorted(d) if 'iOS' in r for x in d[r] if 'Pro' in x['name'] and 'Max' not in x['name'] and x['name'].startswith('iPhone')]
+print(p[-1]['udid']); print(p[-1]['name'],file=sys.stderr)")
+app="$APP"; bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+xcrun simctl boot "$udid" 2>/dev/null || true; xcrun simctl bootstatus "$udid" -b >/dev/null
+xcrun simctl install "$udid" "$app"
+xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+for right in location camera photos microphone; do xcrun simctl privacy "$udid" grant "$right" "$bundle" 2>/dev/null || true; done
+while read -r name route wait kind arg delay dur; do
+  case "$name" in ''|'#'*) continue ;; esac
+  xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
+  data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
+  [ -z "$data" ] || rm -f "$data/Documents/shot-ready" "$data/Documents/film-ready"
+  extra=(-film YES)
+  case "${kind:-}" in spin) extra+=(-filmSpin "$arg" -filmDelay "$delay") ;; live) extra+=(-filmLive YES -filmDelay "$delay") ;; esac
+  xcrun simctl launch "$udid" "$bundle" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES "${extra[@]}" -screenshotRoute "$route" >/dev/null || { echo "не открылся $route"; continue; }
+  [ -n "$data" ] || data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
+  for _ in $(seq 100); do [ -f "$data/Documents/shot-ready" ] && break; sleep 0.5; done
+  if [ -n "${kind:-}" ]; then
+    if [ "$kind" = rec ]; then sleep "$delay"; else for _ in $(seq 160); do [ -f "$data/Documents/film-ready" ] && break; sleep 0.25; done; fi
+    xcrun simctl io "$udid" recordVideo --codec h264 --force "$OUT/$name.mp4" >/dev/null 2>&1 & rec=$!
+    sleep "$dur"; kill -INT $rec; wait $rec 2>/dev/null
+    echo "$(date +%H:%M:%S) видео $name $(du -h "$OUT/$name.mp4" | cut -f1)"
+  else
+    sleep "$wait"
+    xcrun simctl io "$udid" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 || echo "не снялся $name"
+    echo "$(date +%H:%M:%S) $name"
+  fi
+done < "$2"
+xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
+tmp=$(mktemp -d); cp $OUT/* "$tmp"/
+( cd "$tmp" && git init -q && git checkout -q -b "$1" && git add . && git -c user.name=ui-shots -c user.email=ui-shots@users.noreply.github.com commit -q -m "Кадры фильма" && git push -q -f "$PUSH_URL" "$1" )

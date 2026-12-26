@@ -153,7 +153,7 @@ enum TenderLoadResult { case found, missing, failed }
 
     #if DEBUG
     /// Для снимков экрана: запрос с ценами без сервера.
-    func show(_ demo: Tender) { tenders = [demo] }
+    func show(_ demo: Tender) { tenders = [demo]; refreshedAt = Date() }
     #endif
     /// Столько последних запросов сервер присылает списком.
     private static let listSize = 30

@@ -1303,7 +1303,7 @@ extension ProStudioView {
     }
 
     @ViewBuilder private var ownProjectButton: some View {
-        if isDemo {
+        if isDemo, !FilmDemo.on {
             Button { Haptics.tap(); startOwnProject() } label: {
                 Text("Начать свой").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).frame(minHeight: 44)

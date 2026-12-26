@@ -103,6 +103,7 @@ struct ParcelView: View {
         .task(id: question) { await measureRoom() }
         .task(id: sunQuestion) { await measureSun() }
         .task(id: living) { await liveDay() }
+        .task { if FilmDemo.live { try? await Task.sleep(for: .seconds(FilmDemo.delay)); FilmDemo.ready(); hour = 5; living = true } }
         .helperScreen("Участок", details: details)
     }
 
