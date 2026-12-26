@@ -3200,6 +3200,8 @@ enum StudioPlanDraw {
             context.drawLayer { layer in
                 layer.addFilter(.shadow(color: Theme.panel, radius: 1.6))
                 for label in inner {
+                    // На паркете и плитке цифра без подложки теряется.
+                    if scene.prefs.textures { layer.fill(Path(roundedRect: label.rect, cornerRadius: min(label.rect.width, label.rect.height) / 2), with: .color(Theme.panel.opacity(0.78))) }
                     // Текущая комната и «Стены» — жирнее; остальные комнаты — тише, серым.
                     let color = label.kind == .wallFocus ? wallSize : roomArea
                     wallText(&layer, Text(label.text).font(label.kind.font).foregroundColor(color), label)
