@@ -1,29 +1,4 @@
-eng-plan evening:eng-plan 8
-eng-panel evening:eng-panel 7
-eng-lint evening:eng-lint 7
-drw-viewer evening:drw-viewer 9
-drw-plan-zoom evening:drw-plan-zoom 9
-price evening:maket-a2-price 5
-house-estimate evening:estimate-nav 6
-quote-check evening:quote-check 4
-quote-result evening:quote-result 5
-tender-prices evening:tender-prices 5
-plaster evening:maket-a2-plaster 5
-tiles evening:maket-a2-tiles 5
-trip evening:shopping-trip 5
-carry evening:maket-a2-carry 6
-works evening:maket-a2-works 6
-plan evening:maket-a2-plan 6
-room-hub evening:maket-a2-room-hub 7
-room-mark evening:maket-a2-room-mark 7
-room-marks evening:maket-a2-room-marks 7
-room-lens evening:maket-a2-room-lens 7
-act evening:maket-a2-act 5
-hands evening:maket-a2-hands 5
-hands-step evening:maket-a2-hands-step 5
-object evening:maket-a2-object 6
-photodesign evening:photodesign 5
-parcel-free evening:parcel-free 7
-parcel-gaps evening:parcel-gaps 6
-parcel-shade evening:parcel-shade 7
-parcel-winter evening:parcel-winter 7
+v-result evening:houseresult 0 spin 0.08 14 24
+v-shade evening:parcel-shade 0 live x 8 12
+v-home evening:look-evening 0 rec x 6 10
+v-walk evening:renderwalk 0 rec x 3 14

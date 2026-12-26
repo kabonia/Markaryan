@@ -370,7 +370,7 @@ enum ScreenshotRoute {
         } else if route == "tour-offer" {
             RootView().onAppear { HelperCenter.shared.offerTour() }
         } else if route == "houseresult" {
-            NavigationStack { HouseTwinEntry(result: StudioHouseSource.demoHouseNow() ?? Self.sampleHouse(), section: .sizes) }
+            FilmHouse()
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { FilesView(.mine) }

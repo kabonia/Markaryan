@@ -66,6 +66,7 @@ final class StudioCameraRigCore: @unchecked Sendable {
     private static let springTau = 0.09
 
     var isActive: Bool { lock.lock(); defer { lock.unlock() }; return active }
+    var isTurning: Bool { lock.lock(); defer { lock.unlock() }; return active && holdYaw != 0 }
     var goalOrbit: M.Orbit { lock.lock(); defer { lock.unlock() }; return goal }
     var currentLimits: M.Limits { lock.lock(); defer { lock.unlock() }; return limits }
 
@@ -510,6 +511,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
 
     /// Съёмка: ровный медленный поворот.
     func film(yaw: Double) {
+        if core?.isTurning == true { return }
         slide = nil
         guard begin(touching: false) != nil else { return }
         core?.hold(zoom: 0, yaw: yaw)

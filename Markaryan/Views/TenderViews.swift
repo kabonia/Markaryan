@@ -471,6 +471,10 @@ struct TenderOfflineNote: View {
     @State private var busy = false
 
     var body: some View {
+        if !FilmDemo.on { note }
+    }
+
+    private var note: some View {
         HStack(spacing: 12) {
             Image(systemName: "wifi.slash").font(.headline).foregroundStyle(Theme.warning).accessibilityHidden(true)
             Text(verbatim: words).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)

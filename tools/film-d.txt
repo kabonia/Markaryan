@@ -1,11 +1,2 @@
-v-house evening:studio-house 0 spin 0.07 24 24
-v-cut evening:studio-house-cut 0 spin 0.07 24 24
-v-outside evening:studio-outside 0 rec x 16 8
-v-result evening:houseresult 0 spin 0.08 14 24
-v-shade evening:parcel-shade 0 live x 8 12
-v-home evening:look-evening 0 rec x 6 10
-v-walk evening:renderwalk 0 rec x 3 14
-v-floors evening:floors 0 spin 0.07 12 16
-studio-house evening:studio-house 26
-studio-house-cut evening:studio-house-cut 26
-studio-outside evening:studio-outside 18
+v-house evening:studio-house 0 spin 0.07 26 24
+v-cut evening:studio-house-cut 0 spin 0.07 26 24

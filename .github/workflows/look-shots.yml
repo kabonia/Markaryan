@@ -53,4 +53,4 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/app" && tar xzf "$RUNNER_TEMP/app.tgz" -C "$RUNNER_TEMP/app"
           export APP=$(ls -d "$RUNNER_TEMP"/app/*.app | head -1)
-          bash tools/film.sh ui-shots-film-${{ matrix.part }} tools/film-${{ matrix.part }}.txt
+          bash tools/film.sh ui-shots-film-2${{ matrix.part }} tools/film-${{ matrix.part }}.txt

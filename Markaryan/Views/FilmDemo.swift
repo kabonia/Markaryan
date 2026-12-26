@@ -20,6 +20,8 @@ import SceneKit
             try? await Task.sleep(for: .seconds(delay))
             rig?.film(yaw: rate)
             ready()
+            // Правки сцены и панели останавливают камеру — продолжаем поворот.
+            for _ in 0..<400 { try? await Task.sleep(for: .milliseconds(150)); rig?.film(yaw: rate) }
         }
     }
 
@@ -32,7 +34,7 @@ import SceneKit
 
     static var house: HouseParams {
         var p = HouseParams()
-        p.length = 18; p.width = 11; p.floors = 2; p.roof = "flat"; p.facade = "plaster"
+        p.length = 18; p.width = 11; p.floors = 2; p.roof = "flat"; p.roofCover = "pvc"; p.facade = "plaster"
         return p
     }
 
@@ -60,5 +62,22 @@ import SceneKit
         func wall(_ id: String) { if let w = FinishCatalog.walls.first(where: { $0.id == id }) { studio.setWallPaint(w) } }
         let steps: [() -> Void] = [{ floor("walnut") }, { wall("sage") }, { floor("marble") }, { wall("terracotta") }, { floor("oak-light") }, { wall("warm-white") }]
         for step in steps { step(); try? await Task.sleep(for: .seconds(4)) }
+    }
+}
+
+/// «Дом снаружи» нашей виллы — в своём объекте, а не «Мой объект».
+struct FilmHouse: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var ready = false
+
+    var body: some View {
+        Group {
+            if ready { NavigationStack { HouseTwinEntry(result: StudioHouseSource.demoHouseNow() ?? ScreenshotRoute.sampleHouse(), section: .sizes) } } else { Theme.background.ignoresSafeArea() }
+        }
+        .onAppear {
+            guard !ready else { return }
+            _ = store.createProject(name: "Дом в соснах", address: "")
+            ready = true
+        }
     }
 }
