@@ -128828,29 +128828,6 @@
         }
       }
     },
-    "Не удалось прочитать файл": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't read the file"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo leer el archivo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取文件"
-          }
-        }
-      }
-    },
     "Не удалось распознать материал.": {
       "extractionState": "manual",
       "localizations": {
@@ -310719,29 +310696,6 @@
         }
       }
     },
-    "«%@» — формат не поддерживается. Подойдут PDF, Excel (.xlsx), фото и текст.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”: this format isn’t supported. Use PDF, Excel (.xlsx), photos or text."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«%@»: formato no compatible. Sirven PDF, Excel (.xlsx), fotos y texto."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”：不支持此格式。可使用 PDF、Excel（.xlsx）、照片和文本。"
-          }
-        }
-      }
-    },
     "В смете %lld из %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -336456,29 +336410,6 @@
         }
       }
     },
-    "Для сметчика — можно не трогать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For estimators. You can leave this as is"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para el presupuestista. Puedes dejarlo como está"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "供造价员使用，可以不改"
-          }
-        }
-      }
-    },
     "Что значат сокращения": {
       "extractionState": "manual",
       "localizations": {
@@ -341884,29 +341815,6 @@
         }
       }
     },
-    "Листов: %lld из %lld. У каждого документа проверьте вид — его читают по‑своему.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sheets: %lld of %lld. Check the type of each document — each is read differently."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hojas: %lld de %lld. Revise el tipo de cada documento: cada uno se lee de forma distinta."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "图纸：%lld/%lld。请检查每份文件的类型，读取方式各不相同。"
-          }
-        }
-      }
-    },
     "Документ убран": {
       "extractionState": "manual",
       "localizations": {
@@ -341995,29 +341903,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "机械按租赁计算，运输按车次计算。您文件中已有的运费不会重复计入。"
-          }
-        }
-      }
-    },
-    "налоги, доставка, запас": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "taxes, delivery, contingency"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "impuestos, entrega, reserva"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "税费、运输、预留"
           }
         }
       }
@@ -342160,29 +342045,6 @@
         }
       }
     },
-    "Считаем позиции в документах…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Counting items in the documents…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contando partidas en los documentos…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在统计文件中的条目…"
-          }
-        }
-      }
-    },
     "Запускаем…": {
       "extractionState": "manual",
       "localizations": {
@@ -342202,29 +342064,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在启动…"
-          }
-        }
-      }
-    },
-    "Сделать смету": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Make the estimate"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hacer el presupuesto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "生成预算"
           }
         }
       }
@@ -342271,29 +342110,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已存入“我的预算”。"
-          }
-        }
-      }
-    },
-    "Нет ответа от сервера. Проверьте интернет и нажмите «Сделать смету» ещё раз — второй раз не спишем.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No response from the server. Check your connection and tap “Make the estimate” again — you won’t be charged twice."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El servidor no responde. Revise la conexión y pulse «Hacer el presupuesto» otra vez: no se cobrará dos veces."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务器无响应。请检查网络后再次点按“生成预算”，不会重复扣费。"
           }
         }
       }
@@ -345261,98 +345077,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存的内容在“我的预算”中。"
-          }
-        }
-      }
-    },
-    "Загрузите PDF, Excel, фото листов или напишите список работ словами.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upload PDF, Excel, photos of sheets, or describe the work in words."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cargue PDF, Excel, fotos de las hojas o escriba la lista de trabajos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上传 PDF、Excel、图纸照片，或用文字写明工作清单。"
-          }
-        }
-      }
-    },
-    "Проверьте вид каждого документа и город.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check the type of each document and the city."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Revise el tipo de cada documento y la ciudad."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检查每份文件的类型和城市。"
-          }
-        }
-      }
-    },
-    "«Посчитать» — бесплатно покажем, сколько позиций нашли и сколько стоит смета.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Calculate” shows for free how many items we found and what the estimate costs."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Calcular» muestra gratis cuántas partidas hay y cuánto cuesta el presupuesto."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点按“计算”免费显示找到的条目数和预算费用。"
-          }
-        }
-      }
-    },
-    "«Сделать смету» — готовая появится в «Моих сметах», пришлём уведомление.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Make the estimate” — it will appear in “My estimates” and we’ll notify you."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Hacer el presupuesto»: aparecerá en «Mis presupuestos» y le avisaremos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点按“生成预算”，完成后会出现在“我的预算”中并通知您。"
           }
         }
       }
@@ -430779,29 +430503,6 @@
         }
       }
     },
-    "Вы поменяли документы или настройки. Посчитайте ещё раз — это бесплатно.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You changed the documents or settings. Calculate again — it’s free."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ha cambiado los documentos o los ajustes. Calcule de nuevo: es gratis."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您更改了文件或设置。请重新计算，免费。"
-          }
-        }
-      }
-    },
     "Её удалили или она на другом iPhone.": {
       "extractionState": "manual",
       "localizations": {
@@ -459000,121 +458701,6 @@
         }
       }
     },
-    "чертёж, задание, Excel, фото листа": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "drawing, brief, Excel, photo of a sheet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "plano, encargo, Excel, foto de una hoja"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "图纸、任务书、Excel、图纸照片"
-          }
-        }
-      }
-    },
-    "Или напишите словами": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Or describe it in words"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O descríbalo con palabras"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "或用文字描述"
-          }
-        }
-      }
-    },
-    "Добавить словами": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add in words"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir con palabras"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用文字补充"
-          }
-        }
-      }
-    },
-    "Нет документов — перечислите, что нужно сделать.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No documents? List what needs to be done."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Sin documentos? Enumere lo que hay que hacer."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有文件？列出需要做的工作。"
-          }
-        }
-      }
-    },
-    "То, чего нет в документах: вывоз мусора, сроки, особые условия.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What the documents leave out: waste removal, deadlines, special terms."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo que no está en los documentos: retirada de escombros, plazos, condiciones."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件中没有的内容：垃圾清运、工期、特殊条件。"
-          }
-        }
-      }
-    },
     "Можно оставить пустым": {
       "extractionState": "manual",
       "localizations": {
@@ -470105,6 +469691,1179 @@
           "stringUnit": {
             "state": "translated",
             "value": "自己的墙纸、瓷砖、油漆"
+          }
+        }
+      }
+    },
+    "строк с числами: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rows with numbers: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "filas con números: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含数字的行：%lld"
+          }
+        }
+      }
+    },
+    "Начинаю: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empiezo: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始：%@"
+          }
+        }
+      }
+    },
+    "Уже работаю над этим": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already working on it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya estoy con eso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理"
+          }
+        }
+      }
+    },
+    "Скажите, что нужно сделать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say what needs to be done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di qué hay que hacer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请说明需要做什么"
+          }
+        }
+      }
+    },
+    "Задание записано": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got your instructions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrucciones guardadas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记下你的要求"
+          }
+        }
+      }
+    },
+    "Скажите, что нужно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say what you need"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di qué necesitas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说出你的要求"
+          }
+        }
+      }
+    },
+    "голосом, до начала работы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by voice, before the work starts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por voz, antes de empezar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始之前，用语音说明"
+          }
+        }
+      }
+    },
+    "Например: посчитай только материалы, кухню не трогай": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: price the materials only, leave the kitchen out"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo: calcula solo los materiales, sin la cocina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：只算材料，不算厨房"
+          }
+        }
+      }
+    },
+    "Ваше задание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your instructions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus instrucciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的要求"
+          }
+        }
+      }
+    },
+    "Задание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrucciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求"
+          }
+        }
+      }
+    },
+    "Говорите… Нажмите, когда закончите": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening… Tap when you're done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te escucho… Toca al terminar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请说……说完后点一下"
+          }
+        }
+      }
+    },
+    "Нажмите и говорите": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap and speak"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca y habla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点一下，然后说话"
+          }
+        }
+      }
+    },
+    "Добавить голосом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add by voice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir por voz"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音补充"
+          }
+        }
+      }
+    },
+    "%@ видит": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can see"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ve"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@看到的内容"
+          }
+        }
+      }
+    },
+    "смета, чертёж, Excel, Word, фото листа": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "estimate, drawing, Excel, Word or a photo of the page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "presupuesto, plano, Excel, Word o foto de la hoja"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算、图纸、Excel、Word 或纸张照片"
+          }
+        }
+      }
+    },
+    "Читаем как: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading it as: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo leemos como: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别为：%@"
+          }
+        }
+      }
+    },
+    "голосом: файл уже видно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by voice: your file is already open"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por voz: tu archivo ya está abierto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用语音说：文件已打开"
+          }
+        }
+      }
+    },
+    "Посчитай всё": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price everything"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcula todo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部都算"
+          }
+        }
+      }
+    },
+    "Только материалы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo materiales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只算材料"
+          }
+        }
+      }
+    },
+    "Только работы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo mano de obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只算人工"
+          }
+        }
+      }
+    },
+    "Добавить работы, которых нет в файле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add the work missing from the file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade los trabajos que faltan en el archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补上文件里没有的工作"
+          }
+        }
+      }
+    },
+    "Вижу в файле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What I see in the file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veo en el archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件内容"
+          }
+        }
+      }
+    },
+    "Сделаю так": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What I'll do"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo haré así"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我会这样做"
+          }
+        }
+      }
+    },
+    "Читаю файл и разбираю задание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the file and your instructions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leo el archivo y tus instrucciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取文件和你的要求"
+          }
+        }
+      }
+    },
+    "Начинаю расчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empiezo el cálculo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始计算"
+          }
+        }
+      }
+    },
+    "Или расскажите словами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or describe it in words"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O cuéntalo con palabras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "或者用文字说明"
+          }
+        }
+      }
+    },
+    "Нет файла — скажите или напишите, что нужно сделать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No file? Say or type what needs to be done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No tienes archivo? Di o escribe qué hay que hacer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有文件？请说出或写下需要做什么。"
+          }
+        }
+      }
+    },
+    "Название и налоги — можно не трогать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name and taxes: you can leave these as they are"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre e impuestos: puedes dejarlos como están"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称和税费——可以不改"
+          }
+        }
+      }
+    },
+    "доставка, запас, сокращения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "delivery, spare, shortcuts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "entrega, margen, abreviaturas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送货、余量、缩写"
+          }
+        }
+      }
+    },
+    "Читаем файл и разбираем задание…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the file and your instructions…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leemos el archivo y tus instrucciones…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取文件和你的要求……"
+          }
+        }
+      }
+    },
+    "Начать расчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar el cálculo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始计算"
+          }
+        }
+      }
+    },
+    "Сначала прочитаем файл и скажем, как поняли, — это бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First we read the file and tell you how we understood it. This is free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero leemos el archivo y te decimos qué hemos entendido. Es gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先读取文件并告诉你我们的理解——免费"
+          }
+        }
+      }
+    },
+    "Прочитать файл": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer el archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取文件"
+          }
+        }
+      }
+    },
+    "«%@» — сохраните его как PDF, Word (.docx) или Excel (.xlsx) и загрузите снова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: save it as PDF, Word (.docx) or Excel (.xlsx) and upload it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»: guárdalo como PDF, Word (.docx) o Excel (.xlsx) y vuelve a subirlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”：请另存为 PDF、Word (.docx) 或 Excel (.xlsx) 后重新上传。"
+          }
+        }
+      }
+    },
+    "«%@» — формат не поддерживается. Подойдут PDF, Excel (.xlsx), Word (.docx), фото и текст.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: this format isn't supported. Use PDF, Excel (.xlsx), Word (.docx), a photo or text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»: formato no compatible. Sirven PDF, Excel (.xlsx), Word (.docx), una foto o texto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”：不支持此格式。可用 PDF、Excel (.xlsx)、Word (.docx)、照片或文本。"
+          }
+        }
+      }
+    },
+    "Нет ответа от сервера. Проверьте интернет и нажмите «Начать расчёт» ещё раз — второй раз не спишем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer from the server. Check your internet and tap “Start the estimate” again. You won't be charged twice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no responde. Revisa tu conexión y toca «Empezar el cálculo» otra vez. No se cobrará dos veces."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器没有响应。请检查网络，再点一次“开始计算”——不会重复扣费。"
+          }
+        }
+      }
+    },
+    "Сначала сфотографируйте дом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of the house first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero haz una foto de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先给房子拍照"
+          }
+        }
+      }
+    },
+    "документ Word": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word document"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "documento de Word"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word 文档"
+          }
+        }
+      }
+    },
+    "текст": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "texto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本"
+          }
+        }
+      }
+    },
+    "Сначала сфотографируйте комнату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of the room first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero haz una foto de la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先给房间拍照"
+          }
+        }
+      }
+    },
+    "Не удалось прочитать файл. Подойдут Excel (.xlsx), CSV или текст.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the file. Use Excel (.xlsx), CSV or text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el archivo. Sirven Excel (.xlsx), CSV o texto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取文件。可用 Excel (.xlsx)、CSV 或文本。"
+          }
+        }
+      }
+    },
+    "Файл: PDF, Excel, Word": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File: PDF, Excel, Word"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo: PDF, Excel, Word"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件：PDF、Excel、Word"
+          }
+        }
+      }
+    },
+    "Подойдут PDF без пароля, Excel (.xlsx), Word (.docx) или фото.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a PDF without a password, Excel (.xlsx), Word (.docx) or a photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sirven PDF sin contraseña, Excel (.xlsx), Word (.docx) o una foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用无密码的 PDF、Excel (.xlsx)、Word (.docx) 或照片。"
+          }
+        }
+      }
+    },
+    "начать: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "start: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "empezar: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始：%@"
+          }
+        }
+      }
+    },
+    "начать: %@ — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "start: %@ — %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "empezar: %@ — %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始：%@ — %@"
+          }
+        }
+      }
+    },
+    "Хорошо, не начинаю. Скажите, что поправить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK, I won't start. Tell me what to change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vale, no empiezo. Dime qué cambiar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的，先不开始。请告诉我要改什么。"
+          }
+        }
+      }
+    },
+    "Начинаем?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shall we start?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Empezamos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始吗？"
+          }
+        }
+      }
+    },
+    "Загрузите PDF, Excel, Word или фото листов — файл сразу видно на экране.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload a PDF, Excel, Word or photos of the pages. You'll see the file right away."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sube un PDF, Excel, Word o fotos de las hojas. Verás el archivo al instante."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传 PDF、Excel、Word 或纸张照片——文件会立即显示在屏幕上。"
+          }
+        }
+      }
+    },
+    "Скажите голосом или напишите, что нужно: «только материалы», «кухню не считай».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say or type what you need: “materials only”, “skip the kitchen”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di o escribe qué necesitas: «solo materiales», «sin la cocina»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说出或写下你的要求：“只算材料”“不算厨房”。"
+          }
+        }
+      }
+    },
+    "Проверьте «Вижу в файле» и «Сделаю так» — это бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check “What I see in the file” and “What I'll do”. This is free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa «Veo en el archivo» y «Lo haré así». Es gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看“文件内容”和“我会这样做”——免费。"
+          }
+        }
+      }
+    },
+    "«Начать расчёт» — цена на кнопке. Готовая смета будет в «Моих сметах», пришлём уведомление.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “Start the estimate”; the price is on the button. You'll find it in “My estimates” and get a notification."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca «Empezar el cálculo»; el precio está en el botón. Lo verás en «Mis presupuestos» y te avisaremos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点“开始计算”——价格显示在按钮上。完成后在“我的预算”中查看，并会通知你。"
           }
         }
       }

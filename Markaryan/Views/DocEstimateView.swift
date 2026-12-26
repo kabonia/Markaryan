@@ -106,6 +106,23 @@ struct DocEstimateNewView: View {
     /// Файлы прошлой сметы не нашлись.
     @State private var filesLost = false
     @State private var launched: String?
+    #if DEBUG
+    /// Снимки экрана: файл, задание и ответ — без сервера и без черновика.
+    struct Demo {
+        var docs: [DocAttachment]
+        var wish = ""
+        var brief: DocBrief?
+        var quote: DocEstimateQuote?
+    }
+    var demo: Demo?
+    #endif
+
+    #if DEBUG
+    init(demo: Demo) {
+        self.init()
+        self.demo = demo
+    }
+    #endif
 
     init(job: String? = nil) {
         self.job = job
@@ -171,6 +188,20 @@ struct DocEstimateNewView: View {
 
     private func openDraft() {
         guard !opened else { return }
+        #if DEBUG
+        if let demo {
+            docs = demo.docs
+            docs.forEach(show)
+            task.wish = demo.wish
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                brief = demo.brief
+                quote = demo.quote
+                quoteID = demo.quote == nil ? nil : "demo"
+            }
+            return
+        }
+        #endif
         if let job, title.isEmpty, let old = center.running.first(where: { $0.id == job })?.title, old != "Смета" { title = old }
         keeper.open({ draft, folder in (draft, draft.docs.compactMap { DocAttachment($0, folder: folder)?.read(sorts: false) }) }) { restored in
             defer { opened = true }

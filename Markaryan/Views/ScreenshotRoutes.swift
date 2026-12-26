@@ -969,6 +969,28 @@ extension Tender {
     }()
 }
 
+extension DocAttachment {
+    /// Смета мастера таблицей Excel — для снимков «По документам».
+    static let sample: DocAttachment = {
+        let rows = ["№\tРабота\tЕд.\tКол-во\tЦена\tСумма", "1\tДемонтаж старой плитки\tм²\t26,7\t450\t12015", "2\tШтукатурка стен по маякам\tм²\t64\t750\t48000",
+                    "3\tСтяжка пола\tм²\t18,4\t900\t16560", "4\tУкладка плитки, санузел\tм²\t26,7\t2500\t66750", "5\tЭлектроточки\tшт\t14\t1200\t16800",
+                    "6\tФартук на кухне\tм²\t3,6\t3200\t11520", "7\tПокраска стен\tм²\t64\t420\t26880", "\tИтого\t\t\t\t198525"]
+        return DocAttachment(name: "Смета мастера", kind: .smeta, text: rows.joined(separator: "\n")).read(sorts: false)
+    }()
+}
+
+extension DocEstimateNewView.Demo {
+    static func sample(answered: Bool) -> Self {
+        guard answered else { return Self(docs: [.sample]) }
+        let quote = try? JSONDecoder().decode(DocEstimateQuote.self, from: Data(#"{"positions":7,"pages":0,"credits":6,"max":8,"minutes":3}"#.utf8))
+        return Self(docs: [.sample], wish: "Посчитай только материалы, кухню не трогай",
+                    brief: DocBrief(seen: "Смета мастера на ремонт: 7 позиций — санузел, стены, пол, электрика и фартук на кухне. Работы на 198 525 ₽, материалов в смете нет.",
+                                    plan: ["Посчитаю только материалы к этим работам", "Кухню не считаю: фартук уберу", "Цены возьму по Москве"],
+                                    questions: ["Плитка для санузла — обычная или дороже?"]),
+                    quote: quote)
+    }
+}
+
 /// Пример для снимков зоны A2: дом с планом первого этажа из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
 struct MaketA2Route: View {
     fileprivate static let places: [String: AppPlace] = [
@@ -983,6 +1005,11 @@ struct MaketA2Route: View {
         "house-yard": .houseYard, "facade": .facade, "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
         "warranties": .warranties, "together": .contributions, "plaster": .calculator("plaster"), "slab": .calculator("slab"), "house-estimate": .houseEstimate, "canopy": .metalEstimate,
     ]
+    fileprivate static let task: AITask = {
+        let task = AITask()
+        task.wish = "Посчитай только материалы, кухню не трогай. Цены по Москве."
+        return task
+    }()
     let route: String
     @EnvironmentObject private var store: AppStore
     @State private var seeded = false
@@ -1002,6 +1029,11 @@ struct MaketA2Route: View {
                 case "short": NavigationStack { DocDecoderView() }
                 case "save-where": PlanSaveWhereSheet(ids: store.floorPlans.map(\.id))
                 case "facade-result": NavigationStack { FacadeView(demo: true) }
+                case "voice-start": NavigationStack { DocEstimateNewView() }
+                case "voice-file": NavigationStack { DocEstimateNewView(demo: .sample(answered: false)) }
+                case "voice-brief": NavigationStack { DocEstimateNewView(demo: .sample(answered: true)) }
+                case "voice-task": AITaskSheet(task: Self.task, example: "Например: посчитай только материалы, кухню не трогай")
+                    .onAppear { NikaEyes.shared.saw(file: DocAttachment.sample.name, note: DocAttachment.sample.summary, text: DocAttachment.sample.words, picture: DocAttachment.sample.preview, screen: "") }
                 case "act": if let act = store.objectWorks.acts.first { NavigationStack { AcceptanceActView(actID: act.id) } }
                 case "pile-truck": NavigationStack { PileView(shape: .truck, checking: true) }
                 case "pile-long": NavigationStack { PileView(shape: .long) }
