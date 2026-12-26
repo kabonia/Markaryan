@@ -62,6 +62,26 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     /// Тема для `.preferredColorScheme` у корня: nil — как в настройках iPhone («Авто», а точка проекта неизвестна).
     @Published private(set) var colorScheme: ColorScheme? = nil
 
+    /// Фон 3D‑студии: светлый или чёрный — по выбору в самой студии; nil — не выбирали, как всё приложение.
+    @Published private(set) var studioLight: Bool?
+    private nonisolated static let studioKey = "studio.prefs.light"
+    /// Открытые студии: пока хоть одна на экране, окна — в её оформлении.
+    private var studios: Set<ObjectIdentifier> = []
+
+    var studioIsLight: Bool { studioLight ?? (resolvedScheme(at: Date(), studio: false).map { $0 == .light } ?? !Self.systemIsDark) }
+
+    func setStudio(light: Bool) {
+        guard studioLight != light else { return }
+        studioLight = light
+        UserDefaults.standard.set(light, forKey: Self.studioKey)
+        refresh(animated: true)
+    }
+
+    func studio(_ id: ObjectIdentifier, open: Bool) {
+        if open { studios.insert(id) } else { studios.remove(id) }
+        refresh(animated: studioLight != nil)
+    }
+
     /// Точка для «Авто»: объект на карте или город проекта; nil — неизвестна.
     private var place: (latitude: Double, longitude: Double)?
     /// Часы «Авто»: раз в минуту — тема меняется на закате и восходе, пока приложение открыто.
@@ -74,6 +94,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
            let longitude = defaults.object(forKey: Self.longitudeKey) as? Double {
             place = (latitude, longitude)
         }
+        studioLight = defaults.object(forKey: Self.studioKey) as? Bool
         refresh(animated: false)
         startClock()
         // Вернулись в приложение (утром, вечером) — тема по текущему солнцу.
@@ -128,7 +149,8 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
         applyToWindows(animated: animated)
     }
 
-    private func resolvedScheme(at date: Date) -> ColorScheme? {
+    private func resolvedScheme(at date: Date, studio: Bool = true) -> ColorScheme? {
+        if studio, !studios.isEmpty, let studioLight { return studioLight ? .light : .dark }
         switch mode {
         case .day: return .light
         case .evening: return .dark

@@ -343,7 +343,7 @@ struct ProStudioView: View {
             if text != nil, undoNote != nil, Date().timeIntervalSince(undoShownAt) > 0.6 { hideUndoNote() }
         }
         .modifier(StudioPriceRefresh(studio: studio))
-        // Тема — как во всём приложении: днём вокруг макета бетон, вечером графит.
+        // Фон — чёрный или светлый: свой у студии («Вид» → «Фон студии»), а не выбирали — как во всём приложении.
         .onChange(of: colorScheme, initial: true) { _, scheme in
             // Готовый кадр показан на тёмном экране — сцену под ним не перекрашиваем.
             if render == nil { studio.dark = scheme == .dark }
@@ -398,6 +398,7 @@ extension ProStudioView {
         // Вернулись из прогулки или чертежей: дизайн и предмет с фото, пришедшие за это время, уже сохранены в комнатах.
         let returned = studio.closed
         studio.closed = false
+        AppearanceCenter.shared.studio(ObjectIdentifier(studio), open: true)
         if openedProject == nil { openedProject = store.activeProjectID }
         if persist {
             studio.onSave = { plan in
@@ -508,6 +509,7 @@ extension ProStudioView {
         studio.closed = true
         // Поверх — её же прогулка, чертёж или «Электрика и трубы»: студия открыта, просто не видна.
         guard !covered else { return }
+        AppearanceCenter.shared.studio(ObjectIdentifier(studio), open: false)
         AssistantBus.shared.studioClosed()
         // Меню над предметом и лист товара — только пока студия на экране.
         StudioAnchor.shared.rect = nil

@@ -438,6 +438,11 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "render")
         } else if route == "studio-light" {
             StudioDemoRoute(state: "light")
+        } else if route == "studio-light-view" {
+            // Приложение чёрное, фон студии — светлый.
+            StudioDemoRoute(state: "settings").onAppear { AppearanceCenter.shared.setStudio(light: true) }
+        } else if route == "studio-light" {
+            StudioDemoRoute(state: "2d").onAppear { AppearanceCenter.shared.setStudio(light: true) }
         } else if route == "studio-2d-settings" {
             StudioDemoRoute(state: "2d-settings")
         } else if route == "studio-2d-sheet" {
