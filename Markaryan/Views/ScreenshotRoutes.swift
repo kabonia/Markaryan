@@ -1033,7 +1033,7 @@ struct MaketA2Route: View {
                 case "voice-file": NavigationStack { DocEstimateNewView(demo: .sample(answered: false)) }
                 case "voice-brief": NavigationStack { DocEstimateNewView(demo: .sample(answered: true)) }
                 case "voice-task": AITaskSheet(task: Self.task, example: "Например: посчитай только материалы, кухню не трогай")
-                    .onAppear { NikaEyes.shared.saw(file: DocAttachment.sample.name, note: DocAttachment.sample.summary, text: DocAttachment.sample.words, picture: DocAttachment.sample.preview, screen: "") }
+                    .onAppear { NikaEyes.shared.saw(file: DocAttachment.sample.name, note: DocAttachment.sample.summary, text: DocAttachment.sample.words, picture: DocAttachment.sample.preview, screen: HelperCenter.shared.screen) }
                 case "act": if let act = store.objectWorks.acts.first { NavigationStack { AcceptanceActView(actID: act.id) } }
                 case "pile-truck": NavigationStack { PileView(shape: .truck, checking: true) }
                 case "pile-long": NavigationStack { PileView(shape: .long) }
