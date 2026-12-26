@@ -512,8 +512,10 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Квартира: каждая комната — своей сценой (как в 3D комнаты: стены по пояс, мебель, отделка), на своём месте.
     func buildRooms() {
         interiorToken += 1
+        // Сначала собрать новое, потом убрать старое: пока идёт сборка, комнаты на экране, а не пустое место.
+        let built = rooms.indices.map(roomNode)
         roomsNode.childNodes.forEach { $0.removeFromParentNode() }
-        for index in rooms.indices { roomsNode.addChildNode(roomNode(index)) }
+        built.forEach(roomsNode.addChildNode)
         roomsNode.addChildNode(networksNode)
         refreshGroundShadow()
         applyLight()
@@ -557,8 +559,10 @@ final class ProStudioController: NSObject, ObservableObject {
 
     func rebuildRoom(_ index: Int) {
         guard rooms.indices.contains(index) else { return }
-        roomsNode.childNode(withName: "room-\(index)", recursively: false)?.removeFromParentNode()
-        roomsNode.addChildNode(roomNode(index))
+        // Новый узел готов раньше, чем уходит старый: иначе на повороте камеры комната на полсекунды пропадала.
+        let old = roomsNode.childNode(withName: "room-\(index)", recursively: false), fresh = roomNode(index)
+        old?.removeFromParentNode()
+        roomsNode.addChildNode(fresh)
         refreshGroundShadow()
         applyLayers()
         refreshMarkers()
