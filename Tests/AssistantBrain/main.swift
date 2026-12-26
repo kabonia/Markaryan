@@ -161,7 +161,7 @@ check(coveredStudio == allStudio, "every studio command has a tool: missing \(al
 check(coveredGlobal == allGlobal, "every global command has a tool: missing \(allGlobal.subtracting(coveredGlobal))")
 // Места приложения: каждое названо в инструменте своего раздела, и Ника откроет его по этому имени.
 let placeTools = globalTools.filter { $0.args["place"] != nil }
-check(placeTools.map(\.name) == ["global.openHome", "global.openDesign", "global.openMoney", "global.openWorks", "global.openMore"], "a tool per section")
+check(placeTools.map(\.name) == ["global.openHome", "global.openObjects", "global.openMoney", "global.openWorks", "global.openMore"], "a tool per section")
 let listedPlaces = placeTools.flatMap { tool -> [String] in
     let tail = tool.args["place"]!.components(separatedBy: "ещё: ").dropFirst().joined()
     return (tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ") + ";" + tail).components(separatedBy: ";")
@@ -175,9 +175,9 @@ for tool in allTools {
     check(tool.description.count <= AssistantLimits.toolDescription, "\(tool.name): description is \(tool.description.count)")
     for (arg, text) in tool.args { check(text.count <= AssistantLimits.toolArgument, "\(tool.name).\(arg): \(text.count)") }
 }
-let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Paseo en vídeo", "tab.design": "Diseño"]))
+let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Paseo en vídeo", "tab.objects": "Proyectos"]))
 let customPlaces = customFeatures.filter { $0.args["place"] != nil }
-check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в «Diseño»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
+check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в «Proyectos»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
 check(AssistantActionMapper.command(AssistantAction("global.openDesign", args: ["place": .string("Paseo en vídeo")]), context: AssistantContext(features: ["walk": "Paseo en vídeo"]))
       == .openFeature("walk"), "a place by its name in the app's language")
 

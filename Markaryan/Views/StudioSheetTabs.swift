@@ -53,8 +53,6 @@ struct StudioSheetTabContent: View {
     var dragStarted: (() -> Void)? = nil
     /// «Окна и двери списком» комнаты этажа (номер комнаты); nil — кнопки нет.
     var openList: ((Int) -> Void)? = nil
-    /// «Свой материал» с фото в «Отделке» (оболочка снимает и показывает карточку находки); nil — кнопки нет.
-    var ownFinish: ((UserMaterial.Use) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -63,7 +61,7 @@ struct StudioSheetTabContent: View {
             case .walls: StudioWallsTab(studio: studio, collapse: collapse, openList: openList)
             case .furniture:
                 StudioFurnitureTab(studio: studio, collapse: collapse, fromPhoto: fromPhoto, fromFile: fromFile, dragStarted: dragStarted)
-            case .finish: StudioFinishPanel(studio: studio, close: nil, showsHeader: false, ownFinish: ownFinish).padding(.horizontal, 16)
+            case .finish: StudioFinishPanel(studio: studio, close: nil, showsHeader: false).padding(.horizontal, 16)
             // «Смету» рисует оболочка: ей нужны листы оплаты и файлов.
             case .estimate: EmptyView()
             }
@@ -1088,6 +1086,31 @@ private struct StudioActionTile: View {
     }
 }
 
+/// Свой предмет: фото или вид из каталога, имя и размер; касание ставит его в комнату.
+private struct StudioOwnTile: View {
+    let item: UserFurniture
+    let place: () -> Void
+    let delete: () -> Void
+
+    private var photo: UIImage? { item.photo.flatMap { UIImage(contentsOfFile: FurniturePhotos.folder.appendingPathComponent($0 + ".jpg").path) } }
+    private var size: String { [item.width, item.depth, item.height].map { "\(Int(($0 * 100).rounded()))" }.joined(separator: " × ") + " " + "см".tr }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Button { place() } label: {
+                StudioCatalogTile(title: item.name, symbol: ProStudioView.icon(item.kind, name: item.name), image: photo, subtitle: size).contentShape(Rectangle())
+            }
+            .buttonStyle(StudioTileButtonStyle())
+            Button { Haptics.tap(); delete() } label: {
+                Label("Удалить", systemImage: "trash").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "Удалить".tr + ": " + item.name.tr))
+        }
+    }
+}
+
 /// Плитка отделки: образец, название и поверхность («Пол», «Стены», «Потолок»).
 private struct StudioFinishTile: View {
     let hit: StudioFinishHit
@@ -1782,6 +1805,9 @@ private struct StudioFurnitureTab: View {
     @State private var category: StudioCatalogCategory = .furniture
     @State private var scrollTarget: String?
     @State private var deleting: ImportedModels.Meta?
+    /// «Добавить свою мебель».
+    @State private var adding = false
+    @ObservedObject private var own = UserFurnitureStore.shared
     @FocusState private var searchFocused: Bool
 
     /// Быстрые запросы, пока поле пустое (русские ключи).
@@ -1821,6 +1847,7 @@ private struct StudioFurnitureTab: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: browsing)
         .onAppear { appear() }
         .onDisappear { if studio.landing != nil { studio.landing = nil } }
+        .sheet(isPresented: $adding) { AddOwnSheet(start: .furniture) { added($0) } }
         .onChange(of: query) { _, text in memory.query = text }
         .onChange(of: memory.pendingQuery) { _, _ in takePending() }
         .onChange(of: studio.revision) { _, _ in refreshLanding() }
@@ -1848,6 +1875,23 @@ private struct StudioFurnitureTab: View {
     private func takePending() {
         guard let text = memory.takePendingQuery() else { return }
         query = text
+    }
+
+    /// Своё: описанный предмет — сразу в комнату; фото для ИИ и файл открывает оболочка студии.
+    private func added(_ result: OwnResult) {
+        switch result {
+        case .piece(let piece): place(piece)
+        case .photo: fromPhoto?(); collapse()
+        case .file: fromFile?(); collapse()
+        case .material, .paint: break
+        }
+    }
+
+    private func place(_ piece: DesignFurniture) {
+        Haptics.success()
+        studio.add(piece)
+        studio.toast = String(format: "«%@» — в комнате".tr, piece.name.tr)
+        collapse()
     }
 
     /// «Сюда встанет»: пока вкладка видна — место для предмета, который держат пальцем (или место вообще).
@@ -1879,6 +1923,7 @@ private struct StudioFurnitureTab: View {
     // MARK: Каталог
 
     @ViewBuilder private var catalog: some View {
+        AddOwnButton(title: "Добавить свою мебель", note: "по фото или по размерам") { adding = true }
         let recent = memory.recentPicks
         if !recent.isEmpty { recentsRow(recent) }
         favouritesRow(memory.favouritePicks)
@@ -1992,6 +2037,12 @@ private struct StudioFurnitureTab: View {
                     StudioActionTile(title: "Из файла", icon: "doc.badge.plus", subtitle: "3D‑модель · бесплатно") {
                         fromFile()
                         collapse()
+                    }
+                }
+                ForEach(own.items) { item in
+                    StudioOwnTile(item: item, place: { place(item.piece) }) {
+                        guard let index = own.remove(item.id) else { return }
+                        UndoCenter.shared.deleted(String(format: "«%@» удалён".tr, item.name.tr)) { own.restore(item, at: index) }
                     }
                 }
                 ForEach(memory.library) { meta in

@@ -866,7 +866,7 @@ struct HelperChatContent: View {
 }
 
 extension View {
-    /// Место экскурсии «Что где»: рамка этого элемента — вырез подсказки. Ставят шапка (`.object`) и лупа (`.search`); вкладкам
+    /// Место экскурсии «Что где»: рамка этого элемента — вырез подсказки. Ставит шар Ники в панели (`.search`); вкладкам
     /// нужна только на iPad (на iPhone их место знает панель).
     func tourSpot(_ place: AppTour.Place) -> some View {
         background {
@@ -915,7 +915,7 @@ struct HelperTourOverlay: View {
         }
     }
 
-    /// Где вырез: рамка, которую сообщил сам элемент, иначе — вкладка в панели или шар Ники над ней. Места на экране нет —
+    /// Где вырез: рамка, которую сообщил сам элемент, иначе — вкладка или шар Ники в панели. Места на экране нет —
     /// подсказка без выреза.
     private func spotlight(step: Int, in size: CGSize) -> Spot? {
         guard step >= 0, step < helper.tour.count else { return nil }
@@ -926,8 +926,7 @@ struct HelperTourOverlay: View {
         guard sizeClass != .regular else { return nil }
         switch place {
         case .tab(let tab): return FloatingTabBar.tabCenter(tab, in: size).map { Spot(center: $0, radius: 36) }
-        case .search: return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
-        case .object: return nil
+        case .search: return FloatingTabBar.tabCenter(AppTab.search.rawValue, in: size).map { Spot(center: $0, radius: 40) }
         }
     }
 

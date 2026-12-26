@@ -495,15 +495,15 @@ enum SiriTarget: Equatable {
         case .scan(.house): nav.go(.houseOutside)
         case .scan(.ar): nav.go(.ruler)
         case .estimate: nav.go(.estimate)
-        case .design: nav.go(.tab(.design))
+        case .design: nav.go(.variants)
         case .home: nav.go(.tab(.home))
         case .project(let id):
-            // Назвали объект (карточка бюджета, Siri) — он уже выбран: «Дом» без списка. Без номера — сам список.
+            // Назвали объект (карточка бюджета, Siri) — он уже выбран: сразу «Объекты». Без номера — сам список.
             guard let id, store.projectWorkspaces.contains(where: { $0.id == id }) else { nav.go(.objects); return }
             // Объект из архива не открываем: правки в нём не видно ни на одном экране. Вернуть его можно в «Архиве».
             if MaketObjectArchive.shared.contains(id) { nav.go(.archive); return }
             if id != store.activeProjectID { store.selectProject(id) }
-            nav.go(.tab(.home))
+            nav.go(.tab(.objects))
         case .spending(let id):
             if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
             nav.go(.spending)

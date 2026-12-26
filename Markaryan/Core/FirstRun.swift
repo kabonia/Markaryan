@@ -12,13 +12,6 @@ enum FirstRun {
     /// из копии iCloud, а отметки нет).
     static func shows(done: Bool, used: Bool) -> Bool { !done && !used }
 
-    /// Подсказка у названия объекта вверху (русский ключ) и её отметка «уже видели».
-    static let movedHint = "Ваши объекты теперь здесь"
-    static let movedHintKey = "hint.objectsInHeader"
-
-    /// Один раз и только тем, кто пользовался прежней сборкой: новичку отметку ставит конец знакомства — для него ничего не переехало.
-    static func showsMovedHint(done: Bool, used: Bool, seen: Bool) -> Bool { !seen && (done || used) }
-
     /// Приветствие → линейка ремонта → «Что у вас?» → «Что с ремонтом?» → «Где ремонт?» → «С чего начнём?».
     enum Page: Int, CaseIterable, Sendable {
         case hello, story, home, stage, city, start

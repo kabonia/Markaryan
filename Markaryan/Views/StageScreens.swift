@@ -280,7 +280,7 @@ struct StageScreenView: View {
         case .obmer: return Deal(title: path.rooms == 0 ? "Добавить первую комнату" : "Добавить комнату", icon: "plus", place: .addRoom)
         case .dizain:
             let left = store.floorPlans.contains { $0.proposals.isEmpty }
-            return left ? Deal(title: step.title, icon: "sparkles", place: step.open) : Deal(title: "Открыть дизайн", icon: "sofa", place: .tab(.design))
+            return left ? Deal(title: step.title, icon: "sparkles", place: step.open) : Deal(title: "Открыть дизайн", icon: "sofa", place: .variants)
         case .smeta:
             return path.isDone(.smeta) ? Deal(title: "Открыть смету", icon: "doc.text", place: .estimate)
                 // Туда же, куда «Дальше» на «Доме» и кнопка комнаты: есть комнаты — сразу сумма по ним, нет — «Что считаем?».

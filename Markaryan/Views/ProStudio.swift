@@ -86,8 +86,6 @@ struct ProStudioView: View {
     @State private var sendOpen = false
     /// Материал с фото: карточка «куда положить» — на стены, на пол, на предмет.
     @State private var found: PhotoItem?
-    /// Фото снимают для «Отделки» («Свой материал»): куда его потом положить.
-    @State private var photoUse: UserMaterial.Use?
     /// ИИ не ответил, дизайн собран на iPhone: карточка с повтором (сама не уходит).
     @State private var plainDesign: StudioDesignRetry?
     /// В каких пустых комнатах карточку «С чего начать?» уже закрыли.
@@ -1857,10 +1855,9 @@ extension ProStudioView {
                 estimateTab
             } else {
                 StudioSheetTabContent(studio: studio, tab: tab, collapse: { collapseSheet() },
-                                      fromPhoto: { askPhoto(nil) },
+                                      fromPhoto: { askPhoto() },
                                       fromFile: { showFileForYard = false; showFiles = true },
-                                      openList: { openListEditor($0) },
-                                      ownFinish: { use in askPhoto(use) })
+                                      openList: { openListEditor($0) })
             }
         }
     }
@@ -2125,7 +2122,7 @@ extension ProStudioView {
         case .modelApple: exportUSDZ()
         case .modelOther: exportGLB()
         case .estimatePDF: if !studio.estimate.lines.isEmpty { exportEstimate() }
-        case .photo: askPhoto(nil)
+        case .photo: askPhoto()
         case .file: showFileForYard = false; showFiles = true
         case .shop: openShop()
         case .shopping: furnitureList = true
@@ -2832,7 +2829,7 @@ extension ProStudioView {
     /// По фото и из файла.
     private var photoHost: some View {
         Color.clear
-            .confirmationDialog(photoUse == nil ? "Мебель по фото" : "Свой материал", isPresented: $photoMenu, titleVisibility: .visible) {
+            .confirmationDialog("Мебель по фото", isPresented: $photoMenu, titleVisibility: .visible) {
                 Button("Снять") { showCamera = true }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 Button("Из галереи") { showLibrary = true }
                 Button("Отмена", role: .cancel) {}
@@ -2842,7 +2839,7 @@ extension ProStudioView {
             // Фото из «Файлов» в комнату — тоже платное распознавание: сначала тот же вопрос с ценой.
             .background(Color.clear.confirmationDialog("Поставить предмет по этому фото?", isPresented: $filePhotoAsk, titleVisibility: .visible) {
                 Button(filePhotoButton) {
-                    if let image = filePhoto { recognize(image, use: nil) }
+                    if let image = filePhoto { recognize(image) }
                     filePhoto = nil
                 }
                 Button("Отмена", role: .cancel) { filePhoto = nil }
@@ -2853,13 +2850,13 @@ extension ProStudioView {
             .onChange(of: libraryItem) { _, item in
                 guard let item else { return }
                 libraryItem = nil
-                Task { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { recognize(image, use: photoUse) } }
+                Task { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { recognize(image) } }
             }
             .background(Color.clear.sheet(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() })
             .onChange(of: cameraImage) { _, image in
                 guard let image else { return }
                 cameraImage = nil
-                recognize(image, use: photoUse)
+                recognize(image)
             }
             .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
@@ -2887,16 +2884,11 @@ extension ProStudioView {
     }
 
     /// «Мебель по фото» (`use` — nil) или «Свой материал» для стен и пола: снять или выбрать фото.
-    private func askPhoto(_ use: UserMaterial.Use?) {
-        photoUse = use
-        afterPanel { photoMenu = true }
-    }
+    private func askPhoto() { afterPanel { photoMenu = true } }
 
     /// Вопрос «Мебель по фото»: что сделает ИИ и сколько стоит одно фото (оплата выключена — без цены).
     private var photoAskMessage: String {
-        let about = photoUse == nil
-            ? "Стул, раковина, светильник — ИИ поймёт, что это, размер и цвет, и поставит в комнату; рендер нарисует именно этот товар.".tr
-            : "Плитка, обои, доска — ИИ поймёт, что это и какого размера один кусок, и положит в комнату. Материал сохранится в «Отделке».".tr
+        let about = "Стул, раковина, светильник — ИИ поймёт, что это, размер и цвет, и поставит в комнату; рендер нарисует именно этот товар.".tr
         guard let credits = MaketPrice.credits(.ownMaterial) else { return about }
         return about + " " + String(format: "Стоит %@ за одно фото.".tr, CreditsText.count(credits))
     }
@@ -2909,7 +2901,6 @@ extension ProStudioView {
 
     /// Фото выбрали в «Файлах»: вопрос с ценой — когда окно выбора файла уже закрылось.
     private func askFilePhoto(_ image: UIImage) {
-        photoUse = nil
         filePhoto = image
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -4313,8 +4304,8 @@ extension ProStudioView {
 
     // MARK: По фото и из файла
 
-    /// `use` — фото снимали для стен или пола («Отделка»); nil — «Мебель по фото».
-    private func recognize(_ image: UIImage, use: UserMaterial.Use?, again: AILaunch? = nil) {
+    /// «Мебель по фото»: предмет встаёт в комнату, а если на фото отделка — спрашиваем, куда её положить.
+    private func recognize(_ image: UIImage, again: AILaunch? = nil) {
         guard let room = focusRoom else { return }
         let shown: AIPrice = MaketPrice.credits(.ownMaterial).map { .credits($0) } ?? .free
         let launch = again ?? paidLaunch(.ownMaterial, price: shown, room: room.plan)
@@ -4329,23 +4320,21 @@ extension ProStudioView {
                 let item = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: room.plan.name) }
                 // Нажали «Отмена» — поздний ответ в комнату не ставим.
                 guard !Task.isCancelled else { return }
-                if item.isFinish || use != nil {
-                    // «Свой материал» с «Отделки» — сразу туда; иначе спрашиваем, куда положить. Он уже оплачен и сохраняется в «Моих».
-                    if studio.closed { keepAway(item) } else if let use { lay(item, on: use) } else { withAnimation(.snappy) { found = item } }
+                if item.isFinish {
+                    // Он уже оплачен и сохраняется в «Моих».
+                    if studio.closed { keepAway(item) } else { withAnimation(.snappy) { found = item } }
                     return
                 }
-                var piece = DesignFurniture(name: item.title, kind: item.kind, x: 0, y: 0, width: item.width, depth: item.depth, rotation: 0, height: item.height)
-                piece.color = item.color
-                piece.material = item.furnitureMaterial
-                piece.photo = FurniturePhotos.save(item.image, title: item.title, english: item.english)
+                // Узнанный предмет остаётся в «Своих»: в другую комнату его поставят без второй оплаты.
+                let piece = UserFurnitureStore.shared.add(item, source: UUID().uuidString).piece
                 if studio.closed { placeAway(piece, in: room.id) } else { studio.add(piece) }
                 store.track("furniture_from_photo")
             } catch {
                 // «Отмена» обрывает запрос (URLError.cancelled) — это не ошибка для человека.
                 guard !Task.isCancelled else { return }
                 let next = launch.next(after: error)
-                explain(error, action: use == nil ? "Мебель по фото" : "Свой материал", price: MaketPrice.credits(.ownMaterial)) {
-                    recognize(image, use: use, again: next)
+                explain(error, action: "Мебель по фото", price: MaketPrice.credits(.ownMaterial)) {
+                    recognize(image, again: next)
                 }
             }
         }

@@ -157,10 +157,6 @@ struct NikaPinnedRoom: View {
     @Published private(set) var room: CGRect?
     /// Закреплённые внизу кнопки верхнего экрана (`nikaOrbAvoids`, в координатах окна).
     @Published private(set) var orbAvoid: [CGRect] = []
-    /// Открыта вкладка «Дом» — только там первая подсказка над шаром.
-    @Published private(set) var onHomeTab = false
-    /// Экрана коснулись мимо Ники: подсказка над шаром уходит.
-    let outside = PassthroughSubject<Void, Never>()
 
     /// Почему Ники сейчас не видно или она молчит (кроме звонка телефона и наушников — их знает слух).
     private(set) var aways: Set<NikaStage.Away> = []
@@ -225,7 +221,6 @@ struct NikaPinnedRoom: View {
 
     /// Коснулись экрана мимо Ники: он уже ответил на касание, а панель и переписка сворачиваются в плашку.
     private func touchedOutside() {
-        outside.send()
         let size = AssistantBus.shared.nika
         if size == .panel || size == .chat { VoiceAssistantModel.shared.send(.fold) }
     }
@@ -327,8 +322,6 @@ struct NikaPinnedRoom: View {
         if Self.differs(place, room) { room = place }
         let avoid = registry.avoidFrames(in: top, window: app.bounds, bottomInset: insets.bottom)
         if avoid != orbAvoid { orbAvoid = avoid }
-        let home = HelperCenter.shared.store?.tab == 0
-        if home != onHomeTab { onHomeTab = home }
         TaskCenter.shared.dropSeen()
     }
 
@@ -558,7 +551,7 @@ struct AssistantOverlayRoot: View {
     @State private var camera = false
     @State private var tourStep: Int?
     @State private var keyboard: CGFloat = 0
-    /// Где шар сейчас (зона нажатия, координаты окна) — над ним подсказка.
+    /// Где шар сейчас (зона нажатия, координаты окна): отсюда он и всплывает.
     @State private var orbFrame: CGRect?
 
     private var onboarded: Bool { onboardingCompleted && onboardingVersion >= LaunchGateView.onboardingCurrent }
@@ -577,8 +570,8 @@ struct AssistantOverlayRoot: View {
 
     private var showsOrb: Bool {
         guard size == .orb, onboarded, !camera, !touring || tourOnOrb, !bar.keyboardShown, !overlay.systemSheetShown, !overlay.partialSheetShown else { return false }
-        // Встроенный шар виден — второй не нужен.
-        return !overlay.inlineOrbVisible
+        // Встроенный шар виден или шар стоит в панели вкладок — второй не нужен.
+        return !overlay.inlineOrbVisible && !(tabsShown && compact)
     }
 
     private var compact: Bool { sizeClass != .regular }
@@ -586,13 +579,12 @@ struct AssistantOverlayRoot: View {
     private var tabsShown: Bool { !overlay.rootPresents && bar.isVisible }
 
     /// От низа безопасной зоны до шара, пока его не двигали: место, которое экран оставил шару (`NikaOrbSlot`),
-    /// иначе — над панелью вкладок и 16 на экранах без вкладок (iPad — над системной полосой вкладок).
+    /// иначе 16 от низа (iPad — над системной полосой вкладок). На iPhone над вкладками его нет: там он стоит в самой панели.
     private func orbDefaultBottom(_ window: CGSize) -> CGFloat {
         if let slot = overlay.orbSlot {
             return max(window.height - overlay.safeInsets.bottom - slot.midY - NikaFloatingOrb.touch / 2, 0)
         }
         if !tabsShown { return 16 }
-        if compact { return FloatingTabBar.nikaOrbBottom }
         if #available(iOS 18.0, *) { return 24 }
         return 64
     }
@@ -621,7 +613,6 @@ struct AssistantOverlayRoot: View {
             ZStack {
                 Color.clear
                 if showsOrb { orb(geo.size) }
-                NikaHint(frame: orbFrame, window: geo.size, allowed: showsOrb && !touring && tabsShown && overlay.onHomeTab)
                 if size != .orb {
                     NikaStageView(field: field(geo.size), keyboard: keyboard)
                         .onDisappear { AssistantBus.shared.nikaRoom = 0 }
@@ -677,102 +668,6 @@ struct AssistantOverlayRoot: View {
         let covers = size == .pill ? rect.flatMap { NikaPlacement.covers($0, in: field) } : nil
         NikaFrame.shared.set(lift: covers ?? 0, pinned: field.pinned.isEmpty ? 0 : covers ?? 0)
         FloatingTabBarState.shared.setNikaTop(covers != nil && field.pinned.isEmpty ? rect?.minY : nil)
-    }
-}
-
-// MARK: - Подсказка над шаром
-
-/// Первая подсказка: только на «Доме» нового человека, раз за запуск и не больше двух раз. Уходит по крестику, по касанию шара и
-/// как только человек взялся за экран, — сама по времени не пропадает.
-private struct NikaHint: View {
-    let frame: CGRect?
-    let window: CGSize
-    let allowed: Bool
-    /// Шар уже перетаскивали (≥ 0) — подсказка больше не нужна.
-    @AppStorage(NikaFloatingOrb.yKey) private var orbY: Double = -1
-    @AppStorage("voiceHintShows") private var shows = 0
-    @State private var shown = false
-    private static var shownThisLaunch = false
-
-    var body: some View {
-        ZStack {
-            Color.clear.allowsHitTesting(false)
-            if shown, allowed, let frame { card(frame) }
-        }
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: shown)
-        .task(id: allowed && orbY < 0) { await run() }
-        .onReceive(AssistantOverlay.shared.outside) { shown = false }
-    }
-
-    private func card(_ frame: CGRect) -> some View {
-        let onLeft = frame.midX < window.width / 2
-        let side: Edge.Set = onLeft ? .leading : .trailing
-        return NikaHintCard(onLeft: onLeft, tailCenter: frame.width / 2) {
-            // × — больше не показывать.
-            shows = max(shows, 2)
-            shown = false
-        }
-        .assistantHitArea()
-        .frame(maxWidth: max(window.width - 24, 0), alignment: onLeft ? .leading : .trailing)
-        .padding(side, onLeft ? frame.minX : window.width - frame.maxX)
-        .padding(.bottom, window.height - frame.minY + 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: onLeft ? .bottomLeading : .bottomTrailing)
-        .transition(.scale(scale: 0.85, anchor: onLeft ? .bottomLeading : .bottomTrailing).combined(with: .opacity))
-    }
-
-    private func run() async {
-        guard allowed, orbY < 0 else {
-            shown = false
-            return
-        }
-        guard !Self.shownThisLaunch, shows < 2 else { return }
-        try? await Task.sleep(for: .milliseconds(1_600))
-        guard !Task.isCancelled, !FeatureIntro.presenting else { return }
-        Self.shownThisLaunch = true
-        shows += 1
-        shown = true
-    }
-}
-
-/// «Нажмите на шар и скажите, что сделать» с крестиком; хвостик внизу смотрит на шар.
-private struct NikaHintCard: View {
-    let onLeft: Bool
-    /// От края карточки до центра шара: хвостик смотрит на шар.
-    let tailCenter: CGFloat
-    let close: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Нажмите на шар и скажите, что сделать").maketFont(16, .semibold, relativeTo: .headline).foregroundStyle(Theme.ink)
-            Text("«Хочу ремонт в ванной»").maketFont(15, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: 230, alignment: .leading)
-        .padding(EdgeInsets(top: 12, leading: 14, bottom: 13, trailing: 44))
-        .overlay(alignment: .topTrailing) {
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.muted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Закрыть"))
-        }
-        .background(alignment: onLeft ? .bottomLeading : .bottomTrailing) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Theme.panel)
-                .frame(width: 12, height: 12)
-                .rotationEffect(.degrees(45))
-                .offset(x: onLeft ? tailCenter - 6 : 6 - tailCenter, y: 6)
-        }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .compositingGroup()
-        .shadow(color: Theme.raisedShadowTight, radius: 3, x: 0, y: 2)
-        .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 10)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityElement(children: .contain)
     }
 }
 

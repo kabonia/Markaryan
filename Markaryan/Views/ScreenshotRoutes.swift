@@ -76,8 +76,8 @@ enum ScreenshotRoute {
 
     /// Каркас: что показать поверх корня приложения. На заполненном объекте — те же экраны, `maket-a2-…`.
     static let frame: [String: AppPlace] = [
-        "maket-home": .tab(.home), "maket-design": .tab(.design), "maket-money": .tab(.money), "maket-works": .tab(.works), "search": .tab(.search),
-        "maket-objects": .objects, "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
+        "maket-home": .tab(.home), "maket-objects": .tab(.objects), "maket-money": .tab(.money), "maket-works": .tab(.works), "search": .tab(.search),
+        "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
         "smeta-object": .estimate, "smeta-parts": .estimateNetworks, "smeta-docs": .estimateDocs, "smeta-house": .houseEstimate, "smeta-metal": .metalEstimate,
         "smeta-proposal": .proposal, "smeta-calcs": .calculators, "smeta-tiles": .calculator("tiles"), "smeta-prices": .priceSources, "smeta-pricelist": .priceList,
         "maket-profile": .profile, "credits": .credits, "settings": .settings, "notifications": .notifications, "data-account": .privacy,
@@ -254,8 +254,9 @@ enum ScreenshotRoute {
             NavigationStack { IdeasGalleryView() }
         } else if route == "usermaterials" {
             NavigationStack { UserMaterialsView().onAppear { UserMaterialDemo.seed() } }
-        } else if route == "usermaterial-add" {
-            UserMaterialEditor(use: .floor)
+        } else if route.hasPrefix("own-") {
+            // own-any, own-wall, own-floor, own-furniture, own-paint — первая страница; own-size-…, own-thing — с фото из приложения.
+            AddOwnSheet.demo(String(route.dropFirst(4)))
         } else if route == "floors" {
             NavigationStack { FloorsDemoRoute() }
         } else if route == "templates" {
@@ -972,8 +973,8 @@ extension Tender {
 struct MaketA2Route: View {
     fileprivate static let places: [String: AppPlace] = [
         "spent": .tab(.money), "spent-low": .tab(.money), "works-low": .tab(.works), "home-low": .tab(.home),
-        "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
-        "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
+        "home": .tab(.home), "objects": .tab(.objects), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
+        "objects-low": .tab(.objects), "objects-more": .tab(.objects), "money-more": .tab(.money), "works-more": .tab(.works), "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
         "features": .allFunctions, "advice": .allFunctions, "example": .example, "archive": .archive, "trash": .trash, "object": .objects, "offline": .offline, "nika": .nikaHome, "nika-log": .nikaLog, "morning": .morning, "hands": .handsFree, "hands-step": .handsFree, "space": .space, "join": .joinByCode, "loose": .library(AppStore.looseWorkID),
         "found": .tab(.search), "nothing": .tab(.search), "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
         "inbox": .inbox, "carry": .carry, "pile": .pile, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
@@ -1019,7 +1020,7 @@ struct MaketA2Route: View {
                 case "member": if let member = store.projectTeam.first { NavigationStack { TeamMemberPage(memberID: member.id) } }
                 case "pay-plan": PaymentPlanSheet(current: [], contractSum: 0, estimate: 1_200_000)
                 case "flat": PlaceRoute(place: .objectMap)
-                case "orb": ZStack { PlaceRoute(place: .tab(.home)); NikaFloatingOrb(defaultBottom: FloatingTabBar.nikaOrbBottom) {} }
+                case "orb": ZStack { PlaceRoute(place: .tab(.home)); NikaFloatingOrb(defaultBottom: 16) {} }
                 case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
                 case "object": PlaceRoute(place: store.activeProjectID.map { .objectCard($0) } ?? .objects)
                 default: PlaceRoute(place: Self.places[route] ?? .tab(.money))
@@ -1098,6 +1099,7 @@ struct MaketA2Route: View {
             }
             store.updateMoney { $0.spends = spends }
         case "hands-step": HomeDemo.sheet = "hands"
+        case "objects-more", "money-more", "works-more": HomeDemo.sheet = "more"
         case "nika-log":
             AIActionLog.shared.record(source: .voice, tool: "spend", title: "Трата 5 400 ₽ — краска", said: "запиши краску, пять четыреста", project: store.activeProjectID)
             AIActionLog.shared.record(source: .text, tool: "task", title: "Задача: купить затирку", said: "напомни завтра про затирку", project: store.activeProjectID)
@@ -1176,8 +1178,8 @@ struct MaketA2Route: View {
     }
 }
 
-/// «Дом» для снимков: `look-first1`…`3` — три дела новичка, `look-house` — дом, где идут работы, `look-flat` — квартира, `look-done` —
-/// всё принято, `look-peek`, `look-room` — окно крупно, `look-story`, `look-picks`, `look-simple`.
+/// «Главная» для снимков: `look-home` — по часам, `look-morning`, `look-day`, `look-evening` — это время суток, `look-peek` — ролик за окном,
+/// `look-simple` — «Простой вид», `look-inbox` и `look-deck` — «Ждут вас».
 struct HomeLookRoute: View {
     let state: String
     @EnvironmentObject private var store: AppStore
@@ -1197,26 +1199,18 @@ struct HomeLookRoute: View {
     private func seed() {
         let defaults = UserDefaults.standard
         defaults.set("Анна", forKey: MaketUserName.key)
-        defaults.set(true, forKey: "hint.objectsInHeader")
         defaults.set(state == "simple", forKey: HomeSimple.key)
-        if state == "peek" { HomeDemo.open = .feature(3); return }
-        let first = state.hasPrefix("first")
+        HomeDemo.hour = ["morning": 8, "day": 13, "evening": 21][state]
+        if state == "peek" { HomeDemo.open = 3; return }
         let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом на Лесной", address: "")) : store.createProject(name: "Дом на Лесной", address: "")
         guard var workspace = store.workspaceSnapshot(id) else { return }
-        workspace.passport.name = state == "flat" ? "Квартира на Лесной" : "Дом на Лесной"
-        var rooms = ScreenshotRoute.sampleApartment().rooms
-        if first {
-            rooms = Array(rooms.filter { !$0.proposals.isEmpty }.prefix(1))
-            if state == "first1" { rooms = rooms.map { var room = $0; room.proposals = []; return room } }
-            defaults.set(id.uuidString, forKey: FirstEvening.objectKey)
-        }
+        workspace.passport.name = "Дом на Лесной"
+        let rooms = ScreenshotRoute.sampleApartment().rooms
         workspace.floorPlans = rooms
-        if !first { works(&workspace, rooms) }
+        works(&workspace, rooms)
         store.replaceWorkspace(workspace)
-        store.setObjectKind(state == "flat" ? .apartment : .house)
+        store.setObjectKind(.house)
         switch state {
-        case "room": HomeDemo.open = rooms.first.map { .room($0.id) }
-        case "story", "picks": HomeDemo.sheet = state
         case "inbox", "deck":
             if state == "deck" { HomeDemo.sheet = state }
             Task { try? await Task.sleep(for: .seconds(1)); AppNavigator.shared.open(.inbox) }
@@ -1248,9 +1242,12 @@ struct HomeLookRoute: View {
     }
 }
 
-/// Что открыть на «Доме» сразу — только для снимков.
+/// Что показать на «Главной» сразу — только для снимков.
 @MainActor enum HomeDemo {
-    static var open: HomePeek.Page?
+    /// Окно с роликом.
+    static var open: Int?
+    /// Который час на снимке дома.
+    static var hour: Int?
     static var sheet: String?
 }
 
@@ -1418,8 +1415,8 @@ struct NavSelfTestRoute: View {
     }
 
     private func run() async {
-        let home = nav.rail(.home), money = nav.rail(.money), search = nav.rail(.search)
-        await check("Дом на экране") { home.hostWindow != nil && home.depth == 1 }
+        let home = nav.rail(.home), objects = nav.rail(.objects), money = nav.rail(.money), search = nav.rail(.search)
+        await check("Главная на экране") { home.hostWindow != nil && home.depth == 1 }
         nav.open(.files)
         await check("страница легла сверху") { home.depth == 2 }
         nav.open(.documents)
@@ -1447,8 +1444,10 @@ struct NavSelfTestRoute: View {
         await go(.shopping, "ссылка из глубины — с начала вкладки") { money.depth == 2 && money.root.top.place == .shopping }
         nav.tap(.search)
         await check("поиск — своя страница, без шапки «Ещё»") { store.tab == 6 && search.hostWindow != nil && search.depth == 1 }
-        store.tab = AppTab.objectsLegacy
-        await check("старые «Объекты» — Дом и окно") { store.tab == 0 && nav.window == .objects }
+        store.tab = AppTab.designLegacy
+        await check("старый «Дизайн» — «Объекты»") { nav.page == .objects && objects.hostWindow != nil }
+        nav.open(.objects)
+        await check("«Мои объекты» — окно") { nav.window == .objects }
         await go(.payments, "из окна: закрылось, место открылось") { nav.window == nil && store.tab == 1 && money.depth == 2 }
         ownSheet = true
         await check("лист экрана открылся") { sheet != nil }
@@ -1463,7 +1462,7 @@ struct NavSelfTestRoute: View {
         await check("комната прячет панель") { !FloatingTabBarState.shared.isVisible }
         nav.tap(.home)
         await check("панель вернулась") { FloatingTabBarState.shared.isVisible && home.depth == 1 }
-        await go(.materialsRoom(room), "ссылка на экран комнаты: под ним сама комната") { home.depth == 3 && home.root.count == 3 }
+        await go(.materialsRoom(room), "ссылка на экран комнаты: под ним сама комната") { store.tab == 5 && objects.depth == 3 && objects.root.count == 3 }
         log.finish()
         print("NAV-SELFTEST", log.state.title)
     }

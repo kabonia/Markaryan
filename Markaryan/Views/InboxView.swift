@@ -201,7 +201,7 @@ private struct InboxDeck: View {
                         .buttonStyle(PressScaleStyle(scale: 0.97))
                 }
             } else {
-                MaketEmptyState(symbol: "checkmark", title: "Всё разобрано", text: "Отложенное ждёт в «Работах».", button: "Готово", icon: "checkmark", plain: true) { close(nil) }
+                MaketEmptyState(symbol: "checkmark", title: "Всё разобрано", text: "Отложенное ждёт на вкладке «Мастера».", button: "Готово", icon: "checkmark", plain: true) { close(nil) }
                     .frame(maxHeight: .infinity)
             }
         }

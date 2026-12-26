@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Крупные карточки вкладок «Деньги» и «Работы»
+// MARK: - Крупные карточки вкладок «Деньги» и «Мастера»
 // Здесь только вид: числа и слова считают экраны и ядро.
 
 /// Дело, ради которого вкладку открывают второй раз: значок, имя и польза на тёплой плашке. Ставятся по две в ряд — `MaketIdeas`.
@@ -85,7 +85,7 @@ struct MoneyTankCard: View {
             Text("Осталось").font(.body.weight(.semibold))
             Text(verbatim: MoneyText.short(max(0, gauge.left)))
                 .maketFont(52, .light, relativeTo: .largeTitle, digits: true).tracking(-2.2).lineLimit(1).minimumScaleFactor(0.45)
-            Text(verbatim: String(format: "потратили %1$@ из %2$@".tr, MoneyText.short(gauge.spent), MoneyText.short(gauge.cap))).font(.body.weight(.medium))
+            Text(verbatim: String(format: "из %@".tr, MoneyText.short(gauge.cap))).font(.body.weight(.medium))
             Spacer(minLength: 34)
             if let text = gauge.verdictText { Text(verbatim: text).font(.subheadline.weight(.semibold)) }
         }
@@ -119,66 +119,7 @@ private struct TankWave: Shape {
     }
 }
 
-/// Дело с картинкой справа: жёлтым — когда и кто, крупно — что, мелко — почему.
-struct MaketPictureDeal: View {
-    let caption: String
-    let title: String
-    let button: String
-    let clip: String
-    var isLate = false
-    let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: caption).font(.subheadline.weight(.semibold)).foregroundStyle(isLate ? Theme.danger : Theme.accent)
-                    Text(verbatim: title).maketFont(20, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
-                    Text(button.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 2)
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !typeSize.isAccessibilitySize {
-                    Color.clear.frame(width: 112).overlay { MaketClipPicture(clip: clip) }.clipped().accessibilityHidden(true)
-                }
-            }
-            .frame(minHeight: 132)
-            .background(Theme.panel)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
-/// «7 680 ₽ можно вернуть за лишнее, до 28 декабря».
-struct MoneyBackCard: View {
-    let sum: String
-    let note: String
-    let action: () -> Void
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 14) {
-                Text(verbatim: sum).maketFont(22, .semibold, relativeTo: .title3, digits: true).tracking(-0.6).foregroundStyle(Theme.success).lineLimit(1).fixedSize()
-                Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-            .padding(.horizontal, 18).padding(.vertical, 14)
-            .background(Theme.success.opacity(0.16), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
-// MARK: - Работы
+// MARK: - Мастера
 
 /// «3 Ждут вас»: жёлтая плашка с числом, коротко что именно.
 struct WaitingBanner: View {

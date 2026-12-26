@@ -1578,7 +1578,7 @@ extension SmetaProBackup {
         do {
             let name = try await importBackup(from: url)
             HelperCenter.shared.worked("backup")
-            AppNavigator.shared.go(.tab(.home))
+            AppNavigator.shared.go(.tab(.objects))
             UndoCenter.shared.saved(String(format: "Объект «%@» восстановлен".tr, name))
             Haptics.success()
         } catch {

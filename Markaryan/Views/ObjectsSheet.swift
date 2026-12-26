@@ -218,7 +218,7 @@ struct ObjectCover: View {
 // MARK: - «Новый объект»
 
 /// Шаг «Моих объектов»: что строим, название и адрес. Название уже подставлено — создать можно одним касанием. Пустой безымянный
-/// объект получает имя, второй не заводится; дальше — «Дом», «С чего начнём?».
+/// объект получает имя, второй не заводится; дальше — «Объекты».
 struct NewObjectPage: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.windowTop) private var windowTop
@@ -363,7 +363,7 @@ struct NewObjectPage: View {
         name = ""; address = ""
         DispatchQueue.main.async {
             store.startObject(name: form.name, address: form.address, kind: form.kind, floor: storey)
-            AppNavigator.shared.go(.tab(.home))
+            AppNavigator.shared.go(.tab(.objects))
         }
     }
 }
@@ -371,7 +371,7 @@ struct NewObjectPage: View {
 // MARK: - Файл копии
 
 extension View {
-    /// «Открыть файл копии»: выбор файла .smetapro и восстановление объекта; потом — «Дом».
+    /// «Открыть файл копии»: выбор файла .smetapro и восстановление объекта; потом — «Объекты».
     func opensBackupFile(_ shown: Binding<Bool>) -> some View { modifier(BackupFileOpener(shown: shown)) }
 }
 
@@ -386,8 +386,8 @@ private struct BackupFileOpener: ViewModifier {
             guard case .success(let url) = result else { return }
             Task {
                 let open = url.startAccessingSecurityScopedResource()
-                // Сначала закрыть окно: восстановленный объект открывается на «Доме».
-                await AppNavigator.shared.go(.tab(.home)).value
+                // Сначала закрыть окно: восстановленный объект открывается в «Объектах».
+                await AppNavigator.shared.go(.tab(.objects)).value
                 await store.restoreBackupFile(url)
                 if open { url.stopAccessingSecurityScopedResource() }
             }

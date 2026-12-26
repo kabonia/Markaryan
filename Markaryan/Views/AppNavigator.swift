@@ -93,10 +93,10 @@ import UIKit
 
     private func select(_ tab: AppTab) { if store?.tab != tab.rawValue { store?.tab = tab.rawValue } }
 
-    /// `store.tab` поставили по‑старому (RootView, onChange): «Объекты» и профиль на iPhone теперь окна.
+    /// `store.tab` поставили по‑старому (RootView, onChange): «Дизайна» больше нет, профиль на iPhone — окно.
     func tabChanged(to raw: Int) {
-        if raw == AppTab.objectsLegacy {
-            select(.home); open(.objects)
+        if raw == AppTab.designLegacy {
+            select(.objects)
         } else if raw == AppTab.profile.rawValue, compact {
             select(last); open(.profile)
         } else if page != .profile {
@@ -295,11 +295,11 @@ import UIKit
 
     // MARK: Прежние id и «последняя комната»
 
-    /// Объект — выбрать и на «Дом».
+    /// Объект — выбрать и в «Объекты».
     private func resolve(_ place: AppPlace) -> AppPlace {
         if case .object(let id) = place {
             if id != store?.activeProjectID, store?.projectWorkspaces.contains(where: { $0.id == id }) == true { store?.selectProject(id) }
-            return .tab(.home)
+            return .tab(.objects)
         }
         return named(place)
     }

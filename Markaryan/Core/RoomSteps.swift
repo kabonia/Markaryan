@@ -195,6 +195,42 @@ enum RoomStep: Equatable {
         }
     }
 
+    /// В «Объектах» рядом с именем комнаты: что осталось. Русский ключ.
+    var left: String {
+        switch self {
+        case .waitDesign: return "делаем дизайн"
+        case .design: return "осталось выбрать стиль"
+        case .estimate: return "осталось узнать цену"
+        case .addWork: return "осталось записать работы"
+        case .startWork: return "работы не начаты"
+        case .photo(let before): return before ? "осталось снять фото до ремонта" : "идут работы"
+        case .checkRemarks: return "мастер исправил, проверьте"
+        case .sendRemarks: return "замечания ещё не у мастера"
+        case .openRemarks: return "мастер исправляет"
+        case .accept: return "работы сделаны"
+        case .signAct: return "осталось подписать акт"
+        case .accepted: return "ремонт принят"
+        }
+    }
+
+    /// Там же справа жёлтым — одно дело, одним‑двумя словами. Русский ключ.
+    var action: String {
+        switch self {
+        case .waitDesign, .openRemarks, .accepted: return "Открыть"
+        case .design: return "Выбрать"
+        case .estimate: return "Посчитать"
+        case .addWork: return "Добавить"
+        case .startWork: return "Начать"
+        case .photo: return "Снять фото"
+        case .checkRemarks: return "Проверить"
+        case .sendRemarks: return "Отправить"
+        case .accept: return "Принять"
+        case .signAct: return "Подписать"
+        }
+    }
+
+    var isFinished: Bool { self == .accepted }
+
     /// Стоит кредитов: цену показать прямо на кнопке.
     var isPaid: Bool { self == .design }
 

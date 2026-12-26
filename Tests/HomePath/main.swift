@@ -337,9 +337,13 @@ func named(_ place: Int, _ title: String) -> Bool { !RoomTasks.tasks(of: rare[pl
 check(!named(0, "Гарантия на окна") && !named(1, "Подвести воду к мойке") && !named(2, "Усилить балку"), "похожее слово — не комната")
 check(named(0, "Ворота в гараже") && named(1, "Свет в подвале") && named(2, "Утеплить балкон") && named(3, "Плитка в санузле"), "падежи комнат")
 
-// Плитки «Дома»: где идёт работа — первой, принятая — последней.
-same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).first, one.id, "первой — где работают")
-same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).last, hall.id, "принятая — в конце")
+// «Объекты»: первой — комната, с которой работали последней; принятая — последней.
+let steps: [UUID: RoomStep] = [hall.id: .accepted]
+same(RoomStep.queue(house, steps: steps).map(\.id).last, hall.id, "принятая — в конце")
+var touched = house
+let lastOpen = touched.lastIndex { $0.id != hall.id }!
+touched[lastOpen].editedAt = now
+same(RoomStep.queue(touched, steps: steps).map(\.id).first, touched[lastOpen].id, "первой — с которой работали последней")
 
 // MARK: Трубы и провода
 

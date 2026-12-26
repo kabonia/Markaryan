@@ -10,17 +10,18 @@ protocol ObservableObject: AnyObject {}
 // MARK: - Места приложения: что можно открыть, где оно живёт и чем открывается
 // Чистая логика без SwiftUI: проверяется на Linux (Tests/AppPlaces). Экраны мест — в Views/PlaceScreen.swift.
 
-/// Страницы нижней панели — прежние номера `store.tab` и поиск. 5 («Объекты») страницей больше не бывает.
+/// Страницы нижней панели и их номера `store.tab`. 2 («Дизайн») страницей больше не бывает — `designLegacy`.
 enum AppTab: Int, CaseIterable, Sendable {
-    case home = 0, design = 2, money = 1, works = 3, search = 6, profile = 4
+    case home = 0, objects = 5, money = 1, works = 3, search = 6, profile = 4
 
-    /// Порядок в панели: дом → дизайн → деньги → работы; поиск — отдельной кнопкой.
-    static let bar: [AppTab] = [.home, .design, .money, .works]
-    /// Старый номер вкладки «Объекты»: ссылки, Siri, голос и поиск всё ещё ставят его.
-    static let objectsLegacy = 5
+    /// Порядок в панели: главная → объекты → деньги → мастера; «Чем помочь?» — шаром Ники справа.
+    static let bar: [AppTab] = [.home, .objects, .money, .works]
+    /// Старый номер вкладки «Дизайн»: её дело теперь в комнатах объекта. Номер всё ещё ставят ссылки и сохранённое состояние.
+    static let designLegacy = 2
 
-    /// Страница для любого номера: чужой номер — «Дом», профиль на узком экране — прежняя вкладка (он — окно).
+    /// Страница для любого номера: чужой номер — «Главная», профиль на узком экране — прежняя вкладка (он — окно).
     static func page(_ raw: Int, last: AppTab, compact: Bool) -> AppTab {
+        if raw == designLegacy { return .objects }
         guard let tab = AppTab(rawValue: raw) else { return .home }
         return tab == .profile && compact ? last : tab
     }
@@ -87,25 +88,25 @@ extension AppPlace {
         case .tab(let tab): return (tab, .tab)
         // Во весь экран: камера и 3D (обложки уже висят на RootView)
         case .scanRoom, .outlineFloor, .houseOutside, .ruler, .area, .process: return (.home, .cover)
-        case .studio, .studioRoom, .walk, .walkRoom: return (.design, .cover)
+        case .studio, .studioRoom, .walk, .walkRoom: return (.objects, .cover)
         // Окна
         case .inbox, .offline, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)
         case .profile, .account, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
              .myFiles, .siri, .privacy, .aiConsent, .about, .space, .nikaHome, .nikaLog: return (.home, .window)
         case .newRemark: return (.works, .window)
-        // Страницы
-        case .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .openings, .variants, .ideas, .movie, .clientVideo,
-             .panorama, .drawings, .networks: return (.design, .page)
+        // Страницы. Начатое — над «Объектами», примерить и попробовать — над «Главной».
+        case .pictures, .materials, .furniture, .openings, .variants, .movie, .clientVideo, .panorama, .drawings, .networks: return (.objects, .page)
         case .spending, .estimate, .estimateNetworks, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
              .shopping, .compareShops, .barcode, .stores, .receipts, .scanReceipt, .payments, .payment, .warranties, .contributions, .calculators, .calculator, .myCalculations,
              .calculation, .countPhoto, .priceSources, .priceList, .proposal: return (.money, .page)
         case .schedule, .work, .remarks, .remark, .acceptance, .acceptRoom, .act, .comparePlan, .level, .reports, .report, .team, .invite,
              .crewLink, .whoSees, .tasks, .task, .findMaster, .contact, .checklists: return (.works, .page)
-        case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom: return (.home, .page)
-        case .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage, .files, .file, .documents, .contracts,
-             .contract, .passport, .diary, .parcel, .houseYard, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
-             .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .carry, .item3D, .pile, .cameraAccess, .object, .nika, .morning, .handsFree, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
+        case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom, .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage,
+             .files, .file, .documents, .contracts, .contract, .passport, .diary, .parcel, .houseYard, .houseFromRooms, .object, .roomDesign, .designPrice,
+             .roomMaterials, .wholeFlat: return (.objects, .page)
+        case .designPhoto, .tryFinish, .facade, .ideas, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos, .readyRoom,
+             .importRoom, .bubbleLevel, .carry, .item3D, .pile, .cameraAccess, .nika, .morning, .handsFree, .feature: return (.home, .page)
         }
     }
     /// Родная вкладка: сюда приводят ссылка, Siri, голос и уведомление.

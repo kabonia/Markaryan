@@ -874,7 +874,7 @@ private struct StudioObjectLook: View {
                     .buttonStyle(.pressScale)
                 }
                 .sheet(isPresented: $adding) {
-                    UserMaterialEditor(use: .furniture) { material in studio.materialSelected(material.key) }
+                    AddOwnSheet(start: .fabric) { result in if case .material(let material, _) = result { studio.materialSelected(material.key) } }
                 }
                 if item.color != nil || item.material != nil {
                     Button {

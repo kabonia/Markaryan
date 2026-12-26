@@ -4,8 +4,8 @@ import Foundation
 // Чистый Foundation (без SwiftUI/UIKit/Combine): разбор проверяется тестами на Linux (Tests/Assistant).
 // Выполняет план экран помощника (Views/VoiceAssistant.swift); студийные шаги идут в открытую студию через AssistantBus.
 
-/// Вкладка внизу экрана: home «Дом» (мой объект), design «Дизайн», money «Деньги», works «Работы», search «Поиск»;
-/// profile — окно профиля, objects — окно «Мои объекты» (список, новый объект, архив) по названию объекта вверху.
+/// Вкладка внизу экрана: home «Главная», objects «Объекты» (начатое, комнаты), money «Деньги», works «Мастера», search «Чем помочь?» за шаром;
+/// profile — окно профиля, design — дизайн последней комнаты: своей вкладки у него больше нет.
 enum AssistantTab: String, CaseIterable, Equatable, Sendable { case home, design, money, works, search, profile, objects }
 
 /// Вкладка страницы комнаты: размеры, дизайн, смета, работы, фото.
@@ -297,7 +297,7 @@ enum AssistantParser {
         }
         // «Чеки», «открой график», «где мои файлы» — место приложения, названное целиком: раньше задач, заметок и вопросов
         // («отчёт за день» — не свет в студии, «чек‑лист» — не чек, «проверить смету» — не задача).
-        // Свои комнаты и объекты — тут же: «открой дом у озера» — объект, а не вкладка «Дом».
+        // Свои комнаты и объекты — тут же: «открой дом у озера» — объект, а не «Главная».
         if let place = AssistantRules.destination(all, context, studio: context.studioOpen) ?? AssistantRules.whole(all, context) { return single(place, 0.9) }
         // «Что в комнате?», «какие детали нашёл скан?» — это про студию, а не вопрос помощнику.
         if let listing = AssistantRules.listing(all, context) {
@@ -2165,7 +2165,7 @@ private enum AssistantRules {
         return nil
     }
 
-    /// «Вернись назад», «go back» — на «Дом».
+    /// «Вернись назад», «go back» — на «Главную».
     static func isBack(_ w: AssistantWords) -> Bool { w.has(["назад", "back"]) && w.t.allSatisfy(AppGuide.isService) }
 
     // MARK: Итог: студия открывается до первого студийного шага, комнаты делятся между соседними шагами

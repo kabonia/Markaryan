@@ -143,7 +143,7 @@ struct FinishTryOnView: View {
         }
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: $addingMaterial) {
-            UserMaterialEditor(use: .floor) { material in floor = FinishFloor(id: material.key, name: material.name) }
+            AddOwnSheet(start: .floor) { result in if case .material(let material, _) = result { floor = FinishFloor(id: material.key, name: material.name) } }
         }
         .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: applied?.summary ?? "Примерить отделку", origin: .photo) }
         .task {

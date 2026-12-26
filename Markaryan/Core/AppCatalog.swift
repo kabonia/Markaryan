@@ -8,7 +8,7 @@ import Foundation
 typealias AppSpot = AppPlace
 
 extension AppPlace {
-    static let tabHome = AppPlace.tab(.home), tabDesign = AppPlace.tab(.design), tabMoney = AppPlace.tab(.money), tabWorks = AppPlace.tab(.works)
+    static let tabHome = AppPlace.tab(.home), tabObjects = AppPlace.tab(.objects), tabMoney = AppPlace.tab(.money), tabWorks = AppPlace.tab(.works)
     var name: String { key }
 }
 
@@ -25,7 +25,7 @@ struct AppFunction: Identifiable {
             case .measure: return "Измерить"
             case .design: return "Дизайн"
             case .money: return "Деньги"
-            case .works: return "Работы"
+            case .works: return "Мастера"
             case .more: return "Ещё"
             }
         }
@@ -208,8 +208,6 @@ enum AppCatalog {
     // MARK: Дизайн
 
     private static let design: [AppFunction] = [
-        AppFunction(spot: .tabDesign, section: .design, title: "Вкладка «Дизайн»", note: "как будет: комната в 3D, прогулка, материалы", clip: "dphoto", listed: false,
-                    ru: "дизайн, дизайн интерьера, интерьер", en: "design, interior, interior design", es: "diseño, interior", zh: "设计, 室内设计"),
         AppFunction(spot: .roomDesign, section: .design, title: "Сделать дизайн", note: "стиль, мебель и материалы по вашему плану", clip: "variants",
                     showcase: "roomDesign", price: "roomDesign",
                     ru: "дизайн комнаты, дизайн квартиры, дизайн проект, дизайн по скану, подобрать стиль, выбрать стиль, расставить мебель, новый дизайн",
@@ -219,8 +217,8 @@ enum AppCatalog {
                     en: "design options, compare designs, compare options, choose a variant", es: "comparar diseños, opciones de diseño, elegir variante", zh: "比较方案, 设计方案, 选择方案"),
         AppFunction(spot: .designPhoto, section: .design, title: "Дизайн по фото", note: "ваша комната в новом стиле", clip: "dphoto",
                     showcase: "design", price: "design",
-                    ru: "комната в новом стиле, переделать комнату, как будет после ремонта, до и после, дизайн кухни, дизайн ванной, дизайн спальни, редизайн, стиль",
-                    en: "restyle, redesign, new style, before and after, kitchen design, bathroom design", es: "rediseño, nuevo estilo, antes y después, diseño de cocina", zh: "改造, 新风格, 前后对比, 厨房设计"),
+                    ru: "дизайн, дизайн интерьера, интерьер, комната в новом стиле, переделать комнату, как будет после ремонта, до и после, дизайн кухни, дизайн ванной, дизайн спальни, редизайн, стиль",
+                    en: "design, interior, interior design, restyle, redesign, new style, before and after, kitchen design, bathroom design", es: "diseño, interior, rediseño, nuevo estilo, antes y después, diseño de cocina", zh: "设计, 室内设计, 改造, 新风格, 前后对比, 厨房设计"),
         AppFunction(spot: .tryFinish, section: .design, title: "Примерить отделку", note: "стены, пол и потолок на фото", clip: "roller", showcase: "finish",
                     ru: "примерка отделки, примерить обои, примерить плитку, примерить краску, материал на стене, плитка на моей стене, цвет стен, покрасить стены, поменять пол, цвет пола",
                     en: "try paint, try wallpaper, wall colour, wall color, floor colour, change the floor", es: "probar pintura, probar papel, color de paredes, cambiar suelo", zh: "试颜色, 墙面颜色, 换地板, 壁纸"),
@@ -347,8 +345,8 @@ enum AppCatalog {
     // MARK: Работы
 
     private static let works: [AppFunction] = [
-        AppFunction(spot: .tabWorks, section: .works, title: "Вкладка «Работы»", note: "кто и когда", clip: "cal", listed: false,
-                    ru: "работы, работа, ремонт идёт, сегодня на объекте, ждёт вас, кто сегодня работает", en: "work, works, jobs, today on site, waiting for you", es: "trabajos, obra, hoy en obra", zh: "施工, 今天在工地"),
+        AppFunction(spot: .tabWorks, section: .works, title: "Вкладка «Мастера»", note: "кто работает и что ждёт вас", clip: "cal", listed: false,
+                    ru: "мастера, работы, работа, ремонт идёт, сегодня на объекте, ждёт вас, кто сегодня работает", en: "work, works, jobs, today on site, waiting for you", es: "trabajos, obra, hoy en obra", zh: "施工, 今天在工地"),
         AppFunction(spot: .schedule, section: .works, title: "График", note: "сроки и порядок работ", clip: "cal",
                     ru: "график работ, план работ, сроки, сроки ремонта, календарь, расписание, порядок работ, сколько займёт ремонт, когда закончат",
                     en: "work schedule, timeline, deadlines, calendar, how long will it take", es: "calendario de obra, plazos, cuánto durará", zh: "施工进度, 工期, 日历, 要多久"),
@@ -502,7 +500,9 @@ enum AppCatalog {
                     ru: "версия, о программе, оценить приложение, поставить оценку, отправить другу, пригласить друга, политика, лицензия, условия", en: "about, version, rate the app, tell a friend, terms, licence, license", es: "acerca de, versión, valorar la app, recomendar a un amigo, condiciones, licencia", zh: "关于, 版本, 评分, 推荐给朋友, 条款, 许可"),
         AppFunction(spot: .allFunctions, section: .more, title: "Все функции", note: "с ценами и роликами", listed: false,
                     ru: "что умеет, что умеет приложение, возможности, каталог функций, список функций, что можно", en: "all features, what can it do, features, catalogue", es: "todas las funciones, qué puede hacer", zh: "全部功能, 能做什么"),
-        AppFunction(spot: .tabHome, section: .more, title: "Вкладка «Дом»", note: "ваш объект и что дальше", listed: false,
+        AppFunction(spot: .tabObjects, section: .more, title: "Вкладка «Объекты»", note: "всё начатое: продолжить с того же места", listed: false,
+                    ru: "объекты, продолжить, начатое, где я остановился, мои комнаты, незаконченное, готовое", en: "projects, continue, unfinished, my rooms, resume", es: "proyectos, continuar, sin terminar, mis habitaciones", zh: "项目, 继续, 未完成, 我的房间"),
+        AppFunction(spot: .tabHome, section: .more, title: "Вкладка «Главная»", note: "дом с окнами: за каждым — функция", listed: false,
                     ru: "главная, домой, начало, на главную, стартовый экран", en: "home, main screen, start", es: "inicio, pantalla principal", zh: "主页, 首页"),
     ]
 }

@@ -820,7 +820,7 @@ enum AssistantToolCatalog {
 
     /// Вкладки и «Мои объекты» — с именами, как на экране.
     private static func tabs(_ names: [String: String]) -> String {
-        let notes: [AssistantTab: String] = [.home: ": мой объект, комнаты", .objects: ": переключить"]
+        let notes: [AssistantTab: String] = [.objects: ": начатое"]
         return "string — " + AssistantTab.allCases.map { tab in
             "\(tab.rawValue) (\(names[AppGuide.tabID(tab)] ?? AppGuide.name(tab).ru)\(notes[tab] ?? ""))"
         }.joined(separator: ", ")
@@ -833,7 +833,7 @@ enum AssistantToolCatalog {
     /// в одном поле он обрезался бы, и обрезанных мест Ника открыть не сможет.
     private static func places(_ context: AssistantContext) -> [AssistantTool] {
         let names = context.features
-        let groups: [(tool: String, tabs: [AssistantTab])] = [("global.openHome", [.home]), ("global.openDesign", [.design]), ("global.openMoney", [.money]),
+        let groups: [(tool: String, tabs: [AssistantTab])] = [("global.openHome", [.home]), ("global.openObjects", [.objects]), ("global.openMoney", [.money]),
                                                               ("global.openWorks", [.works]), ("global.openMore", [.search, .profile])]
         return groups.compactMap { group in
             let list = AppGuide.places.filter { place in
@@ -856,7 +856,7 @@ enum AssistantToolCatalog {
     static func global(context: AssistantContext) -> [AssistantTool] {
         let calculators = AssistantVocabulary.calculatorKinds.joined(separator: ", ")
         var tools: [AssistantTool] = [
-            AssistantTool("global.openTab", "Открыть вкладку или окно «Мои объекты»", args: ["tab": tabs(context.features)]),
+            AssistantTool("global.openTab", "Открыть вкладку", args: ["tab": tabs(context.features)]),
         ]
         tools += places(context)
         tools += [
@@ -1338,14 +1338,14 @@ enum AssistantActionMapper {
     static func global(_ tool: String, _ a: Args, _ ctx: AssistantContext) -> AssistantCommand? {
         switch tool {
         case "opentab", "tab": return tab(a.string("tab", "name", "id")).map { AssistantCommand.openTab($0) }
-        case "openfeature", "feature", "openplace", "openhome", "opendesign", "openmoney", "openworks", "openmore":
+        case "openfeature", "feature", "openplace", "openhome", "openobjects", "opendesign", "openmoney", "openworks", "openmore":
             if let id = feature(a.string("place", "id", "feature", "name"), ctx) {
                 // «Где нельзя сверлить на кухне»: комнату и слой ответ не несёт — берём из самих слов, как без связи.
                 if id == "engineering" { AssistantVocabulary.prepareEngineering(ctx) }
                 return AppGuide.command(id)
             }
             // Место не узнали, а раздел назван верно — открыть хотя бы его.
-            let tabs: [String: AssistantTab] = ["openhome": .home, "opendesign": .design, "openmoney": .money, "openworks": .works, "openmore": .profile]
+            let tabs: [String: AssistantTab] = ["openhome": .home, "openobjects": .objects, "opendesign": .design, "openmoney": .money, "openworks": .works, "openmore": .profile]
             return tabs[tool].map { AssistantCommand.openTab($0) }
         case "openroom", "room":
             guard let name = a.string("room", "name", "project") else { return nil }

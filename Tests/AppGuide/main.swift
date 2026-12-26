@@ -122,16 +122,16 @@ for language in languages {
     print("\(language): tools \(size)")
 
     let layout = AppGuide.layout(tr)
-    check(layout.count <= 700 && [AssistantTab.home, .design, .money, .works].allSatisfy { layout.contains(AppGuide.shown($0, tr)) }, "\(language): layout is \(layout.count)")
+    check(layout.count <= 700 && [AssistantTab.home, .objects, .money, .works].allSatisfy { layout.contains(AppGuide.shown($0, tr)) }, "\(language): layout is \(layout.count)")
 }
 // Вкладки у Ники зовутся так же, как подписаны внизу: «Home», а не «House».
-for (language, home, works) in [("ru", "Дом", "Работы"), ("en", "Home", "Work"), ("es", "Inicio", "Obra"), ("zh-Hans", "首页", "施工")] {
+for (language, home, works) in [("ru", "Главная", "Мастера"), ("en", "Home", "Crew"), ("es", "Inicio", "Obreros"), ("zh-Hans", "首页", "师傅")] {
     let names = AppGuide.names(translate(language))
     check(names["tab.home"] == home && names["tab.works"] == works && AppGuide.layout(translate(language)).contains("«\(home)»"), "\(language): tabs \(names["tab.home"] ?? ""), \(names["tab.works"] ?? "")")
 }
-check(opened(.openTab(.works), "en") == "Opened: Work" && opened(.openTab(.home), "es")?.contains("Inicio") == true && opened(.openTab(.works)) == "Открыла работы", "done: a tab by its own name")
+check(opened(.openTab(.works), "en") == "Opened: Crew" && opened(.openTab(.home), "es")?.contains("Inicio") == true && opened(.openTab(.works)) == "Открыла «Мастера»", "done: a tab by its own name")
 let layout = AppGuide.layout { $0 }
-check(layout.contains("«Дом», «Дизайн», «Деньги», «Работы»") && layout.contains("вкладок «Объекты» и «Студия» нет") && layout.contains("«Мои объекты»"), "layout: \(layout)")
+check(layout.contains("«Главная», «Объекты», «Деньги», «Мастера»") && layout.contains("вкладок «Дизайн» и «Студия» нет") && layout.contains("шар Ники"), "layout: \(layout)")
 
 // Ответы прежнего вида: инструмент и вкладка со старыми именами открывают то же место.
 let oldReply = #"{"say":"Открываю","actions":[{"name":"global.openFeature","args":{"id":"receipt"}},{"name":"global.openTab","args":{"tab":"estimate"}},{"name":"openFeature","args":{"id":"Приёмка без приёмщика"}},{"name":"global.openTab","args":{"tab":"objects"}}]}"#
@@ -242,8 +242,8 @@ for language in languages {
     print("\(language): support prompt \(prompt.count)")
 }
 let prompt = SupportGuide.prompt(person) { $0 }
-for gone in ["Синий", "Тарифы и баланс", "аватар", "«Студия» (", "четыре вкладки", "лидар"] { check(!prompt.contains(gone), "support no longer says «\(gone)»") }
-check(prompt.contains("Ты — Ника, помощница") && prompt.contains("«Мои объекты» [objects]") && prompt.contains("«Измерить»: Скан комнаты [scan]"), "support: names and shelves")
+for gone in ["Синий", "Тарифы и баланс", "аватар", "«Студия» (", "четыре вкладки", "лидар", "лупа"] { check(!prompt.contains(gone), "support no longer says «\(gone)»") }
+check(prompt.contains("Ты — Ника, помощница") && prompt.contains("«Объекты» [tab.objects]") && prompt.contains("«Измерить»: Скан комнаты [scan]"), "support: names and shelves")
 var long = person; long.state = String(repeating: "x", count: 9_000)
 check(SupportGuide.prompt(long) { $0 }.count <= SupportGuide.limit, "a long state is cut, the rules stay")
 for id in ["objects", "schedule", "scan", "credits"] { check(AppGuide.id(named: id) != nil, "⟦open:\(id)⟧ opens") }
@@ -304,7 +304,7 @@ check(opened(.openFeature("acceptance")) == "Открыла приёмку" && o
 check(did("quoteCheck") == "Открыла «Проверить смету мастера»" && did("readyRoom") == "Открыла готовую комнату" && did("studio") == "Открыла 3D‑студию" && did("furniture") == "Открыла мебель"
       && did("roomBySize") == "Открыла «По размерам»", "done: names in a phrase")
 check(opened(.openFeature("schedule")) == "Открыла график" && opened(.openFeature("barcode")) == "Открыла штрихкод" && opened(.openFeature("joinByCode")) == "Открыла «Открыть по коду»" && opened(.openStudio(project: nil, mode: nil)) == "Вот студия", "done: what is really open")
-check(opened(.openRoom("гостин", part: nil)) == "Вот: Гостиная" && opened(.openTab(.objects)) == "Открыла мои объекты" && opened(.budget(5)) == nil, "done: a room, a tab, a change")
+check(opened(.openRoom("гостин", part: nil)) == "Вот: Гостиная" && opened(.openTab(.objects)) == "Открыла «Объекты»" && opened(.budget(5)) == nil, "done: a room, a tab, a change")
 check(opened(.openFeature("acceptance"), "en") == "Opened: Final walkthrough", "done in English: \(opened(.openFeature("acceptance"), "en") ?? "nil")")
 for place in AppGuide.places { check(opened(AppGuide.command(place.id)) != nil || AssistantToolCatalog.ownTools.contains(place.id), "done: \(place.id)") }
 for words in ["Открыла: %@", "Открыл: %@", "Вот: %@", "Дом в соснах", "Удалить", "Вот студия", "слушаю", "думаю", "не слушаю", "говорю"] { for language in ["en", "es", "zh-Hans"] { check(catalog[language]?[words] != nil, "«\(words)» has no \(language) translation") } }

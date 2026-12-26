@@ -43,21 +43,20 @@ enum RoomWorkState: String, CaseIterable, Equatable {
         }
         return out
     }
+}
 
-    /// Порядок плиток на «Доме»: где идёт работа, потом остальные, готовые — в конце; внутри — недавние первыми.
-    static func ordered(_ plans: [FloorPlan], states: [UUID: RoomWorkState]) -> [FloorPlan] {
-        func rank(_ plan: FloorPlan) -> Int {
-            switch states[plan.id] ?? .notStarted {
-            case .inProgress: return 0
-            case .notStarted: return 1
-            case .done: return 2
-            case .accepted: return 3
-            }
+extension RoomStep {
+    /// Порядок комнат в «Объектах»: первой — та, с которой работали последней и не закончили; готовые в конце.
+    static func queue(_ plans: [FloorPlan], steps: [UUID: RoomStep]) -> [FloorPlan] {
+        // Новый дизайн — тоже работа с комнатой.
+        func when(_ plan: FloorPlan) -> Date {
+            ([plan.createdAt, plan.editedAt] + plan.proposals.flatMap { [$0.createdAt, $0.editedAt] }).compactMap { $0 }.max() ?? plan.createdAt
         }
-        return plans.sorted { a, b in
-            let one = rank(a), two = rank(b)
-            return one == two ? (a.editedAt ?? a.createdAt) > (b.editedAt ?? b.createdAt) : one < two
-        }
+        let done = { (plan: FloorPlan) in steps[plan.id]?.isFinished == true }
+        return plans.enumerated().sorted { a, b in
+            if done(a.element) != done(b.element) { return !done(a.element) }
+            return when(a.element) == when(b.element) ? a.offset < b.offset : when(a.element) > when(b.element)
+        }.map(\.element)
     }
 }
 

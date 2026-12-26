@@ -86,12 +86,12 @@ struct MaketProfileView: View {
         }
     }
 
-    /// «Простой вид»: на «Доме» остаётся одно дело и крупные кнопки.
+    /// «Простой вид»: на «Главной» остаётся одно дело и крупные кнопки.
     private var simpleRow: some View {
         Toggle(isOn: $simple.animation(.snappy)) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Простой вид").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("крупные кнопки на главном").font(.subheadline).foregroundStyle(Theme.muted)
+                Text("крупные кнопки на «Главной»").font(.subheadline).foregroundStyle(Theme.muted)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)

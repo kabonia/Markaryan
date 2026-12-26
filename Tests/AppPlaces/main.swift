@@ -10,10 +10,11 @@ MainActor.assumeIsolated {
         let page = AppTab.page(raw, last: .works, compact: true)
         check(page != .profile, "узкий экран: страницы профиля нет (\(raw))")
     }
-    check(AppTab.page(5, last: .works, compact: true) == .home, "«Объекты» (5) — «Дом»")
+    check(AppTab.page(5, last: .works, compact: true) == .objects, "«Объекты» (5) — своя вкладка")
+    check(AppTab.page(2, last: .works, compact: true) == .objects, "прежний «Дизайн» (2) — «Объекты»")
     check(AppTab.page(4, last: .money, compact: true) == .money, "профиль на iPhone — прежняя вкладка под окном")
     check(AppTab.page(4, last: .money, compact: false) == .profile, "профиль на iPad — страница")
-    check(AppTab.bar.map(\.rawValue) == [0, 2, 1, 3], "порядок панели")
+    check(AppTab.bar.map(\.rawValue) == [0, 5, 1, 3], "порядок панели")
 
     let a = UUID(), b = UUID()
     // Обычный путь и «Назад».
@@ -92,8 +93,9 @@ MainActor.assumeIsolated {
     check(all.allSatisfy { $0.under == nil || $0.under?.home == $0.home }, "комната снизу — на той же вкладке")
     check(AppPlace.cad.stays(in: .sendFile("smeta")), "«Для программ» — и внутри одного файла")
     check(AppPlace.feature("apartment").resolved(room: a) == .objectMap && AppPlace.wholeFlat.resolved(room: nil) == .objectMap, "вся квартира")
-    // Родные вкладки по адресной книге: паспорт, дневник и предмет в 3D — «Дом», ровность стен — «Работы».
-    check([AppPlace.passport, .diary, .item3D, .pile, .parcel].allSatisfy { $0.home == .home }, "живут на «Доме»")
+    // Родные вкладки по адресной книге: паспорт, дневник и участок — «Объекты», предмет в 3D — «Главная», ровность стен — «Мастера».
+    check([AppPlace.passport, .diary, .parcel, .drawings, .files].allSatisfy { $0.home == .objects }, "живут в «Объектах»")
+    check([AppPlace.item3D, .pile, .designPhoto, .allFunctions].allSatisfy { $0.home == .home }, "живут на «Главной»")
     check(AppPlace.level.home == .works && AppPlace.newRemark().home == .works && AppPlace.contact(a).home == .works, "живут в «Работах»")
     // Стена: соседняя — на той же странице, стена другой комнаты — новая.
     let wall = PlacePage(); wall.open(.wall(a, 0))

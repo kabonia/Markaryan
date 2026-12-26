@@ -485,10 +485,14 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 HOME_FILES="$CORE/MoneyText.swift $CORE/RepairPath.swift $CORE/FurnitureShop.swift $CORE/RoomDesigns.swift $CORE/RoomSteps.swift $CORE/RoomWorkState.swift $CORE/NextStep.swift $CORE/NextStep+Works.swift $CORE/ObjectStart.swift $CORE/MaketLayout.swift $CORE/RoomWalls.swift $CORE/RoomMaketFaces.swift $CORE/MaketScene.swift $CORE/AppPlaces.swift $CORE/AppCatalog.swift Tests/HomePath/Stubs.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/main.swift -o "$OUT/markaryan-home-path-tests"
-# Дом с окнами на главном: чьи окна и какой в них свет, три первых дела, новости мастеров, «Часто берёте».
+# Дом с окнами на «Главной»: куда попал палец, как загорается свет и ходит огонёк, новости мастеров.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/HomeHouse.swift" Tests/HomeHouse/main.swift -o "$OUT/markaryan-home-house-tests"
 "$OUT/markaryan-home-house-tests"
+
+# «Добавить своё»: размеры, рамка на фото, ровный свет, стык без шва, доски вразбежку, цвет краски.
+swiftc -swift-version 5 -O "$CORE/OwnTexture.swift" Tests/OwnTexture/main.swift -o "$OUT/markaryan-own-texture-tests"
+"$OUT/markaryan-own-texture-tests"
 
 # Башня сметы и линейка‑ползунок: проекция, порядок, куда нажали, деления.
 swiftc -swift-version 5 -O "$CORE/CostTower.swift" Tests/CostTower/main.swift -o "$OUT/markaryan-cost-tower-tests"

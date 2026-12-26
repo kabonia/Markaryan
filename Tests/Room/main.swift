@@ -792,21 +792,6 @@ check(plainRoom.measure == nil && plainRoom.name == "По фото", "Стара
 formerRoom["measure"] = "ой"
 check((try? JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: formerRoom)))?.name == "По фото", "Непонятный обмер не роняет комнату")
 
-// MARK: Вкладка «Дизайн»: какая комната показана
-
-let earlier = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 1), later = inFlat(room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 2)
-same(DesignTab.choices([earlier, later]), [.room(earlier.id), .room(later.id), .whole], "Комнаты, последней — вся квартира")
-var separate = later
-separate.apartmentID = nil
-same(DesignTab.choices([earlier, separate]).last, .whole, "Комнаты сняты по одной — квартира всё равно есть")
-same(DesignTab.choices([earlier]), [.room(earlier.id)], "Одна комната — ещё не квартира")
-for choice in DesignTab.choices([earlier, later]) { same(DesignTab.chosen(saved: choice.key, plans: [earlier, later]), choice, "То, что смотрели в прошлый раз") }
-same(DesignTab.chosen(saved: "room:" + UUID().uuidString, plans: [earlier, later]), .room(later.id), "Её нет — где работали последней")
-var worked = earlier
-worked.proposals = [design("Поздний", "", made: 9)]
-same(DesignTab.chosen(saved: "", plans: [worked, later]), .room(earlier.id), "Новый дизайн — тоже работа")
-check(DesignTab.chosen(saved: "", plans: []) == nil, "Комнат нет")
-
 // MARK: «Как в гостиной» и вкусы
 
 var cosy = design("Тёплый минимализм", "Скандинавский", made: 5)

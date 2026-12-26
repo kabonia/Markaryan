@@ -440,67 +440,61 @@ extension AppTab {
     /// Имя вкладки по‑русски — оно же заголовок раздела для помощника.
     var title: String {
         switch self {
-        case .home: return "Дом"
-        case .design: return "Дизайн"
+        case .home: return "Главная"
+        case .objects: return "Объекты"
         case .money: return "Деньги"
-        case .works: return "Работы"
-        case .search: return "Поиск"
+        case .works: return "Мастера"
+        case .search: return "Чем помочь?"
         case .profile: return "Профиль"
         }
     }
-    /// Имя на языке приложения. У «Дома» и «Работ» свои переводы: в других местах те же слова значат здание и цену труда.
+    /// Имя на языке приложения. У «Главной» и «Мастеров» свои переводы: в других местах те же слова значат другое.
     var name: String {
         if AppLanguage.isRussian { return title }
         switch self {
-        case .home: return "Вкладка «Дом»".tr
-        case .works: return "Вкладка «Работы»".tr
+        case .home: return "Вкладка «Главная»".tr
+        case .objects: return "Вкладка «Объекты»".tr
+        case .works: return "Вкладка «Мастера»".tr
         default: return title.tr
-        }
-    }
-    /// Слова вкладки, пока объект пуст. Русский ключ.
-    var words: String {
-        switch self {
-        case .home, .profile: return "С чего начнём?"
-        case .design: return "Комната в новом стиле"
-        case .money: return "Сколько это стоит?"
-        case .works: return "Кто и когда"
-        case .search: return "Что найти?"
         }
     }
 }
 
-/// Шапка вкладки — одна на пяти страницах, стоит над прокруткой: слева плитка профиля, в середине мелко — раздел,
-/// крупно — открытый объект со стрелкой ⌄, справа кредиты. Касание середины открывает «Мои объекты» всегда — и пока
-/// вместо имени стоят слова вкладки. Ставит её `.tabRoot(_:)`, настраивать нечего.
+/// Шапка вкладки стоит над прокруткой: слева плитка профиля, в середине — приветствие или имя вкладки. На «Деньгах» и «Мастерах»
+/// под именем мелко открытый объект ⌄: касание меняет его, не уходя со вкладки. Ставит шапку `.tabRoot(_:)`, настраивать нечего.
 struct MaketTabHeader: View {
     let tab: AppTab
     @EnvironmentObject private var store: AppStore
     @AppStorage(MaketUserName.key) private var userName = ""
-    @ObservedObject private var photo = HeaderPhoto.shared
 
     var body: some View {
         HStack(spacing: 12) {
-            // Края одной ширины — имя объекта стоит ровно посередине.
+            // Края одной ширины — слова стоят ровно посередине.
             AvatarButton().frame(minWidth: 60, alignment: .leading)
-            Button { Haptics.tap(); AppNavigator.shared.open(.objects) } label: { object }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                .frame(maxWidth: .infinity)
-                .tourSpot(.object)
-            PlaceLink(place: .credits) { BalanceChip() }
-                .buttonStyle(PressScaleStyle(scale: 0.96))
-                .frame(minWidth: 60, alignment: .trailing)
+            Group {
+                if let object {
+                    Button { Haptics.tap(); AppNavigator.shared.open(.objects) } label: { words(object) }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                        .accessibilityHint(Text("Выбрать объект"))
+                } else {
+                    words(nil)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            Group {
+                if tab == .search { PlaceLink(place: .credits) { BalanceChip() }.buttonStyle(PressScaleStyle(scale: 0.96)) } else { Color.clear.frame(width: 1, height: 1) }
+            }
+            .frame(minWidth: 60, alignment: .trailing)
         }
         .frame(minHeight: 54)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    /// Один пустой объект без имени: называть его «Мой объект ⌄» рано — вместо имени слова вкладки.
-    private var name: String {
-        if store.isFreshStart { return tab.words.tr }
+    /// Чьи это деньги и мастера; в самом начале и на остальных вкладках — ничего.
+    private var object: String? {
+        guard tab == .money || tab == .works, !store.isFreshStart else { return nil }
         return store.inObject ? store.projectDisplayName : "Без объекта".tr
     }
-
-    private var section: String { tab == .home ? greeting : tab.name }
 
     /// «Доброе утро, Елена»; в самом начале — «Добро пожаловать».
     private var greeting: String {
@@ -516,27 +510,22 @@ struct MaketTabHeader: View {
         return clean.isEmpty ? hello.tr : String(format: "%@, %@".tr, hello.tr, clean)
     }
 
-    private var object: some View {
+    private func words(_ object: String?) -> some View {
         VStack(spacing: 1) {
-            Text(verbatim: section).font(.footnote.weight(.medium)).foregroundStyle(photo.tabs.contains(tab) ? Theme.onScene.opacity(0.85) : Theme.muted)
-                .lineLimit(1).minimumScaleFactor(0.8)
-            HStack(spacing: 5) {
-                // Длинное имя сначала чуть сжимается, потом обрезается; стрелка и кредиты видны всегда.
-                Text(verbatim: name).maketFont(19.5, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.82).truncationMode(.tail)
-                if !store.isFreshStart {
-                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .layoutPriority(1)
+            Text(verbatim: tab == .home ? greeting : tab.name).maketFont(19.5, .semibold, relativeTo: .title3).tracking(-0.6)
+                .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+            if let object {
+                HStack(spacing: 4) {
+                    Text(verbatim: object).font(.footnote.weight(.medium)).lineLimit(1).truncationMode(.tail)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).layoutPriority(1)
                 }
+                .foregroundStyle(Theme.muted)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 48)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: name))
-        .accessibilityValue(Text(verbatim: section))
-        .accessibilityHint(Text("Выбрать объект"))
-        .accessibilityAddTraits([.isButton, .isHeader])
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -559,18 +548,6 @@ private struct TabRootChrome: ViewModifier {
                     .frame(maxWidth: .infinity)
                     .background { Theme.background.opacity(overPhoto ? 0 : 1).ignoresSafeArea(edges: .top) }
             }
-    }
-}
-
-/// Слова вкладки заголовком под шапкой: объектов несколько, а открытый пуст (в шапке тогда его имя).
-struct TabWords: View {
-    let tab: AppTab
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        if store.isActiveObjectBlank, !store.isFreshStart {
-            Text(tab.words.tr).screenTitleStyle().accessibilityAddTraits(.isHeader)
-        }
     }
 }
 

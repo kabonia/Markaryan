@@ -294,7 +294,7 @@ struct WallMaterialView: View {
                 .maketDisabled(selected == nil ? "Выберите материал." : nil, dims: false)
         }
         .onAppear { mine.adoptWallPhotos() }
-        .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) { material in selected = WallMaterial(material) } }
+        .sheet(isPresented: $adding) { AddOwnSheet(start: .wall) { result in if case .material(let material, _) = result { selected = WallMaterial(material) } } }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .sheet(item: $applying) { material in

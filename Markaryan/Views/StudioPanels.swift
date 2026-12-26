@@ -317,10 +317,10 @@ struct StudioFinishPanel: View {
     let close: (() -> Void)?
     /// false — без заголовка «Отделка»: вкладка «Отделка» нижнего листа студии (заголовок — сама вкладка).
     var showsHeader = true
-    /// «Снять материал»: фото плитки, обоев, ламината — ИИ поймёт рисунок и размер (платно); nil — кнопки нет.
-    var ownFinish: ((UserMaterial.Use) -> Void)? = nil
     @ObservedObject private var materials = UserMaterialStore.shared
-    @State private var adding: UserMaterial.Use?
+    /// Свои цвета стен.
+    @AppStorage(OwnPaints.key) private var ownPaints = ""
+    @State private var adding: AddOwnSheet.Start?
     @State private var allRooms = false
     /// Ширина сетки образцов (меряется): сколько колонок влезает во всю ширину.
     @State private var gridWidth: CGFloat = 0
@@ -362,7 +362,7 @@ struct StudioFinishPanel: View {
                 }
             }
             ScrollView {
-                ownButtons
+                AddOwnButton(title: ownTitle, note: ownNote) { adding = ownStart }.padding(.vertical, 2)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 12) { swatches }
                     .padding(.vertical, 4)
                     .background {
@@ -386,50 +386,50 @@ struct StudioFinishPanel: View {
                 }
             }
         }
-        .sheet(item: $adding) { use in UserMaterialEditor(use: use) { material in use == .floor ? layFloor(material) : layWall(material) } }
+        .sheet(item: $adding) { start in AddOwnSheet(start: start) { lay($0) } }
     }
 
-    // MARK: Свой материал: добавить самому или снять — ИИ узнает рисунок и размер
+    // MARK: «Добавить своё»
 
-    /// Свой материал кладут на пол и на стены; у потолка и плинтуса — только цвета.
-    private var ownUse: UserMaterial.Use? {
+    /// На потолок и плинтус кладут только цвет.
+    private var ownStart: AddOwnSheet.Start {
         switch studio.finishSurface {
         case .floor: return .floor
         case .walls: return .wall
-        default: return nil
+        default: return .paint
         }
     }
 
-    @ViewBuilder private var ownButtons: some View {
-        if let use = ownUse {
-            ChipFlow(spacing: 8) {
-                ownChip("Свой материал", icon: "plus") { adding = use }
-                if let ownFinish {
-                    ownChip(scanTitle, icon: "camera.viewfinder") { ownFinish(use) }
-                }
+    private var ownTitle: String {
+        switch ownStart {
+        case .floor: return "Добавить свой пол"
+        case .wall: return "Добавить свои обои, плитку, краску"
+        default: return "Добавить свой цвет"
+        }
+    }
+
+    private var ownNote: String { ownStart == .paint ? "с палитры или с фото" : "фото и размер, бесплатно" }
+
+    /// Добавленное сразу лежит в комнате.
+    private func lay(_ result: OwnResult) {
+        switch result {
+        case .material(let material, _):
+            if material.uses.contains(.floor), studio.finishSurface == .floor { layFloor(material) } else { layWall(material) }
+            studio.toast = String(format: "«%@» — в комнате".tr, material.name)
+        case .paint(let paint):
+            let swatch = Self.swatch(paint)
+            switch studio.finishSurface {
+            case .ceiling: apply { studio.setCeiling(swatch, room: $0) }
+            case .skirting: apply { studio.setSkirting(paint.hex, room: $0) }
+            default: apply { studio.setWallPaint(swatch, room: $0) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 2)
+            studio.toast = String(format: "«%@» — в комнате".tr, paint.name)
+        case .piece, .photo, .file: break
         }
     }
 
-    /// «Снять материал · 1 кредит».
-    private var scanTitle: String {
-        let title = "Снять материал".tr
-        guard let credits = MaketPrice.credits(.ownMaterial) else { return title }
-        return title + " · " + CreditsText.count(credits)
-    }
-
-    private func ownChip(_ title: String, icon: String, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Label { Text(title.tr) } icon: { Image(systemName: icon) }
-                .maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14).frame(minHeight: 44)
-                .quietPlate()
-                .contentShape(MaketPlate())
-        }
-        .buttonStyle(.pressScale)
-    }
+    private static func swatch(_ paint: OwnPaints.Paint) -> FinishSwatch { FinishSwatch(id: "own-" + paint.hex, name: paint.name, hex: paint.hex) }
+    private var ownSwatches: [FinishSwatch] { OwnPaints.read(ownPaints).map(Self.swatch) }
 
     private func layFloor(_ material: UserMaterial) { apply { studio.setFloor(FinishFloor(id: material.key, name: material.name), room: $0) } }
 
@@ -550,7 +550,7 @@ struct StudioFinishPanel: View {
         case .walls:
             // Краска и рисунок — два разных вида отделки, на стене только один: заголовки во всю ширину сетки.
             Section {
-                ForEach(FinishCatalog.walls) { item in
+                ForEach(ownSwatches + FinishCatalog.walls) { item in
                     swatch(item.name, color: item.color, on: p?.walls.color == item.hex && (p?.walls.pattern ?? "").isEmpty, round: true) {
                         apply { studio.setWallPaint(item, room: $0) }
                     }
@@ -570,11 +570,11 @@ struct StudioFinishPanel: View {
                 gridHeader("Обои, плитка, рейки, кирпич", detail: "Вместо краски: выбор рисунка снимает краску, и наоборот")
             }
         case .ceiling:
-            ForEach(FinishCatalog.ceilings) { item in
+            ForEach(FinishCatalog.ceilings + ownSwatches) { item in
                 swatch(item.name, color: item.color, on: p?.ceiling.color == item.hex, round: true) { apply { studio.setCeiling(item, room: $0) } }
             }
         case .skirting:
-            ForEach(ProStudioView.skirtings, id: \.0) { hex, name in
+            ForEach(ProStudioView.skirtings + ownSwatches.map { ($0.hex, $0.name) }, id: \.0) { hex, name in
                 // Цвет образца — цвет самого плинтуса, не интерфейс: тема на него не влияет.
                 swatch(name, color: Color(hex: hex) ?? .white, on: (p?.skirting ?? "#F4F4F2") == hex, round: true) { apply { studio.setSkirting(hex, room: $0) } }
             }

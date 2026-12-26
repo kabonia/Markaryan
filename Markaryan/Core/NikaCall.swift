@@ -239,13 +239,13 @@ extension AppGuide {
     }
 
     /// Что сделала Ника — для плашки: «Открыла приёмку», «Вот: Гостиная»; у места без своего входа — то, что открылось на самом
-    /// деле: «Открыла работы». nil — команда не об экране: у трат, задач и правок студии свой итог.
+    /// деле: «Открыла «Мастера»». nil — команда не об экране: у трат, задач и правок студии свой итог.
     static func opened(_ command: AssistantCommand, male: Bool, tr: (String) -> String) -> String? {
         func text(_ ru: String) -> String { opened(ru, male: male, tr: tr) }
         switch command {
         case .openTab(let tab):
             let own = shown(tab, tr)
-            return own == name(tab).ru ? text(own) : tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: own)
+            return own == name(tab).ru ? (male ? "Открыл" : "Открыла") + " «\(own)»" : tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: own)
         case .openFeature(let id): return place(id).map { text($0.ru) }
         case .openRoom(let room, _): return tr("Вот: %@").replacingOccurrences(of: "%@", with: AssistantVocabulary.roomTitle(room) ?? room)
         case .openStudio: return tr("Вот студия")
@@ -260,6 +260,7 @@ extension AppGuide {
 
     /// Имя — просьба или обстоятельство, а не предмет: «Проверить смету мастера», «По размерам», «Из файла».
     static func isPhrase(_ name: String) -> Bool {
+        if name.hasSuffix("?") { return true }
         let first = (name.components(separatedBy: " ").first ?? "").lowercased()
         if ["по", "из", "на", "для", "откуда", "сколько", "найти", "обвести"].contains(first) { return true }
         return first.hasSuffix("ть") && !["площадь", "помощь"].contains(first)

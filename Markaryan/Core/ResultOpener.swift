@@ -83,7 +83,7 @@ import UIKit
         case .houseScans: return address.id.map { .house($0) } ?? .houseOutside
         case .process: return .process(key)
         case .screen: return address.screen
-        case .section: return key == "smeta" ? .estimate : .tab(.design)
+        case .section: return key == "smeta" ? .estimate : .pictures
         case .answer: return answerPlace(key)
         case .task: return id.map { .task($0) }
         case .file, .render, .roomLook, .presentation, .film, .walk, .house: return nil
@@ -188,7 +188,7 @@ import UIKit
         case .priceRequest: place = .comparePrices
         case .ticket: place = .support
         case .screen: place = .tab(.home)
-        default: place = .tab(.design)
+        default: place = .pictures
         }
         go(place, object: address.object)
     }

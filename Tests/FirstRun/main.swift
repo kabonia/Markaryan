@@ -33,8 +33,6 @@ for home in FirstRun.Home.allCases { for stage in FirstRun.Stage.allCases { for 
 check(FirstRun.Way.scanRoom.note(pro) != FirstRun.Way.scanRoom.note(usual), "на обычном iPhone скан — другая работа руками")
 for home in FirstRun.Home.allCases { if let goal = home.goal { check(OnboardingGoal(rawValue: goal) != nil, "ответ «\(home)» читает распознавание типа объекта") } }
 check(OnboardingGoal(rawValue: "contractor") != nil && OnboardingGoal(rawValue: "designer") != nil, "ответы прежних сборок читаются")
-check(FirstRun.showsMovedHint(done: true, used: false, seen: false) && FirstRun.showsMovedHint(done: false, used: true, seen: false), "пользовались прежней сборкой — подсказать, где объекты")
-check(!FirstRun.showsMovedHint(done: true, used: true, seen: true) && !FirstRun.showsMovedHint(done: false, used: false, seen: false), "второй раз и новичку — не показывать")
 same(FirstRun.Home.allCases.map(\.kind), ["apartment", "house", "premises"], "тип первого объекта")
 same(FirstRun.Home.allCases.map(\.goal), ["apartment", "house", nil], "цель — прежними словами")
 same(FirstRun.Page.allCases.map(\.progress), [nil, nil, 0.25, 0.5, 0.75, 1], "линейка вверху: четыре вопроса")
@@ -59,9 +57,9 @@ check(AppLink.url(id: "") == nil && AppLink.url(id: nil) == nil && AppLink.url(i
 
 // MARK: Экскурсия
 
-same(AppTour.steps.map(\.tab), [0, 2, 1, 3, nil, nil], "вкладки слева направо, потом верх экрана и лупа")
-check(Set(AppTour.steps.map(\.place)).count == AppTour.steps.count && AppTour.steps.allSatisfy { $0.text.count <= 120 }, "шесть мест, коротко")
-same(AppTour.steps[3].line, "Работы — кто и когда: график, приёмка, отчёты и команда. Здесь же незаконченное и готовое.", "строка памятки")
+same(AppTour.steps.map(\.tab), [0, 5, 1, 3, nil], "вкладки слева направо, потом шар Ники")
+check(Set(AppTour.steps.map(\.place)).count == AppTour.steps.count && AppTour.steps.allSatisfy { $0.text.count <= 120 }, "пять мест, коротко")
+same(AppTour.steps[3].line, "Мастера — кто сегодня работает и что ждёт вас. График, приёмка, отчёты и договор — здесь же.", "строка памятки")
 
 // MARK: Уведомления
 
@@ -178,7 +176,6 @@ for language in ["en", "es", "zh-Hans"] {
     for stage in FirstRun.Stage.allCases { _ = stage.title.tr; _ = stage.note.tr }
     for stop in FirstRun.stops { _ = stop.mark.tr; _ = stop.title.tr; _ = stop.note.tr }
     for way in FirstRun.Way.allCases { _ = way.title.tr; _ = way.note(pro).tr; _ = way.note(usual).tr; _ = way.button.tr }
-    _ = FirstRun.movedHint.tr
     for step in AppTour.steps { _ = step.line }
     for kind in NotifyKind.allCases { _ = kind.title.tr; _ = kind.detail.tr }
     for folder in AccountArchive.Folder.allCases { _ = folder.rawValue.tr }

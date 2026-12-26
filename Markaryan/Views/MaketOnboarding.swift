@@ -73,7 +73,7 @@ struct MaketOnboardingView: View {
                     .background(Theme.photoTag.opacity(0.7), in: Capsule())
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
-            .accessibilityHint(Text("Закрыть знакомство и открыть «Дом»"))
+            .accessibilityHint(Text("Закрыть знакомство и открыть «Главную»"))
         }
         .padding(.horizontal, 20).padding(.top, 6)
         .readableWidth(720)

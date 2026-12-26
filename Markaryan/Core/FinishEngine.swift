@@ -61,7 +61,7 @@ enum FinishEngine {
         }
         await progress(0.55, "Кладём отделку с вашим светом и тенями".tr)
         let texture = choice.floor.flatMap { id in
-            UserMaterialFiles.image(id)?.cgImage ?? Bundle.main.url(forResource: "texture-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
+            UserMaterialFiles.squared(id)?.cgImage ?? Bundle.main.url(forResource: "texture-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
         }
         // Свой материал пола удалён — понятная причина, а не «на фото нет пола» и не молча пропущенный пол.
         if choice.floor != nil, texture == nil { throw Failure.floorMaterial }

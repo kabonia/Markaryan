@@ -33,9 +33,12 @@ struct UserMaterial: Codable, Identifiable, Hashable {
     var packPrice: Double? = nil
     /// Отпечаток снимка: то же фото ещё раз ИИ не узнаёт заново.
     var source: String? = nil
+    /// Сколько кусков рядом на картинке: доски сняты одной, а лежат рядами вразбежку. nil — один.
+    var columns: Int? = nil
 
     var key: String { "user-\(id.uuidString)" }
-    var sizeMeters: CGSize { CGSize(width: max(0.02, widthCM / 100), height: max(0.02, heightCM / 100)) }
+    /// Один повтор картинки, м.
+    var sizeMeters: CGSize { CGSize(width: max(0.02, widthCM * Double(max(columns ?? 1, 1)) / 100), height: max(0.02, heightCM / 100)) }
     var sizeText: String { "\(Self.format(widthCM)) × \(Self.format(heightCM)) " + "см".tr }
 
     static func format(_ value: Double) -> String {
@@ -84,9 +87,27 @@ enum UserMaterialFiles {
         return image
     }
 
+    /// Картинку заменили: прежнюю из памяти убрать.
+    static func forget(_ key: String) { cache.removeObject(forKey: key as NSString) }
+
     /// Метры на один повтор (для примерки пола на фото).
     static func span(_ key: String?) -> Float? {
-        material(key).map { Float(max($0.widthCM, $0.heightCM) / 100) }
+        material(key).map { Float(max($0.sizeMeters.width, $0.sizeMeters.height)) }
+    }
+
+    /// Повтор, доложенный до квадрата: примерка на фото кладёт пол квадратами, и узкая доска в нём не растягивается.
+    static func squared(_ key: String?) -> UIImage? {
+        guard let image = image(key), let size = material(key)?.sizeMeters else { return nil }
+        let side = max(size.width, size.height), across = max(1, (side / size.width).rounded()), down = max(1, (side / size.height).rounded())
+        // Прежние свои материалы — квадратный снимок: их кладём как раньше.
+        guard across > 1 || down > 1, abs(image.size.width / image.size.height - size.width / size.height) < 0.1 else { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: 1024, height: 1024), format: format).image { _ in
+            let piece = CGSize(width: 1024 / across, height: 1024 / down)
+            for x in 0..<Int(across) { for y in 0..<Int(down) { image.draw(in: CGRect(origin: CGPoint(x: Double(x) * piece.width, y: Double(y) * piece.height), size: piece)) } }
+        }
     }
 
     /// Средний цвет образца (#RRGGBB): им пол и стены красятся там, где картинка не нужна (план, чертежи).
@@ -111,12 +132,13 @@ enum UserMaterialFiles {
 
     func items(for use: UserMaterial.Use) -> [UserMaterial] { items.filter { $0.uses.contains(use) } }
 
+    /// `whole` — картинка уже вырезана по размеру куска («Добавить своё»): второй раз не режем.
     @discardableResult
-    func add(image: UIImage, name: String, uses: [UserMaterial.Use], width: Double, height: Double, price: Double?) -> UserMaterial? {
+    func add(image: UIImage, name: String, uses: [UserMaterial.Use], width: Double, height: Double, price: Double?, whole: Bool = false) -> UserMaterial? {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let material = UserMaterial(id: UUID(), name: clean.isEmpty ? "Мой материал".tr : clean, uses: uses.isEmpty ? [.wall, .floor] : uses,
                                     widthCM: min(10_000, max(1, width)), heightCM: min(10_000, max(1, height)), pricePerM2: price.flatMap { $0 > 0 ? $0 : nil })
-        guard let data = Self.prepare(image)?.jpegData(compressionQuality: 0.88),
+        guard let data = (whole ? image : Self.prepare(image))?.jpegData(compressionQuality: 0.88),
               (try? data.write(to: UserMaterialFiles.imageURL(material.id), options: .atomic)) != nil else { return nil }
         items.insert(material, at: 0)
         UserMaterialFiles.save(items)
@@ -124,9 +146,12 @@ enum UserMaterialFiles {
     }
 
     /// Исправить название, размер, цену; `image` — новое фото образца.
-    func update(_ material: UserMaterial, image: UIImage? = nil) {
+    func update(_ material: UserMaterial, image: UIImage? = nil, whole: Bool = false) {
         guard let index = items.firstIndex(where: { $0.id == material.id }) else { return }
-        if let image, let data = Self.prepare(image)?.jpegData(compressionQuality: 0.88) { try? data.write(to: UserMaterialFiles.imageURL(material.id), options: .atomic) }
+        if let image, let data = (whole ? image : Self.prepare(image))?.jpegData(compressionQuality: 0.88) {
+            try? data.write(to: UserMaterialFiles.imageURL(material.id), options: .atomic)
+            UserMaterialFiles.forget(material.key)
+        }
         items[index] = material
         UserMaterialFiles.save(items)
     }
