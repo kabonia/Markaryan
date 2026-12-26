@@ -172,11 +172,19 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             facades[level] = facade
         }
         built.root.name = "hsite"
-        // Лес, соседи, улица и фонари закрывали дом и висели в пустоте: вокруг — ровная плита газона и несколько деревьев.
-        let extra = ["tree-forest", "terrain-neighbour", "fence-neighbours", "path-street", "path-lampposts", "lamp-street"]
-        for name in extra {
-            while let node = built.root.childNode(withName: name, recursively: true) { node.removeFromParentNode() }
-        }
+        // Трава за участком — до горизонта (её край прячет дымка неба студии): дом не висит над пустотой.
+        let meadow = SCNFloor()
+        meadow.reflectivity = 0
+        let grass = SCNMaterial()
+        grass.lightingModel = .physicallyBased
+        grass.diffuse.contents = UIColor(red: 0.42, green: 0.56, blue: 0.31, alpha: 1)
+        grass.roughness.contents = 1
+        meadow.materials = [grass]
+        let meadowNode = SCNNode(geometry: meadow)
+        meadowNode.name = "meadow"
+        meadowNode.position.y = -0.09
+        built.root.addChildNode(meadowNode)
+        // Улица, забор и соседние участки — на месте; из деревьев — только те, что стоят за домом: остальные его закрывали.
         keepFewTrees(built.root, plot: walkSite)
         root.addChildNode(built.root)
         site = built.root

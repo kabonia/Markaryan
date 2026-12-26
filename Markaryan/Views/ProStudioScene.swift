@@ -321,7 +321,6 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var houseChoice: StudioHouseChoice = .own
     /// Свой дом пришёл, когда студия уже открыта (обмер лежал на сервере).
     func attachHouse(_ house: TwinSceneController) {
-        house.setStudioEvening(dark)
         house.showNorth(outTool == .sun)
         twin = house
         twinIsSample = false
@@ -347,7 +346,6 @@ final class ProStudioController: NSObject, ObservableObject {
             guard dark != oldValue else { return }
             refreshBackdrop()
             refreshMarkers()
-            twin?.setStudioEvening(dark)
         }
     }
     /// «Рендер» открыт: где стояла камера до него и куда её поставила рамка кадра (`StudioRenderFraming.swift`).
@@ -467,7 +465,6 @@ final class ProStudioController: NSObject, ObservableObject {
         buildRooms()
         frameCamera(top: false)
         // Вокруг дома — тот же бетон, что вокруг комнат; «Север» — только на вкладке «Солнце».
-        twin?.setStudioEvening(false)
         twin?.showNorth(false)
         applySun()
         refreshDerived()
@@ -1138,17 +1135,50 @@ final class ProStudioController: NSObject, ObservableObject {
 
     // MARK: Свет
 
-    /// Фон сцены: днём светлый бетон страницы, вечером графит (`dark` — вечерняя тема приложения).
-    static func stage(dark: Bool) -> UIColor { UIColor(dark ? Theme.rgb(0x17181A) : Theme.rgb(0xECECE9)) }
+    /// Фон сцены у комнаты и этажа: днём светлый, вечером графит (`dark` — вечерняя тема приложения).
+    static func stage(dark: Bool) -> UIColor { UIColor(dark ? Theme.rgb(0x17181A) : Theme.rgb(0xEDEFF3)) }
     /// К закату по ползунку «Свет» дневной фон темнеет до графита.
     private static let dusk = UIColor(Theme.rgb(0x2B2D31))
 
-    /// Ровный фон без неба и горизонта: дом и квартира стоят на бетоне, как макет на столе.
+    /// Комната и этаж стоят на ровном фоне, как макет на столе. «Весь дом» — на своём участке: небо до горизонта с дымкой,
+    /// в неё уходит трава.
     func refreshBackdrop() {
         let late = evening ? 1.0 : max(0, min(1, (daylightHour - 17.5) / 2))
-        scene.background.contents = dark ? Self.stage(dark: true) : Self.blend(Self.stage(dark: false), Self.dusk, late)
+        if wholeHouse && houseStage.exterior {
+            scene.background.contents = Self.sky(dusk: late)
+            scene.fogColor = Self.blend(TwinTextures.horizon, Self.nightSky, late)
+            scene.fogStartDistance = 40
+            scene.fogEndDistance = 190
+            scene.fogDensityExponent = 1.3
+        } else {
+            scene.background.contents = dark ? Self.stage(dark: true) : Self.blend(Self.stage(dark: false), Self.dusk, late)
+            // 0 — без дымки.
+            scene.fogEndDistance = 0
+        }
         groundShadow.opacity = dark || late > 0.6 ? 0.9 : 0.55
     }
+
+    private static let nightSky = UIColor(red: 0.169, green: 0.192, blue: 0.251, alpha: 1)
+
+    /// Небо (развёртка на сферу 2 : 1): синее в зените, светлое у горизонта; ниже горизонта — цвет дымки (его закрывает
+    /// трава). Кэш — по шагу сумерек.
+    static func sky(dusk: Double) -> UIImage {
+        let step = Int((max(0, min(1, dusk)) * 10).rounded())
+        if let cached = skyCache[step] { return cached }
+        let k = Double(step) / 10
+        let zenith = blend(UIColor(red: 0.42, green: 0.62, blue: 0.88, alpha: 1), UIColor(red: 0.08, green: 0.1, blue: 0.18, alpha: 1), k)
+        let low = blend(TwinTextures.horizon, nightSky, k)
+        let size = CGSize(width: 8, height: 256)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let colors = [zenith.cgColor, low.cgColor, low.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1]) {
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+        }
+        skyCache[step] = image
+        return image
+    }
+    private static var skyCache: [Int: UIImage] = [:]
 
     /// Мягкая тень под полом: макет стоит на поверхности, а не висит в воздухе. Рисуется по контурам комнат этажа.
     func refreshGroundShadow() {

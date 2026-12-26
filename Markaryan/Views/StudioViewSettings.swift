@@ -233,7 +233,7 @@ struct StudioSettingsSheet: View {
     @ObservedObject var studio: ProStudioController
     @ObservedObject private var prefs = StudioPrefs.shared
     /// «Пол на чертеже»: цвета комнат по назначению или рисунок пола — тот же ключ, что читает план.
-    @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.colors
+    @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.usual
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

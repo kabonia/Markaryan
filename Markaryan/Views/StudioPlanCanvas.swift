@@ -90,11 +90,13 @@ struct StudioPlanActions {
     @MainActor func problem(_ text: String) { if let fail { fail(text) } else { notify(text) } }
 }
 
-/// «Вид плана»: пастель по типу комнаты (как в макете — план читается и при вписанном виде) или текстуры выбранного пола.
-/// Хранится в UserDefaults; переключатель для «Вид и привязки»: `@AppStorage(StudioPlanStyle.key) var style = StudioPlanStyle.colors`.
+/// «Вид плана»: настоящий пол комнаты — паркет, плитка, ковролин из её отделки — или один цвет по типу комнаты.
+/// Хранится в UserDefaults; переключатель для «Вид и привязки»: `@AppStorage(StudioPlanStyle.key) var style = StudioPlanStyle.usual`.
 enum StudioPlanStyle: String, CaseIterable, Identifiable {
     case colors, textures
     static let key = "studio.prefs.planStyle"
+    /// Пока человек не выбрал сам: материалы видны и на плане.
+    static let usual = StudioPlanStyle.textures
     var id: String { rawValue }
     /// Русский ключ: показывайте через `.tr` (PillSegment переводит сам).
     var title: String { self == .colors ? "Цвета" : "Текстуры" }
@@ -144,7 +146,7 @@ struct StudioPlanCanvas: View {
     /// «Вид и привязки»: привязки, замок стен, скрытая мебель, размеры, единицы.
     @ObservedObject private var prefs = StudioPrefs.shared
     /// «Вид плана»: цвета по типу комнаты или текстуры пола.
-    @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.colors
+    @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.usual
     @State private var showCeiling = false
     @State private var ceilingText = ""
     @State private var wallToRemove: StudioWallPick?
@@ -2901,21 +2903,21 @@ enum StudioPlanDraw {
     static let wallSize = Theme.accentDeep
     static let alarm = Theme.danger
 
-    /// Пастель пола по типу комнаты — как на макете (кухня, спальня, гостиная, детская), остальные в той же гамме.
-    /// Токены темы с прозрачностью: пол ложится на светлую подложку комнаты, оттенок близок к макетному.
+    /// Цвет пола по типу комнаты: кухня — песочная, спальня — сиреневая, гостиная — зелёная, ванная — голубая… Днём светлый,
+    /// вечером густой: подписи читаются и там, и там, а комнаты различаются с первого взгляда.
     static func roomFill(_ kind: RoomKind) -> Color {
         switch kind {
-        case .kitchen: return Theme.meshPeach.opacity(0.16)
-        case .bedroom: return Theme.meshBlue.opacity(0.13)
-        case .living: return Theme.meshMint.opacity(0.08)
-        case .kids: return Theme.meshLilac.opacity(0.11)
-        case .bathroom: return Theme.sky.opacity(0.10)
-        case .hall: return Theme.meshPeach.opacity(0.08)
-        case .office: return Theme.panelRaised
-        case .cafe: return Theme.meshPeach.opacity(0.2)
-        case .shop: return Theme.meshPeach.opacity(0.12)
-        case .garage, .warehouse: return Theme.panelRaised
-        case .other: return Theme.ink.opacity(0.05)
+        case .kitchen: return Theme.adaptive(Theme.rgb(0xFBE8CF), Theme.rgb(0x5A4326))
+        case .bedroom: return Theme.adaptive(Theme.rgb(0xE6DFF5), Theme.rgb(0x443A61))
+        case .living: return Theme.adaptive(Theme.rgb(0xDCEFE4), Theme.rgb(0x29503F))
+        case .kids: return Theme.adaptive(Theme.rgb(0xFCE1E8), Theme.rgb(0x5B3343))
+        case .bathroom: return Theme.adaptive(Theme.rgb(0xD8ECF9), Theme.rgb(0x24485F))
+        case .hall: return Theme.adaptive(Theme.rgb(0xF3ECDF), Theme.rgb(0x484034))
+        case .office: return Theme.adaptive(Theme.rgb(0xE0E7F6), Theme.rgb(0x323F5E))
+        case .cafe: return Theme.adaptive(Theme.rgb(0xFBE1C8), Theme.rgb(0x5E3F28))
+        case .shop: return Theme.adaptive(Theme.rgb(0xFBF0CB), Theme.rgb(0x57491F))
+        case .garage, .warehouse: return Theme.adaptive(Theme.rgb(0xE4E7EA), Theme.rgb(0x3B4046))
+        case .other: return Theme.adaptive(Theme.rgb(0xEFEDE6), Theme.rgb(0x3D3B37))
         }
     }
 
@@ -3032,16 +3034,18 @@ enum StudioPlanDraw {
         }
     }
 
-    /// Предмет: светлая заливка его цветом, тонкая обводка и узнаваемый рисунок сверху — спинка и подушки дивана, изголовье
+    /// Контуры и рисунок мебели — тёмные и днём, и вечером: предметы закрашены своим цветом, белая линия по ним не читается.
+    static let pieceLine = Theme.rgb(0x1C1C1E)
+
+    /// Предмет: заливка его цветом, тонкая обводка и узнаваемый рисунок сверху — спинка и подушки дивана, изголовье
     /// кровати, дверцы шкафа (`StudioPlanGlyph`, видно при любом масштабе). Рисунка нет — значок, где он помещается.
     static func piece(_ context: inout GraphicsContext, _ item: DesignFurniture, fill: Color, icon: String, t: StudioPlanTransform, flagged: Bool) {
         let corners = item.footprint.corners.map { t.screen($0) }
         guard corners.count == 4 else { return }
         let path = rounded(corners, radius: min(4, t.scale * 0.04))
         let style: StrokeStyle = item.isCeiling ? StrokeStyle(lineWidth: 1, dash: [3, 2]) : StrokeStyle(lineWidth: 1.2)
-        context.fill(path, with: .color(Theme.panel.opacity(item.isCeiling ? 0.4 : 0.9)))
-        context.fill(path, with: .color(fill.opacity(item.isCeiling ? 0.2 : 0.38)))
-        context.stroke(path, with: .color(Theme.ink.opacity(0.6)), style: style)
+        context.fill(path, with: .color(fill.opacity(item.isCeiling ? 0.5 : (item.isMounted ? 0.75 : 0.94))))
+        context.stroke(path, with: .color(item.isCeiling ? Theme.ink.opacity(0.5) : pieceLine.opacity(0.7)), style: style)
         let size = CGFloat(min(item.width, item.depth)) * t.scale
         let mirrored = item.mirrored == true
         let shapes = StudioPlanGlyph.shapes(kind: item.kind, name: item.name, width: item.width, depth: item.depth)
@@ -3070,11 +3074,11 @@ enum StudioPlanDraw {
                     lines.closeSubpath()
                 }
             }
-            context.stroke(lines, with: .color(Theme.ink.opacity(0.5)), lineWidth: size >= 26 ? 1.1 : 0.8)
+            context.stroke(lines, with: .color(pieceLine.opacity(0.5)), lineWidth: size >= 26 ? 1.1 : 0.8)
         }
         if shapes.isEmpty, size >= 22 {
             var image = context.resolve(Image(systemName: icon))
-            image.shading = .color(Theme.ink.opacity(0.65))
+            image.shading = .color(pieceLine.opacity(0.65))
             let side = min(22, size * 0.5)
             let center = t.screen(PlanPoint(x: item.x, y: item.y))
             context.draw(image, in: CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side))

@@ -98,7 +98,7 @@ struct StageMesh {
 
     private static let wood = UIColor(red: 0.72, green: 0.52, blue: 0.31, alpha: 1)
     private static let graphite = UIColor(red: 0.29, green: 0.31, blue: 0.34, alpha: 1)
-    static let grass = pattern((TwinTextures.terrain(.photo), CGSize(width: 5, height: 5)), 1)
+    static let grass = pattern((TwinTextures.terrain(), CGSize(width: 5, height: 5)), 1)
     static let soil = paint(0x4B3A2C, 1)
     static let picket = paint(0x6B5341, 0.95)
     static let paving = paint(0xB9B2A4, 1)
