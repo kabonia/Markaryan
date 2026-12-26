@@ -37,14 +37,14 @@ check(Set(ids).count == ids.count && ids.count > 70, "place ids are unique: \(id
 for place in AppGuide.places {
     for name in [place.ru, place.en, place.id] { check(AppGuide.id(named: name) == place.id, "«\(name)» → \(AppGuide.id(named: name) ?? "nil"), not \(place.id)") }
     for spoken in place.also { check(found(spoken) == place.id, "said «\(spoken)» → \(found(spoken) ?? "nil"), not \(place.id)") }
-    check(place.tab != .objects && !place.ru.isEmpty && !place.en.isEmpty, "\(place.id): a tab and names")
+    check(place.tab != .design && !place.ru.isEmpty && !place.en.isEmpty, "\(place.id): a tab and names")
 }
 for tab in AssistantTab.allCases {
     let name = AppGuide.name(tab)
     check(AppGuide.id(named: name.ru) == AppGuide.tabID(tab) || tab == .home, "«\(name.ru)» is a tab")
     check(AppGuide.command(AppGuide.tabID(tab)) == .openTab(tab), "\(tab) opens as a tab")
 }
-check(AppGuide.id(named: "объекты") == "tab.objects" && AppGuide.id(named: "объект") == "tab.home", "the list of projects is not the open project")
+check(AppGuide.id(named: "объекты") == "tab.objects" && AppGuide.id(named: "объект") == "tab.objects" && AppGuide.id(named: "мастера") == "tab.works", "the tabs open by their names")
 check(AppGuide.place(named: "телепорт") == nil && AppGuide.id(named: "") == nil, "unknown name")
 
 // Имена — те же, что видит человек: в каталоге есть перевод, и английское имя с ним совпадает.

@@ -78,6 +78,7 @@ struct AllFunctionsView: View {
         case .section(let part): rows(AppCatalog.items(part, pro: pro))
         }
         if filter == .all {
+            HowItWorksCard().padding(.top, 8)
             MaketActionGroup {
                 MaketActionRow(symbol: "play.rectangle", title: "Смотреть все ролики", detail: String(format: "%lld подряд, без звука".tr, AppCatalog.reel(pro: pro).count),
                                clip: "reel") { open(.clips()) }

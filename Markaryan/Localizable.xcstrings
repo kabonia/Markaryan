@@ -15604,28 +15604,6 @@
         }
       }
     },
-    "«Хочу ремонт в ванной»": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“I want to renovate the bathroom”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Quiero reformar el baño»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“我想装修浴室”"
-          }
-        }
-      }
-    },
     "«Цены в вашем городе» — у каждой позиции ссылка на магазин.": {
       "extractionState": "manual",
       "localizations": {
@@ -29243,29 +29221,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在报价单中显示您的公司名称和标志"
-          }
-        }
-      }
-    },
-    "Ваша плитка и ваш диван — в рендере": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your tiles and your sofa — in the render"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Su azulejo y su sofá, en el render"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的瓷砖和沙发——出现在渲染中"
           }
         }
       }
@@ -103334,29 +103289,6 @@
         }
       }
     },
-    "Кто и когда": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Who and when"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién y cuándo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "谁、何时"
-          }
-        }
-      }
-    },
     "Кто подключает технику": {
       "extractionState": "manual",
       "localizations": {
@@ -105164,29 +105096,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "强化复合地板"
-          }
-        }
-      }
-    },
-    "Ламинат 19×128": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laminate 19×128"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laminado 19×128"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "强化复合地板 19×128"
           }
         }
       }
@@ -161760,29 +161669,6 @@
         }
       }
     },
-    "Плитка 20×30": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tile 20×30"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Baldosa 20×30"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "瓷砖 20×30"
-          }
-        }
-      }
-    },
     "Плитка 30×30": {
       "extractionState": "manual",
       "localizations": {
@@ -206306,29 +206192,6 @@
         }
       }
     },
-    "Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No project selected — the budget and tasks will go to \"No project\". Pick a project on the Home screen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin proyecto: el presupuesto y las tareas irán a «Sin proyecto». Elija un proyecto en la pantalla principal."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前未选择项目——预算和任务将进入“未归入项目”。请在首页选择项目。"
-          }
-        }
-      }
-    },
     "Сейчас в плане: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -222832,29 +222695,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已完工程费用证明"
-          }
-        }
-      }
-    },
-    "Справочно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For reference"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Referencia"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅供参考"
           }
         }
       }
@@ -263480,29 +263320,6 @@
         }
       }
     },
-    "Шпон 30×30": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Veneer 30×30"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chapa de madera 30×30"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "木皮 30×30"
-          }
-        }
-      }
-    },
     "Штамп листа: шифр, стадия, номер изменения": {
       "localizations": {
         "en": {
@@ -270581,29 +270398,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "进行中"
-          }
-        }
-      }
-    },
-    "в работе: %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "in progress: %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "en curso: %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "进行中：%lld"
           }
         }
       }
@@ -321505,29 +321299,6 @@
         }
       }
     },
-    "Снять материал": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photograph a material"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fotografiar un material"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拍摄材料"
-          }
-        }
-      }
-    },
     "Своего материала нужно %@ с запасом 10 %%": {
       "extractionState": "manual",
       "localizations": {
@@ -336248,29 +336019,6 @@
         }
       }
     },
-    "будет под рукой в «Работах»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "will be at hand under Work"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "estará a mano en «Trabajos»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可在“施工”中随时找到"
-          }
-        }
-      }
-    },
     "Запишите, сколько мастер назвал и за что: потом сравните с другими.": {
       "extractionState": "manual",
       "localizations": {
@@ -346667,29 +346415,6 @@
         }
       }
     },
-    "Что найти?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What are you looking for?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Qué buscas?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "想找什么？"
-          }
-        }
-      }
-    },
     "Итого · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -354556,144 +354281,6 @@
         }
       }
     },
-    "Сколько это стоит?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How much does it cost?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Cuánto cuesta?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要花多少钱？"
-          }
-        }
-      }
-    },
-    "Как будет: комната в новом стиле, прогулка по ней, мебель, материалы и чертежи.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How it will look: your room in a new style, a walk through it, furniture, materials and drawings."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cómo quedará: la habitación con otro estilo, un paseo por ella, muebles, materiales y planos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "装修后的样子：新风格的房间、漫游、家具、材料和图纸。"
-          }
-        }
-      }
-    },
-    "Сколько и на что: смета, закупка, чеки и платежи. Здесь же проверяют смету мастера.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How much and on what: estimate, procurement, receipts and payments. This is also where you check a contractor's quote."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuánto y en qué: presupuesto, compras, tickets y pagos. Aquí también se revisa el presupuesto del contratista."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "花多少、花在哪：预算、采购、收据和付款。也可在这里核查施工方报价。"
-          }
-        }
-      }
-    },
-    "Коснитесь названия объекта вверху — откроется список. Там же «Новый объект» и «Открыть по коду».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the project name at the top to see the list. “New project” and “Open by code” are there too."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca el nombre del proyecto arriba para ver la lista. Ahí también están «Nuevo proyecto» y «Abrir por código»."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点击顶部的项目名称即可打开列表，其中还有“新项目”和“通过代码打开”。"
-          }
-        }
-      }
-    },
-    "Поиск и Ника": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search and Nika"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar y Nika"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索和妮卡"
-          }
-        }
-      }
-    },
-    "Лупа найдёт любую функцию, комнату и файл. Шар рядом — Ника: коснитесь и скажите, что сделать.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The magnifier finds any feature, room or file. The ball next to it is Nika: tap it and say what to do."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La lupa encuentra cualquier función, habitación o archivo. La esfera de al lado es Nika: tócala y di qué hacer."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "放大镜可查找任何功能、房间和文件。旁边的小球是妮卡：点一下，说出要做的事。"
-          }
-        }
-      }
-    },
     "Сроки задач": {
       "extractionState": "manual",
       "localizations": {
@@ -355403,29 +354990,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "价格来源"
-          }
-        }
-      }
-    },
-    "Увидеть": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See it"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看效果"
           }
         }
       }
@@ -358190,29 +357754,6 @@
         }
       }
     },
-    "Все варианты и правки": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All options and changes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Todas las variantes y cambios"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有方案和修改"
-          }
-        }
-      }
-    },
     "Сфотографировать комнату": {
       "extractionState": "manual",
       "localizations": {
@@ -358968,29 +358509,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "哪个房间？"
-          }
-        }
-      }
-    },
-    "Посмотреть пример в 3D": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See an example in 3D"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver un ejemplo en 3D"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看 3D 示例"
           }
         }
       }
@@ -360099,29 +359617,6 @@
         }
       }
     },
-    "Продолжить загрузку": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continue upload"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuar la carga"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "继续上传"
-          }
-        }
-      }
-    },
     "готовый объект, можно всё нажимать": {
       "extractionState": "manual",
       "localizations": {
@@ -360536,29 +360031,6 @@
         }
       }
     },
-    "ваша плитка, обои и мебель — в рендер": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "your own tile, wallpaper and furniture in the render"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "tus azulejos, papel y muebles en el render"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把您的瓷砖、壁纸和家具放进渲染图"
-          }
-        }
-      }
-    },
     "каталог и подбор в магазинах": {
       "extractionState": "manual",
       "localizations": {
@@ -360716,52 +360188,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 搭配风格"
-          }
-        }
-      }
-    },
-    "Всё об объекте": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About the project"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Todo sobre el proyecto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "项目资料"
-          }
-        }
-      }
-    },
-    "ещё срочного: %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "also urgent: %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "también urgente: %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还有急事：%lld"
           }
         }
       }
@@ -365021,98 +364447,6 @@
         }
       }
     },
-    "Уже сделано или не нужно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Already done or not needed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ya está hecho o no hace falta"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已完成或不需要"
-          }
-        }
-      }
-    },
-    "Ваши объекты теперь здесь": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your projects are here now"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tus proyectos ahora están aquí"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的项目现在在这里"
-          }
-        }
-      }
-    },
-    "Посчитайте ремонт за 2 минуты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimate your renovation in 2 minutes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calcule la reforma en 2 minutos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2 分钟算出装修费用"
-          }
-        }
-      }
-    },
-    "Посчитать бесплатно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimate for free"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calcular gratis"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "免费计算"
-          }
-        }
-      }
-    },
     "Пора купить": {
       "extractionState": "manual",
       "localizations": {
@@ -365753,29 +365087,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "按照片：管子、木板、钢筋"
-          }
-        }
-      }
-    },
-    "Когда начнётся ремонт": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Once the renovation starts"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuando empiece la reforma"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "装修开始后"
           }
         }
       }
@@ -366516,29 +365827,6 @@
         }
       }
     },
-    "собрать список": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "make a list"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hacer la lista"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "建立清单"
-          }
-        }
-      }
-    },
     "куплено %lld из %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -367225,29 +366513,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "基础、墙体、屋顶和外立面"
-          }
-        }
-      }
-    },
-    "квартира, дом, навес, по документам": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "flat, house, carport, or from documents"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "piso, casa, cobertizo o según documentos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "公寓、住宅、车棚或按文件计算"
           }
         }
       }
@@ -370587,29 +369852,6 @@
         }
       }
     },
-    "кто и когда": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "who and when"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "quién y cuándo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "谁来做、什么时候"
-          }
-        }
-      }
-    },
     "сроки и порядок работ": {
       "extractionState": "manual",
       "localizations": {
@@ -370928,29 +370170,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 能看到什么、如何关闭"
-          }
-        }
-      }
-    },
-    "Вкладка «Дизайн»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Design"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diseño"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设计"
           }
         }
       }
@@ -371411,29 +370630,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "边界以及能否建造"
-          }
-        }
-      }
-    },
-    "как будет: комната в 3D, прогулка, материалы": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "how it will look: the room in 3D, a walkthrough, materials"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "cómo quedará: la habitación en 3D, el recorrido, los materiales"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未来的样子：房间 3D、漫游、材料"
           }
         }
       }
@@ -379921,29 +379117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "附价格和短片"
-          }
-        }
-      }
-    },
-    "ваш объект и что дальше": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "your project and what's next"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "tu proyecto y qué sigue"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的项目和下一步"
           }
         }
       }
@@ -392115,52 +391288,6 @@
         }
       }
     },
-    "Составьте график работ": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Make a work schedule"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crea el calendario de obra"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "制定施工进度"
-          }
-        }
-      }
-    },
-    "из сметы или вручную": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "from the estimate or by hand"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "desde el presupuesto o a mano"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从预算生成或手动添加"
-          }
-        }
-      }
-    },
     "Отчёты": {
       "extractionState": "manual",
       "localizations": {
@@ -394760,29 +393887,6 @@
         }
       }
     },
-    "Вкладка «Дом»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Home"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inicio"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "首页"
-          }
-        }
-      }
-    },
     "списания, возвраты и покупки": {
       "extractionState": "manual",
       "localizations": {
@@ -394848,29 +393952,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "面积、登记摘录、能否建房"
-          }
-        }
-      }
-    },
-    "ваша плитка, обои и пол — в рендер": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "your tile, wallpaper and flooring in the render"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "tus azulejos, papel y suelo en el render"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把您的瓷砖、壁纸和地板放进渲染图"
           }
         }
       }
@@ -395473,29 +394554,6 @@
         }
       }
     },
-    "Вкладка «Работы»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Work"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obra"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "施工"
-          }
-        }
-      }
-    },
     "Адрес или район — по желанию": {
       "extractionState": "manual",
       "localizations": {
@@ -395565,29 +394623,6 @@
         }
       }
     },
-    "Все комнаты вместе": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All rooms together"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Todas las habitaciones juntas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有房间一起看"
-          }
-        }
-      }
-    },
     "вариант %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -395611,29 +394646,6 @@
         }
       }
     },
-    "«Дом в соснах» — можно всё нажимать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Pine House” — tap anything you like"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Casa entre pinos»: toca lo que quieras"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“松林之家”——随便点"
-          }
-        }
-      }
-    },
     "Разделы": {
       "extractionState": "manual",
       "localizations": {
@@ -395653,29 +394665,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "栏目"
-          }
-        }
-      }
-    },
-    "по коду или из файла": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "with a code or from a file"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "con un código o desde un archivo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用代码或文件打开"
           }
         }
       }
@@ -395722,29 +394711,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "验收工程"
-          }
-        }
-      }
-    },
-    "Нажмите на название объекта вверху — оно есть на каждой вкладке.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the project name at the top — it's on every tab."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca el nombre del proyecto arriba: está en todas las pestañas."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点按顶部的项目名称——每个标签页都有。"
           }
         }
       }
@@ -395883,75 +394849,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "带照片的问题"
-          }
-        }
-      }
-    },
-    "Сумма «от и до» по ценам вашего города": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A from–to total with prices in your city"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un total «desde–hasta» con los precios de tu ciudad"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按你所在城市价格给出的区间总价"
-          }
-        }
-      }
-    },
-    "Ремонт уже идёт?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Renovation already under way?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿La obra ya está en marcha?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已经在装修了？"
-          }
-        }
-      }
-    },
-    "Впишите траты — увидите, на что ушло": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter your spending and see where it went"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anota los gastos y verás en qué se han ido"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "记下开支，看看钱花在哪儿"
           }
         }
       }
@@ -396573,29 +395470,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "加上"
-          }
-        }
-      }
-    },
-    "если вы мастер": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "if you're a contractor"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "si eres profesional"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如果你是师傅"
           }
         }
       }
@@ -397723,29 +396597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有房间合计"
-          }
-        }
-      }
-    },
-    "Добавьте мастера — у него будут работы, замечания и звонок в одно касание.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a tradesman — their work, issues and a one-tap call will be here."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añade a un profesional: aquí tendrás sus trabajos, las observaciones y la llamada con un toque."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加师傅——他的施工、问题和一键拨号都在这里。"
           }
         }
       }
@@ -400092,29 +398943,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "剪贴板中没有代码。请复制所有者的消息后返回这里。"
-          }
-        }
-      }
-    },
-    "Закрыть знакомство и открыть «Дом»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close the intro and open Home"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrar la presentación y abrir «Inicio»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭介绍并打开“首页”"
           }
         }
       }
@@ -411435,29 +410263,6 @@
         }
       }
     },
-    "Начнёте тратить — здесь будет видно, сколько уже ушло": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Once you start spending, you’ll see here how much has gone"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuando empiece a gastar, aquí verá cuánto ha gastado"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始花钱后，这里会显示已花多少"
-          }
-        }
-      }
-    },
     "посчитать": {
       "extractionState": "manual",
       "localizations": {
@@ -419761,52 +418566,6 @@
         }
       }
     },
-    "Обои 53 см": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wallpaper 53 cm"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Papel 53 cm"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "壁纸 53 厘米"
-          }
-        }
-      }
-    },
-    "Ткань 50×50": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fabric 50×50"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tela 50×50"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "布料 50×50"
-          }
-        }
-      }
-    },
     "Изменить материал": {
       "extractionState": "manual",
       "localizations": {
@@ -419826,52 +418585,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑材料"
-          }
-        }
-      }
-    },
-    "Сфотографируйте образец": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photograph a sample"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fotografíe una muestra"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拍摄样品"
-          }
-        }
-      }
-    },
-    "Плитку, обои, ламинат или ткань — прямо, при ровном свете, чтобы в кадре был только материал. Подойдёт и картинка с сайта магазина.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tile, wallpaper, laminate or fabric — straight on, in even light, with only the material in the frame. A picture from a store website works too."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Baldosa, papel, laminado o tela: de frente, con luz uniforme y solo el material en el encuadre. También sirve una imagen de la web de la tienda."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "瓷砖、壁纸、复合地板或布料：正对、光线均匀，画面中只有材料。商店网站的图片也可以。"
           }
         }
       }
@@ -419918,75 +418631,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "通常不到一分钟。请停留在此页面。"
-          }
-        }
-      }
-    },
-    "Ваш образец": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your sample"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Su muestra"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的样品"
-          }
-        }
-      }
-    },
-    "Узнать по фото": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identify from the photo"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identificar por foto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片识别"
-          }
-        }
-      }
-    },
-    "ИИ впишет название и размер. Или впишите сами — бесплатно.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI will fill in the name and size. Or enter them yourself for free."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La IA escribirá el nombre y el tamaño. O hágalo usted, gratis."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 会填写名称和尺寸。也可以自己免费填写。"
           }
         }
       }
@@ -421118,29 +419762,6 @@
         }
       }
     },
-    "Добавьте образец из магазина: он встанет в 3D в настоящем размере, а с ценой посчитаем, сколько купить.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a sample from the store: it appears in 3D at real size, and with a price we'll work out how much to buy."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añada una muestra de la tienda: en 3D saldrá a tamaño real y, con el precio, calcularemos cuánto comprar."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加商店样品：3D 中按实际大小显示，填写价格后可计算采购量。"
-          }
-        }
-      }
-    },
     "Мебель и модели": {
       "extractionState": "manual",
       "localizations": {
@@ -421160,52 +419781,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "家具与模型"
-          }
-        }
-      }
-    },
-    "Мебель или светильник по фото": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Furniture or a lamp from a photo"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mueble o lámpara por foto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用照片添加家具或灯具"
-          }
-        }
-      }
-    },
-    "ИИ узнает предмет и его размер": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI identifies the item and its size"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La IA identifica el objeto y su tamaño"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 识别物品及其尺寸"
           }
         }
       }
@@ -421758,29 +420333,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送什么"
-          }
-        }
-      }
-    },
-    "Плитка, обои, доска — ИИ поймёт, что это и какого размера один кусок, и положит в комнату. Материал сохранится в «Отделке».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tile, wallpaper, floorboard — the AI recognises it and the size of one piece, then applies it to the room. The material is saved in “Finish”."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Azulejo, papel pintado, tabla: la IA reconoce qué es y el tamaño de una pieza y lo pone en la habitación. El material se guarda en «Acabado»."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "瓷砖、壁纸、地板——AI 会识别材料和单块尺寸并铺到房间里。材料会保存在“装修”中。"
           }
         }
       }
@@ -436896,29 +435448,6 @@
         }
       }
     },
-    "ещё одну: ИИ нарисует её после ремонта": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "one more: AI will draw it after the renovation"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "otra más: la IA la dibujará después de la reforma"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再拍一间：AI 画出装修后的样子"
-          }
-        }
-      }
-    },
     "Повторить стиль другой комнаты": {
       "extractionState": "manual",
       "localizations": {
@@ -438897,29 +437426,6 @@
         }
       }
     },
-    "Это предмет, а не отделка: %@. Он уже сохранён в «Мебель и модели» — поставьте его в комнату оттуда.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This is an item, not a finish: %@. It's saved in “Furniture and models” — place it in a room from there."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es un objeto, no un acabado: %@. Está guardado en «Muebles y modelos»; colóquelo en la habitación desde allí."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这是物品而不是饰面：%@。它已保存在“家具与模型”中，可从那里放入房间。"
-          }
-        }
-      }
-    },
     "Пройдитесь по комнатам с новым дизайном.": {
       "extractionState": "manual",
       "localizations": {
@@ -440733,29 +439239,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "用于物品：%@"
-          }
-        }
-      }
-    },
-    "Добавить материал": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a material"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir material"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加材料"
           }
         }
       }
@@ -442895,29 +441378,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "接下来 iPhone 会询问麦克风和语音识别权限。"
-          }
-        }
-      }
-    },
-    "Нажмите на шар и скажите, что сделать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the orb and say what to do"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca la esfera y di qué hacer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点一下圆球，说出要做的事"
           }
         }
       }
@@ -445314,75 +443774,6 @@
         }
       }
     },
-    "Снято комнат: %1$lld · %2$@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rooms captured: %1$lld · %2$@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Habitaciones medidas: %1$lld · %2$@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已测房间：%1$lld · %2$@"
-          }
-        }
-      }
-    },
-    "Готово комнат: %1$lld из %2$lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rooms ready: %1$lld of %2$lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Habitaciones listas: %1$lld de %2$lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已完成房间：%1$lld/%2$lld"
-          }
-        }
-      }
-    },
-    "Узнать цену ремонта": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find out the renovation cost"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saber cuánto cuesta la reforma"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "了解装修费用"
-          }
-        }
-      }
-    },
     "2 минуты, бесплатно": {
       "extractionState": "manual",
       "localizations": {
@@ -445402,190 +443793,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "2 分钟，免费"
-          }
-        }
-      }
-    },
-    "сразу, бесплатно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "instantly, free"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "al instante, gratis"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "即时，免费"
-          }
-        }
-      }
-    },
-    "план и размеры готовы": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "plan and measurements are ready"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "el plano y las medidas están listos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "平面图和尺寸已就绪"
-          }
-        }
-      }
-    },
-    "вариант сохранён в комнате": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "the option is saved in the room"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "la opción está guardada en la habitación"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "方案已保存在房间中"
-          }
-        }
-      }
-    },
-    "смета сохранена": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "the estimate is saved"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "el presupuesto está guardado"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "预算已保存"
-          }
-        }
-      }
-    },
-    "Показать новый стиль": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show a new style"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar un nuevo estilo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "展示新风格"
-          }
-        }
-      }
-    },
-    "Дом пока тёмный": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The house is still dark"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La casa aún está a oscuras"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "房子还没亮灯"
-          }
-        }
-      }
-    },
-    "Вот какой она станет": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This is how it will look"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Así va a quedar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "它将变成这样"
-          }
-        }
-      }
-    },
-    "Вы освоились": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You’ve got the hang of it"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ya le has cogido el truco"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您已经上手了"
           }
         }
       }
@@ -445682,167 +443889,6 @@
         }
       }
     },
-    "Дальше, к моему дому": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continue to my house"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuar a mi casa"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "继续，去我的家"
-          }
-        }
-      }
-    },
-    "Снять ещё комнату": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Capture another room"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medir otra habitación"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再测一个房间"
-          }
-        }
-      }
-    },
-    "Первое из %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "First of %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primero de %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 件中的第一件"
-          }
-        }
-      }
-    },
-    "Собрать ролик на память": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Make a keepsake video"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crear un vídeo de recuerdo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "制作纪念视频"
-          }
-        }
-      }
-    },
-    "Начать новый объект": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start a new project"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Empezar un nuevo proyecto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始新项目"
-          }
-        }
-      }
-    },
-    "Часто берёте": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You use often"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo que más usas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常用"
-          }
-        }
-      }
-    },
-    "Выберите четыре. Порядок — по очереди нажатий": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick four. They’ll appear in the order you tap"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige cuatro. Aparecerán en el orden en que las toques"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择四个，按点击顺序排列"
-          }
-        }
-      }
-    },
     "Сколько потратили": {
       "extractionState": "manual",
       "localizations": {
@@ -445935,75 +443981,6 @@
         }
       }
     },
-    "План комнаты камерой за 2 минуты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A room plan with your camera in 2 minutes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El plano de la habitación con la cámara en 2 minutos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用相机 2 分钟生成房间平面图"
-          }
-        }
-      }
-    },
-    "Ваша комната в новом стиле": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your room in a new style"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu habitación con un nuevo estilo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的房间换上新风格"
-          }
-        }
-      }
-    },
-    "Пройтись по дому до начала ремонта": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Walk through the house before the work begins"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recorre la casa antes de empezar la reforma"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "装修开始前先在家中走一走"
-          }
-        }
-      }
-    },
     "Работы и материалы по вашим размерам": {
       "extractionState": "manual",
       "localizations": {
@@ -446050,52 +444027,6 @@
         }
       }
     },
-    "Сняли чек — расход записался сам": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Snap a receipt and the expense is recorded"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Haz una foto del recibo y el gasto se anota solo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拍下小票，支出自动记录"
-          }
-        }
-      }
-    },
-    "Найти, сравнить цены и позвать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find, compare prices and invite"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encontrar, comparar precios e invitar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "寻找、比价并邀请"
-          }
-        }
-      }
-    },
     "Составить и подписать с мастером": {
       "extractionState": "manual",
       "localizations": {
@@ -446115,75 +444046,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "拟定并与师傅签署"
-          }
-        }
-      }
-    },
-    "Спросите или прикажите голосом": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask or give a command by voice"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pregunta o da una orden por voz"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用语音提问或下达指令"
-          }
-        }
-      }
-    },
-    "Открыто окон: %1$lld из %2$lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Windows opened: %1$lld of %2$lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ventanas abiertas: %1$lld de %2$lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已打开窗户：%1$lld/%2$lld"
-          }
-        }
-      }
-    },
-    "Посмотреть на дом": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Look at the house"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver la casa"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看看房子"
           }
         }
       }
@@ -446211,98 +444073,6 @@
         }
       }
     },
-    "Вернуться к дому": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back to the house"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver a la casa"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "返回房子"
-          }
-        }
-      }
-    },
-    "Пока вас не было": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While you were away"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mientras no estabas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您不在的时候"
-          }
-        }
-      }
-    },
-    "%@ — примите": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: please accept"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: por aceptar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@：待验收"
-          }
-        }
-      }
-    },
-    "Открыть окно крупно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open the window close up"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir la ventana de cerca"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "放大打开窗户"
-          }
-        }
-      }
-    },
     "Дом с окнами: что умеет приложение": {
       "extractionState": "manual",
       "localizations": {
@@ -446326,75 +444096,6 @@
         }
       }
     },
-    "Нет сети, всё сохранится": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offline, everything will be saved"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin conexión, todo se guardará"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无网络，数据都会保存"
-          }
-        }
-      }
-    },
-    "Нажмите на окно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap a window"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca una ventana"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点一扇窗"
-          }
-        }
-      }
-    },
-    "Впереди ещё %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld more to see"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quedan %lld por ver"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还有 %lld 个"
-          }
-        }
-      }
-    },
     "Простой вид": {
       "extractionState": "manual",
       "localizations": {
@@ -446414,98 +444115,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "简洁视图"
-          }
-        }
-      }
-    },
-    "крупно: одно дело и четыре кнопки": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "large: one task and four buttons"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "en grande: una tarea y cuatro botones"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大字：一件事和四个按钮"
-          }
-        }
-      }
-    },
-    "Или начните иначе": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Or start another way"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O empieza de otra manera"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "或换一种方式开始"
-          }
-        }
-      }
-    },
-    "размеры, готовая комната, из файла": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "measurements, a ready-made room, from a file"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "medidas, una habitación lista, desde un archivo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输入尺寸、现成房间、从文件导入"
-          }
-        }
-      }
-    },
-    "Готово, можно жить": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done, ready to live in"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listo, ya se puede vivir"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完工，可以入住了"
           }
         }
       }
@@ -448166,52 +445775,6 @@
         }
       }
     },
-    "дизайна пока нет": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "no design yet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "aún sin diseño"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚无设计"
-          }
-        }
-      }
-    },
-    "Вариант %1$lld из %2$lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Option %1$lld of %2$lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opción %1$lld de %2$lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "方案 %1$lld/%2$lld"
-          }
-        }
-      }
-    },
     "Не получилось — кредиты вернутся сами.": {
       "extractionState": "manual",
       "localizations": {
@@ -448511,29 +446074,6 @@
         }
       }
     },
-    "Отложенное ждёт в «Работах».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What you put off is waiting in Works."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo aplazado espera en «Trabajos»."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "推迟的事项在“施工”里。"
-          }
-        }
-      }
-    },
     "Срок прошёл": {
       "extractionState": "manual",
       "localizations": {
@@ -448691,29 +446231,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享好友"
-          }
-        }
-      }
-    },
-    "крупные кнопки на главном": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "large buttons on the home screen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "botones grandes en el inicio"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "主页使用大按钮"
           }
         }
       }
@@ -469441,282 +466958,6 @@
         }
       }
     },
-    "Увидеть новый стиль": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See a new style"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver un estilo nuevo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看看新风格"
-          }
-        }
-      }
-    },
-    "минута, за кредиты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a minute, uses credits"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "un minuto, con créditos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一分钟，使用积分"
-          }
-        }
-      }
-    },
-    "Начнём с комнаты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Let’s start with a room"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Empecemos por una habitación"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从一个房间开始"
-          }
-        }
-      }
-    },
-    "Первая комната есть": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "First room is in"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ya hay una habitación"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "第一个房间已完成"
-          }
-        }
-      }
-    },
-    "Три дела на вечер, минут пять": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Three steps for tonight, about five minutes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tres pasos para esta noche, unos cinco minutos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今晚三件事，约五分钟"
-          }
-        }
-      }
-    },
-    "План и размеры готовы": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plan and sizes are ready"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El plano y las medidas están listos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "平面图和尺寸已就绪"
-          }
-        }
-      }
-    },
-    "В доме загорелось окно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A window lit up in the house"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se encendió una ventana en la casa"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "房子里亮起了一扇窗"
-          }
-        }
-      }
-    },
-    "Стиль сохранён, осталось узнать цену": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The style is saved, now find out the price"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El estilo está guardado, falta saber el precio"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "风格已保存，接下来了解价格"
-          }
-        }
-      }
-    },
-    "Всё нужное теперь на главном экране": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Everything you need is now on the home screen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Todo lo necesario está ahora en la pantalla principal"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所需功能都在主屏幕上"
-          }
-        }
-      }
-    },
-    "Тёмные окна откроете, когда захочется": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open the dark windows whenever you like"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abra las ventanas oscuras cuando quiera"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "想看时再打开暗着的窗户"
-          }
-        }
-      }
-    },
-    "Нажмите на точку": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap a dot"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toque un punto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点按圆点"
-          }
-        }
-      }
-    },
-    "стили": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "styles"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "estilos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "风格"
-          }
-        }
-      }
-    },
     "ремонт": {
       "extractionState": "manual",
       "localizations": {
@@ -469763,29 +467004,6 @@
         }
       }
     },
-    "можно вернуть за лишнее, до %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "can be refunded for leftovers, until %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "se puede devolver por lo sobrante, hasta el %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "余料可退款，截止 %@"
-          }
-        }
-      }
-    },
     "сколько готовы потратить": {
       "extractionState": "manual",
       "localizations": {
@@ -469805,236 +467023,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "您准备花多少"
-          }
-        }
-      }
-    },
-    "работа, материалы, мебель": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "labor, materials, furniture"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mano de obra, materiales, muebles"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "人工、材料、家具"
-          }
-        }
-      }
-    },
-    "потратили %1$@ из %2$@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "spent %1$@ of %2$@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "gastado %1$@ de %2$@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已花 %1$@，共 %2$@"
-          }
-        }
-      }
-    },
-    "кто что обещал — голосом или словами": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "who promised what, by voice or text"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "quién prometió qué, por voz o texto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "谁承诺了什么，语音或文字"
-          }
-        }
-      }
-    },
-    "адрес, код двери, контакты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "address, door code, contacts"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dirección, código de la puerta, contactos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "地址、门禁码、联系人"
-          }
-        }
-      }
-    },
-    "по ходу ремонта": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "as the work goes on"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "durante la reforma"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "装修过程中"
-          }
-        }
-      }
-    },
-    "Не закончено": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unfinished"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin terminar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未完成"
-          }
-        }
-      }
-    },
-    "Следующая неделя": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next week"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semana siguiente"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下一周"
-          }
-        }
-      }
-    },
-    "Прошлая неделя": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Previous week"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semana anterior"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上一周"
-          }
-        }
-      }
-    },
-    "Ваш объект и одно ближайшее дело. Нажмите на окно дома — откроется комната или новая возможность.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your project and the one next thing to do. Tap a window of the house to open a room or a new feature."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Su proyecto y la tarea más próxima. Toque una ventana de la casa: se abrirá una habitación o una función nueva."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的项目和最近的一件事。点按房子的窗户，即可打开房间或新功能。"
-          }
-        }
-      }
-    },
-    "Кто и когда: график, приёмка, отчёты и команда. Здесь же незаконченное и готовое.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Who and when: schedule, acceptance, reports and team. Unfinished and finished work is here too."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién y cuándo: calendario, aceptación, informes y equipo. Aquí también está lo pendiente y lo terminado."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "谁、何时：进度、验收、报告和团队。未完成和已完成的工作也在这里。"
           }
         }
       }
@@ -473117,6 +470105,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "延误：%@"
+          }
+        }
+      }
+    },
+    "свои обои, плитка, пол и мебель в 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your own wallpaper, tile, floor and furniture in 3D"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu papel, azulejo, suelo y muebles en 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己的墙纸、瓷砖、地面和家具 3D 展示"
+          }
+        }
+      }
+    },
+    "Повернуть фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate the photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Girar la foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旋转照片"
           }
         }
       }

@@ -79,7 +79,7 @@ enum AppGuide {
         (.design, "дизайн, студия дизайна, design"),
         (.money, "деньги, финансы, money, finances"),
         (.works, "работы, стройка, работы на объекте, мои мастера, work, works, jobs, construction"),
-        (.search, "поиск, поиск по приложению, помоги, search"),
+        (.search, "поиск, поиск по приложению, search"),
         (.profile, "профиль, личный кабинет, кабинет профиля, profile, my profile"),
         (.objects, "мои объекты, мой объект, объект, проект, мой проект, мои проекты, продолжить, где остановился, my project, project, site, проекты, все объекты, список объектов, другой объект, другой проект, другая квартира, сменить объект, сменить проект, "
             + "выбрать объект, my projects, projects, objects, sites, switch project, change project, another project"),
@@ -205,8 +205,8 @@ enum AppGuide {
           "рендер, рендеры, последний рендер, готовые рендеры, картинки, готовые картинки, finished pictures, ready images, finished images, pictures, images, "
             + "renders, render", studioWord: true),
 
-        p("materials", .objects, "Материалы", "Materials", "Ещё", "ваша плитка, обои и мебель — в рендер",
-          "мои материалы, свои материалы, каталог материалов, добавить материал, my materials, own materials", studioWord: true),
+        p("materials", .objects, "Материалы", "Materials", "Ещё", "свои обои, плитка, пол и мебель в 3D",
+          "мои материалы, свои материалы, своя отделка, свои обои, своя плитка, своя мебель, добавить свои обои, добавить свою мебель, каталог материалов, добавить материал, my materials, own materials", studioWord: true),
         p("furniture", .objects, "Мебель", "Furniture", "Ещё", "каталог и подбор в магазинах",
           "каталог мебели, подобрать мебель, выбрать мебель, furniture catalog, choose furniture", studioWord: true),
         p("openings", .objects, "Окна и двери", "Windows & doors", "Ещё", "виды, размеры и цены", "окна, двери, windows and doors, windows, doors", studioWord: true),
@@ -287,11 +287,11 @@ enum AppGuide {
             + "проверить работу, проверить качество, проверить ремонт по фото, найти дефекты, акт, акт приемки, подписать акт, подписать акт приемки, чек лист, "
             + "чек лист приемки, строительные нормы, acceptance, inspection, sign the act, checklist"),
         p("reports", .works, "Отчёты", "Reports", "Ещё", "что сделали за день", "отчет за день, отчет мастера, дневной отчет, фотоотчет, отчет за сегодня, daily report, report"),
-        p("team", .works, "Команда", "Team", "Ещё", "мастера, семья и доступ к объекту", "участники, бригада, моя бригада, доступ к объекту, crew, my team"),
+        p("team", .works, "Команда", "Team", "Ещё", "мастера, семья и доступ к объекту", "участники, бригада, моя бригада, доступ к объекту, my team"),
         p("tasks", .works, "Задачи", "Tasks", "Ещё", "дела и кто отвечает",
           "дела, список дел, задачи на сегодня, дела на сегодня, задачи на завтра, to do list, todo list, my tasks"),
         p("findMaster", .works, "Найти мастера", "Find a tradesman", "Ещё", "контакты и вызов",
-          "мастера, мастер, поиск мастера, найти бригаду, найти подрядчика, контакты, контакты мастеров, find a contractor, contractor, contractors, craftsman, craftsmen, tradesmen, contacts"),
+          "поиск мастера, найти бригаду, найти подрядчика, контакты, контакты мастеров, find a contractor, contractor, contractors, craftsman, craftsmen, tradesmen, contacts"),
         p("newRemark", .works, "Снять замечание", "Photograph an issue", "Замечания", "сразу камера, потом комната и слова голосом",
           "добавить замечание, новое замечание, записать замечание, замечание с фото, сфотографировать замечание, сфотографировать дефект, сфотографировать брак, "
             + "добавить дефект, add an issue, new issue, photograph a defect"),
@@ -382,6 +382,14 @@ extension AppGuide {
     /// эту неделю».
     /// - Parameter studio: открыта студия: слова о ней самой («материалы», «смета») — не места.
     static func lookup(_ words: [String], studio: Bool = false) -> (id: String, match: Match)? {
+        guard let hit = sought(words, studio: studio) else { return nil }
+        // «Найди мастера по плитке» — искать нового, а не открыть вкладку «Мастера».
+        return hit.id == tabID(.works) && words.contains(where: hiring.contains) ? ("findMaster", hit.match) : hit
+    }
+
+    private static let hiring: Set<String> = ["найди", "найти", "найдите", "ищу", "искать", "find"]
+
+    private static func sought(_ words: [String], studio: Bool) -> (id: String, match: Match)? {
         guard let first = words.first, words.count <= 12 else { return nil }
         func exact(_ list: ArraySlice<String>) -> (id: String, match: Match)? {
             index[key(list)].flatMap { studio && isStudioWord($0.id) ? nil : ($0.id, $0.shown ? .name : .word) }

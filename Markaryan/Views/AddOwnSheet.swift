@@ -93,6 +93,8 @@ struct AddOwnSheet: View {
     @State private var recognizing: Date?
     /// На фото оказался предмет.
     @State private var thing: UserFurniture?
+    /// Сколько раз повернули фото: доску часто снимают поперёк.
+    @State private var turns = 0
 
     // Краска
     @State private var paint = Color(red: 0.86, green: 0.82, blue: 0.74)
@@ -166,7 +168,7 @@ struct AddOwnSheet: View {
             shot = nil
             take(image, data: image.jpegData(compressionQuality: 0.9))
         }
-        .task(id: Making(photo: mark, crop: crop, size: size, moving: moving)) { await make() }
+        .task(id: Making(photo: mark, turns: turns, crop: crop, size: size, moving: moving)) { await make() }
     }
 
     // MARK: Верх
@@ -273,6 +275,7 @@ struct AddOwnSheet: View {
     @ViewBuilder private func sizing(_ kind: OwnKind) -> some View {
         if let photo {
             OwnCropBox(photo: photo, ratio: size.ratio, crop: $crop, moving: $moving)
+                .overlay(alignment: .topTrailing) { CircleGlassButton("rotate.right", label: "Повернуть фото", tone: .dark) { turn() }.padding(12) }
             Text("Двигайте и увеличивайте фото").font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
             FlowLayout(spacing: 8) {
                 ForEach(kind.sizes, id: \.self) { item in
@@ -315,6 +318,14 @@ struct AddOwnSheet: View {
     private func retype(_ kind: OwnKind) {
         guard custom, let w = Self.number(width), let h = Self.number(height), w >= 1, h >= 1 else { return }
         resize(kind.own(min(w, 1_000), min(h, 1_000)))
+    }
+
+    private func turn() {
+        guard let photo, let turned = OwnTextureMaker.turned(photo) else { return }
+        Haptics.tap()
+        self.photo = turned
+        crop = OwnCrop()
+        turns += 1
     }
 
     private func held(_ crop: OwnCrop, ratio: Double) -> OwnCrop {
@@ -519,6 +530,7 @@ struct AddOwnSheet: View {
 
     private struct Making: Equatable {
         let photo: String?
+        let turns: Int
         let crop: OwnCrop
         let size: OwnSize
         let moving: Bool
@@ -952,6 +964,19 @@ enum OwnTextureMaker {
         if columns > 1 { out = out.staggered(columns) }
         guard let image = image(out) else { return nil }
         return Made(image: image, meters: CGSize(width: size.width * Double(columns) / 100, height: size.height / 100), columns: columns)
+    }
+
+    /// Фото на четверть оборота по часовой стрелке.
+    static func turned(_ photo: UIImage) -> UIImage? {
+        let size = CGSize(width: photo.size.height, height: photo.size.width), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.cgContext.translateBy(x: size.width, y: 0)
+            context.cgContext.rotate(by: .pi / 2)
+            photo.draw(in: CGRect(origin: .zero, size: photo.size))
+        }
+        return image.cgImage.map { UIImage(cgImage: $0) }
     }
 
     /// Цвет на фото; `at` — доли ширины и высоты.
