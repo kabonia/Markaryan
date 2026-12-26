@@ -387,7 +387,7 @@ struct HouseEstimateParamsView: View {
         focused = nil; error = nil; needsTopUp = false
         do {
             switch try await DocEstimateCenter.shared.quote(title: aiTitle, city: store.priceCity.city, text: p.description, docs: [], options: aiOptions) {
-            case .quoted(let id, let quote):
+            case .quoted(let id, let quote, _):
                 aiQuote = (id, quote)
                 showQuote = true
             case .started:
