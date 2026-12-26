@@ -4129,6 +4129,10 @@ extension ProStudioView {
             title = "Скрыть мебель"
         case "dimsInside": p.dimsInside = on; title = "Размеры внутри комнат"
         case "dimsOutside": p.dimsOutside = on; title = "Размеры снаружи"
+        case "lightBackground":
+            AppearanceCenter.shared.setStudio(light: on)
+            reply("Фон студии".tr + ": " + (on ? "Светлый" : "Чёрный").tr.lowercased())
+            return
         default:
             reply("Такой настройки нет".tr, ok: false)
             return

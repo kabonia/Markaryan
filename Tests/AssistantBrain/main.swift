@@ -221,6 +221,7 @@ check(mapped("studio.estimate") == .studio(.open("estimate")), "estimate tool al
 check(mapped("studio.viewPref", ["pref": .string("snap_walls"), "on": .bool(false)]) == .studio(.viewPref("snapWalls", false)), "snap to walls off")
 check(mapped("studio.viewPref", ["pref": .string("привязка к сетке"), "on": .string("да")]) == .studio(.viewPref("snapGrid", true)), "grid in Russian")
 check(mapped("studio.viewPref", ["pref": .string("скрыть мебель")]) == .studio(.viewPref("hideFurniture", true)), "hide furniture, on by default")
+check(mapped("studio.viewPref", ["pref": .string("lightBackground"), "on": .bool(true)]) == .studio(.viewPref("lightBackground", true)), "light studio background")
 check(mapped("studio.hideFurniture", ["on": .bool(false)]) == .studio(.viewPref("hideFurniture", false)), "pref name as the tool")
 check(mapped("studio.units", ["units": .string("метры")]) == .studio(.units("m")), "units in Russian")
 check(mapped("studio.units", ["units": .string("millimeters")]) == .studio(.units("mm")), "units in English")

@@ -2836,6 +2836,11 @@ extension AssistantRules {
         if w.has(["сетк", "grid"]), !w.has(["плитк", "кафел", "tile"]), mentions(w).isEmpty {
             return [.viewPref("snapGrid", !off)]
         }
+        // «Сделай фон светлым», «верни чёрный фон»: фон самой студии, а не цвет стен.
+        if w.word(["фон", "фона", "фоном", "background"]), !walls {
+            if w.has(["светл", "бел", "light", "white"]) { return [.viewPref("lightBackground", !off)] }
+            if w.has(["чёрн", "черн", "тёмн", "темн", "black", "dark"]) { return [.viewPref("lightBackground", off)] }
+        }
         if walls, finishQuery(w) == nil, openingKind(w) == nil {
             let moving = w.has(["двиг", "тян", "тащ", "перемещ", "move", "drag"])
             if w.has(["откреп", "разблок", "unlock", "освобод"]) || moving && w.has(["разреш", "дай", "можно", "allow", "let"]) {
@@ -3447,7 +3452,7 @@ enum AssistantVocabulary {
                                  "sheet-close", "estimate", "share", "drawings", "drawing-set", "dxf", "estimate-pdf", "share-plan", "fit", "mode-2d", "mode-3d", "mode-outside", "ai-design", "draft", "hd",
                                  "360", "cine", "walk", "window", "networks", "measure", "camera-eye", "camera-top", "object-size", "object-look", "undo", "redo"]
     /// Переключатели листа «Вид и привязки» (StudioPrefs).
-    static let viewPrefs = ["snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside"]
+    static let viewPrefs = ["snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside", "lightBackground"]
     static let aspects = ["4:3", "16:9", "9:16"]
 
     /// Запрос студии по raw‑значению или словами: "estimate", «смета», «настройки», «каталог», «черновик», «на уровне глаз».
@@ -3501,9 +3506,11 @@ enum AssistantVocabulary {
         let aliases: [String: String] = ["walls": "snapWalls", "wallsnap": "snapWalls", "objects": "snapObjects", "objectsnap": "snapObjects",
                                          "furnituresnap": "snapObjects", "grid": "snapGrid", "gridsnap": "snapGrid", "lock": "lockWalls", "lockwall": "lockWalls",
                                          "furniture": "hideFurniture", "hide": "hideFurniture", "dims": "dimsInside", "dimensions": "dimsInside",
-                                         "inside": "dimsInside", "outside": "dimsOutside", "innerdims": "dimsInside", "outerdims": "dimsOutside"]
+                                         "inside": "dimsInside", "outside": "dimsOutside", "innerdims": "dimsInside", "outerdims": "dimsOutside",
+                                         "background": "lightBackground", "lightbackdrop": "lightBackground"]
         if let hit = aliases[key] { return hit }
         let w = AssistantWords(words(raw))
+        if w.word(["фон", "фона", "background"]) { return "lightBackground" }
         if w.has(["сетк"]) { return "snapGrid" }
         if w.has(["закреп", "зафикс", "блок"]) { return "lockWalls" }
         if w.has(["мебел"]) && !w.has(["привяз"]) { return "hideFurniture" }
@@ -3899,6 +3906,7 @@ enum AssistantTitles {
             case "hideFurniture": return en ? (on ? "Hiding the furniture" : "Showing the furniture") : (on ? "Скрываю мебель" : "Показываю мебель")
             case "dimsInside": return en ? "Inside dimensions \(on ? "on" : "off")" : "Размеры внутри \(on ? "включены" : "выключены")"
             case "dimsOutside": return en ? "Outside dimensions \(on ? "on" : "off")" : "Размеры снаружи \(on ? "включены" : "выключены")"
+            case "lightBackground": return en ? (on ? "Light studio background" : "Black studio background") : (on ? "Делаю фон студии светлым" : "Делаю фон студии чёрным")
             default: return en ? "View" : "Вид"
             }
         case .units(let units):

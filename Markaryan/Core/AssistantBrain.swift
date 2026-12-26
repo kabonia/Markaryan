@@ -978,7 +978,7 @@ enum AssistantToolCatalog {
         AssistantTool("studio.open", "Открыть в студии лист, отправку или снимок: settings — вид и привязки, sheet-furniture — каталог, share-plan — картинка, window — вид из окна, networks — электрика и трубы",
                       args: ["what": "string — estimate, settings, sheet-furniture, sheet-rooms, sheet-walls, sheet-finish, sheet-close, share, drawings, dxf, share-plan, fit, ai-design, draft, hd, window, 360, networks, object-size"]),
         AssistantTool("studio.viewPref", "Лист «Вид»: включить или выключить",
-                      args: ["pref": "string — snapWalls, snapObjects, snapGrid (привязки), lockWalls (закрепить стены), hideFurniture, dimsInside, dimsOutside (размеры)",
+                      args: ["pref": "string — snapWalls, snapObjects, snapGrid (привязки), lockWalls (закрепить стены), hideFurniture, dimsInside, dimsOutside (размеры), lightBackground (светлый фон студии; выключить — чёрный)",
                              "on": "bool — включить"]),
         AssistantTool("studio.units", "Единицы размеров в студии", args: ["units": "string — cm, m, mm"]),
         AssistantTool("studio.mirrorItem", "Отразить предмет зеркально", args: ["name": itemNameOptional]),
