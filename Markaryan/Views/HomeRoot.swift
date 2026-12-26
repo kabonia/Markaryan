@@ -82,7 +82,7 @@ private struct HomeDeals: View {
     @Environment(\.heroShort) private var short
 
     /// Низ карточки уходит под вкладки — подпись стоит сверху, чтобы её было видно без прокрутки.
-    private var high: Bool { short || type.isAccessibilitySize }
+    private var high: Bool { short || type >= .xxLarge }
 
     var body: some View {
         VStack(spacing: 14) {
