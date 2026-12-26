@@ -299,7 +299,7 @@ struct NikaSeesRow: View {
                     Image(systemName: "eye").font(.headline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
             }
-            .frame(width: 48, height: 48).background(Theme.accentTint).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).accessibilityHidden(true)
+            .frame(width: 48, height: 48, alignment: .top).background(Theme.accentTint).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(format: "%@ видит".tr, AssistantMemory.shared.name)).font(.subheadline).foregroundStyle(Theme.muted)
                 Text(verbatim: names).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)

@@ -41,8 +41,11 @@ struct DocSheetCard: View {
     /// Лист виден сверху: там шапка и первые строки.
     private var picture: some View {
         Color.white
-            .overlay(alignment: .top) {
-                if let sheet { Image(uiImage: sheet).resizable().scaledToFill() } else { ProgressView().tint(.gray).frame(maxHeight: .infinity) }
+            .overlay(alignment: large ? .top : .topLeading) {
+                if let sheet {
+                    // В маленькой плитке — угол листа покрупнее: целый лист там — просто белый квадрат.
+                    if large { Image(uiImage: sheet).resizable().scaledToFill() } else { Image(uiImage: sheet).resizable().scaledToFill().frame(width: 150) }
+                } else { ProgressView().tint(.gray).frame(maxHeight: .infinity) }
             }
             .clipped()
             .contentShape(Rectangle())

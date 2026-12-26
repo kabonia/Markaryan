@@ -1147,8 +1147,11 @@ final class ProStudioController: NSObject, ObservableObject {
         if wholeHouse && houseStage.exterior {
             scene.background.contents = Self.sky(dusk: late)
             scene.fogColor = Self.blend(TwinTextures.horizon, Self.nightSky, late)
-            scene.fogStartDistance = 40
-            scene.fogEndDistance = 190
+            // Дымка — за домом: сам дом с мебелью остаётся в полном цвете, даже когда камера далеко.
+            let b = houseStage.bounds
+            let start = max(70, 4.8 * ((b.maxX - b.minX) * (b.maxX - b.minX) + (b.maxY - b.minY) * (b.maxY - b.minY)).squareRoot())
+            scene.fogStartDistance = CGFloat(start)
+            scene.fogEndDistance = CGFloat(start + 150)
             scene.fogDensityExponent = 1.3
         } else {
             scene.background.contents = dark ? Self.stage(dark: true) : Self.blend(Self.stage(dark: false), Self.dusk, late)
@@ -1160,25 +1163,17 @@ final class ProStudioController: NSObject, ObservableObject {
 
     private static let nightSky = UIColor(red: 0.169, green: 0.192, blue: 0.251, alpha: 1)
 
-    /// Небо (развёртка на сферу 2 : 1): синее в зените, светлое у горизонта; ниже горизонта — цвет дымки (его закрывает
-    /// трава). Кэш — по шагу сумерек.
-    static func sky(dusk: Double) -> UIImage {
+    /// Небо по шагам сумерек: синее в зените, у горизонта — цвет дымки. Готовое хранится.
+    static func sky(dusk: Double) -> [UIImage] {
         let step = Int((max(0, min(1, dusk)) * 10).rounded())
         if let cached = skyCache[step] { return cached }
-        let k = Double(step) / 10
-        let zenith = blend(UIColor(red: 0.42, green: 0.62, blue: 0.88, alpha: 1), UIColor(red: 0.08, green: 0.1, blue: 0.18, alpha: 1), k)
-        let low = blend(TwinTextures.horizon, nightSky, k)
-        let size = CGSize(width: 8, height: 256)
-        let image = UIGraphicsImageRenderer(size: size).image { context in
-            let colors = [zenith.cgColor, low.cgColor, low.cgColor] as CFArray
-            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1]) {
-                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
-            }
-        }
-        skyCache[step] = image
-        return image
+        let k = CGFloat(step) / 10
+        let day = UIColor(red: 0.36, green: 0.58, blue: 0.86, alpha: 1), night = UIColor(red: 0.08, green: 0.1, blue: 0.18, alpha: 1)
+        let made = TwinTextures.sky(zenith: TwinTextures.mix(day, night, k), horizon: TwinTextures.mix(TwinTextures.horizon, nightSky, k))
+        skyCache[step] = made
+        return made
     }
-    private static var skyCache: [Int: UIImage] = [:]
+    private static var skyCache: [Int: [UIImage]] = [:]
 
     /// Мягкая тень под полом: макет стоит на поверхности, а не висит в воздухе. Рисуется по контурам комнат этажа.
     func refreshGroundShadow() {
@@ -1268,13 +1263,7 @@ final class ProStudioController: NSObject, ObservableObject {
         }
     }
 
-    private static func blend(_ a: UIColor, _ b: UIColor, _ t: Double) -> UIColor {
-        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0, r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
-        a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-        b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
-        let k = CGFloat(t)
-        return UIColor(red: r1 + (r2 - r1) * k, green: g1 + (g2 - g1) * k, blue: b1 + (b2 - b1) * k, alpha: 1)
-    }
+    private static func blend(_ a: UIColor, _ b: UIColor, _ t: Double) -> UIColor { TwinTextures.mix(a, b, CGFloat(t)) }
 
     /// Слой «Мебель» и «Скрыть мебель» («Вид и привязки») прячут предметы в 3D.
     func applyLayers() {

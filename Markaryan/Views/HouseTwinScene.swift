@@ -168,15 +168,37 @@ enum TwinTextures {
     static let horizon = UIColor(red: 0.86, green: 0.92, blue: 0.97, alpha: 1)
 
     /// Небо вокруг дома: дом стоит на своём участке, а не в пустоте. То же небо видит и ИИ на кадре для рендера.
-    static func sky() -> UIImage {
-        let colors = [UIColor(red: 0.45, green: 0.66, blue: 0.90, alpha: 1), horizon]
-        return image(CGSize(width: 8, height: 256)) { ctx, size in
-            let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors.map(\.cgColor) as CFArray, locations: [0, 1])!
+    static func sky() -> [UIImage] { sky(zenith: UIColor(red: 0.36, green: 0.58, blue: 0.86, alpha: 1), horizon: horizon) }
+
+    /// Небо кубом (+X, −X, верх, низ, +Z, −Z): светлое ровно у горизонта, откуда ни смотри, — черты между ним и травой нет.
+    static func sky(zenith: UIColor, horizon: UIColor) -> [UIImage] {
+        let size = CGSize(width: 128, height: 128), space = CGColorSpaceCreateDeviceRGB()
+        let middle = mix(zenith, horizon, 0.42)
+        let side = image(size) { ctx, size in
+            let colors = [middle, mix(middle, horizon, 0.62), horizon, horizon].map(\.cgColor) as CFArray
+            guard let grad = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.3, 0.5, 1]) else { return }
             ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
         }
+        let top = image(size) { ctx, size in
+            guard let grad = CGGradient(colorsSpace: space, colors: [zenith, middle].map(\.cgColor) as CFArray, locations: [0, 1]) else { return }
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            ctx.drawRadialGradient(grad, startCenter: center, startRadius: 0, endCenter: center, endRadius: size.width / 2, options: [.drawsAfterEndLocation])
+        }
+        let bottom = image(size) { ctx, size in
+            horizon.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        return [side, side, top, bottom, side, side]
     }
 
-    static let grass = UIColor(red: 0.56, green: 0.68, blue: 0.42, alpha: 1)
+    static func mix(_ a: UIColor, _ b: UIColor, _ k: CGFloat) -> UIColor {
+        var (r1, g1, b1, r2, g2, b2, alpha) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        a.getRed(&r1, green: &g1, blue: &b1, alpha: &alpha)
+        b.getRed(&r2, green: &g2, blue: &b2, alpha: &alpha)
+        return UIColor(red: r1 + (r2 - r1) * k, green: g1 + (g2 - g1) * k, blue: b1 + (b2 - b1) * k, alpha: 1)
+    }
+
+    static let grass = UIColor(red: 0.42, green: 0.55, blue: 0.31, alpha: 1)
 
     /// Рельеф участка: тот же цвет с мелким зерном — видно, где земля поднимается.
     static func terrain() -> UIImage {
@@ -422,7 +444,11 @@ struct TwinObjectState: Codable, Equatable {
         let floor = SCNFloor()
         floor.reflectivity = 0
         let grass = SCNMaterial()
-        grass.diffuse.contents = TwinTextures.grass
+        grass.diffuse.contents = TwinTextures.terrain()
+        grass.diffuse.wrapS = .repeat
+        grass.diffuse.wrapT = .repeat
+        grass.diffuse.mipFilter = .linear
+        grass.diffuse.contentsTransform = SCNMatrix4MakeScale(0.4, 0.4, 1)
         grass.lightingModel = .physicallyBased
         grass.roughness.contents = 1.0
         floor.materials = [grass]
