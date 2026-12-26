@@ -160,7 +160,8 @@ struct AddOwnSheet: View {
         .screenBackground()
         .maketPinned { bar }
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(recognizing != nil)
+        // Фото в рамке двигают пальцем: движение вниз не должно закрыть окно.
+        .interactiveDismissDisabled(recognizing != nil || photo != nil)
         .photosPicker(isPresented: $showGallery, selection: $picked, matching: .images)
         .onChange(of: picked) { _, item in Task { await open(item) } }
         .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
@@ -734,6 +735,8 @@ private struct OwnCropBox: View {
     @Binding var crop: OwnCrop
     @Binding var moving: Bool
     @State private var base: OwnCrop?
+    /// Пальцы на фото. Гаснет и тогда, когда жест перебила система: звонок, прокрутка.
+    @GestureState private var held = false
 
     var body: some View {
         GeometryReader { box in
@@ -750,8 +753,9 @@ private struct OwnCropBox: View {
             .frame(width: box.size.width, height: box.size.height)
             .clipped()
             .contentShape(Rectangle())
-            .gesture(drag(frame).simultaneously(with: pinch))
+            .gesture(drag(frame).simultaneously(with: pinch).updating($held) { _, state, _ in state = true })
         }
+        .onChange(of: held) { _, on in if on { moving = true } else { settle(crop) } }
         .frame(height: 244)
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -773,23 +777,22 @@ private struct OwnCropBox: View {
         DragGesture(minimumDistance: 2).onChanged { value in
             let from = base ?? crop
             if base == nil { base = from }
-            moving = true
             var next = crop
             next.x = from.x + value.translation.width / max(frame.width, 1)
             next.y = from.y + value.translation.height / max(frame.height, 1)
             crop = next
         }
-        .onEnded { _ in settle(crop) }
+        // Один палец убрали, второй ещё на фото: дальше считаем от того, что видно, без прыжка.
+        .onEnded { _ in base?.x = crop.x; base?.y = crop.y }
     }
 
     private var pinch: some Gesture {
         MagnifyGesture().onChanged { value in
             let from = base ?? crop
             if base == nil { base = from }
-            moving = true
             crop.zoom = min(max(from.zoom * value.magnification, OwnCrop.zooms.lowerBound), OwnCrop.zooms.upperBound)
         }
-        .onEnded { _ in settle(crop) }
+        .onEnded { _ in base?.zoom = crop.zoom }
     }
 
     /// Отпустили — сдвиг за край фото забываем: иначе следующий палец сначала тянул бы пустоту.
