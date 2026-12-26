@@ -500,7 +500,11 @@ struct MaketTabHeader: View {
     private var greeting: String {
         if store.isFreshStart { return "Добро пожаловать".tr }
         let hello: String
-        switch Calendar.current.component(.hour, from: .now) {
+        var hour = Calendar.current.component(.hour, from: .now)
+        #if DEBUG
+        if let demo = HomeDemo.hour { hour = demo }
+        #endif
+        switch hour {
         case 5..<12: hello = "Доброе утро"
         case 12..<17: hello = "Добрый день"
         case 17..<23: hello = "Добрый вечер"

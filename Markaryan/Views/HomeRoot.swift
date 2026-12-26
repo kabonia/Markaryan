@@ -78,6 +78,11 @@ private struct HomeDeals: View {
     @Environment(\.openPlace) private var open
     /// Карточка растёт вместе со шрифтом.
     @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 148
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.heroShort) private var short
+
+    /// Низ карточки уходит под вкладки — подпись стоит сверху, чтобы её было видно без прокрутки.
+    private var high: Bool { short || type.isAccessibilitySize }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -121,8 +126,11 @@ private struct HomeDeals: View {
         Color.clear.frame(width: side, height: side * 1.24)
             .overlay { HomeWindowClip(clip: clip) }
             .clipped()
-            .overlay { LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.42), .init(color: Color.black.opacity(0.8), location: 1)], startPoint: .top, endPoint: .bottom) }
-            .overlay(alignment: .bottomLeading) {
+            .overlay {
+                LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.42), .init(color: Color.black.opacity(0.8), location: 1)],
+                               startPoint: high ? .bottom : .top, endPoint: high ? .top : .bottom)
+            }
+            .overlay(alignment: high ? .topLeading : .bottomLeading) {
                 Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene).multilineTextAlignment(.leading)
                     .lineLimit(3).minimumScaleFactor(0.8).padding(14)
             }

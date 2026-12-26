@@ -32,13 +32,13 @@ private struct HouseScene: View {
     /// У какого окна жёлтый огонёк.
     let spot: Int
     let zoom: Int?
+    /// Свет вечером чуть дышит: с каждым шагом огонька — то темнее, то ярче.
+    let dim: Bool
     /// Насколько поднять снимок: в карточке пониже сразу видно окна, а не сосны.
     let lift: Double
     let onPane: (Int) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Свет вечером чуть дышит.
-    @State private var breath = false
 
     var body: some View {
         GeometryReader { box in
@@ -54,7 +54,6 @@ private struct HouseScene: View {
                     onPane(pane)
                 }
         }
-        .onAppear { breath = true }
     }
 
     private var anchor: UnitPoint {
@@ -78,8 +77,9 @@ private struct HouseScene: View {
                 if time == .evening { each { $0.fill(Theme.windowGlow.opacity(0.5)).blur(radius: 22 * k) } }
                 Image(time.pictures.lit).resizable().mask { each { $0 } }
             }
-            .opacity(breath && !reduceMotion && time == .evening ? 0.84 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 5).repeatForever(autoreverses: true), value: breath)
+            .opacity(dim ? 0.84 : 1)
+            // Не `repeatForever`: бесконечная анимация подхватывает и размер снимка, и свет «отлетает» от окон.
+            .animation(.easeInOut(duration: 2.8), value: dim)
             ZStack(alignment: .topLeading) {
                 ForEach(HomePanes.panes.indices, id: \.self) { pane in
                     let at = HomePanes.center(pane)
@@ -171,12 +171,14 @@ struct HomeHouse: View {
     let open: (Int) -> Void
 
     @Environment(\.heroBleeds) private var bleeds
+    @Environment(\.heroShort) private var short
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var time = HomeHouse.now
     @State private var lit: Set<Int> = []
     @State private var spot = HomeWindow.first
+    @State private var dim = false
 
     /// Время суток сейчас.
     private static var now: HouseTime {
@@ -188,7 +190,7 @@ struct HomeHouse: View {
 
     /// Высота на экране шириной 390 и на сколько поднят снимок.
     private var frame: (tall: CGFloat, lift: Double) {
-        if bleeds { return (392, 0) }
+        if bleeds { return short ? (336, 100) : (392, 0) }
         return width == .regular ? (270, 200) : (320, 140)
     }
 
@@ -197,7 +199,7 @@ struct HomeHouse: View {
             .aspectRatio(390 / frame.tall, contentMode: .fit)
             .overlay {
                 TiltShift(active: active && zoom == nil) {
-                    HouseScene(time: time, lit: lit, spot: spot, zoom: zoom, lift: frame.lift) { pane in
+                    HouseScene(time: time, lit: lit, spot: spot, zoom: zoom, dim: dim, lift: frame.lift) { pane in
                         spot = pane
                         open(pane)
                     }
@@ -267,7 +269,7 @@ struct HomeHouse: View {
         guard !reduceMotion, !voiceOver else { return }
         while await pause(3_000) {
             withAnimation(.easeOut(duration: 0.45)) { spot = HomePanes.next(after: spot) }
-            if time != .evening { lit = [spot] }
+            if time == .evening { dim.toggle() } else { lit = [spot] }
         }
     }
 

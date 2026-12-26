@@ -997,7 +997,7 @@ struct HelperTourOverlay: View {
                     GradientIconTile("map.fill", palette: .green, size: 44)
                     Text("Показать, что где?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 }
-                Text("Шесть коротких подсказок — меньше минуты. Включить позже — в «Помощи» или попросите Нику.")
+                Text("Короткие подсказки — меньше минуты. Включить позже — в «Помощи» или попросите Нику.")
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     Spacer()
@@ -1017,17 +1017,25 @@ struct HelperTourOverlay: View {
                         .background(Theme.panelRaised, in: MaketPlate())
                 }
                 Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 14) {
-                    dots(step)
-                    Spacer()
-                    Button("Пропустить") { helper.endTour() }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                    Button { Haptics.selection(); helper.nextTourStep() } label: {
-                        accentCapsule(step + 1 < helper.tour.count ? "Далее" : "Понятно")
-                    }
-                    .buttonStyle(.pressScale)
+                // Крупный шрифт: точки уступают место кнопкам, а не режут их слова.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { dots(step); Spacer(minLength: 0); skip; next(step) }
+                    HStack(spacing: 14) { skip; Spacer(minLength: 0); next(step) }
+                    VStack(spacing: 8) { next(step); skip }.frame(maxWidth: .infinity)
                 }
             }
         }
+    }
+
+    private var skip: some View {
+        Button { helper.endTour() } label: {
+            Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+        }
+    }
+
+    private func next(_ step: Int) -> some View {
+        Button { Haptics.selection(); helper.nextTourStep() } label: { accentCapsule(step + 1 < helper.tour.count ? "Далее" : "Понятно") }
+            .buttonStyle(.pressScale)
     }
 
     private func dots(_ step: Int) -> some View {
@@ -1046,8 +1054,9 @@ struct HelperTourOverlay: View {
         Text(title.tr)
             .font(.subheadline.weight(.bold))
             .foregroundStyle(Theme.onAccent)
+            .lineLimit(1)
             .padding(.horizontal, 20)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .background(Theme.accentGradient, in: MaketPlate())
             .shadow(color: Theme.cardShadow, radius: 10, y: 5)
     }

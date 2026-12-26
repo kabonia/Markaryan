@@ -18,12 +18,19 @@ import SwiftUI
 }
 
 private struct HeroBleedsKey: EnvironmentKey { static let defaultValue = false }
+private struct HeroShortKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// Снимок уходит под часы и шапку, а не стоит карточкой.
     var heroBleeds: Bool {
         get { self[HeroBleedsKey.self] }
         set { self[HeroBleedsKey.self] = newValue }
+    }
+
+    /// Экран невысокий (iPhone SE): снимок пониже, чтобы дела под ним были видны сразу.
+    var heroShort: Bool {
+        get { self[HeroShortKey.self] }
+        set { self[HeroShortKey.self] = newValue }
     }
 }
 
@@ -37,6 +44,7 @@ struct PhotoTabPage<Hero: View, Column: View>: View {
     @Environment(\.horizontalSizeClass) private var width
     /// Снимок ушёл вверх из‑под шапки.
     @State private var passed = false
+    @State private var short = false
 
     init(tab: AppTab, shows: Bool = true, @ViewBuilder hero: () -> Hero, @ViewBuilder column: () -> Column) {
         self.tab = tab
@@ -64,6 +72,8 @@ struct PhotoTabPage<Hero: View, Column: View>: View {
         .defaultScrollAnchor(ScreenshotRoute.current?.hasSuffix("-low") == true ? .bottom : .top)
         #endif
         .ignoresSafeArea(.container, edges: bleeds ? .top : [])
+        .environment(\.heroShort, short)
+        .background { ScreenFrameReader { short = $0.height > 40 && $0.height < 700 }.ignoresSafeArea() }
         .onChange(of: bleeds && !passed, initial: true) { _, over in HeaderPhoto.shared.set(tab, over) }
         .screenBackground()
     }

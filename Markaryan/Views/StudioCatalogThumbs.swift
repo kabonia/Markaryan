@@ -298,13 +298,12 @@ final class StudioThumbRenderer: @unchecked Sendable {
 // MARK: - Пастель плитки по виду предмета (как на макете каталога)
 
 enum StudioCatalogPastel {
-    /// Подложка картинки: свой спокойный цвет у каждого вида (диваны — мятный, кресла — розоватый, столы — бежевый…).
+    /// Подложка картинки: свой спокойный цвет у каждого вида (диваны — мятный, столы и кресла — бежевый…).
     /// Токены темы с прозрачностью поверх белого листа: оттенки близки к макету, у каждого вида — свой.
     static func color(_ kind: String) -> Color {
         switch kind {
         case "sofa": return Theme.meshMint.opacity(0.19)
-        case "chair": return Theme.danger.opacity(0.1)
-        case "table", "desk": return Theme.meshPeach.opacity(0.12)
+        case "chair", "table", "desk": return Theme.meshPeach.opacity(0.12)
         case "bed": return Theme.meshBlue.opacity(0.13)
         case "storage": return Theme.meshPeach.opacity(0.16)
         case "tv": return Theme.meshMint.opacity(0.08)

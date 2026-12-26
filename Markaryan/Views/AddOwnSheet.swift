@@ -23,24 +23,25 @@ enum OwnResult {
 struct AddOwnButton: View {
     /// Русские ключи.
     let title: String
-    let note: String
+    /// Без пояснения — в одну строку: в студии место нужно образцам.
+    var note: String?
     let action: () -> Void
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 14) {
-                Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 40, height: 40)
+                Image(systemName: "plus").font(note == nil ? .headline.weight(.semibold) : .title3.weight(.semibold)).frame(width: note == nil ? 32 : 40, height: note == nil ? 32 : 40)
                     .background(Theme.onAccent.opacity(0.12), in: Circle()).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.tr).font(.headline.weight(.semibold))
-                    Text(note.tr).font(.subheadline.weight(.medium)).opacity(0.8)
+                    if let note { Text(note.tr).font(.subheadline.weight(.medium)).opacity(0.8) }
                 }
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .frame(minHeight: 64)
+            .padding(.horizontal, 14).padding(.vertical, note == nil ? 8 : 10)
+            .frame(minHeight: note == nil ? 48 : 64)
             .background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
@@ -400,7 +401,7 @@ struct AddOwnSheet: View {
             VStack(spacing: 10) {
                 Button { Haptics.tap(); finish(.photo) } label: { MaketButtonFace(title: "Сфотографировать предмет", icon: "camera", kind: .primary) }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
-                Text(verbatim: "ИИ сам поймёт, что это, размер и цвет".tr + " · " + MaketPrice.label(MaketPrice.credits(.ownMaterial)))
+                Text(verbatim: "ИИ сам поймёт, что это, размер и цвет".tr + "\n" + MaketPrice.label(MaketPrice.credits(.ownMaterial)))
                     .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
@@ -751,7 +752,7 @@ private struct OwnCropBox: View {
             .contentShape(Rectangle())
             .gesture(drag(frame).simultaneously(with: pinch))
         }
-        .frame(height: 300)
+        .frame(height: 244)
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .ignore)
@@ -764,7 +765,7 @@ private struct OwnCropBox: View {
     }
 
     private func frame(_ box: CGSize) -> CGSize {
-        let most = CGSize(width: box.width - 48, height: box.height - 40)
+        let most = CGSize(width: box.width - 48, height: box.height - 32)
         return most.width / most.height > ratio ? CGSize(width: most.height * ratio, height: most.height) : CGSize(width: most.width, height: most.width / ratio)
     }
 
@@ -849,7 +850,7 @@ private struct OwnWall: View {
             case .furniture: paper(k * 3).clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous)).padding(20).frame(width: box.size.width, height: box.size.height).background(Theme.panelRaised)
             }
         }
-        .frame(height: 210)
+        .frame(height: 190)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(surface == .floor ? "Так будет на полу" : "Так будет на стене"))

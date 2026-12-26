@@ -221,7 +221,11 @@ struct UserMaterialsView: View {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Button { Haptics.tap(); editing = item } label: {
-                    Text("Изменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(minHeight: 44).quietPlate()
+                    ViewThatFits(in: .horizontal) {
+                        Text("Изменить").lineLimit(1)
+                        Image(systemName: "pencil").accessibilityLabel(Text("Изменить"))
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 6).frame(maxWidth: .infinity).frame(minHeight: 44).quietPlate()
                 }
                 Button { remove(item) } label: {
                     Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44).quietPlate()

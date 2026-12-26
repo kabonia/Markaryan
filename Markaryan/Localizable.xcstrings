@@ -358720,29 +358720,6 @@
         }
       }
     },
-    "Шесть коротких подсказок — меньше минуты. Включить позже — в «Помощи» или попросите Нику.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Six short tips, under a minute. You can start them later from Help or by asking Nika."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seis consejos cortos, menos de un minuto. Puedes verlos después en Ayuda o pedírselo a Nika."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "六条简短提示，不到一分钟。之后可在“帮助”中打开，或让妮卡打开。"
-          }
-        }
-      }
-    },
     "ответим за 2 часа, 9:00–21:00 по Москве": {
       "extractionState": "manual",
       "localizations": {
@@ -469787,29 +469764,6 @@
         }
       }
     },
-    "Добавить свои обои, плитку, краску": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add your own wallpaper, tile or paint"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añade tu papel, azulejo o pintura"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加自己的墙纸、瓷砖、油漆"
-          }
-        }
-      }
-    },
     "Добавить свой цвет": {
       "extractionState": "manual",
       "localizations": {
@@ -469829,52 +469783,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加自己的颜色"
-          }
-        }
-      }
-    },
-    "с палитры или с фото": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "from the palette or a photo"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "de la paleta o de una foto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从调色板或照片"
-          }
-        }
-      }
-    },
-    "фото и размер, бесплатно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "photo and size, free"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "foto y tamaño, gratis"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片和尺寸，免费"
           }
         }
       }
@@ -470151,6 +470059,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "旋转照片"
+          }
+        }
+      }
+    },
+    "Короткие подсказки — меньше минуты. Включить позже — в «Помощи» или попросите Нику.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short tips, under a minute. You can start them later from Help or by asking Nika."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consejos cortos, menos de un minuto. Puedes verlos después en Ayuda o pedírselo a Nika."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简短提示，不到一分钟。之后可在“帮助”中打开，或让妮卡打开。"
+          }
+        }
+      }
+    },
+    "Свои обои, плитка, краска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your wallpaper, tile or paint"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu papel, azulejo o pintura"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己的墙纸、瓷砖、油漆"
           }
         }
       }

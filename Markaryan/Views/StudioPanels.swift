@@ -362,7 +362,7 @@ struct StudioFinishPanel: View {
                 }
             }
             ScrollView {
-                AddOwnButton(title: ownTitle, note: ownNote) { adding = ownStart }.padding(.vertical, 2)
+                AddOwnButton(title: ownTitle) { adding = ownStart }.padding(.vertical, 2)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 12) { swatches }
                     .padding(.vertical, 4)
                     .background {
@@ -379,7 +379,10 @@ struct StudioFinishPanel: View {
                 Label {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Кисть").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                        Text("Коснитесь пола или стены в 3D, комнаты — на плане").maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                        // Пояснение — только когда кисть в руке: до этого место нужно образцам.
+                        if studio.brush {
+                            Text("Коснитесь пола или стены в 3D, комнаты — на плане").maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                        }
                     }
                 } icon: {
                     Image(systemName: "paintbrush.pointed.fill").foregroundStyle(Theme.accent)
@@ -403,12 +406,10 @@ struct StudioFinishPanel: View {
     private var ownTitle: String {
         switch ownStart {
         case .floor: return "Добавить свой пол"
-        case .wall: return "Добавить свои обои, плитку, краску"
+        case .wall: return "Свои обои, плитка, краска"
         default: return "Добавить свой цвет"
         }
     }
-
-    private var ownNote: String { ownStart == .paint ? "с палитры или с фото" : "фото и размер, бесплатно" }
 
     /// Добавленное сразу лежит в комнате.
     private func lay(_ result: OwnResult) {

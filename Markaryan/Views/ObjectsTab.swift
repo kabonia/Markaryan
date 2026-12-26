@@ -103,7 +103,7 @@ struct ObjectsTabView: View {
             }
             ForEach(rooms.prefix(8)) { room in
                 let step = steps[room.id] ?? .design
-                row(room.name.tr, [Units.area(room.area, digits: 1), step.left.tr].joined(separator: " · "), step.isFinished ? nil : step.action, .room(room.id, step.tab)) {
+                row(room.name.tr, step.left.tr, step.isFinished ? nil : step.action, .room(room.id, step.tab)) {
                     MaketRoomPicture(planID: room.id)
                 }
             }
