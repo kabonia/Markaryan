@@ -1071,6 +1071,7 @@ struct MaketA2Route: View {
     private func prepare() {
         switch route {
         case "objects": store.addObject(name: "Дача", kind: .house)
+        case "voice-file", "voice-brief": store.userRegion = UserRegion(city: "Москва", region: "Москва", source: .manual)
         case "archive": MaketObjectArchive.shared.archive(store.addObject(name: "Дача", kind: .house))
         case "trash":
             for (name, kind, days) in [("Дача", ProjectKind.house, 2.0), ("Квартира на Лесной", .apartment, 19.0)] {

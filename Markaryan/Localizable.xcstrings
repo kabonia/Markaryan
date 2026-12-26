@@ -470063,29 +470063,6 @@
         }
       }
     },
-    "голосом: файл уже видно": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "by voice: your file is already open"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "por voz: tu archivo ya está abierto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用语音说：文件已打开"
-          }
-        }
-      }
-    },
     "Посчитай всё": {
       "extractionState": "manual",
       "localizations": {
@@ -470864,6 +470841,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "点“开始计算”——价格显示在按钮上。完成后在“我的预算”中查看，并会通知你。"
+          }
+        }
+      }
+    },
+    "голосом или текстом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by voice or text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por voz o por escrito"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音或文字"
+          }
+        }
+      }
+    },
+    "%@ видит файл": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can see the file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ve el archivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@已看到文件"
           }
         }
       }

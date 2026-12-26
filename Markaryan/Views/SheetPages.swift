@@ -6,10 +6,11 @@ import UIKit
 
 enum SheetPages {
     /// Лист A4, 150 точек на дюйм: мелкий текст читается и глазами, и ИИ.
-    private static let page = CGSize(width: 1240, height: 1754)
-    private static let margin: CGFloat = 56
+    static let wide: CGFloat = 1240
 
-    static func render(_ text: String, title: String = "", limit: Int = 4) -> [UIImage] {
+    /// `width` — уже листа A4, если буквы должны читаться в маленькой карточке.
+    static func render(_ text: String, title: String = "", limit: Int = 4, width: CGFloat = wide) -> [UIImage] {
+        let page = CGSize(width: width, height: (width * 1.4145).rounded()), margin = (width * 0.045).rounded()
         let rows = text.components(separatedBy: "\n").map { $0.components(separatedBy: "\t") }.filter { $0.contains { !$0.isEmpty } }
         guard !rows.isEmpty, limit > 0 else { return [] }
         // Не помещается — буквы чуть мельче, но читаемые.
@@ -17,7 +18,7 @@ enum SheetPages {
             let layout = Layout(rows: rows, size: size, width: page.width - margin * 2)
             let pages = layout.pages(height: page.height - margin * 2 - 60)
             if pages.count <= limit || size == 15.5 {
-                return pages.prefix(limit).enumerated().map { draw(layout, rows: $0.element, title: title, number: $0.offset + 1, of: pages.count) }
+                return pages.prefix(limit).enumerated().map { draw(layout, on: page, margin: margin, rows: $0.element, title: title, number: $0.offset + 1, of: pages.count) }
             }
         }
         return []
@@ -79,7 +80,7 @@ enum SheetPages {
         }
     }
 
-    private static func draw(_ layout: Layout, rows range: Range<Int>, title: String, number: Int, of total: Int) -> UIImage {
+    private static func draw(_ layout: Layout, on page: CGSize, margin: CGFloat, rows range: Range<Int>, title: String, number: Int, of total: Int) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -88,8 +89,8 @@ enum SheetPages {
             context.fill(CGRect(origin: .zero, size: page))
             let quiet = UIColor(white: 0.45, alpha: 1)
             let head = total > 1 ? "\(title) · \(number)/\(total)" : title
-            (head as NSString).draw(in: CGRect(x: margin, y: margin - 8, width: page.width - margin * 2, height: 30), withAttributes: [.font: UIFont.systemFont(ofSize: 17), .foregroundColor: quiet])
-            var y = margin + 40
+            if !head.isEmpty { (head as NSString).draw(in: CGRect(x: margin, y: margin - 8, width: page.width - margin * 2, height: 30), withAttributes: [.font: UIFont.systemFont(ofSize: 17), .foregroundColor: quiet]) }
+            var y = head.isEmpty ? margin / 2 : margin + 40
             let ink = UIColor(white: 0.08, alpha: 1), line = UIColor(white: 0.82, alpha: 1)
             for index in range {
                 let row = layout.rows[index], height = layout.heights[index]
