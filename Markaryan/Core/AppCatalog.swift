@@ -113,9 +113,6 @@ enum AppCatalog {
 
     // MARK: Полки: ровно по четыре функции, имя и ролик — из каталога
 
-    /// «Всё об объекте».
-    static let objectShelf: [AppSpot] = [.files, .documents, .passport, .send]
-
     /// Инструменты «Поиска» — две полки: каждая сразу открывает камеру или счёт. «Площадь» — режим «Рулетки», её находит поиск.
     static let tools: [AppSpot] = [.ruler, .scanRoom, .barcode, .scanReceipt, .bubbleLevel, .level, .panorama, .countPhoto]
 

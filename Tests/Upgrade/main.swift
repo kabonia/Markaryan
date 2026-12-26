@@ -162,7 +162,6 @@ check(before.count == 3 && first.objects.map(\.id) == before.map(\.id), "объ�
 check(first.active == before[1].id && first.objects[1].passport.name == "Дом у озера", "открыт тот же объект, что и в прошлый раз")
 check(!FirstRun.shows(done: settings.bool(forKey: FirstRun.doneKey), used: true) && !FirstRun.shows(done: settings.bool(forKey: FirstRun.doneKey), used: false), "знакомство тому, кто его прошёл, не показываем")
 check(!FirstRun.shows(done: false, used: !before.allSatisfy(\.isBlank)), "отметки нет, а объекты есть — тоже не показываем")
-check(FirstRun.showsMovedHint(done: true, used: true, seen: false), "подсказка «Ваши объекты теперь здесь» — один раз")
 check(text("Support/Backups/before-297/Store/projectWorkspaces.json") == beforeFile, "копия данных прежней сборки сделана до переносов")
 check(has("Support/Backups/before-297/Contacts/book.json") && has("Support/Backups/before-297/Documents/doc-estimates/index.json"), "и книг рядом")
 

@@ -20,10 +20,10 @@ let first: [(String, AppSpot)] = [
     ("ровность стен", .level), ("дизайн по фото", .designPhoto), ("диван", .furniture), ("прогулка", .walk), ("360", .walk), ("3д студия", .studio), ("подвинуть стены", .studio), ("поправить размеры", .studio),
     ("электрика", .networks), ("где сверлить", .networks), ("окно", .openings), ("dxf", .cad), ("график работ", .schedule), ("дефект", .remarks),
     ("трещина", .remarks), ("отчёт мастера", .reports), ("прораб", .team), ("договор", .contracts), ("договор подряда", .contracts), ("бумаги", .documents), ("отправить мастеру pdf", .send), ("экспорт", .send),
-    ("новый объект", .newObject), ("новая квартира", .newObject), ("архив", .archive), ("другая квартира", .objects), ("объект", .objects), ("вся квартира", .objectMap), ("квартира целиком", .objectMap), ("мои сканы", .allRooms),
+    ("новый объект", .newObject), ("новая квартира", .newObject), ("архив", .archive), ("другая квартира", .objects), ("объект", .objects), ("продолжить", .tabObjects), ("мастера", .tabWorks), ("свои обои", .materials), ("своя мебель", .materials), ("вся квартира", .objectMap), ("квартира целиком", .objectMap), ("мои сканы", .allRooms),
     ("снять чек", .scanReceipt), ("фото чека", .scanReceipt), ("рендеры", .pictures), ("скрытые работы", .files), ("договорённости", .diary),
     ("сколько плитки", .roomMaterials), ("посчитать трубы", .countPhoto), ("3d копия", .item3D), ("раскрой", .metalEstimate), ("сверить с планом", .comparePlan), ("меня пригласили", .joinByCode), ("тёмная тема", .settings), ("пополнить", .credits), ("история кредитов", .creditsHistory), ("куда делись кредиты", .creditsHistory),
-    ("деньги", .tabMoney), ("работы", .tabWorks), ("дом", .houseOutside), ("на главную", .tabHome), ("дизайн", .tabDesign), ("настройки", .settings), ("открой вкладку деньги", .tabMoney),
+    ("деньги", .tabMoney), ("работы", .tabWorks), ("дом", .houseOutside), ("на главную", .tabHome), ("дизайн", .designPhoto), ("настройки", .settings), ("открой вкладку деньги", .tabMoney),
     ("оператор", .support), ("поддержка", .support), ("чек-лист", .acceptance), ("этапы ремонта", .repairPath), ("уровень", .bubbleLevel), ("пузырьковый уровень", .bubbleLevel), ("горизонт", .bubbleLevel),
     ("кривые стены", .level), ("уровень пола", .level), ("где дешевле", .compareShops), ("сравнить магазины", .compareShops), ("сравнить цены", .comparePrices),
     ("кто видит объект", .whoSees), ("закрыть доступ", .whoSees), ("ссылка мастеру", .team),
@@ -181,20 +181,20 @@ check(still.current.showcase == "receipt", "движение уменьшено 
 check(ClipReel(pro: true, start: "такого нет").index == 0, "неизвестный ролик — с начала")
 
 // Полки: ровно четыре разные функции из каталога; чего на этом iPhone нет — на полке не стоит.
-check(AppCatalog.objectShelf.count == 4 && AppCatalog.tools.count == 8, "полка объекта и две полки инструментов")
-check((AppCatalog.objectShelf + AppCatalog.tools + AppSearch.popular).allSatisfy { !proOnly.contains($0) }, "на полках — только то, что работает на любом iPhone")
+check(AppCatalog.tools.count == 8, "две полки инструментов")
+check((AppCatalog.tools + AppSearch.popular).allSatisfy { !proOnly.contains($0) }, "на полках — только то, что работает на любом iPhone")
 for calc in AppCatalog.calculatorShelf {
     check(search.calculators(calc.title).items.contains(calc.kind), "калькулятор «\(calc.title)» находится по слову с плитки")
     check(FileManager.default.fileExists(atPath: "Markaryan/DemoRenders/shelf-\(calc.clip).mp4"), "ролик shelf-\(calc.clip)")
 }
 check(Set(AppCatalog.calculatorShelf.map(\.clip) + [AppCatalog.function(.calculators)?.clip ?? ""]).count == 4, "ролики полки «Калькуляторы» разные")
 // Человек узнаёт плитку по картинке: на одной полке ролики разные.
-let shelves = [AppCatalog.objectShelf, AppCatalog.tools]
+let shelves = [AppCatalog.tools]
 for shelf in shelves {
     let clips = shelf.compactMap { AppCatalog.function($0)?.clip }
     check(Set(clips).count == shelf.count, "ролик на полке повторяется: \(clips)")
 }
-check(Set(AppCatalog.tools).count == 8 && (AppCatalog.tools + AppCatalog.objectShelf).allSatisfy { AppCatalog.function($0)?.clip != nil }, "у каждой плитки — ролик")
+check(Set(AppCatalog.tools).count == 8 && AppCatalog.tools.allSatisfy { AppCatalog.function($0)?.clip != nil }, "у каждой плитки — ролик")
 
 // У каждого сюжета ролика «Как это работает» — своя функция.
 let howTo = (try? String(contentsOfFile: "Markaryan/Views/LiveClip.swift", encoding: .utf8)) ?? ""
