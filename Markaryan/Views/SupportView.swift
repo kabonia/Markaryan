@@ -569,7 +569,7 @@ struct SupportComposeView: View {
         .windowBar("Отмена", shown: sheet) { if hasDraft { confirmDiscard = true } else { dismiss() } }
         .helperScreen("Написать нам")
         .onChange(of: pickerItem) { _, item in
-            Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
+            Task { if let data = await item?.seenByNika() { photo = UIImage(data: data) } }
         }
         .onAppear { support.error = nil }
         .onDisappear { keep() }
@@ -713,7 +713,7 @@ struct SupportTicketView: View {
         .helperScreen("Написать нам")
         .holdsScreen(sending)
         .onChange(of: pickerItem) { _, item in
-            Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
+            Task { if let data = await item?.seenByNika() { photo = UIImage(data: data) } }
         }
         .onChange(of: ticket) { _, t in
             if let t { support.markSeen(t) }

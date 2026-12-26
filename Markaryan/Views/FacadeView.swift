@@ -57,6 +57,7 @@ struct FacadeView: View {
     @State private var subject: Subject = .house
     @State private var look: FacadeLook?
     @State private var wishes = ""
+    @StateObject private var task = AITask()
     @State private var source: UIImage?
     /// Без фото: рисуем по описанию.
     @State private var byWords = false
@@ -86,6 +87,9 @@ struct FacadeView: View {
     private var pictured: Bool { !started || staged }
 
     var body: some View {
+        let _ = task.now("Фасад дома".tr, price: BillingCenter.shared.price(.facade), blocked: started ? missing : "Сначала сфотографируйте дом", running: center.run != nil) {
+            AITask.started("Фасад дома".tr) { draw() }
+        }
         ScrollViewReader { proxy in
             ScrollView {
                 if !started { hero } else if staged { stage }
@@ -104,6 +108,7 @@ struct FacadeView: View {
         .maketPinned { bar }
         // Под шапкой снимок во всю ширину; название нужно, только пока ИИ рисует или дом описывают словами.
         .pageTitle(pictured ? "" : "Фасад дома".tr).helperScreen("Фасад дома")
+        .aiTask(task, words: $wishes)
         .toolbarBackground(pictured ? .hidden : .automatic, for: .navigationBar)
         .onAppear(perform: restore)
         .onAppear { center.watching += 1 }
@@ -188,8 +193,7 @@ struct FacadeView: View {
             .scrollClipDisabled()
         }
         DesignBlock(title: "Пожелания", value: look == nil ? nil : "по желанию") {
-            TextField((byWords ? "Например: одноэтажный дом с террасой, тёмная крыша" : "Например: тёмная крыша, подсветка входа").tr, text: $wishes, axis: .vertical)
-                .lineLimit(2...6).padding(14).fieldSurface()
+            WishField(example: (byWords ? "Например: одноэтажный дом с террасой, тёмная крыша" : "Например: тёмная крыша, подсветка входа").tr, text: $wishes)
         }
         if byWords, source == nil {
             Button { Haptics.tap(); withAnimation(.snappy) { byWords = false } } label: { SecondaryActionLabel(title: "Всё-таки по фото", icon: "camera") }
@@ -383,7 +387,7 @@ struct FacadeView: View {
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         pickerItem = nil
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+        guard let data = await item.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }

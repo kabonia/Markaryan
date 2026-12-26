@@ -26,6 +26,8 @@ struct DocDraft: Codable, Equatable {
     var title = ""
     /// «Список работ» — словами.
     var text = ""
+    /// Задание: что сделать с файлами («только материалы, кухню не трогай»).
+    var wish = ""
     var docs: [Doc] = []
     /// `TaxMode.rawValue`; nil — как в реквизитах.
     var taxMode: String? = nil
@@ -36,7 +38,7 @@ struct DocDraft: Codable, Equatable {
     var job: String? = nil
 
     /// Ни файлов, ни списка работ: хранить нечего.
-    var isEmpty: Bool { docs.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var isEmpty: Bool { docs.isEmpty && (text + wish).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     init() {}
 
@@ -45,6 +47,7 @@ struct DocDraft: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         title = (try? c.decode(String.self, forKey: .title)) ?? ""
         text = (try? c.decode(String.self, forKey: .text)) ?? ""
+        wish = (try? c.decode(String.self, forKey: .wish)) ?? ""
         docs = (try? c.decode([Doc].self, forKey: .docs)) ?? []
         taxMode = try? c.decode(String.self, forKey: .taxMode)
         deliveryInPercent = (try? c.decode(Bool.self, forKey: .deliveryInPercent)) ?? false

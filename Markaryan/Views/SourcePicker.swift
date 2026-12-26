@@ -30,6 +30,8 @@ struct SourcePicker: View {
     var limit = 1
     /// Ещё и файл: картинка или PDF — страницами.
     var files = false
+    /// Ещё и таблица: Excel и Word становятся страницами, как на бумаге.
+    var tables = false
     /// Сколько страниц взять из PDF; nil — столько же, сколько снимков.
     var pages: Int? = nil
     /// Снимок уже есть: вместо трёх кнопок — одна белая с меню («Добавить страницу»).
@@ -40,7 +42,7 @@ struct SourcePicker: View {
 
     var body: some View {
         Group { if let more { menu(more) } else { buttons } }
-            .photoSource($source, limit: limit, pages: pages, pick: pick)
+            .photoSource($source, limit: limit, pages: pages, tables: tables, pick: pick)
     }
 
     private var buttons: some View {
@@ -51,7 +53,7 @@ struct SourcePicker: View {
             } else {
                 PrimaryButton(title: gallery, icon: "photo") { source = .gallery }
             }
-            if files { second("Файл или PDF", "doc", .file) }
+            if files { second(tables ? "Файл: PDF, Excel, Word" : "Файл или PDF", "doc", .file) }
         }
     }
 
@@ -62,7 +64,7 @@ struct SourcePicker: View {
 
     private func menu(_ title: String) -> some View {
         Menu {
-            PhotoSourceItems(source: $source, files: files)
+            PhotoSourceItems(source: $source, files: files, tables: tables)
         } label: {
             SecondaryActionLabel(title: title, icon: "plus")
         }
@@ -73,18 +75,19 @@ struct SourcePicker: View {
 struct PhotoSourceItems: View {
     @Binding var source: PhotoSource?
     var files = false
+    var tables = false
 
     var body: some View {
         if PhotoSource.hasCamera { Button { source = .camera } label: { Label("Снять", systemImage: "camera") } }
         Button { source = .gallery } label: { Label("Из галереи", systemImage: "photo") }
-        if files { Button { source = .file } label: { Label("Файл или PDF", systemImage: "doc") } }
+        if files { Button { source = .file } label: { Label(tables ? "Файл: PDF, Excel, Word" : "Файл или PDF", systemImage: "doc") } }
     }
 }
 
 extension View {
     /// Камера, галерея и файлы для своих кнопок: поставили `source` — открылось; снимки придут в `pick`, уже уменьшенные до 2 560 px.
-    func photoSource(_ source: Binding<PhotoSource?>, limit: Int = 1, pages: Int? = nil, pick: @escaping ([PickedPhoto]) -> Void) -> some View {
-        modifier(PhotoSourceModifier(source: source, limit: limit, pages: pages ?? limit, pick: pick))
+    func photoSource(_ source: Binding<PhotoSource?>, limit: Int = 1, pages: Int? = nil, tables: Bool = false, pick: @escaping ([PickedPhoto]) -> Void) -> some View {
+        modifier(PhotoSourceModifier(source: source, limit: limit, pages: pages ?? limit, tables: tables, pick: pick))
     }
 }
 
@@ -92,6 +95,7 @@ private struct PhotoSourceModifier: ViewModifier {
     @Binding var source: PhotoSource?
     let limit: Int
     let pages: Int
+    let tables: Bool
     let pick: ([PickedPhoto]) -> Void
 
     @State private var camera = false
@@ -109,7 +113,8 @@ private struct PhotoSourceModifier: ViewModifier {
             .fullScreenCover(isPresented: $camera, onDismiss: taken) { CameraCaptureView(image: $shot).ignoresSafeArea() }
             .photosPicker(isPresented: $gallery, selection: $chosen, maxSelectionCount: max(1, limit), selectionBehavior: .ordered, matching: .images)
             .onChange(of: chosen) { _, items in if !items.isEmpty { load(items) } }
-            .fileImporter(isPresented: $file, allowedContentTypes: [.pdf, .image]) { result in
+            // Таблицу из мессенджера «Файлы» знают не всегда и показывают серой: разрешаем любой файл, а что с ним — скажем словами.
+            .fileImporter(isPresented: $file, allowedContentTypes: tables ? [.item] : [.pdf, .image]) { result in
                 if case .success(let url) = result { read(url) }
             }
     }
@@ -144,7 +149,7 @@ private struct PhotoSourceModifier: ViewModifier {
         Task {
             var found: [PickedPhoto] = []
             for item in items {
-                guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+                guard let data = await item.seenByNika() else { continue }
                 let made = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: PickedPhoto(data)) }.value
                 if let photo = made.value { found.append(photo) }
             }
@@ -155,11 +160,13 @@ private struct PhotoSourceModifier: ViewModifier {
 
     private func read(_ url: URL) {
         reading = true
+        NikaEyes.shared.saw(url)
         let limit = pages
         Task {
             let pages = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: PickedPhoto.pages(url, limit: limit)) }.value
             reading = false
-            done(pages.value, title: "Файл не открылся".tr, text: "Нужна картинка или PDF без пароля. Можно и сфотографировать бумагу.".tr)
+            done(pages.value, title: "Файл не открылся".tr,
+                 text: (tables ? "Подойдут PDF без пароля, Excel (.xlsx), Word (.docx) или фото." : "Нужна картинка или PDF без пароля. Можно и сфотографировать бумагу.").tr)
         }
     }
 
@@ -193,6 +200,13 @@ extension PickedPhoto {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             return (try? Data(contentsOf: url)).flatMap { PickedPhoto($0) }.map { [$0] } ?? []
+        }
+        let ext = url.pathExtension.lowercased()
+        if ext != "pdf" {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), data.count < 25_000_000, let text = FileWords.words(data, ext: ext) else { return [] }
+            return SheetPages.render(text, title: url.lastPathComponent, limit: limit).map { PickedPhoto(image: $0) }
         }
         return PageImages.read(url, limit: limit).map { PickedPhoto(image: $0) }
     }

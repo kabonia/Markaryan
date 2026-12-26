@@ -53,7 +53,10 @@ struct PlanFromImageView: View {
         // Чтение, начатое до выхода с экрана, закончилось — показываем его результат или ошибку.
         .onChange(of: busy) { _, now in if !now { restore() } }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.types) { result in
-            if case .success(let url) = result { take(url) }
+            if case .success(let url) = result {
+                NikaEyes.shared.saw(url)
+                take(url)
+            }
         }
     }
 

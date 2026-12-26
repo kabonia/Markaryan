@@ -195,7 +195,8 @@ enum AssistantSpeech {
     /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов. `places` —
     /// первой строкой сводки идёт, где что лежит в этой версии приложения (`AppGuide.layout`): описание вкладок у сервера — для
     /// прежних версий.
-    static let capabilities = ["ignore", "results", "app", "places"]
+    /// `sight` — Ника видит загруженное и сам экран (`NikaSight`).
+    static let capabilities = ["ignore", "results", "app", "places", "sight"]
     /// Голосовой режим (звонок): ответ — одно‑два коротких предложения. Шлётся только из звонка.
     static let brief = "brief"
     /// Всё, что приложение может прислать и понять в ответе.
@@ -442,6 +443,13 @@ struct AssistantScreenStack {
         if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
     }
 
+    /// Экран тот же, а на нём другое. true — он текущий: помощнику — новые данные.
+    @discardableResult mutating func update(_ entry: Entry) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return false }
+        entries[index] = entry
+        return index == entries.count - 1
+    }
+
     /// Экран ушёл. true — ушёл текущий: теперь текущий — экран под ним (`current`, nil — экранов не осталось).
     @discardableResult mutating func hide(_ id: UUID) -> Bool {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
@@ -632,6 +640,8 @@ enum AssistantRisk: Equatable, Sendable {
     case resetCalculator
     case render
     case cineTour
+    /// Функция ИИ на экране: начать за названную цену.
+    case task
 
     /// Платное: вопрос называет цену; без загруженного баланса не запускается.
     var isPaid: Bool { self == .render || self == .cineTour }
@@ -647,6 +657,7 @@ enum AssistantRisk: Equatable, Sendable {
         case .removeWall, .removeOpening, .deleteRoom: return "Удалить"
         case .resetCalculator: return "Сбросить"
         case .render, .cineTour: return "Делаем"
+        case .task: return "Начать"
         }
     }
 
@@ -686,6 +697,7 @@ enum AssistantRisk: Equatable, Sendable {
         case "obj.paystage": return .payStage(a.string("stage") ?? "", amount: a.number("amount"))
         case "obj.unpaystage": return .unpayStage(a.string("stage") ?? "")
         case "calc.reset": return .resetCalculator
+        case "task.start": return .task
         default: break
         }
         return AssistantActionMapper.command(action, context: context).flatMap(of)
@@ -1725,6 +1737,7 @@ enum AssistantLimits {
     static let toolArgument = 240
     static let toolCharacters = 14000
     static let details = 4000
+    static let sight = 9000
     static let say = 700
     /// Сводка проектов человека (объект, бюджет, задачи, планы) — до 3000 знаков.
     static let app = 3000

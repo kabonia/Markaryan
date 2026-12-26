@@ -2850,7 +2850,7 @@ extension ProStudioView {
             .onChange(of: libraryItem) { _, item in
                 guard let item else { return }
                 libraryItem = nil
-                Task { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { recognize(image) } }
+                Task { if let data = await item.seenByNika(), let image = UIImage(data: data) { recognize(image) } }
             }
             .background(Color.clear.sheet(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() })
             .onChange(of: cameraImage) { _, image in

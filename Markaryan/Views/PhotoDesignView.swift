@@ -70,6 +70,7 @@ struct PhotoDesignView: View {
     @State private var savedToFiles = false
     @State private var materials: [MaterialReference] = []
     @State private var moreSettings = false
+    @StateObject private var task = AITask()
     /// Картинка только что нарисована: шторка один раз открывается сама.
     @State private var fresh = false
     /// Проверка фото до платного вызова: тёмное, пересвеченное, смазанное, маленькое.
@@ -101,6 +102,8 @@ struct PhotoDesignView: View {
     }
 
     var body: some View {
+        let _ = task.now("Дизайн по фото".tr, price: packLeft > 0 ? .pack(after: packLeft - 1) : billing.price(.photoDesign),
+                         blocked: source == nil ? "Сначала сфотографируйте комнату" : missing, running: run != nil) { AITask.started("Дизайн по фото".tr) { generate() } }
         ScrollViewReader { proxy in
             ScrollView {
                 if let source { if run == nil { stage(source) } } else { hero }
@@ -121,6 +124,7 @@ struct PhotoDesignView: View {
         .maketPinned { bar }
         // Снимок — во всю ширину под шапкой; название нужно, только пока ИИ рисует.
         .pageTitle(run == nil ? "" : "Дизайн по фото".tr).helperScreen("Дизайн по фото")
+        .aiTask(task, words: $choice.wishes)
         .toolbarBackground(run == nil ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
@@ -282,7 +286,7 @@ struct PhotoDesignView: View {
         }
         if choice.mode == .redesign { keepBlock }
         DesignBlock(title: "Пожелания", value: choice.mode == .refine ? nil : "по желанию") {
-            TextField(wishesExample.tr, text: $choice.wishes, axis: .vertical).lineLimit(2...5).padding(14).fieldSurface()
+            WishField(example: wishesExample.tr, text: $choice.wishes)
         }
         DisclosureGroup(isExpanded: $moreSettings) {
             VStack(alignment: .leading, spacing: 14) {
@@ -591,7 +595,7 @@ struct PhotoDesignView: View {
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         pickerItem = nil
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+        guard let data = await item.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }

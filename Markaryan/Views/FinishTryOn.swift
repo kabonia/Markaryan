@@ -349,7 +349,7 @@ struct FinishTryOnView: View {
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         pickerItem = nil
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+        guard let data = await item.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             error = "Это фото не открылось. Выберите другое."
             return
         }

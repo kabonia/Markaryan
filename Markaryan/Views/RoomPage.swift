@@ -332,7 +332,7 @@ private struct RoomPageBody: View {
 
     private func take(_ item: PhotosPickerItem?) async {
         guard let item else { return }
-        let data = try? await item.loadTransferable(type: Data.self)
+        let data = await item.seenByNika()
         picked = nil
         if let data, let image = UIImage(data: data) { show(.photo(image)) }
     }

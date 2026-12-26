@@ -17,11 +17,14 @@ struct AIGateBox: View {
     private let blocked: String?
     private let secondary: Bool
     private let overScene: Bool
+    private let asks: Bool
     private let action: (AILaunch) async throws -> Void
 
     @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var network = AppNetwork.shared
     @State private var running = false
+    /// Задание человека: говорит его здесь или Нике — до запуска.
+    @StateObject private var task = AITask()
     /// Цена вышла выше той, что на кнопке: ничего не списано, спрашиваем с новой ценой.
     @State private var need: AIPayNeeded?
     /// Прошлый запуск не дошёл до конца: повтор — с тем же ключом, второй раз не спишется.
@@ -31,9 +34,10 @@ struct AIGateBox: View {
     /// - Parameters:
     ///   - verb: русский ключ кнопки («Сделать», «Посчитать», «Сделать ещё раз»). - busyVerb: пока работает.
     ///   - secondary: белая кнопка — платное повторение, когда жёлтая на экране другая.
+    ///   - asks: сначала выслушать задание (карточка с микрофоном над ценой).
     ///   - overScene: блок стоит поверх камеры или студии — «Пополнить» открывает окно, а не страницу.
     init(_ work: AIWork, items: Int? = nil, frames: Int? = nil, verb: String = "Сделать", busyVerb: String = "ИИ работает…",
-         place: AIPlace? = nil, blocked: String? = nil, secondary: Bool = false, overScene: Bool = false,
+         place: AIPlace? = nil, blocked: String? = nil, secondary: Bool = false, overScene: Bool = false, asks: Bool = true,
          action: @escaping (AILaunch) async throws -> Void) {
         self.work = work
         self.items = items
@@ -44,6 +48,7 @@ struct AIGateBox: View {
         self.blocked = blocked
         self.secondary = secondary
         self.overScene = overScene
+        self.asks = asks && !overScene
         self.action = action
     }
 
@@ -55,7 +60,9 @@ struct AIGateBox: View {
 
     var body: some View {
         let gate = self.gate
+        let _ = task.now(work.title.tr, price: gate.price, blocked: blocked, running: running) { asked(gate) }
         VStack(alignment: .leading, spacing: 10) {
+            if asks, !running { AITaskCard(task: task) }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     priceText(gate).fixedSize()
@@ -80,6 +87,7 @@ struct AIGateBox: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .aiTask(task)
         .task { if billing.me == nil { await billing.refreshBalance() } }
         .sheet(isPresented: $topUp) { CreditsWindow(missing: gate.missing) }
         .onChange(of: items) { forgetPrice() }
@@ -138,9 +146,24 @@ struct AIGateBox: View {
         }
     }
 
+    /// Начать попросили Нику: цену человек уже услышал и согласился.
+    private func asked(_ gate: AIGate) -> AssistantOutcome {
+        switch gate.action {
+        case .run:
+            start(gate.price)
+            return AssistantScreenText.done(String(format: "Начинаю: %@".tr, work.title.tr), detail: task.words.isEmpty ? nil : task.words)
+        case .topUp:
+            topUp = true
+            return AssistantScreenText.failed("Не хватает кредитов".tr)
+        case .retry, .wait:
+            Task { await billing.refreshBalance() }
+            return AssistantScreenText.failed(gate.note ?? "Баланс ещё загружается — скажите ещё раз через пару секунд".tr)
+        }
+    }
+
     private func start(_ price: AIPrice) {
         guard !running else { return }
-        let launch = AILaunch(work, price: price, place: place, key: unfinished ?? UUID().uuidString)
+        let launch = AILaunch(work, price: price, place: place, key: unfinished ?? UUID().uuidString, wish: task.words)
         running = true
         Task {
             defer { running = false }

@@ -33,7 +33,9 @@ struct CameraCaptureView: UIViewControllerRepresentable {
         init(_ parent: CameraCaptureView) { self.parent = parent }
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
-            parent.image = info[.originalImage] as? UIImage
+            let shot = info[.originalImage] as? UIImage
+            if let shot { NikaEyes.shared.saw(photo: shot) }
+            parent.image = shot
             parent.dismiss()
         }
     }

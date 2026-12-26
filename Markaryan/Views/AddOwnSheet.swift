@@ -481,7 +481,7 @@ struct AddOwnSheet: View {
     private func open(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         picked = nil
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data, maxPixel: 2400) ?? UIImage(data: data) else {
+        guard let data = await item.seenByNika(), let image = PhotoQuality.downsample(data, maxPixel: 2400) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }

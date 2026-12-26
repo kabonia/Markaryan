@@ -65,6 +65,8 @@ struct BillingMe: Decodable {
         /// перед запуском сервер считает позиции и показывает цену (`smetaQuote`).
         var smetaFrom: Int?
         var smetaQuote: Bool?
+        /// Сервер (с 26.12) слышит задание человека к смете и до оплаты отвечает, что увидел в файле и как понял.
+        var smetaWish: Bool?
     }
     var pricing: Pricing?
     /// Вопросы Нике на сегодня (сервер с 22.12: голос ответа — внутри вопроса); nil — сервер старше, смотрите `questions`.
@@ -122,6 +124,7 @@ extension BillingMe {
 
     /// Смета по документам — по числу позиций: перед запуском сервер считает позиции и показывает цену.
     var smetaByContent: Bool { pricing?.smetaQuote == true }
+    var smetaHearsWish: Bool { pricing?.smetaWish == true }
 
     /// Точная цена кадра (дробная) — для задач из многих кадров (6 граней точки 360°, кадры видеоролика).
     func frameCreditsExact(resolution: String = "2K", engine: String? = nil) -> Double? {

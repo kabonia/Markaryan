@@ -226,7 +226,7 @@ struct WorksPriceListView: View {
         .sheet(isPresented: $adding, onDismiss: reload) { NewPriceWorkSheet() }
         .sheet(item: $toEstimate) { AddOwnWorkSheet(rate: $0) }
         .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in importCSV(result) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in importCSV(result) }
         .confirmationDialog("Сбросить все ваши цены?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Сбросить все", role: .destructive) {
                 let mine = WorkPriceOverrides.all, before = store.objectPriceSettings
@@ -307,9 +307,9 @@ struct WorksPriceListView: View {
         guard let url = try? result.get() else { return }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) else {
-            message = "Не удалось прочитать файл".tr
+        NikaEyes.shared.saw(url)
+        guard let data = try? Data(contentsOf: url), data.count < 25_000_000, let text = FileWords.words(data, ext: url.pathExtension.lowercased()) else {
+            message = "Не удалось прочитать файл. Подойдут Excel (.xlsx), CSV или текст.".tr
             return
         }
         let applied = store.importWorkPrices(text)

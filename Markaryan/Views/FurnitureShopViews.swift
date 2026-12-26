@@ -374,7 +374,7 @@ struct FurnitureShopSheet: View {
         guard let value else { return }
         pickerItem = nil
         Task {
-            if let data = try? await value.loadTransferable(type: Data.self), let image = UIImage(data: data) { photo = image }
+            if let data = await value.seenByNika(), let image = UIImage(data: data) { photo = image }
         }
     }
 

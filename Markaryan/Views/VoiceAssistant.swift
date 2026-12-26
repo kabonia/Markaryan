@@ -551,7 +551,7 @@ import os
             return
         }
         // «Посмотри на фото»: камера, а потом — вопрос с ценой на кнопке.
-        if AssistantSpeech.wantsPhoto(text) {
+        if AssistantSpeech.wantsPhoto(text), !NikaEyes.shared.hasPicture {
             replied(mine)
             send(.chat)
             NikaPhotoPicker.shared.camera()
@@ -569,7 +569,11 @@ import os
         }
         lastAsked = Asked(text: text, typed: typed)
         offline = false
-        let request = makeRequest(text, typed: typed)
+        var request = makeRequest(text, typed: typed)
+        let sight = await NikaEyes.shared.sight(for: text, access: AssistantMemory.shared.access)
+        guard turn == mine else { return }
+        request.sight = sight.words
+        request.picture = sight.picture
         let filler = startFiller(after: Self.fillerDelay, turn: mine)
         do {
             let reply = try await askServer(request, consentRetry: consentRetry, turn: mine)
@@ -1186,10 +1190,12 @@ import os
     /// Действие открытого экрана: студия возвращает своим «назад», остальные — снимком «до».
     private func run(_ action: AssistantAction, on screens: AssistantScreens) async -> ActionResult {
         let studio = screens.top?.id == "studio", tools = screens.top?.tools ?? []
-        let edits = !studio && AssistantJournal.recordsScreenAction(action.name, tools: tools)
+        let edits = !studio && !AITaskDesk.shared.handles(action.name) && AssistantJournal.recordsScreenAction(action.name, tools: tools)
         let before = edits ? AssistantScreenSnapshot.take(screens.top, store: store) : nil
+        let task = AITaskDesk.shared.handles(action.name)
         guard let result = await screens.perform(action) else { return .failed("Это на этом экране не получилось".tr) }
         guard result.ok else { return .failed(result.title) }
+        if task { return .made(Made(outcome: result, did: .shown)) }
         let quiet = AssistantToolCatalog.isQuery(action.name, in: tools)
         if studio { return .made(Made(outcome: result, did: quiet ? nil : .shown, undo: result.undoable ? .studio : nil, name: result.title)) }
         if let before, let undo = before.finish(store: store) {
@@ -1438,6 +1444,8 @@ import os
         next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" }
         next.results = AssistantLimits.results(results)
         next.spoken = spoken
+        // Картинку она уже видела в первом круге.
+        next.picture = nil
         // Одна фраза — одно списание: сервер узнаёт второй круг по ключу первого; у него самого свой ключ (для повтора).
         next.parentKey = request.requestKey
         next.requestKey = UUID().uuidString
@@ -1664,7 +1672,7 @@ import os
         // Инструменты экрана, общие и студии (студию Ника откроет сама), без повторов, не больше 90.
         var tools: [AssistantTool] = []
         var names = Set<String>()
-        for tool in (top?.tools ?? []) + AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
+        for tool in AITaskDesk.shared.tools + (top?.tools ?? []) + AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
             guard tools.count < 90, names.insert(tool.name).inserted else { continue }
             tools.append(tool)
         }
@@ -1775,6 +1783,13 @@ import os
         switch risk {
         case .render: return renderPrice() != .free
         case .cineTour: return false
+        // Бесплатное начинаем сразу; нельзя начать или уже идёт — скажет сам экран, спрашивать не о чем.
+        case .task:
+            guard let task = AITaskDesk.shared.top, task.blocked == nil, !task.running else { return false }
+            switch task.price {
+            case .credits, .pack: return true
+            default: return false
+            }
         default: return true
         }
     }
@@ -1897,6 +1912,10 @@ import os
             return credits > 0 ? String(format: "сделать рендер за %@".tr, CreditsText.count(credits)) : "сделать рендер из пакета".tr
         case .cineTour:
             return "снять видеоролик прогулки".tr
+        case .task:
+            let task = AITaskDesk.shared.top, title = task?.title ?? ""
+            guard let price = task?.priceText else { return String(format: "начать: %@".tr, title) }
+            return String(format: "начать: %@ — %@".tr, title, price)
         }
     }
 
@@ -1973,6 +1992,35 @@ import os
         held.declined = "Хорошо, не снимаю.".tr
         let state = NikaCall.State.price("Видеоролик".tr + " · " + price, button: "Сделать".tr + " · " + price)
         await ask(Question(spoken: words, state: state, held: held), noted: true, turn: mine)
+    }
+
+    /// Функция на экране прочитала загруженное и ответила, как поняла задание: Ника говорит это вслух и спрашивает, начинать ли.
+    /// Её закрыли — человек читает то же самое на экране сам. `detail` — цена, строкой под вопросом.
+    func askTask(_ words: String, detail: String, start: @escaping () -> Void) {
+        guard stage.size != .orb, !sampleMode, held == nil else { return }
+        Task { await askingTask(words, detail: detail, start: start) }
+    }
+
+    private func askingTask(_ words: String, detail: String, start: @escaping () -> Void) async {
+        _ = await waitUntil(seconds: 6) { self.stage.busy == .no }
+        guard stage.size != .orb, held == nil else { return }
+        let mine = turn
+        var held = Held(act: { [weak self] in
+            start()
+            await self?.begun()
+        })
+        held.declined = "Хорошо, не начинаю. Скажите, что поправить.".tr
+        let state = NikaCall.State.confirm("Начинаем?", detail: detail, yes: "Начать")
+        await ask(Question(spoken: words + " " + "Начинаем?".tr, state: state, held: held), noted: true, turn: mine)
+    }
+
+    private func begun() async {
+        let mine = turn, words = "Начинаю расчёт".tr
+        Haptics.success()
+        appendAssistant(words)
+        send(.did(.shown, words, detail: "", undo: false))
+        await say(words)
+        replied(mine)
     }
 
     /// Съёмку начал её экран; ход виден там и на плашке задач.

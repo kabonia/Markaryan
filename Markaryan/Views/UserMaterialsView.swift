@@ -303,7 +303,7 @@ struct UserMaterialsView: View {
         guard let item, recognizing == nil else { return }
         picked = nil
         problem = nil
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) else {
+        guard let data = await item.seenByNika(), let image = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }

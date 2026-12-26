@@ -29,6 +29,7 @@ struct DesignRequestSheet: View {
     @State private var example: RoomExample?
     @State private var tastes: [String] = []
     @State private var skipped: Set<String> = []
+    @StateObject private var task = AITask()
 
     private let purposes = ["Санузел", "Кухня", "Кухня‑гостиная", "Гостиная", "Спальня", "Детская", "Кабинет", "Прихожая", "Студия", "Терраса"]
     private var chosen: RoomKind? { RoomKind.keyword(purpose) }
@@ -36,6 +37,7 @@ struct DesignRequestSheet: View {
     private var styleName: String? { style?.title ?? example?.style }
 
     var body: some View {
+        let _ = task.now("Дизайн комнаты".tr, price: onlySimple ? .free : gate.price, blocked: submitReason, running: false) { asked() }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if !examples.isEmpty { exampleBlock }
@@ -45,9 +47,7 @@ struct DesignRequestSheet: View {
                     if let style, plan != nil, store.photorealAvailable { myRoom(style) }
                 }
                 DesignBlock(title: "Пожелания", value: "по желанию") {
-                    TextField((chosen == .bathroom ? "Например: душ вместо ванны, место под стиральную машину" : "Например: рабочее место у окна, кровать 180 см").tr,
-                              text: $wishes, axis: .vertical)
-                        .lineLimit(2...6).padding(14).fieldSurface()
+                    WishField(example: (chosen == .bathroom ? "Например: душ вместо ванны, место под стиральную машину" : "Например: рабочее место у окна, кровать 180 см").tr, text: $wishes)
                     if !tastes.isEmpty { tasteChips }
                 }
             }
@@ -57,7 +57,8 @@ struct DesignRequestSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .maketPinned { bottom }
-        .pageTitle("Сделать дизайн").helperScreen("Сделать дизайн")
+        .pageTitle("Сделать дизайн").helperScreen("Сделать дизайн", details: "Комната: \(purpose.isEmpty ? "не выбрана" : purpose). Стиль: \(styleName ?? "не выбран").")
+        .aiTask(task, words: $wishes)
         .windowBar { dismiss() }
         .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: style?.title ?? "Рендер") }
         .holdsScreen(styleName != nil || !wishes.isEmpty)
@@ -250,6 +251,21 @@ struct DesignRequestSheet: View {
         case .retry: Task { await billing.refreshBalance() }
         case .wait: break
         case .run: submit(simple: false)
+        }
+    }
+
+    /// То же самое голосом: Ника называет цену и начинает после «да».
+    private func asked() -> AssistantOutcome {
+        guard !onlySimple else { return AITask.started("Дизайн комнаты".tr) { submit(simple: true) } }
+        let gate = self.gate
+        switch gate.action {
+        case .run: return AITask.started("Дизайн комнаты".tr) { submit(simple: false) }
+        case .topUp:
+            press(gate)
+            return AssistantScreenText.failed("Не хватает кредитов".tr)
+        case .retry, .wait:
+            press(gate)
+            return AssistantScreenText.failed(gate.note ?? "Баланс ещё загружается — скажите ещё раз через пару секунд".tr)
         }
     }
 

@@ -299,6 +299,42 @@ struct DocJobStatus: Decodable {
     var result: DocEstimateResult?
     /// Оценка перед запуском (статус «quoted»): позиции, листы и цена.
     var quote: DocEstimateQuote?
+    /// Что сервер увидел в файлах и как понял задание — до оплаты.
+    var brief: DocBrief?
+}
+
+/// «Вижу в файле…», «Сделаю так…» — ответ до расчёта: человек проверяет его и поправляет голосом.
+struct DocBrief: Decodable, Hashable {
+    var seen = ""
+    var plan: [String] = []
+    /// Что из задания этим расчётом не сделать.
+    var cannot: [String] = []
+    /// Не больше двух уточнений.
+    var questions: [String] = []
+
+    private enum CodingKeys: String, CodingKey { case seen, plan, cannot, questions }
+
+    init(seen: String = "", plan: [String] = [], cannot: [String] = [], questions: [String] = []) {
+        self.seen = seen
+        self.plan = plan
+        self.cannot = cannot
+        self.questions = questions
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seen = (try? c.decode(String.self, forKey: .seen)) ?? ""
+        plan = (try? c.decode([String].self, forKey: .plan)) ?? []
+        cannot = (try? c.decode([String].self, forKey: .cannot)) ?? []
+        questions = (try? c.decode([String].self, forKey: .questions)) ?? []
+    }
+
+    /// Одной речью — для Ники: «Вижу смету на кухню и санузел. Посчитаю только материалы. Кухню не считаю.»
+    var spoken: String {
+        let all = [seen] + plan + cannot
+        return all.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            .map { ".!?…".contains($0.last ?? ".") ? $0 : $0 + "." }.joined(separator: " ")
+    }
 }
 
 /// «Считаем позиции…»: что нашлось в документах и сколько стоит смета — до списания. Цена — по числу позиций, а не
@@ -390,8 +426,13 @@ struct DocAttachment: Identifiable {
     /// Excel workbook (.xlsx) as is: the server reads every sheet.
     var xlsx: Data? = nil
     var preview: UIImage? = nil
+    /// Содержимое словами — для Ники и подписи «строк с числами»; на сервер отдельно не уходит, в черновик не пишется.
+    var words = ""
     var summary: String {
-        if let xlsx { return "таблица Excel".tr + " · " + ByteCountFormatter.string(fromByteCount: Int64(xlsx.count), countStyle: .file) }
+        if let xlsx {
+            let rows = SheetText.rows(words)
+            return "таблица Excel".tr + " · " + (rows > 0 ? String(format: "строк с числами: %lld".tr, rows) : ByteCountFormatter.string(fromByteCount: Int64(xlsx.count), countStyle: .file))
+        }
         if pages.isEmpty { return String(format: "текст · %lld зн.".tr, text.count) }
         guard AppLanguage.isRussian else { return String(format: "Листов: %lld".tr, pages.count) }
         let n = pages.count % 100, last = pages.count % 10
@@ -429,6 +470,17 @@ struct DocAttachment: Identifiable {
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let jpeg = resized.jpegData(compressionQuality: 0.65) else { return nil }
         return DocAttachment(name: name, kind: kind, pages: [DocPage(image: jpeg, text: "")], preview: resized)
+    }
+
+    /// Прочитать содержимое и по нему же решить, что это за документ: человеку не нужно выбирать вид самому. Не на главном потоке.
+    func read(sorts: Bool = true) -> DocAttachment {
+        var doc = self
+        doc.words = xlsx.flatMap { try? SheetText.xlsx($0) } ?? (text.isEmpty ? pages.map(\.text).joined(separator: "\n") : text)
+        if doc.preview == nil, !doc.words.isEmpty { doc.preview = SheetPages.render(doc.words, title: name, limit: 1).first }
+        guard sorts else { return doc }
+        let found = DocReading.classify(name: name, text: doc.words)
+        if found.confidence == .high || found.confidence == .medium, let kind = DocKind(rawValue: found.type.serverKind) { doc.kind = kind }
+        return doc
     }
 
     var payload: [String: Any] {
@@ -724,17 +776,36 @@ final class DocEstimateCenter: ObservableObject {
 
     /// Ответ «Считаем позиции…»: оценка (ничего не списано) или — старый сервер, который оценок не знает, — уже запущенная смета.
     enum QuoteAnswer {
-        case quoted(id: String, quote: DocEstimateQuote)
+        case quoted(id: String, quote: DocEstimateQuote, brief: DocBrief?)
         case started(id: String)
     }
 
     /// «Считаем позиции…»: документы уходят на сервер, он сортирует листы (где объёмы, где титул и общие данные) и
     /// считает позиции — бесплатно; цена — по позициям. Документы ждут «Запустить» на сервере, второй раз их не шлём.
-    func quote(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) async throws -> QuoteAnswer {
+    /// `wish` — задание человека. `from` — прежняя оценка этих же документов: поменяли только слова — файлы второй раз не шлём.
+    func quote(title: String, city: String, text: String, wish: String = "", docs: [DocAttachment], options: DocEstimateResult.Options, from previous: String? = nil) async throws -> QuoteAnswer {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
-        var body = Self.body(title: title, city: city, text: text, docs: docs, options: options)
+        let hears = BillingCenter.shared.me?.smetaHearsWish == true
+        // Прежний сервер отдельного задания не знает: дописываем к списку работ — так он хотя бы прочитает его как пожелание.
+        let told = hears || wish.isEmpty ? text : [text, "Пожелания: " + wish].filter { !$0.isEmpty }.joined(separator: "\n")
+        var body = Self.body(title: title, city: city, text: told, docs: docs, options: options)
         body["quote"] = true
-        var status = try await Self.send(base, "v1/ai/smeta", body: body, timeout: 180)
+        if hears {
+            body["brief"] = true
+            body["wish"] = wish
+        }
+        var status: DocJobStatus
+        if hears, let previous {
+            var short = body
+            short["docs"] = nil
+            short["text"] = nil
+            short["from"] = previous
+            do { status = try await Self.send(base, "v1/ai/smeta", body: short, timeout: 60) } catch let error as DocEstimateError where error.docsGone {
+                status = try await Self.send(base, "v1/ai/smeta", body: body, timeout: 180)
+            }
+        } else {
+            status = try await Self.send(base, "v1/ai/smeta", body: body, timeout: 180)
+        }
         // Старый сервер не знает оценок и сразу запустил смету — дальше как раньше.
         if status.status == "running" { return .started(id: begin(status.id, title: title, options: options)) }
         let deadline = Date().addingTimeInterval(240)
@@ -743,7 +814,7 @@ final class DocEstimateCenter: ObservableObject {
             let (data, response) = try await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(status.id)", timeout: 20))
             status = try Self.decode(data, response)
         }
-        if status.status == "quoted", let quote = status.quote { return .quoted(id: status.id, quote: quote) }
+        if status.status == "quoted", let quote = status.quote { return .quoted(id: status.id, quote: quote, brief: status.brief) }
         if status.status == "running" { return .started(id: begin(status.id, title: title, options: options)) }
         throw DocEstimateError.server(AIErrorText.localized(status.error ?? "Не удалось посчитать позиции. Попробуйте ещё раз.", status: 500))
     }
@@ -971,7 +1042,7 @@ final class DocEstimateCenter: ObservableObject {
         let code = WaitAnswer.status(data, http: (response as? HTTPURLResponse)?.statusCode ?? 0)
         guard (200...299).contains(code) else {
             let text = AIErrorText.server(data, status: code)
-            throw code == 402 ? DocEstimateError.credits(text) : DocEstimateError.server(text)
+            throw code == 402 ? DocEstimateError.credits(text) : code == 410 ? DocEstimateError.gone(text) : DocEstimateError.server(text)
         }
         return try JSONDecoder().decode(DocJobStatus.self, from: data)
     }
@@ -982,14 +1053,17 @@ enum DocEstimateError: LocalizedError {
     case server(String)
     /// 402 — не хватает кредитов: ничего не списано, рядом с ошибкой — «Пополнить».
     case credits(String)
+    /// 410 — оценка или её документы на сервере уже удалены: отправить их ещё раз.
+    case gone(String)
     var errorDescription: String? {
         switch self {
         case .noServer: "Смета по документам считается на сервере приложения — он не подключён в этой сборке."
-        case .server(let message), .credits(let message): message
+        case .server(let message), .credits(let message), .gone(let message): message
         }
     }
 
     var needsTopUp: Bool { if case .credits = self { return true } else { return false } }
+    var docsGone: Bool { if case .gone = self { return true } else { return false } }
 }
 
 // MARK: - Таблица для Excel: один писатель на всё приложение

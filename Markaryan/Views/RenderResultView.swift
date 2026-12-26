@@ -308,7 +308,7 @@ private struct PlaceEditSheet: View {
     private func recognize(_ value: PhotosPickerItem?) async {
         guard let value else { return }
         picked = nil
-        guard let data = try? await value.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+        guard let data = await value.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }

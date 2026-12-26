@@ -494,6 +494,14 @@ swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/HomeHous
 swiftc -swift-version 5 -O "$CORE/OwnTexture.swift" Tests/OwnTexture/main.swift -o "$OUT/markaryan-own-texture-tests"
 "$OUT/markaryan-own-texture-tests"
 
+# Excel и Word словами на телефоне: архив, распаковка, листы и таблицы, испорченные файлы.
+swiftc -swift-version 5 -O "$CORE/SheetText.swift" Tests/SheetText/main.swift -o "$OUT/markaryan-sheet-text-tests"
+"$OUT/markaryan-sheet-text-tests"
+
+# Что видит Ника: загруженное, функция и её задание, надписи экрана — слова и пределы.
+swiftc -swift-version 5 -O "$CORE/NikaSight.swift" Tests/NikaSight/main.swift -o "$OUT/markaryan-nika-sight-tests"
+"$OUT/markaryan-nika-sight-tests"
+
 # Башня сметы и линейка‑ползунок: проекция, порядок, куда нажали, деления.
 swiftc -swift-version 5 -O "$CORE/CostTower.swift" Tests/CostTower/main.swift -o "$OUT/markaryan-cost-tower-tests"
 "$OUT/markaryan-cost-tower-tests"

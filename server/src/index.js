@@ -322,7 +322,7 @@ export function pricingTable(installId, { attested = true } = {}) {
     priceEstimateBy: Array.from({ length: 41 }, (_, n) => (n ? pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(n)) : 0)),
     // Смета по документам — по числу позиций, а не по листам: «от» (короткий перечень на 10 позиций) и оценка перед
     // запуском (POST /v1/ai/smeta {quote: true}) — приложение показывает позиции и цену до списания.
-    smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true,
+    smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true, smetaWish: true,
     gpu: { rubPerMin: pricing.GPU_RUB_PER_MIN, photo3dBaseMin: 3, photo3dMinPerImage: 0.17, walkRubPerFrame: 0.5, walkRubPerTask: 1.5 },
   };
 }
@@ -1201,7 +1201,7 @@ async function handle(req, res) {
       if (input?.quote === true) {
         // Оценка бесплатна: сортировка листов — за счёт сервера, её держит дневной лимит.
         limitConsume('smetaQuote', installId, ip);
-        try { return send(res, 200, smetaView(smeta.quote(input, installId), installId)); } catch (error) { limitRefund('smetaQuote', installId, ip); throw error; }
+        try { return send(res, 200, smetaView(smeta.quote(input, installId, { lang: appLanguage(req) }), installId)); } catch (error) { limitRefund('smetaQuote', installId, ip); throw error; }
       }
       // Text and Excel are paid by size too: every 6 000 characters count as a sheet.
       const textChars = String(input?.text || '').length + docs.reduce((t, d) => t + String(d?.text || '').length + (typeof d?.xlsx === 'string' ? (() => { try { return xlsxToText(d.xlsx).length; } catch { return 0; } })() : 0), 0);
@@ -1285,7 +1285,7 @@ async function handle(req, res) {
   }
   if (req.method !== 'POST') return send(res, 405, { error: 'Метод не поддерживается.' });
   // Рендер по рецепту везёт до 8 образцов рядом с кадром — ему тело побольше; помощнику и озвучке хватает малого.
-  const BODY_LIMITS = { '/v1/ai/image-edit': Math.max(config.maxBodyBytes, 32 * 1024 * 1024), '/v1/ai/assistant': 512 * 1024, '/v1/ai/tts': 64 * 1024 };
+  const BODY_LIMITS = { '/v1/ai/image-edit': Math.max(config.maxBodyBytes, 32 * 1024 * 1024), '/v1/ai/assistant': 1536 * 1024, '/v1/ai/tts': 64 * 1024 };
   const body = await readBody(req, BODY_LIMITS[url.pathname] ?? config.maxBodyBytes);
   // Язык ответа ИИ — как у приложения (X-App-Language); по умолчанию — русский.
   const lang = appLanguage(req);

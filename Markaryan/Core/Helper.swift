@@ -93,6 +93,12 @@ struct HelperMessage: Identifiable {
         setScreen(title, details: details)
     }
 
+    /// На экране что‑то поменялось: место в стопке прежнее. Ушедший экран не возвращается.
+    func refreshScreen(_ id: UUID, title: String, details: String) {
+        guard shownScreens.update(.init(id: id, title: title, details: details)) else { return }
+        setScreen(title, details: details)
+    }
+
     /// Экран ушёл: был верхним — помощник снова смотрит на тот, что под ним; под ним ничего — ни на какой (а не на ушедший).
     func hideScreen(_ id: UUID) {
         guard shownScreens.hide(id) else { return }
@@ -549,6 +555,8 @@ private struct HelperScreenModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { HelperCenter.shared.showScreen(id, title: title, details: details) }
+            // Загрузили файл, поменяли комнату — Ника знает об этом сразу, а не то, что было при открытии.
+            .onChange(of: title + "\u{0}" + details) { _, _ in HelperCenter.shared.refreshScreen(id, title: title, details: details) }
             .onDisappear { HelperCenter.shared.hideScreen(id) }
     }
 }

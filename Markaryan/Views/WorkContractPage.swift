@@ -739,6 +739,7 @@ struct ContractSigningSheet: View {
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
             guard case .success(let url) = result else { return }
+            NikaEyes.shared.saw(url)
             attach(file: url)
         }
     }
@@ -767,7 +768,7 @@ struct ContractSigningSheet: View {
         problem = nil
         var pages: [Data] = []
         for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self), let page = await ContractScan.page(data) { pages.append(page) }
+            if let data = await item.seenByNika(), let page = await ContractScan.page(data) { pages.append(page) }
         }
         working = false
         if pages.count == items.count {

@@ -117,7 +117,7 @@ struct QuoteCheckView: View {
                     Spacer(minLength: 0)
                     MaketInfoButton("Как проверяем", text: "ИИ читает строки сметы и ищет в вашем городе такие же материалы и работы. Рядом с ценой — ссылка на предложение. Это ориентир: цена мастера зависит от сложности, срока и гарантии.")
                 }
-                SourcePicker(camera: "Снять смету", limit: QuoteReading.maxPages, files: true, pick: add)
+                SourcePicker(camera: "Снять смету", limit: QuoteReading.maxPages, files: true, tables: true, pick: add)
             }
             .padding(16).softCard()
             past
@@ -125,7 +125,7 @@ struct QuoteCheckView: View {
             VStack(alignment: .leading, spacing: 12) {
                 PageStrip(images: pages.map(\.image)) { index in withAnimation(.snappy) { _ = pages.remove(at: index) } }
                 if pages.count < QuoteReading.maxPages {
-                    SourcePicker(camera: "Снять", limit: QuoteReading.maxPages - pages.count, files: true, more: "Добавить страницу", pick: add)
+                    SourcePicker(camera: "Снять", limit: QuoteReading.maxPages - pages.count, files: true, tables: true, more: "Добавить страницу", pick: add)
                 } else {
                     Text("Четыре страницы — больше за раз не берём.").font(.subheadline).foregroundStyle(Theme.muted)
                 }
@@ -184,7 +184,7 @@ struct QuoteCheckView: View {
             PageStrip(images: images(record))
             if let failure { FailureNote(failure) }
             if failure?.needsNewPhotos == true {
-                SourcePicker(camera: "Снять ещё раз", gallery: "Другие фото", limit: QuoteReading.maxPages, files: true) { picked in
+                SourcePicker(camera: "Снять ещё раз", gallery: "Другие фото", limit: QuoteReading.maxPages, files: true, tables: true) { picked in
                     replacing = record.id
                     withAnimation(.snappy) { pages = Array(picked.prefix(QuoteReading.maxPages)); current = nil }
                 }

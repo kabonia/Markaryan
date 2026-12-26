@@ -58,7 +58,7 @@ struct DocEstimateProgressCard: View {
 
 // MARK: - «По документам»: новая смета
 
-/// Чертежи, задание, таблица или список работ → сначала бесплатный подсчёт позиций и цена → «Сделать смету».
+/// Файл → задание голосом → «Вижу в файле… Сделаю так…» и цена (бесплатно) → «Начать расчёт». Файла нет — работы словами.
 /// Всё введённое лежит в черновике: вышли, позвонили, смета не посчиталась — файлы на месте.
 struct DocEstimateNewView: View {
     @EnvironmentObject private var store: AppStore
@@ -87,9 +87,20 @@ struct DocEstimateNewView: View {
     /// Цена перед запуском и номер задания, которое её ждёт.
     @State private var quote: DocEstimateQuote?
     @State private var quoteID: String?
+    /// Что увидели в файле и как поняли задание; поменяли файл или слова — спрашиваем заново.
+    @State private var brief: DocBrief?
+    /// Задание: голосом или словами, здесь или Нике.
+    @StateObject private var task = AITask()
+    /// Последняя оценка и для каких файлов она: поменяли только слова — файлы второй раз не шлём.
+    @State private var known: (id: String, files: String)?
+    /// Пока читали, задание поменяли: прочитать ещё раз.
+    @State private var again = false
+    /// Начать просили Нику: как поняла и цену говорит она.
+    @State private var byVoice = false
     /// Не хватает кредитов: цена остаётся, рядом — «Пополнить».
     @State private var needsTopUp = false
     @State private var proOpen = false
+    @State private var worksOpen = false
     /// Черновик прочитан: до этого не пишем.
     @State private var opened = false
     /// Файлы прошлой сметы не нашлись.
@@ -105,11 +116,13 @@ struct DocEstimateNewView: View {
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var hasInput: Bool { !docs.isEmpty || words.count > 10 }
     private var problem: String? {
+        if reading { return "Читаем файлы…" }
         if !hasInput { return "Загрузите документ или опишите работы словами" }
         return store.priceCity.searchBlock
     }
 
     var body: some View {
+        let _ = task.now("Смета по документам".tr, price: voicePrice, blocked: launched == nil ? problem : nil, running: busy || counting || launched != nil) { startByVoice() }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let launched { launchedCard(launched) } else { form }
@@ -121,17 +134,18 @@ struct DocEstimateNewView: View {
         .maketPinned { if launched == nil { bar } }
         .screenBackground()
         .pageTitle("По документам").featureIntro(.docEstimate)
-        .helperScreen("Смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
+        .helperScreen(Self.screen, details: seen)
+        .aiTask(task)
         .showsResult(launched.map { ResultAddress(.estimate, id: $0) })
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: docs.count)
-        .fileImporter(isPresented: $importing, allowedContentTypes: Self.fileTypes, allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await add(urls) } }
         }
         .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
         .onChange(of: shot) { _, image in if let image { shot = nil; Task { await addShot(image) } } }
         .onChange(of: photos) { _, items in Task { await addPhotos(items) } }
         // Цена — для этих документов и настроек: что‑то поменяли — посчитать заново.
-        .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil; needsTopUp = false }
+        .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil; brief = nil; needsTopUp = false }
         .task(id: draftKey) { await saveSoon() }
         .onAppear(perform: openDraft)
         .onDisappear { saveDraft() }
@@ -139,24 +153,34 @@ struct DocEstimateNewView: View {
         .task { if billing.me == nil { await billing.refresh() } }
     }
 
-    private static let fileTypes: [UTType] = {
-        var types: [UTType] = [.pdf, .image, .plainText, .commaSeparatedText, .rtf, .spreadsheet]
-        types.append(contentsOf: ["org.openxmlformats.spreadsheetml.sheet", "com.microsoft.excel.xls"].compactMap { UTType($0) })
-        return types
-    }()
+    private static let screen = "Смета по документам"
+
+    /// Для Ники: что на экране, живьём.
+    private var seen: String {
+        var lines = ["Документов: \(docs.count), листов: \(pages)."]
+        lines += docs.map { "«\($0.name)» — \($0.kind.title), \($0.summary)" }
+        if !words.isEmpty { lines.append("Работы словами: " + words) }
+        lines.append("Город цен: " + store.priceCity.city)
+        if let brief { lines.append("Прочитано, расчёт ещё не начат. " + brief.spoken + (brief.questions.isEmpty ? "" : " Уточнить: " + brief.questions.joined(separator: " "))) }
+        if let quote { lines.append("Позиций: \(quote.positions). " + (priceText(quote) ?? "")) }
+        if launched != nil { lines.append("Расчёт идёт.") }
+        return lines.joined(separator: "\n")
+    }
 
     // MARK: Черновик
 
     private func openDraft() {
         guard !opened else { return }
         if let job, title.isEmpty, let old = center.running.first(where: { $0.id == job })?.title, old != "Смета" { title = old }
-        keeper.open({ draft, folder in (draft, draft.docs.compactMap { DocAttachment($0, folder: folder) }) }) { restored in
+        keeper.open({ draft, folder in (draft, draft.docs.compactMap { DocAttachment($0, folder: folder)?.read(sorts: false) }) }) { restored in
             defer { opened = true }
             guard let (draft, files) = restored else { filesLost = job != nil; return }
             // Человек мог успеть что‑то добавить, пока черновик читался: его файлы — после прежних, а не вместо.
             docs = files + docs
+            files.forEach(show)
             if title.isEmpty { title = draft.title }
             if text.isEmpty { text = draft.text }
+            if task.wish.isEmpty { task.wish = draft.wish }
             if let mode = TaxMode(parsing: draft.taxMode) { tax = mode }
             deliveryPercent = draft.deliveryInPercent
             delivery = draft.deliveryPct
@@ -169,6 +193,7 @@ struct DocEstimateNewView: View {
         var draft = DocDraft()
         draft.title = title
         draft.text = text
+        draft.wish = task.words
         draft.docs = docs.map(\.draft)
         draft.taxMode = tax.rawValue
         draft.deliveryInPercent = deliveryPercent
@@ -192,11 +217,13 @@ struct DocEstimateNewView: View {
     }
 
     private func startOver() {
-        let old = (title: title, text: text, docs: docs)
+        let old = (title: title, text: text, docs: docs, wish: task.wish)
         keeper.restart()
-        title = ""; text = ""; docs = []; quote = nil; quoteID = nil; error = nil; filesLost = false
+        docs.forEach { NikaEyes.shared.forget($0.id) }
+        title = ""; text = ""; docs = []; task.wish = ""; quote = nil; quoteID = nil; brief = nil; error = nil; filesLost = false
         UndoCenter.shared.deleted("Файлы и список убраны".tr) {
-            title = old.title; text = old.text; docs = old.docs
+            title = old.title; text = old.text; docs = old.docs; task.wish = old.wish
+            old.docs.forEach(show)
         }
     }
 
@@ -209,24 +236,11 @@ struct DocEstimateNewView: View {
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
         }
         documentsBlock
-        workListCard
-        VStack(spacing: 0) {
-            NavigationLink { DocDecoderView() } label: {
-                MaketActionRowLabel(symbol: "character.book.closed", title: "Непонятные сокращения", detail: "ГКЛ, ППС, п.м. — переведём на простой язык", separator: true)
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            PriceCityRow(plain: true).padding(.vertical, 10)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 2).softCard()
-        if hasInput {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Как назвать смету").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                TextField("Например: дом 10×12", text: $title).padding(14).fieldSurface(14)
-            }
-            .padding(16).softCard()
-        }
-        proCard
+        if docs.isEmpty { workListCard } else { taskCard }
+        if let brief, quoteID != nil { briefCard(brief) }
         if let quote, quoteID != nil { quoteCard(quote) }
+        PriceCityRow()
+        proCard
         if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
         if hasInput { Button("Начать заново") { startOver() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet).frame(minHeight: 44) }
     }
@@ -239,7 +253,7 @@ struct DocEstimateNewView: View {
                     Image(systemName: "folder").maketFont(30, .regular, relativeTo: .title).foregroundStyle(Theme.accent).frame(height: 38).accessibilityHidden(true)
                 }
                 Text(reading ? "Читаем файлы…" : docs.isEmpty ? "Добавить файлы" : "Добавить ещё").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                if docs.isEmpty { Text("чертёж, задание, Excel, фото листа").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
+                if docs.isEmpty { Text("смета, чертёж, Excel, Word, фото листа").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
             }
             .padding(.vertical, docs.isEmpty ? 26 : 14).padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
@@ -257,11 +271,6 @@ struct DocEstimateNewView: View {
         }
         if !docs.isEmpty {
             VStack(spacing: 10) { ForEach(rows: $docs) { $doc in documentRow($doc) } }
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(String(format: "Листов: %lld из %lld. У каждого документа проверьте вид — его читают по‑своему.".tr, pages, DocAttachment.maxPages))
-                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
-            }
         }
     }
 
@@ -284,43 +293,143 @@ struct DocEstimateNewView: View {
                     let gone = doc.wrappedValue
                     let index = docs.firstIndex { $0.id == gone.id } ?? 0
                     docs.removeAll { $0.id == gone.id }
-                    UndoCenter.shared.deleted("Документ убран".tr) { docs.insert(gone, at: min(index, docs.count)) }
+                    NikaEyes.shared.forget(gone.id)
+                    UndoCenter.shared.deleted("Документ убран".tr) { docs.insert(gone, at: min(index, docs.count)); show(gone) }
                 } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel(Text(String(format: "Убрать: %@".tr, doc.wrappedValue.name)))
             }
-            HStack(spacing: 8) {
-                Text("Что это").font(.subheadline).foregroundStyle(Theme.muted)
-                Picker("Что это", selection: doc.kind) { ForEach(DocKind.allCases) { Text($0.title.tr).tag($0) } }
-                    .labelsHidden().tint(Theme.accent)
+            // Вид определяется сам; поменять его и посмотреть, что ИИ прочитает и где ловушки, можно здесь.
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("Что это").font(.subheadline).foregroundStyle(Theme.muted)
+                        Picker("Что это", selection: doc.kind) { ForEach(DocKind.allCases) { Text($0.title.tr).tag($0) } }
+                            .labelsHidden().tint(Theme.accent)
+                        Spacer(minLength: 0)
+                        MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
+                    }
+                    DocReadingCard(doc: doc)
+                }
+                .padding(.top, 8)
+            } label: {
+                Text(verbatim: String(format: "Читаем как: %@".tr, doc.wrappedValue.kind.title.tr)).font(.subheadline).foregroundStyle(Theme.inkSecondary)
             }
-            // Что ИИ в нём прочитает, что пропустить и где ловушки — без сети.
-            DocReadingCard(doc: doc)
+            .tint(Theme.accent)
         }
         .padding(14).softCard()
         .transition(.opacity)
     }
 
+    // MARK: Задание
+
+    /// Файл уже видно — теперь слова человека; дальше начинаем с ними.
+    @ViewBuilder private var taskCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AITaskCard(task: task, title: "Скажите, что сделать", note: "голосом: файл уже видно", example: "Например: посчитай только материалы, кухню не трогай", large: true,
+                       ready: ["Посчитай всё", "Только материалы", "Только работы"], asks: brief?.questions ?? []) { heard() }
+            DisclosureGroup(isExpanded: $worksOpen) {
+                workField.padding(.top, 10)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Добавить работы, которых нет в файле").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    if !worksOpen, !words.isEmpty { Text(verbatim: words).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1) }
+                }
+                .frame(minHeight: 44, alignment: .leading)
+            }
+            .tint(Theme.ink)
+        }
+        .padding(14).softCard()
+    }
+
+    /// Задание сказано — сразу читаем файл и отвечаем, как поняли: это бесплатно. Расчёт — только по кнопке.
+    private func heard() {
+        guard problem == nil else { return }
+        Task { await count() }
+    }
+
+    /// «Вижу в файле…», «Сделаю так…» — до оплаты; не так — поправить голосом.
+    private func briefCard(_ brief: DocBrief) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !brief.seen.isEmpty {
+                Label("Вижу в файле", systemImage: "eye").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                Text(verbatim: brief.seen).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            if !brief.plan.isEmpty {
+                Text("Сделаю так").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                ForEach(brief.plan, id: \.self) { briefLine($0, "checkmark", Theme.success) }
+            }
+            ForEach(brief.cannot, id: \.self) { briefLine($0, "exclamationmark.triangle", Theme.warning) }
+            ForEach(brief.questions, id: \.self) { briefLine($0, "questionmark.circle", Theme.accentDeep) }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .transition(.opacity)
+    }
+
+    private func briefLine(_ text: String, _ symbol: String, _ color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(color).frame(width: 20).accessibilityHidden(true)
+            Text(verbatim: text).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Через Нику
+
+    /// Документ на экране — Ника видит его содержимое.
+    private func show(_ doc: DocAttachment) {
+        NikaEyes.shared.saw(file: doc.name, note: doc.summary, text: doc.words, picture: doc.preview, id: doc.id, screen: Self.screen)
+    }
+
+    /// Сначала читаем бесплатно; прочитали — цена сметы.
+    private var voicePrice: AIPrice? {
+        guard let quote, quoteID != nil else { return .free }
+        if billing.me?.enabled == false { return .free }
+        return quote.packCredits == 0 ? .pack(after: 0) : .credits(quote.agreed, .upTo)
+    }
+
+    private func startByVoice() -> AssistantOutcome {
+        guard quote != nil, quoteID != nil else {
+            byVoice = true
+            Task { await count() }
+            return AssistantScreenText.done("Читаю файл и разбираю задание".tr, detail: task.words.isEmpty ? nil : task.words)
+        }
+        Task { await confirm() }
+        return AssistantScreenText.done("Начинаю расчёт".tr)
+    }
+
     private var workListCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(docs.isEmpty ? "Или напишите словами" : "Добавить словами", inCard: true)
-            Text(docs.isEmpty ? "Нет документов — перечислите, что нужно сделать." : "То, чего нет в документах: вывоз мусора, сроки, особые условия.").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $text)
-                .frame(minHeight: docs.isEmpty ? 120 : 72).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
-                .padding(8).fieldSurface(14)
-                .overlay(alignment: .topLeading) {
-                    if text.isEmpty {
-                        Text(docs.isEmpty ? "Например: дом 10×12 из газобетона, ленточный фундамент, крыша из металлочерепицы…" : "Можно оставить пустым")
-                            .font(.body).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
-                    }
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    SectionHeader("Или расскажите словами", inCard: true)
+                    Text("Нет файла — скажите или напишите, что нужно сделать.").font(.subheadline).foregroundStyle(Theme.muted)
                 }
-                .accessibilityLabel(Text("Список работ"))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                DictateButton(text: $text)
+            }
+            workField
         }
         .padding(16).softCard()
+    }
+
+    private var workField: some View {
+        TextEditor(text: $text)
+            .frame(minHeight: docs.isEmpty ? 120 : 72).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
+            .padding(8).fieldSurface(14)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(docs.isEmpty ? "Например: дом 10×12 из газобетона, ленточный фундамент, крыша из металлочерепицы…" : "Можно оставить пустым")
+                        .font(.body).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
+                }
+            }
+            .accessibilityLabel(Text("Список работ"))
     }
 
     private var proCard: some View {
         DisclosureGroup(isExpanded: $proOpen) {
             VStack(alignment: .leading, spacing: 12) {
+                Text("Как назвать смету").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                TextField("Например: дом 10×12", text: $title).padding(14).fieldSurface(14)
                 SmetaTaxRow(tax: tax) { tax = $0 }
                 Toggle("Доставка — % от материалов", isOn: $deliveryPercent.animation())
                 if deliveryPercent {
@@ -330,18 +439,24 @@ struct DocEstimateNewView: View {
                         .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Stepper(String(format: "Непредвиденные: %lld %%".tr, Int(contingency)), value: $contingency, in: 0...20)
+                NavigationLink { DocDecoderView() } label: {
+                    MaketActionRowLabel(symbol: "character.book.closed", title: "Непонятные сокращения", detail: "ГКЛ, ППС, п.м. — переведём на простой язык", separator: false)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
             .font(.subheadline).foregroundStyle(Theme.ink).padding(.top, 10)
-        } label: { SmetaFoldLabel(symbol: "percent", title: "Для сметчика — можно не трогать", detail: "налоги, доставка, запас") }
+        } label: { SmetaFoldLabel(symbol: "percent", title: "Название и налоги — можно не трогать", detail: "доставка, запас, сокращения") }
             .disclosureCard()
     }
 
     /// Всё, от чего зависит цена на сервере (документы, текст, город и настройки сметы).
     private var quoteInputs: String {
-        let files = docs.map { "\($0.id)\($0.kind.rawValue)" }.joined(separator: ",")
         let numbers = "\(deliveryPercent)|\(delivery)|\(contingency)"
-        return [files, text, title, store.priceCity.city, tax.rawValue, numbers].joined(separator: "|")
+        return [filesKey, task.words, title, store.priceCity.city, tax.rawValue, numbers].joined(separator: "|")
     }
+
+    /// Файлы и список работ: пока они те же, сервер помнит их сам.
+    private var filesKey: String { docs.map { "\($0.id)\($0.kind.rawValue)" }.joined(separator: ",") + "|" + text }
 
     // MARK: Цена и запуск
 
@@ -375,14 +490,14 @@ struct DocEstimateNewView: View {
     @ViewBuilder private var bar: some View {
         VStack(spacing: 8) {
             if counting {
-                HStack(spacing: 10) { ProgressView(); Text("Считаем позиции в документах…").font(.subheadline).foregroundStyle(Theme.muted) }.frame(minHeight: 44)
+                HStack(spacing: 10) { ProgressView(); Text(docs.isEmpty ? "Считаем позиции…" : "Читаем файл и разбираем задание…").font(.subheadline).foregroundStyle(Theme.muted) }.frame(minHeight: 44)
             } else if let quote, quoteID != nil {
                 if let price = priceText(quote) { Text(price).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center) }
                 if needsTopUp { PlaceLink(place: .credits) { MaketButtonFace(title: "Пополнить", icon: "plus.circle", kind: .second) }.buttonStyle(PressScaleStyle(scale: 0.98)) }
-                PrimaryButton(title: busy ? "Запускаем…" : "Сделать смету", icon: "sparkles") { Task { await confirm() } }.disabled(busy)
+                PrimaryButton(title: busy ? "Запускаем…" : "Начать расчёт", icon: "sparkles") { Task { await confirm() } }.disabled(busy)
             } else {
-                Text("Сначала посчитаем позиции и покажем цену — это бесплатно").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                PrimaryButton(title: "Посчитать", icon: "function") { Task { await count() } }.maketDisabled(busy ? "Читаем файлы…" : problem, dims: false)
+                Text(docs.isEmpty ? "Сначала посчитаем позиции и покажем цену — это бесплатно" : "Сначала прочитаем файл и скажем, как поняли, — это бесплатно").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                PrimaryButton(title: docs.isEmpty ? "Посчитать" : "Прочитать файл", icon: docs.isEmpty ? "function" : "eye") { Task { await count() } }.maketDisabled(busy ? "Читаем файлы…" : problem, dims: false)
                 if hasInput, store.priceCity.searchBlock != nil {
                     PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44)
                 }
@@ -412,14 +527,20 @@ struct DocEstimateNewView: View {
             let ext = url.pathExtension.lowercased()
             if ext == "xlsx" || ext == "xlsm" {
                 if let data = try? Data(contentsOf: url), data.count < 25_000_000 {
-                    docs.append(DocAttachment(name: name, kind: DocKind.guess(name) == .other ? .smeta : DocKind.guess(name), xlsx: data))
+                    await append(DocAttachment(name: name, kind: DocKind.guess(name) == .other ? .smeta : DocKind.guess(name), xlsx: data))
                 } else { error = String(format: "Не удалось открыть «%@» (файл больше 25 МБ?).".tr, name) }
             } else if ext == "xls" {
                 error = String(format: "«%@» — старый формат .xls. Сохраните его в Excel как .xlsx и загрузите снова.".tr, name)
+            } else if ext == "docx" {
+                if let data = try? Data(contentsOf: url), data.count < 25_000_000, let content = FileWords.words(data, ext: ext), !content.isEmpty {
+                    await append(DocAttachment(name: name, kind: DocKind.guess(name) == .other ? .tz : DocKind.guess(name), text: content))
+                } else { error = String(format: "Не удалось открыть «%@».".tr, name) }
+            } else if ["doc", "numbers", "pages", "ods", "odt"].contains(ext) {
+                error = String(format: "«%@» — сохраните его как PDF, Word (.docx) или Excel (.xlsx) и загрузите снова.".tr, name)
             } else if type?.conforms(to: .pdf) == true {
                 let budget = DocAttachment.maxPages - pages
                 let parsed = await Task.detached(priority: .userInitiated) { DocAttachment.fromPDF(url, pageBudget: budget) }.value
-                if let doc = parsed { docs.append(doc) }
+                if let doc = parsed { await append(doc) }
                 else { error = String(format: "Не удалось открыть «%@» или исчерпан лимит листов: %lld.".tr, name, DocAttachment.maxPages) }
             } else if type?.conforms(to: .image) == true, pages < DocAttachment.maxPages {
                 let kind = DocKind.guess(name)
@@ -427,18 +548,26 @@ struct DocEstimateNewView: View {
                     guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
                     return DocAttachment.fromImage(image, name: name, kind: kind)
                 }.value
-                if let doc = parsed { docs.append(doc) }
+                if let doc = parsed { await append(doc) }
                 else { error = String(format: "Не удалось открыть «%@».".tr, name) }
             } else if ext == "rtf", let rich = try? NSAttributedString(url: url, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) {
                 let content = rich.string
-                if !content.isEmpty { docs.append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
+                if !content.isEmpty { await append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
             } else if !["txt", "csv", "md", "json", "xml", "tsv", ""].contains(ext) && type?.conforms(to: .text) != true {
-                error = String(format: "«%@» — формат не поддерживается. Подойдут PDF, Excel (.xlsx), фото и текст.".tr, name)
+                error = String(format: "«%@» — формат не поддерживается. Подойдут PDF, Excel (.xlsx), Word (.docx), фото и текст.".tr, name)
             } else if let data = try? Data(contentsOf: url) {
                 let content = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) ?? ""
-                if !content.isEmpty { docs.append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
+                if !content.isEmpty { await append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
             }
         }
+    }
+
+    /// Документ готов: прочитали, определили вид, показали человеку и Нике.
+    private func append(_ doc: DocAttachment) async {
+        let ready = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: doc.read()) }.value.value
+        error = nil
+        docs.append(ready)
+        show(ready)
     }
 
     private static let hasCamera = UIImagePickerController.isSourceTypeAvailable(.camera)
@@ -466,7 +595,10 @@ struct DocEstimateNewView: View {
     private func addSheet(_ image: UIImage, kind: DocKind) async {
         let name = String(format: "Фото листа %lld".tr, docs.count + 1)
         let parsed = await Task.detached(priority: .userInitiated) { DocAttachment.fromImage(image, name: name, kind: kind) }.value
-        if let parsed { docs.append(parsed) } else { error = "Фото не открылось. Снимите лист ещё раз." }
+        guard let parsed else { error = "Фото не открылось. Снимите лист ещё раз."; return }
+        docs.append(parsed)
+        // Надписи на фото листа читаем на телефоне — Ника видит, что на нём.
+        NikaEyes.shared.saw(photo: image, name: parsed.name, id: parsed.id, screen: Self.screen)
     }
 
     private func addPhotos(_ items: [PhotosPickerItem]) async {
@@ -491,19 +623,30 @@ struct DocEstimateNewView: View {
     /// «Посчитать»: сервер считает позиции и цену — ничего не списано. Старый сервер цены до запуска не знает и сразу
     /// запускает смету.
     private func count() async {
+        guard !counting else { again = true; return }
         counting = true; error = nil; needsTopUp = false
-        defer { counting = false }
-        let asked = quoteInputs
+        defer {
+            counting = false
+            if again { again = false; Task { await count() } }
+        }
+        let asked = quoteInputs, files = filesKey
         do {
-            let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.priceCity.city, text: text, docs: docs, options: options)
+            let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.priceCity.city, text: text, wish: task.words,
+                                                                  docs: docs, options: options, from: known?.files == files ? known?.id : nil)
             switch answer {
-            case .quoted(let id, let found):
-                // Пока считали, документы или настройки поменяли: цена — уже не для них.
-                guard asked == quoteInputs else { error = "Вы поменяли документы или настройки. Посчитайте ещё раз — это бесплатно."; return }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { quote = found; quoteID = id }
+            case .quoted(let id, let found, let understood):
+                known = (id, files)
+                // Пока читали, задание, документы или настройки поменяли: ответ — уже не для них, читаем ещё раз.
+                guard asked == quoteInputs else { again = problem == nil; return }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { quote = found; quoteID = id; brief = understood }
                 // Номер — в черновик сразу, до «Сделать смету»: по нему смета найдёт свои документы.
                 saveDraft()
                 Haptics.tap()
+                if byVoice {
+                    byVoice = false
+                    let price = priceText(found) ?? ""
+                    VoiceAssistantModel.shared.askTask((understood?.spoken ?? String(format: "Нашли позиций: %lld".tr, found.positions) + ".") + " " + price, detail: price) { Task { await confirm() } }
+                }
             case .started(let id):
                 ProposalProfileStore.shared.profile.taxMode = tax
                 keeper.launched()
@@ -511,6 +654,7 @@ struct DocEstimateNewView: View {
                 launched = id
             }
         } catch {
+            byVoice = false
             self.error = error.localizedDescription
             HelperCenter.shared.noted(error, action: "Посчитать позиции в документах")
         }
@@ -543,7 +687,7 @@ struct DocEstimateNewView: View {
                 Task { await billing.refresh() }
             } else {
                 // Оценка устарела или сервер её потерял — посчитать заново.
-                quote = nil; self.quoteID = nil
+                quote = nil; self.quoteID = nil; brief = nil; known = nil
                 HelperCenter.shared.noted(failure, action: "Запустить смету по документам")
             }
         } catch let declined as AIConsentDeclined {
@@ -552,7 +696,7 @@ struct DocEstimateNewView: View {
         } catch {
             // Ответ не дошёл (обрыв связи): сервер мог уже запустить смету. Номер задания запомнен, оценка остаётся —
             // повторное нажатие второй раз не спишет, а запущенная смета появится в «Считается».
-            self.error = "Нет ответа от сервера. Проверьте интернет и нажмите «Сделать смету» ещё раз — второй раз не спишем."
+            self.error = "Нет ответа от сервера. Проверьте интернет и нажмите «Начать расчёт» ещё раз — второй раз не спишем."
         }
     }
 }

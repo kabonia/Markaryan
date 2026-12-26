@@ -692,7 +692,7 @@ struct SketchSettingsSheet: View {
 
     private func load(_ item: PhotosPickerItem) {
         Task { @MainActor in
-            guard let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else { return }
+            guard let data = await item.seenByNika(), let picked = UIImage(data: data) else { return }
             guard let underlay = SketchUnderlayPhoto.save(picked, object: object) else { return }
             _ = edit(nil) { s in s.underlay = underlay }
             Haptics.success()

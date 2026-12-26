@@ -111,7 +111,7 @@ struct ProposalProfileView: View {
         .onChange(of: logoItem) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                if let data = await item.seenByNika(), let image = UIImage(data: data) {
                     await MainActor.run { store.setLogo(image) }
                 }
                 await MainActor.run { logoItem = nil }

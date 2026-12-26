@@ -193,7 +193,7 @@ struct PlanSketchView: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             photo = nil
-            Task { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { putUnderlay(image) } }
+            Task { if let data = await item.seenByNika(), let image = UIImage(data: data) { putUnderlay(image) } }
         }
         .fullScreenCover(isPresented: $showCamera, onDismiss: { if let shot { self.shot = nil; putUnderlay(shot) } }) {
             CameraCaptureView(image: $shot).ignoresSafeArea()

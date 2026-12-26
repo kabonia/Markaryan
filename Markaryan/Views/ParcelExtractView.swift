@@ -57,7 +57,10 @@ struct ParcelExtractView: View {
         .screenBackground()
         .maketPinned { bar }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
-            if case .success(let url) = result { Task { await open(url) } }
+            if case .success(let url) = result {
+                NikaEyes.shared.saw(url)
+                Task { await open(url) }
+            }
         }
         .fullScreenCover(isPresented: $scanning) {
             ContractScanner { data in
@@ -332,7 +335,7 @@ struct ParcelExtractView: View {
         problem = nil
         var images: [UIImage] = []
         for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { images.append(image) }
+            if let data = await item.seenByNika(), let image = UIImage(data: data) { images.append(image) }
         }
         working = false
         if images.count < items.count {
