@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: - Вкладка «Деньги»: сколько осталось и одно дело
-// Сверху — «Осталось» баком, пока трат нет — «Ремонт обойдётся», пока пусто — «Сколько будет стоить ремонт?». Ниже «Записать трату»,
+// Сверху — кольцо «Осталось», не хватает до конца — под ним «Где сберечь»; пока трат нет — «Ремонт обойдётся», пока пусто — «Сколько будет стоить ремонт?». Ниже «Записать трату»,
 // ближайший платёж и «Ещё». Счёт и слова — Core/MoneyLedger+App.swift.
 
 struct MoneyHubView: View {
@@ -12,6 +12,8 @@ struct MoneyHubView: View {
     /// «Ремонт обойдётся от … до …»: считает комнаты, поэтому в `.task`, а не при перерисовке.
     @State private var range: MoneyRange?
     @State private var sheet: Window?
+    /// Где сберечь: сметы комнат считаются в `.task`.
+    @State private var savings: [MoneySaving] = []
     /// Закупку поправили на другой вкладке или на другом iPhone: пересчитать дело и остатки.
     @State private var listTick = 0
 
@@ -32,6 +34,13 @@ struct MoneyHubView: View {
             case .record(let draft): return "record-" + draft.id.uuidString
             }
         }
+    }
+
+    private struct SaveKey: Equatable {
+        let money: Double
+        let limit: Double
+        let rooms: Int
+        let tick: Int
     }
 
     private struct CountKey: Equatable {
@@ -59,6 +68,10 @@ struct MoneyHubView: View {
         .helperScreen("Деньги")
         .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
         .task(id: CountKey(rooms: store.quoteKey, entry: entry)) { range = store.smetaRange() }
+        .task(id: SaveKey(money: store.budgetActual, limit: store.budgetLimit(for: store.activeProjectID), rooms: store.quoteKey, tick: listTick)) {
+            let isShort = store.moneyForecast.isShort || store.moneyGauge.left < 0 && store.moneyGauge.cap > 0
+            savings = isShort ? await store.savings() : []
+        }
         .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.changed)) { _ in listTick += 1 }
         .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { _ in listTick += 1 }
         #if DEBUG
@@ -94,7 +107,7 @@ struct MoneyHubView: View {
         case .limit: BudgetLimitSheet()
         case .spend: SpendSheetView(sheet: .new(article: nil))
         case .more: MoreSheet(title: "Ещё про деньги", items: moreItems, rare: rareItems)
-        case .back(let list): LeftoversSheet(list: list)
+        case .back(let list): LeftoversSheet(list: list, giveBack: { store.giveBack($0) }, keep: { store.keepLeftover($0) })
         case .record(let draft): SavedListPurchaseSheet(draft: draft)
         }
     }
@@ -102,13 +115,14 @@ struct MoneyHubView: View {
     // MARK: Карточка
 
     @ViewBuilder private var spent: some View {
-        let gauge = store.moneyGauge
+        let gauge = store.moneyGauge, forecast = store.moneyForecast
         Button { Haptics.tap(); open(.spending) } label: {
             // Сравнить не с чем или уже перерасход — остатка нет, показываем траты.
-            if gauge.cap > 0, gauge.left > 0 { MoneyTankCard(gauge: gauge) } else { MoneyGaugeCard(gauge: gauge) }
+            if gauge.cap > 0 { MoneyRingCard(gauge: gauge, forecast: forecast) } else { MoneyGaugeCard(gauge: gauge) }
         }
             .buttonStyle(PressScaleStyle(scale: 0.99))
             .accessibilityHint(Text("На что ушло"))
+        if forecast.isShort || gauge.left < 0, !savings.isEmpty { SavingsCard(items: savings) { open($0) } }
         // Сравнить не с чем — предложить вписать бюджет.
         if gauge.verdictText == nil, gauge.limit <= 0 {
             Button { Haptics.tap(); sheet = .limit } label: {

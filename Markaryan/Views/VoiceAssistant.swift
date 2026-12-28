@@ -1419,13 +1419,19 @@ import os
     /// Трата, бюджет, запись в дневник, тип объекта.
     private func apply(_ action: VoiceAction) -> ActionResult {
         guard let store else { return .failed("Не получилось сохранить".tr) }
-        let undo = AssistantDataUndo.apply(action, store: store)
+        var undo: AssistantDataUndo?, paid: String?
+        // «Отдал Артёму 20 тысяч»: кому и за что — в самой фразе.
+        if case .spend(let value, let item) = action {
+            (undo, paid) = store.addVoiceSpend(value, article: item, phrase: history.last { $0.role == "user" }?.text ?? "")
+        } else {
+            undo = AssistantDataUndo.apply(action, store: store)
+        }
         var title = action.title.tr, detail: String?, name = NikaCall.split(title).detail, place: AppPlace?
         switch action {
         case .spend(let value, let item):
             name = CalculationEngine.money(value)
             title = String(format: (male ? "Записал %@" : "Записала %@").tr, name)
-            detail = item.tr
+            detail = paid ?? item.tr
             place = .spending
         case .budget: place = .tab(.money)
         case .note: place = .diary
