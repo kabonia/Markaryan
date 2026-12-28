@@ -586,11 +586,16 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C14CE55022D4034395FABCEA /* Markaryan/Views/DrawingHandoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24CE55022D4034395FABCEA /* Markaryan/Views/DrawingHandoutView.swift */; };
+		C1195C837CC7A82E18A62E10 /* Markaryan/Views/SheetRulerLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2195C837CC7A82E18A62E10 /* Markaryan/Views/SheetRulerLayer.swift */; };
+		C15574958EFCDEB17831EC76 /* Markaryan/Views/SheetARView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25574958EFCDEB17831EC76 /* Markaryan/Views/SheetARView.swift */; };
 		C1CA6851F2A6EBB5B23D7101 /* Markaryan/Views/PanelPhotoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CA6851F2A6EBB5B23D7101 /* Markaryan/Views/PanelPhotoView.swift */; };
 		C11700DD1FDBB03EBC2BDF39 /* Markaryan/Views/HomePowerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21700DD1FDBB03EBC2BDF39 /* Markaryan/Views/HomePowerViews.swift */; };
 		C1A074BA7DACF2A8326FB272 /* Markaryan/Views/HouseWearViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A074BA7DACF2A8326FB272 /* Markaryan/Views/HouseWearViews.swift */; };
 		C14E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift */; };
 		C1C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift */; };
+		C12FC97460B368F8A5C7A6CA /* Markaryan/Core/DrawingHandout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22FC97460B368F8A5C7A6CA /* Markaryan/Core/DrawingHandout.swift */; };
+		C1008AE32BFB3B6C8CDBD97E /* Markaryan/Core/DrawingRuler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2008AE32BFB3B6C8CDBD97E /* Markaryan/Core/DrawingRuler.swift */; };
 		C1DCBB550D6B0D1A0A30B260 /* Markaryan/Core/PanelPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DCBB550D6B0D1A0A30B260 /* Markaryan/Core/PanelPhoto.swift */; };
 		C1F680BDC9BAFA5F79AE8F01 /* Markaryan/Core/LineLoad.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F680BDC9BAFA5F79AE8F01 /* Markaryan/Core/LineLoad.swift */; };
 		C159D057D3A16C0F3AA434C0 /* Markaryan/Core/SocketAdvice.swift in Sources */ = {isa = PBXBuildFile; fileRef = C259D057D3A16C0F3AA434C0 /* Markaryan/Core/SocketAdvice.swift */; };
@@ -1329,11 +1334,16 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C24CE55022D4034395FABCEA /* Markaryan/Views/DrawingHandoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DrawingHandoutView.swift; sourceTree = "<group>"; };
+		C2195C837CC7A82E18A62E10 /* Markaryan/Views/SheetRulerLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SheetRulerLayer.swift; sourceTree = "<group>"; };
+		C25574958EFCDEB17831EC76 /* Markaryan/Views/SheetARView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SheetARView.swift; sourceTree = "<group>"; };
 		C2CA6851F2A6EBB5B23D7101 /* Markaryan/Views/PanelPhotoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PanelPhotoView.swift; sourceTree = "<group>"; };
 		C21700DD1FDBB03EBC2BDF39 /* Markaryan/Views/HomePowerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomePowerViews.swift; sourceTree = "<group>"; };
 		C2A074BA7DACF2A8326FB272 /* Markaryan/Views/HouseWearViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HouseWearViews.swift; sourceTree = "<group>"; };
 		C24E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelAsk.swift; sourceTree = "<group>"; };
 		C2C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SiteARView.swift; sourceTree = "<group>"; };
+		C22FC97460B368F8A5C7A6CA /* Markaryan/Core/DrawingHandout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingHandout.swift; sourceTree = "<group>"; };
+		C2008AE32BFB3B6C8CDBD97E /* Markaryan/Core/DrawingRuler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingRuler.swift; sourceTree = "<group>"; };
 		C2DCBB550D6B0D1A0A30B260 /* Markaryan/Core/PanelPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PanelPhoto.swift; sourceTree = "<group>"; };
 		C2F680BDC9BAFA5F79AE8F01 /* Markaryan/Core/LineLoad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LineLoad.swift; sourceTree = "<group>"; };
 		C259D057D3A16C0F3AA434C0 /* Markaryan/Core/SocketAdvice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SocketAdvice.swift; sourceTree = "<group>"; };
@@ -2178,11 +2188,16 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C24CE55022D4034395FABCEA /* Markaryan/Views/DrawingHandoutView.swift */,
+				C2195C837CC7A82E18A62E10 /* Markaryan/Views/SheetRulerLayer.swift */,
+				C25574958EFCDEB17831EC76 /* Markaryan/Views/SheetARView.swift */,
 				C2CA6851F2A6EBB5B23D7101 /* Markaryan/Views/PanelPhotoView.swift */,
 				C21700DD1FDBB03EBC2BDF39 /* Markaryan/Views/HomePowerViews.swift */,
 				C2A074BA7DACF2A8326FB272 /* Markaryan/Views/HouseWearViews.swift */,
 				C24E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift */,
 				C2C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift */,
+				C22FC97460B368F8A5C7A6CA /* Markaryan/Core/DrawingHandout.swift */,
+				C2008AE32BFB3B6C8CDBD97E /* Markaryan/Core/DrawingRuler.swift */,
 				C2DCBB550D6B0D1A0A30B260 /* Markaryan/Core/PanelPhoto.swift */,
 				C2F680BDC9BAFA5F79AE8F01 /* Markaryan/Core/LineLoad.swift */,
 				C259D057D3A16C0F3AA434C0 /* Markaryan/Core/SocketAdvice.swift */,
@@ -3433,11 +3448,16 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C14CE55022D4034395FABCEA /* Markaryan/Views/DrawingHandoutView.swift in Sources */,
+				C1195C837CC7A82E18A62E10 /* Markaryan/Views/SheetRulerLayer.swift in Sources */,
+				C15574958EFCDEB17831EC76 /* Markaryan/Views/SheetARView.swift in Sources */,
 				C1CA6851F2A6EBB5B23D7101 /* Markaryan/Views/PanelPhotoView.swift in Sources */,
 				C11700DD1FDBB03EBC2BDF39 /* Markaryan/Views/HomePowerViews.swift in Sources */,
 				C1A074BA7DACF2A8326FB272 /* Markaryan/Views/HouseWearViews.swift in Sources */,
 				C14E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift in Sources */,
 				C1C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift in Sources */,
+				C12FC97460B368F8A5C7A6CA /* Markaryan/Core/DrawingHandout.swift in Sources */,
+				C1008AE32BFB3B6C8CDBD97E /* Markaryan/Core/DrawingRuler.swift in Sources */,
 				C1DCBB550D6B0D1A0A30B260 /* Markaryan/Core/PanelPhoto.swift in Sources */,
 				C1F680BDC9BAFA5F79AE8F01 /* Markaryan/Core/LineLoad.swift in Sources */,
 				C159D057D3A16C0F3AA434C0 /* Markaryan/Core/SocketAdvice.swift in Sources */,

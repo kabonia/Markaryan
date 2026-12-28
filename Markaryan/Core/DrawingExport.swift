@@ -29,6 +29,10 @@ enum DrawingExport {
         var sheets: Int
         /// Список листов этого PDF: названия, страницы, с какого открыть (`DrawingIndex`).
         var index = DrawingIndex([], levels: 1)
+        /// Линейка по листу и квартира над листом — для экрана; в файл не идут.
+        var live = DrawingLive([], floors: [])
+        /// Отпечатки листов: по ним видно, что поменялось после отправки мастерам.
+        var prints: [DrawingPrinted] = []
     }
 
     /// Инженерные сети для листов — тот же расчёт, что на экране «Инженерные сети»: все комнаты объекта, ручные правки
@@ -92,6 +96,20 @@ enum DrawingExport {
         writer.author = project.info.organization.isEmpty ? project.info.author : project.info.organization
         try writer.data(sheets).write(to: url, options: .atomic)
         return url
+    }
+
+    /// Отпечатки готовых листов — в том же порядке, что `DrawingIndex`.
+    static func prints(_ sheets: [DSheet], levels: Int) -> [DrawingPrinted] {
+        zip(DrawingIndex(sheets, levels: levels).entries, sheets).map { DrawingPrinted(entry: $0, print: DrawingPrint.of($1)) }
+    }
+
+    /// Листы одному мастеру: весь его набор или (`only`) поменявшиеся — номера листов как в полном наборе этого мастера.
+    static func handout(_ project: DrawingProject, std: DrawingStandard, audience: DrawingAudience, only: Set<String>?) throws -> URL {
+        let sheets = try build(project: project, std: std, audience: audience)
+        guard let only else { return try pdf(sheets, project: project, std: std, audience: audience) }
+        let entries = DrawingIndex(sheets, levels: project.levels.count).entries
+        let fresh = zip(entries, sheets).filter { only.contains($0.0.id) }.map(\.1)
+        return try pdf(fresh, project: project, std: std, audience: audience, suffix: " — " + "новые листы".tr)
     }
 
     /// «Отправить этот лист»: одна страница готового комплекта отдельным файлом — «План розеток, 1 этаж — Дом в соснах.pdf».
