@@ -187,15 +187,22 @@ export function answer(found, headers = {}) {
 /** Просмотрщик для страницы: свой код, без чужих сайтов. */
 export const script = modelPage.script;
 
-/** Страница ссылки и её заголовки; ссылки нет — null. */
-export function open(id, nonce = newNonce()) {
+/** Что показать о модели — для своей страницы и для предложения заказчику (proposals.js); ссылки нет — null. */
+export function view(id) {
   const m = links.alive(id);
   if (!m) return null;
   const shot = file(id, 'jpg'), web = file(id, 'glb');
-  const body = modelPage.page({
-    id, title: m.title, lang: languageOf(m.lang), kind: m.kind, until: links.until(m), size: m.metres ?? null, usdz: m.size,
-    poster: shot ? jpegSize(fs.readFileSync(shot.path)) ?? {} : null, glb: web?.size ?? null, box: web ? m.glb?.box ?? null : null,
-  }, { base: publicURL(), nonce, seen: seenScript(`/m/${id}`, nonce) });
+  return { id, title: m.title, lang: languageOf(m.lang), kind: m.kind, until: links.until(m), size: m.metres ?? null, usdz: m.size,
+    poster: shot ? jpegSize(fs.readFileSync(shot.path)) ?? {} : null, glb: web?.size ?? null, box: web ? m.glb?.box ?? null : null };
+}
+/** Своя ли это живая ссылка: чужую модель к предложению не приложить. */
+export const isOwn = (id, installId) => links.alive(id)?.owner === ownerTag(installId);
+
+/** Страница ссылки и её заголовки; ссылки нет — null. */
+export function open(id, nonce = newNonce()) {
+  const model = view(id);
+  if (!model) return null;
+  const body = modelPage.page(model, { base: publicURL(), nonce, seen: seenScript(`/m/${id}`, nonce) });
   return { body, headers: pageHeaders(nonce) };
 }
 export const page = (id) => open(id)?.body ?? null;
