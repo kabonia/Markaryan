@@ -15,11 +15,13 @@ const EMPTY = {
   receipt: [{ total: 0 }, { store: 'Магазин' }, { total: -5 }, { total: 1e13 }, { total: '500' }],
   room_size: [{ length: 0, width: 3, height: 2.7 }, { height: 2.7 }, {}],
   land_plot: [{ found: false, number: '50:20:0010203:45', area: 600, points: [] }, { found: true, number: 'нет', area: 0, category: 'Земли населённых пунктов', use: '', points: [{ x: 1, y: 2 }] }, {}],
+  yard_model: [{ name: 'Баня', parts: [] }, { name: 'Баня', parts: [{ s: 'box', w: 2, h: 0 }, { s: 'box', w: 1, h: 1 }] }, {}],
 };
 const FULL = {
   floor_plan: { rooms: [{ name: 'Пустой', polygon: [] }, { name: 'Кухня', polygon: square }] }, quote: { lines: [{ name: 'Стяжка', price: 500 }] },
   receipt: { total: 1250.5 }, room_size: { length: 4, width: 3, height: 2.7 },
   land_plot: { found: true, number: '50:20:0010203:45', area: 0, category: '', use: '', points: [] },
+  yard_model: { name: 'Баня', parts: [{ s: 'box', w: 2, h: 1 }, { s: 'box', w: 1, h: 1 }, { s: 'gable', w: 3, h: 1 }] },
 };
 
 test('пусто — по каждому виду; полный ответ и чужие инструменты проходят как есть', () => {

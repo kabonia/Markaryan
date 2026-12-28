@@ -61,9 +61,20 @@ export function makeParts(j){const B=new Batch(),q={},add=(k,v)=>q[k]=(q[k]||0)+
 const wbg=(g,w,h,d)=>{const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;for(let i=0;i<p.count;i++){const a=Math.abs(n.getX(i))>.5,b=Math.abs(n.getY(i))>.5;u.setXY(i,(a?p.getZ(i):p.getX(i))/1.5,(b?p.getZ(i):p.getY(i))/1.5)}};
 
 // ——— понять фразу
+// То же по‑английски, по‑испански и по‑китайски: `re` у построек — русские слова.
+const ALT={gazebo:/gazebo|summer ?house|cenador|glorieta|凉亭|亭子/,pergola:/p[eé]rgola|藤架|廊架/,canopy:/carport|canopy|awning|cochera|marquesina|toldo|车棚|雨棚/,
+ bath:/sauna|bath ?house|桑拿/,garage:/garage|garaje|车库/,shed:/\bshed|store ?room|cobertizo|trastero|工具棚|储物/,guest:/guest ?house|cabin|cottage|chalet|\bhouse|caba[nñ]a|casa|客房|小屋/,
+ greenhouse:/greenhouse|invernadero|温室/,pool:/\bpool|piscina|泳池/,deck:/\bdeck|terrace|patio|terraza|tarima|露台|平台/,fence:/\bfence|valla|cerca\b|围栏|栅栏/,
+ path:/\bpath|walkway|sendero|camino|小路|步道/,bbq:/bbq|barbecue|\bgrill|barbacoa|parrilla|烧烤/,firepit:/fire ?pit|campfire|fogata|hoguera|篝火/,fountain:/fountain|fuente|喷泉/,
+ pond:/\bpond|\blake|estanque|池塘/,swing:/swing|columpio|秋千/,play:/playground|sand ?box|\bslide|infantil|arenero|tobog|游乐|滑梯|沙坑/,bench:/\bbench|\bbanco|长椅|长凳/,
+ lamp:/\blamp|\blight|farola|路灯|庭院灯/,tree:/\bpine|spruce|\bfir\b|conifer|\bpino|abeto|松树|云杉/,birch:/birch|\boak|maple|\btree|abedul|[aá]rbol|roble|白桦|树/,
+ bed:/flower|\blawn|flores|parterre|花坛|种花/,dog:/dog ?house|kennel|caseta|perro|狗屋/,arch:/\barch|\barco\b|拱门/,bridge:/bridge|puente|小桥/,
+ sport:/sports|basketball|football|soccer|volleyball|tennis|cancha|\bpista|baloncesto|f[uú]tbol|tenis|运动场|篮球|足球|网球/};
+const MAT=[['brick',/кирпич|brick|ladrillo|砖/],['stone',/камен|камн|stone|piedra|石/],['metal',/метал|желез|кован|сталь|metal|steel|iron|hierro|金属|铁/],['wood',/дерев[яюе]нн|из дерев|брев|брус|доск|wood|timber|\blog\b|madera|tronco|木/],['white',/бел|white|blanc|白/]];
+const NUMX={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12,fifteen:15,twenty:20,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
 const NUM={один:1,одну:1,два:2,две:2,три:3,четыре:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,десять:10,двенадцать:12,пятнадцать:15,двадцать:20,тридцать:30,полтора:1.5};
-export function parse(t){let s=' '+t.toLowerCase().replace(/ё/g,'е')+' ';for(const k in NUM)s=s.replace(new RegExp(`(^|[^а-я])${k}(?![а-я])`,'g'),`$1${NUM[k]}`);const f=v=>parseFloat(v.replace(',','.'));
- const o={text:t};let m=s.match(/(\d+[.,]?\d*)\s*(?:м|метр\S*)?\s*(?:на|x|х|\*)\s*(\d+[.,]?\d*)/);if(m)o.size=[f(m[1]),f(m[2])];if(m=s.match(/(?:высот\S*|вышин\S*)\s*(?:в\s*)?(\d+[.,]?\d*)/))o.h=f(m[1]);if(m=s.match(/(?:длин\S*)\s*(?:в\s*)?(\d+[.,]?\d*)|(\d+[.,]?\d*)\s*(?:метр|м )/))o.len=f(m[1]||m[2]);
- o.mat=/кирпич/.test(s)?'brick':/камен|камн/.test(s)?'stone':/метал|желез|кован|сталь/.test(s)?'metal':/дерев[яюе]нн|из дерев|брев|брус|доск/.test(s)?'wood':/бел/.test(s)?'white':null;
- if(m=s.match(/^\s*(?:поставь|построй|посади|добавь|сделай|хочу)?\s*(\d+)\s+[а-я]/))o.n=Math.min(8,+m[1]);
- let best=null;for(const id in CAT){const r=s.match(new RegExp(CAT[id].re.source.replace(/ё/g,'е')));if(r&&(!best||r.index<best.i))best={id,i:r.index}}if(best)o.id=best.id;return o}
+export function parse(t){let s=' '+t.toLowerCase().replace(/ё/g,'е')+' ';for(const k in NUM)s=s.replace(new RegExp(`(^|[^а-я])${k}(?![а-я])`,'g'),`$1${NUM[k]}`);for(const k in NUMX)s=s.replace(new RegExp(`\\b${k}\\b`,'g'),NUMX[k]);const f=v=>parseFloat(v.replace(',','.'));
+ const o={text:t};let m=s.match(/(\d+[.,]?\d*)\s*(?:м|m|米|метр\S*|met\S*)?\s*(?:на|x|х|×|\*|by|por|乘)\s*(\d+[.,]?\d*)/);if(m)o.size=[f(m[1]),f(m[2])];if(m=s.match(/(?:высот\S*|вышин\S*|height|altura|高)\s*(?:в\s*|of\s*|de\s*)?(\d+[.,]?\d*)/))o.h=f(m[1]);if(m=s.match(/(?:длин\S*)\s*(?:в\s*)?(\d+[.,]?\d*)|(\d+[.,]?\d*)\s*(?:метр|м |met|m |米)/))o.len=f(m[1]||m[2]);
+ o.mat=(MAT.find(m=>m[1].test(s))||[null])[0];
+ if(m=s.match(/^\s*(?:поставь|построй|посади|добавь|сделай|хочу|put|add|plant|build|make|pon|añade|planta|construye)?\s*(\d+)\s+(?:[а-я]|[a-záéíóúñ]{3})/))o.n=Math.min(8,+m[1]);
+ let best=null;for(const id in CAT){const r=s.match(new RegExp(CAT[id].re.source.replace(/ё/g,'е')));if(r&&(!best||r.index<best.i))best={id,i:r.index};const x=ALT[id]&&s.match(ALT[id]);if(x&&(!best||x.index<best.i))best={id,i:x.index}}if(best)o.id=best.id;return o}
