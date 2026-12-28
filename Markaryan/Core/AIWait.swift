@@ -229,6 +229,8 @@ enum AIWait: String, CaseIterable, Sendable {
         case "defects": self = .defects
         case "land_plot": self = .parcel
         case "shop_prices": self = .shopPrices
+        case "similar_goods": self = .similar
+        case "remark_fix": self = .fixCheck
         default:
             guard path.hasSuffix("/price-estimate") else { return nil }
             self = .materialPrices

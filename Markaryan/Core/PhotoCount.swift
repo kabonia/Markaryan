@@ -369,6 +369,30 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         return count >= 1 && count < 1_000_000 ? Int(count.rounded()) : nil
     }
 
+    /// Цена из накладной, если она за ту же меру, что и поле «Ваша цена».
+    func price(_ bill: Waybill) -> Double? {
+        let same: Bool
+        switch countMaterial {
+        case .rebar: same = bill.unit == .ton
+        case .pipe: same = bill.unit == .metre
+        case .board, .timber: same = bill.unit == .cubic
+        case .other: same = bill.unit == .piece
+        }
+        return same ? bill.price : nil
+    }
+
+    /// Письмо продавцу: что насчитали и чего не хватает; nil — всё на месте или накладной нет.
+    func claim(_ text: ResultText) -> String? {
+        guard let missing, missing > 0 else { return nil }
+        let tr = text.tr
+        var lines = [tr("Здравствуйте! Сверяю поставку с накладной."),
+                     String(format: tr("%@: по накладной %lld шт., привезли %lld."), title(text), total + missing, total)]
+        let gap = String(format: tr("Не хватает %lld шт."), missing)
+        lines.append(missingCost.map { gap + " " + String(format: tr("Это %@."), text.money($0)) } ?? gap)
+        lines.append(tr("Прошу довезти недостающее или вернуть разницу."))
+        return lines.joined(separator: "\n")
+    }
+
     /// Объём досок и бруса, м³.
     var volume: Double { number(sizes.thickness) / 1000 * number(sizes.width) / 1000 * totalLength }
 

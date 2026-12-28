@@ -48,7 +48,7 @@ for work in AIWait.allCases {
 
 // Узнаём работу.
 check(AIWait(path: "v1/ai/json", tool: "design_proposal") == .roomDesign && AIWait(path: "v1/ai/json", tool: "quote") == .quoteCheck, "by tool")
-check(AIWait(path: "v1/ai/price-estimate", tool: nil) == .materialPrices && AIWait(path: "v1/ai/price-estimate", tool: "shop_prices") == .shopPrices, "by path")
+check(AIWait(path: "v1/ai/price-estimate", tool: nil) == .materialPrices && AIWait(path: "v1/ai/price-estimate", tool: "shop_prices") == .shopPrices && AIWait(path: "v1/ai/price-estimate", tool: "similar_goods") == .similar, "by path")
 check(AIWait(task: "shops-1") == .shopPrices && AIWait.shopPrices.text().leave.contains("закупку"), "shop prices land in the shopping list")
 check(AIWait(path: "v1/ai/json", tool: "новое") == nil && AIWait(path: "v1/ai/json", tool: nil) == nil, "unknown tool")
 check(AIWait(task: "render-materials-1") == .roomLook && AIWait(task: "render-1") == .render && AIWait(task: "render-studio-1") == .render, "render tasks")

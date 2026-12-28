@@ -374,6 +374,8 @@ struct CountPart: Identifiable {
     /// Касание снимка: метку — убрать, пустое место — добавить. `radius` — в долях снимка: на увеличенном снимке меньше.
     func tap(at location: CGPoint, radius: CGFloat = 0.025) {
         guard let index = selectedIndex, parts[index].status == .done else { return }
+        // Коснулись красной — это «есть».
+        if let doubt = parts[index].doubts.first(where: { hypot($0.x - location.x, $0.y - location.y) < radius }) { return answer(doubt, isThere: true, in: parts[index].id) }
         var part = parts[index]
         part.remember()
         part.points = CountMarks.toggle(part.points, at: location, radius: radius)

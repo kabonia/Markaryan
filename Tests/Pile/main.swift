@@ -148,5 +148,25 @@ check(goods[1].size == "76 × 80 × 82 см" && goods[2].size == nil && goods[2]
 check(SimilarGoods.gap(goods[0], mine) == 0 && SimilarGoods.gap(goods[1], mine) == 8, "разница в сантиметрах")
 check(SimilarGoods.words(mine) == "82 × 78 × 74 см" && SimilarGoods.read(Data("нет".utf8)).isEmpty, "слова запроса и пустой ответ")
 
+// Куча из камеры: форма для рисунка, кубы — из съёмки.
+let ringShot = (0..<16).map { i in P2(x: 3 + 2 * cos(Double(i) / 16 * 2 * .pi), z: 1 + 2 * sin(Double(i) / 16 * 2 * .pi)) }
+let sandShot = PileCount.shot(toe: ringShot, volume: 4.2, height: 1.3, pit: false)
+check(sandShot?.shape == .round && near(sandShot?.volume(PileMaterial.at(0)) ?? 0, 4.2) && near(sandShot?.tolerance ?? 0, 0.1), "сняли камерой — кубы оттуда")
+let dots = PileCount.shot(toe: ringShot, volume: nil, height: nil, pit: false)
+let cone = Double.pi * 4 * (2 * tan(34 * Double.pi / 180)) / 3
+check(dots.map { near($0.volume(PileMaterial.at(0)), cone, 0.35) && near($0.tolerance, 0.15) && $0.isShot } == true, "по точкам — конус: \(dots?.volume(PileMaterial.at(0)) ?? 0) из \(cone)")
+check((dots?.volume(PileMaterial.at(1)) ?? 0) > (dots?.volume(PileMaterial.at(0)) ?? 0), "щебень ложится круче — его больше")
+let ditch = PileCount.shot(toe: [P2(x: 0, z: 0), P2(x: 6, z: 0), P2(x: 6, z: 2), P2(x: 0, z: 2)], volume: nil, height: nil, pit: true)
+check(ditch.map { $0.shape == .pit && near($0.length, 6) && near($0.width, 2) && !$0.isShot } == true, "яма точками — площадь, глубину впишут")
+check(PileCount.shot(toe: [P2(x: 0, z: 0)], volume: 1, height: 1, pit: false) == nil, "одной точки мало")
+
+// Бумага снята косо: строки собираются по соседям.
+let paper: [Waybill.Label] = [
+    .init(text: "10", x: 0.55, y: 0.315, height: 0.02), .init(text: "Песок речной", x: 0.1, y: 0.300, height: 0.02), .init(text: "м3", x: 0.45, y: 0.311, height: 0.02),
+    .init(text: "1 200,00", x: 0.7, y: 0.320, height: 0.02), .init(text: "12 000,00", x: 0.9, y: 0.327, height: 0.02),
+    .init(text: "Товар", x: 0.1, y: 0.26, height: 0.02), .init(text: "Цена", x: 0.7, y: 0.279, height: 0.02), .init(text: "Итого", x: 0.1, y: 0.34, height: 0.02)]
+check(Waybill.rows(paper) == ["Товар Цена", "Песок речной м3 10 1 200,00 12 000,00", "Итого"], "строки таблицы: \(Waybill.rows(paper))")
+check(Waybill.read(Waybill.rows(paper)).map { $0.quantity == 10 && $0.price == 1200 } == true, "накладная целиком")
+
 print(failures == 0 ? "pile tests OK" : "FAILED \(failures)")
 exit(failures == 0 ? 0 : 1)

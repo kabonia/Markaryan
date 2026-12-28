@@ -35,6 +35,30 @@ struct Waybill: Equatable, Sendable {
 
     // MARK: Чтение
 
+    /// Надпись на фото бумаги: где стоит (доли картинки, `y` сверху вниз) и какой высоты.
+    struct Label: Sendable {
+        var text: String
+        var x: Double
+        var y: Double
+        var height: Double
+    }
+
+    /// Надписи → строки таблицы: ячейки одной высоты — через пробел, слева направо. Бумагу часто снимают чуть косо, поэтому
+    /// строка тянется от соседа к соседу, а не меряется от одного уровня.
+    static func rows(_ labels: [Label]) -> [String] {
+        var rows: [[Label]] = []
+        for label in labels.sorted(by: { $0.x < $1.x }) {
+            let near = rows.indices.min { a, b in abs((rows[a].last?.y ?? 9) - label.y) < abs((rows[b].last?.y ?? 9) - label.y) }
+            if let near, let last = rows[near].last, abs(last.y - label.y) < max(0.004, min(last.height, label.height) * 0.55) {
+                rows[near].append(label)
+            } else {
+                rows.append([label])
+            }
+        }
+        func level(_ row: [Label]) -> Double { row.map(\.y).reduce(0, +) / Double(row.count) }
+        return rows.sorted { level($0) < level($1) }.map { $0.map(\.text).joined(separator: " ") }
+    }
+
     /// `rows` — строки накладной сверху вниз; ячейки одной строки — через пробел. `wants` — что ищем: у кучи — кубы и тонны,
     /// у труб — штуки и метры.
     static func read(_ rows: [String], wants: Set<Unit> = [.cubic, .ton]) -> Waybill? {

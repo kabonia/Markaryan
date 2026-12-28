@@ -49,6 +49,11 @@ struct PileCount: Equatable {
     /// Сняли камерой: столько кубов вышло на самом деле — размеры ниже уже не считаем.
     var scanned: Double?
 
+    /// Обычный iPhone видит только землю: подошва — точками по кругу, а высоту даёт откос материала.
+    var outline: [P2] = []
+
+    var isShot: Bool { scanned != nil || outline.count >= 3 }
+
     /// Точность: камера видит саму поверхность, размеры — только подошву.
     var tolerance: Double { scanned == nil ? shape.tolerance : Self.cameraTolerance }
     static let cameraTolerance = 0.1
@@ -63,6 +68,25 @@ struct PileCount: Equatable {
         }
     }
 
+    /// Куча по живой сетке или точкам: форма и размеры — для рисунка и письма, кубы — из самой съёмки.
+    static func shot(toe: [P2], volume: Double?, height: Double?, pit: Bool) -> PileCount? {
+        guard let box = PileOutline.bounds(toe) else { return nil }
+        let long = max(box.width, box.depth), short = max(0.3, min(box.width, box.depth))
+        var pile: PileCount
+        if pit {
+            // Прямоугольник той же площади: глубину обычный iPhone не видит — её впишут.
+            let area = PileOutline.area(toe)
+            pile = PileCount(shape: .pit, length: long, width: max(0.3, area / long), height: height ?? 1.5)
+        } else if long > short * 1.35 {
+            pile = PileCount(shape: .long, length: long, width: short, height: height)
+        } else {
+            pile = PileCount(shape: .round, around: (long + short) / 2 * .pi, height: height)
+        }
+        pile.scanned = volume
+        if volume == nil, !pit { pile.outline = toe }
+        return pile
+    }
+
     /// Во всю ширину: у круглой — поперечник.
     var span: Double { shape == .round ? around / .pi : width }
 
@@ -74,6 +98,7 @@ struct PileCount: Equatable {
     /// м³. Длинная куча — двускатный вал с округлыми концами: длиннее ширины — серединой, концы вместе — один конус.
     func volume(_ material: PileMaterial) -> Double {
         if let scanned { return max(0, scanned) }
+        if shape.isPile, let shot = PileOutline.heap(outline, angle: material.angle) { return shot.volume }
         let h = max(0, rise(material))
         switch shape {
         case .round:
