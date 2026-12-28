@@ -229,7 +229,7 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         let sx = CGFloat(w) / CGFloat(sw), sy = CGFloat(h) / CGFloat(sh)
         let image = CIImage(cvPixelBuffer: buffer).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
         guard let cg = ci.createCGImage(image, from: CGRect(x: 0, y: 0, width: w, height: h)),
-              let rgba = PanoramaStitcher.rgba(cg, width: w, height: h) else { return }
+              let rgba = PictureBytes.rgba(cg, width: w, height: h) else { return }
         var depth: [Float] = [], dw = 0, dh = 0
         if let map = frame.sceneDepth?.depthMap ?? frame.smoothedSceneDepth?.depthMap {
             CVPixelBufferLockBaseAddress(map, .readOnly)

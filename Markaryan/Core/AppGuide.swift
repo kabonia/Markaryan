@@ -219,8 +219,6 @@ enum AppGuide {
           "инженерные сети, инженерка, сети, utilities, engineering networks"),
         p("walk", .objects, "Видеоролик", "Video", "Ещё", "фильм по дому с новым дизайном",
           "видеоролик прогулки, видео, видео прогулки, ролик прогулки, фильм по дому, видео дома, видео квартиры, walk video, walkthrough video, video tour", studioWord: true),
-        p("panorama", .objects, "Панорама", "Panorama", "Ещё", "снять комнату вокруг себя",
-          "панорама комнаты, снять панораму, панорама 360, take a panorama", studioWord: true),
         p("reel", .objects, "Видео для заказчика", "Client video", "Видеоролик", "кадры, голос и субтитры", "видео для клиента, ролик для заказчика, ролик для соцсетей"),
     ]
 
@@ -663,7 +661,7 @@ extension AppGuide {
         "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "morning": .morning, "handsFree": .handsFree, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
-        "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "panorama": .panorama, "drawings": .drawings,
+        "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "drawings": .drawings,
         // Деньги
         "spending": .spending, "estimate": .estimate, "payments": .payments, "comparePrices": .comparePrices, "compareShops": .compareShops, "barcode": .barcode, "stores": .stores,
         "priceSources": .priceSources, "myCalculations": .myCalculations, "priceList": .priceList, "proposal": .proposal,

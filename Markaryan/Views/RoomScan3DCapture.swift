@@ -233,7 +233,7 @@ final class RoomScan3DFrames: @unchecked Sendable {
     static func image(_ frame: RoomScan3DFrame) -> RoomModelImage? {
         guard let source = CGImageSourceCreateWithData(frame.jpeg as CFData, nil),
               let cg = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              let rgba = PanoramaStitcher.rgba(cg, width: frame.view.width, height: frame.view.height) else { return nil }
+              let rgba = PictureBytes.rgba(cg, width: frame.view.width, height: frame.view.height) else { return nil }
         return RoomModelImage(width: frame.view.width, height: frame.view.height, rgba: rgba)
     }
 }

@@ -240,10 +240,6 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("liveactivity") {
             // «liveactivity», «liveactivity:1» … «liveactivity:9» — страницы снимка Live Activity.
             LiveActivityPreviewRoute(page: Int(route.split(separator: ":").last ?? "") ?? 0)
-        } else if route == "pano-intro" {
-            PanoramaCaptureView(demo: false) { _ in }
-        } else if route == "pano-shoot" {
-            PanoramaCaptureView(demo: true) { _ in }
         } else if route == "lidar-intro" {
             LidarScanView(onSaved: { _ in })
         } else if route == "lidar-scan" {
@@ -277,8 +273,6 @@ enum ScreenshotRoute {
             CICineCheck()
         } else if route == "frames:mesh" {
             CIMeshCheck()
-        } else if route == "frames:pano" {
-            CIPanoramaCheck()
         } else if route == "frames:glb" {
             CIGLBCheck()
         } else if route == "frames:live360" {
@@ -611,7 +605,6 @@ private struct DesignShotRoute: View {
         case "zoom": RenderResultView(image: DemoRenders.image("demo-apt-1") ?? UIImage(), title: "Кухня‑гостиная", origin: .photo)
         case "furniture": PlaceView(.furniture)
         case "movie": PlaceView(.movie)
-        case "panorama": PlaceView(.panorama)
         default: PlaceView(.designPhoto)
         }
     }

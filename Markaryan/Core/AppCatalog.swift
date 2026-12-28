@@ -114,7 +114,7 @@ enum AppCatalog {
     // MARK: Полки: ровно по четыре функции, имя и ролик — из каталога
 
     /// Инструменты «Поиска» — две полки: каждая сразу открывает камеру или счёт. «Площадь» — режим «Рулетки», её находит поиск.
-    static let tools: [AppSpot] = [.ruler, .scanRoom, .barcode, .scanReceipt, .bubbleLevel, .level, .panorama, .countPhoto]
+    static let tools: [AppSpot] = [.ruler, .scanRoom, .barcode, .scanReceipt, .bubbleLevel, .level, .pile, .countPhoto]
 
     /// Полка «Калькуляторы» там же; четвёртая плитка — «Все калькуляторы» (`.calculators`).
     static let calculatorShelf: [(kind: CalculationKind, title: String, clip: String)] =
@@ -243,8 +243,6 @@ enum AppCatalog {
         AppFunction(spot: .clientVideo, section: .design, title: "Видео для заказчика", note: "ролик с голосом и субтитрами", clip: "voice", showcase: "reel",
                     ru: "видео для клиента, ролик для клиента, рилс, reels, сторис, ролик для соцсетей, субтитры",
                     en: "client video, reels, stories, social media video, subtitles", es: "vídeo para el cliente, reels, redes sociales", zh: "客户视频, 短视频, 社交媒体"),
-        AppFunction(spot: .panorama, section: .design, title: "Панорама", note: "снять комнату вокруг себя", clip: "photo",
-                    ru: "панорама комнаты, снять вокруг, круговая съёмка, панорама 360, съёмка 360", en: "panorama of the room, shoot around, 360 capture", es: "panorámica de la habitación, foto alrededor", zh: "房间全景, 全景拍摄"),
         AppFunction(spot: .drawings, section: .design, title: "Чертежи", note: "планы, развёртки и размеры для мастеров", clip: "template",
                     ru: "чертёж, рабочие чертежи, чертежи для мастеров, развёртка, развёртки стен, план с размерами, альбом чертежей, листы а3, ар, проект дома, проект квартиры, экспликация",
                     en: "drawing, working drawings, elevations, plan with dimensions, a3 sheets", es: "plano, planos de obra, alzados, plano con medidas", zh: "图纸, 施工图, 立面图, 尺寸图"),

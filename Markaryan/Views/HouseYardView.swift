@@ -35,7 +35,6 @@ struct HouseYardView: View {
                     PlaceRow(.movie, "play", "Видеоролик", "фильм по дому с новым дизайном", clip: "reel")
                     PlaceRow(.clientVideo, "captions.bubble", "Видео для заказчика", "ролик с голосом и субтитрами", clip: "voice")
                     PlaceRow(.walk, "figure.walk", "Прогулка", "пройтись по дому как вживую", clip: "tour")
-                    PlaceRow(.panorama, "arrow.triangle.2.circlepath.camera", "Панорама", "снять комнату вокруг себя", clip: "photo")
                     PlaceRow(.ideas, "heart", "Идеи", "сделать так у себя", clip: "variants", last: true)
                 }
             }

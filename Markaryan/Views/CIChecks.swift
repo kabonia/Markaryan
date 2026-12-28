@@ -405,93 +405,6 @@ struct CIMeshCheck: View {
     }
 }
 
-/// frames:pano — склейка 360°: известная сфера (цветные полосы по долготе, линии широт) снимается виртуальной камерой
-/// с тех же точек, что и при съёмке, склеивается и сравнивается с исходником.
-struct CIPanoramaCheck: View {
-    @State private var text = "Панорама: считаем…"
-    var body: some View { CICheck.ReportText(text: text).task { run() } }
-
-    @MainActor private func run() {
-        guard let device = MTLCreateSystemDefaultDevice() else { CICheck.finish("pano", report: "нет Metal"); return }
-        let source = Self.testImage(width: 1024)
-        CICheck.save(source, "pano-source")
-        let scene = SCNScene()
-        let sphere = SCNSphere(radius: 10)
-        sphere.segmentCount = 128
-        let material = SCNMaterial()
-        material.diffuse.contents = source
-        material.diffuse.wrapS = .repeat
-        material.diffuse.contentsTransform = SCNMatrix4Mult(SCNMatrix4MakeScale(-1, 1, 1), SCNMatrix4MakeTranslation(1.5, 0, 0))
-        material.cullMode = .front
-        material.lightingModel = .constant
-        sphere.firstMaterial = material
-        scene.rootNode.addChildNode(SCNNode(geometry: sphere))
-        let cameraNode = SCNNode()
-        let camera = SCNCamera()
-        camera.fieldOfView = 62
-        camera.zNear = 0.1
-        camera.zFar = 50
-        cameraNode.camera = camera
-        scene.rootNode.addChildNode(cameraNode)
-        let renderer = SCNRenderer(device: device, options: nil)
-        renderer.scene = scene
-        renderer.pointOfView = cameraNode
-        let size = CGSize(width: 480, height: 640)
-        let fy = Float(size.height / 2) / tanf(31 * .pi / 180), fx = fy
-        let stitcher = PanoramaStitcher(width: 1024)
-        var directions: [SIMD3<Float>] = []
-        for i in 0..<12 { directions.append(PanoramaStitcher.direction(lat: 0, lon: Float(i) * 30 * .pi / 180)) }
-        for i in 0..<8 { directions.append(PanoramaStitcher.direction(lat: 42 * .pi / 180, lon: (Float(i) * 45 + 22.5) * .pi / 180)) }
-        for i in 0..<8 { directions.append(PanoramaStitcher.direction(lat: -42 * .pi / 180, lon: (Float(i) * 45 + 22.5) * .pi / 180)) }
-        directions.append(PanoramaStitcher.direction(lat: 82 * .pi / 180, lon: 0))
-        directions.append(PanoramaStitcher.direction(lat: -82 * .pi / 180, lon: 0))
-        for (index, d) in directions.enumerated() {
-            cameraNode.simdPosition = .zero
-            let up: SIMD3<Float> = abs(d.y) > 0.95 ? SIMD3(0, 0, -1) : SIMD3(0, 1, 0)
-            cameraNode.simdLook(at: d, up: up, localFront: SIMD3(0, 0, -1))
-            let shot = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
-            if index == 0 { CICheck.save(shot, "pano-frame0") }
-            guard let cg = shot.cgImage, let pixels = PanoramaStitcher.rgba(cg, width: Int(size.width), height: Int(size.height)) else { continue }
-            let t = cameraNode.simdWorldTransform
-            let rotation = simd_float3x3(SIMD3(t.columns.0.x, t.columns.0.y, t.columns.0.z), SIMD3(t.columns.1.x, t.columns.1.y, t.columns.1.z),
-                                         SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z))
-            stitcher.add(pixels: pixels, width: Int(size.width), height: Int(size.height), fx: fx, fy: fy,
-                         cx: Float(size.width) / 2, cy: Float(size.height) / 2, rotation: rotation)
-        }
-        guard let result = stitcher.image() else { CICheck.finish("pano", report: "склейка не получилась"); return }
-        CICheck.save(UIImage(cgImage: result), "pano-result")
-        // Сравнение с исходником (средняя разница яркости, 0…255) — по средним широтам, где кадры перекрываются.
-        var diff = 0.0, count = 0.0
-        if let a = PanoramaStitcher.rgba(result, width: 256, height: 128), let src = source.cgImage, let b = PanoramaStitcher.rgba(src, width: 256, height: 128) {
-            for y in 24..<104 {
-                for x in 0..<256 {
-                    let i = (y * 256 + x) * 4
-                    diff += abs(Double(a[i]) - Double(b[i])) + abs(Double(a[i + 1]) - Double(b[i + 1])) + abs(Double(a[i + 2]) - Double(b[i + 2]))
-                    count += 3
-                }
-            }
-        }
-        text = String(format: "Панорама: %lld кадров, средняя разница с исходником %.1f из 255", stitcher.frames, diff / max(1, count))
-        CICheck.finish("pano", report: text)
-    }
-
-    /// Тест: 12 цветных полос по долготе, белые линии через 30° широты, чёрная метка «вперёд» (долгота 0).
-    static func testImage(width: Int) -> UIImage {
-        let size = CGSize(width: width, height: width / 2)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            for i in 0..<12 {
-                UIColor(hue: CGFloat(i) / 12, saturation: 0.65, brightness: 0.9, alpha: 1).setFill()
-                ctx.fill(CGRect(x: CGFloat(i) * size.width / 12, y: 0, width: size.width / 12 + 1, height: size.height))
-            }
-            UIColor.white.setFill()
-            for k in 1..<6 { ctx.fill(CGRect(x: 0, y: CGFloat(k) * size.height / 6 - 2, width: size.width, height: 4)) }
-            UIColor.black.setFill()
-            ctx.fill(CGRect(x: size.width / 2 - 6, y: size.height / 2 - 40, width: 12, height: 80))
-        }
-    }
-}
 /// frames:glb — выгрузка GLB: картинка с буквой F на плоскости (текстура не перевёрнута?), та же плоскость через USDZ,
 /// комната с мебелью и скан‑пример. Рядом — снимки SceneKit для сравнения с любым просмотрщиком glTF.
 struct CIGLBCheck: View {
@@ -577,7 +490,7 @@ struct CIGLBCheck: View {
         snapshot(colored, "glb-vertexcolor", from: SIMD3(0, 0, 1.3))
         func sides(_ name: String) -> String {
             guard let shot = UIImage(contentsOfFile: CICheck.folder.appendingPathComponent(name + ".png").path)?.cgImage,
-                  let px = PanoramaStitcher.rgba(shot, width: 64, height: 48) else { return "нет снимка" }
+                  let px = PictureBytes.rgba(shot, width: 64, height: 48) else { return "нет снимка" }
             let l = (24 * 64 + 24) * 4, r = (24 * 64 + 40) * 4
             return "слева \(px[l]) \(px[l + 1]) \(px[l + 2]), справа \(px[r]) \(px[r + 1]) \(px[r + 2])"
         }

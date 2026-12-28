@@ -369,7 +369,7 @@ enum PictureMarks {
             kCGImageSourceThumbnailMaxPixelSize: 128
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary), image.height > 0,
-              let bytes = PanoramaStitcher.rgba(image, width: PictureMark.side, height: PictureMark.side) else { return nil }
+              let bytes = PictureBytes.rgba(image, width: PictureMark.side, height: PictureMark.side) else { return nil }
         var colors = Data(capacity: PictureMark.side * PictureMark.side * 3)
         for index in stride(from: 0, to: bytes.count, by: 4) { colors.append(contentsOf: bytes[index..<index + 3]) }
         return PictureMark(aspect: Double(image.width) / Double(image.height), colors: colors)

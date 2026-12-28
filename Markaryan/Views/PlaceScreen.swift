@@ -82,7 +82,6 @@ struct PlaceScreen: View {
         case .ideas: return AnyView(IdeasGalleryView())
         case .movie: return AnyView(MoviePage())
         case .clientVideo: return AnyView(ReelMakerView())
-        case .panorama: return AnyView(PanoramaPage())
         case .drawings: return AnyView(DrawingsPage())
         case .networks: return AnyView(EngineeringScreen())
         default: return nil

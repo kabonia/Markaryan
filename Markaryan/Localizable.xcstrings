@@ -7445,29 +7445,6 @@
         }
       }
     },
-    "360°": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "360°"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "360°"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "360°"
-          }
-        }
-      }
-    },
     "360° здесь": {
       "extractionState": "manual",
       "localizations": {
@@ -39134,29 +39111,6 @@
         }
       }
     },
-    "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stand in the middle of the room. Hold the phone upright at eye level."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ponte en el centro de la habitación. Sujeta el teléfono en vertical, a la altura de los ojos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "站在房间中央。竖握手机，与眼睛齐平。"
-          }
-        }
-      }
-    },
     "Встаньте в центре, нажмите «Начать» и медленно поверните телефон по кругу.": {
       "extractionState": "stale",
       "localizations": {
@@ -39774,29 +39728,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已全部彩色拍摄——请点“完成”。"
-          }
-        }
-      }
-    },
-    "Всё снято — нажмите «Готово».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All captured — tap Done."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Todo capturado: pulsa Listo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已全部拍摄——点击“完成”。"
           }
         }
       }
@@ -45553,29 +45484,6 @@
         }
       }
     },
-    "Выше": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upper"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arriba"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上方"
-          }
-        }
-      }
-    },
     "Выше на %@": {
       "extractionState": "manual",
       "localizations": {
@@ -48415,29 +48323,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "水平"
-          }
-        }
-      }
-    },
-    "Горизонт готов! Снимите точки выше и ниже — или нажмите «Готово».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horizon done! Capture the dots above and below — or tap Done."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¡Horizonte listo! Captura los puntos de arriba y abajo, o pulsa Listo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "水平一圈已完成！再拍上方和下方的圆点，或点击“完成”。"
           }
         }
       }
@@ -57611,29 +57496,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "将 iPhone 举到与胸口齐平的位置"
-          }
-        }
-      }
-    },
-    "Держите телефон на месте секунду — камера ориентируется.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hold the phone still for a second — the camera is getting its bearings."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mantén el teléfono quieto un segundo: la cámara se está orientando."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请保持手机不动一秒——摄像头正在定位。"
           }
         }
       }
@@ -87770,29 +87632,6 @@
         }
       }
     },
-    "Кадры: %lld из %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shots: %lld of %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fotos: %lld de %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已拍：%lld / %lld"
-          }
-        }
-      }
-    },
     "Каждая комната — точный план с окнами и дверями. Из них соберём весь дом.": {
       "extractionState": "manual",
       "localizations": {
@@ -89191,29 +89030,6 @@
         }
       }
     },
-    "Как снять панораму 360°": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How to shoot a 360° panorama"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cómo hacer una panorámica 360°"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如何拍摄 360° 全景"
-          }
-        }
-      }
-    },
     "Как собрать дом из комнат": {
       "extractionState": "manual",
       "localizations": {
@@ -90562,29 +90378,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "相机 %@ · %@"
-          }
-        }
-      }
-    },
-    "Камера AR остановилась: %@. Закройте съёмку и откройте снова.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The AR camera stopped: %@. Close the capture and open it again."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La cámara AR se detuvo: %@. Cierra la captura y ábrela de nuevo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AR 相机已停止：%@。请关闭拍摄后重新打开。"
           }
         }
       }
@@ -111846,29 +111639,6 @@
         }
       }
     },
-    "Медленнее — поворачивайте плавно.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slower — turn smoothly."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Más despacio: gira con suavidad."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "慢一点——平稳转动。"
-          }
-        }
-      }
-    },
     "Медленно идите вдоль стен на расстоянии 1–3 м.": {
       "extractionState": "manual",
       "localizations": {
@@ -127066,29 +126836,6 @@
         }
       }
     },
-    "Не получилось склеить панораму — снимите ещё раз.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't stitch the panorama — please shoot again."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo unir la panorámica: vuelve a capturarla."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全景拼接失败——请重新拍摄。"
-          }
-        }
-      }
-    },
     "Не получилось снять 3D‑эскиз кадра.": {
       "extractionState": "manual",
       "localizations": {
@@ -128135,52 +127882,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "不保存"
-          }
-        }
-      }
-    },
-    "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stay in place: turn your body and rotate the phone around its camera without stretching your arm out."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No te muevas del sitio: gira tú y rota el teléfono alrededor de su cámara sin estirar el brazo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不要移动位置：转动身体，让手机绕摄像头旋转，不要伸长手臂。"
-          }
-        }
-      }
-    },
-    "Не сходите с места: поворачивайтесь сами, телефон вращайте вокруг камеры.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stay in place: turn your body and rotate the phone around its camera."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No te muevas del sitio: gira tú y rota el teléfono alrededor de su cámara."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不要移动位置：转动身体，让手机绕摄像头旋转。"
           }
         }
       }
@@ -131988,29 +131689,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有可渲染的内容"
-          }
-        }
-      }
-    },
-    "Ниже": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lower"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abajo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下方"
           }
         }
       }
@@ -155583,52 +155261,6 @@
         }
       }
     },
-    "Панорама: %lld кадров, средняя разница с исходником %.1f из 255": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Panorama: %lld frames, average difference from source %.1f out of 255"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Panorama: %lld fotogramas, diferencia media con el original %.1f de 255"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全景图：%lld 帧，与原图的平均差值为 %.1f（满量程 255）"
-          }
-        }
-      }
-    },
-    "Панорама: считаем…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Panorama: calculating…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Panorama: calculando…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全景图：计算中…"
-          }
-        }
-      }
-    },
     "Панорамное (тёплый алюминий)": {
       "extractionState": "manual",
       "localizations": {
@@ -156012,29 +155644,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已暂停——不拍摄画面。走到需要的位置后点“继续”；请从已拍过的地方开始，保证画面有重叠。"
-          }
-        }
-      }
-    },
-    "Пауза. Нажмите «Продолжить», когда будете готовы.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paused. Tap Resume when you're ready."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En pausa. Pulsa Continuar cuando estés listo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已暂停。准备好后点击“继续”。"
           }
         }
       }
@@ -177203,29 +176812,6 @@
         }
       }
     },
-    "Потолок и пол": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ceiling & floor"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Techo y suelo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "天花板和地面"
-          }
-        }
-      }
-    },
     "Потолок из ГКЛ": {
       "extractionState": "manual",
       "localizations": {
@@ -179296,29 +178882,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "要中止扫描吗？已拍摄的图像将被删除。"
-          }
-        }
-      }
-    },
-    "Прервать съёмку? Снятые кадры пропадут.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop capturing? Captured frames will be lost."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Detener la captura? Se perderán los fotogramas."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "停止拍摄？已拍摄的画面将丢失。"
           }
         }
       }
@@ -210317,52 +209880,6 @@
         }
       }
     },
-    "Склеиваем панораму…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stitching the panorama…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uniendo la panorámica…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在拼接全景……"
-          }
-        }
-      }
-    },
-    "Склеиваем…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stitching…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uniendo…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在拼接……"
-          }
-        }
-      }
-    },
     "Сколько бетона нужно на 1 м² плиты 20 см?": {
       "extractionState": "manual",
       "localizations": {
@@ -229324,29 +228841,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "工程估价页"
-          }
-        }
-      }
-    },
-    "Стрелка покажет, куда повернуться дальше. Сначала круг по горизонту, потом выше и ниже.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The arrow shows where to turn next. First a full circle at eye level, then above and below."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La flecha indica hacia dónde girar. Primero un círculo a la altura de los ojos, luego arriba y abajo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "箭头会指示下一步转向哪里。先拍一圈水平，再拍上方和下方。"
           }
         }
       }
@@ -267649,29 +267143,6 @@
         }
       }
     },
-    "Этот iPhone не поддерживает съёмку панорам.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This iPhone doesn't support panorama capture."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este iPhone no admite capturas panorámicas."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此 iPhone 不支持全景拍摄。"
-          }
-        }
-      }
-    },
     "Этот iPhone подходит": {
       "extractionState": "manual",
       "localizations": {
@@ -299082,29 +298553,6 @@
         }
       }
     },
-    "склейка не получилась": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "stitching failed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "no se pudieron unir las imágenes"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拼接失败"
-          }
-        }
-      }
-    },
     "сколько закрыть материалом": {
       "extractionState": "manual",
       "localizations": {
@@ -326497,29 +325945,6 @@
         }
       }
     },
-    "Панорамы": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Panoramas"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Panorámicas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全景"
-          }
-        }
-      }
-    },
     "3D‑модели": {
       "extractionState": "manual",
       "localizations": {
@@ -345909,29 +345334,6 @@
         }
       }
     },
-    "Мои панорамы": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My panoramas"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mis panorámicas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我的全景"
-          }
-        }
-      }
-    },
     "Исходное фото": {
       "extractionState": "manual",
       "localizations": {
@@ -351333,52 +350735,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖动滑块——黄色平面以下的部分（桌子、地面、底座）都会被移除。"
-          }
-        }
-      }
-    },
-    "Наведите белое кольцо на жёлтую точку и замрите — кадр снимется сам. «Готово» включится после круга по горизонту (12 кадров).": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Point the white ring at the yellow dot and hold still — the shot is taken automatically. “Done” turns on after a full circle around the horizon (12 shots)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apunta el anillo blanco al punto amarillo y quédate quieto: la foto se toma sola. «Listo» se activa tras una vuelta completa al horizonte (12 fotos)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将白色圆环对准黄色圆点并保持不动——自动拍摄。沿水平方向拍完一圈（12 张）后“完成”可用。"
-          }
-        }
-      }
-    },
-    "Наведите белое кольцо на жёлтую точку и замрите — кольцо заполнится, кадр снимется сам.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aim the white ring at the yellow dot and hold still — the ring fills and the shot is taken automatically."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apunta el anillo blanco al punto amarillo y quédate quieto: el anillo se llena y la foto se toma sola."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把白色圆环对准黄色圆点并保持不动——圆环填满后自动拍摄。"
           }
         }
       }
@@ -371320,29 +370676,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "带配音和字幕的视频"
-          }
-        }
-      }
-    },
-    "снять комнату вокруг себя": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "capture the room all around you"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "capturar la habitación a tu alrededor"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拍下四周的房间"
           }
         }
       }
@@ -416634,98 +415967,6 @@
         }
       }
     },
-    "Комната или двор целиком": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The whole room or yard"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La habitación o el patio completos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完整的房间或院子"
-          }
-        }
-      }
-    },
-    "Стойте на месте и поворачивайтесь — кадры снимаются сами, а iPhone склеит их в одну картинку вокруг вас. Удобно показать мастеру, покупателю, семье.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stand still and turn around: frames are taken automatically, and iPhone stitches them into one picture around you. Handy to show a contractor, a buyer or family."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quédese en el sitio y gire: las fotos se hacen solas y el iPhone las une en una imagen a su alrededor. Útil para enseñar al profesional, al comprador o a la familia."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原地转身，画面自动拍摄，iPhone 将其拼成环绕您的一张图。方便给师傅、买家或家人看。"
-          }
-        }
-      }
-    },
-    "Снять панораму": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Take a panorama"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hacer panorámica"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拍摄全景"
-          }
-        }
-      }
-    },
-    "Бесплатно · 12–30 кадров, 2–3 минуты": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Free · 12–30 frames, 2–3 minutes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gratis · 12–30 fotos, 2–3 minutos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "免费 · 12–30 张，2–3 分钟"
-          }
-        }
-      }
-    },
     "комната или двор из одной точки · любой iPhone, бесплатно": {
       "extractionState": "manual",
       "localizations": {
@@ -420885,29 +420126,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "用几张照片测房间"
-          }
-        }
-      }
-    },
-    "комната или двор вокруг вас": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "the room or yard around you"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "la habitación o el patio a tu alrededor"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你周围的房间或院子"
           }
         }
       }
@@ -437583,52 +436801,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 3D 中漫游你的家，并录制视频。"
-          }
-        }
-      }
-    },
-    "Панорам пока нет": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No panoramas yet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no hay panorámicas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有全景图"
-          }
-        }
-      }
-    },
-    "Снимите комнату вокруг себя — потом её можно осмотреть с этого места.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Capture the room all around you, then look around from that spot anytime."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Captura la habitación a tu alrededor y luego mírala desde ese punto."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "环绕拍摄房间，之后可随时从该位置查看。"
           }
         }
       }

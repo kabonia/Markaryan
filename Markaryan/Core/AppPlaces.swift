@@ -51,7 +51,7 @@ enum AppPlace: Hashable, Sendable {
     case houseOutside, houseFromRooms, ruler, area, bubbleLevel, item3D, pile, cameraAccess
     // Дизайн
     case designPhoto, tryFinish, facade, pictures, materials, furniture, openings, variants, ideas
-    case studio, studioRoom(UUID), walk, walkRoom(UUID), movie, clientVideo, panorama, drawings, networks
+    case studio, studioRoom(UUID), walk, walkRoom(UUID), movie, clientVideo, drawings, networks
     // Деньги. `estimateNetworks` — «Что вошло» сметы, сразу «Электрика» и «Сантехника»: сюда ведёт «В смету» со схемы.
     case spending, estimate, estimateNetworks, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
     case shopping, compareShops, barcode, stores, receipts, scanReceipt, payments, payment(UUID)
@@ -96,7 +96,7 @@ extension AppPlace {
              .myFiles, .siri, .privacy, .aiConsent, .about, .space, .nikaHome, .nikaLog: return (.home, .window)
         case .newRemark: return (.works, .window)
         // Страницы. Начатое — над «Объектами», примерить и попробовать — над «Главной».
-        case .pictures, .materials, .furniture, .openings, .variants, .movie, .clientVideo, .panorama, .drawings, .networks: return (.objects, .page)
+        case .pictures, .materials, .furniture, .openings, .variants, .movie, .clientVideo, .drawings, .networks: return (.objects, .page)
         case .spending, .estimate, .estimateNetworks, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
              .shopping, .compareShops, .barcode, .stores, .receipts, .scanReceipt, .payments, .payment, .warranties, .contributions, .calculators, .calculator, .myCalculations,
              .calculation, .countPhoto, .priceSources, .priceList, .proposal: return (.money, .page)

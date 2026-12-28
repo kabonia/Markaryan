@@ -20,7 +20,7 @@ enum FileShelf: String, CaseIterable, Identifiable, Sendable {
         case .hidden: return "Скрытые работы"
         case .pictures: return "Рендеры"
         case .walks: return "Прогулки и ролики"
-        case .panoramas: return "Панорамы"
+        case .panoramas: return "Фото 360°"
         case .models: return "3D‑модели"
         case .checks: return "Проверки и расчёты"
         }

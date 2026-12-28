@@ -266,8 +266,8 @@ struct FilesView: View {
             MaketEmptyState(clip: "tour", title: "Прогулок пока нет", text: "Пройдите по своей квартире в 3D и снимите ролик.",
                             button: "Сделать прогулку", icon: "figure.walk") { open(.walk) }
         case .panoramas:
-            MaketEmptyState(symbol: "pano.fill", title: "Панорам пока нет", text: "Снимите комнату вокруг себя — потом её можно осмотреть с этого места.",
-                            button: "Снять панораму", icon: "pano") { open(.panorama) }
+            MaketEmptyState(clip: "tour", title: "Прогулок пока нет", text: "Пройдите по своей квартире в 3D и снимите ролик.",
+                            button: "Сделать прогулку", icon: "figure.walk") { open(.walk) }
         case .models:
             MaketEmptyState(symbol: "rotate.3d", title: "3D‑моделей пока нет", text: "Снимите предмет камерой или загрузите модель из файла.")
         case .checks:
@@ -282,7 +282,7 @@ struct FilesView: View {
 
     private enum MainAction { case photo, design, model }
 
-    /// Главная кнопка полки; на пустых «Прогулках», «Панорамах» и «Проверках» она внутри пустого места.
+    /// Главная кнопка полки; на пустых «Прогулках», «Фото 360°» и «Проверках» она внутри пустого места.
     private var mainAction: MainAction? {
         switch shelf {
         case .photos, .hidden: return .photo

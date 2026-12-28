@@ -395,8 +395,7 @@ struct PhotoScanHubView: View {
         MaketActionGroup {
             PlaceRow(.pile, "mountain.2", "Сколько кубов в куче", "песок, щебень, грунт: без съёмки", clip: "pile")
             MaketActionRow(symbol: "folder", title: "Загрузить из файла", detail: "USDZ, GLB, OBJ, STL — для комнаты или участка", separator: true, clip: "box") { showFiles = true }
-            PlaceRow(.roomByPhotos, "camera", "Размеры по фото", "комната по нескольким снимкам", clip: "photo", price: "vision")
-            PlaceRow(.panorama, "pano", "Панорама", "комната или двор вокруг вас", clip: "photo3d", last: true)
+            PlaceRow(.roomByPhotos, "camera", "Размеры по фото", "комната по нескольким снимкам", clip: "photo", price: "vision", last: true)
         }
         if let problem { MaketDisabledReason(problem, symbol: "exclamationmark.triangle") }
         MaketActionGroup {
