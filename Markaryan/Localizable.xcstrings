@@ -472891,6 +472891,29 @@
           }
         }
       }
+    },
+    "на экране засветится нужная кнопка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the right button will light up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "se iluminará el botón correcto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要点的按钮会亮起"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

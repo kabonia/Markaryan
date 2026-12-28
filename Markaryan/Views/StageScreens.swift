@@ -107,7 +107,7 @@ struct RepairPathView: View {
         }
         .screenBackground()
         // Один шаг дальше — всегда на виду, на каком бы этапе ни остановились глазами.
-        .maketPinned { if let stage = path.current { next(stage) } }
+        .modifier(PinnedWhen(on: path.current != nil) { if let stage = path.current { next(stage) } })
         .pageTitle("Путь ремонта")
         .task { await PurchaseFacts.shared.refresh(store) }
         .helperScreen("Путь ремонта")
