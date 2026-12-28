@@ -472247,6 +472247,29 @@
           }
         }
       }
+    },
+    "дом на участке: крутите и меняйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your house on its plot: spin it and change it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu casa en su parcela: gírala y cámbiala"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地块上的房子：旋转查看并随意更改"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -242,7 +242,7 @@ enum CreditHistory {
         case .roomDesign, .ownMaterial: return "pink"
         case .question, .photoQuestion, .photo360: return "teal"
         case .walkVideo, .defects: return "orange"
-        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel: return "green"
+        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel, .yardBuild: return "green"
         case nil: break
         }
         switch op.kind {
@@ -268,6 +268,8 @@ enum CreditHistory {
         case .defects: return .remarks
         case .parcel: return .parcel
         case .question, .photoQuestion: return .helper
+        // Постройка стоит в живой студии, а не в комнате.
+        case .yardBuild: return .none
         default: break
         }
         switch op.kind {

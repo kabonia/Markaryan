@@ -23,6 +23,11 @@ struct HouseYardView: View {
                     }
                     card(.facade, "house-after", "Новый фасад", "на вашем фото")
                 }
+                MaketActionGroup {
+                    PlaceRow(.studio, "house", "Живая студия", "дом на участке: крутите и меняйте", clip: "studio")
+                    PlaceRow(.yardScan, "viewfinder", "Снять двор", "обойдите забор — двор появится в 3D", clip: "facadesite")
+                    PlaceRow(.xray, "bolt", "Рентген дома", "провода и трубы сквозь стены", clip: "rebar", last: true)
+                }
                 MaketIconTiles {
                     PlaceLink(place: .houseFromRooms) { MaketIconTile(symbol: "square.3.layers.3d", title: "Этажи") }
                     PlaceLink(place: .houseEstimate) { MaketIconTile(symbol: "list.bullet.rectangle", title: "Смета") }

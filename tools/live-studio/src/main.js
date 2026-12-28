@@ -151,7 +151,7 @@ const leave = () => { inside = null; C.minDistance = 3; C.maxPolarAngle = 1.5; h
 
 // ——— целиком, по этажам, рентген
 let cut = NL, xray = false; const lift = V.levels.map(() => [0, 0]);
-$('#vw').innerHTML = `<button data-v="${NL}" class="on">${esc(t('Дом'))}</button>` + (NL > 1 ? V.levels.map((_, i) => NL - 1 - i).map(i => `<button data-v="${i}">${esc(t('%@ этаж', i + 1))}</button>`).join('') : `<button data-v="0">${esc(t('Без крыши'))}</button>`) + (LIVE.only ? '' : `<button data-v="p">${esc(t('План'))}</button>`);
+$('#vw').innerHTML = `<button data-v="${NL}" class="on">${esc(t('Дом'))}</button>` + (NL > 1 ? V.levels.map((_, i) => NL - 1 - i).map(i => `<button data-v="${i}">${esc(t('%@ этаж', i + 1).replace(/^./, c => c.toUpperCase()))}</button>`).join('') : `<button data-v="0">${esc(t('Без крыши'))}</button>`) + (LIVE.only ? '' : `<button data-v="p">${esc(t('План'))}</button>`);
 if (LIVE.only) $('.sd').hidden = true;   // «Рентген» с экрана сетей: только он, двор и стройка — в студии
 const mode = () => $$('#vw button').forEach(b => b.classList.toggle('on', +b.dataset.v === cut));
 const view = n => { cut = n; mode(); if (xray) { N.lv(n); to(...XV()); xCard(); return; } if (inside) leave(); const y = n >= NL ? 0 : LV[n]; to(...(n >= NL ? HOME() : tall() ? [[CX + 9.8 * K, y + 31 * K, CZ + 27.5 * K], [CX, y, CZ + 1.5 * K]] : [[CX + 8.7 * K, y + 24 * K, CZ + 21.5 * K], [CX, y, CZ + 1.5 * K]]), 1400); mark(null); hide(); };
