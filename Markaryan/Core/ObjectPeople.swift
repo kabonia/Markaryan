@@ -42,6 +42,8 @@ struct OpenLink: Codable, Equatable, Identifiable {
         case walk
         case model
         case prices
+        /// Предложение заказчику с ценой и подписью.
+        case proposal
         /// «Ссылка мастеру»: свои работы, и он присылает фото и отчёты.
         case crew(String)
         /// Сервер новее приложения: вид ссылки ему известен, нам — ещё нет.
@@ -92,6 +94,7 @@ struct OpenLink: Codable, Equatable, Identifiable {
         case "walk": return .walk
         case "model": return .model
         case "prices": return .prices
+        case "proposal": return .proposal
         case "crew": return .crew(who.isEmpty ? title : who)
         default: return .other
         }
@@ -111,6 +114,7 @@ struct OpenLink: Codable, Equatable, Identifiable {
         case .walk: return "Прогулка".tr
         case .model: return "Модель в 3D".tr
         case .prices: return "Запрос цен".tr
+        case .proposal: return "Предложение заказчику".tr
         case .other: return title.isEmpty ? "Ссылка".tr : title
         }
     }
@@ -126,6 +130,7 @@ struct OpenLink: Codable, Equatable, Identifiable {
         case .walk: return "Видит рендеры комнат. Размеров и денег там нет.".tr
         case .model: return "Видит модель и может её скачать. Денег там нет.".tr
         case .prices: return "Видит список работ и объёмы. Ваших цен там нет.".tr
+        case .proposal: return "Видит цену, сроки, платежи и комнату в 3D. Расчёта и наценки там нет.".tr
         case .other: return "Только смотрит, ничего не меняет.".tr
         }
     }

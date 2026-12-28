@@ -129,6 +129,14 @@ check(old.mark == nil && old.works == nil, "испорченное поле не
 
 // MARK: 6. Когда проверить снова
 
+// Предложение ссылкой: открыли — и на чём задержались; подписали — только об этом.
+let opened = NewsItem(kind: "proposal", id: "p1", title: "Ванная", at: "2026-12-21T10:00:00.000Z", text: "КП-7", name: "Анна", total: 400_000, status: "opened", place: "price")
+let signed = NewsItem(kind: "proposal", id: "p1", title: "Ванная", at: "2026-12-21T10:05:00.000Z", text: "КП-7", name: "Анна", total: 412_000, status: "signed")
+let offer = NewsFeed.notes([opened], told: [:], isSeen: nobody, isSilent: nobody)
+check(offer.count == 1 && offer[0].title == "Анна: предложение открыто" && offer[0].body.hasPrefix("КП-7 · ") && offer[0].body.contains("на цене") && offer[0].link.id == "proposals", "открыла: \(offer)")
+let deal = NewsFeed.notes([opened, signed], told: [:], isSeen: nobody, isSilent: nobody)
+check(deal.count == 1 && deal[0].title.contains(CalculationEngine.money(412_000)) && deal[0].id == offer[0].id, "подписала: \(deal)")
+
 var utc = Calendar(identifier: .gregorian)
 utc.timeZone = TimeZone(identifier: "UTC")!
 func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date { utc.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))! }

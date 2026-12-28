@@ -157,7 +157,8 @@ export function news(installId, since) {
     const meta = links.alive(id);
     if (meta?.owner !== me) continue;
     const base = { id, title: meta.title, name: meta.signed?.name || meta.client, text: meta.number };
-    if (meta.firstAt && Date.parse(meta.firstAt) > since) out.push({ ...base, kind: 'proposal', at: meta.firstAt, status: 'opened', total: meta.options[meta.best].total });
+    if (meta.firstAt && Date.parse(meta.firstAt) > since) out.push({ ...base, kind: 'proposal', at: meta.firstAt, status: 'opened', total: meta.options[meta.best].total,
+      place: Object.entries(meta.seconds || {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null });
     if (meta.signed && Date.parse(meta.signed.at) > since) out.push({ ...base, kind: 'proposal', at: meta.signed.at, status: 'signed', total: meta.options[meta.signed.option].total });
   }
   return out;

@@ -71,6 +71,7 @@ test('предложение: страница, варианты, взгляд, 
 
   const { items } = (await api(`/v1/news?since=${encodeURIComponent(since)}`, { install: me })).body;
   assert.deepEqual(items.filter((x) => x.kind === 'proposal').map((x) => x.status), ['opened', 'signed']);
+  assert.equal(items.find((x) => x.status === 'opened').place, 'price');
   const list = (await api('/v1/share/proposals', { install: me })).body;
   assert.equal(list.proposals.length, 1);
   assert.equal(list.proposals[0].signed.image, undefined, 'в списке — без рисунка');

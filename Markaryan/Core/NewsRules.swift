@@ -12,7 +12,7 @@ import Foundation
 struct NewsNote: Equatable {
     /// Номер уведомления: то же событие ещё раз заменит прежнее, а не придёт вторым.
     var id: String
-    /// nil — ответ оператора.
+    /// nil — ответ оператора и предложение заказчику: их ждут, переключателя у них нет.
     var kind: NotifyKind?
     var title: String
     var body: String
@@ -34,11 +34,13 @@ struct NewsItem: Decodable, Equatable {
     var total: Double?
     var changed: Bool?
     var status: String?
+    /// Предложение заказчику: на чём он задержался (`ProposalState.place`).
+    var place: String?
 
     init(kind: String, id: String, title: String = "", at: String, number: Int? = nil, text: String? = nil, bid: String? = nil, name: String? = nil,
-         total: Double? = nil, changed: Bool? = nil, status: String? = nil) {
+         total: Double? = nil, changed: Bool? = nil, status: String? = nil, place: String? = nil) {
         self.kind = kind; self.id = id; self.title = title; self.at = at; self.number = number; self.text = text
-        self.bid = bid; self.name = name; self.total = total; self.changed = changed; self.status = status
+        self.bid = bid; self.name = name; self.total = total; self.changed = changed; self.status = status; self.place = place
     }
 
     init(from decoder: Decoder) throws {
@@ -54,9 +56,10 @@ struct NewsItem: Decodable, Equatable {
         total = (try? c.decodeIfPresent(Double.self, forKey: .total)) ?? nil
         changed = (try? c.decodeIfPresent(Bool.self, forKey: .changed)) ?? nil
         status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? nil
+        place = (try? c.decodeIfPresent(String.self, forKey: .place)) ?? nil
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, id, title, at, number, text, bid, name, total, changed, status }
+    private enum CodingKeys: String, CodingKey { case kind, id, title, at, number, text, bid, name, total, changed, status, place }
 
     /// Событие: повтор того же ответа — то же событие, новая цена того же мастера — другое.
     var key: String { [kind, id, bid ?? "", at].joined(separator: "|") }
@@ -113,7 +116,30 @@ enum NewsFeed {
                                     body: latest[0].title, link: ResultAddress(.priceRequest, id: id)))
             } else { out += latest.map(price) }
         }
+
+        // Открыл и тут же подписал — говорим только о подписи.
+        let offers = Dictionary(grouping: fresh.filter { $0.kind == "proposal" }, by: \.id)
+        for id in offers.keys.sorted() {
+            let list = offers[id] ?? []
+            if let item = list.first(where: { $0.status == "signed" }) ?? list.last { out.append(proposal(item)) }
+        }
         return out
+    }
+
+    /// «Анна: предложение открыто» и на чём задержалась; «Анна: предложение подписано — 412 000 ₽».
+    private static func proposal(_ item: NewsItem) -> NewsNote {
+        let name = (item.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines), who = name.isEmpty ? "Заказчик".tr : name
+        let number = item.text ?? ""
+        let title: String, more: String
+        if item.status == "signed" {
+            title = String(format: "%@: предложение подписано — %@".tr, who, CalculationEngine.money(item.total ?? 0))
+            more = "Подпишите и вы — заказчик получит копию.".tr
+        } else {
+            title = String(format: "%@: предложение открыто".tr, who)
+            more = ProposalPlace.title(item.place).map(\.tr) ?? item.title
+        }
+        return NewsNote(id: "news-proposal-" + item.id, kind: nil, title: title, body: [number, more].filter { !$0.isEmpty }.joined(separator: " · "),
+                        link: ResultAddress(.screen, id: "proposals"))
     }
 
     private static func answer(_ item: NewsItem) -> NewsNote {
@@ -131,6 +157,19 @@ enum NewsFeed {
             title = String(format: "%@ прислал предложение".tr, who)
         }
         return NewsNote(id: "news-price-\(item.id)-\(item.bid ?? item.at)", kind: .crew, title: title, body: item.title, link: ResultAddress(.priceRequest, id: item.id))
+    }
+}
+
+/// Части страницы предложения: на чём заказчик задержался дольше всего. Русские ключи.
+enum ProposalPlace {
+    static func title(_ place: String?) -> String? {
+        switch place {
+        case "model": return "дольше всего — на комнате в 3D"
+        case "price": return "дольше всего — на цене"
+        case "terms": return "дольше всего — на сроках и платежах"
+        case "sign": return "дошёл до подписи"
+        default: return nil
+        }
     }
 }
 
