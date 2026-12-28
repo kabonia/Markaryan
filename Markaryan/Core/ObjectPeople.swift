@@ -40,6 +40,8 @@ struct OpenLink: Codable, Equatable, Identifiable {
         /// Сводка прежней версии: для кого она, не записано.
         case summary
         case walk
+        /// «Пусть выберет семья»: варианты дизайна и сердечки.
+        case vote
         case model
         case prices
         /// «Ссылка мастеру»: свои работы, и он присылает фото и отчёты.
@@ -90,6 +92,7 @@ struct OpenLink: Codable, Equatable, Identifiable {
             default: return .master(who)
             }
         case "walk": return .walk
+        case "vote": return .vote
         case "model": return .model
         case "prices": return .prices
         case "crew": return .crew(who.isEmpty ? title : who)
@@ -109,6 +112,7 @@ struct OpenLink: Codable, Equatable, Identifiable {
         case .estimate: return "Список работ без цен".tr
         case .summary: return "Сводка по объекту".tr
         case .walk: return "Прогулка".tr
+        case .vote: return "Выбор семьи".tr
         case .model: return "Модель в 3D".tr
         case .prices: return "Запрос цен".tr
         case .other: return title.isEmpty ? "Ссылка".tr : title
@@ -124,6 +128,7 @@ struct OpenLink: Codable, Equatable, Identifiable {
         case .estimate: return "Видит работы и объёмы. Цен там нет.".tr
         case .summary: return "Видит комнаты и список работ. Что именно — откройте и посмотрите.".tr
         case .walk: return "Видит рендеры комнат. Размеров и денег там нет.".tr
+        case .vote: return "Видит варианты дизайна с примерной ценой и ставит сердечки.".tr
         case .model: return "Видит модель и может её скачать. Денег там нет.".tr
         case .prices: return "Видит список работ и объёмы. Ваших цен там нет.".tr
         case .other: return "Только смотрит, ничего не меняет.".tr

@@ -9,6 +9,8 @@ struct PhotoDesignChoice: Equatable {
     /// Что на фото. Спрашивается для каждого нового снимка: прошлый ответ («Кухня») к спальне не подходит.
     var room: PhotoDesignRoom?
     var style: String?
+    /// Сразу пять стилей на одном фото — листать и оставить любимый.
+    var several = false
     var wishes = ""
     var keep: Set<String> = []
     /// Свои материалы: что и куда.
@@ -19,7 +21,7 @@ struct PhotoDesignChoice: Equatable {
     /// Чего не хватает до запуска, русский ключ; nil — можно рисовать.
     var missing: String? {
         if room == nil { return "Выберите, что на фото" }
-        if mode == .redesign, style == nil { return "Выберите стиль" }
+        if mode == .redesign, style == nil, !several { return "Выберите стиль" }
         if mode == .refine, style == nil, cleanWishes.isEmpty { return "Напишите, что изменить, или выберите стиль" }
         return nil
     }
@@ -53,6 +55,8 @@ enum PhotoDesignStep: Equatable {
     case photo
     /// Фото есть, картинки ещё нет.
     case draw
+    /// Вариантов несколько, любимый ещё не выбран: «Оставить «Лофт»».
+    case keep
     /// Картинка готова: отправить; рядом белая «Ещё вариант».
     case send
     /// Картинка готова, но выбор поменяли: жёлтая — нарисовать по‑новому.
@@ -60,12 +64,12 @@ enum PhotoDesignStep: Equatable {
     /// Рисуем.
     case wait
 
-    static func now(hasPhoto: Bool, drawing: Bool, results: Int, made: PhotoDesignChoice?, choice: PhotoDesignChoice) -> PhotoDesignStep {
+    static func now(hasPhoto: Bool, drawing: Bool, results: Int, made: PhotoDesignChoice?, choice: PhotoDesignChoice, kept: Bool = true) -> PhotoDesignStep {
         guard hasPhoto else { return .photo }
         if drawing { return .wait }
         guard results > 0 else { return .draw }
         // `made` нет — дизайн открыт из прошлых: сравнивать не с чем, пока не тронули выбор.
-        guard let made, made != choice else { return .send }
+        guard let made, made != choice else { return kept || results < 2 ? .send : .keep }
         return .redraw
     }
 }

@@ -58,7 +58,7 @@ private struct FurnitureProductDraft: Equatable {
 }
 
 /// Подписи товара: «Ozon · 54 990 ₽ · 240 × 95 × 85 см».
-private enum FurnitureProductText {
+enum FurnitureProductText {
     static func detail(_ product: FurnitureProduct) -> String? {
         var parts: [String] = []
         if let store = product.store, !store.isEmpty { parts.append(store) }

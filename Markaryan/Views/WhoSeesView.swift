@@ -584,6 +584,7 @@ private struct WhoSeesLinkRow: View {
         switch link.kind {
         case .master, .crew: return "crew"
         case .walk: return "tour"
+        case .vote: return "variants"
         case .model: return "photo3d"
         case .prices: return "quotecheck"
         case .estimate: return "smeta"
