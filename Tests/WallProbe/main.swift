@@ -23,8 +23,17 @@ let layer = warp.layer(CGSize(width: 300, height: 400)), px = 0.3 * 300, py = 0.
 let lw = layer[3] * px + layer[7] * py + layer[15]
 check(near((layer[0] * px + layer[4] * py + layer[12]) / lw, Double(middle.x), 1e-6) && near((layer[1] * px + layer[5] * py + layer[13]) / lw, Double(middle.y), 1e-6), "слой ложится так же")
 
+// Стена в мире → экран: то же, что проекция каждой точки. Камера в начале координат смотрит на стену в 2 м по −z.
+let lensMatrix: [Double] = [1.8, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, -1, -1, 0, 0, -0.1, 0]
+let onScreen = QuadWarp.wall(origin: SIMD3(-1, -1, -2), run: SIMD3(1, 0, 0), matrix: lensMatrix, size: CGSize(width: 400, height: 600))
+check(onScreen?.apply(at(1, 1)).map { near(Double($0.x), 200, 1e-6) && near(Double($0.y), 300, 1e-6) } == true, "точка прямо перед камерой — середина экрана")
+check(onScreen?.apply(at(1.5, 1.4)).map { near(Double($0.x), 200 + 0.5 * 1.8 / 2 * 200, 1e-6) && near(Double($0.y), 300 - 0.4 * 1.2 / 2 * 300, 1e-6) } == true, "правее и выше — там же, где проекция")
+
 let photo = PhotoOnWall([at(0, 2.5), at(3, 2.5), at(3, 0.5), at(0, 0.5)])!
 check(photo.metres(at(0.5, 0.5)).map { near($0.along, 1.5) && near($0.up, 1.5) } == true, "середина снимка — 1,5 м")
+let joined = onScreen.flatMap { screen in photo.warp?.then(screen) }
+let straight = photo.metres(at(0.5, 0.25)).flatMap { onScreen?.apply(at($0.along, $0.up)) }, both = joined?.apply(at(0.5, 0.25))
+check(both.flatMap { b in straight.map { near(Double(b.x), Double($0.x), 1e-6) && near(Double(b.y), Double($0.y), 1e-6) } } == true, "снимок → стена → экран одним шагом: \(String(describing: both)) \(String(describing: straight))")
 let stored = try! JSONDecoder().decode(PhotoOnWall.self, from: JSONEncoder().encode(photo))
 check(stored == photo, "место снимка сохраняется")
 

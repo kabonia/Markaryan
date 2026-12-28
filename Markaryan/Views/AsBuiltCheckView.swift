@@ -39,6 +39,8 @@ struct AsBuiltCheckView: View {
     @State private var showTolerances = false
     @State private var showPicker = false
     @State private var scanning = false
+    /// План поверх комнаты через камеру.
+    @State private var overlaying = false
     @State private var knownPlans: Set<FloorPlan.ID> = []
     @State private var awaitingScan = false
     /// Скан, уже взятый как факт: его «открыть план» от RoomScanView гасим здесь.
@@ -96,6 +98,7 @@ struct AsBuiltCheckView: View {
         .fullScreenCover(isPresented: $scanning, onDismiss: scanClosed) {
             RoomScanView().environmentObject(store)
         }
+        .fullScreenCover(isPresented: $overlaying) { PlanOverlayView(design: design, report: report).environmentObject(store) }
         .onChange(of: store.planToOpen) { _, id in
             // Скан приёмки сам сохраняет план и просит открыть его — здесь он нужен как факт, а не как новый экран.
             guard let id else { return }
@@ -170,6 +173,7 @@ struct AsBuiltCheckView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            if !isSample, CameraStage.isSupported { overlayRow }
             if !scans.isEmpty || !others.isEmpty || example != nil {
                 MaketActionGroup {
                     ForEach(scans) { scan in scanRow(scan) }
@@ -180,6 +184,13 @@ struct AsBuiltCheckView: View {
                     if let example { MaketActionRow(symbol: "sparkles", title: "Посмотреть пример", detail: "как выглядит сравнение", action: example) }
                 }
             }
+        }
+    }
+
+    /// Скан не нужен: план ложится на комнату прямо в камере любого iPhone.
+    private var overlayRow: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "camera.viewfinder", title: "План поверх комнаты", detail: "через камеру: зелёное сошлось, красное — нет", value: "бесплатно") { overlaying = true }
         }
     }
 
@@ -202,6 +213,12 @@ struct AsBuiltCheckView: View {
             Text(report.issues.isEmpty ? "Всё по плану: запишем это в приёмку комнаты.".tr : String(format: "Не по плану: %lld. Запишем одним замечанием с картой.".tr, report.issues.count))
                 .captionStyle()
         }
+
+        if !report.issues.isEmpty {
+            let furniture = design.chosenProposal?.furniture ?? []
+            BuiltImpactCard(list: BuiltImpact.list(design: design, report: report, furniture: furniture), hasDesign: !furniture.isEmpty)
+        }
+        if !isSample, CameraStage.isSupported { overlayRow }
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {

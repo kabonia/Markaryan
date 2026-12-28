@@ -760,8 +760,8 @@ private struct DoubtCard: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
-                MaketButton(title: "Нет", icon: "xmark", primary: false, fill: true) { answer(false) }
-                MaketButton(title: "Есть", icon: "checkmark", primary: true, fill: true) { answer(true) }
+                MaketButton(title: "Нет, убрать", icon: "xmark", primary: false, fill: true) { answer(false) }
+                MaketButton(title: "Есть, считать", icon: "checkmark", primary: true, fill: true) { answer(true) }
             }
         }
         .padding(14).background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

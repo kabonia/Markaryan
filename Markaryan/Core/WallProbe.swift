@@ -57,6 +57,9 @@ struct PhotoOnWall: Codable, Equatable, Sendable {
 
     var places: [CGPoint] { stride(from: 0, to: corners.count - 1, by: 2).map { CGPoint(x: corners[$0], y: corners[$0 + 1]) } }
 
+    /// Доли снимка → метры на стене, целиком.
+    var warp: QuadWarp? { QuadWarp(places) }
+
     /// Доли снимка → метры на стене.
     func metres(_ share: CGPoint) -> WallGuide.Point? {
         QuadWarp(places)?.apply(share).map { WallGuide.Point(along: Double($0.x), up: Double($0.y)) }
@@ -103,6 +106,26 @@ struct QuadWarp: Equatable, Sendable {
         return QuadWarp(m: [c0, a[2] * a[7] - a[1] * a[8], a[1] * a[5] - a[2] * a[4],
                             c1, a[0] * a[8] - a[2] * a[6], a[2] * a[3] - a[0] * a[5],
                             c2, a[1] * a[6] - a[0] * a[7], a[0] * a[4] - a[1] * a[3]].map { $0 / det })
+    }
+
+    /// Сначала это, потом `next`.
+    func then(_ next: QuadWarp) -> QuadWarp {
+        var out = [Double](repeating: 0, count: 9)
+        for row in 0..<3 { for column in 0..<3 { for k in 0..<3 { out[row * 3 + column] += next.m[row * 3 + k] * m[k * 3 + column] } } }
+        return QuadWarp(m: out)
+    }
+
+    /// Стена в мире → экран: точка `along` вдоль `run` и `up` вверх от `origin`. Углы снимка сбоку от телефона бывают уже за его
+    /// спиной — поэтому считаем саму плоскость, а не её углы. `matrix` и `size` — из `ScreenView`.
+    static func wall(origin: SIMD3<Double>, run: SIMD3<Double>, matrix: [Double], size: CGSize) -> QuadWarp? {
+        guard matrix.count == 16, matrix.allSatisfy(\.isFinite) else { return nil }
+        func clip(_ v: SIMD3<Double>, _ w: Double) -> (x: Double, y: Double, w: Double) {
+            func row(_ i: Int) -> Double { matrix[i] * v.x + matrix[4 + i] * v.y + matrix[8 + i] * v.z + matrix[12 + i] * w }
+            return (row(0), row(1), row(3))
+        }
+        let a = clip(run, 0), b = clip(SIMD3(0, 1, 0), 0), c = clip(origin, 1), wide = Double(size.width) / 2, tall = Double(size.height) / 2
+        func numbers(_ make: ((x: Double, y: Double, w: Double)) -> Double) -> [Double] { [make(a), make(b), make(c)] }
+        return QuadWarp(m: numbers { ($0.x + $0.w) * wide } + numbers { ($0.w - $0.y) * tall } + numbers { $0.w })
     }
 
     /// Для слоя экрана размером `size` с опорой в верхнем левом углу — шестнадцать чисел `CATransform3D` по порядку полей.
