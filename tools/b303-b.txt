@@ -1,0 +1,12 @@
+price evening:maket-a2-price 6
+voice-start evening:maket-a2-voice-start 6
+voice-file evening:maket-a2-voice-file 6
+voice-brief evening:maket-a2-voice-brief 6
+voice-task evening:maket-a2-voice-task 6
+quote-check evening:quote-check 5
+quote-result evening:quote-result 6
+photodesign evening:photodesign 6
+plan evening:maket-a2-plan 7
+act evening:maket-a2-act 6
+room-marks evening:maket-a2-room-marks 8
+eng-plan evening:eng-plan 9

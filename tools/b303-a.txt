@@ -1,0 +1,12 @@
+home-evening evening:look-evening 8
+home-day look-day 8
+objects evening:maket-a2-objects 7
+money evening:maket-a2-money 7
+masters evening:maket-a2-works 7
+nika evening:nika-ask 7
+profile evening:maket-profile 6
+search evening:search 6
+add-room evening:maket-a2-add-room 6
+scan-guide evening:scan-guide 5
+scan-review evening:scan-review 6
+money-empty evening:maket-money 6
