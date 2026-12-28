@@ -61,6 +61,12 @@ sed '/^\/\/\/ Цены ИИ/,$d' "$CORE/MaketMeasureCore.swift" > "$OUT/MaketMea
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$OUT/MaketMeasureShapes.swift" "$CORE/RoomMeasure.swift" "$CORE/MeasurementGeometry.swift" "$CORE/AppPlaces.swift" "$CORE/ReturnPlace.swift" Tests/Measure/main.swift -o "$OUT/markaryan-measure-tests"
 "$OUT/markaryan-measure-tests"
+# Рулетка: прилипание к углу и краю по кусочку кадра.
+swiftc -swift-version 5 -O "$CORE/EdgeSnap.swift" Tests/EdgeSnap/main.swift -o "$OUT/markaryan-edge-snap-tests"
+"$OUT/markaryan-edge-snap-tests"
+# Рулетка: длины из речи, подпись голосом, размеры на одном фото, краска на стену без окон.
+swiftc -swift-version 5 -O "$CORE/SpokenSizes.swift" "$CORE/RulerBoard.swift" Tests/Ruler/main.swift -o "$OUT/markaryan-ruler-tests"
+"$OUT/markaryan-ruler-tests"
 # «План пальцем»: линия пальца → ровная комната, магниты, стены по размерам, пристройка, двери между комнатами, раздел линией.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StoreFiles.swift" "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"
@@ -108,7 +114,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" Tests/Lidar/main.swift -o "$OUT/markaryan-lidar-tests"
 "$OUT/markaryan-lidar-tests"
 # «3D‑модель как есть»: сетка лидара + план + кадры → комната по слоям (мебель, техника, часть здания), без людей и «призраков».
-swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" "$CORE/ScanMirrors.swift" Tests/RoomModel/main.swift -o "$OUT/markaryan-room-model-tests"
+swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" "$CORE/ScanMirrors.swift" "$CORE/ScanArrow.swift" Tests/RoomModel/main.swift -o "$OUT/markaryan-room-model-tests"
 "$OUT/markaryan-room-model-tests"
 # План комнаты → вход сборщика; модель остаётся на стенах, когда план поворачивают и сдвигают.
 # shellcheck disable=SC2086
