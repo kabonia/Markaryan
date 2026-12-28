@@ -153,7 +153,12 @@ check(PhotoStyles.missing(["scandi", "loft"], made: ["loft", ""]) == ["scandi"],
 let quotes = PhotoStyles.five().compactMap { id in StyleQuote.make(style: DesignStyle.all.first { $0.id == id }!, room: .living, plan: nil, area: 18) }
 check(quotes.count == 5, "цена есть у каждого стиля: \(quotes.count)")
 check(quotes.allSatisfy { $0.total > 50_000 && $0.total < 9_000_000 && abs($0.area - 18) < 0.2 }, "цены похожи на правду: \(quotes.map(\.total))")
-check(Set(quotes.map(\.total)).count > 1, "стили стоят по‑разному: \(quotes.map(\.total))")
+check(Set(quotes.map(\.total)).count == 5, "стили стоят по‑разному: \(quotes.map(\.total))")
+check(quotes[1].total > quotes[0].total, "лофт с кирпичной стеной дороже скандинавского")
+// Кирпич — на одной стене: добавка меньше, чем за все четыре.
+check(quotes[1].total < quotes[0].total * 1.8, "акцентная стена одна: \(quotes[1].total) и \(quotes[0].total)")
+let baths = PhotoStyles.five().compactMap { id in StyleQuote.make(style: DesignStyle.all.first { $0.id == id }!, room: .bathroom, plan: nil, area: 4.5)?.total }
+check(baths.count == 5 && Set(baths).count >= 4, "ванная: плитка, а не краска: \(baths)")
 let big = StyleQuote.make(style: DesignStyle.all[0], room: .living, plan: nil, area: 40)!, small = StyleQuote.make(style: DesignStyle.all[0], room: .living, plan: nil, area: 12)!
 check(big.total > small.total, "большая комната дороже")
 check(StyleQuote.make(style: DesignStyle.all[0], room: .facade, plan: nil, area: 18) == nil, "у фасада цены комнаты нет")
@@ -217,7 +222,7 @@ func box(_ name: String, _ x: Double, _ w: Double, doorAt: Double?) -> FloorPlan
     var plan = FloorPlanBuilder.manual(name: name, width: w, depth: 4)!
     plan.segments = plan.segments.filter { $0.kind == .wall }.map { s in var s = s; s.start.x += x; s.end.x += x; return s }
     plan.floorPolygon = [PlanPoint(x: x, y: 0), PlanPoint(x: x + w, y: 0), PlanPoint(x: x + w, y: 4), PlanPoint(x: x, y: 4)]
-    if let at = doorAt { plan.segments.append(PlanSegment(kind: .door, start: PlanPoint(x: at, y: 1.5), end: PlanPoint(x: at, y: 2.4))) }
+    if let at = doorAt { plan.segments.append(PlanSegment(kind: .door, start: PlanPoint(x: at, y: 1.5), end: PlanPoint(x: at, y: 2.4), height: 2.0)) }
     return plan
 }
 let left12 = box("А", 0, 3, doorAt: 3), right12 = box("Б", 3.1, 4, doorAt: 3.1)

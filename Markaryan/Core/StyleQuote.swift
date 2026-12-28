@@ -34,6 +34,30 @@ struct StyleQuote: Equatable {
         }
     }
 
+    /// Чем стиль отличается в деньгах: пол, стены и одна акцентная стена — материалами каталога, цены у них свои.
+    /// Мебель у всех стилей одинаковая по цене: насколько диван в лофте дороже, честно не знаем.
+    static func finish(_ style: String, wet: Bool) -> (floor: String, walls: String, accent: String?) {
+        if wet {
+            switch style {
+            case "scandi": return ("tile-white", "tile-metro", nil)
+            case "loft": return ("concrete", "tile-metro", nil)
+            case "artdeco", "neoclassic": return ("marble", "tile-marble", nil)
+            case "minimal", "japandi", "contemporary": return ("microcement", "tile-square", nil)
+            case "mediterranean": return ("tile-azulejo", "tile-square", nil)
+            default: return ("tile-white", "tile-square", nil)
+            }
+        }
+        switch style {
+        case "scandi": return ("oak-light", "", nil)
+        case "loft": return ("loft", "", "brick-red")
+        case "minimal": return ("microcement", "", nil)
+        case "japandi": return ("walnut", "", nil)
+        case "artdeco": return ("marble", "", "panel-walnut")
+        case "mediterranean": return ("tile-azulejo", "", nil)
+        default: return ("oak", "", nil)
+        }
+    }
+
     /// Цена ремонта комнаты в этом стиле. Есть своя комната — по её стенам и окнам; нет — по прямоугольной той же площади.
     static func make(style: DesignStyle, room: PhotoDesignRoom, plan: FloorPlan?, area: Double) -> StyleQuote? {
         let own: FloorPlan
@@ -43,9 +67,20 @@ struct StyleQuote: Equatable {
             guard let made = FloorPlanBuilder.manual(name: room.title, width: width, depth: area / width) else { return nil }
             own = made
         }
-        guard let design = OfflineDesigner.propose(plan: own, style: style.title, purpose: room.title, wishes: "") else { return nil }
-        let total = StudioEstimate.make([(plan: own, proposal: design.placed(in: own))]).total
+        guard var design = OfflineDesigner.propose(plan: own, style: style.title, purpose: room.title, wishes: "") else { return nil }
+        func price(_ design: DesignProposal) -> Double { StudioEstimate.make([(plan: own, proposal: design.placed(in: own))]).total }
+        let look = finish(style.id, wet: room == .bathroom)
+        design.floor.pattern = look.floor
+        design.walls.pattern = look.walls
+        var total = price(design)
         guard total >= 1 else { return nil }
+        if let accent = look.accent {
+            // Акцентная стена — одна, самая длинная: её доля в разнице между «все стены такие» и «все крашеные».
+            var full = design
+            full.walls.pattern = accent
+            let walls = own.outlineWalls.map(\.length), sum = walls.reduce(0, +)
+            if sum > 0, let longest = walls.max() { total += (price(full) - total) * longest / sum }
+        }
         // Тысячи: точнее по картинке не скажешь.
         return StyleQuote(total: (total / 1000).rounded() * 1000, area: own.netFloorArea)
     }

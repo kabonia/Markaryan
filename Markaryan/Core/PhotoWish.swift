@@ -53,7 +53,8 @@ enum PhotoEditMask {
         guard n > 100, before.count == n, after.count == n else { return nil }
         // Общий сдвиг яркости и цвета (ИИ чуть осветлил весь кадр) — не правка: вычитаем медиану.
         var shift = SIMD3<Float>(0, 0, 0)
-        for c in 0..<3 { shift[c] = median((0..<n).map { after[$0][c] - before[$0][c] }) }
+        // Больше восьми сотых — уже не «чуть осветлил»: так меняется сам цвет, и прятать это нельзя.
+        for c in 0..<3 { shift[c] = min(0.08, max(-0.08, median((0..<n).map { after[$0][c] - before[$0][c] }))) }
         var far = [Float](repeating: 0, count: n)
         for i in 0..<n {
             let d = after[i] - before[i] - shift
@@ -61,7 +62,7 @@ enum PhotoEditMask {
         }
         // Мелкая рябь (зерно, чуть другой блик) гаснет, пятно остаётся.
         let soft = box(far, width, height, 2)
-        let noise = median(soft), limit = max(0.045, noise * 3.2)
+        let noise = median(soft), limit = max(0.045, min(0.14, noise * 3.2))
         var mask = soft.map { $0 > limit ? Float(1) : 0 }
         // Островки: одиночные клетки долой, дырки в пятне закрыть.
         mask = box(mask, width, height, 1).map { $0 > 0.5 ? 1 : 0 }

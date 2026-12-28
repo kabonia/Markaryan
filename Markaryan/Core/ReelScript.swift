@@ -969,9 +969,9 @@ enum ReelText {
     /// Перенос по словам в строки до `limit` знаков. Тире не начинает строку, предлог не висит в конце.
     static func wrap(_ text: String, limit: Int) -> [String] {
         // Без пробелов (китайский) — по знакам; знак препинания строку не начинает.
-        if !text.contains(" "), text.count > limit, text.contains(where: { ("\u{4E00}"..."\u{9FFF}").contains($0) }) {
-            // Иероглиф вдвое шире буквы.
-            let width = max(6, limit / 2)
+        // Иероглиф вдвое шире буквы.
+        let width = max(6, limit / 2)
+        if !text.contains(" "), text.count > width, text.contains(where: { ("\u{4E00}"..."\u{9FFF}").contains($0) }) {
             var lines: [String] = [], line = ""
             for char in text {
                 if line.count >= width, !"，。、！？：；".contains(char) { lines.append(line); line = "" }
