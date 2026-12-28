@@ -604,7 +604,7 @@ here.marks = jumped
 check(here.current == .acceptance && here.note(.design) == "этап пропущен" && here.note(.works) == "отметили сами" && here.offers(.design) == [.undo] && here.passed == 5, "сейчас — приёмка")
 check(straight.offers(.design) == [.done] && straight.note(.design) == "этап пропущен", "ремонт шёл без дизайна — его можно отметить")
 check(ObjectStage.allCases.allSatisfy { ObjectStage(index: $0.index) == $0 } && ObjectStage(index: 6) == nil, "номер этапа туда и обратно")
-var marks = ObjectWorks()
+var markBook = ObjectWorks()
 marks.markStage(.design, .skipped, at: t0)
 marks.markStage(.design, .done, at: t0 + 1)
 check(marks.stages.count == 1 && marks.stages[0].state == .done && !marks.isEmpty, "отметка у этапа одна")
@@ -1081,17 +1081,17 @@ check(CallTopic.list(id: nil, name: "Лена", works: askBook, now: t0, calenda
 // Метка на стене: место помнится, пока не сменили комнату или стену; прежние записи открываются.
 var pinned = RemarkDraft(title: "Скол на плитке", roomID: id(700), room: "Ванная")
 (pinned.wall, pinned.spot) = (0, WallSpot(along: 0.404, up: 0.8167))
-var marks = ObjectWorks()
-let chipMark = marks.add(pinned, at: t0)
+var markBook = ObjectWorks()
+let chipMark = markBook.add(pinned, at: t0)
 check(chipMark.spot == WallSpot(along: 0.4, up: 0.82) && chipMark.wall == 0, "место — до сантиметра: \(String(describing: chipMark.spot))")
 let reread = try! JSONDecoder().decode(Remark.self, from: JSONEncoder().encode(chipMark))
 check(reread == chipMark, "место сохраняется")
 var again = RemarkDraft(chipMark); again.title = "Скол"
-marks.edit(chipMark.id, with: again, at: t0 + 1)
-check(marks.remark(chipMark.id)?.spot != nil, "поправили слова — метка на месте")
+markBook.edit(chipMark.id, with: again, at: t0 + 1)
+check(markBook.remark(chipMark.id)?.spot != nil, "поправили слова — метка на месте")
 again.roomID = id(701)
-marks.edit(chipMark.id, with: again, at: t0 + 2)
-check(marks.remark(chipMark.id)?.spot == nil && marks.remark(chipMark.id)?.wall == nil, "другая комната — другой метки нет")
+markBook.edit(chipMark.id, with: again, at: t0 + 2)
+check(markBook.remark(chipMark.id)?.spot == nil && markBook.remark(chipMark.id)?.wall == nil, "другая комната — другой метки нет")
 
 // Два фото сравнили: точно исправлено — закрылось само, иначе решает человек.
 func verdict(_ text: String) -> FixVerdict { try! JSONDecoder().decode(FixVerdict.self, from: Data(text.utf8)) }

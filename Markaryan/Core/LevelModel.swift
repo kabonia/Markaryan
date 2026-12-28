@@ -57,6 +57,8 @@ import UIKit
     @Published private(set) var unit: LevelUnit
     @Published private(set) var soundOn: Bool
     let needle = LevelNeedle()
+    /// Показание задано для снимка экрана.
+    var isDemo: Bool { demo != nil }
 
     private let device = LevelSensor()
     private let sound = LevelSound()
@@ -166,9 +168,10 @@ import UIKit
         if next.fits { sound.play(deviation: next.deviation, isLevel: next.isLevel, at: time) } else { sound.pause() }
     }
 
-    /// Встал ровно: один толчок и слово для VoiceOver.
+    /// Встал ровно: один толчок, щелчок и слово для VoiceOver.
     private func arrived() {
         Haptics.level()
+        if !soundOn { LevelSound.click() }
         say(LevelWords.level(slope))
     }
 
