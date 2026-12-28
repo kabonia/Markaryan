@@ -26,10 +26,37 @@ struct CalculatorsView: View {
         return [.finishing] + CalculationCategory.allCases.filter { $0 != .finishing }
     }
 
+    /// Комната → что в неё войдёт: «плитка, стены, пол».
+    @State private var buying: [UUID: String] = [:]
+
+    /// Комната измерена — считать по одному материалу незачем: одно касание, и посчитано всё.
+    private var rooms: some View {
+        let list = store.floorPlans
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("По комнате — сразу всё")
+            MaketActionGroup {
+                ForEach(list) { plan in
+                    PlaceRow(.materialsRoom(plan.id), "square.split.bottomrightquarter", plan.name.tr,
+                             [Units.area(plan.area), buying[plan.id] ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), clip: "bag", last: plan.id == list.last?.id)
+                }
+            }
+        }
+        .task(id: list.map(\.editedAt)) {
+            for plan in list {
+                let kind = RoomKind.fromScan(plan) ?? RoomKind.keyword(plan.name) ?? .living
+                let works = store.roomWorks(for: plan.id) ?? RoomWorks.suggested(for: kind, design: plan.chosenProposal)
+                let titles = RoomMaterials.calculate(plan, works: works).map { $0.title.tr.lowercased() }
+                buying[plan.id] = titles.prefix(4).joined(separator: ", ")
+                await Task.yield()
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if search.isEmpty {
+                    if !store.floorPlans.isEmpty { rooms }
                     MaketActionGroup {
                         PlaceRow(.myCalculations, "clock.arrow.circlepath", "Мои расчёты",
                                  store.calculations.isEmpty ? "сохранённые появятся здесь" : String(format: "Сохранено: %lld".tr, store.calculations.count))
@@ -142,6 +169,8 @@ struct CalculatorTile: View {
 
 /// Размеры — из обмера одной кнопкой или вписать; на виду только они и цена, остальное — под «Уточнить». Итог закреплён внизу.
 struct CalculatorView: View {
+    /// Какой калькулятор сейчас открыт: «а если толщина пятнадцать?» — про него.
+    @MainActor static var open: CalculationKind?
     @EnvironmentObject private var store: AppStore
     let kind: CalculationKind
     let measurementNote: String?
@@ -313,7 +342,8 @@ struct CalculatorView: View {
         .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
         .navigationDestination(isPresented: $shopping) { if let result { ShoppingListView(importing: shoppingLines(result)) } }
         .onChange(of: saved) { _, now in if !now { draftID = UUID() } }
-        .onAppear(perform: load)
+        .onAppear { load(); Self.open = kind }
+        .onDisappear { if Self.open == kind { Self.open = nil } }
     }
 
     private var exampleText: String? {
@@ -458,6 +488,7 @@ struct CalculatorView: View {
         var parts: [String] = []
         if let total = result.total { parts.append("≈ " + MoneyText.short(total)) }
         if reserve > 0 { parts.append(String(format: "с запасом %@ %%".tr, CalculationEngine.format(reserve))) }
+        if let kilograms = CalculatorVoice.weight(kind, values, result) { parts.append(Units.weight(kilograms / 1000)) }
         if let pile = MaterialPile.make(kind, result), pile.shape == .mixer { parts.append(String(format: "машин по 7 м³: %lld".tr, pile.count)) }
         return parts.joined(separator: " · ")
     }
@@ -512,7 +543,28 @@ struct CalculatorView: View {
     // MARK: Поля
 
     private var rulers: some View {
-        VStack(spacing: 8) { ForEach(kind.sizeFields) { ruler($0) } }
+        VStack(spacing: 8) {
+            ForEach(kind.sizeFields) { field in
+                ruler(field)
+                if field.id == "thickness" { thicknesses }
+            }
+        }
+    }
+
+    /// Обычные толщины одним касанием: мешки на картинке сразу прибавляются или убывают.
+    @ViewBuilder private var thicknesses: some View {
+        let list = CalculatorVoice.thicknesses(kind), now = CalculationEngine.parse(values["thickness"] ?? "") ?? 0
+        if !list.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(list, id: \.self) { size in
+                        GlassChip(CalculationEngine.format(size) + " " + "мм".tr, selected: abs(now - size) < 0.01) { update("thickness", CalculationEngine.inputText(size)) }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(.horizontal, -20)
+        }
     }
 
     private func ruler(_ field: FieldSpec) -> some View {
@@ -1051,6 +1103,8 @@ extension CalculatorView {
             }
             let text = CalculationEngine.inputText(value)
             update(field.id, text)
+            // Спросили голосом — ответ, а не «поле заполнено».
+            if let answer = CalculatorVoice.answer(kind, values: values) { return AssistantScreenText.done(answer, detail: field.title.tr + ": " + text + " " + field.unit.tr) }
             let calculated = try? CalculationEngine.calculate(kind, values: values)
             return AssistantScreenText.done(field.title.tr + ": " + text + " " + field.unit.tr, detail: resultSummary(calculated))
         case "calc.calculate":

@@ -633,6 +633,12 @@ calc("плитку на пол в ванной надо посчитать, ва
 calc("плитка 6квадратов", "tiles", ["area": 6])
 calc("плитка 6м2", "tiles", ["area": 6])
 calc("плитка шесть метров квадратных", "tiles", ["area": 6])
+calc("сколько бетона на дорожку десять на полтора метра", "slab", ["length": 10, "width": 1.5, "thickness": 100])
+calc("сколько бетона на дорожку 10 на 2 толщиной 15 см", "slab", ["length": 10, "width": 2, "thickness": 150])
+var slabOpen = closed
+slabOpen.calculator = "slab"
+calc("а если толщина пятнадцать?", "slab", ["thickness": 150], slabOpen)
+isAsk("а если толщина пятнадцать?")
 calc("стяжка 20 квадратов 5 см", "screed", ["area": 20, "thickness": 50])
 calc("краска на 40 квадратов в 2 слоя", "paint", ["area": 40, "layers": 2])
 calc("посчитай бетон 3 куба", "concreteMix", ["volume": 3])
