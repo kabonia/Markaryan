@@ -1117,13 +1117,17 @@ struct BeforeAfterSlider: View {
     var opensItself = false
     /// Отступ меток сверху: снимок под шапкой — метки ниже неё.
     var tagTop: CGFloat = 10
+    /// Подписи половин — русские ключи: у рендера из студии — «3D» и «Фото».
+    var tags = ("Сейчас", "Как станет")
     /// Касание — во весь экран.
     var onOpen: (() -> Void)? = nil
     @State private var split: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(before: UIImage, after: UIImage, madeByAI: Bool = true, opensItself: Bool = false, tagTop: CGFloat = 10, onOpen: (() -> Void)? = nil) {
+    init(before: UIImage, after: UIImage, madeByAI: Bool = true, opensItself: Bool = false, tagTop: CGFloat = 10, tags: (String, String) = ("Сейчас", "Как станет"),
+         onOpen: (() -> Void)? = nil) {
         self.tagTop = tagTop
+        self.tags = tags
         self.before = before
         self.after = after
         self.madeByAI = madeByAI
@@ -1149,9 +1153,9 @@ struct BeforeAfterSlider: View {
                 Image(systemName: "arrow.left.and.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 44, height: 44).background(Theme.fill, in: MaketPlate())
                     .offset(x: min(width - 44, max(0, width * split - 22)))
-                MaketTag("Сейчас", kind: .photo).opacity(split > 0.18 ? 1 : 0)
+                MaketTag(tags.0, kind: .photo).opacity(split > 0.18 ? 1 : 0)
                     .frame(maxHeight: .infinity, alignment: .top).padding(.horizontal, 10).padding(.top, tagTop)
-                MaketTag("Как станет", kind: .photo).opacity(split < 0.78 ? 1 : 0)
+                MaketTag(tags.1, kind: .photo).opacity(split < 0.78 ? 1 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.horizontal, 10).padding(.top, tagTop)
                 if madeByAI {
                     MadeByAIBadge()
@@ -1171,7 +1175,7 @@ struct BeforeAfterSlider: View {
             if reduceMotion { split = 0.08 } else { withAnimation(.easeInOut(duration: 1.6).delay(0.4)) { split = 0.08 } }
         }
         .accessibilityElement()
-        .accessibilityLabel("Сейчас и как станет")
+        .accessibilityLabel(Text(verbatim: tags.0.tr + ", " + tags.1.tr))
         .accessibilityValue(Text(verbatim: "\(Int((1 - split) * 100)) %"))
         .accessibilityAdjustableAction { direction in
             split = min(1, max(0, split + (direction == .increment ? -0.25 : 0.25)))

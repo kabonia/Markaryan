@@ -360,7 +360,7 @@ swiftc -swift-version 5 -O "$CORE/StudioRules.swift" Tests/StudioRules/main.swif
 "$OUT/markaryan-studiorules-tests"
 
 # Дизайн: студия (качество 3D, место предмета), фото, ролик и прогулка — правила без экрана.
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/SceneQuality.swift" "$CORE/PlacementHint.swift" Tests/Dizain/main.swift -o "$OUT/markaryan-dizain-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/SceneQuality.swift" "$CORE/PlacementHint.swift" "$CORE/WallPlanes.swift" "$CORE/FinishNeeds.swift" "$CORE/PhotoAlive.swift" "$CORE/ReelMusic.swift" Tests/Dizain/main.swift -o "$OUT/markaryan-dizain-tests"
 "$OUT/markaryan-dizain-tests"
 
 # «Внутри» в студии: где встать, чтобы видеть комнату, а не стену.

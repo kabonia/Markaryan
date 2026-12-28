@@ -171,6 +171,9 @@ class VNRecognizeTextRequest: VNImageBasedRequest { var recognitionLevel: VNRequ
 class VNImageAlignmentObservation: VNObservation {}
 class VNImageHomographicAlignmentObservation: VNImageAlignmentObservation { var warpTransform: simd_float3x3 { get } }
 class VNHomographicImageRegistrationRequest: VNImageBasedRequest { init(targetedCGImage: CGImage, options: [VNImageOption: Any] = [:]); init(targetedCGImage: CGImage, options: [VNImageOption: Any], completionHandler: VNRequestCompletionHandler? = nil); var results: [VNImageHomographicAlignmentObservation]? { get } }
+class VNGenerateAttentionBasedSaliencyImageRequest: VNImageBasedRequest { init(); var results: [VNSaliencyImageObservation]? { get } }
+class VNPixelBufferObservation: VNObservation { var pixelBuffer: CVPixelBuffer { get } }
+class VNSaliencyImageObservation: VNPixelBufferObservation { var salientObjects: [VNRectangleObservation]? { get } }
 class VNImageRequestHandler: NSObject { init(cgImage: CGImage, options: [VNImageOption: Any] = [:]); init(cgImage: CGImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(ciImage: CIImage, options: [VNImageOption: Any] = [:]); init(ciImage: CIImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(cvPixelBuffer: CVPixelBuffer, options: [VNImageOption: Any] = [:]); init(cvPixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]); init(data: Data, options: [VNImageOption: Any] = [:]); init(url: URL, options: [VNImageOption: Any] = [:]); func perform(_ r: [VNRequest]) throws }
 
 // CoreML

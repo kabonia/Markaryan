@@ -3,6 +3,7 @@ import UIKit
 import AVFoundation
 import CoreImage
 import ImageIO
+import Vision
 
 // MARK: - «Видео для клиента»: сборка ролика по сценарию ReelScript
 // 1) Озвучка: AVSpeechSynthesizer.write → буферы PCM → настоящая длина речи → сцены и субтитры под голос.
@@ -837,7 +838,7 @@ enum ReelComposer {
         return scene.start + max(0, local)
     }
 
-    private static func fileName(_ title: String, stamp: String) -> String {
+    static func fileName(_ title: String, stamp: String) -> String {
         let clean = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return (clean.isEmpty ? "Reel" : String(clean.prefix(60))) + " \(stamp.prefix(4)).mp4"
@@ -976,7 +977,7 @@ enum ReelComposer {
     }
 
     /// Видео без звука + дорожка речи → один .mp4. passthrough — без перекодирования (AAC), иначе — заново (PCM).
-    private static func mux(video: URL, audio: URL, to url: URL, passthrough: Bool) async throws {
+    static func mux(video: URL, audio: URL, to url: URL, passthrough: Bool) async throws {
         let composition = AVMutableComposition()
         let videoAsset = AVURLAsset(url: video)
         let audioAsset = AVURLAsset(url: audio)
@@ -1011,5 +1012,60 @@ enum ReelComposer {
                 throw session.error ?? Failure.export
             }
         }
+    }
+}
+
+// MARK: - Звук и главное в кадре
+
+/// Готовые отсчёты — в файл .m4a (AAC), моно.
+enum ReelSound {
+    static func write(_ samples: [Float], rate: Double, to url: URL) throws {
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false) else { throw ReelComposer.Failure.export }
+        try? FileManager.default.removeItem(at: url)
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1],
+                                   commonFormat: .pcmFormatFloat32, interleaved: false)
+        let chunk = 32_768
+        var at = 0
+        while at < samples.count {
+            let count = min(chunk, samples.count - at)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)), let out = buffer.floatChannelData?[0] else { throw ReelComposer.Failure.export }
+            buffer.frameLength = AVAudioFrameCount(count)
+            for i in 0..<count { out[i] = samples[at + i] }
+            try file.write(from: buffer)
+            at += count
+        }
+    }
+
+    /// Буферы речи → отсчёты моно с нужной частотой.
+    static func mono(_ buffers: [AVAudioPCMBuffer], rate: Double) -> [Float] {
+        var out: [Float] = []
+        for buffer in buffers where buffer.format.sampleRate > 0 {
+            let count = Int(buffer.frameLength)
+            guard count > 1 else { continue }
+            var source = [Float](repeating: 0, count: count)
+            if let data = buffer.floatChannelData { for i in 0..<count { source[i] = data[0][i * buffer.stride] } }
+            else if let data = buffer.int16ChannelData { for i in 0..<count { source[i] = Float(data[0][i * buffer.stride]) / 32_768 } }
+            else if let data = buffer.int32ChannelData { for i in 0..<count { source[i] = Float(data[0][i * buffer.stride]) / 2_147_483_648 } }
+            else { continue }
+            let step = buffer.format.sampleRate / rate, made = Int(Double(count - 1) / step)
+            for i in 0..<made {
+                let at = Double(i) * step, low = Int(at), part = Float(at - Double(low))
+                out.append(source[low] * (1 - part) + source[min(count - 1, low + 1)] * part)
+            }
+        }
+        return out
+    }
+}
+
+/// Главное на картинке: куда смотрит глаз. Вертикальный и квадратный кадр вырезают вокруг него.
+enum ReelFocusFinder {
+    static func focus(_ image: CGImage) async -> (x: Double, y: Double) {
+        await Task.detached(priority: .userInitiated) { () -> (x: Double, y: Double) in
+            let request = VNGenerateAttentionBasedSaliencyImageRequest()
+            guard (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])) != nil,
+                  let box = request.results?.first?.salientObjects?.first?.boundingBox else { return (0.5, 0.5) }
+            // У Vision ноль снизу; к самому краю не прижимаемся.
+            return (min(0.8, max(0.2, Double(box.midX))), min(0.75, max(0.25, 1 - Double(box.midY))))
+        }.value
     }
 }

@@ -45,6 +45,7 @@ struct RenderResultView: View {
     @State private var mark: CGPoint?
     @State private var asking = false
     @State private var working: Date?
+    @State private var alive: AlivePicture?
 
     private struct Note: Equatable {
         var text: String
@@ -68,6 +69,7 @@ struct RenderResultView: View {
         .helperScreen("Картинка")
         .onAppear { if let editing, earlier.isEmpty { earlier = StudioRenders.entries(editing.proposalID) } }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
         .sheet(isPresented: $asking, onDismiss: { if working == nil { mark = nil } }) {
             if let editing { PlaceEditSheet(room: store.floorPlans.first { $0.id == editing.planID }?.name ?? "") { text, item in change(text, item) } }
         }
@@ -129,7 +131,10 @@ struct RenderResultView: View {
             PrimaryButton(title: "Сделать так у себя", icon: "wand.and.stars") { dismiss(); onTryOn() }
             darkButton("Отправить", icon: "paperplane") { share() }
         } else {
-            PrimaryButton(title: "Отправить", icon: "paperplane") { share() }
+            HStack(spacing: 10) {
+                PrimaryButton(title: "Отправить", icon: "paperplane") { share() }
+                darkButton("Оживить", icon: "livephoto") { alive = AlivePicture(image: shown, title: title) }.frame(maxWidth: 170)
+            }
             HStack(spacing: 10) {
                 darkButton("В «Фото»", icon: "square.and.arrow.down") { toPhotos() }
                 if editing != nil {

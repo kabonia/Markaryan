@@ -586,6 +586,11 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift */; };
+		C1B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift */; };
+		C125E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C225E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift */; };
+		C1D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift */; };
+		C170196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C270196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift */; };
 		C13600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift */; };
 		C1D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift */; };
 		C154E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = C254E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift */; };
@@ -1318,6 +1323,11 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoAliveSheet.swift; sourceTree = "<group>"; };
+		C2B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReelMusic.swift; sourceTree = "<group>"; };
+		C225E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoAlive.swift; sourceTree = "<group>"; };
+		C2D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FinishNeeds.swift; sourceTree = "<group>"; };
+		C270196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WallPlanes.swift; sourceTree = "<group>"; };
 		C23600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioLook.swift; sourceTree = "<group>"; };
 		C2D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlacementHint.swift; sourceTree = "<group>"; };
 		C254E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SceneQuality.swift; sourceTree = "<group>"; };
@@ -2156,6 +2166,11 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift */,
+				C2B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift */,
+				C225E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift */,
+				C2D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift */,
+				C270196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift */,
 				C23600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift */,
 				C2D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift */,
 				C254E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift */,
@@ -3400,6 +3415,11 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift in Sources */,
+				C1B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift in Sources */,
+				C125E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift in Sources */,
+				C1D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift in Sources */,
+				C170196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift in Sources */,
 				C13600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift in Sources */,
 				C1D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift in Sources */,
 				C154E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift in Sources */,

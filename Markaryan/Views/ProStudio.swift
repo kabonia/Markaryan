@@ -178,6 +178,10 @@ struct ProStudioView: View {
     @State private var renderRunning: StudioRenderRun?
     /// HD готов, пока человек правил план: плашка «Рендер готов · Смотреть».
     @State private var renderPending: UIImage?
+    /// «Со всех сторон»: комната, виды которой рисуют отсюда, и готовый набор во весь экран.
+    @ObservedObject private var roomRenders = RoomRenderJobs.shared
+    @State private var cornersOf: StudioCorners?
+    @State private var cornersShown: RoomRender?
     /// «Пополнить»: экран кредитов.
     @State private var billingOpen = false
     /// «Фото и файлы» — там лежит готовый кадр.
@@ -1204,7 +1208,7 @@ extension ProStudioView {
         let hidden = studio.furnitureHiddenByPrefs && studio.mode != .outside && !studio.rooms.isEmpty
         let ready = renderPending != nil
         let designed = designDone && !designing
-        let working = designing || exporting != nil || recognizing || studio.houseBuilding
+        let working = designing || exporting != nil || recognizing || studio.houseBuilding || cornersText != nil
         // Лист на весь экран встаёт сразу под «×» — плашки его не закрывают.
         if lock || hidden || ready || designed || working, !toastAtBottom {
             VStack(alignment: .leading, spacing: 6) {
@@ -1217,6 +1221,9 @@ extension ProStudioView {
                 if studio.houseBuilding { StudioStatusChip(icon: "house", text: "Собираем весь дом…", busy: true) {} }
                 if let exporting {
                     StudioStatusChip(icon: "arrow.down.doc", text: exporting, busy: true) {}
+                }
+                if let cornersText, let mine = cornersOf {
+                    StudioStatusChip(icon: "camera", text: cornersText, action: "Остановить", busy: true) { RoomRenderJobs.shared.stop(mine.proposal); cornersOf = nil }
                 }
                 if ready {
                     StudioStatusChip(icon: "photo", text: "Рендер готов", action: "Смотреть") { showPendingRender() }
@@ -2049,6 +2056,7 @@ extension ProStudioView {
             }
             // Дизайн этой комнаты запустили на её странице, а ждать пришли сюда: готовый сразу встаёт в 3D.
             .onReceive(RoomDesignJobs.shared.$jobs) { jobs in roomJobsChanged(jobs) }
+            .onReceive(RoomRenderJobs.shared.$jobs) { jobs in cornersChanged(jobs) }
             // Удалили или заменили предмет — «Удалено: … · Отменить».
             .onChange(of: studio.revision) { _, _ in noteItemsChange() }
             .onChange(of: prefs.hideFurniture) { old, hidden in
@@ -2372,6 +2380,7 @@ extension ProStudioView {
                          topUp: { billingOpen = true },
                          close: { closeRenderCard() },
                          sample: renderSample,
+                         corners: cornersOffer,
                          floating: wideLayout,
                          onHeight: { height in if abs(renderCardHeight - height) > 0.5 { renderCardHeight = height } })
             .task {
@@ -2381,6 +2390,50 @@ extension ProStudioView {
                 renderSample = studio.mode == .outside ? studio.twin.flatMap { exteriorShot($0, aspect: .standard, long: 240) } : studio.snapshot()
             }
             .onDisappear { renderSample = nil }
+    }
+
+    /// Все лучшие виды этой комнаты одним нажатием: те же, что на её странице, — и ложатся они туда же.
+    private var cornersOffer: (count: Int, price: StudioPrice, make: () -> Void)? {
+        guard persist, !isDemo, studio.mode != .outside, let room = focusRoom, let proposal = room.proposal, !roomRenders.isRunning(proposal.id) else { return nil }
+        let count = RoomRenderJobs.shots(room.plan, proposal: proposal)
+        guard count > 1 else { return nil }
+        let price = StudioRenderPricing.price(frames: count, credits: GeometryLockedRender.credits(frames: count) ?? BillingCenter.shared.credits(for: "imageEdit").map { $0 * count })
+        return (count, price, { startCorners(room.plan, proposal.id, count: count) })
+    }
+
+    private func startCorners(_ plan: FloorPlan, _ proposal: UUID, count: Int) {
+        // Комната — такая, какая сейчас в студии: правки уже сохранены.
+        guard RoomRenderJobs.shared.start(planID: plan.id, proposalID: proposal, store: store, open: { AppNavigator.shared.go(.room(plan.id, .design)) }) else {
+            studio.toast = "Эти виды уже рисуются".tr
+            return
+        }
+        cornersOf = StudioCorners(plan: plan.id, proposal: proposal, count: count)
+        store.track("studio_corners")
+        closeRenderCard()
+    }
+
+    /// Виды дорисовались (или нет): готовые — во весь экран, причина — сообщением.
+    private func cornersChanged(_ jobs: [UUID: RoomRenderJobs.Job]) {
+        guard let mine = cornersOf else { return }
+        if let job = jobs[mine.proposal] {
+            guard let failure = job.failure else { return }
+            cornersOf = nil
+            studio.fail(failure)
+            return
+        }
+        cornersOf = nil
+        cornersShown = cornerRenders(mine).first
+        if cornersShown != nil { Haptics.success() }
+    }
+
+    private func cornerRenders(_ mine: StudioCorners) -> [RoomRender] {
+        guard let plan = store.planInAnyObject(mine.plan), let variant = plan.designVariants.first(where: { $0.id == mine.proposal }) else { return [] }
+        return RoomRender.list(variant, store)
+    }
+
+    private var cornersText: String? {
+        guard let mine = cornersOf, let job = roomRenders.job(mine.proposal), job.isRunning else { return nil }
+        return String(format: "Готово %lld фото из %lld".tr, job.photos.count, max(1, min(job.total, mine.count)))
     }
 
     /// Готовый кадр: картинка 3D → «Рендер · цена» того же вида; рендер → «Отправить», бесплатная перерисовка (пока есть);
@@ -2826,6 +2879,11 @@ extension ProStudioView {
                     .onDisappear { studio.reloadEdited(store.floorPlans, target: target.id) }
             }
             .background(Color.clear.fullScreenCover(item: $walk) { target in walkView(target) })
+            .background(Color.clear.fullScreenCover(item: $cornersShown) { render in
+                if let plan = store.floorPlans.first(where: { plan in plan.proposals.contains { $0.id == render.proposalID } }) {
+                    RoomRenderViewer(plan: plan, render: render) { cornerRenders(StudioCorners(plan: plan.id, proposal: render.proposalID, count: 0)) }
+                }
+            })
             .background(Color.clear.fullScreenCover(item: $drawingRequest) { request in
                 DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering)
             })
@@ -4574,6 +4632,13 @@ extension ProStudioView {
 }
 
 /// Названия предметов по комнатам (id плана комнаты) — до и после правки: что удалили или заменили.
+/// Комната, лучшие виды которой рисуют из студии.
+private struct StudioCorners: Equatable {
+    let plan: UUID
+    let proposal: UUID
+    let count: Int
+}
+
 private struct StudioItemsSeen: Equatable {
     var names: [UUID: [String]] = [:]
 
