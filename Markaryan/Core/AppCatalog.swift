@@ -182,9 +182,6 @@ enum AppCatalog {
         AppFunction(spot: .bubbleLevel, section: .measure, title: "Уровень", note: "приложите телефон: ровно или нет", clip: "shield",
                     ru: "пузырьковый уровень, строительный уровень, лазерный уровень, нивелир, горизонт, отвес, наклон, уклон, угол, градусы, повесить ровно, ровно ли висит, криво",
                     en: "spirit level, bubble level, plumb, tilt, slope, angle, degrees, hang straight", es: "nivel de burbuja, plomada, inclinación, pendiente, ángulo, grados", zh: "水平尺, 气泡水平仪, 垂直, 倾斜, 坡度, 角度"),
-        AppFunction(spot: .carry, section: .measure, title: "Пронесём?", note: "пройдёт ли диван в двери", clip: "box",
-                    ru: "пронести диван, пройдёт ли в дверь, влезет ли в дверь, занести мебель, дверной проём, поворот в коридоре, холодильник в дверь, габариты",
-                    en: "will it fit through the door, carry a sofa, doorway, moving furniture", es: "pasará por la puerta, meter el sofá, hueco de la puerta, mudanza", zh: "能过门吗, 沙发进门, 门洞, 搬家具"),
         AppFunction(spot: .pile, section: .measure, title: "Сколько кубов в куче", note: "песок, щебень, грунт: кубы, тонны, машины", clip: "pile",
                     ru: "куча, кубы, кубометры, сколько кубов, сколько кубов в куче, объём кучи, объем кучи, куча песка, куча щебня, гора песка, гора материала, сколько песка, сколько щебня, "
                         + "привезли песок, недовоз, кузов, самосвал, камаз, вывоз грунта, вывоз мусора, сколько машин, яма, котлован, сыпучие, чернозём",

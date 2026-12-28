@@ -385,8 +385,6 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
         } else if route == "shopping-request" {
             NavigationStack { ShoppingListView(demo: ShoppingList.sample(), asksStore: true) }
-        } else if route == "shopping-trip" {
-            CarTripSheet(title: "Закупка".tr, cargo: CarTrip.cargo(ShoppingList.sample().items.filter { !$0.isBought }, reserve: 0)) {}
         } else if route == "shoppingEmpty" {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
         } else if route == "shops" || route.hasPrefix("shops-") { NavigationStack { ShopCompareView(demo: .make(route)) }
@@ -1004,7 +1002,7 @@ struct MaketA2Route: View {
         "objects-low": .tab(.objects), "objects-more": .tab(.objects), "money-more": .tab(.money), "works-more": .tab(.works), "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
         "features": .allFunctions, "advice": .allFunctions, "example": .example, "archive": .archive, "trash": .trash, "object": .objects, "offline": .offline, "nika": .nikaHome, "nika-log": .nikaLog, "morning": .morning, "hands": .handsFree, "hands-step": .handsFree, "space": .space, "join": .joinByCode, "loose": .library(AppStore.looseWorkID),
         "found": .tab(.search), "nothing": .tab(.search), "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
-        "inbox": .inbox, "carry": .carry, "pile": .pile, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
+        "inbox": .inbox, "pile": .pile, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
         "team": .team, "remarks": .remarks, "reports": .reports, "schedule": .schedule, "tasks": .tasks, "acceptance": .acceptance, "find-master": .findMaster,
         "profile": .profile, "credits": .credits, "settings": .settings, "help": .help, "about": .about, "checklists": .checklists, "diary": .diary, "contracts": .contracts,
         "house-yard": .houseYard, "facade": .facade, "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,

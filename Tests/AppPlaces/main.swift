@@ -56,7 +56,7 @@ MainActor.assumeIsolated {
     let all: [AppPlace] = [
         .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .clips(), .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
         .scanRoom, .planPhoto, .roomBySize, .drawRoom, .outlineFloor, .roomByPhotos, .readyRoom, .importRoom, .houseOutside, .houseFromRooms,
-        .ruler, .area, .bubbleLevel, .carry, .inbox, .level, .parcel, .houseYard, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
+        .ruler, .area, .bubbleLevel, .inbox, .level, .parcel, .houseYard, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
         .studioRoom(a), .walk, .walkRoom(a), .movie, .clientVideo, .panorama, .item3D, .pile, .drawings, .networks, .openings, .cad, .spending,
         .estimate, .estimateNetworks, .savedEstimate("1"), .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest("1"), .quoteCheck, .shopping, .compareShops, .barcode,
         .stores, .receipts, .scanReceipt, .payments, .payment(a), .warranties, .contributions, .calculators, .calculator("tiles"), .myCalculations, .calculation(a),

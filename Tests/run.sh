@@ -184,7 +184,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/CarTrip.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
 # Деньги объекта: список трат внутри статей (правки, «Отменить», старые суммы и файлы), закупка без двойного счёта с чеком,
 # платежи с удержанием и актами, когда придёт напоминание, бюджет и смета, статьи по типу объекта, слияние двух участников.
@@ -509,10 +509,6 @@ swiftc -swift-version 5 -O "$CORE/CostTower.swift" Tests/CostTower/main.swift -o
 # Рисунок дома, навеса, ангара и забора по размерам.
 swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" Tests/BuildSketch/main.swift -o "$OUT/markaryan-build-sketch-tests"
 "$OUT/markaryan-build-sketch-tests"
-
-# «Пронесём?»: двери, бок, ножки и поворот в коридоре.
-swiftc -swift-version 5 -O "$CORE/CarryCheck.swift" Tests/Carry/main.swift -o "$OUT/markaryan-carry-tests"
-"$OUT/markaryan-carry-tests"
 
 # «Сколько кубов в куче» без скана: откос, вал, кузов, яма, сверка с накладной — и то же тело, что считает скан.
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
