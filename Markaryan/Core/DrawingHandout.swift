@@ -125,6 +125,15 @@ struct DrawingHandout: Codable, Equatable {
         return lines.joined(separator: "\n")
     }
 
+    /// Пометка на новом листе — вдоль левого поля, где чертежа нет: распечатки не перепутают.
+    static func replacing(_ sheet: DSheet, since date: Date) -> DSheet {
+        var next = sheet
+        let day = Calendar(identifier: .gregorian).dateComponents([.day, .month, .year], from: date)
+        let text = ScreenText.fill("Вместо листа от %@", String(format: "%02d.%02d.%d", day.day ?? 1, day.month ?? 1, day.year ?? 2000))
+        next.items.append(DItem(.text(DText(position: DPoint(15, sheet.paper.height - 12), string: text, height: 4, angle: 90, h: .right)), .note))
+        return next
+    }
+
     // MARK: Хранение
 
     static func key(_ object: UUID?) -> String { "drawings.sent." + (object?.uuidString ?? "loose") }

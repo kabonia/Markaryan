@@ -82,6 +82,8 @@ func handoutTests() {
     let words = DrawingHandout.words(change, name: "Иван", object: "Дом"), empty = DrawingHandout.words(lost, name: "", object: "Дом")
     check(words.hasPrefix("Иван, здравствуйте!") && words.contains("План розеток") && words.contains("больше не используйте"), "the words name the new sheets: \(words)")
     check(empty.contains("Этих листов больше нет") && !empty.contains("Новые листы"), "a removed sheet is told about: \(empty)")
+    let stamped = DrawingHandout.replacing(moved[at], since: Date(timeIntervalSince1970: 1_800_000_000))
+    check(stamped.items.count == moved[at].items.count + 1 && stamped.views.count == moved[at].views.count, "a new sheet says which one it replaces")
     let suite = "handout-" + UUID().uuidString, defaults = UserDefaults(suiteName: suite)!
     book.save(nil, "all", defaults: defaults)
     check(DrawingHandout.load(nil, "all", defaults: defaults).sent.keys.sorted() == ["electrician"] && DrawingHandout.load(nil, "kitchen", defaults: defaults).sent.isEmpty, "remembered, each set on its own")

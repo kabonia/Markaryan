@@ -104,11 +104,15 @@ enum DrawingExport {
     }
 
     /// Листы одному мастеру: весь его набор или (`only`) поменявшиеся — номера листов как в полном наборе этого мастера.
-    static func handout(_ project: DrawingProject, std: DrawingStandard, audience: DrawingAudience, only: Set<String>?) throws -> URL {
+    /// `had` — листы, что у него уже есть: на новых напишем, какой прежний лист они заменяют.
+    static func handout(_ project: DrawingProject, std: DrawingStandard, audience: DrawingAudience, only: Set<String>?, had: DrawingHandout.Sent? = nil) throws -> URL {
         let sheets = try build(project: project, std: std, audience: audience)
         guard let only else { return try pdf(sheets, project: project, std: std, audience: audience) }
         let entries = DrawingIndex(sheets, levels: project.levels.count).entries
-        let fresh = zip(entries, sheets).filter { only.contains($0.0.id) }.map(\.1)
+        let fresh = zip(entries, sheets).filter { only.contains($0.0.id) }.map { entry, sheet in
+            guard let had, had.sheets[entry.id] != nil else { return sheet }
+            return DrawingHandout.replacing(sheet, since: had.date)
+        }
         return try pdf(fresh, project: project, std: std, audience: audience, suffix: " — " + "новые листы".tr)
     }
 

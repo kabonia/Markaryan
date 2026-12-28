@@ -473949,6 +473949,29 @@
           }
         }
       }
+    },
+    "Вместо листа от %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the sheet of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sustituye a la hoja del %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换 %@ 的图纸"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

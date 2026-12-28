@@ -172,11 +172,11 @@ struct DrawingHandoutView: View {
         // Листы убрали, новых нет: файла не нужно, хватит сообщения.
         if let change, change.fresh.isEmpty, !change.gone.isEmpty, let words { share([words], who, all); return }
         busy = who
-        let box = HouseBuildBox(value: ready), std = std
+        let box = HouseBuildBox(value: ready), std = std, had = handout.sent[who.rawValue]
         task = Task {
             defer { busy = nil }
             do {
-                let url = try await SendRunner.background { try DrawingExport.handout(box.value, std: std, audience: who.drawings, only: only) }
+                let url = try await SendRunner.background { try DrawingExport.handout(box.value, std: std, audience: who.drawings, only: only, had: had) }
                 guard !Task.isCancelled else { return }
                 share([words as Any?, url].compactMap { $0 }, who, all)
             } catch {
