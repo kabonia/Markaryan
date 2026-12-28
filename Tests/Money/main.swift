@@ -1880,4 +1880,131 @@ check(PaymentStage.isComplete(PaymentSplit.moving(split, border: 2, by: 10)), "�
 check(PaymentSplit.advice(split) == .good && PaymentSplit.advice(PaymentSplit.moving(split, border: 0, by: 20)) == .bigAdvance(50), "большой аванс — предупреждаем")
 check(PaymentSplit.advice([40, 55, 5].map { PaymentStage(title: "", percent: $0) }) == .smallFinal(5) && PaymentSplit.advice([]) == .bigAdvance(100), "мало на конец")
 
+// MARK: Чек сам разложился: строки с фото, статьи и комнаты, пачка на одном снимке.
+
+do {
+    let paper = ["ООО \"ЛЕМАНА ПРО\"", "КАССОВЫЙ ЧЕК", "ПРИХОД", "1. КЛЕЙ ПЛИТОЧНЫЙ 25КГ", "4 x 450.00 =1800.00", "2. ПЛИТКА НАСТЕННАЯ", "БЕЛАЯ 20Х30 12 480.00", "Краска для стен 5 л 2 990,00 А",
+                 "ПОДЫТОГ 17270.00", "ИТОГ 17 270.00", "НДС 20% 2878.33"]
+    let read = ReceiptText.items(paper, total: 17_270)!
+    same(read.map(\.name), ["КЛЕЙ ПЛИТОЧНЫЙ 25КГ", "ПЛИТКА НАСТЕННАЯ БЕЛАЯ 20Х30", "Краска для стен 5 л"], "названия")
+    same(read.map(\.sum), [1_800, 12_480, 2_990], "суммы")
+    check(read[0].count == 4 && read[1].count == nil, "количество: \(read)")
+    check(ReceiptText.items(paper, total: nil) == read, "без QR — по строке «ИТОГ»")
+    check(ReceiptText.total(paper) == 17_270, "итог")
+    check(ReceiptText.items(paper, total: 17_000) == nil, "не сошлось с QR — не верим")
+    check(ReceiptText.items(["ИТОГ 500.00"], total: 500) == nil && ReceiptText.items([], total: 5) == nil, "строк нет — нечего раскладывать")
+    check(ReceiptText.money(in: "Плита 600х600 25 кг 1 250.00") == [1_250], "размеры и вес — не деньги")
+    check(ReceiptText.money(in: "450.00 * 4 =1800.00") == [450, 1_800], "цена и сумма")
+    let row = ReceiptText.rows([.init(text: "450.00", box: CGRect(x: 0.7, y: 0.5, width: 0.2, height: 0.02)), .init(text: "Клей", box: CGRect(x: 0.1, y: 0.503, width: 0.2, height: 0.02)),
+                                .init(text: "Затирка", box: CGRect(x: 0.1, y: 0.4, width: 0.2, height: 0.02))])
+    same(row, ["Клей 450.00", "Затирка"], "куски одной строки — вместе")
+
+    // Комната — из закупки: брали для ванной.
+    let bath = UUID()
+    var list = ShoppingList(projectKey: "p", title: "Дом")
+    list.merge([ShoppingSourceLine(name: "Плиточный клей", quantity: 100, unit: "кг", pack: "мешок 25 кг")], from: ShoppingImportSource(key: "room-" + bath.uuidString, title: "Ванная"), now: t0)
+    var ledger = apartment()
+    let items = [ReceiptItem(name: "Клей плиточный 25кг", sum: 1_800, count: 4), ReceiptItem(name: "Кабель ВВГ 3х2,5", sum: 3_000), ReceiptItem(name: "Штуковина", sum: 200)]
+    let places = ReceiptItem.sorted(items, ledger: ledger, list: list, rooms: [bath: "Ванная"])
+    check(places[0].room == bath && places[0].wanted == list.items[0].id && places[0].article != nil, "клей — в ванную и в закупку: \(places[0])")
+    check(places[1].room == nil && places[1].article != nil && places[1].article != places[0].article && places[2].article == nil, "кабель — в электрику, непонятное — нет: \(places)")
+    let parts = ReceiptSort.parts(items, places, total: 4_990, rest: PurchaseArticle.other)
+    near(parts.reduce(0) { $0 + $1.amount }, 4_990, "части сходятся с чеком, даже со скидкой")
+    same(parts.count, 3, "три статьи")
+    var tagged = items
+    tagged[0].roomID = bath
+    let qr = FiscalQR(date: t0, sum: 4_990, fn: "1", fd: "2", fp: "3", kind: 1)
+    let receipt = ReceiptRecord(photoID: nil, total: 4_990, date: t0, storeName: "Лемана", fn: qr.fn, fd: qr.fd, fp: qr.fp, items: tagged)
+    let shares = parts.map { MoneyLedger.ReceiptTarget.Share(article: $0.article, amount: $0.amount, names: $0.names) }
+    let was = ledger
+    let bought = ledger.save(receipt, to: .split(shares), what: joined)
+    check(bought != nil && ledger.money.spends.count == 3 && total(ledger) == 4_990, "одна покупка — три записи")
+    check(ledger.save(receipt, to: .split(shares), what: joined) == bought && total(ledger) == 4_990, "тот же чек второй раз не прибавляет")
+    consistent(ledger, "чек по статьям")
+    check(ledger.undoing(from: was, to: ledger).items.reduce(0) { $0 + $1.actual } == 0, "отменяется целиком")
+    same(ReceiptSort.rooms(ledger.money.receipts), [bath: 1_800], "на ванную")
+    let copy = try! decoder.decode(ReceiptRecord.self, from: JSONEncoder().encode(ledger.money.receipts[0]))
+    check(copy.items == tagged, "комната строки сохраняется")
+
+    // Пачка: повтор и уже записанный — не считаем, у каждого своя бумажка на снимке.
+    func code(_ n: String, _ x: Double, _ y: Double) -> ReceiptBatch.Code { .init(qr: FiscalQR(date: t0, sum: 100, fn: "f", fd: n, fp: "p", kind: 1), box: CGRect(x: x, y: y, width: 0.1, height: 0.06)) }
+    let known = ReceiptBatch.Code(qr: qr, box: CGRect(x: 0.8, y: 0.1, width: 0.1, height: 0.06))
+    let pack = ReceiptBatch.unique([code("1", 0.1, 0.1), code("2", 0.45, 0.1), code("1", 0.1, 0.6), known], known: ledger.money)
+    check(pack.fresh.count == 2 && pack.repeats == 1 && pack.recorded == 1, "разные, повтор, уже записан")
+    let papers = ReceiptBatch.papers([CGRect(x: 0.1, y: 0.1, width: 0.1, height: 0.06), CGRect(x: 0.6, y: 0.1, width: 0.1, height: 0.06), CGRect(x: 0.1, y: 0.6, width: 0.1, height: 0.06)])
+    check(papers[0].minX == 0 && abs(papers[0].maxX - 0.4) < 0.001 && abs(papers[0].maxY - 0.6) < 0.001, "слева внизу — до кода выше: \(papers[0])")
+    check(papers[1].maxX == 1 && papers[1].maxY == 1, "справа — до края")
+
+    let several = try! decoder.decode(ReceiptReading.self, from: Data(#"{"total":100,"store":"А","more":[{"total":250,"store":"Б"},{"total":0}]}"#.utf8))
+    check(several.more.map(\.store) == ["Б"], "несколько чеков в ответе ИИ, без суммы — мимо")
+}
+
+// MARK: Лишнее вернём: напоминание, «вернул» и «оставлю себе».
+
+do {
+    var list = ShoppingList(projectKey: "p", title: "Дом")
+    list.merge([ShoppingSourceLine(name: "Плитка серая", quantity: 10, unit: "м²", pack: "коробка 1 м²", packPrice: 1_000)], from: ShoppingImportSource(key: "calc", title: "Плитка"), now: t0)
+    let tile = list.items[0].id
+    list.items[0].status = .bought
+    list.items[0].boughtCount = 13
+    list.items[0].boughtAt = t0
+    var ledger = apartment()
+    let buy = ledger.addPurchase([MoneyLedger.Part(itemID: id(ledger, "Отделка"), amount: 13_000)], template: SpendRecord(itemID: "", amount: 0, date: t0, source: .shopping))!
+    list.markSpendRecorded([tile], purchase: buy, now: t0)
+    let extra = Leftover.list(list.items, reserve: 0, now: t0 + day, calendar: utc)
+    check(extra.map(\.count) == [3] && Leftover.total(extra) == 3_000, "три коробки лишних")
+    let notice = Leftover.notices(extra, now: t0 + day, calendar: utc)
+    check(notice.count == 1 && utc.component(.hour, from: notice[0].date) == 11 && utc.dateComponents([.day], from: utc.startOfDay(for: notice[0].date), to: notice[0].until).day == 3, "за три дня, в 11:00: \(notice)")
+    let late = Leftover.notices(extra, now: notice[0].until - 0.5 * day, calendar: utc)
+    check(late.count == 1 && late[0].date > notice[0].until - 0.5 * day, "осталось полдня — ещё успеваем")
+    let back = list.giveBack(tile, count: 2, now: t0 + day)
+    same(back.map(\.delta), [-2_000], "две коробки — минус две тысячи")
+    ledger.apply(back)
+    near(spent(ledger, "Отделка"), 11_000, "деньги ушли из «Потрачено»")
+    check(list.items[0].boughtCount == 11 && list.items[0].isBought, "плитка по‑прежнему куплена")
+    list.setLeftover(0, of: tile)
+    check(Leftover.list(list.items, reserve: 0, now: t0 + day, calendar: utc).isEmpty, "оставлю себе — больше не напоминаем")
+    list.setLeftover(4, of: tile)
+    check(Leftover.list(list.items, reserve: 0, now: t0 + day, calendar: utc)[0].count == 4, "сколько осталось, вписал сам")
+    consistent(ledger, "вернули")
+}
+
+// MARK: Хватит ли денег, сколько платить за сделанное, «кому отдал».
+
+do {
+    func ledger(_ rows: [(String, Double, Double)]) -> MoneyLedger { MoneyLedger(items: rows.enumerated().map { ProjectBudgetItem(id: "i\($0)", title: $1.0, planned: $1.1, actual: $1.2) }) }
+    let calm = MoneyForecast.make(ledger([("Черновые", 100_000, 100_000), ("Кухня", 200_000, 0)]), cap: 320_000, now: t0)
+    check(calm.verdict == .fits(20_000) && calm.notice(now: t0) == nil, "хватает: \(calm)")
+    check(MoneyForecast.make(ledger([("Кухня", 0, 5_000)]), cap: 10_000, now: t0).verdict == .unknown, "плана нет — не гадаем")
+    var over = ledger([("Демонтаж", 100_000, 130_000), ("Черновые", 200_000, 260_000), ("Отделка", 300_000, 0), ("Кухня", 200_000, 0)])
+    over.money.spends = [SpendRecord(itemID: "i0", amount: 130_000, date: t0 - 30 * day), SpendRecord(itemID: "i1", amount: 260_000, date: t0 - 2 * day)]
+    let short = MoneyForecast.make(over, cap: 850_000, now: t0)
+    near(short.pace, 1.3, "закрытые статьи вышли на треть дороже")
+    check(short.verdict == .short(390_000 + 650_000 - 850_000), "не хватит: \(short)")
+    same(short.atRisk, ["Кухня"], "под угрозой то, что в конце")
+    check(short.runsOut.map { abs($0.timeIntervalSince(t0) / day - 460_000 / 13_000) < 1 } ?? false, "по темпу — чуть больше месяца: \(String(describing: short.runsOut))")
+    check(short.notice(now: t0, calendar: utc).map { $0 > t0 && $0 < t0 + 8 * day } ?? false, "предупредим за месяц: \(String(describing: short.notice(now: t0, calendar: utc)))")
+    check(MoneyForecast.make(ledger([("Демонтаж", 100, 300), ("Кухня", 100_000, 0)]), cap: 100_000, now: t0).pace == 1, "одна мелкая статья — ещё не правило")
+    let months = MoneyForecast.months(over, calendar: utc)
+    check(months.count == 2 && months[0].sum == 260_000 && months[0].most == "Черновые", "по месяцам: \(months)")
+
+    var stage = PaymentStage(title: "Пол", percent: 100), next = PaymentStage(title: "Плитка", percent: 100)
+    stage.payee = "Артём"; next.payee = "Артём"
+    let lines = [PaymentLine(stage: stage, number: 1, full: 52_000, paid: 0)]
+    let pay = FairPay.make([.init(share: 1), .init(share: 0.8), .init(share: 0)], lines: lines)!
+    check(abs(pay.share - 0.6) < 0.001 && pay.due == 31_200 && pay.done == 1 && pay.jobs == 3, "шесть десятых от 52 000: \(pay)")
+    check(FairPay.make([.init(share: 0.5)], lines: [PaymentLine(stage: stage, number: 1, full: 52_000, paid: 30_000)])!.due == 0, "за сделанное уже заплатили")
+    check(FairPay.make([.init(share: 1, weight: 9), .init(share: 0, weight: 1)], lines: lines)!.due == 46_800, "долгая работа весит больше")
+    check(FairPay.make([], lines: lines) == nil && FairPay.make([.init(share: 0)], lines: lines) == nil, "делать вид, что знаем, не будем")
+    stage.hold = 10
+    check(FairPay.make([.init(share: 1)], lines: [PaymentLine(stage: stage, number: 1, full: 50_000, paid: 0)])!.due == 45_000, "удержание остаётся")
+
+    let team = ["Артём", "Самвел, сантехник", "Лена"]
+    let said = SpendPhrase.read("Отдал Артёму двадцать тысяч за плитку", people: team)
+    check(said.who == "Артём" && said.what == "плитку", "кому и за что: \(said)")
+    check(SpendPhrase.read("заплатил Самвелу 5000 за трубы в ванной", people: team).what == "трубы в ванной", "длинное «за что»")
+    check(SpendPhrase.read("Отдала Лене 3 тысячи", people: team).who == "Лена" && SpendPhrase.read("купил плитку за 5000 рублей", people: team).who == nil, "без имени — никому")
+    check(SpendPhrase.read("отдал Артёму", people: ["Артём", "Артём Второй"]).who == nil, "двое Артёмов — не угадываем")
+}
+
 print("money tests OK: \(passed)")
