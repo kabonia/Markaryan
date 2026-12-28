@@ -288,7 +288,7 @@ struct HouseFinishSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HouseCard("Фасад") {
-                HouseChips(options: TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
+                HouseWearRow(facade: Binding(get: { scene.look.facade }, set: { scene.look.facade = $0 }), area: twin.wallNet)
                 HouseSwatches(colors: TwinLook.wallColors, selected: scene.look.wallColor) { scene.look.wallColor = $0 }
             }
             HouseCard("Крыша") {
@@ -888,6 +888,8 @@ struct HouseMaterialsSection: View {
     @ObservedObject var scene: TwinSceneController
     @ObservedObject var prices: HousePrices
     let lines: [TakeoffLine]
+    /// Крыша, фасад или всё.
+    @Binding var part: TakeoffPart
     @Binding var withFence: Bool
     let parcelPerimeter: Double?
     let changeFinish: () -> Void
@@ -897,7 +899,8 @@ struct HouseMaterialsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            chosen
+            PillSegmented(selection: $part, segments: TakeoffPart.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
+            guide
             if let problem = prices.problem {
                 Label(problem.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger)
             }
@@ -907,18 +910,50 @@ struct HouseMaterialsSection: View {
             ForEach(sections, id: \.self) { section in
                 HouseCard(section) { rows(lines.filter { $0.section == section }) }
             }
+            chosen
             masters
         }
+    }
+
+    /// Сколько это стоит примерно — сразу, без поиска: крыша 96 м², 42 листа, около 318 000 ₽.
+    private var guide: some View {
+        let total = TakeoffPrice.total(lines, materials: HouseMoney.place(store).materials)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: headline).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
+            if HouseMoney.known {
+                Text(verbatim: "≈ " + CalculationEngine.money(total.sum)).maketFont(32, .semibold, relativeTo: .largeTitle, digits: true).tracking(-0.9).foregroundStyle(Theme.onHero)
+                    .contentTransition(.numericText(value: total.sum))
+                Text("Материалы, без работы. Ориентир — точные цены найдём в магазинах вашего города.").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
+            } else {
+                Text(verbatim: sheets ?? "").maketFont(26, .semibold, relativeTo: .title, digits: true).foregroundStyle(Theme.onHero)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .maketHero()
+    }
+
+    /// «Крыша 96 м² · 42 листа».
+    private var headline: String {
+        switch part {
+        case .roof: return ["Крыша".tr + " " + Units.area(twin.roofArea, digits: 0), sheets].compactMap { $0 }.joined(separator: " · ")
+        case .walls: return "Фасад".tr + " " + Units.area(twin.wallNet, digits: 0) + " · " + "без окон и дверей".tr
+        case .all: return "Крыша".tr + " " + Units.area(twin.roofArea, digits: 0) + " · " + "Фасад".tr + " " + Units.area(twin.wallNet, digits: 0)
+        }
+    }
+
+    private var sheets: String? {
+        lines.first(where: TakeoffPrice.isSheets).map { String(format: "листов: %lld".tr, Int($0.quantity.rounded())) }
     }
 
     private var sections: [String] { lines.reduce(into: []) { if !$0.contains($1.section) { $0.append($1.section) } } }
 
     private var chosen: some View {
         HouseCard("Что посчитано") {
-            HouseFact("Крыша", scene.look.covering.title.tr)
-            HouseFact("Фасад", scene.look.facade.title.tr)
+            if part != .walls { HouseFact("Крыша", scene.look.covering.title.tr) }
+            if part != .roof { HouseFact("Фасад", scene.look.facade.title.tr) }
             Button("Изменить отделку", action: changeFinish).font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-            if let parcelPerimeter {
+            if let parcelPerimeter, part == .all {
                 Toggle(isOn: $withFence) { Text(String(format: "Забор по границе участка, %@".tr, Units.run(parcelPerimeter))).font(.subheadline) }
             }
             Text("Количество — по размерам макета: листы по длине ската, планки по коньку и карнизам, фасад без окон.")
