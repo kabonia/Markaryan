@@ -83,8 +83,31 @@ import UserNotifications
         }
         let places = canPlace && NotifyPrefs.isOn(.nika) ? tipPlaces(objects, store: store) : []
         out += news.ledger.tips.plan(places, opened: news.ledger.opened ?? now, now: now)
-        if canPlace, NotifyPrefs.isOn(.morning) { out += MorningCall.plan(now: now) }
+        if canPlace, NotifyPrefs.isOn(.morning) {
+            out += MorningCall.plan(now: now, money: { CalculationEngine.money($0) }) { morning($0, objects: objects, store: store) }
+        }
         return out
+    }
+
+    /// Что скажет Ника утром этого дня — по всем живым объектам: открытый первым. Что решить, знаем только на сегодня и завтра.
+    private static func morning(_ day: Date, objects: [ReminderObject], store: AppStore) -> MorningBrief? {
+        let live = objects.filter { !$0.isSilent }.map(\.workspace)
+        guard !live.isEmpty else { return nil }
+        let calendar = Calendar.current
+        var brief = MorningBrief(now: day)
+        for workspace in live.sorted(by: { a, _ in a.id == store.activeProjectID }) {
+            let book = workspace.works ?? ObjectWorks()
+            brief.works += book.schedule.map { MorningBrief.Work(title: $0.title, place: $0.place, start: $0.start, end: $0.end, done: $0.status == .done) }
+            let due = workspace.tasks.filter { task in task.status != .done && task.dueDate.map { calendar.isDate($0, inSameDayAs: day) } ?? false }
+            brief.tasks += due.map { task in task.clock.map { $0.formatted(date: .omitted, time: .shortened) + " " + task.title } ?? task.title }
+            if day.timeIntervalSinceNow < 36 * 3600 { brief.waiting += store.waiting(in: workspace, now: day).map(\.title) }
+        }
+        if let open = live.first(where: { $0.id == store.activeProjectID }), open.id != AppStore.looseWorkID {
+            for (stage, amount) in zip(store.paymentStages, PaymentStage.amounts(store.paymentStages, total: store.paymentContractSum)) where store.paymentPaid(stage) == nil {
+                brief.payments.append(.init(title: stage.title, amount: amount, due: stage.due))
+            }
+        }
+        return brief
     }
 
     // MARK: Из чего собираем

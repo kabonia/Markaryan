@@ -242,6 +242,7 @@ private struct NikaPill: View {
                 .frame(minHeight: NikaPlacement.pill)
             }
             if !buttons.isEmpty {
+                if model.stage.ask == nil { NikaMadeList().padding(.horizontal, 14).padding(.bottom, 10) }
                 NikaAnswers(buttons: buttons, state: model.stage.ask?.state)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 12)
@@ -498,6 +499,43 @@ struct NikaAnswers: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
+    }
+}
+
+// MARK: - Сделано несколько дел
+
+/// Каждое дело — строкой со своим «Отменить»: одна просьба могла поставить работу, список покупок и задачу.
+struct NikaMadeList: View {
+    /// Светлый лист переписки, а не графит.
+    var onSheet = false
+    @ObservedObject private var model = VoiceAssistantModel.shared
+
+    var body: some View {
+        if !model.made.isEmpty {
+            VStack(spacing: 0) { ForEach(model.made) { row($0) } }
+        }
+    }
+
+    private func row(_ deed: VoiceAssistantModel.MadeDeed) -> some View {
+        let ink = onSheet ? Theme.ink : Theme.onHero, quiet = onSheet ? Theme.muted : Theme.onHeroMuted
+        return HStack(spacing: 10) {
+            Image(systemName: deed.undone ? "arrow.uturn.backward" : "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(deed.undone ? quiet : onSheet ? Theme.accent : Theme.fill)
+                .frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: deed.title).font(.subheadline.weight(.semibold)).foregroundStyle(deed.undone ? quiet : ink).strikethrough(deed.undone).lineLimit(2)
+                if !deed.detail.isEmpty { Text(verbatim: deed.detail).font(.footnote).foregroundStyle(quiet).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if model.canUndo(deed) {
+                Button { model.undoMade(deed.id) } label: {
+                    Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(onSheet ? Theme.accent : Theme.fill).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: "Отменить".tr + ": " + deed.title))
+            }
+        }
+        .frame(minHeight: 44)
     }
 }
 

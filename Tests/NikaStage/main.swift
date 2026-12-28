@@ -472,5 +472,18 @@ MainActor.assumeIsolated {
     check(away == "away phone" && said == "did saved", "names of events: \(away), \(said)")
 }
 
+// Несколько дел за одну просьбу: список стоит дольше десяти секунд, фраза человека его не убирает, кнопка — «Отменить всё».
+do {
+    var many = Talk()
+    many.on(.tapped); many.on(.micOn); many.on(.asked)
+    many.on(.did(.many, "Сделано дел: 3", detail: "каждое можно отменить", undo: true)); many.on(.replied)
+    many.on(.tick, after: 20)
+    check(many.nika.line(at: many.now, name: "Ника", male: false).buttons == [.undoAll], "the list of deeds still stands after 20 seconds")
+    many.on(.heard)
+    check(many.nika.news != nil, "speaking does not take the list away")
+    many.on(.tick, after: 60)
+    check(many.nika.news == nil, "a minute later it is gone")
+}
+
 print("NikaStage: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))
 exit(failures > 0 ? 1 : 0)

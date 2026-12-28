@@ -325,6 +325,7 @@ private struct NikaTalk: View {
     @ViewBuilder private var status: some View {
         let line = model.line, words = line.text { $0.tr }
         if model.showsPlan { NikaPlanCard() }
+        if model.stage.ask == nil { NikaMadeList(onSheet: true) }
         if !line.buttons.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 if model.stage.ask == nil {

@@ -12,6 +12,10 @@ struct FilesView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlace) private var open
     @StateObject private var files = FilesCenter()
+    /// Что телефон увидел на снимках и ответ Ники, если искала она.
+    @ObservedObject private var sight = PhotoSight.shared
+    @ObservedObject private var desk = PhotoSearchDesk.shared
+    @StateObject private var asked = PhotoAsk()
 
     private let door: Door
     /// Вещь, которую просили открыть; берётся один раз.
@@ -63,6 +67,8 @@ struct FilesView: View {
     var body: some View {
         page
             .task { files.load(store) }
+            .task(id: store.projectPhotos.count) { if door == .object { sight.look(store) } }
+            .onChange(of: desk.wanted, initial: true) { _, query in take(query) }
             .onChange(of: files.entries, initial: true) { _, entries in openWanted(entries) }
             .onChange(of: files.loaded) { _, _ in openWanted(files.entries) }
             .onChange(of: store.activeProjectID) { _, _ in room = nil; stopSelecting() }
@@ -73,7 +79,7 @@ struct FilesView: View {
 
     private var page: some View {
         let counts = FilesLibrary.counts(files.entries, scope: scope, room: room)
-        let list = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room, search: search)
+        let list = shown
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if files.loaded { chips(counts) }
@@ -91,6 +97,30 @@ struct FilesView: View {
         .hidesFloatingTabBar()
         .helperScreen(title)
         .modifier(PinnedBar(shown: selecting || mainAction != nil) { if selecting { selectBar(list) } else { mainBar } })
+    }
+
+    /// Список; ищут — сначала снимки, на которых это видно, потом то, что нашлось по словам.
+    private var shown: [FileEntry] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plain = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room, search: search)
+        guard !query.isEmpty, inObject else { return plain }
+        let ids = asked.answer.flatMap { $0.query == query ? $0.photos : nil } ?? sight.find(query, store: store)
+        let order = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        let photos = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room).filter { $0.photo.map { order[$0] != nil } ?? false }
+            .sorted { a, b in (a.photo.flatMap { order[$0] } ?? 0) < (b.photo.flatMap { order[$0] } ?? 0) }
+        let found = Set(photos.map(\.id))
+        return photos + plain.filter { !found.contains($0.id) }
+    }
+
+    /// Ника нашла фото по просьбе: вся полка объекта и её слова в поле.
+    private func take(_ query: String?) {
+        guard door == .object, let query, !query.isEmpty else { return }
+        desk.wanted = nil
+        shelf = nil
+        room = nil
+        all = false
+        search = query
+        sight.look(store)
     }
 
     // MARK: Верх
@@ -119,7 +149,7 @@ struct FilesView: View {
                 .scrollClipDisabled()
             }
             if inObject, !store.floorPlans.isEmpty { roomMenu }
-            if !search.isEmpty || FilesLibrary.list(files.entries, scope: scope).count > 12 { searchField }
+            if inObject, !store.projectPhotos.isEmpty { PhotoSearchField(search: $search) } else if !search.isEmpty || FilesLibrary.list(files.entries, scope: scope).count > 12 { searchField }
         }
     }
 
@@ -180,7 +210,9 @@ struct FilesView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 180)
         } else if !search.isEmpty, list.isEmpty {
-            MaketEmptyState.nothingFound(search)
+            nothing
+        } else if !search.isEmpty, inObject {
+            section(String(format: "Нашлось: %lld".tr, list.count), list, in: list)
         } else if shelf == .hidden, inObject, search.isEmpty, !store.floorPlans.isEmpty {
             HiddenWorkRooms(plans: store.floorPlans.filter { room == nil || $0.id == room }, entries: list, showLoose: room == nil,
                             shoot: { shoot(PhotoSpot(room: $0, wall: $1, hidden: true)) }) { show($0, in: list) }
@@ -194,6 +226,19 @@ struct FilesView: View {
                 section(dayTitle(group.day), group.entries, in: list)
             }
             minors(list)
+        }
+    }
+
+    /// По словам и узнанному — ничего: Ника может посмотреть последние снимки сама, с ценой на кнопке.
+    @ViewBuilder private var nothing: some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let photos = store.projectPhotos.filter { room == nil || $0.roomID == room }.sorted { $0.date > $1.date }
+        MaketEmptyState.nothingFound(search)
+        if inObject, sight.left > 0 {
+            Text(String(format: "Телефон ещё смотрит снимки: осталось %lld".tr, sight.left)).captionStyle()
+        } else if inObject, !photos.isEmpty, asked.answer?.query != query {
+            AIGateBox(.photoQuestion, verb: "Пусть посмотрит Ника", busyVerb: "Ника смотрит…", asks: false) { _ in try await asked.ask(query, photos: photos, store: store) }
+            if photos.count > PhotoSight.sheetLimit { Text(String(format: "Посмотрит последние снимки: %lld. Нужны старые — выберите комнату.".tr, PhotoSight.sheetLimit)).captionStyle() }
         }
     }
 

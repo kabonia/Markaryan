@@ -261,19 +261,22 @@ struct PhotoDay: Codable, Equatable {
 
 // MARK: - «Утро за 30 секунд»
 
-/// Каждое утро в 8:00. Ставим на неделю вперёд: приложением пользуются — неделя сдвигается, забыли о нём — замолчит само.
+/// Каждое утро в 8:00 — одна фраза о самом дне: что сегодня, что платить, что решить. Ставим на неделю вперёд и пересобираем после
+/// каждой правки: приложением пользуются — неделя сдвигается, забыли о нём — замолчит само. Касание — Ника расскажет за полминуты.
 enum MorningCall {
     static let prefix = "morning-"
     static let hour = 8
     static let days = 7
 
-    static func plan(now: Date, calendar: Calendar = .current) -> [Reminder] {
+    /// `brief` — что записано на этот день; nil — объекта ещё нет, фраза общая.
+    static func plan(now: Date, calendar: Calendar = .current, money: (Double) -> String = { "\(Int($0))" }, brief: (Date) -> MorningBrief? = { _ in nil }) -> [Reminder] {
         var out: [Reminder] = [], from = now
         for _ in 0..<days {
             guard let date = calendar.nextDate(after: from, matching: DateComponents(hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime) else { break }
             let day = calendar.dateComponents([.year, .month, .day], from: date)
             let id = prefix + [day.year, day.month, day.day].compactMap { $0.map(String.init) }.joined(separator: "-")
-            out.append(Reminder(id: id, kind: .morning, date: date, title: "Утро за 30 секунд".tr, body: "Что сегодня, сколько платить и что решить вам.".tr, link: ResultAddress(.screen, id: "morning")))
+            let words = brief(date)?.call(tr: { $0.tr }, money: money) ?? ("Утро за 30 секунд".tr, "Что сегодня, сколько платить и что решить вам.".tr)
+            out.append(Reminder(id: id, kind: .morning, date: date, title: words.title, body: words.text, link: ResultAddress(.screen, id: "morning")))
             from = date
         }
         return out

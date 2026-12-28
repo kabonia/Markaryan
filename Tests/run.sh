@@ -144,7 +144,7 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 "$OUT/markaryan-reel-tests"
 
 # Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
-NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
+NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaLook.swift $CORE/NikaPocket.swift $CORE/NikaTongues.swift"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
@@ -514,6 +514,10 @@ swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" Tests/BuildSketch/main.swif
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
 "$OUT/markaryan-pile-tests"
 
+# Фото словами: без подписей — по тому, что телефон увидел, комнате, дню и работам графика.
+swiftc -swift-version 5 -O "$CORE/PhotoFinder.swift" Tests/PhotoFinder/main.swift -o "$OUT/markaryan-photo-finder-tests"
+"$OUT/markaryan-photo-finder-tests"
+
 # Дневник: «кто обещал дверь?» — по основам слов, дни новые сверху.
 { echo 'import Foundation'; awk '/^struct DiaryEntry: /,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanDiaryEntry.swift"
 swiftc -swift-version 5 -O "$OUT/MarkaryanDiaryEntry.swift" "$CORE/DiarySearch.swift" Tests/Diary/main.swift -o "$OUT/markaryan-diary-tests"
@@ -526,7 +530,7 @@ swiftc -swift-version 5 -O "$OUT/MarkaryanTender.swift" "$CORE/TenderHonest.swif
 "$OUT/markaryan-home-path-tests"
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».
-NOTIFY_FILES="$CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
+NOTIFY_FILES="$CORE/MorningBrief.swift $CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES $HOME_FILES $NOTIFY_FILES Tests/Reminders/main.swift -o "$OUT/markaryan-reminder-tests"
 "$OUT/markaryan-reminder-tests"
