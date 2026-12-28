@@ -1078,4 +1078,32 @@ check(asked.map(\.kind) == [.late, .remark, .ready, .meet], "вопросы по
 check(asked.first?.subject == "Паркет, гостиная" && asked.count <= 4 && Set(asked.map(\.id)).count == asked.count, "о чём вопрос")
 check(CallTopic.list(id: nil, name: "Лена", works: askBook, now: t0, calendar: utc).isEmpty, "нет дел — не спрашиваем")
 
+// Метка на стене: место помнится, пока не сменили комнату или стену; прежние записи открываются.
+var pinned = RemarkDraft(title: "Скол на плитке", roomID: id(700), room: "Ванная")
+(pinned.wall, pinned.spot) = (0, WallSpot(along: 0.404, up: 0.8167))
+var marks = ObjectWorks()
+let chipMark = marks.add(pinned, at: t0)
+check(chipMark.spot == WallSpot(along: 0.4, up: 0.82) && chipMark.wall == 0, "место — до сантиметра: \(String(describing: chipMark.spot))")
+let reread = try! JSONDecoder().decode(Remark.self, from: JSONEncoder().encode(chipMark))
+check(reread == chipMark, "место сохраняется")
+var again = RemarkDraft(chipMark); again.title = "Скол"
+marks.edit(chipMark.id, with: again, at: t0 + 1)
+check(marks.remark(chipMark.id)?.spot != nil, "поправили слова — метка на месте")
+again.roomID = id(701)
+marks.edit(chipMark.id, with: again, at: t0 + 2)
+check(marks.remark(chipMark.id)?.spot == nil && marks.remark(chipMark.id)?.wall == nil, "другая комната — другой метки нет")
+
+// Два фото сравнили: точно исправлено — закрылось само, иначе решает человек.
+func verdict(_ text: String) -> FixVerdict { try! JSONDecoder().decode(FixVerdict.self, from: Data(text.utf8)) }
+var mended = Remark(number: 9, title: "Скол"); mended.send(at: t0); mended.fix(photo: id(702), note: "Заменил", at: t0 + 5)
+var kept = mended
+check(mended.judge(verdict(#"{"state":"fixed","samePlace":true,"note":"Скола больше нет"}"#), at: t0 + 6) && mended.isClosed, "закрылось само")
+check(mended.path.last?.note == "Скола больше нет", "и в истории видно почему")
+mended.undoAccept()
+check(mended.awaitsCheck && !mended.photoCheck.isEmpty, "«Отменить» вернёт на проверку")
+check(!kept.judge(verdict(#"{"state":"fixed","samePlace":false,"note":"Другая стена"}"#)) && kept.awaitsCheck, "другое место — не закрываем")
+check(!kept.judge(verdict(#"{"state":"unsure","samePlace":true}"#)) && !kept.judge(verdict("{}")) && kept.awaitsCheck, "не уверен — решает человек")
+kept.giveBack(note: "Ещё видно", at: t0 + 8)
+check(kept.photoCheck.isEmpty, "вернули — прежняя проверка ушла")
+
 print("Works tests passed: \(passed)")

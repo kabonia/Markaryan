@@ -218,6 +218,17 @@ struct WorkItem: Codable, Identifiable, Equatable {
     }
 }
 
+/// Точка на стене: от левого угла, если стоять к ней лицом, и от пола, м.
+struct WallSpot: Codable, Equatable, Hashable, Sendable {
+    var along: Double
+    var up: Double
+
+    init(along: Double, up: Double) {
+        self.along = (along * 100).rounded() / 100
+        self.up = (up * 100).rounded() / 100
+    }
+}
+
 /// Замечание: номер, что не так, где, насколько важно, кто и до какого срока исправляет, фото «было» и «стало».
 /// Путь замечания — новое → у мастера → исправлено → закрыто, с возвратом в работу — в RemarkFlow.swift.
 struct Remark: Codable, Identifiable, Equatable {
@@ -235,6 +246,8 @@ struct Remark: Codable, Identifiable, Equatable {
     var place: String = ""
     /// Стена комнаты (номер из `RoomWalls`): у неё стоит метка на макете.
     var wall: Int?
+    /// Точное место на этой стене — когда снимали камерой, которая узнала комнату: здесь висит метка.
+    var spot: WallSpot?
     /// Подробно для мастера: на сколько больше нормы, как исправить.
     var detail: String = ""
     var severity: Severity = .fix
@@ -258,6 +271,8 @@ struct Remark: Codable, Identifiable, Equatable {
     var editedAt: Date?
     /// Что ответил мастер: «Затёр угол эпоксидной затиркой».
     var fixNote: String = ""
+    /// Что сказало сравнение двух фото («Скола больше нет»): за него заплачено, оно остаётся с этой попыткой.
+    var photoCheck: String = ""
     /// Проверка, которая нашла это замечание (`AcceptanceCheck.id`); nil — записали руками.
     var checkID: UUID?
     /// История: возвраты с их фото не пропадают, даже если мастер переделывал несколько раз.
@@ -281,6 +296,7 @@ struct Remark: Codable, Identifiable, Equatable {
         room = (try? c.decodeIfPresent(String.self, forKey: .room)) ?? ""
         place = (try? c.decodeIfPresent(String.self, forKey: .place)) ?? ""
         wall = (try? c.decodeIfPresent(Int.self, forKey: .wall)) ?? nil
+        spot = (try? c.decodeIfPresent(WallSpot.self, forKey: .spot)) ?? nil
         detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
         severity = (try? c.decodeIfPresent(Severity.self, forKey: .severity)) ?? .fix
         assigneeID = (try? c.decodeIfPresent(UUID.self, forKey: .assigneeID)) ?? nil
@@ -297,13 +313,14 @@ struct Remark: Codable, Identifiable, Equatable {
         returnNote = (try? c.decodeIfPresent(String.self, forKey: .returnNote)) ?? ""
         editedAt = (try? c.decodeIfPresent(Date.self, forKey: .editedAt)) ?? nil
         fixNote = (try? c.decodeIfPresent(String.self, forKey: .fixNote)) ?? ""
+        photoCheck = (try? c.decodeIfPresent(String.self, forKey: .photoCheck)) ?? ""
         checkID = (try? c.decodeIfPresent(UUID.self, forKey: .checkID)) ?? nil
         log = c.kept(.log)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, number, title, roomID, room, place, wall, detail, severity, assigneeID, assignee, due, beforePhoto, afterPhoto, status
-        case createdAt, sentAt, fixedAt, closedAt, returnedAt, returnNote, editedAt, fixNote, checkID, log
+        case id, number, title, roomID, room, place, wall, spot, detail, severity, assigneeID, assignee, due, beforePhoto, afterPhoto, status
+        case createdAt, sentAt, fixedAt, closedAt, returnedAt, returnNote, editedAt, fixNote, photoCheck, checkID, log
     }
 
     var isClosed: Bool { status == .accepted }

@@ -239,9 +239,9 @@ enum CreditHistory {
         switch op.work {
         case .render, .picture, .photoDesign, .facade: return "violet"
         case .smeta, .quoteCheck, .materialPrices, .receipt, .photoCount: return "blue"
-        case .roomDesign, .ownMaterial: return "pink"
+        case .roomDesign, .ownMaterial, .similar: return "pink"
         case .question, .photoQuestion, .photo360: return "teal"
-        case .walkVideo, .defects: return "orange"
+        case .walkVideo, .defects, .fixCheck: return "orange"
         case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel: return "green"
         case nil: break
         }
@@ -265,7 +265,7 @@ enum CreditHistory {
         case .receipt: return .receipts
         case .quoteCheck: return .quotes
         case .materialPrices: return .estimates
-        case .defects: return .remarks
+        case .defects, .fixCheck: return .remarks
         case .parcel: return .parcel
         case .question, .photoQuestion: return .helper
         default: break

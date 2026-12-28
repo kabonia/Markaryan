@@ -123,5 +123,30 @@ let short = PileShortage(ordered: 5, counted: 4.2, tolerance: 0.1, cubePrice: 18
 check(short.map { near($0.cubes, 0.8) && near($0.money ?? 0, 1440) } == true, "не довезли 0,8 — это 1440 ₽: \(String(describing: short))")
 check(PileShortage(ordered: 5, counted: 4.7, tolerance: 0.1, cubePrice: 1800) == nil, "в пределах точности — не обвиняем")
 
+
+// Рамка вокруг вещи: кресло 78 × 82 × 74 под углом, с парой прицепившихся точек.
+var chairPoints: [P3] = []
+for i in 0...20 { for j in 0...20 { for k in 0...20 where [i, j, k].contains(where: { $0 == 0 || $0 == 20 }) {
+    let u = (Double(i) / 20 - 0.5) * 0.82, w = (Double(j) / 20 - 0.5) * 0.78, a = 27.0 * Double.pi / 180
+    chairPoints.append(P3(x: 1 + u * cos(a) - w * sin(a), y: -0.3 + Double(k) / 20 * 0.74, z: 2 + u * sin(a) + w * cos(a)))
+} } }
+let clean = ItemBox(chairPoints)
+check(clean.map { near($0.length, 0.82) && near($0.width, 0.78) && near($0.height, 0.74) } == true, "кресло измерено: \(String(describing: clean))")
+check(clean.map { near($0.base.x, 1) && near($0.base.z, 2) && near($0.base.y, -0.3, 0.05) } == true, "рамка стоит там, где вещь")
+let stray = ItemBox(chairPoints + [P3(x: 4, y: 1, z: 2), P3(x: 1, y: 3, z: 2)])
+check(stray.map { near($0.length, 0.82, 0.03) && near($0.height, 0.74, 0.03) } == true, "одинокие точки размер не раздувают: \(String(describing: stray))")
+check(clean?.corners.count == 8 && ItemBox.edges.count == 12, "углы и рёбра")
+if let box = clean { for (a, b) in ItemBox.labels { let long = (box.corners[b] - box.corners[a]).length; check(near(long, box.length) || near(long, box.width) || near(long, box.height), "подпись у своей стороны") } }
+check(ItemBox([P3(x: 0, y: 0, z: 0)]) == nil, "из одной точки размера нет")
+
+
+// Похожие вещи: новый сервер — с размерами и магазином, прежний — только ссылка и цена.
+let mine = (length: 0.82, width: 0.78, height: 0.74)
+let goods = SimilarGoods.read(Data(#"{"items":[{"sources":[{"title":"Кресло Осло","url":"https://www.ozon.ru/product/1","price":19400},{"title":"Кресло Норд","url":"https://hoff.ru/nord","price":14900,"shop":"Hoff","width":76,"depth":80,"height":82},{"title":"Точно такое","url":"https://divan.ru/x","price":21000,"width":82,"depth":78,"height":74},{"title":"Дубль","url":"https://hoff.ru/nord","price":14900},{"title":"Без цены","url":"https://a.ru","price":0},{"title":7}]}]}"#.utf8), like: mine)
+check(goods.map(\.title) == ["Точно такое", "Кресло Норд", "Кресло Осло"], "ближе по размеру — выше: \(goods.map(\.title))")
+check(goods[1].size == "76 × 80 × 82 см" && goods[2].size == nil && goods[2].shopName == "ozon.ru" && goods[1].shopName == "Hoff", "размер и магазин — как написано: \(goods[1].size ?? "")")
+check(SimilarGoods.gap(goods[0], mine) == 0 && SimilarGoods.gap(goods[1], mine) == 8, "разница в сантиметрах")
+check(SimilarGoods.words(mine) == "82 × 78 × 74 см" && SimilarGoods.read(Data("нет".utf8)).isEmpty, "слова запроса и пустой ответ")
+
 print(failures == 0 ? "pile tests OK" : "FAILED \(failures)")
 exit(failures == 0 ? 0 : 1)

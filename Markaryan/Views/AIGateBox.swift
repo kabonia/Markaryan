@@ -238,7 +238,8 @@ extension AIWork {
         case .materialPrices: return "mats"
         case .receipt: return "receipt"
         case .photoCount: return "count"
-        case .defects: return "remarks"
+        case .defects, .fixCheck: return "remarks"
+        case .similar: return "cart"
         case .ownMaterial: return "finish"
         case .photoQuestion, .question: return "nika"
         }

@@ -479,6 +479,11 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
+# «Спроси перед дрелью»: снимок стены на самой стене, обведённые провода, куда отступить — и ни одного «можно».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/EngineeringModel.swift" "$CORE/ScreenText.swift" "$CORE/WallGuide.swift" "$CORE/WallProbe.swift" Tests/WallProbe/main.swift -o "$OUT/markaryan-wall-probe-tests"
+"$OUT/markaryan-wall-probe-tests"
+
 # Сумма под схемой сетей = «Электрика» и «Сантехника» в «Сколько стоит ремонт».
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/RepairPrice/main.swift -o "$OUT/markaryan-engineering-price-tests"
@@ -515,7 +520,7 @@ swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" Tests/BuildSketch/main.swif
 "$OUT/markaryan-build-sketch-tests"
 
 # «Сколько кубов в куче» без скана: откос, вал, кузов, яма, сверка с накладной — и то же тело, что считает скан.
-swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" "$CORE/PileLive.swift" "$CORE/Waybill.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" "$CORE/PileLive.swift" "$CORE/Waybill.swift" "$CORE/ItemBox.swift" "$CORE/ScreenText.swift" "$CORE/SimilarGoods.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
 "$OUT/markaryan-pile-tests"
 
 # Дневник: «кто обещал дверь?» — по основам слов, дни новые сверху.
