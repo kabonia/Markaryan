@@ -40,9 +40,13 @@ struct PriceRequest: Identifiable {
 
 /// Ссылка на запрос — в SMS, Telegram, WhatsApp: приложение мастеру не нужно.
 @MainActor enum PriceRequestLink {
-    static func share(_ tender: Tender) {
-        let text = "Здравствуйте! Посчитайте, пожалуйста, работы: по ссылке — список с объёмами, впишите свою цену. Это пять минут, приложение не нужно.".tr
-        ContactActions.share([text + "\n" + tender.url])
+    static func share(_ tender: Tender) { ContactActions.share([text(tender)] + TenderCenter.shared.waitingPictures(tender.id)) }
+
+    static func text(_ tender: Tender) -> String {
+        let hasPictures = (tender.pictures ?? 0) > 0
+        let words = hasPictures ? "Здравствуйте! Посчитайте, пожалуйста, работы: по ссылке — план, фото и список с объёмами, впишите свою цену. Это пять минут, приложение не нужно."
+            : "Здравствуйте! Посчитайте, пожалуйста, работы: по ссылке — список с объёмами, впишите свою цену. Это пять минут, приложение не нужно."
+        return words.tr + "\n" + tender.url
     }
 }
 
@@ -63,6 +67,8 @@ struct PriceRequestSheet: View {
     @State private var work = ""
     @State private var count = ""
     @State private var unit = "м²"
+    /// План и фото, которые увидит мастер; план своих комнат подставляем сами.
+    @State private var pictures: [PickedPhoto] = []
     @FocusState private var typing: Bool
 
     /// Откуда работы.
@@ -104,6 +110,7 @@ struct PriceRequestSheet: View {
                 if request.lines == nil { sources }
                 if source == .own { own }
                 if let draft { works(draft) }
+                pictureCard
                 about
             }
             .padding(20)
@@ -122,6 +129,7 @@ struct PriceRequestSheet: View {
 
     private func load() {
         guard draft == nil else { return }
+        defer { addPlans() }
         if let lines = request.lines {
             draft = TenderDraft(title: request.title, about: request.about, city: store.projectCityOrNil, lines: lines)
             return
@@ -240,6 +248,35 @@ struct PriceRequestSheet: View {
         draft = next
     }
 
+    // MARK: План и фото
+
+    private var pictureCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("План и фото").font(.headline).foregroundStyle(Theme.ink)
+                Text("С ними мастер назовёт цену точнее.").captionStyle()
+            }
+            PageStrip(images: pictures.map(\.image)) { index in withAnimation(.snappy) { _ = pictures.remove(at: index) } }
+            if pictures.count < TenderCenter.maxPictures {
+                SourcePicker(camera: "Снять", limit: TenderCenter.maxPictures - pictures.count, files: true, more: "Добавить фото") { picked in
+                    withAnimation(.snappy) { pictures = Array((pictures + picked).prefix(TenderCenter.maxPictures)) }
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    /// Планы комнат, о которых запрос; о комнатах в строках ни слова — смета всего объекта, берём первые три.
+    private func addPlans() {
+        guard pictures.isEmpty, store.inObject else { return }
+        let names = draft?.lines.map(\.line.name).joined(separator: "\n").lowercased() ?? ""
+        let named = store.floorPlans.filter { !$0.name.isEmpty && names.contains($0.name.tr.lowercased()) }
+        guard source != .own else { return }
+        pictures = (named.isEmpty ? store.floorPlans : named).prefix(3).map {
+            PickedPhoto(image: DrawingsPDF.planPicture(plan: $0, proposal: nil, furniture: false, size: CGSize(width: 900, height: 780)))
+        }
+    }
+
     // MARK: Город и пояснение
 
     private func text(_ key: WritableKeyPath<TenderDraft, String>) -> Binding<String> {
@@ -267,8 +304,16 @@ struct PriceRequestSheet: View {
         let ready = !(draft?.sent.isEmpty ?? true)
         if let error { Text(error.tr).font(.subheadline).foregroundStyle(Theme.danger).multilineTextAlignment(.center) }
         PrimaryButton(title: busy ? "Готовим ссылку…" : "Отправить запрос", icon: "paperplane.fill") { send() }.disabled(!ready || busy)
-        if ready { Text("Бесплатно. Получится ссылка — отправьте её 3–5 мастерам.").captionStyle().multilineTextAlignment(.center) } else {
+        if ready { Text(TenderSendCard.hasPeople ? "Бесплатно. Дальше выберите, кому отправить." : "Бесплатно. Получится ссылка — отправьте её 3–5 мастерам.").captionStyle().multilineTextAlignment(.center) } else {
             MaketDisabledReason(source == .own ? "Впишите хотя бы одну работу" : "Отметьте хотя бы одну работу")
+        }
+    }
+
+    /// Снимки для страницы: сторона до 1600 точек, без места съёмки, до полутора мегабайт.
+    private func jpegs() -> [Data] {
+        pictures.compactMap { item in
+            guard let data = ServerAIClient.jpeg(item.image, maxSide: 1600, quality: 0.8) else { return nil }
+            return data.count < 1_400_000 ? data : ServerAIClient.jpeg(item.image, maxSide: 1300, quality: 0.6)
         }
     }
 
@@ -279,9 +324,11 @@ struct PriceRequestSheet: View {
         Task {
             do {
                 let made = try await TenderCenter.shared.create(draft, object: store.inObject ? store.activeProjectID : nil)
+                await TenderCenter.shared.attach(jpegs(), to: made.id)
                 Haptics.success()
                 created = made.id
-                if let tender = made.tender { PriceRequestLink.share(tender) }
+                // Мастера в книге есть — их отметят на следующем экране; некого отмечать — сразу «Отправить».
+                if !TenderSendCard.hasPeople, let tender = TenderCenter.shared.tenders.first(where: { $0.id == made.id }) ?? made.tender { PriceRequestLink.share(tender) }
             } catch {
                 self.error = error.localizedDescription
                 Haptics.warning()
@@ -724,7 +771,7 @@ struct TenderDetailView: View {
     /// Цен нет — отправить ссылку; мастер выбран, а договора нет — договор. Есть из чего выбирать — кнопка у самой цены.
     private func hasBar(_ tender: Tender) -> Bool {
         if tender.winner != nil { return isHere(tender) && agreement(tender) == nil }
-        return tender.bids.isEmpty && canSend(tender)
+        return tender.bids.isEmpty && canSend(tender) && !TenderSendCard.hasPeople
     }
 
     @ViewBuilder private func bar(_ tender: Tender) -> some View {
@@ -754,6 +801,7 @@ struct TenderDetailView: View {
     private func summary(_ tender: Tender) -> String {
         var parts = [String(format: "работ: %lld".tr, tender.lines.count), String(format: "цен: %lld".tr, tender.bids.count)]
         if let market = tender.marketTotal { parts.append(String(format: "по вашей смете ≈ %@".tr, CalculationEngine.money(market))) }
+        if let count = tender.pictures, count > 0 { parts.append(String(format: "план и фото: %lld".tr, count)) }
         if tender.stoppedAt != nil { parts.append("запрос закрыт".tr) }
         return parts.joined(separator: " · ")
     }
@@ -761,7 +809,9 @@ struct TenderDetailView: View {
     // MARK: Ответы
 
     @ViewBuilder private func answers(_ tender: Tender) -> some View {
-        if tender.bids.isEmpty {
+        let hasPeople = canSend(tender) && TenderSendCard.hasPeople
+        TenderProgress(tender: tender, canRemind: canSend(tender))
+        if tender.bids.isEmpty, hasPeople { TenderSendCard(tender: tender) } else if tender.bids.isEmpty {
             MaketEmptyState(clip: "crew", symbol: "hourglass", title: tender.stoppedAt == nil ? "Ждём цены" : "Цен не прислали",
                             text: tender.stoppedAt == nil ? "Отправьте ссылку 3–5 мастерам. Они впишут цены в браузере, и ответы появятся здесь сами." : "Запрос закрыт. Можно сделать новый.")
         } else {
@@ -771,7 +821,7 @@ struct TenderDetailView: View {
                 verdict(tender)
                 ForEach(list) { row in card(row.bid, tender, isMain: row.id == list.first?.id, honest: row, top: top) }
             }
-            if canSend(tender) {
+            if hasPeople { TenderSendCard(tender: tender) } else if canSend(tender) {
                 MaketButton(title: "Отправить ссылку ещё", icon: "paperplane", primary: false, fill: true) { PriceRequestLink.share(tender) }
             }
         }
@@ -852,6 +902,7 @@ struct TenderDetailView: View {
             if let honest, tender.bids.count > 1 { bar(honest, top: top) }
             if let honest, !honest.isFull { Text(verbatim: forgotten(honest).held).font(.subheadline).foregroundStyle(Theme.danger) }
             tags(bid, tender)
+            TenderWhy(tender: tender, bid: bid)
             RatingByChecks(rating: bid.rating)
             if let words = bid.comment, !words.isEmpty { Text(verbatim: "«\(words)»").font(.subheadline).foregroundStyle(Theme.ink) }
             if !isWinner {

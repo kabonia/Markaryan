@@ -272,6 +272,17 @@ struct ZipFile {
 
     var names: [String] { Array(entries.keys) }
 
+    /// Файл из архива как есть — чертёж или фото; `limit` — больше не распаковываем.
+    func file(_ name: String, limit: Int) throws -> Data? {
+        guard let entry = entries[name], entry.full <= limit else { return nil }
+        let raw = bytes[entry.start..<(entry.start + entry.size)]
+        switch entry.method {
+        case 0: return Data(raw)
+        case 8: return Data(try Inflate.run(raw, limit: limit, hint: entry.full))
+        default: throw SheetText.Problem.format
+        }
+    }
+
     /// nil — такого файла в архиве нет.
     func text(_ name: String) throws -> String? {
         guard let entry = entries[name] else { return nil }

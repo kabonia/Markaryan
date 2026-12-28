@@ -151,12 +151,24 @@ for piece in ["Проверка сметы · ООО Ремонт", "В смет
 }
 check(!report.contains("Грунт"), "fair lines do not clutter the letter")
 // Письмо мастеру: вопросами, по пунктам, без обычных строк; мягче — другими словами о том же.
-let straight = small.letter(text, soft: false) ?? "", gentle = small.letter(text, soft: true) ?? ""
-for piece in ["1. Плитка: у вас 3000 ₽/м², по городу около 2000 ₽/м². Почему дороже?", "2. Кабель: что входит в эту цену?", "3. Входит ли это в цену: вывоз мусора?"] {
+let straight = small.letter(text) ?? "", gentle = small.letter(text, tone: .soft) ?? "", brief = small.letter(text, tone: .short) ?? ""
+for piece in ["1. Плитка: у вас 3000 ₽/м², по городу около 2000 ₽/м². Сделаем по 2100 ₽?", "2. Кабель: что входит в эту цену?", "3. Входит ли это в цену: вывоз мусора?"] {
     check(straight.contains(piece), "letter has «\(piece)»:\n\(straight)")
 }
-check(gentle.contains("Спасибо за подробную смету") && !gentle.contains("Почему дороже") && gentle.contains("2000 ₽/м²") && !straight.contains("Грунт"), "gentle letter:\n\(gentle)")
-check(QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 1, price: 1)])).letter(text, soft: true) == nil, "nothing to ask")
+check(gentle.contains("Спасибо за подробную смету") && !gentle.contains("Сделаем по") && gentle.contains("Получится по 2100 ₽?") && !straight.contains("Грунт"), "gentle letter:\n\(gentle)")
+check(QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 1, price: 1)])).letter(text, tone: .short) == nil, "nothing to ask")
+// Короче — без нумерации, но с теми же цифрами и вопросом о забытом.
+check(brief.count < straight.count && !brief.contains("1. ") && brief.contains("Плитка: у вас 3000 ₽/м², по городу 2000 ₽/м². Сделаем по 2100 ₽?") && brief.contains("вывоз мусора"), "short letter:\n\(brief)")
+// Три цены рядом: у мастера, по городу, хорошая. О какой цене просим — посередине между обычной и верхней, не выше цены мастера.
+let tileVerdict = small.ranked[0]
+check(near(tileVerdict.offer ?? 0, 2100) && near(tileVerdict.goodUnit ?? 0, 1800), "three prices: \(tileVerdict.offer ?? -1), \(tileVerdict.goodUnit ?? -1)")
+check(small.verdicts[1].offer == nil && small.verdicts[1].goodUnit == nil, "a fair price has nothing to ask for")
+for (price, typical, high) in [(900.0, 610.0, 750.0), (62.0, 50.0, 55.0), (12_340.0, 9_990.0, 10_500.0), (1_120.0, 1_000.0, 1_001.0)] {
+    var one = QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Работа", kind: "work", unit: "м²", quantity: 10, price: price)]))
+    one.merge([ask("Работа", "м²")], answer([row("Работа", typical, high: high)]), at: may)
+    let wish = one.verdicts[0].offer ?? 0
+    check(wish >= typical && wish < price && wish <= high, "asking \(wish) of \(price)")
+}
 func primer(_ name: String, _ amount: Double, _ price: Double = 120) -> QuoteLine { QuoteLine(name: name, kind: "work", unit: "м²", quantity: amount, price: price) }
 func doubled(_ lines: [QuoteLine]) -> Int { QuoteCheckRecord(reading: QuoteReading(lines: lines)).doubles.count }
 check(doubled([primer("Грунтовка стен", 46), primer("Стяжка", 46), primer("Грунтовка под штукатурку", 46)]) == 1, "the same thing twice")

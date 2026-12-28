@@ -72,5 +72,22 @@ check(brick < gasblock && gasblock < frame && HouseHeat.wall("brick", thickness:
 check(heat(brick) > heat(gasblock) && heat(gasblock) > heat(frame) && heat(frame, gas: false) > heat(frame) && heat(brick, gsop: 1_278) < heat(brick), "счёт за тепло: \(heat(brick)) \(heat(gasblock)) \(heat(frame))")
 check((10_000...90_000).contains(heat(gasblock)), "дом 120 м² на газе — десятки тысяч за зиму: \(heat(gasblock))")
 
+// Забор по линии пальцем: дрожь уходит, угол остаётся, ворота и калитка встают на длинной стороне.
+typealias Spot = FenceLine.Spot
+var fence = FenceLine()
+let shaky = (0...100).map { Spot(x: Double($0) * 0.2, y: sin(Double($0)) * 0.1) } + (1...50).map { Spot(x: 20 + cos(Double($0)) * 0.08, y: Double($0) * 0.2) }
+check(fence.add(shaky) && fence.runs[0].count == 3 && abs(fence.length - 30) < 0.4, "двадцать и десять метров, один угол: \(fence.runs[0]) \(fence.length)")
+check(!fence.add([Spot(x: 0, y: 0), Spot(x: 0.3, y: 0)]) && fence.runs.count == 1, "короткий мазок — не забор")
+let parts = fence.pieces(gates: 1, wickets: 1)
+check(abs(parts.reduce(0) { $0 + $1.length } - fence.length) < 0.01, "куски складываются в длину")
+check(parts.filter { $0.kind == .gate }.map { ($0.length * 10).rounded() } == [40] && parts.filter { $0.kind == .wicket }.map { ($0.length * 10).rounded() } == [10], "ворота 4 м, калитка 1 м")
+check(parts.filter { $0.kind == .panel }.allSatisfy { $0.length <= 2.51 } && fence.left(gates: 1, wickets: 1) == 0, "пролёт не длиннее 2,5 м")
+var short = FenceLine(); short.add([Spot(x: 0, y: 0), Spot(x: 3, y: 0)])
+check(short.left(gates: 1, wickets: 1) == 1 && short.rounded == 3, "на трёх метрах ворота не встанут")
+fence.add([Spot(x: 20.4, y: 10.3), Spot(x: 30, y: 10)])
+check(fence.runs[1][0] == fence.runs[0][2], "продолжили от конца — без щели")
+fence.undo(); fence.undo(); fence.undo()
+check(fence.isEmpty && fence.pieces(gates: 1, wickets: 0).isEmpty, "убрали всё")
+
 if failures > 0 { print("BuildSketch: ошибок — \(failures)"); exit(1) }
 print("BuildSketch: всё сходится")

@@ -65,7 +65,7 @@ struct DocSheetCard: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(doc.name.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(large ? 1 : 2)
-                Text(doc.summary.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(verbatim: doc.kind.plain.tr + " · " + doc.summary.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: remove) { Image(systemName: "xmark").font(.body.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }

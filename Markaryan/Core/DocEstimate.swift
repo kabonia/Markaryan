@@ -40,6 +40,12 @@ struct DocResource: Codable, Hashable, Identifiable {
     }
 }
 
+/// Лист, где написана строка сметы: документ и номер листа в нём, с единицы.
+struct DocSheetRef: Codable, Hashable {
+    var doc: String
+    var sheet: Int
+}
+
 struct DocWork: Codable, Hashable, Identifiable {
     var id: String
     var section: String
@@ -54,6 +60,8 @@ struct DocWork: Codable, Hashable, Identifiable {
     var machines: [DocResource] = []
     var laborSum: Double? = nil
     var sum: Double? = nil
+    /// На каких листах прочитали объём; прежний сервер и сметы по размерам — nil.
+    var sheets: [DocSheetRef]? = nil
 }
 
 struct DocRange: Codable, Hashable { var low: Double = 0; var typical: Double = 0; var high: Double = 0 }
@@ -311,10 +319,13 @@ struct DocBrief: Decodable, Hashable {
     var cannot: [String] = []
     /// Не больше двух уточнений.
     var questions: [String] = []
+    /// Готовые ответы — по порядку вопросов.
+    var answers: [[String]] = []
 
-    private enum CodingKeys: String, CodingKey { case seen, plan, cannot, questions }
+    private enum CodingKeys: String, CodingKey { case seen, plan, cannot, questions, answers }
 
-    init(seen: String = "", plan: [String] = [], cannot: [String] = [], questions: [String] = []) {
+    init(seen: String = "", plan: [String] = [], cannot: [String] = [], questions: [String] = [], answers: [[String]] = []) {
+        self.answers = answers
         self.seen = seen
         self.plan = plan
         self.cannot = cannot
@@ -327,6 +338,7 @@ struct DocBrief: Decodable, Hashable {
         plan = (try? c.decode([String].self, forKey: .plan)) ?? []
         cannot = (try? c.decode([String].self, forKey: .cannot)) ?? []
         questions = (try? c.decode([String].self, forKey: .questions)) ?? []
+        answers = (try? c.decode([[String]].self, forKey: .answers)) ?? []
     }
 
     /// Одной речью — для Ники: «Вижу смету на кухню и санузел. Посчитаю только материалы. Кухню не считаю.»
@@ -402,6 +414,16 @@ enum DocKind: String, CaseIterable, Identifiable, Codable {
         case .tz: "ТЗ"
         case .smeta: "Смета"
         case .other: "Другое"
+        }
+    }
+    /// Что это, простыми словами: приложение само разложило файлы.
+    var plain: String {
+        switch self {
+        case .ar: "Чертежи"
+        case .kr: "Конструкции"
+        case .tz: "Задание"
+        case .smeta: "Смета"
+        case .other: "Документ"
         }
     }
     /// A guess from the file name: «АР», «КЖ», «ТЗ», «смета»…
@@ -583,7 +605,9 @@ final class DocEstimateCenter: ObservableObject {
 
     func resumeAll() {
         // Загруженные документы ждут, пока смета не готова или не убрана (и та, что не посчиталась, — для «Повторить»).
-        let waiting = Set(running.map(\.id) + pendingStarts.map(\.id))
+        // У готовых — листы для «Откуда эта цифра», у последних десяти: дальше место важнее.
+        let shown = saved.filter { $0.own == nil }.prefix(10).map(\.id)
+        let waiting = Set(running.map(\.id) + pendingStarts.map(\.id) + shown)
         DocDraftStore.queue.async { DocDraftStore.prune(base: UserDataPaths.base, jobs: waiting) }
         for job in running where job.error == nil {
             showTask(job)
@@ -867,7 +891,14 @@ final class DocEstimateCenter: ObservableObject {
         return try Self.decode(data, response)
     }
 
-    /// Смета готова или её убрали: загруженные документы больше не нужны.
+    /// Листы этой сметы, пока они есть на iPhone: имя документа и картинки по порядку. Читать не на главном потоке.
+    nonisolated static func sheets(_ id: String) -> [(doc: String, files: [URL])] {
+        let folder = DocDraftStore.folder(id, base: UserDataPaths.base)
+        guard let draft = DocDraftStore.load(folder) else { return [] }
+        return draft.docs.map { doc in (doc.name, doc.pages.indices.map { folder.appendingPathComponent(doc.page($0)) }) }.filter { !$0.files.isEmpty }
+    }
+
+    /// Смету убрали: загруженные документы больше не нужны.
     private static func dropDraft(_ id: String) {
         DocDraftStore.queue.async { DocDraftStore.clear(DocDraftStore.folder(id, base: UserDataPaths.base)) }
     }
@@ -960,7 +991,6 @@ final class DocEstimateCenter: ObservableObject {
             if let data = try? JSONEncoder().encode(result) { try? data.write(to: Self.folder.appendingPathComponent("\(status.id).json"), options: .atomic) }
             let job = running.remove(at: index)
             saved = Saved.adding(Saved(id: status.id, title: job.title, city: result.city, total: result.totals.typical.total, date: Date()), to: saved)
-            Self.dropDraft(status.id)
             // Сразу в объекте, для которого её запускали: плитка «Смета» покажет её, даже если саму смету ещё не открывали.
             if let object = DataLedger.project(of: .docEstimate, key: status.id), object != AppStore.looseWorkID, ObjectLinks.shared.object(of: .docEstimate, id: status.id) == nil {
                 ObjectLinks.shared.link(.docEstimate, id: status.id, to: object, title: job.title, subtitle: CalculationEngine.money(result.totals.typical.total))

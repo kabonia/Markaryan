@@ -216,8 +216,30 @@ struct PriceAgeCard: View {
                                      high: price.map { $0 * 1.2 }, example: nil, sources: nil, missing: price == nil ? true : nil)
         }
         record.merge(batch, MarketEstimate(city: "Воронеж", updatedAt: "", items: rows))
+        if let page = sheet("Смета. Мастер Олег", lines).jpegData(compressionQuality: 0.85), SavedResults.write(page, name: "page-1.jpg", .quote, record.id) { record.pages = ["page-1.jpg"] }
         SavedResults.save(record)
         return record.id
+    }
+
+    /// Та же смета «на бумаге»: на снимке приложение само находит и красит дорогие строки.
+    private static func sheet(_ title: String, _ lines: [QuoteLine]) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1100), format: format).image { context in
+            UIColor(red: 0.97, green: 0.95, blue: 0.90, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1100))
+            func write(_ text: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat) {
+                (text as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: UIColor(white: 0.12, alpha: 1)])
+            }
+            write(title, 80, 70, 48)
+            for (index, line) in lines.enumerated() {
+                let y = CGFloat(190 + index * 96)
+                write(line.name, 80, y, 32)
+                write(CalculationEngine.format(line.quantity) + " " + line.unit, 640, y, 32)
+                write(CalculationEngine.format(line.price), 800, y, 32)
+                write(CalculationEngine.format(line.total), 980, y, 32)
+            }
+        }
     }
 
     static func count() -> UUID {

@@ -94,6 +94,12 @@ struct DocEstimateNewView: View {
     @StateObject private var task = AITask()
     /// Последняя оценка и для каких файлов она: поменяли только слова — файлы второй раз не шлём.
     @State private var known: (id: String, files: String)?
+    /// Ответы на два вопроса: вопрос → какой ответ нажали.
+    @State private var picked: [String: Int] = [:]
+    /// Ответы, с которыми уже читаем: дописаны к заданию.
+    @State private var replies = ""
+    /// Ответили — перечитываем с ответами: карточка «Вижу в файле» при этом не пропадает.
+    @State private var rereading = false
     /// Для какого города прочитали.
     @State private var askedCity: String?
     /// Пока читали, задание поменяли: прочитать ещё раз.
@@ -176,7 +182,8 @@ struct DocEstimateNewView: View {
         // Цена — для этих документов и настроек: что‑то поменяли — посчитать заново.
         .onChange(of: quoteInputs) { _, _ in
             let read = quote != nil
-            quote = nil; quoteID = nil; brief = nil; needsTopUp = false
+            quote = nil; quoteID = nil; needsTopUp = false
+            if !rereading { brief = nil }
             // Прочитали раньше, чем выбрали город: цены теперь по нему, файлы второй раз не шлём.
             if read, let askedCity, askedCity != store.priceCity.city, problem == nil { Task { await count() } }
         }
@@ -242,7 +249,7 @@ struct DocEstimateNewView: View {
         var draft = DocDraft()
         draft.title = title
         draft.text = text
-        draft.wish = task.words
+        draft.wish = wish
         draft.docs = docs.map(\.draft)
         draft.taxMode = tax.rawValue
         draft.deliveryInPercent = deliveryPercent
@@ -269,6 +276,7 @@ struct DocEstimateNewView: View {
         let old = (title: title, text: text, docs: docs, wish: task.wish)
         keeper.restart()
         docs.forEach { NikaEyes.shared.forget($0.id) }
+        replies = ""; picked = [:]
         title = ""; text = ""; docs = []; task.wish = ""; quote = nil; quoteID = nil; brief = nil; error = nil; filesLost = false
         UndoCenter.shared.deleted("Файлы и список убраны".tr) {
             title = old.title; text = old.text; docs = old.docs; task.wish = old.wish
@@ -289,7 +297,8 @@ struct DocEstimateNewView: View {
             workListCard
         } else {
             sheets
-            if let brief, quoteID != nil { briefCard(brief) }
+            if let brief { briefCard(brief) }
+            if let brief, !asks(brief).isEmpty { asksCard(asks(brief)) }
             taskCard
             if let quote, quoteID != nil { quoteCard(quote) }
             addMore
@@ -308,7 +317,7 @@ struct DocEstimateNewView: View {
                     Image(systemName: "folder").maketFont(30, .regular, relativeTo: .title).foregroundStyle(Theme.accent).frame(height: 38).accessibilityHidden(true)
                 }
                 Text(reading ? "Читаем файлы…" : "Добавить файлы").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("смета, чертёж, Excel, Word, фото листа").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                Text("чертежи, таблицы, фото, голосовое, архив — всё сразу").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
             .padding(.vertical, 26).padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
@@ -327,7 +336,7 @@ struct DocEstimateNewView: View {
 
     /// Загруженное — крупно, пока ждём слов; ответили, как поняли, — строкой, чтобы ответ был рядом.
     @ViewBuilder private var sheets: some View {
-        let large = brief == nil || quoteID == nil
+        let large = brief == nil
         if large, docs.count > 1 {
             ScrollView(.horizontal) {
                 HStack(spacing: 12) {
@@ -385,7 +394,7 @@ struct DocEstimateNewView: View {
     @ViewBuilder private var taskCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             AITaskCard(task: task, title: brief == nil ? "Скажите, что сделать" : "Поправить", note: "голосом или текстом", example: "Например: посчитай только материалы, кухню не трогай", large: true,
-                       ready: brief == nil ? ["Посчитай всё", "Только материалы", "Только работы"] : [], asks: brief?.questions ?? []) { heard() }
+                       ready: brief == nil ? ["Посчитай всё", "Только материалы", "Только работы"] : [], asks: brief.map { asks($0).map { $0.question.tr } } ?? []) { heard() }
             DisclosureGroup(isExpanded: $worksOpen) {
                 workField.padding(.top, 10)
             } label: {
@@ -418,10 +427,56 @@ struct DocEstimateNewView: View {
                 ForEach(brief.plan, id: \.self) { briefLine($0, "checkmark", Theme.success) }
             }
             ForEach(brief.cannot, id: \.self) { briefLine($0, "exclamationmark.triangle", Theme.warning) }
-            ForEach(brief.questions, id: \.self) { briefLine($0, "questionmark.circle", Theme.accentDeep) }
+            if !replies.isEmpty { briefLine(replies, "checkmark.circle", Theme.success) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .transition(.opacity)
+    }
+
+    // MARK: Два вопроса
+
+    /// Задание вместе с ответами — таким оно уходит на сервер.
+    private var wish: String { [task.words, replies].filter { !$0.isEmpty }.joined(separator: ". ") }
+
+    /// Что спросить: вопросы ИИ и главное, о чём человек ещё не сказал. Ответили — второй раз не спрашиваем.
+    private func asks(_ brief: DocBrief) -> [DocAsk] {
+        guard replies.isEmpty, !picked.keys.contains("done") else { return [] }
+        return DocAsk.list(questions: brief.questions, answers: brief.answers, wish: task.words)
+    }
+
+    private func asksCard(_ list: [DocAsk]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(list.count == 1 ? "Один вопрос, и считаю" : "Два вопроса, и считаю").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            ForEach(list) { ask in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: ask.question.tr).font(.headline.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    if ask.answers.isEmpty {
+                        Text("Ответьте голосом или текстом ниже.").font(.subheadline).foregroundStyle(Theme.muted)
+                    } else {
+                        FlowLayout(spacing: 8) {
+                            ForEach(Array(ask.answers.enumerated()), id: \.offset) { index, answer in
+                                GlassChip(answer.title, selected: picked[ask.id] == index) { reply(to: ask, index, of: list) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .transition(.opacity)
+    }
+
+    /// Ответили на всё — читаем ещё раз уже с ответами (бесплатно). Ответы ничего не меняют — можно сразу считать.
+    private func reply(to ask: DocAsk, _ index: Int, of list: [DocAsk]) {
+        withAnimation(.snappy) { picked[ask.id] = index }
+        guard DocAsk.isDone(list, picked) else { return }
+        let words = DocAsk.words(list, picked) { $0.tr }
+        picked["done"] = 0
+        guard !words.isEmpty else { return }
+        rereading = true
+        replies = words
+        Task { await count(); rereading = false }
     }
 
     private func briefLine(_ text: String, _ symbol: String, _ color: Color) -> some View {
@@ -512,7 +567,7 @@ struct DocEstimateNewView: View {
     /// Всё, от чего зависит цена на сервере (документы, текст, город и настройки сметы).
     private var quoteInputs: String {
         let numbers = "\(deliveryPercent)|\(delivery)|\(contingency)"
-        return [filesKey, task.words, title, store.priceCity.city, tax.rawValue, numbers].joined(separator: "|")
+        return [filesKey, wish, title, store.priceCity.city, tax.rawValue, numbers].joined(separator: "|")
     }
 
     /// Файлы и список работ: пока они те же, сервер помнит их сам.
@@ -587,6 +642,8 @@ struct DocEstimateNewView: View {
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
+            if url.pathExtension.lowercased() == "zip" { await unzip(url); continue }
+            if AudioWords.reads(url) { await hear(url); continue }
             let type = UTType(filenameExtension: url.pathExtension.lowercased())
             let name = url.deletingPathExtension().lastPathComponent
             let ext = url.pathExtension.lowercased()
@@ -624,6 +681,38 @@ struct DocEstimateNewView: View {
                 let content = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) ?? ""
                 if !content.isEmpty { await append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
             }
+        }
+    }
+
+    /// Архив с проектом: всё, что умеем читать, — отдельными документами.
+    private func unzip(_ url: URL) async {
+        let name = url.lastPathComponent
+        let unpacked = await Task.detached(priority: .userInitiated) { () -> [URL] in
+            guard let data = try? Data(contentsOf: url), data.count < 80_000_000, let zip = try? ZipFile(data) else { return [] }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zip-" + UUID().uuidString, isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return ProjectZip.files(zip.names).enumerated().compactMap { index, file in
+                guard let bytes = try? zip.file(file, limit: 60_000_000) else { return nil }
+                let title = ProjectZip.title(file, index, word: "Файл".tr)
+                var target = folder.appendingPathComponent(title)
+                // «Лист 1.pdf» бывает в каждой папке проекта.
+                if FileManager.default.fileExists(atPath: target.path) { target = folder.appendingPathComponent("\(index + 1) " + title) }
+                return (try? bytes.write(to: target)) == nil ? nil : target
+            }
+        }.value
+        guard !unpacked.isEmpty else { error = String(format: "В архиве «%@» нет файлов, которые мы читаем: PDF, Excel, Word, фото.".tr, name); return }
+        await add(unpacked)
+        if let folder = unpacked.first?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    /// Голосовое сообщение: слова — в задание. Расшифровывает сам iPhone.
+    private func hear(_ url: URL) async {
+        do {
+            let words = try await AudioWords.read(url)
+            task.wish = [task.words, words].filter { !$0.isEmpty }.joined(separator: ". ")
+            Haptics.success()
+        } catch {
+            self.error = String(format: "Голос из «%@» не разобрали. Скажите то же самое по микрофону.".tr, url.lastPathComponent)
         }
     }
 
@@ -697,7 +786,7 @@ struct DocEstimateNewView: View {
         let asked = quoteInputs, files = filesKey
         askedCity = store.priceCity.city
         do {
-            let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.priceCity.city, text: text, wish: task.words,
+            let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.priceCity.city, text: text, wish: wish,
                                                                   docs: docs, options: options, from: known?.files == files ? known?.id : nil)
             switch answer {
             case .quoted(let id, let found, let understood):

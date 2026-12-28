@@ -35,6 +35,8 @@ struct MetalEstimateParamsView: View {
     @State private var kept: KeptEstimate?
     @State private var facts: DocEstimateResult.PriceFacts?
     @State private var cutting = false
+    /// Забор на участке через камеру.
+    @State private var onSite = false
     @AppStorage("price.noCityAsked") private var cityAsked = false
     @State private var askCity = false
     @FocusState private var focused: String?
@@ -51,6 +53,7 @@ struct MetalEstimateParamsView: View {
                 MaketSegments(selection: $p.type.animation(.snappy), items: MetalOptions.type.map { ($0.0, $0.1, nil) }, fill: true)
                 BuildSketchView(sketch: p.sketch, roof: p.type == "fence" ? 0x8C99A8 : p.cover == "metaltile" && p.type == "canopy" ? 0x7C5340 : 0x8C99A8, height: 236)
                 LiveSum(live: live, area: p.isFence ? nil : p.length * p.width, note: p.isFence ? String(format: "%@ забора".tr, Units.length(p.length)) : Units.area(p.length * p.width, digits: 0))
+                if p.isFence { MaketButton(title: "Поставить на участке камерой", icon: "camera.viewfinder", primary: false, fill: true) { focused = nil; onSite = true } }
                 sizeRulers
                 kindCards
                 LiveSections(live: live)
@@ -72,6 +75,11 @@ struct MetalEstimateParamsView: View {
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
         .navigationDestination(item: $kept) { kept in PlaceStep { KeptEstimateView(kept: kept) } }
         .sheet(isPresented: $cutting) { CADCanopySheet(canopy: CADCanopy(p) ?? CADCanopy(), title: "Навес") }
+        .fullScreenCover(isPresented: $onSite) {
+            FenceOnSite(params: $p, live: live) { meters in lengthText = CalculationEngine.inputText(meters) }
+                .onAppear { heightText = CalculationEngine.inputText(p.height) }
+                .onDisappear { heightText = CalculationEngine.inputText(p.height); count() }
+        }
         .noCityDialog(isPresented: $askCity) { Task { await calculate() } }
         .onAppear(perform: load)
         .task(id: store.priceCity.city) { facts = await store.housePriceFacts() }

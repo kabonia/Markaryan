@@ -408,4 +408,31 @@ settle { DocDraftStore.load(newDraft) != nil }
 check(DocDraftStore.load(newDraft) == draft, "и дальше пишется как обычно")
 try? FileManager.default.removeItem(at: base)
 
+// «Сначала спросит»: два вопроса с готовыми ответами. ИИ не спросил — спрашиваем чьи материалы и что считать; о сказанном не спрашиваем.
+let asksNone = DocAsk.list(questions: [], answers: [], wish: "")
+check(asksNone.map(\.question) == ["Чьи материалы?", "Что считаем?"], "свои два вопроса: \(asksNone.map(\.question))")
+check(DocAsk.list(questions: [], answers: [], wish: "Посчитай только материалы").isEmpty, "сказал сам — не спрашиваем")
+let asksServer = DocAsk.list(questions: ["Какого класса отделка?"], answers: [["Простая", "Дорогая"]], wish: "")
+check(asksServer.count == 2 && asksServer[0].answers.map(\.title) == ["Простая", "Дорогая"] && asksServer[1].question == "Чьи материалы?", "вопрос ИИ — первым")
+let asksOld = DocAsk.list(questions: ["Есть ли лифт?", "Чьи материалы?"], answers: [], wish: "")
+check(asksOld.count == 2 && asksOld.allSatisfy { $0.answers.isEmpty } && DocAsk.isDone(asksOld, [:]), "прежний сервер: ответов нет — отвечают голосом")
+check(!DocAsk.isDone(asksNone, ["Чьи материалы?": 0]) && DocAsk.isDone(asksNone, ["Чьи материалы?": 0, "Что считаем?": 1]), "ответили на все")
+check(DocAsk.words(asksNone, ["Чьи материалы?": 0, "Что считаем?": 1], tr: { $0 }) == "Материалы покупаю сам. Посчитай только работы, без материалов", "ответы — словами к заданию")
+check(DocAsk.words(asksNone, ["Чьи материалы?": 2, "Что считаем?": 0], tr: { $0 }).isEmpty, "«Не решил» и «Всё» задания не меняют")
+check(DocAsk.words(asksServer, ["Какого класса отделка?": 1], tr: { $0 }) == "Какого класса отделка? Дорогая", "ответ на вопрос ИИ — вместе с вопросом")
+
+// Архив проекта: берём то, что читаем, по порядку; служебное и вложенные архивы — мимо.
+let inside = ProjectZip.files(["Проект/", "Проект/АР 10.pdf", "Проект/АР 2.pdf", "__MACOSX/Проект/._АР 2.pdf", "Проект/.DS_Store", "Проект/~$смета.xlsx", "Проект/смета.xlsx", "Проект/модель.dwg", "внутри.zip"])
+check(inside == ["Проект/АР 2.pdf", "Проект/АР 10.pdf", "Проект/смета.xlsx"], "архив: \(inside)")
+check(ProjectZip.title("Проект/АР 2.pdf", 0) == "АР 2.pdf" && ProjectZip.title("\u{FFFD}\u{FFFD}.pdf", 2) == "Файл 3.pdf", "нечитаемое имя — номером")
+
+// «Откуда эта цифра»: лист назвал сервер — открываем его; не назвал — короткий документ ищем целиком, длинный — не обещаем.
+let sheetFiles = (1...12).map { URL(fileURLWithPath: "/p/\($0).jpg") }
+let known = DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [("АР", 3), ("АР", 40)], docs: [("АР", sheetFiles), ("КР", [])])
+check(known?.isKnown == true && known?.pages.map(\.sheet) == [3] && known?.pages.first?.file == sheetFiles[2], "назван лист 3")
+check(DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [], docs: [("АР", sheetFiles)]) == nil, "двенадцать листов подряд не читаем")
+let search = DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [], docs: [("АР", Array(sheetFiles.prefix(4)))])
+check(search?.isKnown == false && search?.pages.count == 4, "четыре листа — ищем сами")
+check(DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [("Другое", 1)], docs: []) == nil, "листов на iPhone нет")
+
 print("Smeta tests passed: \(passed)")
