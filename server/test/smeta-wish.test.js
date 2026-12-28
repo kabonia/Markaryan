@@ -21,7 +21,7 @@ function agents({ scope = 'materials', materials = 'недорогая плит�
   smeta.setAgents({
     json: async (p) => {
       calls.push({ name: p.name, system: p.system, text: p.messages.map((m) => m.text || '').join('\n'), images: p.messages.filter((m) => m.image).length });
-      if (p.name === 'brief') return { seen: 'Смета на кухню и санузел, три строки.', plan, cannot: [], questions: ['Какой город?', 'б', 'в'], scope, materials };
+      if (p.name === 'brief') return { seen: 'Смета на кухню и санузел, три строки.', plan, cannot: [], questions: ['Чьи материалы?', 'б', 'в'], answers: [['Мои', 'Мастера', 'Не решил', 'лишний'], 'не список'], scope, materials };
       if (p.name === 'vor') return { items: [{ section: 'Полы', name: 'Плитка на пол', unit: 'м²', quantity: 6, how: 'table', confidence: 'high' }, { section: 'Стены', name: 'Штукатурка кухни', unit: 'м²', quantity: 40, how: 'table', confidence: 'high' }] };
       if (p.name === 'vor_patch') return { drops: [{ id: 'r2', reason: 'по указанию заказчика' }], object: { name: 'Санузел' } };
       if (p.name === 'norms') return { works: [{ id: '1.1', laborName: 'Укладка плитки', materials: [{ name: 'Плитка 30×30', unit: 'м²', norm: 1, waste: 10 }], machines: [{ name: 'Плиткорез', unit: 'смена', norm: 0.1 }] }] };
@@ -45,6 +45,7 @@ test('до оплаты: что в файле и как понято задан�
   assert.equal(quoted.brief.seen, 'Смета на кухню и санузел, три строки.');
   assert.deepEqual(quoted.brief.plan, ['Посчитаю только материалы для санузла', 'Кухню не считаю']);
   assert.equal(quoted.brief.questions.length, 2); // не больше двух
+  assert.deepEqual(quoted.brief.answers, [['Мои', 'Мастера', 'Не решил'], []]); // до трёх готовых ответов; не список — кнопок нет
   assert.equal(quoted.brief.scope, undefined); // служебное приложению не нужно
   const asked = calls.find((c) => c.name === 'brief');
   assert.match(asked.text, /кухню не трогай/);
@@ -102,6 +103,8 @@ test('без задания и от прежних приложений — ка
   assert.ok(blind.quote.positions > 0);
   // Без задания «только материалы» не бывает, что бы ИИ ни ответил.
   assert.equal(smeta.cleanBrief({ seen: 'а', scope: 'works', materials: 'эконом' }, {}).scope, 'all');
+  // ИИ ответов не дал — вопросы остаются, на них отвечают словами.
+  assert.deepEqual(smeta.cleanBrief({ seen: 'а', questions: ['Чьи материалы?'] }, {}).answers, [[]]);
   smeta.setAgents();
 });
 

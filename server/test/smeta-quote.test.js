@@ -168,6 +168,23 @@ test('lead estimator: A and B side by side, the patch is applied by code (groups
   assert.equal(notes.length, 1); // only the membrane is left open
 });
 
+test('откуда цифра: у работы — лист документа; у сложенной из двух строк — оба, у добавленной ИИ — ничего', () => {
+  const { rows } = smeta.mergeRows([
+    { chunk: 0, agent: 'A', doc: 'АР', items: [
+      { section: 'Стены', name: 'Кладка первый этаж', unit: 'м²', quantity: 60, how: 'dims', confidence: 'high', sheet: 3 },
+      { section: 'Полы', name: 'Стяжка цементная', unit: 'м²', quantity: 80, how: 'table', confidence: 'high' },
+    ] },
+    { chunk: 1, agent: 'A', doc: 'КР', items: [{ section: 'Стены', name: 'Кладка второй этаж', unit: 'м²', quantity: 40, how: 'dims', confidence: 'high', sheet: 7 }] },
+  ]);
+  const alone = smeta.applyPatch(rows, {}).works;
+  assert.deepEqual(alone.find((w) => /первый/.test(w.name)).sheets, [{ doc: 'АР', sheet: 3 }]);
+  assert.equal(alone.find((w) => /Стяжка/.test(w.name)).sheets, undefined); // лист не назван — не выдумываем
+  const walls = rows.filter((r) => /Кладка/.test(r.name)).map((r) => r.id);
+  const { works } = smeta.applyPatch(rows, { groups: [{ ids: walls, name: 'Кладка стен' }], additions: [{ section: 'Стены', name: 'Армирование кладки', unit: 'м.п.', quantity: 30 }] });
+  assert.deepEqual(works.find((w) => w.name === 'Кладка стен').sheets, [{ doc: 'АР', sheet: 3 }, { doc: 'КР', sheet: 7 }]);
+  assert.equal(works.find((w) => /Армирование/.test(w.name)).sheets, undefined);
+});
+
 test('norms: a work normed once is taken from the cache (any spelling of the unit), only new works go to the AI', async () => {
   const asked = [];
   smeta.setAgents({
