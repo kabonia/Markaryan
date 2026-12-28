@@ -590,6 +590,23 @@
 		C15A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */; };
 		C17798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */; };
 		C1A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */; };
+		C16E8C95A79530CBE171069C /* Markaryan/Views/WalkTogetherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26E8C95A79530CBE171069C /* Markaryan/Views/WalkTogetherView.swift */; };
+		C170C8B3FCA18B4CAEE4D7E8 /* Markaryan/Views/WalkBare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C270C8B3FCA18B4CAEE4D7E8 /* Markaryan/Views/WalkBare.swift */; };
+		C1F14734DAD6096A399294D9 /* Markaryan/Views/WalkSenses.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F14734DAD6096A399294D9 /* Markaryan/Views/WalkSenses.swift */; };
+		C101A0763F38DC538AA0C1E1 /* Markaryan/Core/WalkPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = C201A0763F38DC538AA0C1E1 /* Markaryan/Core/WalkPeople.swift */; };
+		C13E027C5D9A5E92BF41101A /* Markaryan/Core/WalkGaze.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23E027C5D9A5E92BF41101A /* Markaryan/Core/WalkGaze.swift */; };
+		C18B44CA1144A31C0F89C106 /* Markaryan/Views/PhotoDesignExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28B44CA1144A31C0F89C106 /* Markaryan/Views/PhotoDesignExtras.swift */; };
+		C1EE3543C136F7CF5DCEF8F2 /* Markaryan/Core/PhotoWish.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EE3543C136F7CF5DCEF8F2 /* Markaryan/Core/PhotoWish.swift */; };
+		C1D408A406EF8D5DBF35A0D2 /* Markaryan/Core/PhotoThings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D408A406EF8D5DBF35A0D2 /* Markaryan/Core/PhotoThings.swift */; };
+		C1D6A9EAC7867DD1995E08EC /* Markaryan/Core/StyleQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D6A9EAC7867DD1995E08EC /* Markaryan/Core/StyleQuote.swift */; };
+		C1DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift */; };
+		C1B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift */; };
+		C125E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C225E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift */; };
+		C1D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift */; };
+		C170196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C270196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift */; };
+		C13600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift */; };
+		C1D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift */; };
+		C154E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = C254E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift */; };
 		C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */; };
 		C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */; };
 		C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */; };
@@ -1322,6 +1339,23 @@
 		C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/YardScanView.swift; sourceTree = "<group>"; };
 		C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveHouseView.swift; sourceTree = "<group>"; };
 		C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveHouse.swift; sourceTree = "<group>"; };
+		C26E8C95A79530CBE171069C /* Markaryan/Views/WalkTogetherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkTogetherView.swift; sourceTree = "<group>"; };
+		C270C8B3FCA18B4CAEE4D7E8 /* Markaryan/Views/WalkBare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkBare.swift; sourceTree = "<group>"; };
+		C2F14734DAD6096A399294D9 /* Markaryan/Views/WalkSenses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkSenses.swift; sourceTree = "<group>"; };
+		C201A0763F38DC538AA0C1E1 /* Markaryan/Core/WalkPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WalkPeople.swift; sourceTree = "<group>"; };
+		C23E027C5D9A5E92BF41101A /* Markaryan/Core/WalkGaze.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WalkGaze.swift; sourceTree = "<group>"; };
+		C28B44CA1144A31C0F89C106 /* Markaryan/Views/PhotoDesignExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoDesignExtras.swift; sourceTree = "<group>"; };
+		C2EE3543C136F7CF5DCEF8F2 /* Markaryan/Core/PhotoWish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoWish.swift; sourceTree = "<group>"; };
+		C2D408A406EF8D5DBF35A0D2 /* Markaryan/Core/PhotoThings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoThings.swift; sourceTree = "<group>"; };
+		C2D6A9EAC7867DD1995E08EC /* Markaryan/Core/StyleQuote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StyleQuote.swift; sourceTree = "<group>"; };
+		C2DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoAliveSheet.swift; sourceTree = "<group>"; };
+		C2B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReelMusic.swift; sourceTree = "<group>"; };
+		C225E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoAlive.swift; sourceTree = "<group>"; };
+		C2D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FinishNeeds.swift; sourceTree = "<group>"; };
+		C270196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WallPlanes.swift; sourceTree = "<group>"; };
+		C23600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioLook.swift; sourceTree = "<group>"; };
+		C2D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlacementHint.swift; sourceTree = "<group>"; };
+		C254E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SceneQuality.swift; sourceTree = "<group>"; };
 		C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DocSheetCard.swift; sourceTree = "<group>"; };
 		C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaSight.swift; sourceTree = "<group>"; };
 		C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SheetText.swift; sourceTree = "<group>"; };
@@ -2161,6 +2195,23 @@
 				C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */,
 				C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */,
 				C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */,
+				C26E8C95A79530CBE171069C /* Markaryan/Views/WalkTogetherView.swift */,
+				C270C8B3FCA18B4CAEE4D7E8 /* Markaryan/Views/WalkBare.swift */,
+				C2F14734DAD6096A399294D9 /* Markaryan/Views/WalkSenses.swift */,
+				C201A0763F38DC538AA0C1E1 /* Markaryan/Core/WalkPeople.swift */,
+				C23E027C5D9A5E92BF41101A /* Markaryan/Core/WalkGaze.swift */,
+				C28B44CA1144A31C0F89C106 /* Markaryan/Views/PhotoDesignExtras.swift */,
+				C2EE3543C136F7CF5DCEF8F2 /* Markaryan/Core/PhotoWish.swift */,
+				C2D408A406EF8D5DBF35A0D2 /* Markaryan/Core/PhotoThings.swift */,
+				C2D6A9EAC7867DD1995E08EC /* Markaryan/Core/StyleQuote.swift */,
+				C2DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift */,
+				C2B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift */,
+				C225E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift */,
+				C2D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift */,
+				C270196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift */,
+				C23600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift */,
+				C2D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift */,
+				C254E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift */,
 				C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */,
 				C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */,
 				C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */,
@@ -3407,6 +3458,23 @@
 				C15A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift in Sources */,
 				C17798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift in Sources */,
 				C1A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift in Sources */,
+				C16E8C95A79530CBE171069C /* Markaryan/Views/WalkTogetherView.swift in Sources */,
+				C170C8B3FCA18B4CAEE4D7E8 /* Markaryan/Views/WalkBare.swift in Sources */,
+				C1F14734DAD6096A399294D9 /* Markaryan/Views/WalkSenses.swift in Sources */,
+				C101A0763F38DC538AA0C1E1 /* Markaryan/Core/WalkPeople.swift in Sources */,
+				C13E027C5D9A5E92BF41101A /* Markaryan/Core/WalkGaze.swift in Sources */,
+				C18B44CA1144A31C0F89C106 /* Markaryan/Views/PhotoDesignExtras.swift in Sources */,
+				C1EE3543C136F7CF5DCEF8F2 /* Markaryan/Core/PhotoWish.swift in Sources */,
+				C1D408A406EF8D5DBF35A0D2 /* Markaryan/Core/PhotoThings.swift in Sources */,
+				C1D6A9EAC7867DD1995E08EC /* Markaryan/Core/StyleQuote.swift in Sources */,
+				C1DAD55DE05389664DD98901 /* Markaryan/Views/PhotoAliveSheet.swift in Sources */,
+				C1B028DC3AEB35D102C2056C /* Markaryan/Core/ReelMusic.swift in Sources */,
+				C125E55CEC0D496E613247DD /* Markaryan/Core/PhotoAlive.swift in Sources */,
+				C1D549160C1172950F41F631 /* Markaryan/Core/FinishNeeds.swift in Sources */,
+				C170196E6CF8D574129CA241 /* Markaryan/Core/WallPlanes.swift in Sources */,
+				C13600A486607C44025F5AA1 /* Markaryan/Views/StudioLook.swift in Sources */,
+				C1D14D01EC0EEEE8321BE61B /* Markaryan/Core/PlacementHint.swift in Sources */,
+				C154E95EF60B46BD4B38A233 /* Markaryan/Core/SceneQuality.swift in Sources */,
 				C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */,
 				C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */,
 				C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */,
@@ -3780,7 +3848,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "СтройПлан 3D";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Камера нужна для AR-замеров расстояний и площади, сканирования штрихкодов в списке покупок, размещения макета на площадке и съёмки фото объекта.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету».";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету». В совместной прогулке вас слышат остальные.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Распознавание речи превращает ваши слова в текст, чтобы помощник понял просьбу и выполнил её в приложении.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять рендеры и видео в приложение «Фото».";
@@ -3814,7 +3882,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "СтройПлан 3D";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Камера нужна для AR-замеров расстояний и площади, сканирования штрихкодов в списке покупок, размещения макета на площадке и съёмки фото объекта.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету».";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету». В совместной прогулке вас слышат остальные.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Распознавание речи превращает ваши слова в текст, чтобы помощник понял просьбу и выполнил её в приложении.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять рендеры и видео в приложение «Фото».";

@@ -493,7 +493,7 @@ private struct WalkPresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(item: $nav.walk) { walk in
-                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
+                if let id = walk.together { WalkJoinView(id: id) } else if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
             }
             .sheet(item: $nav.note) { kind in
                 LauncherNoteSheet(kind: kind, onOpen: { nav.open($0) }, onContinue: { nav.watchDemo(kind) })

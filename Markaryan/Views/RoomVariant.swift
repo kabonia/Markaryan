@@ -73,6 +73,7 @@ struct RoomRenderViewer: View {
     @State private var note: ViewerNote?
     @State private var file: SharedFile?
     @State private var fixing: Fixing?
+    @State private var alive: AlivePicture?
 
     private struct Fixing: Identifiable {
         let id = UUID()
@@ -109,6 +110,7 @@ struct RoomRenderViewer: View {
         .onAppear { if renders.isEmpty { renders = load() } }
         .onChange(of: shown) { _, _ in note = nil }
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
         .fullScreenCover(item: $fixing, onDismiss: refresh) { item in
             RenderResultView(image: item.image, title: item.render.title, editing: .init(planID: plan.id, proposalID: item.render.proposalID))
         }
@@ -135,6 +137,9 @@ struct RoomRenderViewer: View {
             .fixedSize(horizontal: false, vertical: true)
             PrimaryButton(title: "Отправить", icon: "paperplane") { send(render) }
             MaketButtonRow {
+                dark("Оживить", "livephoto") {
+                    if let image = UIImage(contentsOfFile: render.url.path) { alive = AlivePicture(image: image, title: plan.name.tr + ", " + render.caption) }
+                }
                 dark("В «Фото»", "square.and.arrow.down") { Task { note = await ViewerNote.toPhotos(render.url, video: false) } }
                 dark("Поправить место", "hand.tap") { if let image = UIImage(contentsOfFile: render.url.path) { fixing = Fixing(image: image, render: render) } }
             }

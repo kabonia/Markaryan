@@ -152,6 +152,8 @@ struct StudioRenderCard: View {
     let close: () -> Void
     /// Что сейчас в 3D — картинка у «Картинки 3D».
     let sample: UIImage?
+    /// «Четыре угла разом»: сколько видов у комнаты, цена всех и запуск; nil — комнаты нет в своём проекте или нет мебели.
+    var corners: (count: Int, price: StudioPrice, make: () -> Void)? = nil
     var floating = false
     var onHeight: ((CGFloat) -> Void)? = nil
 
@@ -166,6 +168,7 @@ struct StudioRenderCard: View {
     private var shownBalance: Int? { balance ?? StudioRenderPricing.balance }
     /// Не хватает на HD: сколько нужно (кнопка зовёт «Пополнить»).
     private var hdShortfall: Int? { StudioRenderPricing.shortfall(hdPrice, balance: shownBalance) }
+    private var cornersShortfall: Int? { corners.flatMap { StudioRenderPricing.shortfall($0.price, balance: shownBalance) } }
     /// Сервер предлагает и быстрый, и качественный движок — «Максимум качества» что‑то меняет.
     private var qualityChoice: Bool { RenderSpeed.hasChoice(offered: store.offeredRenderEngines) }
     /// HD нарисует быстрый движок (Nano Banana 3): 15–30 с с проверкой геометрии, а не около минуты.
@@ -179,11 +182,15 @@ struct StudioRenderCard: View {
             VStack(spacing: 8) {
                 optionRow(.hd, title: "Рендер", detail: fastHD ? "картинка, похожая на фото · 15–30 с" : "картинка, похожая на фото · около минуты",
                           picture: DemoRenders.image("demo-apt-0"), price: hdPrice.isLoading ? "цена…".tr : hdPrice.text)
+                if let corners {
+                    optionRow(.corners, title: "Со всех сторон", detail: String(format: "лучшие виды комнаты: %lld, мебель одна и та же".tr, corners.count),
+                              picture: DemoRenders.image("demo-apt-4"), price: corners.price.isLoading ? "цена…".tr : corners.price.text)
+                }
                 optionRow(.draft, title: "Картинка 3D", detail: "то, что на экране, сразу", picture: sample, price: StudioPrice.free.text)
             }
-            aspectRow
+            if option != .corners { aspectRow }
             // Переключатель — только когда сервер предлагает оба движка: иначе он ничего бы не менял.
-            if qualityChoice, option == .hd {
+            if qualityChoice, option != .draft {
                 Toggle(isOn: $maxQuality) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Максимум качества").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
@@ -193,6 +200,7 @@ struct StudioRenderCard: View {
             }
             makeButton
             if option == .hd { footer }
+            if option == .corners { Text("Рисуются по очереди — студию можно закрыть. Не вышло — кредиты вернутся.").captionStyle() }
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -234,7 +242,7 @@ struct StudioRenderCard: View {
 
     // MARK: Способы
 
-    private enum Option: Hashable { case draft, hd }
+    private enum Option: Hashable { case draft, hd, corners }
     @State private var option: Option = .hd
     /// «Максимум качества»: Nano Banana Pro первым; выключено — быстрый Nano Banana 3 (`RenderSpeed`).
     @AppStorage(RenderSpeed.maxQualityKey) private var maxQuality = false
@@ -293,6 +301,12 @@ struct StudioRenderCard: View {
         switch option {
         case .draft:
             label = String(format: "Сделать · %@".tr, StudioPrice.free.text)
+        case .corners:
+            if let short = cornersShortfall {
+                label = "Пополнить".tr + " · " + String(format: "нужно %@".tr, CreditsText.count(short))
+            } else {
+                label = String(format: "Сделать · %@".tr, corners.map { $0.price.isLoading ? "цена…".tr : $0.price.text } ?? "")
+            }
         case .hd:
             if busy {
                 label = "Рисуем…".tr
@@ -303,7 +317,7 @@ struct StudioRenderCard: View {
             }
         }
         // Картинка 3D снимается и пока рисуется рендер.
-        let isEnabled = option == .draft || !busy
+        let isEnabled = option != .hd || !busy
         return Button { run() } label: {
             HStack(spacing: 8) {
                 if busy && option == .hd { ProgressView().controlSize(.small).tint(Theme.muted) }
@@ -322,6 +336,9 @@ struct StudioRenderCard: View {
         switch option {
         case .draft:
             draft()
+        case .corners:
+            guard let corners else { return }
+            if corners.price.isLoading { Task { await billing.refresh() } } else if cornersShortfall != nil { topUp() } else { corners.make() }
         case .hd:
             if hdPrice.isLoading {
                 Task { await billing.refresh() }
@@ -575,6 +592,7 @@ struct StudioRenderResult: View {
     let seconds: Double?
     /// «Сохранено · Открыть «Фото и файлы»».
     let openFiles: (() -> Void)?
+    @State private var alive: AlivePicture?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var zoom: CGFloat = 1
@@ -603,6 +621,8 @@ struct StudioRenderResult: View {
         self.refunded = refunded
         self.charged = charged
         self.seconds = seconds
+        // Готово — и ваша 3D‑комната на глазах становится фотографией: шторка открывается сама, дальше её ведут пальцем.
+        _comparing = State(initialValue: kind == .hd && before != nil)
     }
 
     private var caption: String {
@@ -651,6 +671,7 @@ struct StudioRenderResult: View {
             }
             .padding(.top, topInset)
         }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
         .transition(.opacity)
     }
 
@@ -658,7 +679,7 @@ struct StudioRenderResult: View {
 
     @ViewBuilder private var picture: some View {
         if comparing, let before {
-            BeforeAfterSlider(before: before, after: image, madeByAI: kind != .draft)
+            BeforeAfterSlider(before: before, after: image, madeByAI: kind != .draft, opensItself: kind == .hd, tags: ("3D", "Фото"))
                 .aspectRatio(image.size.width / max(1, image.size.height), contentMode: .fit)
                 .padding(.horizontal, 8)
         } else {
@@ -753,7 +774,10 @@ struct StudioRenderResult: View {
         case .draft:
             primaryButton(busy ? "Рисуем…".tr : hdLine("Рендер"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
         case .hd:
-            primaryButton("Отправить".tr, icon: "square.and.arrow.up", enabled: true) { share() }
+            HStack(spacing: 8) {
+                primaryButton("Отправить".tr, icon: "square.and.arrow.up", enabled: true) { share() }
+                secondary("Оживить", icon: "livephoto") { alive = AlivePicture(image: image, title: "Рендер") }.frame(maxWidth: 150)
+            }
         case .fallback:
             if let redraw {
                 primaryButton(busy ? "Рисуем…".tr : "Перерисовать бесплатно".tr, icon: "arrow.triangle.2.circlepath", enabled: !busy) { redraw() }
@@ -815,7 +839,7 @@ struct StudioRenderResult: View {
         if before != nil || diary != nil {
             HStack(spacing: 8) {
                 if before != nil {
-                    secondary(comparing ? "Только рендер" : "Сравнить с 3D", icon: "rectangle.split.2x1") {
+                    secondary(comparing ? "Без шторки" : "Сравнить с 3D", icon: comparing ? "arrow.up.left.and.arrow.down.right" : "rectangle.split.2x1") {
                         if reduceMotion { comparing.toggle() } else { withAnimation(.snappy(duration: 0.25)) { comparing.toggle() } }
                     }
                 }
@@ -977,9 +1001,11 @@ struct StudioRenderRun {
         }
         let screen = view.bounds.size
         let frame = StudioAspectFrame.rect(aspect: aspect, in: screen, insets: studio.stageInsets)
+        let shooter = frameCamera(camera, screen: screen, frame: frame)
+        if let lens = shooter.camera { StudioLook.plain(lens) }
         if camera.camera?.usesOrthographicProjection != true, let device = view.device ?? MTLCreateSystemDefaultDevice(),
            let passes = await LockedShots.captureAsync(rig: SketchRig(scene: studio.scene, device: device), scene: studio.scene,
-                                                       from: frameCamera(camera, screen: screen, frame: frame),
+                                                       from: shooter,
                                                        size: aspect.size(long: 2048), interior: interior, hidden: [studio.marker]) {
             return passes
         }

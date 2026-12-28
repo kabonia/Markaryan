@@ -7,6 +7,7 @@ import * as billing from './billing.js';
 import * as objectSync from './object-sync.js';
 import * as shares from './shares.js';
 import * as walkShares from './walk-shares.js';
+import * as voteShares from './vote-shares.js';
 import * as modelShares from './model-shares.js';
 import * as crew from './crew.js';
 import * as tenders from './tenders.js';
@@ -17,7 +18,7 @@ import { ownerTag } from './guard.js';
 
 function links(from, to) {
   const was = ownerTag(from), owner = ownerTag(to);
-  for (const store of [shares.links, walkShares.links, modelShares.links]) {
+  for (const store of [shares.links, walkShares.links, voteShares.links, modelShares.links]) {
     for (const id of store.ids()) if (store.raw(id)?.owner === was) store.update(id, { owner });
   }
 }

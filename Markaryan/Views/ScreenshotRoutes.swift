@@ -203,6 +203,8 @@ enum ScreenshotRoute {
             // «walk-apartment» — 12 этаж, вид на город; «-window» — сразу у окна; «-sea» — 9 этаж в Сочи у окна; «-low» — 2 этаж, двор.
             let setting: ObjectSetting = route.contains("sea") ? ObjectSetting.sampleSeaside
                 : route.contains("low") ? ObjectSetting(kind: .apartment, floor: 2, floors: 9, city: "Казань") : ObjectSetting.sampleApartment
+            // «walk-apartment-paint» — коснулись стены: краски внизу, прогулка видна.
+            let _ = (WalkthroughView.startPainting = route.contains("paint"))
             WalkthroughView(apartment: Self.sampleApartment(), setting: setting, startAtWindow: route.contains("window") || route.contains("sea"))
         } else if route == "walk-house" {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
@@ -224,7 +226,10 @@ enum ScreenshotRoute {
             // «Виды прогулки» — цены в том же виде, что на экране: «≈ 30 кредитов, не больше 36».
             WalkWaysSheet(rooms: WalkPrice(count: 8, pay: .credits(36, .upTo), approx: 30, minutes: 6), street: WalkPrice(count: 3, pay: .credits(14, .upTo), approx: 12, minutes: 3),
                           film: WalkPrice(count: 30, pay: .credits(34, .upTo), approx: 28, minutes: 5), evening: .constant(false), onModel: {}, onOpen360: {}, onRooms360: {},
-                          onStreet360: {}, onVideo: {})
+                          onStreet360: {}, onVideo: {}, gaze: .constant(true), onBare: {}, onTogether: {})
+        } else if route == "walktogether" {
+            // «Гулять вместе»: что увидят гости и одна кнопка.
+            WalkTogetherSheet(invite: { WalkInvite(title: "Дом в соснах", floors: [], level: 0, house: true) }, started: { _ in })
         } else if route == "walkpay" {
             WalkPaySheet(kind: .film, price: WalkPrice(count: 30, pay: .credits(34, .upTo), approx: 28, minutes: 5)) {}
         } else if route == "walk" || route.hasPrefix("walk-") {
@@ -371,6 +376,7 @@ enum ScreenshotRoute {
         } else if route == "siriSnippets" {
             SmetaSiriSnippetGallery()
         } else if route == "reel" { NavigationStack { ReelMakerView(demo: true) }
+        } else if route == "reel-compare" { NavigationStack { ReelMakerView(demo: true, film: .compare) }
         } else if route == "reel-wide" { NavigationStack { ReelMakerView(demo: true, format: .horizontal) }
         } else if route == "asbuilt" { NavigationStack { AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true) }
         } else if route == "asbuilt-start" { NavigationStack { AsBuiltCheckView(design: AsBuiltSamples.design) }

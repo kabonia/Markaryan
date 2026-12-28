@@ -296,6 +296,19 @@ import UIKit
         }
     }
 
+    /// Пришли по ссылке «Гуляем вместе»: закрыть окна и войти в чужой дом.
+    func joinWalk(_ id: String) {
+        note = nil
+        run { [self] in
+            guard await closeWindows() else {
+                if busy { waiting = { [self] in joinWalk(id) } }
+                return
+            }
+            walk = HomeLiveWalk(apartment: Apartment(id: UUID(), name: "", rooms: []), plan: nil, together: id)
+            await settle { covered }
+        }
+    }
+
     private func apartment(of roomID: UUID) -> Apartment? {
         guard let store, let id = store.floorPlans.first(where: { $0.id == roomID })?.apartmentID else { return nil }
         return store.apartments.first { $0.id == id }

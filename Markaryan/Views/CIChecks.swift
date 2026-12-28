@@ -70,7 +70,7 @@ struct CIFinishCheck: View {
             guard let image = DemoRenders.image(source) else { report.append("\(name): нет картинки \(source)"); continue }
             let started = Date()
             do {
-                let result = try await FinishEngine.apply(image, choice: choice) { _, _ in }
+                let result = try await FinishEngine.apply(image, choice: choice)
                 CICheck.save(image, "finish-\(name)-before")
                 CICheck.save(result.image, "finish-\(name)-after")
                 report.append("\(name): ок за \(String(format: "%.1f", Date().timeIntervalSince(started))) с; стены \(result.found.walls), пол \(result.found.floor), потолок \(result.found.ceiling)")
