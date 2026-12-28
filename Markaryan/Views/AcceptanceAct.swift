@@ -184,6 +184,7 @@ struct AcceptanceActView: View {
                 .buttonStyle(.plain)
             }
             if !lines.isEmpty { PaperLine(); remarks(lines, act) }
+            if lines.contains(where: { !$0.closed }) { PaperLine(); holding(act, lines) }
             PaperLine(strong: true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Итог").font(.subheadline).foregroundStyle(PaperTone.muted)
@@ -241,6 +242,33 @@ struct AcceptanceActView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(.vertical, 12)
+    }
+
+    /// Что исправить, к какому дню и сколько удержать до этого. Сумму предлагаем, меняет её человек.
+    private func holding(_ act: RoomAcceptanceAct, _ lines: [ActLine]) -> some View {
+        let open = lines.filter { !$0.closed }, due = open.compactMap(\.due).max(), sum = act.hold ?? store.suggestedHold(act)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: due.map { String(format: "Исправить до %@".tr, WorksWaiting.day($0)) } ?? "Исправить".tr).font(.subheadline).foregroundStyle(PaperTone.muted)
+                Spacer(minLength: 8)
+                Text(verbatim: "\(open.count)").font(.subheadline.weight(.semibold))
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Удержать до исправления").font(.subheadline).foregroundStyle(PaperTone.muted)
+                Spacer(minLength: 8)
+                if act.isSigned {
+                    Text(verbatim: (act.hold ?? 0) > 0 ? CalculationEngine.money(act.hold ?? 0) : "нет".tr).font(.subheadline.weight(.semibold))
+                } else {
+                    TextField(text: Binding(get: { sum.map { String(Int($0)) } ?? "" }, set: { self.act?.hold = Double($0.filter(\.isNumber)) ?? 0 })) { Text("сумма").foregroundStyle(PaperTone.muted) }
+                        .keyboardType(.numberPad).multilineTextAlignment(.trailing).font(.body.weight(.semibold)).foregroundStyle(PaperTone.ink).frame(width: 120)
+                    Text(verbatim: CalculationEngine.currencySymbol).font(.body.weight(.semibold))
+                }
+            }
+            .frame(minHeight: 44)
+            if !act.isSigned, act.hold == nil, sum != nil { Text("Предложили по платежу этому мастеру: поменяйте, как договоритесь.").font(.footnote).foregroundStyle(PaperTone.muted) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 12)
     }
 
@@ -505,6 +533,9 @@ struct SignatureSheet: View {
                 draw(String(format: "Мастер: %@".tr, act.executor.isEmpty ? "—" : act.executor), &y)
                 draw(String(format: "Проверено пунктов: %lld, в порядке: %lld".tr, act.checked, act.passed), &y)
                 draw(act.verdict, &y, weight: .semibold, height: 36)
+                if let hold = act.hold, hold > 0, lines.contains(where: { !$0.closed }) {
+                    draw(String(format: "Удержать до исправления замечаний: %@".tr, CalculationEngine.money(hold)), &y, weight: .semibold)
+                }
                 y += 6
                 for line in lines {
                     if y > page.height - 260 { context.beginPage(); y = margin }
