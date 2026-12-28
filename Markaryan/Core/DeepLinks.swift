@@ -13,6 +13,7 @@ import SwiftUI
 // smetapro://shopping             — закупка: все материалы одним списком
 // smetapro://feature/<id>         — любая функция витрины по ShowcaseItem.id
 // smetapro://home, smetapro://design — вкладки
+// smetapro://together/<id>        — «Гуляем вместе»: войти в чужую прогулку по присланной ссылке
 // smetapro://result/<место>?id=…  — готовый результат, платёж или задача (уведомления): адреса — ResultAddress.swift.
 // smetapro://process/<вид>        — карточка процесса (Live Activity): её разбирает MarkaryanApp, здесь — nil.
 //
@@ -37,6 +38,8 @@ enum DeepLink: Hashable, Sendable {
     case remark
     /// «На что ушло» объекта — касание бюджета на экране блокировки.
     case spending(UUID?)
+    /// «Гуляем вместе»: номер прогулки из присланной ссылки.
+    case together(String)
 
     static let scheme = "smetapro"
 
@@ -88,6 +91,10 @@ enum DeepLink: Hashable, Sendable {
             self = .remark
         case "spending":
             self = .spending((query["id"] ?? rest.first).flatMap(UUID.init(uuidString:)))
+        case "together":
+            // Номер — ровно 12 знаков ссылки: чужое не открываем.
+            guard let id = rest.first ?? query["id"], id.count == 12, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return nil }
+            self = .together(id)
         default:
             return nil
         }
@@ -119,6 +126,9 @@ enum DeepLink: Hashable, Sendable {
         case .spending(let id):
             c.host = "spending"
             if let id { c.queryItems = [URLQueryItem(name: "id", value: id.uuidString)] }
+        case .together(let id):
+            c.host = "together"
+            c.path = "/" + id
         }
         return c.url ?? URL(fileURLWithPath: "/")
     }
@@ -138,6 +148,7 @@ enum DeepLink: Hashable, Sendable {
         case .result(let address): return "result_" + address.place.rawValue
         case .receipt: return "receipt"
         case .remark: return "remark"
+        case .together: return "together"
         case .spending: return "spending"
         }
     }
@@ -513,6 +524,7 @@ enum SiriTarget: Equatable {
         case .feature(let id): nav.go(AppPlace.old[id] ?? AppGuide.destination(id) ?? .feature(id))
         case .receipt: nav.go(.scanReceipt)
         case .remark: nav.go(.newRemark())
+        case .together(let id): nav.joinWalk(id)
         case .result(let address): TaskCenter.shared.show(address)
         }
     }

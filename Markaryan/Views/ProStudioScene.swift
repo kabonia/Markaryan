@@ -2538,6 +2538,36 @@ final class ProStudioController: NSObject, ObservableObject {
         houseEdited(walls: true)
     }
 
+    /// Из прогулки вернулись с другими стенами или полом: комнаты студии — те же, всё одним шагом «Отменить».
+    func adoptFinishes(_ fresh: [FloorPlan]) {
+        var changed: [Int] = []
+        for index in rooms.indices {
+            guard let plan = fresh.first(where: { $0.id == rooms[index].id }) else { continue }
+            if let mine = rooms[index].proposal {
+                guard let given = plan.proposals.first(where: { $0.id == mine.id }), given.walls != mine.walls || given.floor != mine.floor else { continue }
+            } else if plan.proposals.isEmpty { continue }
+            changed.append(index)
+        }
+        guard !changed.isEmpty else { return }
+        pushHistory()
+        for index in changed {
+            guard let plan = fresh.first(where: { $0.id == rooms[index].id }) else { continue }
+            if let at = rooms[index].proposalIndex, let given = plan.proposals.first(where: { $0.id == rooms[index].plan.proposals[at].id }) {
+                rooms[index].plan.proposals[at].walls = given.walls
+                rooms[index].plan.proposals[at].floor = given.floor
+                rooms[index].plan.proposals[at].editedAt = given.editedAt
+            } else {
+                rooms[index].plan.proposals = plan.proposals
+                rooms[index].proposalID = plan.proposals.last?.id
+            }
+            syncPlan(index)
+            rebuildRoom(index)
+        }
+        revision += 1
+        refreshDerived(rooms: changed)
+        houseEdited(walls: false)
+    }
+
     /// После экрана «Окна и проёмы» (`PlanEditorView`): он сам сохраняет свою комнату и вторую сторону общей двери —
     /// соседнюю комнату. Своя комната берётся всегда (как `reload`), соседние — только если в хранилище план новее
     /// студийного: иначе следующая правка соседки записала бы старую дверь поверх. Всё — одним шагом «Отменить».

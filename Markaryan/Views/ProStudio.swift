@@ -2878,7 +2878,7 @@ extension ProStudioView {
                 }
                     .onDisappear { studio.reloadEdited(store.floorPlans, target: target.id) }
             }
-            .background(Color.clear.fullScreenCover(item: $walk) { target in walkView(target) })
+            .background(Color.clear.fullScreenCover(item: $walk, onDismiss: { studio.adoptFinishes(store.floorPlans) }) { target in walkView(target) })
             .background(Color.clear.fullScreenCover(item: $cornersShown) { render in
                 if let plan = store.floorPlans.first(where: { plan in plan.proposals.contains { $0.id == render.proposalID } }) {
                     RoomRenderViewer(plan: plan, render: render) { cornerRenders(StudioCorners(plan: plan.id, proposal: render.proposalID, count: 0)) }
