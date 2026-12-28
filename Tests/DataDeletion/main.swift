@@ -238,8 +238,9 @@ check(exists(pictures + "/picture-1.jpg") && exists(pictures + "/дизайн.pd
 check(!PaidArchive.giveBack(kind: "image", ref: place, to: home), "only once")
 
 // Ключи настроек объекта и комнаты.
-check(DataDeletion.defaultsKeys(project: objectA).count == 7 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
+check(DataDeletion.defaultsKeys(project: objectA).count == 9 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
 check(DataDeletion.defaultsKeys(project: objectA).contains("engineering.\(objectA.uuidString)"), "electrics and pipes of the object go with it")
+check(DataDeletion.defaultsKeys(project: objectA).contains("panelShot.\(objectA.uuidString)") && DataDeletion.defaultsKeys(project: objectA).contains("drawings.sent.\(objectA.uuidString)"), "the labelled panel and the handed-out sheets go with it")
 check(DataDeletion.defaultsKeys(plan: plan) == ["roomWorks.\(plan.uuidString)"], "room keys")
 
 // Личное вне объектов: память помощника и кэш его голоса — стираются «Забыть всё» и удалением всех данных.
