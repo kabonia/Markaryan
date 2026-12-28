@@ -155,6 +155,11 @@ struct WorkContract: Codable, Identifiable, Equatable {
 
     var signedCopy: SignedCopy?
 
+    /// Уже после подписи договорились о новом сроке: в самом документе прежний, следим по этому.
+    var extended: Date?
+    /// Сколько решили удержать за опоздание, ₽.
+    var held: Double?
+
     init(number: Int = 1, date: Date = Date()) {
         self.number = number; self.date = date; createdAt = date; stateAt = date
     }
@@ -182,7 +187,7 @@ extension WorkContract {
         case id, number, date, createdAt, state, stateAt, sentAt, signedAt, step
         case owner, ownerPhone, master, masterID, address, city
         case works, worksFrom, worksTouched, price, priceFrom, showsPrices, plan, payments, posted
-        case start, finish, datesFrom, materials, waste, warrantyMonths, fixDays, penaltyPercent, penaltyCap, extra, signedCopy
+        case start, finish, datesFrom, materials, waste, warrantyMonths, fixDays, penaltyPercent, penaltyCap, extra, signedCopy, extended, held
     }
 
     init(from decoder: Decoder) throws {
@@ -222,6 +227,8 @@ extension WorkContract {
         penaltyCap = c.field(.penaltyCap, 10)
         extra = c.field(.extra, "")
         signedCopy = c.maybe(.signedCopy)
+        extended = c.maybe(.extended)
+        held = c.maybe(.held)
     }
 }
 
@@ -318,7 +325,7 @@ extension WorkContract {
             var c = contract
             c.createdAt = .distantPast; c.state = .draft; c.stateAt = .distantPast; c.sentAt = nil; c.signedAt = nil; c.step = nil
             c.masterID = nil; c.worksFrom = .own; c.worksTouched = false; c.priceFrom = .own; c.plan = .own; c.posted = []; c.datesFrom = .own
-            c.signedCopy = nil
+            c.signedCopy = nil; c.extended = nil; c.held = nil
             for index in c.works.indices { c.works[index].labor = 0; c.works[index].material = 0; c.works[index].stage = ""; c.works[index].source = "" }
             return c
         }
@@ -338,6 +345,8 @@ extension WorkContract {
         out.signedAt = nil
         out.posted = []
         out.signedCopy = nil
+        out.extended = nil
+        out.held = nil
         for index in out.works.indices { out.works[index].id = UUID() }
         for index in out.payments.indices { out.payments[index].id = UUID() }
         return out
@@ -1033,5 +1042,56 @@ extension ObjectWorks {
         var next = contract
         next.noteEdit(from: contracts[index], at: now)
         contracts[index] = next
+    }
+}
+
+// MARK: - Срок по договору: подошёл, а работа не готова
+
+extension WorkContract {
+    /// Срок, о котором договорились последним.
+    var deadline: Date? { extended ?? finish }
+
+    /// Как дела со сроком подписанного договора.
+    struct Watch: Equatable {
+        /// Дней до срока; меньше нуля — срок вышел.
+        var left: Int
+        /// Сколько готово, 0…1; nil — работ этого мастера в графике нет, спросим человека.
+        var progress: Double?
+        /// Неустойка на сегодня по договору, ₽: только за полные дни после срока и не больше предела.
+        var penalty: Double
+        /// Неустойка дошла до предела — больше не растёт.
+        var capped: Bool
+        var isOver: Bool { left < 0 }
+    }
+
+    /// Работы этого мастера в графике: по ним видно, сколько готово.
+    func scheduled(in works: ObjectWorks) -> [WorkItem] {
+        let name = master.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return works.schedule.filter { item in
+            guard item.kind == .work else { return false }
+            if let masterID, let other = item.assigneeID { return masterID == other }
+            return !name.isEmpty && item.assignee.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == name
+        }
+    }
+
+    /// nil — следить не за чем: не подписан, срока нет, всё сделано или до срока ещё далеко (больше `ahead` дней).
+    func watch(_ works: ObjectWorks, now: Date = Date(), ahead: Int = 3, calendar: Calendar = .current) -> Watch? {
+        guard state == .signed, let deadline else { return nil }
+        let left = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: deadline)).day ?? 0
+        guard left <= ahead else { return nil }
+        let own = scheduled(in: works)
+        if !own.isEmpty, own.allSatisfy({ $0.status == .done || works.handover($0.id)?.waits == true }) { return nil }
+        let share = own.isEmpty ? nil : own.reduce(0) { $0 + ($1.status == .done ? 1 : min(max($1.progress, 0), 1)) } / Double(own.count)
+        let raw = Double(max(0, -left)) * penaltyPerDay, limit = penaltyLimit
+        let capped = limit > 0 && raw >= limit
+        return Watch(left: left, progress: share, penalty: capped ? limit : raw, capped: capped)
+    }
+
+    /// Продлить: новый срок считается от сегодняшнего дня, если прежний уже вышел.
+    mutating func extend(by days: Int, now: Date = Date(), calendar: Calendar = .current) {
+        guard let deadline else { return }
+        let from = max(calendar.startOfDay(for: deadline), calendar.startOfDay(for: now))
+        extended = calendar.date(byAdding: .day, value: days, to: from)
+        held = nil
     }
 }

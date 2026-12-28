@@ -16,6 +16,7 @@ struct WorkContractsView: View {
     var openEstimate: (() -> Void)?
     @State private var opened: Opened?
     @State private var showSample = false
+    @State private var checking = false
     @State private var removing: WorkContract?
 
     init(openPayments: (() -> Void)? = nil, openObjects: (() -> Void)? = nil, openEstimate: (() -> Void)? = nil) {
@@ -39,6 +40,7 @@ struct WorkContractsView: View {
                     empty
                 } else {
                     ForEach(contracts) { contract in row(contract) }
+                    check
                     MWNote(text: "Договоры видят те, с кем вы вместе ведёте объект. Паспорта и подписанные бумаги остаются только на этом iPhone.".tr, symbol: "lock")
                         .padding(.horizontal, 4)
                 }
@@ -62,6 +64,7 @@ struct WorkContractsView: View {
             WorkContractView(item.start, openPayments: openPayments, openEstimate: openEstimate)
         }
         .navigationDestination(isPresented: $showSample) { ContractSampleView() }
+        .navigationDestination(isPresented: $checking) { ContractCheckView(compose: { checking = false; open(.new) }) }
         .confirmationDialog("Удалить подписанный договор?", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } },
                             titleVisibility: .visible, presenting: removing) { contract in
             Button("Удалить", role: .destructive) { remove(contract) }
@@ -79,6 +82,7 @@ struct WorkContractsView: View {
             MaketEmptyState(clip: "docs", title: "Договора ещё нет",
                             text: "Работы, цену, сроки и платежи возьмём из объекта. Останется проверить и отправить мастеру — это пара минут, бесплатно.",
                             button: "Составить договор", icon: "signature") { open(.new) }
+            check
             VStack(alignment: .leading, spacing: 14) {
                 SectionHeader("Зачем договор", inCard: true)
                 reason("rublesign.circle", "Цена не вырастет посреди ремонта", "Она твёрдая: новые работы — только после вашего согласия.")
@@ -86,6 +90,13 @@ struct WorkContractsView: View {
                 reason("wrench.and.screwdriver", "Недоделки исправят бесплатно", "Срок исправления и гарантия записаны на бумаге.")
             }
             .padding(16).softCard()
+        }
+    }
+
+    /// Договор принёс мастер — проверить его, а не составлять свой.
+    private var check: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "doc.text.magnifyingglass", title: "Проверить чужой договор", detail: "снимите — опасные места покраснеют", clip: "quotecheck") { checking = true }
         }
     }
 

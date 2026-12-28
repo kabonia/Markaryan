@@ -245,6 +245,15 @@ enum WorksWaiting {
                                                   String(format: "отправлен %@".tr, day(sent))), button: "Открыть".tr))
         }
 
+        // Срок по подписанному договору подошёл или вышел, а работа не готова.
+        for contract in works.contracts {
+            guard contract.held == nil, let watch = contract.watch(works, now: now, ahead: 0, calendar: calendar) else { continue }
+            let head = watch.isOver ? String(format: "Срок по договору № %lld вышел".tr, contract.number) : String(format: "Сегодня срок по договору № %lld".tr, contract.number)
+            out.append(WaitingItem(id: "term-\(contract.id)", kind: .contract, urgency: watch.isOver ? .overdue : .today, date: contract.deadline, target: .contract(contract.id),
+                                   title: head, subtitle: line(contract.master.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                               watch.progress.map { String(format: "готово %lld %%".tr, Int(($0 * 100).rounded())) }), button: "Решить".tr))
+        }
+
         // Мастера прислали цены. Новые — сейчас; уже просмотренные ждут решения ниже.
         for offer in source.offers where !offer.chosen && offer.count > 0 {
             out.append(WaitingItem(id: "offers-\(offer.id)", kind: .offers, urgency: offer.count > offer.seen ? .today : .soon, date: nil,
