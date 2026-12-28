@@ -91,7 +91,8 @@ test('каталог «Проверено замерами»: галочка + �
     const page = tenders.page(created.id);
     assert.match(page, /name="listed"/);
     assert.match(page, /value="electrician"/);
-    const first = await tenders.bid(created.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '500', listed: '1', trade: ['electrician', 'plumber', 'hacker'] }), '10.0.0.3');
+    assert.match(page, /name="free"/);
+    const first = await tenders.bid(created.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '500', listed: '1', free: '2099-01-12', from: '1 400 ₽', per: 'точка', trade: ['electrician', 'plumber', 'hacker'] }), '10.0.0.3');
     assert.ok(first.verify?.id, 'галочка — код на номер');
     assert.match(tenders.thanks(created.id, first), /Код из SMS/);
     await tenders.bid(created.id, form({ name: 'Пётр', phone: '+7 900 444-55-66', p0: '450' }), '10.0.0.3');
@@ -108,7 +109,7 @@ test('каталог «Проверено замерами»: галочка + �
     // Приёмка у другого заказчика, но только числами (без списка проверок) — сервер её не пересчитал: не каталог.
     const OTHER = 'tender-owner-second-0001';
     const second = tenders.create(OTHER, { title: 'Щиток', city: 'Сочи', lines: [{ name: 'Щиток', unit: 'шт', quantity: 1 }] });
-    await tenders.bid(second.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '5000', listed: '1', trade: ['electrician', 'plumber'] }), '10.0.0.5');
+    await tenders.bid(second.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '5000', listed: '1', free: '2099-01-12', from: '1400', per: 'точка', trade: ['electrician', 'plumber'] }), '10.0.0.5');
     tenders.choose(OTHER, second.id, tenders.get(OTHER, second.id).bids[0].id);
     tenders.review(OTHER, second.id, { checks: 10, ok: 10, defects: 0 });
     assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors, []);
@@ -118,8 +119,29 @@ test('каталог «Проверено замерами»: галочка + �
     assert.equal(list.length, 1);
     assert.equal(list[0].name, 'Сергей');
     assert.equal(list[0].phone, '+79001112233');
+    assert.deepEqual([list[0].freeFrom, list[0].priceFrom, list[0].priceUnit], ['2099-01-12', 1400, 'точка']);
     assert.equal(list[0].rating.checks, 20);
     assert.ok(Math.abs(list[0].rating.share - 0.85) < 1e-9);
+    // «Его работы»: было и стало показывает заказчик, который работу принял, и только со своего согласия.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0, 67]), Buffer.alloc(65, 1), Buffer.from([0xff, 0xc0, 0, 11, 8, 0, 100, 0, 100, 1, 1, 0x11, 0, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]), Buffer.alloc(300, 0x5a), Buffer.from([0xff, 0xd9])]);
+    assert.deepEqual(list[0].works, []);
+    assert.throws(() => tenders.addWorkPhoto(OTHER, second.id, 'before', jpeg), /согласием/);
+    tenders.review(OTHER, second.id, { items: items(8, 2), work: { title: 'Щиток' } });
+    assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors[0].works, [], 'без согласия на показ — нет');
+    tenders.review(OTHER, second.id, { items: items(8, 2), publish: true, work: { title: 'Щиток и проводка', days: 6, price: 48000 } });
+    assert.throws(() => tenders.addWorkPhoto(OWNER, second.id, 'before', jpeg), /не найден/, 'чужой заказчик фото не добавит');
+    assert.throws(() => tenders.addWorkPhoto(OTHER, second.id, 'before', Buffer.from('не фото')), /JPEG/);
+    assert.deepEqual(tenders.addWorkPhoto(OTHER, second.id, 'before', jpeg), { ok: true });
+    tenders.addWorkPhoto(OTHER, second.id, 'after', jpeg);
+    const [work] = tenders.directory({ city: 'Сочи' }).contractors[0].works;
+    assert.deepEqual([work.title, work.days, work.price, work.checks, work.ok], ['Щиток и проводка', 6, 48000, 10, 8]);
+    const cid = list[0].id;
+    assert.ok(work.before.endsWith(`/c/${cid}/w/${second.id}-before.jpg`) && tenders.workPhoto(cid, `${second.id}-after.jpg`).length > 100);
+    assert.equal(tenders.workPhoto(cid, '../../contractors.json'), null);
+    assert.match(tenders.contractorPage(cid), /Щиток и проводка/);
+    // Заказчик передумал — работы и фото больше нет.
+    tenders.review(OTHER, second.id, { items: items(8, 2) });
+    assert.equal(tenders.workPhoto(cid, `${second.id}-after.jpg`), null);
     // Отзыв не переименовывает подрядчика; предложение с другим именем без кода — тоже.
     const third = tenders.create(OWNER, { title: 'Ещё', city: 'Сочи', lines: [{ name: 'Свет', unit: 'шт', quantity: 2 }] });
     await tenders.bid(third.id, form({ name: 'Мошенник', phone: '89001112233', p0: '600', listed: '1', trade: ['electrician'] }), '10.0.0.9');

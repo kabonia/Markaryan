@@ -3,6 +3,13 @@
 // %s — подстановка.
 
 const ru = {
+  todayJobs: 'Сегодня',
+  nextJobs: 'Дальше',
+  doneShoot: 'Готово, снять фото',
+  sameSpot: 'Так было. Снимите с того же места.',
+  language: 'Язык',
+  changing: 'Переводим…',
+  noLanguage: 'Сейчас не переводится. Попробуйте позже.',
   you: 'Вы: %s',
   works: 'Ваши работы',
   worksNone: 'Работ пока нет. Хозяин добавит, и они появятся здесь.',
@@ -79,6 +86,13 @@ const ru = {
 };
 
 const en = {
+  todayJobs: 'Today',
+  nextJobs: 'Next',
+  doneShoot: 'Done, take a photo',
+  sameSpot: 'This is how it was. Shoot from the same spot.',
+  language: 'Language',
+  changing: 'Translating…',
+  noLanguage: 'Translation is not working right now. Try later.',
   you: 'You: %s',
   works: 'Your jobs',
   worksNone: 'No jobs yet. When the owner adds them, they show up here.',
@@ -155,6 +169,13 @@ const en = {
 };
 
 const es = {
+  todayJobs: 'Hoy',
+  nextJobs: 'Después',
+  doneShoot: 'Listo, hacer foto',
+  sameSpot: 'Así estaba. Haga la foto desde el mismo sitio.',
+  language: 'Idioma',
+  changing: 'Traduciendo…',
+  noLanguage: 'Ahora no se puede traducir. Inténtelo más tarde.',
   you: 'Usted: %s',
   works: 'Sus trabajos',
   worksNone: 'Todavía no hay trabajos. Cuando el propietario los añada, aparecerán aquí.',
@@ -231,6 +252,13 @@ const es = {
 };
 
 const zh = {
+  todayJobs: '今天',
+  nextJobs: '接下来',
+  doneShoot: '完成，拍照',
+  sameSpot: '原来是这样。请在同一位置拍摄。',
+  language: '语言',
+  changing: '正在翻译…',
+  noLanguage: '现在无法翻译，请稍后再试。',
   you: '您：%s',
   works: '您的工作',
   worksNone: '还没有工作。业主添加后会显示在这里。',
