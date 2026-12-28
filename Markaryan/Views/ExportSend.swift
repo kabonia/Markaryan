@@ -103,7 +103,12 @@ struct ExportSendSheet: View {
     }
 
     private var people: [SendPerson] {
-        let team = store.projectTeam.filter { !["store", "supplier"].contains($0.role) }.map(Self.entry)
+        Self.people(store)
+    }
+
+    /// Все, кому на этом объекте можно отправить поимённо.
+    static func people(_ store: AppStore) -> [SendPerson] {
+        let team = store.projectTeam.filter { !["store", "supplier"].contains($0.role) }.map(entry)
         return SendPerson.list(team: team, assignees: store.projectTasks.map(\.assignee))
     }
 

@@ -472,6 +472,9 @@ struct EngineeringPanelPane: View {
     var title = ""
     /// Автомат под пальцем: его комнаты подсвечены на плане.
     @Binding var picked: PanelStrip.Kind?
+    /// «Щиток на фото» и «Не выбьет ли».
+    var onPhoto: (() -> Void)? = nil
+    var onLoad: (() -> Void)? = nil
 
     var body: some View {
         if let panel = plan.panel {
@@ -479,6 +482,12 @@ struct EngineeringPanelPane: View {
                 PanelStripView(panel: panel, picked: $picked)
                 answer(panel)
                 MaketActionGroup {
+                    if let onPhoto {
+                        MaketActionRow(symbol: "camera", title: "Щиток на фото", detail: "пропал свет — покажем, какой поднять", separator: true, action: onPhoto)
+                    }
+                    if let onLoad {
+                        MaketActionRow(symbol: "powerplug", title: "Не выбьет ли?", detail: "что можно включить вместе", separator: true, action: onLoad)
+                    }
                     MaketActionRow(symbol: "printer", title: panel.standard == .us ? "Список линий на дверцу" : "Наклейки на щиток",
                                    detail: panel.standard == .us ? "распечатать и наклеить" : "распечатать подписи в размер автоматов") { print(panel) }
                 }

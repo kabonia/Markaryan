@@ -367,6 +367,15 @@ enum ElectricPlanner {
                 socket(.socket, near: entrance.end, height: ElectricPlanner.socketHeight, purpose: "у входа", circuit: group)
             }
             var have = points.filter { [.socket, .doubleSocket, .tvBlock].contains($0.kind) && $0.height < 1.5 }.count
+            // Две розетки обычно забывают: у двери (пылесос) и у окна (гирлянда, увлажнитель). Ставим их первыми из общих — если рядом
+            // ещё нет другой и норма комнаты их вмещает.
+            if [.living, .bedroom, .kids, .office].contains(room) {
+                func covered(_ p: PlanPoint) -> Bool { points.contains { $0.kind.isSocket && $0.position.distance(to: p) < 1.0 } }
+                let door = plan.doors.first.map { ($0.end, "у входа") }, window = plan.windows.max { $0.length < $1.length }.map { ($0.end, "у окна") }
+                for case let (target, purpose)? in [door, window] where have < required && !covered(target) {
+                    if socket(.socket, near: target, height: ElectricPlanner.socketHeight, purpose: purpose, circuit: group) { have += 1 }
+                }
+            }
             while have < required {
                 var best: (wall: WallSide, along: Double, distance: Double)?
                 for wall in walls {

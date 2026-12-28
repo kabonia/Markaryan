@@ -76,6 +76,7 @@ enum EngineeringSettings {
 /// Схема и всё, что о ней говорят на экране: сумма, разбор замечаний, вопросы. Считается вместе с ней, не на главном потоке.
 struct EngineeringReady {
     let plan: EngineeringPlan
+    let sockets: SocketAdvice
     let money: EngineeringMoney
     let review: EngReview
     let questions: [EngQuestion]
@@ -85,6 +86,7 @@ struct EngineeringReady {
         money = EngineeringMoney(plan)
         review = EngReview(plan)
         questions = EngClarify.questions(plan)
+        sockets = SocketAdvice(plan)
     }
 
     func group(_ id: String) -> EngIssueGroup? { review.groups.first { $0.id == id } }
@@ -288,7 +290,7 @@ struct EngineeringScreen: View {
     @State private var example: [FloorPlan]?
 
     private enum Window: Identifiable, Hashable {
-        case settings, norms, clarify, send(SendRecipient?)
+        case settings, norms, clarify, panelPhoto, load, send(SendRecipient?)
         var id: Self { self }
     }
 
@@ -389,6 +391,8 @@ struct EngineeringScreen: View {
             .presentationDetents([.large])
         case .norms:
             EngineeringNormsSheet(standard: result?.standard ?? standard).presentationDetents([.large])
+        case .panelPhoto: PanelPhotoView(panel: isDemo ? nil : result?.panel)
+        case .load: LineLoadView(panel: result?.panel)
         case .clarify:
             EngineeringClarifySheet(ready: ready, computing: computing, onShow: { question, index in show(question, index) },
                                     onConfirm: confirm, onPower: { value in setPower(value) }, onFix: { place in fix(place) })
@@ -749,6 +753,11 @@ struct EngineeringScreen: View {
                 load()
             }
             .font(.headline).buttonStyle(.quiet)
+            // Щиток на стене есть и у того, кто комнат ещё не снимал.
+            MaketActionGroup {
+                MaketActionRow(symbol: "camera", title: "Щиток на фото", detail: "подпишем автоматы и покажем, какой поднять", separator: true) { window = .panelPhoto }
+                MaketActionRow(symbol: "powerplug", title: "Не выбьет ли?", detail: "что можно включить вместе") { window = .load }
+            }
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -937,9 +946,14 @@ struct EngineeringScreen: View {
         if let ready {
             switch tab {
             case .layers:
-                EngineeringLayersPane(plan: ready.plan, level: level, visible: $visible, onSettings: { window = .settings })
+                VStack(alignment: .leading, spacing: 16) {
+                    if !ready.sockets.rooms.isEmpty, visible.contains(.power) {
+                        SocketAdviceCard(advice: ready.sockets, onRoom: { look(at: $0) }, onFurnish: isDemo ? nil : { go(.room($0, .design)) })
+                    }
+                    EngineeringLayersPane(plan: ready.plan, level: level, visible: $visible, onSettings: { window = .settings })
+                }
             case .panel:
-                EngineeringPanelPane(plan: ready.plan, title: title, picked: $breaker)
+                EngineeringPanelPane(plan: ready.plan, title: title, picked: $breaker, onPhoto: { window = .panelPhoto }, onLoad: { window = .load })
             case .lint:
                 EngineeringLintPane(plan: ready.plan, review: ready.review, demo: isDemo, onShow: { group in show(.issue(group: group.id, index: 0)) },
                                     onSend: { who in send(SendRecipient(who)) })
@@ -964,6 +978,13 @@ struct EngineeringScreen: View {
     private func follow(_ kind: PanelStrip.Kind?) {
         guard case .circuit(let number) = kind, let circuit = ready?.plan.panel?.circuits.first(where: { $0.number == number }) else { return }
         if circuit.level != level, ready?.plan.levels.contains(circuit.level) == true { level = circuit.level }
+    }
+
+    /// Комната крупно: её розетки видно, пока читают список.
+    private func look(at room: UUID) {
+        guard let place = result?.room(room) else { return }
+        level = place.level
+        withAnimation(.snappy) { viewport = EngViewport(turn: viewport.turn, room: room) }
     }
 
     /// Место замечания на плане: его этаж, сеть и комната.

@@ -1362,5 +1362,19 @@ one("text the craftsman", .contact(role: "master", trade: nil, message: true), e
 check(plan("call the tradesman", english).steps.first?.title == "Calling a tradesman", "en contact title: \(plan("call the tradesman", english).steps.first?.title ?? "")")
 check(cmds("need to pay the tradesman", english) != [.openFeature("findMaster")], "a debt is not a search")
 
+// «Куда поставить теплицу?» — «Участок» и о какой постройке спросили.
+do {
+    _ = ParcelAsk.take()
+    check(cmds("Куда лучше поставить теплицу?") == [.openFeature("parcel")] && ParcelAsk.take() == "greenhouse", "where to put the greenhouse")
+    check(ParcelAsk.take() == nil, "the question is taken once")
+    check(cmds("где разместить септик у дома") == [.openFeature("parcel")] && ParcelAsk.take() == "septic", "the septic, not the house")
+    check(ParcelAsk.kind(in: "Where should I put the sauna?") == "bathhouse" && ParcelAsk.kind(in: "куда поставить дом") == "house", "english and the house itself")
+    for other in ["где купить теплицу", "поставь диван к окну", "где лучше поставить розетки в доме", "куда поставить навесной шкаф", "куда поставить детскую кроватку", "where is it best to put the sofa as well"] {
+        check(ParcelAsk.kind(in: other) == nil, "not about the plot: \(other)")
+    }
+    ParcelAsk.pending = ("well", Date(timeIntervalSinceNow: -90))
+    check(ParcelAsk.take() == nil, "an old question is forgotten")
+}
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

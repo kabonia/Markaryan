@@ -269,4 +269,56 @@ do {
     check(before.loose.isEmpty && before.roof == .hip && before.done == [1, 2], "ход прошлой версии")
 }
 
+// 7. Окно фасада → комната: дом снят с улицы в своих координатах, комнаты — в своих.
+do {
+    let rooms = HouseAssemblyDemo.rooms(assembled: true)
+    let plans = HouseAssembly.plans(rooms, apartmentID: UUID(), name: "Дом")
+    if let ext = HouseAssembly.exterior(rooms) {
+        var result = HouseAssembly.houseResult(ext, roof: .hip)
+        // Улица: дом повёрнут на 33° и стоит в стороне.
+        let street = PlanPlacement(x: 40, y: -12, rotation: 33 * .pi / 180)
+        let corners = ext.outer.map(street.apply).map { [$0.x, $0.y] }
+        result.footprint?.polygon?.corners = corners
+        result.footprint?.corners = corners
+        result.openings = result.openings?.map { o in
+            var o = o
+            if let c = o.center { let p = street.apply(PlanPoint(x: c[0], y: c[2])); o.center = [p.x, c[1], p.y] }
+            return o
+        }
+        if let twin = HouseTwin.from(result) {
+            let links = HouseRooms.links(result: result, twin: twin, plans: plans)
+            check(Double(links.count) >= Double(twin.openings.count) * 0.9, "окна нашли комнаты: \(links.count) из \(twin.openings.count)")
+            // Правда — комната, в чьей стене это окно по проекту.
+            var wrong = 0
+            for opening in twin.openings {
+                guard let id = links[opening.id], let room = rooms.first(where: { $0.id == id }) else { continue }
+                let wall = twin.walls[opening.wall], c = wall.a + wall.direction * opening.along + twin.worldOrigin
+                let back = HouseAssembly.inverse(street).apply(PlanPoint(x: c.x, y: c.z))
+                let far = room.outline.indices.map { PlanMath.distance(back, toSegment: room.outline[$0], room.outline[($0 + 1) % room.outline.count]) }.min() ?? 9
+                if far > 0.9 { wrong += 1 }
+            }
+            check(wrong == 0, "окно ведёт в свою комнату: ошибок \(wrong)")
+            // Палец на окне: смотрим прямо на него с пяти метров; сзади дома его не видно.
+            if let first = twin.openings.first(where: { !$0.isDoor }) {
+                let wall = twin.walls[first.wall], c = wall.a + wall.direction * first.along
+                let eye = P3(x: c.x + wall.outward.x * 5, y: 1.6, z: c.z + wall.outward.z * 5), aim = P3(x: c.x, y: first.bottom + first.height / 2, z: c.z)
+                let ray = aim - eye
+                check(HouseRooms.opening(from: eye, along: ray, in: twin)?.id == first.id, "палец попал в окно")
+                check(HouseRooms.opening(from: eye, along: ray * -1, in: twin) == nil, "спиной к дому окна нет")
+                let behind = P3(x: c.x - wall.outward.x * 60, y: 1.6, z: c.z - wall.outward.z * 60)
+                check(HouseRooms.opening(from: behind, along: aim - behind, in: twin)?.id != first.id, "сквозь дом не нажать")
+            }
+        } else { check(false, "окна и комнаты: нет двойника") }
+        // Комнаты другого дома — связи нет, а не случайная.
+        let other = HouseAssembly.plans([rooms[0]], apartmentID: UUID(), name: "Комната")
+        if let twin = HouseTwin.from(result) { check(HouseRooms.links(result: result, twin: twin, plans: other).isEmpty, "одна комната — ещё не дом") }
+    } else { check(false, "окна и комнаты: нет фасада") }
+    // Луч через середину экрана — вперёд, через правый край — вправо.
+    let right = P3(x: 1, y: 0, z: 0), up = P3(x: 0, y: 1, z: 0), backward = P3(x: 0, y: 0, z: 1)
+    let middle = HouseRooms.ray(right: right, up: up, back: backward, fov: 48, aspect: 1.2, x: 0.5, y: 0.5)
+    check(abs(middle.z + 1) < 1e-9 && abs(middle.x) < 1e-9, "луч вперёд")
+    let side = HouseRooms.ray(right: right, up: up, back: backward, fov: 48, aspect: 1.2, x: 1, y: 0)
+    check(side.x > 0.3 && side.y > 0.3, "луч в правый верхний угол")
+}
+
 if failures == 0 { print("HouseAssembly: all tests passed") } else { print("HouseAssembly: \(failures) failures"); exit(1) }

@@ -403,4 +403,32 @@ if let folder = ProcessInfo.processInfo.environment["PARCEL_SVG"] {
     svg(l, "letter", selected: l.buildings[0].id)
 }
 
+// Участок на земле: GPS, потом углы.
+do {
+    func near(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ tol: Double) -> Bool { GeoMath.length(a, b) <= tol }
+    let polygon: [SIMD2<Double>] = [SIMD2(0, 0), SIMD2(30, 0), SIMD2(30, 20), SIMD2(0, 20)]
+    let anchor = GeoPoint(lat: 55.75, lon: 37.62)
+    let gate = GeoMath.geo(SIMD2(30, 0), origin: anchor)
+    // Телефон включили в 5 м к югу от калитки, GPS точен.
+    let gps = SiteFix(gps: GeoPoint(lat: gate[0], lon: gate[1]), accuracy: 4, anchor: anchor, at: SIMD2(2, 3))
+    check(near(gps.world(SIMD2(30, 0)), SIMD2(2, 3), 0.01), "GPS puts the plan where the phone is")
+    check(near(gps.plan(gps.world(SIMD2(7, 9))), SIMD2(7, 9), 1e-9), "there and back")
+    check(gps.way == .gps(4), "GPS says its error")
+    // Настоящее положение: план повёрнут на 12° и сдвинут — компас врёт.
+    let real = SiteFix(turn: 12, shift: SIMD2(-8, 4))
+    let one = try! SiteFix.on([.init(corner: polygon[1], at: real.world(polygon[1]))], compass: gps).get()
+    check(near(one.world(polygon[1]), real.world(polygon[1]), 1e-9) && one.way == .corner, "one corner sits exactly")
+    let two = try! SiteFix.on([1, 3].map { .init(corner: polygon[$0], at: real.world(polygon[$0]) + SIMD2(0.1, -0.1)) }, compass: gps).get()
+    check(polygon.allSatisfy { near(two.world($0), real.world($0), 0.2) } && two.way == .corners(2), "two corners fix the turn")
+    check(abs(two.turn - 12) < 0.01, "turn found")
+    if case .failure(.apart(let ground, let plan)) = SiteFix.on([.init(corner: polygon[0], at: SIMD2(0, 0)), .init(corner: polygon[1], at: SIMD2(20, 0))], compass: gps) {
+        check(ground == 20 && plan == 30, "wrong corner is noticed")
+    } else { check(false, "wrong corner is noticed") }
+    if case .failure(.same) = SiteFix.on([.init(corner: polygon[0], at: SIMD2(0, 0)), .init(corner: polygon[0], at: SIMD2(5, 0))], compass: gps) { check(true, "same corner") } else { check(false, "same corner") }
+    let me = real.standing(real.world(SIMD2(10, 1.4)), polygon)!
+    check(abs(me.distance - 1.4) < 1e-9 && me.side == 0 && me.inside, "1.4 m to the fence line")
+    check(real.standing(real.world(SIMD2(10, -2)), polygon)?.inside == false, "outside the plot")
+    check(real.corner(near: real.world(SIMD2(28, 18)), polygon) == 2, "nearest corner")
+}
+
 print("Parcel tests passed: \(passed)")

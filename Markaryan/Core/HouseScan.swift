@@ -191,6 +191,8 @@ struct HouseScanManifest: Codable {
     private var groundY: Float?
     private var centerSum = SIMD3<Float>(repeating: 0)
     private var centerCount: Float = 0
+    /// Середина дома по обходу — от чужих стен отличаем свои; nil — ещё не нашли.
+    var houseCenter: SIMD3<Float>? { centerCount >= 5 ? centerSum / centerCount : nil }
     private var lastDepthMedian: Float?
     private var limitedReason: ARCamera.TrackingState.Reason?
     private var startTime: TimeInterval?

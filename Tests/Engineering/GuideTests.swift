@@ -21,6 +21,7 @@ func guideTests() {
     moneyTests()
     estimateTests()
     stripTests()
+    homePowerTests()
 }
 
 // MARK: Щиток как в жизни и наклейки
