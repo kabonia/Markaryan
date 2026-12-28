@@ -907,6 +907,8 @@ enum AssistantToolCatalog {
             AssistantTool("global.stores", "Строительные магазины рядом с объектом", args: ["query": "string? — что искать: «магазин плитки»"]),
             AssistantTool("global.support", "Поддержка приложения: чат или живой оператор", args: ["operator": "bool? — позвать оператора"]),
             AssistantTool("global.tour", "Экскурсия по приложению"),
+            AssistantTool("global.point", "Показать пальцем, куда нажать: на экране светится кнопка за кнопкой. На «как …» и «где …» о приложении — это, а не рассказ и не открытие",
+                          args: ["place": "string — место: то же имя, что для «открыть»"]),
             // «Закройся» и «сверни» — о помощнике. Без этих слов здесь ближайшее по смыслу действие — открыть вкладку.
             AssistantTool("global.cancel", "Замолчать или убрать себя с экрана: «стоп», «сверни», «закройся», «не мешай». Вкладку для этого не открывай"),
         ]
@@ -923,6 +925,11 @@ enum AssistantToolCatalog {
                       args: ["name": "string? — что именно", "kind": "string? — task, purchase, payment", "amount": "number? — сколько заплатили, рубли"]),
         AssistantTool("global.remark", "Записать замечание: скол, протекает", args: ["text": "string — что не так", "room": "string? — комната"]),
         AssistantTool("global.buy", "Добавить в закупку", args: ["items": "string — что и сколько: «два мешка клея, затирка»"]),
+        AssistantTool("global.work", "Поставить работу в график", args: ["title": "string — работа", "room": "string? — где", "when": "string? — начало словами", "days": "int? — сколько дней", "who": "string? — кто"]),
+        AssistantTool("global.like", "Повторить отделку другой комнаты («как в спальне»)",
+                      args: ["from": "string — комната‑образец", "room": roomOrCurrent, "what": "string? — walls, floor, ceiling; нет — всё"]),
+        AssistantTool("global.photo", "Показать фото объекта по описанию", args: ["query": "string — что на фото, где и когда: «трубы в гостиной до штукатурки»"]),
+        AssistantTool("global.recall", "Узнать из записей объекта: договорённости, решения", args: ["query": "string — о чём"]),
     ]
 
     /// Инструменты открытой 2D/3D‑студии — все команды `StudioCommand`.
@@ -1229,6 +1236,17 @@ enum AssistantActionMapper {
             // Количество могли прислать отдельно.
             guard list.count == 1, list[0].count == nil, let count = a.number("quantity", "count"), count > 0 else { return list.isEmpty ? nil : .buy(list) }
             return .buy([NikaPurchase(name: list[0].name, count: count, unit: a.string("unit") ?? list[0].unit)])
+        case "work", "addwork", "schedule":
+            guard let title = a.string("title", "text", "work") else { return nil }
+            return .work(title.prefix(1).uppercased() + title.dropFirst(), place: a.string("room", "place"), start: when(a.string("when", "start", "date"))?.when,
+                         days: a.int("days", "duration").flatMap { (1...365).contains($0) ? $0 : nil }, who: a.string("who", "assignee"))
+        case "like", "sameas":
+            guard let from = a.string("from", "sample") else { return nil }
+            let said = (a.string("what", "surface") ?? "").lowercased()
+            let named = [AssistantSurface.walls, .floor, .ceiling].filter { said.contains($0.rawValue) }
+            return .like(from, room: a.string("room", "to").flatMap { here($0) ? nil : $0 } ?? context.currentRoom, surfaces: named.isEmpty ? NikaLook.surfaces(said) : named)
+        case "photo", "findphoto", "photos": return a.string("query", "text", "what").map { .photo($0) }
+        case "recall", "remember", "find": return a.string("query", "text", "what").map { .recall($0) }
         case "contact", "call", "message", "write":
             let name = a.string("name", "person"), text = a.string("text", "words")
             guard name != nil || text != nil, case .contact(let role, let trade, let message)? = command(action, context: context) ?? .contact(role: nil, trade: nil, message: text != nil) else { return nil }
@@ -1402,6 +1420,10 @@ enum AssistantActionMapper {
             return .support(operator: a.bool("operator", "human", "live") ?? (tool == "operator"))
         case "help": return .help(a.string("topic", "query", "text"))
         case "tour", "apptour": return .tour
+        case "point", "showhow", "highlight":
+            guard let id = a.string("place", "id", "name", "feature").flatMap({ AppGuide.id(named: $0) }), let place = AppGuide.destination(id) else { return nil }
+            // Кнопками туда не показать (профиль, комната) — просто открываем.
+            return FingerPath.route(to: place) == nil ? .openFeature(id) : .point(id)
         case "cancel", "stop": return .cancel
         default: return nil
         }

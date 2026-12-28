@@ -70,12 +70,12 @@ check(!NotifyPrefs.isOn(.payments, defaults: defaults) && !NotifyPrefs.isOn(.cre
 same(NotifyKind.allCases.filter { ![.payments, .crew, .photoOfDay].contains($0) && !NotifyPrefs.isOn($0, defaults: defaults) }, [.nika, .morning], "остальное включено, советы и утро — только по желанию")
 NotifyPrefs.set(.ready, false, defaults: defaults)
 check(!NotifyPrefs.isOn(.ready, defaults: defaults), "выключили")
-same(NotifyKind.allCases.map(\.title), ["Платежи", "Сроки задач", "Закупка", "Приёмка", "Фото дня", "Сообщения мастеров", "Цены материалов", "Готово у ИИ", "Советы Ники", "Утро за 30 секунд"], "имена и порядок списка")
+same(NotifyKind.allCases.map(\.title), ["Платежи", "Сроки задач", "Закупка", "Приёмка", "Фото дня", "Отчёт за день", "Сообщения мастеров", "Цены материалов", "Готово у ИИ", "Советы Ники", "Утро за 30 секунд"], "имена и порядок списка")
 same(NotifyKind.allCases.filter(NotifyKind.shown.contains), NotifyKind.shown, "показываем в том же порядке")
 let night = at("2026-12-22T23:30:00Z"), morning = at("2026-12-22T07:59:00Z"), day = at("2026-12-22T09:00:00Z")
 for kind in NotifyKind.allCases where kind != .deliveries {
     check(!NotifyPrefs.sounds(kind, at: night, quiet: true, calendar: utc) && !NotifyPrefs.sounds(kind, at: morning, quiet: true, calendar: utc), "ночью без звука: \(kind)")
-    let loud = ![.photoOfDay, .nika, .prices].contains(kind)
+    let loud = ![.photoOfDay, .dayReport, .nika, .prices].contains(kind)
     check(NotifyPrefs.sounds(kind, at: day, quiet: true, calendar: utc) == loud && NotifyPrefs.sounds(kind, at: night, quiet: false, calendar: utc) == loud, "днём и без тихих часов звучит всё, кроме сведений: \(kind)")
 }
 check(NotifyPrefs.sounds(.deliveries, at: night, quiet: true, calendar: utc), "час закупки человек выбрал сам")

@@ -503,3 +503,11 @@ test('английский: американское написание, кав�
   assert.match(assistant.userMessage(assistant.normalize({ text: 'mueve el sofá', language: 'es' })), /«mueve el sofá»/);
   assert.doesNotMatch(assistant.systemPrompt(assistant.normalize({ text: 'x' })), /UNITS:|American spelling/);
 });
+
+test('несколько дел сразу и «как в спальне»: правило есть только у приложения, которое это умеет', () => {
+  const ask = (names) => assistant.normalize({ text: 'Подготовь ванную к плитке', tools: names.map((name) => ({ name, description: 'дело', args: {} })) });
+  const old = assistant.stablePrompt(ask(['global.task', 'global.buy'])), fresh = assistant.stablePrompt(ask(['global.task', 'global.buy', 'global.work', 'global.like']));
+  assert.ok(!old.includes('подготовь ванную') && !old.includes('global.like'));
+  assert.ok(fresh.includes('подготовь ванную к плитке') && fresh.includes('global.like') && fresh.includes('каждое дело можно отменить'));
+  assert.ok(old.includes('Вещь не названа совсем'));
+});

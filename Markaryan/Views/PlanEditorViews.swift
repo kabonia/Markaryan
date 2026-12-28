@@ -760,26 +760,6 @@ enum StudioRenders {
 
 // MARK: - Цена кадров с замком геометрии
 
-/// Цена под кнопкой функции, которая рисует через общий конвейер: наибольшее, что спишет задача из `frames` кадров
-/// (кадры и запас проверочных перерисовок, `GeometryLockedRender.credits`). Больше этого задача не списывает.
-/// Пакет кадров — «Из пакета», как у `PaidNote`; при выключенной оплате ничего не показывает.
-struct LockedPriceNote: View {
-    let frames: Int
-    var kind = "imageEdit"
-    @ObservedObject private var billing = BillingCenter.shared
-
-    var body: some View {
-        if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
-            HStack(spacing: 6) { Text("Из пакета").font(.footnote).foregroundStyle(Theme.muted); PackTag(count: packs) }
-        } else if billing.me?.enabled == true, let credits = GeometryLockedRender.credits(frames: max(1, frames)) ?? billing.credits(for: kind) {
-            HStack(spacing: 6) {
-                Text("До").font(.footnote).foregroundStyle(Theme.muted)
-                CreditTag(credits: credits)
-            }
-        }
-    }
-}
-
 // MARK: - Геометрически точный рендер для экранов дизайна
 
 /// Общий путь экранов дизайна к фотореализму: точный эскиз из 3D (SketchRig: кадр, линии, глубина, классы)

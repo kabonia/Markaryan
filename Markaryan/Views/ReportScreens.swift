@@ -16,9 +16,11 @@ struct DailyReportsView: View {
 
     var body: some View {
         let reports = store.objectWorks.reports.sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
+        let today = store.dayReport()
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if reports.isEmpty {
+                if let today { DayReportCard(day: today) }
+                if reports.isEmpty, today == nil {
                     MaketEmptyState(clip: "photo", title: "Отчётов пока нет",
                                     text: "Что сделали за день, сколько людей, фото и план на завтра. Мастер может прислать отчёт сам — по своей ссылке.")
                     if !store.masters.isEmpty { links }
@@ -42,7 +44,8 @@ struct DailyReportsView: View {
             MaketTopBar(title: "Отчёты".tr, subtitle: store.projectDisplayName, trailingCaption: "Ещё", back: { dismiss() }) { menu }
         }
         .screenBackground()
-        .maketPinned { PrimaryButton(title: "Отчёт за день", icon: "plus") { creating = true } }
+        // Отчёт уже собран сам — жёлтая кнопка у него; свой с нуля — тихой строкой в «Ещё».
+        .modifier(PinnedBar(shown: today == nil) { PrimaryButton(title: "Отчёт за день", icon: "plus") { creating = true } })
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Отчёты")
@@ -52,6 +55,7 @@ struct DailyReportsView: View {
     }
 
     @ViewBuilder private var menu: some View {
+        Button { creating = true } label: { Label("Записать отчёт самому", systemImage: "square.and.pencil") }
         ForEach(store.masters) { member in
             Button { open(.crewLink(member.id)) } label: { Label(String(format: "Ссылка мастеру: %@".tr, member.name), systemImage: "link") }
         }
@@ -107,6 +111,111 @@ struct DailyReportsView: View {
         if Calendar.current.isDateInToday(report.date) { return "Сегодня".tr }
         if Calendar.current.isDateInYesterday(report.date) { return "Вчера".tr }
         return report.date.formatted(.dateTime.day().month(.wide))
+    }
+}
+
+// MARK: Сегодня — собран сам
+
+/// Готовый отчёт за сегодня: фото, что сделано, сколько потратили, что завтра. Прочитали — отправили; траты видны до отправки, и
+/// их можно убрать. Отправленный ложится в список.
+struct DayReportCard: View {
+    let day: DayReport
+    @EnvironmentObject private var store: AppStore
+    @State private var editing = false
+    @State private var sending = false
+    /// Траты в отчёте: заказчику их можно не показывать.
+    @AppStorage("dayReport.money") private var money = true
+
+    private var report: DailyReport { day.report }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            picture
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(report.lines.dropFirst(report.photos.isEmpty ? 0 : 1).prefix(4)) { line in fact(line.title, line.share.map { $0 >= 1 ? "готово".tr : "\(Int(($0 * 100).rounded())) %" } ?? "") }
+                if !report.photos.isEmpty { fact("Фото".tr, "\(report.photos.count)") }
+                if abs(day.spent) >= 1 { spent }
+                if !report.tomorrow.isEmpty { fact("Завтра".tr, report.tomorrow) }
+            }
+            PrimaryButton(title: sending ? "Готовим…" : "Отправить", icon: "paperplane.fill") { send() }.disabled(sending)
+            Button { Haptics.tap(); editing = true } label: { Text("Поправить").font(.headline.weight(.semibold)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+        }
+        .padding(16).softCard()
+        .sheet(isPresented: $editing) { DailyReportEditor(draft: report) }
+    }
+
+    /// Главное за день — на снимке; фото нет — просто крупно.
+    private var picture: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous), photo = report.photos.last
+        return VStack(alignment: .leading, spacing: 2) {
+            Spacer(minLength: photo == nil ? 0 : 100)
+            Text(verbatim: "Сегодня".tr + ", " + report.date.formatted(.dateTime.day().month(.wide))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            Text(verbatim: day.headline.isEmpty ? "Отчёт за день готов".tr : day.headline).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(3)
+        }
+        .padding(photo == nil ? 0 : 16)
+        .frame(maxWidth: .infinity, alignment: .bottomLeading)
+        .background {
+            if let photo {
+                ZStack {
+                    Color.clear.overlay { ProjectPhotoByID(id: photo, maxPixel: 1000) }.clipped()
+                    LinearGradient(stops: [.init(color: .black.opacity(0.05), location: 0), .init(color: .black.opacity(0.8), location: 1)], startPoint: .top, endPoint: .bottom)
+                }
+            }
+        }
+        .modifier(OnPhoto(on: photo != nil))
+        .clipShape(shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private struct OnPhoto: ViewModifier {
+        let on: Bool
+        @ViewBuilder func body(content: Content) -> some View { if on { content.environment(\.colorScheme, .dark) } else { content } }
+    }
+
+    private func fact(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(verbatim: title).font(.body).foregroundStyle(Theme.muted)
+            Spacer(minLength: 8)
+            Text(verbatim: value).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var spent: some View {
+        Toggle(isOn: $money) {
+            HStack(spacing: 12) {
+                Text("Потратили").font(.body).foregroundStyle(Theme.muted)
+                Spacer(minLength: 8)
+                Text(verbatim: CalculationEngine.money(day.spent)).font(.body.weight(.semibold)).foregroundStyle(money ? Theme.ink : Theme.faint).strikethrough(!money)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityLabel(Text(verbatim: "Траты в отчёте".tr + ": " + CalculationEngine.money(day.spent)))
+    }
+
+    private func send() {
+        guard !sending else { return }
+        sending = true
+        var saved = report
+        saved.author = store.ownReportAuthor
+        Task {
+            defer { sending = false }
+            let message = await store.reportMessage(saved)
+            let sum = money && abs(day.spent) >= 1 ? "\n" + String(format: "Потратили за день: %@".tr, CalculationEngine.money(day.spent)) : ""
+            ContactActions.share([message.text + sum] + message.photos)
+            store.updateWorks { book in if !book.reports.contains(where: { $0.id == saved.id }) { book.reports.append(saved) } }
+            store.track("day_report_sent")
+        }
+    }
+}
+
+extension AppStore {
+    /// Отчёт за сегодня по открытому объекту; nil — рассказывать не о чем или он уже есть.
+    func dayReport(_ day: Date = Date()) -> DayReport? {
+        guard inObject, let object = activeProjectID, let workspace = workspaceSnapshot(object) else { return nil }
+        return DayReport.make(workspace, day: day, author: ownReportAuthor)
     }
 }
 
@@ -285,8 +394,9 @@ struct DailyReportEditor: View {
     private let start: DailyReport
     private let isNew: Bool
 
-    init(report: DailyReport? = nil) {
-        let first = report ?? DailyReport(date: Calendar.current.startOfDay(for: Date()), author: "")
+    /// `draft` — собранный сам: правят его, а в списке он появится, когда сохранят.
+    init(report: DailyReport? = nil, draft: DailyReport? = nil) {
+        let first = report ?? draft ?? DailyReport(date: Calendar.current.startOfDay(for: Date()), author: "")
         start = first
         isNew = report == nil
         _report = State(initialValue: first)

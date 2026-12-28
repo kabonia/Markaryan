@@ -11,10 +11,10 @@ import UserNotifications
 
 /// Вид уведомления, в порядке списка. `rawValue` — ключ сохранённого переключателя: имена не менять.
 enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
-    case payments, tasks, deliveries, acceptance, photoOfDay, crew, prices, ready, nika, morning
+    case payments, tasks, deliveries, acceptance, photoOfDay, dayReport, crew, prices, ready, nika, morning
 
     /// Что приложение присылает — весь список экрана «Уведомления». Источник пропал — уберите вид отсюда.
-    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .crew, .prices, .ready, .nika, .morning]
+    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .dayReport, .crew, .prices, .ready, .nika, .morning]
 
     var id: String { rawValue }
 
@@ -26,6 +26,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .deliveries: return "Закупка"
         case .acceptance: return "Приёмка"
         case .photoOfDay: return "Фото дня"
+        case .dayReport: return "Отчёт за день"
         case .crew: return "Сообщения мастеров"
         case .prices: return "Цены материалов"
         case .ready: return "Готово у ИИ"
@@ -41,6 +42,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .deliveries: return "в час, который вы выбрали в списке"
         case .acceptance: return "когда мастер сдал работу или исправил замечание"
         case .photoOfDay: return "в 19:00, если за день мастера прислали фото"
+        case .dayReport: return "в 20:00, если за день что‑то сделали: останется отправить"
         case .crew: return "что написали по вашей ссылке и какую цену назвали"
         case .prices: return "когда материал из вашей сметы подешевел"
         case .ready: return "рендер, смета, макет — когда приложение свёрнуто"
@@ -56,6 +58,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .deliveries: return "cart"
         case .acceptance: return "checkmark.shield"
         case .photoOfDay: return "photo.on.rectangle"
+        case .dayReport: return "doc.text"
         case .crew: return "bubble.left"
         case .prices: return "tag"
         case .ready: return "checkmark.circle"
@@ -71,7 +74,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
     var urgent: Bool { self == .payments || self == .deliveries }
 
     /// Для сведения: приходит без звука в любое время.
-    var silent: Bool { self == .photoOfDay || self == .nika || self == .prices }
+    var silent: Bool { self == .photoOfDay || self == .dayReport || self == .nika || self == .prices }
 
     /// Переключатель не трогали. Советы и утро — только если человек включил их сам.
     var onAtFirst: Bool { self != .nika && self != .morning }

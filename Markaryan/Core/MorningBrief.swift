@@ -29,6 +29,8 @@ struct MorningBrief: Equatable, Sendable {
     var left: Double?
     /// Что ждёт решения, по важности.
     var waiting: [String] = []
+    /// Задачи со сроком сегодня: в 9:00 — с часом.
+    var tasks: [String] = []
     var calendar = Calendar.current
 
     /// За сколько дней вперёд говорим о платежах.
@@ -105,6 +107,22 @@ struct MorningBrief: Equatable, Sendable {
         guard let first = waiting.first else { return Slide(kind: .waiting, kicker: tr("Решить вам"), text: tr("Вас никто не ждёт. Хорошего дня!")) }
         let text = waiting.count == 1 ? first + "." : String(format: tr("Дел: %lld. Первое — %@."), waiting.count, first)
         return Slide(kind: .waiting, kicker: tr("Решить вам"), text: text)
+    }
+
+    // MARK: Одна фраза на закрытом экране
+
+    /// «Доброе утро! Дел сегодня: 2» · «Плитка — ванная. Платить: Аванс, 40 000 ₽. Решить: цвет затирки». Только записанное в
+    /// объекте; ничего нет — так и говорим.
+    func call(tr: (String) -> String, money: (Double) -> String) -> (title: String, text: String) {
+        func name(_ work: Work) -> String { work.place.isEmpty ? work.title : work.title + " — " + work.place }
+        let going = works.filter { !$0.done && calendar.startOfDay(for: $0.start) <= today && calendar.startOfDay(for: $0.end) >= today }.sorted { $0.start > $1.start }.map(name)
+        let due = payments.filter { payment in payment.due.map { calendar.startOfDay(for: $0) <= today } ?? false }.map { String(format: tr("Платить: %@, %@"), $0.title, money($0.amount)) }
+        let all = tasks + due + going
+        let title = all.isEmpty ? tr("Доброе утро! Сегодня свободно") : String(format: tr("Доброе утро! Дел сегодня: %lld"), all.count)
+        var parts = Array(all.prefix(waiting.isEmpty ? 3 : 2))
+        if let first = waiting.first(where: { item in !all.contains { $0.contains(item) } }) { parts.append(String(format: tr("Решить: %@"), first)) }
+        guard !parts.isEmpty else { return (title, tr("Нажмите: Ника расскажет, что дальше.")) }
+        return (title, parts.joined(separator: ". ") + ".")
     }
 
     static func degrees(_ value: Int) -> String { value > 0 ? "+\(value)°" : value < 0 ? "−\(-value)°" : "0°" }

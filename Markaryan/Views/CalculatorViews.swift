@@ -680,11 +680,10 @@ struct CalculatorView: View {
     @ViewBuilder private func searchRow(_ result: CalculationResult, owner: UUID, count: Int) -> some View {
         let block = store.priceCity.searchBlock
         PriceCityRow(plain: true)
-        MaketButton(title: "Найти цены в магазинах", icon: "magnifyingglass", primary: false, fill: true) {
+        PaidButton(title: "Найти цены в магазинах", icon: "magnifyingglass", work: .materialPrices, items: min(FoundPrices.batch, count)) {
             prices.search(kind, result, city: store.projectCityOrNil)
         }
         .maketDisabled(block)
-        if block == nil { PaidNote(kind: "priceEstimate25", items: min(FoundPrices.batch, count)) }
     }
 
     /// Расчёт с ценами — текстом для отправки.

@@ -81,6 +81,7 @@ struct ObjectPassportView: View {
         let path = MaketPath.active(store)
         PlaceRow(.repairPath, "point.topleft.down.to.point.bottomright.curvepath", "Путь ремонта", path.stepLine, clip: "hammer")
         PlaceRow(.diary, "book.closed", "Дневник", diaryLine, clip: "docs")
+        PlaceRow(.wallSticker, "qrcode", "Наклейка на щиток", "код на дверцу: что внутри стен", clip: "template")
         if store.objectKind == .house {
             PlaceRow(.parcel, "map", "Участок", "границы и можно ли строить", clip: "facadesite")
         }

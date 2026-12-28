@@ -29,7 +29,7 @@ struct NikaHomeView: View {
                 }
                 SectionHeader("Без открытия приложения").padding(.top, 6)
                 MaketActionGroup {
-                    PlaceRow(.siri, "mic", "Siri и виджеты", "«Привет, Siri, запиши трату»")
+                    PlaceRow(.siri, "hand.tap", "Кнопка сбоку iPhone и Siri", "зажали, сказали — записано")
                     PlaceRow(.aiConsent, "hand.raised", "Согласие на ИИ", "что видит и как выключить", last: true)
                 }
             }

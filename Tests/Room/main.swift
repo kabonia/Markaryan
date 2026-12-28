@@ -955,6 +955,17 @@ do {
     same(text["works"], "Работ по графику сегодня нет. Следующая — 27 дек.: Обои.", "ближайшая работа")
     same(text["money"], "Срок прошёл: Аванс, 100 ₽. Потратили сверх бюджета 500 ₽.", "просрочено")
     same(text["waiting"], "Подпишите акт.", "одно дело — без счёта")
+
+    // Одна фраза на закрытом экране.
+    func call(_ brief: MorningBrief) -> [String] { let words = brief.call(tr: { $0 }, money: { "\(Int($0)) ₽" }); return [words.title, words.text] }
+    var quiet = MorningBrief(now: now, calendar: calendar)
+    same(call(quiet), ["Доброе утро! Сегодня свободно", "Нажмите: Ника расскажет, что дальше."], "ничего не записано — ничего не выдумываем")
+    quiet.waiting = ["Цвет затирки"]
+    same(call(quiet), ["Доброе утро! Сегодня свободно", "Решить: Цвет затирки."], "дел нет, а решить есть что")
+    quiet.works = [.init(title: "Плитка", place: "Ванная", start: at(-1), end: at(2)), .init(title: "Обои", start: at(3), end: at(5))]
+    quiet.tasks = ["9:00 Встретить Артёма"]
+    quiet.payments = [.init(title: "Аванс", amount: 40_000, due: at(0)), .init(title: "Потом", amount: 5, due: at(2))]
+    same(call(quiet), ["Доброе утро! Дел сегодня: 3", "9:00 Встретить Артёма. Платить: Аванс, 40000 ₽. Решить: Цвет затирки."], "сегодняшнее, деньги и решение")
 }
 
 // «Руки заняты».

@@ -263,7 +263,7 @@ check(title("put a sofa in the master suite", AssistantContext(studioOpen: true,
       == "Placing a sofa in “Master suite”", "en room name in curly quotes")
 check(title("spent 2000 on tiles", english) == "Recording ₽2,000 → “Finishes”", "en budget article")
 check(title("find a tile store nearby", english) == "Looking for “tile store” near the site", "en stores title")
-check(title("how to scan a room", english) == "Opening help: scanning", "en help topic")
+check(title("how to scan a room", english) == "Showing where to tap", "en: point at the button")
 check(title("open the demo", english) == "Opening the “House in the Pines” demo", "en demo title")
 check(title("добавь перегородку в мансарде", englishOpen) == "Adding a partition wall in the attic", "en attic")
 check(title("replace the sofa with a bed", englishOpen) == "Replacing sofa with “bed”", "en replace title")
@@ -551,7 +551,7 @@ one("инструкция по студии", .help("студия"), closed)
 one("научи мерить рулеткой", .help("рулетка"), closed)
 one("как пользоваться калькулятором", .help("калькулятор"), closed)
 one("что ты умеешь", .help(nil), closed)
-one("how to scan a room", .help("скан"), english)
+one("how to scan a room", .point("scan"), english)
 one("help", .help(nil), english)
 
 // MARK: Вопросы и непонятное → помощник

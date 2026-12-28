@@ -39,6 +39,7 @@ struct NikaCallScreen: View {
                 VStack(spacing: 0) {
                     orb(words)
                     says(words).padding(.top, 26)
+                    if model.stage.ask == nil { NikaMadeList(onSheet: true).padding(.top, 18) }
                     if !line.buttons.isEmpty { NikaAnswers(buttons: line.buttons, state: model.stage.ask?.state, onSheet: true).padding(.top, 20) }
                 }
                 .frame(maxWidth: .infinity, minHeight: max(0, tall - 1))

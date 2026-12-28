@@ -218,3 +218,11 @@ export function languageNote(lang) {
   return `\n\nIMPORTANT: the user's app language is ${name}. Write ALL user-facing text of the answer in ${name}, `
     + 'using the construction terms and units customary in that country. Keep JSON keys and enum values exactly as specified.';
 }
+
+/** Доступ на время: не дальше года вперёд и не в прошлом; пусто — без своего срока. */
+export function dayOf(value, now = Date.now()) {
+  if (value === null || value === undefined || value === '') return null;
+  const at = Date.parse(value);
+  if (!(at > now) || at > now + 366 * 86_400_000) throw new ApiError(400, 'Выберите день в пределах года.', { code: 'bad_day' });
+  return new Date(at).toISOString();
+}

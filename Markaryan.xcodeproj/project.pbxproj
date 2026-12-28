@@ -659,6 +659,18 @@
 		C18BBF76F77C4148F74D2F4B /* Markaryan/Core/RulerBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28BBF76F77C4148F74D2F4B /* Markaryan/Core/RulerBoard.swift */; };
 		C1ACEA62767CCE0F575FF3CF /* Markaryan/Core/SpokenSizes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ACEA62767CCE0F575FF3CF /* Markaryan/Core/SpokenSizes.swift */; };
 		C1742E9680B0F2DFCE37FB8A /* Markaryan/Core/EdgeSnap.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2742E9680B0F2DFCE37FB8A /* Markaryan/Core/EdgeSnap.swift */; };
+		C16B53973947BA062D5732B0 /* Markaryan/Views/FingerTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26B53973947BA062D5732B0 /* Markaryan/Views/FingerTour.swift */; };
+		C150A0B3D5E813F6F6341B61 /* Markaryan/Core/FingerPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C250A0B3D5E813F6F6341B61 /* Markaryan/Core/FingerPath.swift */; };
+		C1BCFDD8A9F0C702E2CADD46 /* Markaryan/Views/WallStickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BCFDD8A9F0C702E2CADD46 /* Markaryan/Views/WallStickerView.swift */; };
+		C1726A3D242517318B3539B9 /* Markaryan/Core/WallPassport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2726A3D242517318B3539B9 /* Markaryan/Core/WallPassport.swift */; };
+		C1A3CBF0E54B2A24A02D3E8F /* Markaryan/Core/DayReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A3CBF0E54B2A24A02D3E8F /* Markaryan/Core/DayReport.swift */; };
+		C130B4ED8BFF6006A228F1BB /* Markaryan/Views/AccessRoles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C230B4ED8BFF6006A228F1BB /* Markaryan/Views/AccessRoles.swift */; };
+		C12284BA3AD3FD53A241B6B7 /* Markaryan/Core/SharedChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22284BA3AD3FD53A241B6B7 /* Markaryan/Core/SharedChanges.swift */; };
+		C1AF143CC9BE94860E521EE2 /* Markaryan/Core/AccessHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AF143CC9BE94860E521EE2 /* Markaryan/Core/AccessHistory.swift */; };
+		C16D8CCB50A948E0DE87CE6C /* Markaryan/Core/NikaPocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26D8CCB50A948E0DE87CE6C /* Markaryan/Core/NikaPocket.swift */; };
+		C1BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift */; };
+		C11E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift */; };
+		C101BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C201BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift */; };
 		C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */; };
 		C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */; };
 		C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */; };
@@ -1460,6 +1472,18 @@
 		C28BBF76F77C4148F74D2F4B /* Markaryan/Core/RulerBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RulerBoard.swift; sourceTree = "<group>"; };
 		C2ACEA62767CCE0F575FF3CF /* Markaryan/Core/SpokenSizes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SpokenSizes.swift; sourceTree = "<group>"; };
 		C2742E9680B0F2DFCE37FB8A /* Markaryan/Core/EdgeSnap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EdgeSnap.swift; sourceTree = "<group>"; };
+		C26B53973947BA062D5732B0 /* Markaryan/Views/FingerTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FingerTour.swift; sourceTree = "<group>"; };
+		C250A0B3D5E813F6F6341B61 /* Markaryan/Core/FingerPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FingerPath.swift; sourceTree = "<group>"; };
+		C2BCFDD8A9F0C702E2CADD46 /* Markaryan/Views/WallStickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WallStickerView.swift; sourceTree = "<group>"; };
+		C2726A3D242517318B3539B9 /* Markaryan/Core/WallPassport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WallPassport.swift; sourceTree = "<group>"; };
+		C2A3CBF0E54B2A24A02D3E8F /* Markaryan/Core/DayReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DayReport.swift; sourceTree = "<group>"; };
+		C230B4ED8BFF6006A228F1BB /* Markaryan/Views/AccessRoles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AccessRoles.swift; sourceTree = "<group>"; };
+		C22284BA3AD3FD53A241B6B7 /* Markaryan/Core/SharedChanges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SharedChanges.swift; sourceTree = "<group>"; };
+		C2AF143CC9BE94860E521EE2 /* Markaryan/Core/AccessHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AccessHistory.swift; sourceTree = "<group>"; };
+		C26D8CCB50A948E0DE87CE6C /* Markaryan/Core/NikaPocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaPocket.swift; sourceTree = "<group>"; };
+		C2BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoSight.swift; sourceTree = "<group>"; };
+		C21E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaLook.swift; sourceTree = "<group>"; };
+		C201BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoFinder.swift; sourceTree = "<group>"; };
 		C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DocSheetCard.swift; sourceTree = "<group>"; };
 		C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaSight.swift; sourceTree = "<group>"; };
 		C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SheetText.swift; sourceTree = "<group>"; };
@@ -2368,6 +2392,18 @@
 				C28BBF76F77C4148F74D2F4B /* Markaryan/Core/RulerBoard.swift */,
 				C2ACEA62767CCE0F575FF3CF /* Markaryan/Core/SpokenSizes.swift */,
 				C2742E9680B0F2DFCE37FB8A /* Markaryan/Core/EdgeSnap.swift */,
+				C26B53973947BA062D5732B0 /* Markaryan/Views/FingerTour.swift */,
+				C250A0B3D5E813F6F6341B61 /* Markaryan/Core/FingerPath.swift */,
+				C2BCFDD8A9F0C702E2CADD46 /* Markaryan/Views/WallStickerView.swift */,
+				C2726A3D242517318B3539B9 /* Markaryan/Core/WallPassport.swift */,
+				C2A3CBF0E54B2A24A02D3E8F /* Markaryan/Core/DayReport.swift */,
+				C230B4ED8BFF6006A228F1BB /* Markaryan/Views/AccessRoles.swift */,
+				C22284BA3AD3FD53A241B6B7 /* Markaryan/Core/SharedChanges.swift */,
+				C2AF143CC9BE94860E521EE2 /* Markaryan/Core/AccessHistory.swift */,
+				C26D8CCB50A948E0DE87CE6C /* Markaryan/Core/NikaPocket.swift */,
+				C2BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift */,
+				C21E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift */,
+				C201BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift */,
 				C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */,
 				C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */,
 				C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */,
@@ -3683,6 +3719,18 @@
 				C18BBF76F77C4148F74D2F4B /* Markaryan/Core/RulerBoard.swift in Sources */,
 				C1ACEA62767CCE0F575FF3CF /* Markaryan/Core/SpokenSizes.swift in Sources */,
 				C1742E9680B0F2DFCE37FB8A /* Markaryan/Core/EdgeSnap.swift in Sources */,
+				C16B53973947BA062D5732B0 /* Markaryan/Views/FingerTour.swift in Sources */,
+				C150A0B3D5E813F6F6341B61 /* Markaryan/Core/FingerPath.swift in Sources */,
+				C1BCFDD8A9F0C702E2CADD46 /* Markaryan/Views/WallStickerView.swift in Sources */,
+				C1726A3D242517318B3539B9 /* Markaryan/Core/WallPassport.swift in Sources */,
+				C1A3CBF0E54B2A24A02D3E8F /* Markaryan/Core/DayReport.swift in Sources */,
+				C130B4ED8BFF6006A228F1BB /* Markaryan/Views/AccessRoles.swift in Sources */,
+				C12284BA3AD3FD53A241B6B7 /* Markaryan/Core/SharedChanges.swift in Sources */,
+				C1AF143CC9BE94860E521EE2 /* Markaryan/Core/AccessHistory.swift in Sources */,
+				C16D8CCB50A948E0DE87CE6C /* Markaryan/Core/NikaPocket.swift in Sources */,
+				C1BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift in Sources */,
+				C11E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift in Sources */,
+				C101BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift in Sources */,
 				C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */,
 				C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */,
 				C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */,

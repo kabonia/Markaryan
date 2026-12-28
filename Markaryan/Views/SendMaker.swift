@@ -285,12 +285,14 @@ enum SendItem {
 
 /// Страница в браузере: размеры, материалы, этапы и задачи. Живёт 30 дней, закрыть раньше — «Кто видит объект».
 enum ObjectPageLink {
-    @MainActor static func create(title: String, text: String, images: [UIImage], to: String?) async throws -> URL {
+    @MainActor static func create(title: String, text: String, images: [UIImage], to: String?, until: Date? = nil) async throws -> URL {
         guard let base = AIServerConfig.marketURL else { throw ClaudeError.api("Нет связи с сервером.".tr) }
         var request = AIServerConfig.request(base, "v1/share", method: "POST", timeout: 60)
         let pictures = images.prefix(4).compactMap { SupportCenter.jpeg($0)?.base64EncodedString() }
         var body: [String: Any] = ["title": title, "text": text, "images": pictures]
         if let to { body["to"] = to }
+        // Прежний сервер срока не знает: у ссылки останутся обычные 30 дней.
+        if let until { body["until"] = AccessTerm.text(until) }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: request) } catch let error as URLError {

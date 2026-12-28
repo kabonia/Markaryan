@@ -191,6 +191,33 @@ struct AIGateBox: View {
 
 // MARK: - Метка цены на плитке
 
+/// Платная кнопка со своей подачей (в строке, под карточкой): «Найти цены · 7 кредитов». Прайс пришёл — цена на ней появится сама.
+struct PaidButton: View {
+    /// Русский ключ.
+    let title: String
+    var icon: String? = nil
+    let work: AIWork
+    var items: Int? = nil
+    var frames: Int? = nil
+    var primary = false
+    /// Пока идёт — без цены: «Ищем цены…».
+    var busy = false
+    let action: () -> Void
+    @ObservedObject private var billing = BillingCenter.shared
+
+    private var words: String {
+        let price = billing.price(work, items: items, frames: frames)
+        switch price {
+        case .credits, .pack: return busy ? title.tr : title.tr + " · " + price.text
+        default: return title.tr
+        }
+    }
+
+    var body: some View {
+        MaketButton(title: words, icon: icon, primary: primary, fill: true, action: action)
+    }
+}
+
 /// «4 кредита» — жёлтая, «бесплатно» — чёрная, пока грузится — тихая.
 struct AIPriceTag: View {
     @ObservedObject private var billing = BillingCenter.shared

@@ -168,6 +168,8 @@ enum VNRequestTextRecognitionLevel: Int { case accurate, fast }
 class VNRecognizedText: NSObject { var string: String { get }; var confidence: Float { get } }
 class VNRecognizedTextObservation: VNRectangleObservation { func topCandidates(_ maxCandidateCount: Int) -> [VNRecognizedText] }
 class VNRecognizeTextRequest: VNImageBasedRequest { var recognitionLevel: VNRequestTextRecognitionLevel; var recognitionLanguages: [String]; var usesLanguageCorrection: Bool; var minimumTextHeight: Float; var results: [VNRecognizedTextObservation]? { get } }
+class VNClassificationObservation: VNObservation { var identifier: String { get } }
+class VNClassifyImageRequest: VNImageBasedRequest { init(); var results: [VNClassificationObservation]? { get } }
 class VNImageAlignmentObservation: VNObservation {}
 class VNImageHomographicAlignmentObservation: VNImageAlignmentObservation { var warpTransform: simd_float3x3 { get } }
 class VNHomographicImageRegistrationRequest: VNImageBasedRequest { init(targetedCGImage: CGImage, options: [VNImageOption: Any] = [:]); init(targetedCGImage: CGImage, options: [VNImageOption: Any], completionHandler: VNRequestCompletionHandler? = nil); var results: [VNImageHomographicAlignmentObservation]? { get } }
