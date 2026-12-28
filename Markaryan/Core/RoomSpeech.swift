@@ -219,7 +219,7 @@ extension PlanSketch {
         var skipped = 0
         for wall in walls {
             for (index, opening) in wall.list.enumerated() {
-                let share = Double(index + 1) / Double(wall.list.count + 1)
+                let share = (Double(index) + 0.5) / Double(wall.list.count)
                 let length = wall.from.distance(to: wall.to)
                 // Два окна на трёх метрах — уже обычных: иначе они налезли бы друг на друга.
                 let usual = opening.kind == .window ? 1.4 : 0.9
