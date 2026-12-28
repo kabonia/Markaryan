@@ -21,6 +21,7 @@ import UIKit
     @Published private(set) var answer: BarcodeAnswer?
     /// Что камера читает на упаковке и ценнике сейчас.
     private(set) var texts: [String] = []
+    private var said = Date.distantPast
     /// Надпись на нужном товаре — подсветить «вот этот»; nil — искать нечего.
     var isRight: ((String) -> Bool)?
     private var session = BarcodeSession()
@@ -29,11 +30,17 @@ import UIKit
 
     func accept(_ code: String) -> String? { session.accept(code) }
 
-    func read(_ texts: [String]) { self.texts = texts }
+    /// Ценник обычно читается чуть позже кода: цена дописывается в ответ, пока телефон ещё у этого товара.
+    func read(_ texts: [String]) {
+        self.texts = texts
+        guard let price = answer?.price, price.here == nil, Date().timeIntervalSince(said) < 4, let tag = BarcodeAnswer.tag(texts) else { return }
+        self.price(tag)
+    }
 
     /// Показать ответ. `counts` — товар лёг в корзину.
     func say(_ next: BarcodeAnswer, counts: Bool) {
         if counts { mark(next.name.tr) } else { session.skip() }
+        said = Date()
         withAnimation(.snappy) { answer = next; asking = nil }
         if case .wrong(let reason, _) = next.kind {
             Haptics.warning()
@@ -263,10 +270,14 @@ struct BarcodeScannerView: View {
 private struct BarcodeScanFrame: View {
     var success: Bool
 
+    static func rect(in size: CGSize) -> CGRect {
+        let width = min(size.width - 64, 340)
+        return CGRect(x: (size.width - width) / 2, y: size.height * 0.36 - width * 0.3, width: width, height: width * 0.6)
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            let width = min(proxy.size.width - 64, 340)
-            let rect = CGRect(x: (proxy.size.width - width) / 2, y: proxy.size.height * 0.36 - width * 0.3, width: width, height: width * 0.6)
+            let rect = Self.rect(in: proxy.size)
             ZStack {
                 BarcodeCorners(length: 28)
                     .stroke(success ? Theme.sceneAccent : Theme.onScene, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
@@ -323,6 +334,8 @@ private struct BarcodeDataScanner: UIViewControllerRepresentable {
         let run: BarcodeRun
         let onCode: (String) -> Void
         private let pointer = ShelfPointer()
+        /// Коды, о которых уже ответили, пока они в кадре.
+        private var handled: Set<RecognizedItem.ID> = []
 
         init(run: BarcodeRun, onCode: @escaping (String) -> Void) {
             self.run = run
@@ -331,23 +344,35 @@ private struct BarcodeDataScanner: UIViewControllerRepresentable {
 
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
             look(allItems, dataScanner)
-            handle(addedItems)
         }
 
         func dataScanner(_ dataScanner: DataScannerViewController, didUpdate updatedItems: [RecognizedItem], allItems: [RecognizedItem]) { look(allItems, dataScanner) }
 
-        func dataScanner(_ dataScanner: DataScannerViewController, didRemove removedItems: [RecognizedItem], allItems: [RecognizedItem]) { look(allItems, dataScanner) }
+        func dataScanner(_ dataScanner: DataScannerViewController, didRemove removedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            handled.subtract(removedItems.map(\.id))
+            look(allItems, dataScanner)
+        }
 
-        /// Надписи кадра — для ценника и названия; нужный товар на полке — с меткой «вот этот».
+        /// На полке в кадре много товаров: код берём только тот, что в рамке, а надписи — рядом с ней. Нужный товар на полке — с
+        /// меткой «вот этот», где бы он ни был.
         private func look(_ items: [RecognizedItem], _ scanner: DataScannerViewController) {
-            var texts: [String] = [], right: CGRect?
+            let frame = BarcodeScanFrame.rect(in: scanner.view.bounds.size), near = frame.insetBy(dx: -40, dy: -frame.height * 0.6)
+            var texts: [String] = [], right: CGRect?, code: (item: RecognizedItem, far: CGFloat)?
             for item in items {
-                guard case .text(let text) = item else { continue }
-                texts.append(text.transcript)
-                if right == nil, run.isRight?(text.transcript) == true { right = Self.box(item.bounds) }
+                let box = Self.box(item.bounds), middle = CGPoint(x: box.midX, y: box.midY)
+                switch item {
+                case .text(let text):
+                    if near.contains(middle) { texts.append(text.transcript) }
+                    if right == nil, run.isRight?(text.transcript) == true { right = box }
+                case .barcode:
+                    let far = hypot(middle.x - frame.midX, middle.y - frame.midY)
+                    if frame.contains(middle), far < code?.far ?? .infinity { code = (item, far) }
+                @unknown default: continue
+                }
             }
             run.read(texts)
             pointer.show(right, in: scanner.overlayContainerView)
+            if let item = code?.item, handled.insert(item.id).inserted { handle([item]) }
         }
 
         private static func box(_ bounds: RecognizedItem.Bounds) -> CGRect {

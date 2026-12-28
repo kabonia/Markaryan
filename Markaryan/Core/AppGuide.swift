@@ -260,7 +260,7 @@ enum AppGuide {
         p("docs", .money, "Смета по документам", "Estimate from documents", "Сколько стоит ремонт", "чертежи, ТЗ или Excel",
           "смета по чертежам, смета из excel, смета из pdf, загрузить чертежи, посчитать по чертежам, estimate from drawings, upload drawings"),
 
-        p("barcode", .money, "Штрихкод", "Barcode", "Закупка", "отметить покупку в магазине", "сканер штрихкода, сканировать штрихкод, barcode scanner, scan a barcode"),
+        p("barcode", .money, "Штрихкод", "Barcode", "Закупка", "ваше ли это и сколько взять", "сканер штрихкода, сканировать штрихкод, barcode scanner, scan a barcode"),
         p("stores", .money, "Магазины рядом", "Stores nearby", "Закупка", "на карте, с маршрутом", "магазины, строительные магазины, hardware stores"),
         p("compareShops", .money, "Сравнить магазины", "Compare stores", "Ещё", "где список выйдет дешевле",
           "где дешевле, где купить дешевле, где выгоднее, цены в магазинах, сравнить цены в магазинах, compare shops, store prices, where is it cheaper"),
@@ -270,7 +270,7 @@ enum AppGuide {
         p("myCalculations", .money, "Мои расчёты", "My calculations", "Ещё", "всё, что вы посчитали",
           "расчеты, сохраненные расчеты, история расчетов, calculations, saved calculations"),
         p("priceList", .money, "Прайс работ", "Labor price list", "Ещё", "расценки и ваши цены", "прайс, расценки, цены на работы, цена работ, labor prices, price list"),
-        p("proposal", .money, "Предложение заказчику", "Client proposal", "Ещё", "смета с вашими реквизитами, PDF",
+        p("proposal", .money, "Предложение заказчику", "Client proposal", "Ещё", "ссылка с ценой и подписью или PDF",
           "коммерческое предложение, кп, предложение клиенту, предложение для заказчика, proposal, commercial proposal"),
     ]
 

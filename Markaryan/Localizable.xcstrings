@@ -475099,6 +475099,52 @@
           }
         }
       }
+    },
+    "ссылка с ценой и подписью или PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a link with the price and signature, or a PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "un enlace con precio y firma o un PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含价格和签字的链接，或 PDF"
+          }
+        }
+      }
+    },
+    "ваше ли это и сколько взять": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is it yours and how many to take"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "si es de su lista y cuánto llevar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是不是您要的、拿多少"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
