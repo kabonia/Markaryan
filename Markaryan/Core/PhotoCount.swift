@@ -42,6 +42,37 @@ enum CountMaterial: String, CaseIterable, Identifiable {
     var usesSection: Bool { self == .board || self == .timber }
 }
 
+/// Ходовой размер: нажали — и вес с метрами посчитаны.
+struct CountSize: Hashable, Identifiable {
+    /// «Ø12», «57×3,5», «50×150».
+    let title: String
+    let first: String
+    let second: String
+    var id: String { title }
+
+    /// Арматура — диаметр, трубы стальные — наружный диаметр и стенка (ГОСТ 3262 и 10704), доски и брус — толщина и ширина. Мм.
+    static func common(_ material: CountMaterial) -> [CountSize] {
+        func pair(_ a: String, _ b: String) -> CountSize { CountSize(title: a + "×" + b, first: a, second: b) }
+        switch material {
+        case .rebar: return ["8", "10", "12", "14", "16", "18", "20"].map { CountSize(title: "Ø" + $0, first: $0, second: "") }
+        case .pipe: return [pair("21,3", "2,8"), pair("26,8", "2,8"), pair("33,5", "3,2"), pair("42,3", "3,2"), pair("57", "3,5"), pair("76", "3,5"), pair("89", "3,5"), pair("108", "4"), pair("159", "4,5")]
+        case .board: return [pair("25", "100"), pair("25", "150"), pair("40", "150"), pair("50", "100"), pair("50", "150"), pair("50", "200")]
+        case .timber: return [pair("50", "50"), pair("100", "100"), pair("100", "150"), pair("150", "150"), pair("200", "200")]
+        case .other: return []
+        }
+    }
+}
+
+extension PhotoCountRecord.Sizes {
+    mutating func take(_ size: CountSize, for material: CountMaterial) {
+        if material.usesSection { (thickness, width) = (size.first, size.second) } else { (diameter, shell) = (size.first, size.second) }
+    }
+
+    func has(_ size: CountSize, for material: CountMaterial) -> Bool {
+        material.usesSection ? thickness == size.first && width == size.second : diameter == size.first && (material != .pipe || shell == size.second)
+    }
+}
+
 /// Метки на снимке: координаты — доли снимка 0…1.
 enum CountMarks {
     /// Касание метки — убрать её, пустого места — поставить новую. `radius` — в долях снимка: на увеличенном снимке меньше.
@@ -54,6 +85,36 @@ enum CountMarks {
             out.append(place)
         }
         return out
+    }
+
+    /// Номера идут как читают: ряд за рядом, слева направо. Иначе «37» оказывается рядом с «4», и пропуск не заметить.
+    static func ordered(_ points: [CGPoint]) -> [CGPoint] {
+        guard points.count > 2 else { return points.sorted { $0.x < $1.x } }
+        let gap = spacing(points) * 0.55
+        var rows: [(level: CGFloat, points: [CGPoint])] = []
+        for point in points.sorted(by: { $0.y < $1.y }) {
+            // Пачку снимают чуть под углом: ряд ведём по последним точкам, а не по первой.
+            if let last = rows.last, point.y - last.level < gap {
+                rows[rows.count - 1].points.append(point)
+                rows[rows.count - 1].level = last.level * 0.7 + point.y * 0.3
+            } else {
+                rows.append((point.y, [point]))
+            }
+        }
+        return rows.flatMap { $0.points.sorted { $0.x < $1.x } }
+    }
+
+    /// Обычное расстояние между соседями, доли снимка: от него — размер метки.
+    static func spacing(_ points: [CGPoint]) -> CGFloat {
+        guard points.count > 1 else { return 0.2 }
+        // Больше полутора сотен точек сравнивать каждую с каждой незачем: берём через одну, две, три…
+        let picked = stride(from: 0, to: points.count, by: max(1, points.count / 150)).map { points[$0] }
+        let near = picked.map { a -> CGFloat in
+            var best = CGFloat.infinity
+            for b in points { let gap = hypot(a.x - b.x, a.y - b.y); if gap > 1e-6 { best = min(best, gap) } }
+            return best
+        }.filter(\.isFinite).sorted()
+        return near.isEmpty ? 0.2 : near[near.count / 2]
     }
 
     /// Подряд x и y: в JSON втрое короче, чем список точек. Четыре знака — десятая доля точки экрана.
@@ -69,12 +130,14 @@ enum CountMarks {
 /// Ответ ИИ на один снимок. Точки приходят в тысячных долях снимка от левого верхнего угла.
 struct CountAnswer: Decodable {
     var points: [CGPoint]
+    /// Похоже, но ИИ не уверен: в счёт не идёт, пока человек не скажет «есть».
+    var doubts: [CGPoint] = []
     var note: String
     /// CountMaterial.rawValue.
     var kind: String
     var name: String
 
-    private struct Point: Decodable { let x: Double; let y: Double }
+    private struct Point: Decodable { let x: Double; let y: Double; let sure: Bool? }
     private struct Soft: Decodable {
         let point: Point?
         init(from decoder: Decoder) throws { point = try? Point(from: decoder) }
@@ -84,9 +147,10 @@ struct CountAnswer: Decodable {
     /// Одна кривая точка не стоит всего оплаченного счёта.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        points = try c.decode([Soft].self, forKey: .points).compactMap(\.point)
-            .filter { (0...1000).contains($0.x) && (0...1000).contains($0.y) }
-            .map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
+        let all = try c.decode([Soft].self, forKey: .points).compactMap(\.point).filter { (0...1000).contains($0.x) && (0...1000).contains($0.y) }
+        func places(_ list: [Point]) -> [CGPoint] { CountMarks.ordered(list.map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }) }
+        points = places(all.filter { $0.sure != false })
+        doubts = places(all.filter { $0.sure == false })
         note = (try? c.decode(String.self, forKey: .note)) ?? ""
         kind = (try? c.decode(String.self, forKey: .kind)) ?? CountMaterial.other.rawValue
         name = (try? c.decode(String.self, forKey: .objectName)) ?? ""
@@ -103,6 +167,8 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         var photo: String
         /// Метки (`CountMarks.pack`) — вместе с правками руками.
         var marks: [Double]
+        /// Места под вопросом: ещё не посчитаны.
+        var doubts: [Double]
         /// false — снимок ещё не посчитан: пропала связь, приложение закрыли.
         var counted: Bool
         /// «Заново» отправлено, а ответа нет: метки прежние, повтор — с тем же ключом даже после закрытия приложения.
@@ -115,23 +181,24 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         /// Ответ на последний запрос ещё не приходил. Пришёл — второй раз тот же ответ правки руками не затирает.
         var awaits: Bool { !counted || asked }
 
-        init(id: UUID = UUID(), photo: String, marks: [Double] = [], counted: Bool = false, asked: Bool = false, note: String = "", run: Int = 0) {
+        init(id: UUID = UUID(), photo: String, marks: [Double] = [], doubts: [Double] = [], counted: Bool = false, asked: Bool = false, note: String = "", run: Int = 0) {
             self.id = id
             self.photo = photo
             self.marks = marks
+            self.doubts = doubts
             self.counted = counted
             self.asked = asked
             self.note = note
             self.run = run
         }
 
-        private enum CodingKeys: String, CodingKey { case id, photo, marks, counted, asked, note, run }
+        private enum CodingKeys: String, CodingKey { case id, photo, marks, doubts, counted, asked, note, run }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let marks = (try? c.decode([Double].self, forKey: .marks)) ?? []
             self.init(id: (try? c.decode(UUID.self, forKey: .id)) ?? UUID(), photo: (try? c.decode(String.self, forKey: .photo)) ?? "",
-                      marks: marks, counted: (try? c.decode(Bool.self, forKey: .counted)) ?? !marks.isEmpty,
+                      marks: marks, doubts: (try? c.decode([Double].self, forKey: .doubts)) ?? [], counted: (try? c.decode(Bool.self, forKey: .counted)) ?? !marks.isEmpty,
                       asked: (try? c.decode(Bool.self, forKey: .asked)) ?? false,
                       note: (try? c.decode(String.self, forKey: .note)) ?? "", run: (try? c.decode(Int.self, forKey: .run)) ?? 0)
         }
@@ -144,8 +211,14 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         var width = "150"
         var length = "6"
         var price = ""
+        /// Стенка стальной трубы, мм; пусто — труба не стальная или не знают: вес не считаем.
+        var shell = ""
+        /// Сколько штук по накладной; пусто — сверять не с чем.
+        var ordered = ""
 
-        init(diameter: String = "12", thickness: String = "50", width: String = "150", length: String = "6", price: String = "") {
+        init(diameter: String = "12", thickness: String = "50", width: String = "150", length: String = "6", price: String = "", shell: String = "", ordered: String = "") {
+            self.shell = shell
+            self.ordered = ordered
             self.diameter = diameter
             self.thickness = thickness
             self.width = width
@@ -153,14 +226,14 @@ struct PhotoCountRecord: SavedRecord, Hashable {
             self.price = price
         }
 
-        private enum CodingKeys: String, CodingKey { case diameter, thickness, width, length, price }
+        private enum CodingKeys: String, CodingKey { case diameter, thickness, width, length, price, shell, ordered }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let usual = Sizes()
             func text(_ key: CodingKeys, _ fallback: String) -> String { (try? c.decode(String.self, forKey: key)) ?? fallback }
             self.init(diameter: text(.diameter, usual.diameter), thickness: text(.thickness, usual.thickness), width: text(.width, usual.width),
-                      length: text(.length, usual.length), price: text(.price, usual.price))
+                      length: text(.length, usual.length), price: text(.price, usual.price), shell: text(.shell, usual.shell), ordered: text(.ordered, usual.ordered))
         }
     }
 
@@ -217,6 +290,7 @@ struct PhotoCountRecord: SavedRecord, Hashable {
     mutating func apply(_ answer: CountAnswer, to part: UUID) {
         guard let index = parts.firstIndex(where: { $0.id == part }) else { return }
         parts[index].marks = CountMarks.pack(answer.points)
+        parts[index].doubts = CountMarks.pack(answer.doubts)
         parts[index].counted = true
         parts[index].asked = false
         parts[index].note = answer.note
@@ -230,6 +304,8 @@ struct PhotoCountRecord: SavedRecord, Hashable {
 
     var countMaterial: CountMaterial { CountMaterial(rawValue: material) ?? .other }
     var total: Int { parts.reduce(0) { $0 + $1.count } }
+    /// Места, про которые ИИ не уверен, а человек ещё не сказал.
+    var doubtful: Int { parts.reduce(0) { $0 + $1.doubts.count / 2 } }
     /// Снимки, которые ещё не посчитаны.
     var waiting: Int { parts.filter { !$0.counted }.count }
     /// Ни один снимок ещё не посчитан.
@@ -254,10 +330,43 @@ struct PhotoCountRecord: SavedRecord, Hashable {
     /// Общая длина, м.
     var totalLength: Double { Double(total) * number(sizes.length) }
 
-    /// Масса арматуры по диаметру и длине, кг (сталь 7850 кг/м³).
-    var massKg: Double {
+    /// Масса по размеру и длине, кг (сталь 7850 кг/м³): арматура — сплошная, труба — кольцо со стенкой. Стенку не назвали или она
+    /// толще самой трубы — нуль.
+    var massKg: Double { metreKg * totalLength }
+
+    /// Вес метра, кг.
+    var metreKg: Double {
         let d = number(sizes.diameter) / 1000
-        return Double.pi * d * d / 4 * 7850 * totalLength
+        guard countMaterial == .pipe else { return Double.pi * d * d / 4 * 7850 }
+        let wall = number(sizes.shell) / 1000
+        return wall > 0 && wall < d / 2 ? Double.pi * (d - wall) * wall * 7850 : 0
+    }
+
+    // MARK: Сверка с накладной
+
+    /// Сколько штук не довезли; минус — привезли больше; nil — накладной нет.
+    var missing: Int? {
+        let ordered = Int(number(sizes.ordered).rounded())
+        return ordered > 0 ? ordered - total : nil
+    }
+
+    /// Сколько стоит то, чего не хватает; nil — цены нет или всё на месте.
+    var missingCost: Double? {
+        guard let missing, missing > 0, let cost, total > 0 else { return nil }
+        return cost / Double(total) * Double(missing)
+    }
+
+    /// Накладная по фото → штуки: трубы и арматуру продают и метрами, и тоннами. nil — перевести нечем.
+    func pieces(_ bill: Waybill) -> Int? {
+        let length = number(sizes.length)
+        let count: Double
+        switch bill.unit {
+        case .piece: count = bill.quantity
+        case .metre: count = length > 0 ? bill.quantity / length : 0
+        case .ton: count = metreKg > 0 && length > 0 && (countMaterial == .rebar || countMaterial == .pipe) ? bill.quantity * 1000 / (metreKg * length) : 0
+        case .cubic: count = countMaterial.usesSection && volume > 0 && total > 0 ? bill.quantity / (volume / Double(total)) : 0
+        }
+        return count >= 1 && count < 1_000_000 ? Int(count.rounded()) : nil
     }
 
     /// Объём досок и бруса, м³.
@@ -285,12 +394,19 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         }
         switch countMaterial {
         case .rebar: lines.append(String(format: tr("Диаметр %@ мм, масса ≈ %@ кг"), sizes.diameter, n(massKg.rounded())))
-        case .pipe, .other: break
+        case .pipe:
+            if massKg > 0 { lines.append(String(format: tr("Труба %@×%@ мм, масса ≈ %@ кг"), sizes.diameter, sizes.shell, n(massKg.rounded()))) }
+        case .other: break
         case .board, .timber:
             let size = String(format: tr("Сечение %@×%@ мм, объём ≈ %@ м³"), sizes.thickness, sizes.width, n((volume * 1000).rounded() / 1000))
             lines.append(size)
         }
         if let cost { lines.append(String(format: tr("Стоимость: %@"), text.money(cost))) }
+        if let missing, missing != 0 {
+            let ordered = total + missing
+            lines.append(String(format: tr(missing > 0 ? "В накладной %lld шт., не хватает %lld" : "В накладной %lld шт., больше на %lld"), ordered, abs(missing)))
+        }
+        if doubtful > 0 { lines.append(String(format: tr("под вопросом: %lld"), doubtful)) }
         if waiting > 0 { lines.append(String(format: tr("не посчитано снимков: %lld"), waiting)) }
         lines.append(tr("Подсчёт по фото с проверкой вручную, ориентировочно."))
         return lines.joined(separator: "\n")

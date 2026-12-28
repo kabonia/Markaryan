@@ -257,6 +257,28 @@ check(told.hasPrefix("Арматура\nКоличество: 3 шт., сним�
 check(near(count.totalLength, 18) && abs(count.massKg - 15.98) < 0.01 && count.cost == nil, "12 mm × 18 m of rebar: \(count.massKg)")
 count.sizes.price = "70 000"
 check(abs((count.cost ?? 0) - 1118.8) < 0.5, "cost per tonne: \(count.cost ?? 0)")
+// Номер на каждой: ряд за рядом слева направо, даже если пачку сняли под углом; сомнительные — отдельно, пока не ответили.
+let grid = (0..<20).map { (i: Int) -> CGPoint in
+    let column = Double(i % 5), line = Double(i / 5)
+    return CGPoint(x: 0.1 + 0.2 * column, y: 0.1 + 0.2 * line + 0.02 * column)
+}
+let mixedUp: [CGPoint] = grid.reversed().sorted { $0.x > $1.x }
+check(CountMarks.ordered(mixedUp) == grid, "marks are numbered row by row")
+check(abs(CountMarks.spacing(grid) - 0.2) < 0.01, "the usual gap between marks")
+let unsure = try! JSONDecoder().decode(CountAnswer.self, from: Data(#"{"points":[{"x":500,"y":100},{"x":100,"y":100},{"x":900,"y":110,"sure":false}],"kind":"pipe","objectName":"Трубы","note":""}"#.utf8))
+check(unsure.points.map(\.x) == [0.1, 0.5] && unsure.doubts.map(\.x) == [0.9], "doubtful marks wait for an answer")
+var steel = PhotoCountRecord(material: .pipe, sizes: .init(diameter: "57", length: "6", price: "260", shell: "3,5", ordered: "44"),
+                             parts: [.init(photo: "", marks: Array(repeating: 0.5, count: 80), doubts: [0.1, 0.1], counted: true)])
+check(steel.total == 40 && steel.doubtful == 1 && steel.totalLength == 240, "40 pipes, 240 m")
+check(abs(steel.metreKg - 4.62) < 0.02 && abs(steel.massKg - 1108) < 5, "57×3.5 weighs 4.62 kg/m: \(steel.metreKg)")
+check(steel.missing == 4 && steel.missingCost == 6240, "4 pipes short — 6240: \(String(describing: steel.missingCost))")
+steel.sizes.shell = ""
+check(steel.massKg == 0, "no wall thickness — no weight")
+steel.sizes.take(CountSize.common(.pipe)[4], for: .pipe)
+check(steel.sizes.shell == "3,5" && steel.sizes.has(CountSize.common(.pipe)[4], for: .pipe), "a common size fills both fields")
+check(steel.pieces(Waybill(quantity: 264, unit: .metre, price: nil, line: "")) == 44 && steel.pieces(Waybill(quantity: 1.22, unit: .ton, price: nil, line: "")) == 44, "metres and tons of the waybill become pieces")
+let keptCount = try! JSONDecoder().decode(PhotoCountRecord.self, from: JSONEncoder().encode(steel))
+check(keptCount.parts == steel.parts && keptCount.sizes == steel.sizes, "doubts, wall and waybill are saved")
 let boards = PhotoCountRecord(material: .board, sizes: .init(price: "20000"), parts: [.init(photo: "", marks: [0, 0, 1, 1], counted: true)])
 check(near(boards.volume, 0.09) && near(boards.cost ?? 0, 1800) && boards.title(text) == "Доски", "boards by volume: \(boards.volume)")
 check(PhotoCountRecord(material: .other, customObject: "Гайки М12").title(text) == "Гайки М12" && PhotoCountRecord(material: .other).title(text) == "Предметы", "own name")

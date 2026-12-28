@@ -184,7 +184,7 @@ swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands
 "$OUT/markaryan-nikawish-tests"
 
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" "$CORE/ScreenText.swift" "$CORE/BuiltImpact.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
@@ -371,7 +371,7 @@ swiftc -swift-version 5 -O "$CORE/StudioRules.swift" "$CORE/StudioStand.swift" T
 # комнаты; старые записи, черновики, повтор с тем же ключом, архив. Строки рынка (название, вилка цен, ссылки) описаны рядом
 # с экраном сметы — берём только их, без самого экрана.
 sed -n '/^struct MarketEstimateSource/,/^\/\/\/ What goes to the price search/p' Markaryan/Views/MarketEstimateView.swift > "$OUT/MarketEstimateRows.swift"
-SAVED_FILES="$CORE/Calculator.swift $CREDIT_FILES $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/QuoteCompare.swift $CORE/PhotoCount.swift"
+SAVED_FILES="$CORE/Calculator.swift $CREDIT_FILES $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/QuoteCompare.swift $CORE/PhotoCount.swift $CORE/Waybill.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $SAVED_FILES "$OUT/MarketEstimateRows.swift" Tests/SavedResults/main.swift -o "$OUT/markaryan-saved-results-tests"
 "$OUT/markaryan-saved-results-tests"
@@ -515,7 +515,7 @@ swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" Tests/BuildSketch/main.swif
 "$OUT/markaryan-build-sketch-tests"
 
 # «Сколько кубов в куче» без скана: откос, вал, кузов, яма, сверка с накладной — и то же тело, что считает скан.
-swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" "$CORE/PileLive.swift" "$CORE/Waybill.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
 "$OUT/markaryan-pile-tests"
 
 # Дневник: «кто обещал дверь?» — по основам слов, дни новые сверху.

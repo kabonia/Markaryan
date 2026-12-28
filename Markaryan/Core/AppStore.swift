@@ -2085,11 +2085,12 @@ extension SmetaProBackup {
         Найди КАЖДЫЙ отдельный экземпляр (для пачек — каждый торец: круг арматуры или трубы, прямоугольник доски или бруса) и верни координаты его центра.
         Координаты: x и y от 0 до 1000, (0,0) — левый верхний угол изображения, (1000,1000) — правый нижний.
         Считай только нужные предметы, не считай фон, тени, отражения и посторонние вещи. Не пропускай частично закрытые предметы по краям и в кучах.
-        Если торцов очень много, будь особенно внимателен к плотным рядам. В note коротко напиши, насколько уверен и что мешало.
+        Если торцов очень много, будь особенно внимателен к плотным рядам. Проверь каждый ряд: ничего не пропусти и не отметь дважды.
+        sure — false только там, где правда не видно, предмет это или тень, щель или край соседнего; у остальных true. В note коротко напиши, насколько уверен и что мешало.
         """
         let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
         {"type":"object","properties":{
-          "points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"}},"required":["x","y"]}},
+          "points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"sure":{"type":"boolean"}},"required":["x","y"]}},
           "kind":{"type":"string","enum":["rebar","pipe","board","timber","other"]},
           "objectName":{"type":"string"},
           "note":{"type":"string"}},"required":["kind","objectName","points","note"]}

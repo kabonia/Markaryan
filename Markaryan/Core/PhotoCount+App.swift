@@ -10,13 +10,21 @@ struct CountPart: Identifiable {
     /// Что было до «Заново»: вернётся, если новый ответ не придёт.
     struct Before {
         var points: [CGPoint]
-        var history: [[CGPoint]]
+        var doubts: [CGPoint]
+        var history: [Marks]
         var note: String
+    }
+    /// Метки, как они были до правки, — для «Отменить».
+    struct Marks: Equatable {
+        var points: [CGPoint]
+        var doubts: [CGPoint]
     }
     let id: UUID
     let image: UIImage
     var points: [CGPoint] = []
-    var history: [[CGPoint]] = []
+    /// Места под вопросом: ИИ не уверен, человек ещё не сказал «есть» или «нет».
+    var doubts: [CGPoint] = []
+    var history: [Marks] = []
     var status: Status = .counting
     /// Замечание ИИ; «Заново» не удалось — почему (на диск идёт не это, а `aiNote`).
     var note = ""
@@ -44,6 +52,7 @@ struct CountPart: Identifiable {
         self.init(id: saved.id, image: image ?? Self.blank)
         lost = image == nil
         points = CountMarks.unpack(saved.marks)
+        doubts = CountMarks.unpack(saved.doubts)
         note = saved.note
         counted = saved.counted
         run = saved.run
@@ -52,8 +61,15 @@ struct CountPart: Identifiable {
     }
 
     var saved: PhotoCountRecord.Part {
-        PhotoCountRecord.Part(id: id, photo: Self.photoName(id), marks: CountMarks.pack(before?.points ?? points), counted: counted,
+        PhotoCountRecord.Part(id: id, photo: Self.photoName(id), marks: CountMarks.pack(before?.points ?? points),
+                              doubts: CountMarks.pack(before?.doubts ?? doubts), counted: counted,
                               asked: unanswered || status == .counting, note: before?.note ?? aiNote ?? note, run: run)
+    }
+
+    /// Запомнить метки перед правкой.
+    mutating func remember() {
+        history.append(Marks(points: points, doubts: doubts))
+        if history.count > 50 { history.removeFirst() }
     }
 
     static func photoName(_ id: UUID) -> String { id.uuidString + ".jpg" }
@@ -222,10 +238,11 @@ struct CountPart: Identifiable {
         var part = parts[index]
         if !part.unanswered || (part.choice != nil && part.choice != choice) { part.run += 1 }
         // Прежние метки (и поправленные руками) — до нового ответа: без связи оплаченный счёт не пропадёт.
-        if part.counted { part.before = CountPart.Before(points: part.points, history: part.history, note: part.aiNote ?? part.note) }
+        if part.counted { part.before = CountPart.Before(points: part.points, doubts: part.doubts, history: part.history, note: part.aiNote ?? part.note) }
         part.choice = choice
         part.status = .counting
         part.points = []
+        part.doubts = []
         part.history = []
         part.note = ""
         part.aiNote = nil
@@ -293,10 +310,11 @@ struct CountPart: Identifiable {
         guard let index = parts.firstIndex(where: { $0.id == id }) else { return false }
         var part = parts[index]
         // Прежние метки остаются за «Отменить»: новый счёт бывает хуже поправленного руками.
-        part.history = part.before.map { Array(($0.history + [$0.points]).suffix(50)) } ?? []
+        part.history = part.before.map { Array(($0.history + [CountPart.Marks(points: $0.points, doubts: $0.doubts)]).suffix(50)) } ?? []
         part.before = nil
         part.aiNote = nil
         part.points = answer.points
+        part.doubts = answer.doubts
         part.note = answer.note
         part.status = .done
         part.counted = true
@@ -330,6 +348,7 @@ struct CountPart: Identifiable {
         let why = SavedFailure(error).text
         if let before = part.before {
             part.points = before.points
+            part.doubts = before.doubts
             part.history = before.history
             part.aiNote = before.note
             part.before = nil
@@ -356,16 +375,27 @@ struct CountPart: Identifiable {
     func tap(at location: CGPoint, radius: CGFloat = 0.025) {
         guard let index = selectedIndex, parts[index].status == .done else { return }
         var part = parts[index]
-        part.history.append(part.points)
-        if part.history.count > 50 { part.history.removeFirst() }
+        part.remember()
         part.points = CountMarks.toggle(part.points, at: location, radius: radius)
+        parts[index] = part
+        Haptics.tap()
+    }
+
+    /// Место под вопросом: «есть» — в счёт, «нет» — убрать.
+    func answer(_ doubt: CGPoint, isThere: Bool, in id: UUID) {
+        guard let index = parts.firstIndex(where: { $0.id == id }), let at = parts[index].doubts.firstIndex(of: doubt) else { return }
+        var part = parts[index]
+        part.remember()
+        part.doubts.remove(at: at)
+        if isThere { part.points.append(doubt) }
         parts[index] = part
         Haptics.tap()
     }
 
     func undo() {
         guard let index = selectedIndex, let last = parts[index].history.popLast() else { return }
-        parts[index].points = last
+        parts[index].points = last.points
+        parts[index].doubts = last.doubts
     }
 
     // MARK: Сохранение

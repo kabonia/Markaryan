@@ -59,5 +59,69 @@ check(PileMaterial.all.prefix(5).map(\.id) == ["sand", "gravel", "soil", "debris
 check(PileMaterial.at(-1).id == "sand" && PileMaterial.at(99).id == "black", "номер вне списка")
 check(PileMaterial.all.allSatisfy { $0.angle > 25 && $0.angle < 45 && $0.density > 0.2 && $0.density < 2 }, "числа похожи на правду")
 
+
+// Обход: кольцо зажигается по дороге и замыкается, прыжок в сторону круга не добавляет.
+var trail = CircleTrail()
+for step in 0...30 { trail.add(Double(step) * 6 * .pi / 180) }
+check(near(trail.share, 0.5, 0.08) && !trail.isClosed, "полкруга: \(trail.share)")
+for step in 30...60 { trail.add(Double(step) * 6 * .pi / 180) }
+check(trail.isClosed && trail.share == 1, "круг замкнулся: \(trail.share)")
+var jump = CircleTrail()
+jump.add(0); jump.add(.pi)
+check(jump.share < 0.1, "отвернули телефон — это не обход")
+var behind = CircleTrail()
+for step in 0...60 { behind.add(-Double(step) * 6 * .pi / 180) }
+check(behind.isClosed, "в другую сторону — тоже круг")
+
+// Точки по низу: круг даёт тот же конус, что обход рулеткой; вытянутая подошва — вал.
+let ring = (0..<24).map { P2(x: ten.span / 2 * cos(Double($0) / 24 * 2 * .pi) + 3, z: ten.span / 2 * sin(Double($0) / 24 * 2 * .pi) - 1) }
+if let round = PileOutline.heap(ring, angle: sand.angle) {
+    check(near(round.volume, 10, 0.07), "10 м³ по точкам: \(round.volume)")
+    check(near(round.height, ten.natural(sand), 0.06), "и высота та же: \(round.height)")
+} else { check(false, "по точкам посчитали") }
+let long = [P2(x: 0, z: 0), P2(x: 8, z: 0), P2(x: 8, z: 3), P2(x: 0, z: 3)]
+if let ridge = PileOutline.heap(long, angle: 34) { check(ridge.volume > 9 && ridge.volume < 13 && near(ridge.area, 24, 0.05), "вал 8 × 3: \(ridge)") } else { check(false, "вал") }
+check(PileOutline.heap([P2(x: 0, z: 0), P2(x: 0.1, z: 0)], angle: 34) == nil, "двух точек мало")
+check(near(PileOutline.area(long), 24), "площадь по краю")
+let mixed = [ring[5], ring[0], ring[17], ring[11], ring[20], ring[8], ring[2], ring[14]]
+check(near(PileOutline.area(PileOutline.ordered(mixed)), 0.9 * PileOutline.area(ring), 0.06), "точки вразнобой — тот же круг")
+
+// Золотая сетка лежит на песке и не вылезает за подошву; купол по точкам — тоже сетка.
+if let heap = MeshMeasure.heap(verts, triangles: tris, seed: P2(x: 0, z: 0)) {
+    let net = PileNet.lines(verts, triangles: tris, toe: heap.toe)
+    check(net.count > 14, "линий хватает: \(net.count)")
+    let all = net.flatMap { $0 }, top = all.map(\.y).max() ?? 0
+    check(near(top, H, 0.12), "сетка доходит до верхушки: \(top) из \(H)")
+    check(all.allSatisfy { ($0.x * $0.x + $0.z * $0.z).squareRoot() < R * 1.2 }, "и не лежит на земле вокруг")
+} else { check(false, "куча есть") }
+check(PileNet.dome(ring, ground: -1.4, angle: 34).flatMap { $0 }.map(\.y).max().map { near($0, -1.4 + ten.natural(sand), 0.1) } == true, "купол по точкам")
+var soup = PileSoup()
+soup.add(verts, faces: tris, around: P2(x: 0, z: 0), inside: 2)
+check(!soup.isEmpty && soup.triangles.count < tris.count && soup.vertices.count < verts.count, "далёкое отбросили")
+check(soup.triangles.allSatisfy { $0.0 < soup.vertices.count && $0.1 < soup.vertices.count && $0.2 < soup.vertices.count }, "номера точек пересчитаны")
+
+// Камера точнее размеров; яму засыпают с запасом на утрамбовку.
+var shot = PileCount.start(.round); shot.scanned = 4.2
+check(shot.volume(sand) == 4.2 && shot.tolerance == 0.1 && near(shot.tons(sand), 6.72), "сняли — считаем по съёмке")
+check(near(PileCount.start(.pit).fill(gravel), 23.4), "18 м³ ямы — 23,4 м³ щебня: \(PileCount.start(.pit).fill(gravel))")
+
+// Накладная по фото: число у единицы, цена сходится с суммой, тонны — в кубы.
+let bill = Waybill.read(["ООО «Карьер» ИНН 2310000000", "Товарная накладная № 118 от 24.12.2026", "1 Песок карьерный 5,0 м3 1 800,00 9 000,00", "Итого 9 000,00"])
+check(bill?.quantity == 5 && bill?.unit == .cubic && bill?.price == 1800, "песок 5 м³ по 1800: \(String(describing: bill))")
+let after = Waybill.read(["Щебень 20-40 м³ 10 2100 21000"])
+check(after?.quantity == 10 && after?.price == 2100, "число после единицы: \(String(describing: after))")
+let tons = Waybill.read(["Кол-во Цена Сумма", "Щебень гранитный 7,5т 1200-00 9000-00"])
+check(tons?.unit == .ton && tons?.quantity == 7.5 && tons?.price == 1200, "слипшиеся тонны: \(String(describing: tons))")
+check(tons.flatMap { $0.cubes(density: 1.5) } == 5 && tons.flatMap { $0.cubePrice(density: 1.5) } == 1800, "7,5 т — 5 м³ по 1800")
+let taxed = Waybill.read(["Песок 10 куб.м 1000 10000 20% 2000 12000"])
+check(taxed?.quantity == 10 && taxed?.price == 1000, "НДС рядом не мешает: \(String(describing: taxed))")
+let truck = Waybill.read(["Кузов 20 м3", "Песок речной 12 м3 1500 18000"])
+check(truck?.quantity == 12, "кузов — не груз: \(String(describing: truck))")
+check(Waybill.read(["Спасибо за покупку", "Тел. 8 900 000-00-00"]) == nil, "не накладная — не выдумываем")
+check(Waybill.read(["Труба 57×3,5 44 шт 1300 57200"], wants: [.piece])?.quantity == 44, "штуки — для счёта труб")
+let short = PileShortage(ordered: 5, counted: 4.2, tolerance: 0.1, cubePrice: 1800)
+check(short.map { near($0.cubes, 0.8) && near($0.money ?? 0, 1440) } == true, "не довезли 0,8 — это 1440 ₽: \(String(describing: short))")
+check(PileShortage(ordered: 5, counted: 4.7, tolerance: 0.1, cubePrice: 1800) == nil, "в пределах точности — не обвиняем")
+
 print(failures == 0 ? "pile tests OK" : "FAILED \(failures)")
 exit(failures == 0 ? 0 : 1)
