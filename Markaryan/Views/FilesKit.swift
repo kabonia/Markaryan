@@ -227,8 +227,11 @@ struct PriceAgeCard: View {
         if let photo = DemoRenders.image("carousel-pile")?.jpegData(compressionQuality: 0.85) {
             _ = SavedResults.write(photo, name: CountPart.photoName(part), .count, id)
         }
-        let saved = PhotoCountRecord.Part(id: part, photo: CountPart.photoName(part), marks: marks, counted: true)
-        SavedResults.save(PhotoCountRecord(id: id, object: AppStore.main().activeProjectID, material: .pipe, detectedName: "Трубы", parts: [saved]))
+        let doubts = Array(marks.suffix(4))
+        marks.removeLast(4)
+        let saved = PhotoCountRecord.Part(id: part, photo: CountPart.photoName(part), marks: marks, doubts: doubts, counted: true)
+        SavedResults.save(PhotoCountRecord(id: id, object: AppStore.main().activeProjectID, material: .pipe, detectedName: "Трубы",
+                                           sizes: .init(diameter: "57", length: "6", price: "260", shell: "3,5", ordered: "56"), parts: [saved]))
         return id
     }
 

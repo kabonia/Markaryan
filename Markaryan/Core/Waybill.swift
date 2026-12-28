@@ -43,20 +43,24 @@ struct Waybill: Equatable, Sendable {
         var height: Double
     }
 
-    /// Надписи → строки таблицы: ячейки одной высоты — через пробел, слева направо. Бумагу часто снимают чуть косо, поэтому
-    /// строка тянется от соседа к соседу, а не меряется от одного уровня.
+    /// Надписи → строки таблицы: ячейки одной высоты — через пробел, слева направо. Бумагу снимают чуть косо: сначала находим
+    /// наклон, при котором больше всего надписей встаёт в ровные ряды.
     static func rows(_ labels: [Label]) -> [String] {
-        var rows: [[Label]] = []
-        for label in labels.sorted(by: { $0.x < $1.x }) {
-            let near = rows.indices.min { a, b in abs((rows[a].last?.y ?? 9) - label.y) < abs((rows[b].last?.y ?? 9) - label.y) }
-            if let near, let last = rows[near].last, abs(last.y - label.y) < max(0.004, min(last.height, label.height) * 0.55) {
-                rows[near].append(label)
-            } else {
-                rows.append([label])
-            }
+        guard labels.count > 1 else { return labels.map(\.text) }
+        let usual = labels.map(\.height).sorted()[labels.count / 2], near = max(0.003, usual * 0.45)
+        func level(_ label: Label, _ tilt: Double) -> Double { label.y - tilt * label.x }
+        var best = (score: -1.0, tilt: 0.0)
+        for step in -20...20 {
+            let tilt = Double(step) * 0.005, sorted = labels.map { level($0, tilt) }.sorted()
+            // Соседи по высоте, стоящие почти вровень: ровнее — больше очков; прямой кадр при равных выигрывает.
+            let score = zip(sorted, sorted.dropFirst()).reduce(0) { $0 + max(0, 1 - ($1.1 - $1.0) / near) } - abs(tilt) * 0.5
+            if score > best.score { best = (score, tilt) }
         }
-        func level(_ row: [Label]) -> Double { row.map(\.y).reduce(0, +) / Double(row.count) }
-        return rows.sorted { level($0) < level($1) }.map { $0.map(\.text).joined(separator: " ") }
+        var rows: [[Label]] = []
+        for label in labels.sorted(by: { level($0, best.tilt) < level($1, best.tilt) }) {
+            if let last = rows.last?.last, level(label, best.tilt) - level(last, best.tilt) < near { rows[rows.count - 1].append(label) } else { rows.append([label]) }
+        }
+        return rows.map { $0.sorted { $0.x < $1.x }.map(\.text).joined(separator: " ") }
     }
 
     /// `rows` — строки накладной сверху вниз; ячейки одной строки — через пробел. `wants` — что ищем: у кучи — кубы и тонны,

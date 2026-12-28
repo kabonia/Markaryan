@@ -469569,7 +469569,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El hueco es distinto: pida la ventana según el hueco, no según el plano."
+            "value": "El hueco es distinto: pide la ventana según el hueco, no según el plano."
           }
         },
         "zh-Hans": {
@@ -469615,7 +469615,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Amplíe el hueco o elija una puerta de %@."
+            "value": "Amplía el hueco o elige una puerta de %@."
           }
         },
         "zh-Hans": {
@@ -469684,7 +469684,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quedará una holgura alrededor de la puerta de %@: ciérrela antes de montarla."
+            "value": "Quedará una holgura alrededor de la puerta de %@: ciérrala antes de montarla."
           }
         },
         "zh-Hans": {
@@ -469753,7 +469753,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La pared es %@ más larga que en el plano: pídalo más ancho o tape la holgura con un listón."
+            "value": "La pared es %@ más larga que en el plano: pídelo más ancho o tapa la holgura con un listón."
           }
         },
         "zh-Hans": {
@@ -470328,7 +470328,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay sitio libre cerca: elija otra pared"
+            "value": "No hay sitio libre cerca: elige otra pared"
           }
         },
         "zh-Hans": {
@@ -470351,7 +470351,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muévase %@ a la izquierda"
+            "value": "Muévete %@ a la izquierda"
           }
         },
         "zh-Hans": {
@@ -470374,7 +470374,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muévase %@ a la derecha"
+            "value": "Muévete %@ a la derecha"
           }
         },
         "zh-Hans": {
@@ -470397,7 +470397,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suba %@"
+            "value": "Sube %@"
           }
         },
         "zh-Hans": {
@@ -470420,7 +470420,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baje %@"
+            "value": "Baja %@"
           }
         },
         "zh-Hans": {
@@ -470443,7 +470443,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esto se basa en su foto. Antes de taladrar, compruebe con un detector."
+            "value": "Esto se basa en tu foto. Antes de taladrar, comprueba con un detector."
           }
         },
         "zh-Hans": {
@@ -470742,7 +470742,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Actívela para la app en los Ajustes del iPhone y vuelva aquí."
+            "value": "Actívala para la app en los Ajustes del iPhone y vuelve aquí."
           }
         },
         "zh-Hans": {
@@ -471018,7 +471018,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se encontraron artículos parecidos con precio. Muestre el objeto desde otro lado."
+            "value": "No se encontraron artículos parecidos con precio. Muestra el objeto desde otro lado."
           }
         },
         "zh-Hans": {
@@ -471087,7 +471087,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar por su cuenta"
+            "value": "Buscar por tu cuenta"
           }
         },
         "zh-Hans": {
@@ -471133,7 +471133,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte al borde del estante: debe cruzar el centro de la imagen"
+            "value": "Apunta al borde del estante: debe cruzar el centro de la imagen"
           }
         },
         "zh-Hans": {
@@ -471156,7 +471156,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suba el extremo izquierdo %@"
+            "value": "Sube el extremo izquierdo %@"
           }
         },
         "zh-Hans": {
@@ -471179,7 +471179,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suba el extremo derecho %@"
+            "value": "Sube el extremo derecho %@"
           }
         },
         "zh-Hans": {
@@ -471225,7 +471225,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La cámara tiene una precisión de unos 0,3°. Al fijarlo, apoye el teléfono en el estante."
+            "value": "La cámara tiene una precisión de unos 0,3°. Al fijarlo, apoya el teléfono en el estante."
           }
         },
         "zh-Hans": {
@@ -471271,7 +471271,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte a un estante: indica qué extremo subir"
+            "value": "Apunta a un estante: indica qué extremo subir"
           }
         },
         "zh-Hans": {
@@ -471386,7 +471386,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leímos: %@. Escriba el tamaño y la longitud y lo pasamos a unidades."
+            "value": "Leímos: %@. Escribe el tamaño y la longitud y lo pasamos a unidades."
           }
         },
         "zh-Hans": {
@@ -471432,7 +471432,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Primero responda sobre las marcas rojas"
+            "value": "Primero responde sobre las marcas rojas"
           }
         },
         "zh-Hans": {
@@ -471478,7 +471478,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque un lugar vacío para añadir una marca y la marca para quitarla. Amplíe con dos dedos: cada una muestra su número."
+            "value": "Toca un lugar vacío para añadir una marca y la marca para quitarla. Amplía con dos dedos: cada una muestra su número."
           }
         },
         "zh-Hans": {
@@ -471731,7 +471731,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte al fondo del hoyo"
+            "value": "Apunta al fondo del hoyo"
           }
         },
         "zh-Hans": {
@@ -471754,7 +471754,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte a la cima del montón"
+            "value": "Apunta a la cima del montón"
           }
         },
         "zh-Hans": {
@@ -471777,7 +471777,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ve ni montón ni hoyo. Muestre también el suelo alrededor"
+            "value": "No se ve ni montón ni hoyo. Muestra también el suelo alrededor"
           }
         },
         "zh-Hans": {
@@ -471800,7 +471800,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Calculando… Mantenga en pantalla el montón y el suelo de alrededor"
+            "value": "Calculando… Mantén en pantalla el montón y el suelo de alrededor"
           }
         },
         "zh-Hans": {
@@ -471823,7 +471823,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Camine despacio alrededor: cada paso mejora la precisión"
+            "value": "Camina despacio alrededor: cada paso mejora la precisión"
           }
         },
         "zh-Hans": {
@@ -471846,7 +471846,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte al borde del hoyo y ponga un punto"
+            "value": "Apunta al borde del hoyo y pon un punto"
           }
         },
         "zh-Hans": {
@@ -471869,7 +471869,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte al suelo al pie del montón y ponga un punto"
+            "value": "Apunta al suelo al pie del montón y pon un punto"
           }
         },
         "zh-Hans": {
@@ -471892,7 +471892,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Camine alrededor y ponga un punto cada dos o tres pasos"
+            "value": "Camina alrededor y pon un punto cada dos o tres pasos"
           }
         },
         "zh-Hans": {
@@ -472076,7 +472076,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "dé la vuelta con el iPhone: los metros cúbicos suben en pantalla"
+            "value": "da la vuelta con el iPhone: los metros cúbicos suben en pantalla"
           }
         },
         "zh-Hans": {
@@ -472099,7 +472099,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "ponga puntos al pie: los metros cúbicos salen al momento"
+            "value": "pon puntos al pie: los metros cúbicos salen al momento"
           }
         },
         "zh-Hans": {
@@ -472352,7 +472352,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Según su escaneo de la habitación."
+            "value": "Según tu escaneo de la habitación."
           }
         },
         "zh-Hans": {
@@ -472375,7 +472375,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte a la esquina izquierda de la pared, junto al suelo"
+            "value": "Apunta a la esquina izquierda de la pared, junto al suelo"
           }
         },
         "zh-Hans": {
@@ -472421,7 +472421,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Paredes lisas? Toque la habitación y señale la pared usted mismo"
+            "value": "¿Paredes lisas? Toca la habitación y señala la pared tú mismo"
           }
         },
         "zh-Hans": {
@@ -472444,7 +472444,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muestre dos paredes a la cámara y sabrá dónde está"
+            "value": "Muestra dos paredes a la cámara y sabrá dónde estás"
           }
         },
         "zh-Hans": {
@@ -472467,7 +472467,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte a una pared, puerta o ventana"
+            "value": "Apunta a una pared, puerta o ventana"
           }
         },
         "zh-Hans": {
@@ -472559,7 +472559,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "aún sin comparar: muéstrela entera a la cámara"
+            "value": "aún sin comparar: muéstrala entera a la cámara"
           }
         },
         "zh-Hans": {
@@ -472645,7 +472645,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remark saved"
+            "value": "Issue saved"
           }
         },
         "es": {
@@ -472789,7 +472789,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elija un diseño de la habitación y comprobaremos también los muebles: armario, cocina, cama."
+            "value": "Elige un diseño de la habitación y comprobaremos también los muebles: armario, cocina, cama."
           }
         },
         "zh-Hans": {
@@ -472950,7 +472950,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte al lugar y haga la foto"
+            "value": "Apunta al lugar y haz la foto"
           }
         },
         "zh-Hans": {
@@ -472973,7 +472973,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Haga la foto: el lugar puede escribirse con palabras"
+            "value": "Haz la foto: el lugar puede escribirse con palabras"
           }
         },
         "zh-Hans": {
@@ -473042,7 +473042,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque una marca"
+            "value": "Toca una marca"
           }
         },
         "zh-Hans": {
@@ -473111,7 +473111,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "delante de usted"
+            "value": "delante de ti"
           }
         },
         "zh-Hans": {
@@ -473220,7 +473220,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remark %lld: the “after” photo is saved"
+            "value": "Issue %lld: the “after” photo is saved"
           }
         },
         "es": {
@@ -473289,7 +473289,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI will compare the two photos. If everything is fixed, the remark closes by itself."
+            "value": "AI will compare the two photos. If everything is fixed, the issue closes by itself."
           }
         },
         "es": {
@@ -473364,7 +473364,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Véalo usted mismo: puede mover la cortinilla de la foto."
+            "value": "Compruébalo: puedes mover la cortinilla de la foto."
           }
         },
         "zh-Hans": {
@@ -473387,7 +473387,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La foto no se abrió. Haga de nuevo la foto «después»."
+            "value": "La foto no se abrió. Haz de nuevo la foto «después»."
           }
         },
         "zh-Hans": {
@@ -473433,7 +473433,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "levante el teléfono: marcas en las paredes: %lld"
+            "value": "levanta el teléfono: marcas en las paredes: %lld"
           }
         },
         "zh-Hans": {
@@ -473496,7 +473496,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fixed — the remark is closed"
+            "value": "Fixed — the issue is closed"
           }
         },
         "es": {
@@ -473525,7 +473525,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La longitud no coincide con el plano. Compruebe la pared y señale de nuevo las esquinas"
+            "value": "La longitud no coincide con el plano. Comprueba la pared y señala de nuevo las esquinas"
           }
         },
         "zh-Hans": {
@@ -473640,7 +473640,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte al suelo en la esquina"
+            "value": "Apunta al suelo en la esquina"
           }
         },
         "zh-Hans": {
@@ -473686,7 +473686,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "apunte el iPhone: en el círculo verá su foto de antes del acabado"
+            "value": "apunta el iPhone: en el círculo verás tu foto de antes del acabado"
           }
         },
         "zh-Hans": {
@@ -473709,7 +473709,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque un punto del dibujo: diremos qué hay cerca y hacia dónde moverse."
+            "value": "Toca un punto del dibujo: diremos qué hay cerca y hacia dónde moverte."
           }
         },
         "zh-Hans": {
@@ -473755,7 +473755,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mueva la lupa con el dedo. Toque la pared y diremos qué hay cerca"
+            "value": "Mueve la lupa con el dedo. Toca la pared y diremos qué hay cerca"
           }
         },
         "zh-Hans": {
@@ -473778,7 +473778,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Póngase donde se hizo la foto: la ventana y las esquinas deben coincidir"
+            "value": "Ponte donde se hizo la foto: la ventana y las esquinas deben coincidir"
           }
         },
         "zh-Hans": {
@@ -473801,7 +473801,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apunte el iPhone a la pared"
+            "value": "Apunta el iPhone a la pared"
           }
         },
         "zh-Hans": {
@@ -473916,7 +473916,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marque en la foto los cables y las tuberías para ver a qué distancia están."
+            "value": "Marca en la foto los cables y las tuberías para ver a qué distancia están."
           }
         },
         "zh-Hans": {
@@ -473962,7 +473962,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pase el dedo a lo largo del cable o la tubería, una línea cada vez."
+            "value": "Pasa el dedo a lo largo del cable o la tubería, una línea cada vez."
           }
         },
         "zh-Hans": {
@@ -474077,7 +474077,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo leer la cantidad. Haga la foto recta y con luz, o escríbala."
+            "value": "No se pudo leer la cantidad. Haz la foto recta y con luz, o escríbela."
           }
         },
         "zh-Hans": {

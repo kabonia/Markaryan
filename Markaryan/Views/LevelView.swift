@@ -51,8 +51,9 @@ struct LevelView: View {
         .animation(calm ? nil : .easeOut(duration: 0.2), value: model.turn)
         .animation(calm ? nil : .easeOut(duration: 0.2), value: panel)
         .animation(.easeOut(duration: 0.18), value: isGreen)
-        .fullScreenCover(isPresented: $looking) { LevelCameraView() }
-        .onChange(of: looking) { _, on in model.setActive(!on) }
+        // Камера сама держит экран включённым: свой датчик будим, когда она уже закрылась.
+        .fullScreenCover(isPresented: $looking, onDismiss: { model.setActive(true) }) { LevelCameraView() }
+        .onChange(of: looking) { _, on in if on { model.setActive(false) } }
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()

@@ -1081,17 +1081,17 @@ check(CallTopic.list(id: nil, name: "Лена", works: askBook, now: t0, calenda
 // Метка на стене: место помнится, пока не сменили комнату или стену; прежние записи открываются.
 var pinned = RemarkDraft(title: "Скол на плитке", roomID: id(700), room: "Ванная")
 (pinned.wall, pinned.spot) = (0, WallSpot(along: 0.404, up: 0.8167))
-var pinBook = ObjectWorks()
-let chipMark = pinBook.add(pinned, at: t0)
+var spotBook = ObjectWorks()
+let chipMark = spotBook.add(pinned, at: t0)
 check(chipMark.spot == WallSpot(along: 0.4, up: 0.82) && chipMark.wall == 0, "место — до сантиметра: \(String(describing: chipMark.spot))")
 let reread = try! JSONDecoder().decode(Remark.self, from: JSONEncoder().encode(chipMark))
 check(reread == chipMark, "место сохраняется")
 var again = RemarkDraft(chipMark); again.title = "Скол"
-pinBook.edit(chipMark.id, with: again, at: t0 + 1)
-check(pinBook.remark(chipMark.id)?.spot != nil, "поправили слова — метка на месте")
+spotBook.edit(chipMark.id, with: again, at: t0 + 1)
+check(spotBook.remark(chipMark.id)?.spot != nil, "поправили слова — метка на месте")
 again.roomID = id(701)
-pinBook.edit(chipMark.id, with: again, at: t0 + 2)
-check(pinBook.remark(chipMark.id)?.spot == nil && pinBook.remark(chipMark.id)?.wall == nil, "другая комната — другой метки нет")
+spotBook.edit(chipMark.id, with: again, at: t0 + 2)
+check(spotBook.remark(chipMark.id)?.spot == nil && spotBook.remark(chipMark.id)?.wall == nil, "другая комната — другой метки нет")
 
 // Два фото сравнили: точно исправлено — закрылось само, иначе решает человек.
 func verdict(_ text: String) -> FixVerdict { try! JSONDecoder().decode(FixVerdict.self, from: Data(text.utf8)) }

@@ -473,7 +473,8 @@ private struct LensLayer: UIViewRepresentable {
             host.ring.path = CGPath(ellipseIn: circle, transform: nil)
             guard let screen = stage?.screen, let n = pin?.warp(screen)?.layer(size) else { host.photo.isHidden = true; return }
             host.photo.isHidden = false
-            let v = n.map { CGFloat($0) }
+            // К единице приводим всё, кроме глубины: слой плоский.
+            let unit = abs(n[15]) > 1e-9 ? n[15] : 1, v = n.enumerated().map { CGFloat($0.offset == 10 ? 1 : $0.element / unit) }
             var way = CATransform3DIdentity
             (way.m11, way.m12, way.m13, way.m14) = (v[0], v[1], v[2], v[3])
             (way.m21, way.m22, way.m23, way.m24) = (v[4], v[5], v[6], v[7])

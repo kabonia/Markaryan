@@ -966,7 +966,7 @@ struct PhotoCaptureView: View {
                 Text("Подгоните рамку под предмет — потяните за края.").modifier(CaptureHint())
                 captureButton("Начать скан предмета") { s.startCapturing() }
             case .capturing where isClosed(s):
-                RingClosedCard(again: { orbit.reset(); rounds += 1; s.beginNewScanPass() }, build: { s.finish() }).id(rounds)
+                RingClosedCard(again: { orbit.reset(); rounds += 1; s.beginNewScanPass() }, build: { if s.state == .capturing { s.finish() } }).id(rounds)
             case .capturing:
                 if !model.area {
                     TrailRing(trail: orbit.trail, size: 96).padding(10).background(Theme.darkGlass, in: Circle())
@@ -1928,6 +1928,42 @@ extension PhotoScanStore {
         g.materials = [s, m]
         let scene = SCNScene()
         scene.rootNode.addChildNode(SCNNode(geometry: g))
+        _ = scene.write(to: model(id), options: nil, delegate: nil, progressHandler: nil)
+        save(item)
+        return item
+    }
+
+    /// Кресло из брусков: сиденье, спинка, подлокотники — 78 × 82 × 74 см.
+    static let chairParts: [(size: SIMD3<Double>, at: SIMD3<Double>)] = [
+        (SIMD3(0.78, 0.30, 0.82), SIMD3(0, 0.27, 0)), (SIMD3(0.78, 0.44, 0.16), SIMD3(0, 0.52, -0.33)),
+        (SIMD3(0.12, 0.20, 0.82), SIMD3(-0.33, 0.52, 0)), (SIMD3(0.12, 0.20, 0.82), SIMD3(0.33, 0.52, 0)), (SIMD3(0.70, 0.12, 0.74), SIMD3(0, 0.06, 0)),
+    ]
+    static var chair: [P3] {
+        chairParts.flatMap { part in
+            [-0.5, 0.5].flatMap { x in [-0.5, 0.5].flatMap { y in [-0.5, 0.5].map { z in P3(x: part.at.x + part.size.x * x, y: part.at.y + part.size.y * y, z: part.at.z + part.size.z * z) } } }
+        }
+    }
+
+    /// Демо для снимков экрана: кресло с рамкой и похожие вещи.
+    static func sampleItem() -> PhotoScanItem {
+        let id = UUID(uuidString: "00000000-0000-0000-0000-00000000D3D1")!
+        let item = PhotoScanItem(id: id, title: "Кресло", area: false, createdAt: Date())
+        SimilarNote(name: "Кресло мягкое, серое", goods: [
+            SimilarGood(title: "Кресло Осло, серый велюр", url: "https://hoff.ru/", price: 21_990, shop: "Hoff", width: 80, depth: 82, height: 76),
+            SimilarGood(title: "Кресло Норд", url: "https://www.divan.ru/", price: 18_400, shop: "Divan.ru", width: 76, depth: 80, height: 82),
+            SimilarGood(title: "Кресло для отдыха", url: "https://www.ozon.ru/", price: 14_900, shop: "Ozon"),
+        ], city: "Москва").save(id)
+        guard !FileManager.default.fileExists(atPath: model(id).path) else { return item }
+        let scene = SCNScene(), cloth = SCNMaterial()
+        cloth.diffuse.contents = UIColor(red: 0.55, green: 0.57, blue: 0.60, alpha: 1)
+        cloth.roughness.contents = 0.9
+        for part in chairParts {
+            let box = SCNBox(width: CGFloat(part.size.x), height: CGFloat(part.size.y), length: CGFloat(part.size.z), chamferRadius: 0.03)
+            box.firstMaterial = cloth
+            let node = SCNNode(geometry: box)
+            node.simdPosition = SIMD3<Float>(Float(part.at.x), Float(part.at.y), Float(part.at.z))
+            scene.rootNode.addChildNode(node)
+        }
         _ = scene.write(to: model(id), options: nil, delegate: nil, progressHandler: nil)
         save(item)
         return item

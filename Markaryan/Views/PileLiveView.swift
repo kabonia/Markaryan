@@ -129,8 +129,10 @@ import RealityKit
     /// Точка под прицелом на земле (или на самой куче — `any`).
     private func ground(any: Bool) -> P3? {
         guard let stage, let view = stage.view else { return nil }
-        let side: ARRaycastQuery.TargetAlignment = any ? .any : .horizontal
-        if let hit = view.raycast(from: stage.middle, allowing: .existingPlaneGeometry, alignment: .horizontal).first ?? view.raycast(from: stage.middle, allowing: .estimatedPlane, alignment: side).first {
+        // Прицел на куче: ровная земля нашлась бы за ней, поэтому сначала — сама поверхность под прицелом.
+        let near = view.raycast(from: stage.middle, allowing: .estimatedPlane, alignment: any ? .any : .horizontal).first
+        let flat = view.raycast(from: stage.middle, allowing: .existingPlaneGeometry, alignment: .horizontal).first
+        if let hit = any ? near ?? flat : flat ?? near {
             let p = CameraStage.wide(hit.worldTransform.columns.3)
             return P3(x: p.x, y: p.y, z: p.z)
         }
@@ -210,7 +212,7 @@ struct PileLiveView: View {
         .helperScreen("Сколько кубов в куче")
     }
 
-    private var icon: String { look.hasMesh && look.isOn ? "arrow.triangle.capturepath" : "scope" }
+    private var icon: String { look.hasMesh && look.isOn ? "arrow.triangle.2.circlepath" : "scope" }
 
     private var hint: String? {
         if look.hasMesh {
