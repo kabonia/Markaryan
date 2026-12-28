@@ -977,9 +977,11 @@ struct StudioRenderRun {
         }
         let screen = view.bounds.size
         let frame = StudioAspectFrame.rect(aspect: aspect, in: screen, insets: studio.stageInsets)
+        let shooter = frameCamera(camera, screen: screen, frame: frame)
+        if let lens = shooter.camera { StudioLook.plain(lens) }
         if camera.camera?.usesOrthographicProjection != true, let device = view.device ?? MTLCreateSystemDefaultDevice(),
            let passes = await LockedShots.captureAsync(rig: SketchRig(scene: studio.scene, device: device), scene: studio.scene,
-                                                       from: frameCamera(camera, screen: screen, frame: frame),
+                                                       from: shooter,
                                                        size: aspect.size(long: 2048), interior: interior, hidden: [studio.marker]) {
             return passes
         }

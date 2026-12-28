@@ -317,6 +317,8 @@ struct StudioFinishPanel: View {
     let close: (() -> Void)?
     /// false — без заголовка «Отделка»: вкладка «Отделка» нижнего листа студии (заголовок — сама вкладка).
     var showsHeader = true
+    /// Полоса внизу после касания пола или стены (`StudioSurfaceStrip`): только цена и образцы в ряд.
+    var strip = false
     @ObservedObject private var materials = UserMaterialStore.shared
     /// Свои цвета стен.
     @AppStorage(OwnPaints.key) private var ownPaints = ""
@@ -347,6 +349,40 @@ struct StudioFinishPanel: View {
     }
 
     var body: some View {
+        Group { if strip { row } else { panel } }
+            .sheet(item: $adding) { start in AddOwnSheet(start: start) { lay($0) } }
+    }
+
+    /// Образцы в ряд: «Добавить своё» первым, дальше — что подходит этой поверхности.
+    private var row: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(priceLine).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).monospacedDigit()
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    Button { Haptics.tap(); adding = ownStart } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "camera").font(.system(size: 22, weight: .medium)).foregroundStyle(Theme.ink)
+                                .frame(width: Self.stripTile - 8, height: Self.stripTile - 8)
+                                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(4)
+                            Text("Снять свой").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary)
+                                .lineLimit(2).multilineTextAlignment(.center).frame(minHeight: 34, alignment: .top)
+                        }
+                        .frame(width: Self.stripTile)
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityLabel(Text(ownTitle.tr))
+                    swatches
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(height: 146)
+        }
+    }
+
+    private static let stripTile: CGFloat = 88
+
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             if showsHeader {
                 StudioPanelHeader(title: "Отделка" + (allRooms ? "" : (room.map { " · " + $0.plan.name.tr } ?? "")), close: close)
@@ -389,7 +425,6 @@ struct StudioFinishPanel: View {
                 }
             }
         }
-        .sheet(item: $adding) { start in AddOwnSheet(start: start) { lay($0) } }
     }
 
     // MARK: «Добавить своё»
@@ -583,15 +618,20 @@ struct StudioFinishPanel: View {
     }
 
     /// Заголовок группы образцов во всю ширину сетки. Строки — русские ключи.
-    private func gridHeader(_ title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private func gridHeader(_ title: String, detail: String) -> some View {
+        if strip {
+            // В полосе заголовки не нужны: краска — кругом, рисунок — квадратом.
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
     }
 
     /// Третья строка образца: на сколько изменится смета (материал с запасом и работа) — «+12 400 ₽», «−3 100 ₽»;
@@ -621,6 +661,7 @@ struct StudioFinishPanel: View {
                         .frame(maxWidth: .infinity)
                 }
             }
+            .frame(width: strip ? Self.stripTile : nil)
         }
         .buttonStyle(.pressScale)
         .accessibilityElement(children: .ignore)
@@ -628,6 +669,47 @@ struct StudioFinishPanel: View {
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
+}
+
+/// Коснулись пола, стены или потолка в 3D: материалы этой поверхности полосой внизу, меняется сразу. Комната видна целиком.
+struct StudioSurfaceStrip: View {
+    @ObservedObject var studio: ProStudioController
+    let pick: ProStudioController.SurfacePick
+    /// Вся «Отделка»: все комнаты разом, плинтус, кисть.
+    let all: () -> Void
+    /// Меню комнаты: название, размеры, удалить.
+    let room: () -> Void
+    let done: () -> Void
+
+    private var title: String {
+        let name = studio.rooms.indices.contains(pick.room) ? " · " + studio.rooms[pick.room].plan.name.tr : ""
+        return studio.surfaceName(pick.surface).tr + name
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(verbatim: title).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                Menu {
+                    Button(action: all) { Label("Вся отделка", systemImage: "paintbrush") }
+                    Button(action: room) { Label("Комната: название и размеры", systemImage: "square.dashed") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink)
+                        .frame(width: 46, height: 46).background(Theme.panelRaised, in: Circle())
+                }
+                .accessibilityLabel(Text("Ещё"))
+                StudioDoneButton(action: done)
+            }
+            .padding(.horizontal, 20)
+            StudioFinishPanel(studio: studio, close: nil, showsHeader: false, strip: true)
+        }
+        .padding(.top, 14).padding(.bottom, 10)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 18, y: -2)
+        .padding(.horizontal, 8).padding(.bottom, 4)
+    }
 }
 
 /// Картинка образца отделки: квадрат во всю ширину колонки (у краски — круг), рамка выбранного.

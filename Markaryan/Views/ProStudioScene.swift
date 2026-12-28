@@ -108,7 +108,14 @@ final class StudioLabels: ObservableObject {
 @MainActor
 final class ProStudioController: NSObject, ObservableObject {
     struct Selection: Equatable { var room: Int; var item: Int }
-    struct ScreenLabel: Equatable { var text: String; var point: CGPoint }
+    struct ScreenLabel: Equatable {
+        var text: String
+        var point: CGPoint
+        /// Подсказка о месте предмета: true — удобно, false — мешает; nil — просто размер.
+        var good: Bool?
+    }
+    /// Коснулись пола, стены или потолка в 3D: внизу встают материалы именно этой поверхности (`StudioSurfaceStrip`).
+    struct SurfacePick: Equatable { var room: Int; var surface: AssistantSurface }
 
     enum Mode: String, CaseIterable, Identifiable {
         case inside, outside, plan
@@ -185,6 +192,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
     @Published var outTool: OutTool = .facade { didSet { twin?.showNorth(outTool == .sun) } }
     @Published var selection: Selection? { didSet { selectionChanged(from: oldValue) } }
+    @Published var surfacePick: SurfacePick? { didSet { if surfacePick != oldValue { refreshMarkers() } } }
     @Published var focus = 0 { didSet { if focus != oldValue { refreshLanding() }; refreshMarkers() } }
     @Published var measureKind: MeasureKind = .length { didSet { clearMeasure() } }
     @Published private(set) var measure: [SIMD3<Float>] = []
@@ -192,6 +200,11 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published private(set) var areaRoom: Int?
     let labels = StudioLabels()
     private var dragText: String?
+    /// Пока предмет ведут — что с ним не так на этом месте: «Дверца не откроется», «Проход 55 см — узко». nil — всё хорошо.
+    @Published private(set) var dragHint: PlacementHint?
+    /// Когда подсказку считали в последний раз: чаще восьми раз в секунду не нужно.
+    private var dragHintAt = 0.0
+    private var dragSpace: LayoutSpace?
     /// Предмет, каким он был, когда его взял палец: от него считаются привязки (отвели от стены — поворот прежний, как на плане).
     private var itemDragBase: DesignFurniture?
     /// Где палец взял предмет: высота точки касания и сдвиг от неё до середины предмета — предмет идёт за пальцем.
@@ -314,6 +327,8 @@ final class ProStudioController: NSObject, ObservableObject {
     let camera = SCNNode()
     /// Своё управление камерой: вращение, сдвиг, щипок к точке, инерция, упоры (StudioCameraRig.swift).
     let cameraRig = StudioCameraRig()
+    /// Качество картинки: полное у всех, медленно рисуется — само ступенью ниже (`SceneQuality`).
+    private(set) lazy var quality = SceneQualityWatch { [weak self] level in self?.showQuality(level) }
     /// Дом снаружи: свой обмер или пример.
     @Published private(set) var twin: TwinSceneController?
     @Published private(set) var twinIsSample: Bool
@@ -504,6 +519,7 @@ final class ProStudioController: NSObject, ObservableObject {
         camera.camera?.zNear = 0.05
         camera.camera?.zFar = 400
         camera.name = "studioCamera"
+        if let lens = camera.camera { StudioLook.apply(quality.level, to: lens) }
         scene.rootNode.addChildNode(camera)
         groundShadow.name = "studioGroundShadow"
         scene.rootNode.addChildNode(groundShadow)
@@ -602,10 +618,18 @@ final class ProStudioController: NSObject, ObservableObject {
         SCNTransaction.commit()
     }
 
+    /// Ступень качества — камере и сглаживанию.
+    private func showQuality(_ level: SceneQuality) {
+        if let lens = camera.camera { StudioLook.apply(level, to: lens, eye: eyeLevelInside) }
+        let smoothing = StudioLook.smoothing(level)
+        if let view, view.antialiasingMode != smoothing { view.antialiasingMode = smoothing }
+    }
+
     private func updateEyeLevel() {
         let wanted = eyeLevelWanted()
         guard wanted != eyeLevelInside else { return }
         eyeLevelInside = wanted
+        showQuality(quality.level)
         if !wanted {
             // Камеру подняли от двери сами (ползунок, щипок, вращение): комната двери — снова в разрезе, как все,
             // а не закрытая коробка со стенами и потолком; чип «От двери» гаснет.
@@ -954,6 +978,7 @@ final class ProStudioController: NSObject, ObservableObject {
         self.view = view
         view.scene = scene
         view.pointOfView = camera
+        view.antialiasingMode = StudioLook.smoothing(quality.level)
         view.defaultCameraController.target = pivot
         frameIfNeeded()
         if mode == .inside { riseWallsIfNeeded() }
@@ -969,6 +994,7 @@ final class ProStudioController: NSObject, ObservableObject {
         if mode == .outside || old == .outside { selection = nil }
         clearMeasure()
         brush = false
+        surfacePick = nil
         // 3D не перестраивается ради 2D: план рисует свой холст. Перестройка — только при входе/выходе «Снаружи».
         if old == .outside, mode != .outside { buildRooms() }
         // 2D ↔ 3D: камера перелетает «сверху» в перспективу и обратно, при первом входе стены поднимаются.
@@ -1566,6 +1592,7 @@ final class ProStudioController: NSObject, ObservableObject {
         if wholeHouse, houseTap(point) { return }
         if let hit = furniture(at: point), rooms.indices.contains(hit.room), rooms[hit.room].furniture.indices.contains(hit.item) {
             Haptics.tap()
+            surfacePick = nil
             focus = hit.room
             selection = hit
             if tool != .select { tool = .select; selection = hit }
@@ -1573,7 +1600,18 @@ final class ProStudioController: NSObject, ObservableObject {
         }
         let hadSelection = selection != nil
         selection = nil
-        if let scanned = scannedHit(at: point), adoptScanned(room: scanned.room, near: scanned.point) { return }
+        if let scanned = scannedHit(at: point), adoptScanned(room: scanned.room, near: scanned.point) { surfacePick = nil; return }
+        // Пол, стена или потолок: материалы этой поверхности — сразу под рукой; по ней же ещё раз — убрать их. Был выбран
+        // предмет — это касание только снимает выбор.
+        if !hadSelection, onSurface, let hit = surfaceHit(at: point) {
+            let pick = SurfacePick(room: hit.room, surface: hit.surface)
+            Haptics.tap()
+            focus = hit.room
+            finishSurface = hit.surface
+            surfacePick = surfacePick == pick ? nil : pick
+            return
+        }
+        surfacePick = nil
         guard let p = floorPoint(point), let r = room(at: p) else { return }
         let now = CACurrentMediaTime()
         floorTap = (r, now)
@@ -1693,8 +1731,37 @@ final class ProStudioController: NSObject, ObservableObject {
         } else {
             dragText = String(format: "до стены %@".tr, StudioPrefs.shared.units.length(Self.wallGap(moved, plan: room.plan)))
         }
+        if itemDragOrigin == nil { notePlace(moved, in: s) }
         refreshMarkers()
         if ended { finishDrag() }
+    }
+
+    /// Удобно ли предмету на этом месте — пока его ведут, а не только когда отпустили.
+    private func notePlace(_ item: DesignFurniture, in s: Selection) {
+        let now = CACurrentMediaTime()
+        guard now - dragHintAt > 0.12 else { return }
+        dragHintAt = now
+        guard let host = hostRoom(of: item, in: s.room), host == s.room, let proposal = rooms[host].proposal else { dragHint = nil; return }
+        let plan = rooms[host].plan
+        // Стены, пока ведут предмет, не меняются — считаем их один раз на жест.
+        let space = dragSpace ?? LayoutSpace(plan: plan)
+        dragSpace = space
+        let hint = PlacementHint.of(s.item, space: space, furniture: proposal.placed(in: plan).furniture)
+        guard hint != dragHint else { return }
+        // Стало тесно — короткая дрожь: видно и рукой, а не только глазами.
+        if let hint, !hint.good, dragHint?.good != false { Haptics.warning() }
+        dragHint = hint
+    }
+
+    /// Подсказка о месте словами: «Проход 90 см — удобно».
+    static func words(_ hint: PlacementHint) -> String {
+        hint.centimetres.map { String(format: hint.key.tr, $0) } ?? hint.key.tr
+    }
+
+    /// Что сказать о месте, где предмет стоит сейчас.
+    func placeHint(_ s: Selection) -> PlacementHint? {
+        guard rooms.indices.contains(s.room), let proposal = rooms[s.room].proposal else { return nil }
+        return PlacementHint.of(s.item, plan: rooms[s.room].plan, furniture: proposal.placed(in: rooms[s.room].plan).furniture)
     }
 
     /// Комната, где стоит середина предмета (координаты комнаты `room`): своя, другая этажа или nil — мимо комнат.
@@ -1778,6 +1845,8 @@ final class ProStudioController: NSObject, ObservableObject {
         guard dragging else { return }
         dragging = false
         dragText = nil
+        dragHint = nil
+        dragSpace = nil
         let base = itemDragBase
         itemDragBase = nil
         itemDragGrab = nil
@@ -2304,7 +2373,19 @@ final class ProStudioController: NSObject, ObservableObject {
 
     /// Кисть отделки в 3D: касание пола, стены или потолка — последний выбранный материал этой поверхности.
     func paint(at point: CGPoint) -> Bool {
-        guard let view else { return false }
+        guard let hit = surfaceHit(at: point) else { return false }
+        finishSurface = hit.surface
+        guard applyLastFinish(hit.surface, room: hit.room) else { return false }
+        Haptics.tap()
+        return true
+    }
+
+    /// Касание поверхности открывает её материалы: в 3D комнат, а не у «Дома с улицы» и не в «Рендере».
+    private var onSurface: Bool { followsViewPrefs && renderHome == nil && !(wholeHouse && housePreset == .outside) }
+
+    /// Что под пальцем — пол, стена или потолок — и в какой комнате. Мебель и метки насквозь не считаются.
+    func surfaceHit(at point: CGPoint) -> (room: Int, surface: AssistantSurface)? {
+        guard let view else { return nil }
         for hit in view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true]) {
             var node: SCNNode? = hit.node
             var room: Int?
@@ -2317,18 +2398,13 @@ final class ProStudioController: NSObject, ObservableObject {
                 }
                 node = current.parent
             }
-            guard !isFurniture, let room else { continue }
+            guard !isFurniture, let room, rooms.indices.contains(room) else { continue }
             let n = hit.worldNormal, y = hit.worldCoordinates.y
-            let surface: AssistantSurface
-            if abs(n.y) > 0.7, y < 0.2 { surface = .floor } else if n.y < -0.7 { surface = .ceiling } else if abs(n.y) < 0.35 { surface = .walls } else { continue }
-            finishSurface = surface
-            if applyLastFinish(surface, room: room) {
-                Haptics.tap()
-                return true
-            }
-            return false
+            if abs(n.y) > 0.7, y < 0.2 { return (room, .floor) }
+            if n.y < -0.7 { return (room, .ceiling) }
+            if abs(n.y) < 0.35 { return (room, .walls) }
         }
-        return false
+        return nil
     }
 
     /// Последний выбранный материал поверхности — на комнату. false — материал ещё не выбран.
@@ -2430,6 +2506,21 @@ final class ProStudioController: NSObject, ObservableObject {
         let index = ensureProposal(focus)
         rooms[focus].plan.proposals[index].skirting = hex
         if !commit(focus) { dropGestureStep() }
+    }
+
+    /// Та же отделка, что в другой комнате: «пол как в спальне». false — там она не выбрана или уже такая же.
+    @discardableResult func copyFinish(_ surface: AssistantSurface, from source: Int, to room: Int) -> Bool {
+        guard source != room, rooms.indices.contains(source), rooms.indices.contains(room), let given = rooms[source].proposal else { return false }
+        pushGestureStep()
+        let index = ensureProposal(room)
+        switch surface {
+        case .floor: rooms[room].plan.proposals[index].floor = given.floor
+        case .walls: rooms[room].plan.proposals[index].walls = given.walls
+        case .ceiling: rooms[room].plan.proposals[index].ceiling = given.ceiling
+        case .skirting: rooms[room].plan.proposals[index].skirting = given.skirting
+        }
+        guard commit(room) else { dropGestureStep(); return false }
+        return true
     }
 
     /// План комнаты поменяли в другом окне (окна и двери, «Списком») — берём свежий; это один шаг «Отменить».
@@ -2869,6 +2960,12 @@ final class ProStudioController: NSObject, ObservableObject {
             let points = room.plan.outline.map(room.toApartment)
             if !points.isEmpty { marker.addChildNode(outline(points + [points[0]], color: UIColor(Lux.goldMid).withAlphaComponent(0.9), y: 0.03)) }
         }
+        // Пол, стена или потолок, для которых сейчас выбирают материал.
+        if mode == .inside, let pick = surfacePick, rooms.indices.contains(pick.room) {
+            let room = rooms[pick.room], points = room.plan.outline.map(room.toApartment)
+            let y = pick.surface == .ceiling ? Float(room.plan.ceilingHeight) - 0.04 : 0.035
+            if points.count >= 3 { marker.addChildNode(dashed(points + [points[0]], color: accent, y: y)) }
+        }
         if let r = areaRoom, rooms.indices.contains(r) {
             let room = rooms[r]
             let points = room.plan.outline.map(room.toApartment)
@@ -3089,7 +3186,8 @@ final class ProStudioController: NSObject, ObservableObject {
         if mode != .outside, let s = selection, rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) {
             let room = rooms[s.room], item = room.furniture[s.item]
             box = screenBox(s, in: view)
-            let text = dragText ?? StudioSizeText.pair(item.width, item.depth)
+            let hint = dragging ? dragHint : nil
+            let text = hint.map(Self.words) ?? dragText ?? StudioSizeText.pair(item.width, item.depth)
             let point: CGPoint
             if let box {
                 point = CGPoint(x: box.midX, y: min(box.maxY + 18, view.bounds.height - 24))
@@ -3098,7 +3196,7 @@ final class ProStudioController: NSObject, ObservableObject {
                 let top = view.projectPoint(SCNVector3(Float(c.x), Float(item.estimatedHeight + 0.35), Float(c.y)))
                 point = CGPoint(x: CGFloat(top.x), y: CGFloat(top.y))
             }
-            let label = ScreenLabel(text: text, point: point)
+            let label = ScreenLabel(text: text, point: point, good: hint?.good)
             if labels.selection != label { labels.selection = label }
         } else if labels.selection != nil {
             labels.selection = nil
@@ -3250,8 +3348,9 @@ struct ProStudioSceneView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, SCNSceneRendererDelegate {
         let studio: ProStudioController
+        let quality: SceneQualityWatch
         var lastUpdate: TimeInterval = 0
-        init(_ studio: ProStudioController) { self.studio = studio }
+        @MainActor init(_ studio: ProStudioController) { self.studio = studio; quality = studio.quality }
 
         @MainActor @objc func tap(_ g: UITapGestureRecognizer) { studio.tap(g.location(in: g.view)) }
 
@@ -3314,6 +3413,7 @@ struct ProStudioSceneView: UIViewRepresentable {
         /// Первый нарисованный кадр (поток рендера, один раз) — студия убирает заставку «Строим 3D…».
         private var frameSeen = false
         func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+            quality.frame(at: time)
             guard !frameSeen else { return }
             frameSeen = true
             Task { @MainActor [studio] in studio.noteSceneDrawn() }

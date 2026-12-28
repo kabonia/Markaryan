@@ -359,6 +359,10 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 swiftc -swift-version 5 -O "$CORE/StudioRules.swift" Tests/StudioRules/main.swift -o "$OUT/markaryan-studiorules-tests"
 "$OUT/markaryan-studiorules-tests"
 
+# Дизайн: студия (качество 3D, место предмета), фото, ролик и прогулка — правила без экрана.
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/SceneQuality.swift" "$CORE/PlacementHint.swift" Tests/Dizain/main.swift -o "$OUT/markaryan-dizain-tests"
+"$OUT/markaryan-dizain-tests"
+
 # «Внутри» в студии: где встать, чтобы видеть комнату, а не стену.
 swiftc -swift-version 5 -O "$CORE/StudioRules.swift" "$CORE/StudioStand.swift" Tests/StudioStand/main.swift -o "$OUT/markaryan-studiostand-tests"
 "$OUT/markaryan-studiostand-tests"
