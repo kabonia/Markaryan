@@ -1145,6 +1145,8 @@ extension SmetaProBackup {
         // Имя — как в плане, без перевода: у второго участника язык может быть другим, и каждая правка меняла бы все записи.
         book.nameRooms(Dictionary(floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
         book.namePeople(Self.names(of: projectTeam))
+        book.stampDone(from: projectWorkspaces[index].works)
+        ScheduleDry.settle(&book, from: projectWorkspaces[index].works, object: activeProjectID)
         book.tidy()
         let next: ObjectWorks? = book.isBlank ? nil : book
         guard projectWorkspaces[index].works != next else { return }

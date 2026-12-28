@@ -219,6 +219,7 @@ enum NotifyCategories {
         all.insert(UNNotificationCategory(identifier: support, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "Ответ оператора".tr, options: []))
         let phone = UNNotificationAction(identifier: callAction, title: "Позвонить".tr, options: [.foreground])
         all.insert(UNNotificationCategory(identifier: call, actions: [phone], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: NotifyKind.tasks.title.tr, options: []))
+        for one in WorkActions.categories() { all.insert(one) }
         UNUserNotificationCenter.current().setNotificationCategories(all)
     }
 }

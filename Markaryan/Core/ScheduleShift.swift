@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - График: перенести работу, запас до переезда, что нужно к началу
 // Остальные двигаются сами: перенесли на день позже — на столько же позже всё несделанное, что стоит за этой работой.
-// Доставки и другие события не двигаем: их день вы договорили с магазином.
+// Доставки и другие события не двигаем: их день вы договорили с магазином. Начатая работа начало не меняет: она просто дольше.
 
 enum ScheduleShift {
     struct Result: Equatable {
@@ -23,10 +23,75 @@ enum ScheduleShift {
         let behind = Set(after(items, item, calendar: calendar).map(\.id))
         var out = items
         for i in out.indices where out[i].id == id || behind.contains(out[i].id) {
-            out[i].start = calendar.date(byAdding: .day, value: real, to: out[i].start) ?? out[i].start
+            let going = out[i].id == id && item.status == .inProgress
+            if !going { out[i].start = calendar.date(byAdding: .day, value: real, to: out[i].start) ?? out[i].start }
             out[i].end = calendar.date(byAdding: .day, value: real, to: out[i].end) ?? out[i].end
         }
         return Result(items: out, days: real, others: behind.count)
+    }
+
+    /// Работу поправили руками: конец уехал — всё, что стояло за прежним концом, едет на столько же дней. `new` — уже с новыми днями.
+    static func follow(_ items: [WorkItem], _ new: WorkItem, calendar: Calendar = .current) -> Result {
+        guard let index = items.firstIndex(where: { $0.id == new.id }) else { return Result(items: items + [new], days: 0, others: 0) }
+        let old = items[index]
+        var out = items
+        out[index] = new
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: old.end), to: calendar.startOfDay(for: new.end)).day ?? 0
+        // Раньше закончили — остальных не торопим: у них свои дни. Готовое и доставки никого не двигают.
+        guard days > 0, new.kind == .work, old.kind == .work, new.status != .done else { return Result(items: out, days: 0, others: 0) }
+        let behind = Set(after(items, old, calendar: calendar).map(\.id))
+        for i in out.indices where behind.contains(out[i].id) {
+            out[i].start = calendar.date(byAdding: .day, value: days, to: out[i].start) ?? out[i].start
+            out[i].end = calendar.date(byAdding: .day, value: days, to: out[i].end) ?? out[i].end
+        }
+        return Result(items: out, days: days, others: behind.count)
+    }
+
+    /// Сколько дней работа опаздывает: срок прошёл, а «Готово» нет.
+    static func lateness(_ item: WorkItem, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        guard item.isLate(now: now, calendar: calendar) else { return 0 }
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: item.end), to: calendar.startOfDay(for: now)).day ?? 0
+    }
+
+    /// Опоздавшая заканчивает сегодня в лучшем случае: подтянуть её конец к сегодняшнему дню и подвинуть всё за ней. Сначала — та,
+    /// что раньше: её сдвиг уже может догнать остальные.
+    static func catchUp(_ items: [WorkItem], now: Date = Date(), calendar: Calendar = .current) -> Result {
+        var out = items, total = 0
+        var moved = Set<UUID>()
+        for item in items.sorted(by: { ($0.end, $0.start) < ($1.end, $1.start) }) {
+            guard let live = out.first(where: { $0.id == item.id }) else { continue }
+            let days = lateness(live, now: now, calendar: calendar)
+            guard days > 0 else { continue }
+            let behind = after(out, live, calendar: calendar).map(\.id)
+            out = move(out, id: live.id, days: days, today: now, calendar: calendar).items
+            moved.formUnion(behind)
+            total = max(total, days)
+        }
+        return Result(items: out, days: total, others: moved.count)
+    }
+
+    /// Кому сказать: у кого поменялись дни, по мастерам. Доставки и работы без мастера — отдельно от людей.
+    struct Notice: Equatable, Identifiable {
+        /// Участник команды; nil — имя вписали руками.
+        let member: UUID?
+        let name: String
+        let works: [WorkItem]
+        var id: String { (member?.uuidString ?? "") + name }
+    }
+
+    static func notices(from old: [WorkItem], to new: [WorkItem], calendar: Calendar = .current) -> [Notice] {
+        let was = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let changed = new.filter { item in
+            guard item.kind == .work, item.status != .done, !item.assignee.isEmpty, let before = was[item.id] else { return false }
+            return !calendar.isDate(before.start, inSameDayAs: item.start) || !calendar.isDate(before.end, inSameDayAs: item.end)
+        }
+        var out: [Notice] = []
+        for item in changed.sorted(by: { $0.start < $1.start }) {
+            if let index = out.firstIndex(where: { $0.member == item.assigneeID && $0.name == item.assignee }) {
+                out[index] = Notice(member: out[index].member, name: out[index].name, works: out[index].works + [item])
+            } else { out.append(Notice(member: item.assigneeID, name: item.assignee, works: [item])) }
+        }
+        return out
     }
 
     /// На сколько дней работу можно начать раньше. Начатую назад не двигаем: она уже идёт.

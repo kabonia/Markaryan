@@ -26,6 +26,7 @@ struct WorkScheduleMaketView: View {
                     MaketEmptyState(clip: "cal", title: "Графика пока нет", text: "Соберём его из сметы комнат: этапы и сроки встанут сами. Или добавьте работы вручную.")
                 } else {
                     ScheduleHeadline(items: items)
+                    ScheduleNotice(items: items)
                     moved(items)
                     VStack(alignment: .leading, spacing: 12) {
                         WorkGantt(items: items, moveIn: store.passport.moveIn, open: { open(.work($0.id)) }, move: { ScheduleMove.apply($0.id, $1, store: store) })
@@ -146,6 +147,7 @@ extension WorkItem {
         UndoCenter.shared.offer(message) {
             guard store.activeProjectID == object else { return }
             store.updateWorks { $0.schedule = old }
+            ScheduleNews.shared.clear()
         }
     }
 }
@@ -479,6 +481,7 @@ struct WorkGantt: View {
         let dates = WorksWaiting.span(item.start, item.end)
         if late { return String(format: "срок был %@".tr, WorksWaiting.day(item.end)) }
         if item.status == .inProgress { return dates + " · \(Int((item.progress * 100).rounded())) %" }
+        if let wait = Drying.wait(item) { return dates + " · " + String(format: "сохнет до %@".tr, WorksWaiting.day(wait.until)) }
         return item.note.isEmpty ? dates : dates + " · " + item.note
     }
 
@@ -624,9 +627,7 @@ struct WorkItemEditor: View {
         if saved.end < saved.start { saved.end = saved.start }
         if saved.status == .done { saved.progress = 1 }
         if saved.kind == .event { (saved.assigneeID, saved.assignee) = (nil, "") }
-        store.updateWorks { book in
-            if let index = book.schedule.firstIndex(where: { $0.id == saved.id }) { book.schedule[index] = saved } else { book.schedule.append(saved) }
-        }
+        ScheduleMove.save(saved, store: store)
         Haptics.success()
         dismiss()
     }
@@ -641,8 +642,12 @@ struct WorkItemDetailView: View {
     @Environment(\.openPlace) private var open
     let itemID: UUID
     @State private var editing: WorkItem?
+    /// Хотели начать на сыром: сначала спросим.
+    @State private var hurrying: WorkItem.Status?
 
     private var item: WorkItem? { store.objectWorks.schedule.first { $0.id == itemID } }
+    /// Что ещё сохнет и мешает начать.
+    private var early: Drying.Wait? { item.flatMap { Drying.early($0, in: store.objectWorks.schedule) } }
 
     var body: some View {
         if let item { content(item) } else {
@@ -655,6 +660,8 @@ struct WorkItemDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Мастер сдал работу по ссылке: «Принять» или «Ещё не готово»; сдавать нечего — места не занимает.
                 CrewDoneCard(id: item.id, titled: false)
+                DryCard(item: item) { days in update { $0.dryDays = days } }
+                if let early { EarlyCard(wait: early) }
                 state(item)
                 if item.kind == .work { worker(item) }
                 if item.status != .done { WorkStartCard(item: item) { thing, on in update { $0.set(thing, on) } } }
@@ -676,6 +683,7 @@ struct WorkItemDetailView: View {
         .hidesFloatingTabBar()
         .helperScreen("Работа")
         .sheet(item: $editing) { WorkItemEditor(item: $0, isNew: false) }
+        .asksEarly($hurrying, wait: early) { set($0, sure: true) }
     }
 
     private func days(_ item: WorkItem) -> String { WorksWaiting.span(item.start, item.end) }
@@ -701,7 +709,8 @@ struct WorkItemDetailView: View {
         .padding(16).softCard()
     }
 
-    private func set(_ status: WorkItem.Status) {
+    private func set(_ status: WorkItem.Status, sure: Bool = false) {
+        if !sure, status != .waiting, early != nil { hurrying = status; Haptics.warning(); return }
         update { work in
             work.status = status
             if status == .done { work.progress = 1 } else if status == .inProgress, work.progress >= 1 { work.progress = 0.9 }
@@ -832,8 +841,10 @@ struct WorkItemDetailView: View {
         if item.status != .done, !waits {
             PrimaryButton(title: item.status == .waiting ? "Начали" : "Готово", icon: item.status == .waiting ? "play.fill" : "checkmark") {
                 set(item.status == .waiting ? .inProgress : .done)
-                Haptics.success()
+                if early == nil { Haptics.success() }
             }
+            .disabled(early != nil)
+            if early != nil { MaketLink("Влажность проверили — можно начинать", chevron: false) { hurrying = .inProgress } }
         }
         PhotoPickMenu(pick: { addPhoto($0, item: item) }) { MaketButtonFace(title: "Добавить фото", icon: "camera", kind: .second) }
     }

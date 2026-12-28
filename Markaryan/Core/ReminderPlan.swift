@@ -19,6 +19,9 @@ struct Reminder: Equatable {
     var link: ResultAddress?
     /// Кому позвонить прямо из уведомления.
     var phone: String?
+    /// Свои кнопки: категория из `NotifyCategories` и что понадобится кнопке.
+    var category: String?
+    var info: [String: String] = [:]
 }
 
 /// Объект и то, что лежит рядом с ним.
@@ -47,6 +50,8 @@ enum ReminderPlan {
             all += tasks(object.workspace, name: name, now: now, calendar: calendar)
             if !object.isLoose { all += payments(object.workspace, now: now, calendar: calendar) }
             all += warranties(object.workspace, calendar: calendar)
+            all += drying(object.workspace, name: name, now: now, calendar: calendar)
+            all += terms(object.workspace, now: now, calendar: calendar)
             if let list = object.shopping { all += purchase(list, now: now) }
         }
         var taken = Set<String>()
@@ -115,6 +120,43 @@ enum ReminderPlan {
         }
     }
 
+    // MARK: Высохло и срок по договору
+
+    static let contractCategory = "work.contract"
+    static let contractKey = "contract", objectKey = "object"
+
+    /// Утром первого сухого дня: что высохло и что теперь можно. Высохло «по сроку» — влажность проверяет человек.
+    static func drying(_ workspace: ProjectWorkspace, name: String?, now: Date, calendar: Calendar = .current) -> [Reminder] {
+        let items = workspace.works?.schedule ?? []
+        return Drying.now(items, now: now, calendar: calendar).compactMap { wait in
+            guard let moment = calendar.date(bySettingHour: TaskMoments.hour, minute: 0, second: 0, of: wait.until) else { return nil }
+            let next = items.filter { Drying.blocks(wait.work, $0) }.min { $0.start < $1.start }
+            let what = next.map { String(format: "Дальше по графику: %@. Сначала проверьте влажность.".tr, $0.titleWithPlace) } ?? "Сначала проверьте влажность.".tr
+            return Reminder(id: "dry-" + wait.work.id.uuidString, kind: .tasks, date: moment, title: String(format: "Срок сушки прошёл: %@".tr, wait.work.titleWithPlace),
+                            body: [what, name].compactMap { $0 }.joined(separator: " · "), link: ResultAddress(.work, id: (next ?? wait.work).id.uuidString, object: workspace.id))
+        }
+    }
+
+    /// День срока и день после него, в 10:00, — пока работа не готова. Удержали или продлили — уже решено.
+    static func terms(_ workspace: ProjectWorkspace, now: Date, calendar: Calendar = .current) -> [Reminder] {
+        guard let works = workspace.works else { return [] }
+        return works.contracts.flatMap { contract -> [Reminder] in
+            guard contract.held == nil, let deadline = contract.deadline, let watch = contract.watch(works, now: now, ahead: 60, calendar: calendar) else { return [] }
+            let who = contract.master.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return [0, 1].compactMap { after in
+                guard let day = calendar.date(byAdding: .day, value: after, to: calendar.startOfDay(for: deadline)),
+                      let moment = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day) else { return nil }
+                let title = after == 0 ? "Сегодня срок по договору" : "Срок по договору вышел вчера"
+                var words = [who.isEmpty ? contract.subject : who + ": " + contract.subject]
+                if let share = watch.progress { words.append(String(format: "Готово %lld %%.".tr, Int((share * 100).rounded()))) }
+                if contract.penaltyPerDay > 0 { words.append(String(format: "Можно продлить или удержать %@ за день.".tr, CalculationEngine.money(contract.penaltyPerDay))) }
+                return Reminder(id: "contract-\(contract.id.uuidString)-\(after)", kind: .tasks, date: moment, title: title.tr, body: words.joined(separator: ". ").replacingOccurrences(of: "..", with: "."),
+                                link: ResultAddress(.screen, id: "contract", part: contract.id.uuidString, object: workspace.id), category: contractCategory,
+                                info: [contractKey: contract.id.uuidString, objectKey: workspace.id.uuidString])
+            }
+        }
+    }
+
     // MARK: Платежи
 
     /// Неоплаченные платежи с датой и «Напомнить»: накануне и в день оплаты.
@@ -164,7 +206,7 @@ enum ReminderPlan {
 
     /// Приставки номеров, которые ставит пересборка: стоящее с ними и не вошедшее в новый список — лишнее. «maket.nikaHint.» ставила
     /// подсказка прежней версии — вторым уведомлением о той же задаче.
-    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, "maket.nikaHint."]
+    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, "dry-", "contract-", WeatherCall.prefix, "maket.nikaHint."]
     static func isOurs(_ id: String) -> Bool { prefixes.contains(where: id.hasPrefix) }
 
     /// Уведомление уже пришло, а дела больше нет: сделали, оплатили, купили — на этом телефоне или на другом. Его убираем.
@@ -256,6 +298,37 @@ struct PhotoDay: Codable, Equatable {
 
     static func next(after now: Date, calendar: Calendar) -> Date? {
         calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime)
+    }
+}
+
+// MARK: - Погода мешает работе на улице
+
+/// Вечером накануне плохого дня, в 18:00: перенести работу или оставить. Прогноз взяли уже после шести — сразу.
+struct WeatherCall: Codable, Equatable {
+    static let prefix = "weather-"
+    static let hour = 18
+    static let category = "work.weather"
+    static let workKey = "work", daysKey = "days", objectKey = "object", skipKey = "skip"
+
+    var object: UUID
+    var advice: WorkWeather.Advice
+    /// Когда придёт; прошло — второй раз о том же дне не говорим.
+    var at: Date
+
+    init?(_ advice: WorkWeather.Advice, object: UUID, now: Date, calendar: Calendar = .current) {
+        guard let eve = calendar.date(byAdding: .day, value: -1, to: advice.bad), let moment = calendar.date(bySettingHour: Self.hour, minute: 0, second: 0, of: eve), advice.bad > now else { return nil }
+        self.object = object
+        self.advice = advice
+        at = max(moment, now.addingTimeInterval(120))
+    }
+
+    func reminder(day: (Date) -> String) -> Reminder {
+        let head = String(format: advice.reason.title.tr, day(advice.bad)), title = head.prefix(1).uppercased() + head.dropFirst()
+        let body = advice.to.map { String(format: "«%1$@» лучше начать %2$@: по прогнозу будет сухо.".tr, advice.title, WorksWaiting.day($0)) }
+            ?? String(format: "«%@»: укройте место и материалы.".tr, advice.title)
+        return Reminder(id: Self.prefix + advice.work.uuidString, kind: .tasks, date: at, isMoment: true, title: title, body: body,
+                        link: ResultAddress(.work, id: advice.work.uuidString, object: object), category: advice.to == nil ? nil : Self.category,
+                        info: [Self.workKey: advice.work.uuidString, Self.daysKey: "\(advice.days)", Self.objectKey: object.uuidString, Self.skipKey: advice.id])
     }
 }
 

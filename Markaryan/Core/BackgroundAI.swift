@@ -293,6 +293,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         BackgroundAI.shared.reconnect()
         FrameCourier.shared.reconnect()
         BackgroundRefresh.register()
+        MainActor.assumeIsolated { HandsFreeCenter.connect() }
         // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
         DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
         // Ответы ИИ, которые пришли без нас: разложить по местам, когда приложение на экране (сообщения — людям, а не фону).
@@ -346,7 +347,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { @MainActor in
             // «Смета, наверное, готова», а она на глазах ещё считается: ход видно на плашке.
             let isRunning = TaskCenter.shared.running.contains { ResultAddress.readyID($0.id) == id }
-            completionHandler(isRunning || ShownResults.shows(address) ? [] : [.banner, .list, .sound])
+            // «Руки заняты» на экране: шаг уже сказан голосом.
+            completionHandler(isRunning || HandsFreeCenter.isSpoken(id) || ShownResults.shows(address) ? [] : [.banner, .list, .sound])
         }
     }
 
@@ -361,7 +363,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let address = Self.address(response.notification.request) {
             Task { @MainActor in DeepLinkCenter.shared.open(.result(address)) }
         }
-        completionHandler()
+        // «Перенести», «Продлить», «Дальше» — сделать и только потом отпустить систему.
+        Task { @MainActor in
+            _ = WorkActions.handle(response)
+            completionHandler()
+        }
     }
 }
 
