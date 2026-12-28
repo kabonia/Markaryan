@@ -1,7 +1,8 @@
 import SwiftUI
 
 // MARK: - «Размеры по фото»
-// 1–3 снимка из угла → ИИ оценивает размеры, окна и двери → человек поправляет на чертеже → готовая комната. Оценка живёт в
+// 1–3 снимка из угла → числа встают прямо на снимок: зелёным — чему верить, жёлтым — что проверить рулеткой → измерили одно место, и
+// остальное стало точнее → готовая комната. Масштаб берём с вещи известного размера: дверь, розетка, лист А4. Оценка живёт в
 // `PhotoSizes` (Core/SavedResults+App.swift): ушли — допишется и ждёт в «Начатых» и в «Фото и файлах». Стены и проёмы —
 // Core/PhotoRoom.swift. Из «Дизайна по фото» и «Примерки отделки» приходят со стилем: комната сразу получает его и смету.
 
@@ -14,9 +15,18 @@ struct PhotoRoomView: View {
     /// Прошлые снимки не подошли, выбрали другие: новая оценка встанет на место прежней, со стилем и картинкой «после».
     @State private var replacing: UUID?
     @State private var editing: Editing?
+    /// Какой снимок на экране и какой размер вписывают рулеткой.
+    @State private var photo = 0
+    @State private var measuring: Measuring?
     @FocusState private var typing: Bool
     private let wish: RoomWish?
     private let after: UIImage?
+
+    /// Что вписывают: сторона комнаты или сама мерка.
+    private enum Measuring: Identifiable {
+        case side(RoomSizesRecord.Side), yard
+        var id: String { if case .side(let side) = self { return side.rawValue } else { return "yard" } }
+    }
 
     private struct Editing: Identifiable {
         let draft: MaketOpeningDraft
@@ -54,6 +64,7 @@ struct PhotoRoomView: View {
         .helperScreen("Размеры по фото")
         .hidesFloatingTabBar()
         .sheet(item: $editing) { item in editor(item) }
+        .sheet(item: $measuring) { item in number(item) }
         .showsResult(current.map { ResultAddress(.saved, id: FileEntry.id(.savedResult, SavedResultKind.sizes.key($0))) })
     }
 
@@ -129,7 +140,7 @@ struct PhotoRoomView: View {
                     MaketShelfClipIcon(name: "photomeasure", size: 84, playing: true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Снимите комнату из угла").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(verbatim: "Чтобы были видны пол, потолок и дверь. ИИ оценит размеры, вы поправите.".tr).wholeWords("Чтобы были видны пол, потолок и дверь. ИИ оценит размеры, вы поправите.".tr).font(.body).foregroundStyle(Theme.inkSecondary)
+                        Text("Пол, потолок и дверь в кадре: по двери поймём размеры. Двери не видно — положите на пол лист А4.").font(.body).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -145,7 +156,7 @@ struct PhotoRoomView: View {
                 if photos.count < Self.limit {
                     SourcePicker(camera: "Снять", limit: Self.limit - photos.count, more: "Ещё угол комнаты", pick: add)
                 }
-                Text("Получите длину, ширину, высоту, окна и двери. Точность — 5–10 %, цифры можно поправить.").font(.subheadline).foregroundStyle(Theme.muted)
+                Text("Размеры встанут прямо на фото. Ошибка обычно 5–10 %: где сомневаемся, покажем жёлтым.").font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if wish != nil {
                     Label { Text("Потом бесплатно: комната в выбранном стиле и её смета.") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success) }
@@ -182,6 +193,8 @@ struct PhotoRoomView: View {
             unread(record)
         } else {
             if let failure = sizes.failures[record.id] { FailureNote(failure) }
+            shots(record)
+            accuracy(record)
             drawing(record)
             openings(record)
             fields(record)
@@ -205,6 +218,139 @@ struct PhotoRoomView: View {
         .padding(16).softCard()
     }
 
+    // MARK: Размеры на снимке
+
+    @ViewBuilder private func shots(_ record: RoomSizesRecord) -> some View {
+        let all = images(record), now = min(photo, max(0, all.count - 1))
+        if all.indices.contains(now) {
+            VStack(alignment: .leading, spacing: 10) {
+                SizePhoto(image: all[now], lines: lines(record, now), yard: record.reading?.yard?.photo ?? 0 == now ? record.reading?.yard?.box : nil,
+                          yardTitle: record.reading?.yard.map { yardName($0.what) + " " + Units.length(record.yardSize ?? $0.metres) } ?? "")
+                if all.count > 1 {
+                    MaketSegments(selection: Binding(get: { now }, set: { photo = $0 }), items: all.indices.map { ($0, String(format: "Фото %lld".tr, $0 + 1), nil) }, fill: true)
+                }
+                if record.marks(photo: now).isEmpty {
+                    Text(record.reading?.marks == nil ? "Размеры — в цифрах ниже." : "На этом снимке мерить нечего — размеры на другом фото.").font(.subheadline).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(12).softCard()
+        }
+    }
+
+    private func lines(_ record: RoomSizesRecord, _ photo: Int) -> [(mark: SizeMark, text: String, tone: PhotoMarks.Tone)] {
+        record.marks(photo: photo).map { mark in
+            let sure = record.isSure(mark), value = record.value(mark)
+            let word: String? = mark.what == .window ? "окно".tr : mark.what == .door ? "дверь".tr : nil
+            return (mark, [word, Units.length(value)].compactMap { $0 }.joined(separator: " "), sure ? .sure : .check)
+        }
+    }
+
+    private func yardName(_ what: SizeYard.What) -> String {
+        switch what {
+        case .door: return "Дверь".tr
+        case .socket: return "Розетка".tr
+        case .a4: return "Лист А4".tr
+        case .tile: return "Плитка".tr
+        case .sill: return "Подоконник".tr
+        case .switch: return "Выключатель".tr
+        case .other: return "Мерка".tr
+        }
+    }
+
+    // MARK: Чему верить
+
+    /// Зелёное — можно строить план, жёлтое — проверить рулеткой: одно измеренное место поправляет и остальные.
+    private func accuracy(_ record: RoomSizesRecord) -> some View {
+        let weak = record.weakest
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: weak.map { String(format: "Проверьте: %@".tr, $0.title.tr.lowercased()) } ?? "Размерам можно верить".tr)
+                .font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(RoomSizesRecord.Side.allCases) { side in sideRow(record, side) }
+            }
+            yardRow(record)
+            if let weak {
+                MaketButtonRow {
+                    MaketButton(title: "Померить сейчас", icon: "ruler", fill: true) { measure(record.id, weak) }
+                    MaketButton(title: "Вписать размер", icon: "pencil", primary: false, fill: true) { measuring = .side(weak) }
+                }
+                Text(record.checked.isEmpty ? "Измерьте одно место — остальные размеры подтянутся сами." : "Остальные размеры уже подтянулись под измеренное.").font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    private func sideRow(_ record: RoomSizesRecord, _ side: RoomSizesRecord.Side) -> some View {
+        let sure = record.isSure(side), checked = record.isChecked(side), spread = record.spread(side)
+        return Button { Haptics.tap(); measuring = .side(side) } label: {
+            HStack(spacing: 12) {
+                Circle().fill(sure ? Theme.success : Theme.fill).frame(width: 14, height: 14)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(side.title.tr).font(.headline).foregroundStyle(Theme.ink)
+                    Text((checked ? "измерено вами" : sure ? "довольно точно" : "проверьте рулеткой").tr).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 8)
+                Text(verbatim: Units.length(record.metres(side)) + (checked || spread < 0.005 ? "" : " " + Units.tolerance(spread))).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            }
+            .frame(minHeight: 56).contentShape(Rectangle())
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("Вписать размер по рулетке"))
+    }
+
+    /// По чему мерили; другая дверь — впишите её высоту, и всё пересчитается.
+    @ViewBuilder private func yardRow(_ record: RoomSizesRecord) -> some View {
+        if let yard = record.reading?.yard {
+            Button { Haptics.tap(); measuring = .yard } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "ruler.fill").font(.headline).foregroundStyle(Theme.accent).frame(width: 24).accessibilityHidden(true)
+                    Text(verbatim: String(format: "Мерили по вещи: %@, %@".tr, yardName(yard.what).lowercased(), Units.length(record.yardSize ?? yard.metres))).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Text("Другая").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 36).quietPlate()
+                }
+                .frame(minHeight: 52).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+        } else if record.reading?.marks != nil {
+            Text("Двери и других знакомых вещей в кадре не нашли. С листом А4 на полу будет точнее.").font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Рулетка камерой отдаёт один размер и возвращается сюда.
+    private func measure(_ id: UUID, _ side: RoomSizesRecord.Side) {
+        RulerAsk.next = RulerAsk(title: side.title.tr) { length in
+            withAnimation(.snappy) { sizes.edit(id) { $0.measured(side, length) } }
+            Haptics.success()
+        }
+        AppNavigator.shared.open(.ruler)
+    }
+
+    @ViewBuilder private func number(_ item: Measuring) -> some View {
+        if let record {
+            switch item {
+            case .side(let side):
+                MaketNumberSheet(title: side.title.tr, hint: "по рулетке, в метрах", initial: record.metres(side)) { value in
+                    let range = side == .height ? 1.8...8.0 : 0.8...50.0
+                    guard range.contains(value) else { return false }
+                    withAnimation(.snappy) { sizes.edit(record.id) { $0.measured(side, value) } }
+                    return true
+                }
+            case .yard:
+                MaketNumberSheet(title: (record.reading?.yard).map { yardName($0.what) } ?? "Мерка".tr, hint: "её настоящий размер, в метрах", initial: record.yardSize ?? record.reading?.yard?.metres ?? 2) { value in
+                    guard (0.05...4).contains(value) else { return false }
+                    withAnimation(.snappy) { sizes.edit(record.id) { $0.measuredYard(value) } }
+                    return true
+                }
+            }
+        }
+    }
+
     // MARK: Чертёж, окна и двери
 
     @ViewBuilder private func drawing(_ record: RoomSizesRecord) -> some View {
@@ -216,8 +362,6 @@ struct PhotoRoomView: View {
                 Text("Чертёж появится, когда цифры сойдутся в комнату.").font(.body).foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity, minHeight: 120)
             }
-            Text("Это оценка по фото. Измерьте рулеткой одну стену и поправьте цифру — остальное станет точнее.").font(.subheadline).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
             if let notes = record.reading?.notes, !notes.isEmpty {
                 Text(verbatim: notes).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
@@ -281,16 +425,11 @@ struct PhotoRoomView: View {
         }
     }
 
-    // MARK: Название и размеры
+    // MARK: Название
 
     private func fields(_ record: RoomSizesRecord) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             field("Название", "Комната", bind(record.id, \.name), number: false)
-            HStack(alignment: .top, spacing: 10) {
-                field("Длина, м", "0", bind(record.id, \.length))
-                field("Ширина, м", "0", bind(record.id, \.width))
-                field("Высота, м", "0", bind(record.id, \.height))
-            }
         }
         .padding(16).softCard()
     }
@@ -307,5 +446,44 @@ struct PhotoRoomView: View {
                 .accessibilityLabel(Text(title.tr))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Снимок с размерами: зелёные и жёлтые линии на своих местах и рамка вокруг мерки.
+private struct SizePhoto: View {
+    let image: UIImage
+    let lines: [(mark: SizeMark, text: String, tone: PhotoMarks.Tone)]
+    let yard: [Double]?
+    let yardTitle: String
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        Image(uiImage: image).resizable().scaledToFit()
+            .overlay {
+                GeometryReader { box in
+                    MarksOverlay(lines: placed(box.size), fills: frame(box.size)).opacity(shown ? 1 : 0)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .frame(maxWidth: .infinity).frame(maxHeight: 420)
+            .onAppear { withAnimation(still ? nil : .easeOut(duration: 0.6).delay(0.2)) { shown = true } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "Размеры на фото".tr + ": " + lines.map(\.text).joined(separator: ", ")))
+    }
+
+    private static let ids = (0..<8).map { _ in UUID() }
+
+    private func placed(_ size: CGSize) -> [PhotoMarks.Line] {
+        lines.enumerated().map { index, line in
+            PhotoMarks.Line(id: Self.ids[index % 8], a: CGPoint(x: line.mark.from[0] * size.width, y: line.mark.from[1] * size.height),
+                            b: CGPoint(x: line.mark.to[0] * size.width, y: line.mark.to[1] * size.height), text: line.text, tone: line.tone)
+        }
+    }
+
+    private func frame(_ size: CGSize) -> [MarksOverlay.Fill] {
+        guard let yard, yard.count == 4 else { return [] }
+        let x0 = yard[0] * size.width, y0 = yard[1] * size.height, x1 = x0 + yard[2] * size.width, y1 = y0 + yard[3] * size.height
+        return [MarksOverlay.Fill(corners: [CGPoint(x: x0, y: y0), CGPoint(x: x1, y: y0), CGPoint(x: x1, y: y1), CGPoint(x: x0, y: y1)], isGap: true, text: yardTitle)]
     }
 }
