@@ -451,5 +451,53 @@ do {
     check(SketchDraft.load(b) == nil && SketchDraft.contours(b).isEmpty && SketchDraft.load(a) != nil, "очищен только свой")
 } catch { check(false, "черновики по объектам: \(error)") }
 
+// MARK: Комната голосом
+
+extension PlanSegment { var centre: PlanPoint { (start + end) * 0.5 } }
+func spoken(_ text: String) -> SpokenRoom? { RoomSpeech.parse(text) }
+typealias Hole = SpokenRoom.Opening
+let first = spoken("Комната четыре на пять, окно напротив двери")
+check(first?.width == 4 && first?.depth == 5 && first?.openings == [Hole(kind: .window, wall: .opposite), Hole(kind: .door, wall: .entrance)], "голос: \(String(describing: first))")
+let bedroom = spoken("Спальня 3,5 на 4 метра, потолок два семьдесят, два окна слева и дверь")
+check(bedroom?.name == "Спальня" && bedroom?.width == 3.5 && bedroom?.depth == 4 && bedroom?.ceiling == 2.7, "голос: спальня \(String(describing: bedroom))")
+check(bedroom?.openings == [Hole(kind: .window, wall: .left, count: 2), Hole(kind: .door, wall: .entrance)], "голос: два окна слева \(String(describing: bedroom?.openings))")
+let cook = spoken("кухня 3 на 4 окно метр сорок на длинной стене, дверь напротив окна")
+check(cook?.name == "Кухня" && cook?.openings == [Hole(kind: .window, wall: .long, width: 1.4), Hole(kind: .door, wall: .entrance)], "голос: окно с размером \(String(describing: cook))")
+let area = spoken("гостиная двадцать квадратных метров")
+check(area?.fromArea == true && abs((area?.width ?? 0) * (area?.depth ?? 0) - 20) < 0.3 && area?.openings.isEmpty == true, "голос: площадь \(String(describing: area))")
+let square = spoken("квадратная комната 4 метра")
+check(square?.width == 4 && square?.depth == 4 && square?.fromArea == false, "голос: квадратная \(String(describing: square))")
+let english = spoken("bedroom three by four, window opposite the door, ceiling 2.8")
+check(english?.name == "Спальня" && english?.width == 3 && english?.depth == 4 && english?.ceiling == 2.8 && english?.openings.count == 2, "голос: по‑английски \(String(describing: english))")
+let spanish = spoken("cocina tres por cuatro con una ventana a la izquierda y puerta")
+check(spanish?.name == "Кухня" && spanish?.openings == [Hole(kind: .window, wall: .left), Hole(kind: .door, wall: .entrance)], "голос: по‑испански \(String(describing: spanish))")
+let chinese = spoken("卧室四米乘五米")
+check(chinese?.name == "Спальня" && chinese?.width == 4 && chinese?.depth == 5, "голос: по‑китайски \(String(describing: chinese))")
+let sides = spoken("кухня 3 на 4, слева окно и справа дверь")
+check(sides?.openings == [Hole(kind: .window, wall: .left), Hole(kind: .door, wall: .right)], "голос: сначала сторона, потом окно \(String(describing: sides?.openings))")
+let plain = spoken("спальня три на четыре потолок два семьдесят два окна слева от двери")
+check(plain?.ceiling == 2.7 && plain?.openings == [Hole(kind: .window, wall: .left, count: 2), Hole(kind: .door, wall: .entrance)], "голос: без запятых \(String(describing: plain))")
+let cm = spoken("400 на 500 окно")
+check(cm?.width == 4 && cm?.depth == 5 && cm?.openings.first?.count == 1, "голос: сантиметры")
+check(spoken("нарисуй комнату") == nil && spoken("") == nil && spoken("окно напротив двери") == nil && spoken("комната на пять окон") == nil, "голос: без размеров комнаты нет")
+check(spoken("комната 200 на 300 километров")?.width != 200, "голос: не дворец")
+
+if let first {
+    var paper = PlanSketch(name: "Голос", ceilingHeight: 2.6)
+    let made = paper.addSpoken(first, name: "Комната", level: 0, origin: P(1, 1))
+    let plan = paper.rooms.first?.plan
+    check(made.skipped == 0 && plan?.id == made.id && abs((plan?.area ?? 0) - 20) < 0.01, "голос → лист: \(plan?.area ?? 0)")
+    let window = plan?.windows.first, door = plan?.doors.first
+    check(abs((window?.centre.y ?? 0) - 1) < 0.01 && abs((door?.centre.y ?? 0) - 6) < 0.01 && abs((window?.centre.x ?? 0) - 3) < 0.05, "голос: окно напротив двери \(String(describing: window?.centre))")
+    check(plan?.ceilingHeight == 2.6 && paper.ceilingHeight == 2.6, "голос: потолок листа")
+}
+if let bedroom {
+    var paper = PlanSketch(name: "Голос")
+    let made = paper.addSpoken(bedroom, name: "Спальня", level: 1, origin: P(0, 0))
+    let windows = paper.rooms.first?.plan.windows.sorted { $0.centre.y < $1.centre.y } ?? []
+    check(made.skipped == 0 && windows.count == 2 && windows.allSatisfy { abs($0.centre.x) < 0.01 } && windows[1].centre.y - windows[0].centre.y > windows[0].length, "голос: окна не налезают")
+    check(paper.rooms.first?.plan.ceilingHeight == 2.7 && paper.ceilingHeight == 2.7 && paper.rooms.first?.level == 1, "голос: потолок комнаты")
+}
+
 print(failures == 0 ? "PlanSketch tests passed" : "PlanSketch: \(failures) problems")
 if failures > 0 { exit(1) }

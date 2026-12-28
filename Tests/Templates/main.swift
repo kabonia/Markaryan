@@ -23,6 +23,28 @@ for template in RoomTemplates.all {
         check(false, "\(template.id): \(issue.kind.rawValue) — \(issue.message) [\(names)]")
     }
 }
+// Свой размер: комната больше — мебель по‑прежнему с проходами, у стен и внутри; прежний размер — та же комната.
+for template in RoomTemplates.all {
+    check(template.resized(width: template.width, depth: template.depth).items.map(\.x) == template.items.map(\.x), "\(template.id): тот же размер")
+    for (w, d) in [(1.1, 1.0), (1.0, 1.15), (1.25, 1.25), (1.4, 1.1)] {
+        let big = template.resized(width: template.width * w, depth: template.depth * d)
+        let plan = big.make(floorHex: "#9B7B5E", floorEnglish: "")
+        let issues = plan.flatMap { plan in plan.proposals.first.map { LayoutCheck.issues(plan: plan, furniture: $0.furniture) } } ?? []
+        check(plan != nil && issues.isEmpty && big.isRoomy, "\(template.id) × \(w), \(d): \(issues.map(\.message))")
+        // Кровать, шкаф и кухня остались у своей стены.
+        for (old, new) in zip(template.items, big.items) where ["kitchen", "tv", "bath"].contains(old.kind) {
+            let was = min(old.x, template.width - old.x, old.y, template.depth - old.y), now = min(new.x, big.width - new.x, new.y, big.depth - new.y)
+            check(abs(was - now) < 0.02, "\(template.id): \(old.name) отошёл от стены \(was) → \(now)")
+        }
+    }
+}
+// Вытянули вглубь — комната легла на план боком: дверь осталась на короткой стороне от мебели, а не поверх неё.
+if let office = RoomTemplates.all.first(where: { $0.id == "office" }), let long = office.resized(width: 3.2, depth: 4.2).make(floorHex: "#9B7B5E", floorEnglish: "") {
+    let bounds = long.bounds
+    check(abs(bounds.maxX - bounds.minX - 4.2) < 0.01 && abs(bounds.maxY - bounds.minY - 3.2) < 0.01, "вытянутая комната: план боком")
+    let desk = long.proposals.first?.furniture.first { $0.kind == "desk" }
+    check(abs((desk?.x ?? 0) - 0.35) < 0.01 && abs((desk?.y ?? 0) - 1.6) < 0.01 && desk?.rotation == 270, "стол у своей стены: \(String(describing: desk?.x)) \(String(describing: desk?.y)) \(String(describing: desk?.rotation))")
+}
 // Вырожденные сканы не роняют проверку и геометрию: план без стен, нулевой площади, пустые многоугольники.
 let emptyPlan = FloorPlan(name: "Пусто", source: .contour, segments: [], objects: [], floorPolygon: [], ceilingHeight: 2.7, modelFilename: nil)
 let lonely = [DesignFurniture(name: "Стул", kind: "chair", x: 0, y: 0, width: 0.5, depth: 0.5, rotation: 0)]
