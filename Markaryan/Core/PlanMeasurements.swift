@@ -57,6 +57,8 @@ enum PlanMeasurements {
             PlanMeasurement(group: "Проёмы", title: "Откосы окон, площадь (25 см)", value: revealLength * revealDepth, unit: "м²"),
             PlanMeasurement(group: "Проёмы", title: "Подоконники, длина", value: sills, unit: "м"),
         ]
+        // Что человек записал рулеткой сам: «Ниша под шкаф».
+        rows += (plan.measure?.notes ?? []).map { PlanMeasurement(group: "Записано рулеткой", title: $0.title, value: $0.length, unit: "м") }
         // Сколько колонн и пилонов и сколько они прибавляют к стенам (их стороны минус полосы стен за ними) — только
         // когда они есть, в конце «Стен».
         if !plan.columns.isEmpty {

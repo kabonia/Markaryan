@@ -71,7 +71,7 @@ extension BillingMe {
             // Одно место 360° — наименьшая задача: мест может быть больше.
             return framePrice(frames ?? usual, least: frames == nil && usual > 1)
         case .kinds(let kinds):
-            return kindsPrice(kinds, items: items, shots: work == .photoCount ? max(1, items ?? 1) : 1)
+            return kindsPrice(kinds, items: items, shots: work == .photoCount || work == .planPhoto ? max(1, items ?? 1) : 1)
         }
     }
 
@@ -89,7 +89,7 @@ extension BillingMe {
     /// Сколько обычно выходит за столько картинок сверх пакета — для «≈ N, не больше M»; nil — отдельной оценки нет.
     func framesApprox(_ frames: Int) -> Int? { framesCredits(max(0, frames - packLeft("imageEdit")))?.approx }
 
-    /// `shots` — сколько одинаковых запросов: снимки счёта штук оплачиваются поштучно.
+    /// `shots` — сколько одинаковых запросов: снимки счёта штук и листы плана оплачиваются поштучно.
     private func kindsPrice(_ kinds: [String], items: Int?, shots: Int = 1) -> AIPrice {
         var total = 0
         var precision = AIPrice.Precision.exact

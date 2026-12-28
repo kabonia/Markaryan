@@ -136,6 +136,16 @@ struct PlanSketchView: View {
     @State private var calibrationText = ""
     @State private var askCalibration = false
     @State private var confirmSave = false
+    /// Комнаты этажа для живого макета в углу: пересчитываются, только когда рисунок изменился.
+    @State private var three: [FloorPlan] = []
+    @State private var rise = 1.0
+    @State private var showThree = false
+    /// Кривая линия пальца тает поверх комнаты, которая из неё выпрямилась.
+    @State private var ghost: [PlanPoint] = []
+    @State private var ghostFades = false
+    /// «Комната четыре на пять, окно напротив двери».
+    @StateObject private var phrase = PhraseListener()
+    @Environment(\.accessibilityReduceMotion) private var still
     /// Сохранено в планы — черновик больше не пишем (иначе уход с экрана вернул бы его).
     @State private var finished = false
 
@@ -154,12 +164,17 @@ struct PlanSketchView: View {
             canvas
             VStack(spacing: 10) {
                 topBar
+                if !three.isEmpty, points.isEmpty, stroke.isEmpty { HStack { Spacer(minLength: 0); threeCard } }
                 Spacer(minLength: 0)
                 bottomArea
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
-            if coachSeen, sketch.rooms.isEmpty, sketch.underlay == nil, points.isEmpty, stroke.isEmpty { photoOffer }
+            if phrase.listening {
+                listening
+            } else if coachSeen, sketch.rooms.isEmpty, sketch.underlay == nil, points.isEmpty, stroke.isEmpty {
+                VStack(spacing: 10) { voiceOffer; photoOffer }
+            }
             if !coachSeen { SketchCoach { withAnimation(.snappy) { coachSeen = true } }.transition(.opacity) }
         }
         .background { MeshBackground() }
@@ -181,7 +196,10 @@ struct PlanSketchView: View {
             }
         }
         .hidesFloatingTabBar()
-        .onChange(of: revision) { _, _ in scheduleDraftSave() }
+        .onChange(of: revision) { _, _ in scheduleDraftSave(); refreshThree() }
+        .onChange(of: level) { _, _ in refreshThree() }
+        .onDisappear { phrase.cancel() }
+        .sheet(isPresented: $showThree) { SketchThreeSheet(rooms: three) { showThree = false; finish() } }
         .onChange(of: points) { _, _ in scheduleDraftSave() }
         .onChange(of: underlayKey) { _, _ in
             loadUnderlayImage()
@@ -250,6 +268,111 @@ struct PlanSketchView: View {
         .transition(.opacity)
     }
 
+    // MARK: Голосом
+
+    private var voiceOffer: some View {
+        Button { Haptics.tap(); listen() } label: {
+            Label("Сказать размеры", systemImage: "mic.fill").font(.headline).foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 18).frame(minHeight: 52).background(Theme.fill, in: MaketPlate())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .transition(.opacity)
+    }
+
+    /// Слушаем: что сказать и что уже услышали.
+    private var listening: some View {
+        VStack(spacing: 12) {
+            Text(verbatim: phrase.text.isEmpty ? "Комната четыре на пять, окно напротив двери".tr : phrase.text)
+                .font(.title3.weight(.semibold)).foregroundStyle(phrase.text.isEmpty ? Theme.muted : Theme.ink).multilineTextAlignment(.center)
+            Button { Haptics.tap(); phrase.finish() } label: { MaketButtonFace(title: "Готово", icon: "checkmark").fixedSize() }
+                .buttonStyle(PressScaleStyle(scale: 0.97))
+        }
+        .padding(20).frame(maxWidth: 330)
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .transition(.opacity)
+    }
+
+    private func listen() {
+        selection = nil
+        phrase.listen({ hear($0) }, problem: { show($0) })
+    }
+
+    /// Сказанное — комнатой на лист: рядом с нарисованным, с окнами и дверью.
+    private func hear(_ text: String) {
+        guard let spoken = RoomSpeech.parse(text), Sketch.validRoom([PlanPoint(x: 0, y: 0), PlanPoint(x: spoken.width, y: 0), PlanPoint(x: spoken.width, y: spoken.depth), PlanPoint(x: 0, y: spoken.depth)]) else {
+            Haptics.warning()
+            show(String(format: "Услышали: «%@». Назовите размеры: «комната четыре на пять».".tr, text))
+            return
+        }
+        let existing = roomsOnLevel.flatMap(\.plan.floorPolygon)
+        let free = existing.isEmpty ? world(CGPoint(x: canvasSize.width / 2 - 60, y: canvasSize.height / 2 - 120))
+            : PlanPoint(x: (existing.map(\.x).max() ?? 0) + 1, y: existing.map(\.y).min() ?? 0)
+        let origin = PlanPoint(x: (free.x / Sketch.grid).rounded() * Sketch.grid, y: (free.y / Sketch.grid).rounded() * Sketch.grid)
+        let title = spoken.name.map { MeasuredRoomNames.unique($0.tr, among: sketch.rooms.map(\.plan.name)) } ?? nextName()
+        var made: (id: UUID, skipped: Int)?
+        guard edit({ s in made = s.addSpoken(spoken, name: title, level: level, origin: origin) }), let made else { return }
+        selection = nil
+        Haptics.success()
+        store.track("sketch_voice_room")
+        withAnimation(.snappy) { fit() }
+        play()
+        let size = Units.area(spoken.width * spoken.depth)
+        if spoken.fromArea {
+            show(String(format: "«%@» — %@. Стороны прикинули сами: нажмите на стену и впишите длину.".tr, title, size))
+        } else if made.skipped > 0 {
+            show(String(format: "«%@» — %@. Не всё поместилось на стене — проверьте окна и дверь.".tr, title, size))
+        } else {
+            show(String(format: "Готово: «%@», %@.".tr, title, size))
+        }
+    }
+
+    // MARK: Макет в углу
+
+    /// Нарисовали — рядом уже стоит в 3D; касание открывает крупно.
+    private var threeCard: some View {
+        Button { Haptics.tap(); showThree = true } label: {
+            MaketModelView(layout: MaketLayout.cached(three, level: nil), selected: .constant(nil), showChips: false, interactive: false,
+                           insets: EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4), rise: rise)
+                .frame(width: 132, height: 104)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink).padding(8)
+                }
+                .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .transition(.scale(scale: 0.7, anchor: .topTrailing).combined(with: .opacity))
+        .accessibilityLabel(Text("Открыть рисунок в 3D"))
+    }
+
+    private func refreshThree() {
+        // Макет ставит комнаты по местам, только если они — одна квартира.
+        let rooms = roomsOnLevel.map { room -> FloorPlan in
+            var plan = room.plan
+            plan.apartmentID = object
+            plan.placement = .identity
+            plan.level = nil
+            // Макет запоминает готовую сцену по времени правки: у каждой правки рисунка — своё.
+            plan.editedAt = Date(timeIntervalSince1970: Double(revision + 1))
+            return plan
+        }
+        withAnimation(.snappy) { three = rooms }
+    }
+
+    /// Стены поднимаются заново: новая комната встаёт в 3D на глазах.
+    private func play() {
+        guard !still else { return }
+        rise = 0
+        withAnimation(.easeOut(duration: 1).delay(0.35)) { rise = 1 }
+    }
+
+    private func melt(_ drawn: [PlanPoint]) {
+        guard !still else { return }
+        ghost = drawn
+        ghostFades = false
+        withAnimation(.easeOut(duration: 0.9)) { ghostFades = true }
+    }
+
     private func putUnderlay(_ image: UIImage) {
         guard let underlay = SketchUnderlayPhoto.save(image, object: object) else { show("Фото не сохранилось — проверьте, есть ли место на iPhone."); return }
         guard edit({ s in s.underlay = underlay }) else { return }
@@ -268,6 +391,7 @@ struct PlanSketchView: View {
                              overlapping: Sketch.overlapping(sketch.rooms), stroke: stroke, points: points, hover: hover,
                              rectStart: rectStart, guides: guides, underlay: sketch.underlay, image: underlayImage,
                              calibrationLine: calibrationLine, closeRadius: 30)
+                SketchGhost(points: ghost, scale: scale, offset: offset).opacity(ghostFades ? 0 : 0.8)
                 SketchTouchSurface(
                     began: { began(world($0)) },
                     moved: { batch in moved(batch.map(world)) },
@@ -309,6 +433,7 @@ struct PlanSketchView: View {
         SketchDraft.removeUnderlays(except: sketch.underlay, object: object)
         loadUnderlayImage()
         placeInitially()
+        refreshThree()
         parked = SketchDraft.contours(object)
         if let started = parked.keys.sorted().first {
             // Контур не замкнули в прошлый раз — продолжаем с него.
@@ -509,6 +634,7 @@ struct PlanSketchView: View {
             let others = roomsOnLevel.map(\.plan.floorPolygon)
             let m = Sketch.magnet(corners, others: others, thickness: sketch.wallThickness, tolerance: magnet * 1.5)
             corners = corners.map { $0 + m.shift }
+            melt(drawn)
             addRoom(corners, name: nil, place: false)
             return
         }
@@ -551,6 +677,7 @@ struct PlanSketchView: View {
         guard edit({ s in id = s.addRoom(corners, name: roomName, level: level) }), let id else { return }
         selection = .room(id)
         Haptics.success()
+        play()
         let area = abs(PlanMath.signedArea2(corners)) / 2
         if !warnOverlap(id) {
             show(String(format: "«%@» — %@. Нажмите на стену, чтобы вписать точную длину.".tr, roomName, Units.area(area)))
@@ -813,6 +940,7 @@ struct PlanSketchView: View {
                 summaryPill
                 Spacer(minLength: 0)
                 levelMenu
+                iconButton(phrase.listening ? "stop.fill" : "mic.fill", label: "Сказать размеры") { listen() }
                 iconButton("arrow.up.left.and.arrow.down.right", label: "Весь рисунок") { withAnimation(.snappy) { fit() } }
                 iconButton("gearshape", label: "Настройки") { showSettings = true }
             }
@@ -968,6 +1096,44 @@ struct PlanSketchView: View {
         }
         .buttonStyle(PremiumPressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Кривая линия, какой её провели: тает поверх ровной комнаты.
+private struct SketchGhost: View {
+    let points: [PlanPoint]
+    let scale: CGFloat
+    let offset: CGSize
+
+    var body: some View {
+        Canvas { context, _ in
+            guard points.count > 1 else { return }
+            var path = Path()
+            path.addLines(points.map { CGPoint(x: CGFloat($0.x) * scale + offset.width, y: CGFloat($0.y) * scale + offset.height) })
+            context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Рисунок в 3D на весь лист: покрутить и сразу сохранить.
+private struct SketchThreeSheet: View {
+    let rooms: [FloorPlan]
+    let done: () -> Void
+    @State private var selected: UUID?
+    @State private var rise = 0.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WindowHeader(title: rooms.count == 1 ? "Ваша комната в 3D" : "Ваш рисунок в 3D").padding(.horizontal, 20)
+            MaketModelView(layout: MaketLayout.cached(rooms, level: nil), selected: $selected, compactChips: true, insets: EdgeInsets(top: 0, leading: 12, bottom: 12, trailing: 12), rise: rise)
+            PrimaryButton(title: "Готово", icon: "checkmark") { done() }.padding(.horizontal, 20).padding(.bottom, 12)
+        }
+        .screenBackground()
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .onAppear { withAnimation(.easeOut(duration: 1).delay(0.2)) { rise = 1 } }
     }
 }
 

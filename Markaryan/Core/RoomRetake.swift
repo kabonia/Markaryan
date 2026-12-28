@@ -59,6 +59,12 @@ struct RoomRetake {
         // Точность — новой съёмки: прежние стены сверяли рулеткой, а эти — только если сверили сразу после неё. Буквы стен
         // остались прежними — у сверок они тоже.
         plan.measure = fresh.measure
+        // Записанное рулеткой («Ниша под шкаф») — про вещи в комнате, а не про стены: переснятая комната его не теряет.
+        if let notes = old.measure?.notes, !notes.isEmpty {
+            var measure = plan.measure ?? RoomMeasure()
+            measure.notes = notes + measure.notes
+            plan.measure = measure
+        }
         let names = RoomWalls.renumbering(from: fresh, to: plan)
         plan.measure?.checks = (fresh.measure?.checks ?? []).compactMap { check in
             names[check.wall].map { RoomMeasure.Check(wall: $0, length: check.length, date: check.date) }

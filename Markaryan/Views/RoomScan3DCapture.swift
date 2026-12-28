@@ -384,6 +384,8 @@ enum RoomScan3DSession {
     @Published private(set) var marksToken = 0
     /// Сетка лидара строится прямо сейчас (во время скана — если RoomPlan её принял).
     @Published private(set) var meshOn = false
+    /// Куда повернуть телефон к самому большому пропуску; nil — некуда.
+    @Published private(set) var arrow: ScanArrow?
     /// Контур комнаты, как её видит RoomPlan сейчас (координаты скана x/z) — для мини‑карты.
     @Published private(set) var liveOutline: [SIMD2<Float>] = []
 
@@ -418,6 +420,7 @@ enum RoomScan3DSession {
         measured = false
         coverage = RoomModelCoverage()
         problem = nil
+        arrow = nil
         candidate = (nil, 0)
         frameCount = 0
         lastPose = nil
@@ -514,6 +517,7 @@ enum RoomScan3DSession {
         meshOn = false
         liveOutline = []
         problem = nil
+        arrow = nil
         frameCount = 0
         if pause { session?.pause() }
     }
@@ -563,6 +567,10 @@ enum RoomScan3DSession {
         if found != candidate.problem { candidate = (found, now) }
         if found != problem, found == nil || now - candidate.since >= 0.5 { problem = found }
         if !first { frames.consider(frame, turning: turning, moving: moving) }
+        let next = measured ? coverage.target.flatMap { ScanArrow.aim(camera: LidarScanModel.flat(t), target: $0) } : nil
+        // Довели до места — лёгкий толчок: дальше смотреть на то, что мигает.
+        if let next, next.inView, arrow?.inView == false { Haptics.selection() }
+        arrow = next?.eased(from: arrow)
         let count = frames.count
         if count != frameCount { frameCount = count }
         guard let room, !computing, now - lastCoverage >= 1 else { return }
@@ -671,6 +679,37 @@ enum RoomScan3DSession {
         var material = UnlitMaterial(color: color)
         material.blending = .transparent(opacity: .init(scale: opacity))
         return ModelEntity(mesh: mesh, materials: [material])
+    }
+}
+
+// MARK: - Стрелка «сюда»
+
+/// Большая стрелка у середины кадра: куда повернуть телефон. Место уже в кадре — стрелки нет, мигает оно само.
+struct ScanArrowView: View {
+    let arrow: ScanArrow?
+    @State private var push = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        GeometryReader { box in
+            if let arrow, !arrow.inView {
+                let far = min(box.size.width, box.size.height) * 0.3
+                Image(systemName: "chevron.compact.right").font(.system(size: 92, weight: .black)).foregroundStyle(Theme.fill)
+                    .shadow(color: .black.opacity(0.55), radius: 6)
+                    .offset(x: push ? 12 : 0)
+                    .rotationEffect(.radians(arrow.angle))
+                    .position(x: box.size.width / 2 + cos(arrow.angle) * far, y: box.size.height / 2 + sin(arrow.angle) * far)
+                    .animation(.easeOut(duration: 0.25), value: arrow.angle)
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .animation(.easeInOut(duration: 0.2), value: arrow?.inView)
+        .onAppear {
+            guard !still else { return }
+            withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { push = true }
+        }
     }
 }
 

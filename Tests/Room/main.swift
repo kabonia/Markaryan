@@ -775,12 +775,27 @@ plainTape.measure = nil
 same(plainTape.joining(taped, mine: plainTape) { _ in true }.measure, taped.measure, "Прежняя версия приложения сохранила комнату — обмер вернулся")
 check(plainTape.joining(plainTape, mine: plainTape) { _ in true }.measure == nil, "Записи нет ни у кого")
 
+// Записи рулеткой: складываются с двух телефонов, удалённая не возвращается, пересъёмка их не теряет.
+func jot(_ title: String, _ length: Double, _ made: Double) -> RoomMeasure.Note { RoomMeasure.Note(title: title, length: length, date: day(made)) }
+var hisJot = beforeTape, herJot = beforeTape
+let closet = jot("Ниша под шкаф", 1.84, 1), sill = jot("Подоконник", 0.9, 2), pipe = jot("Труба", 0.12, 3)
+hisJot.measure?.notes = [closet, sill]
+herJot.measure?.notes = [closet, pipe]
+hisJot.measure?.drop(closet.id)
+same(hisJot.joining(herJot, mine: hisJot) { _ in true }.measure?.notes.map(\.title), ["Подоконник", "Труба"], "Записи складываются, удалённая не возвращается")
+same(herJot.joining(hisJot, mine: herJot) { _ in true }.measure?.notes.map(\.title), ["Подоконник", "Труба"], "И с другой стороны — так же")
+hisJot.measure?.restore(closet)
+check(hisJot.measure?.gone == nil && hisJot.measure?.notes.map(\.title) == ["Ниша под шкаф", "Подоконник"], "Отменили удаление")
+
 // Пересняли, и камера начала с другой стены: точность новой съёмки, а сверенная после неё стена осталась той же стеной.
 var lidar = room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], source: .lidar)
 lidar.floorPolygon = [p(4, 3), p(0, 3), p(0, 0), p(4, 0)]
 lidar.measure = RoomMeasure(method: "scan", checks: [tape(2, 4, 6)])
 let measuredAgain = retake(lidar, over: taped)
 same(measuredAgain.measure?.method, "scan", "Переснять — способ новый")
+var jotted = taped
+jotted.measure?.notes = [closet]
+same(retake(lidar, over: jotted).measure?.notes, [closet], "Переснять — записанные размеры остались")
 same(measuredAgain.measure?.checks.map(\.wall), [0], "Сверка — у «Стены А», прежних сверок нет")
 check(retake(room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], source: .lidar), over: taped).measure == nil, "У новой съёмки записи нет — прежняя к ней не относится")
 

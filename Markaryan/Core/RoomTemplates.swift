@@ -47,13 +47,16 @@ struct RoomTemplate: Identifiable {
     /// План с концепцией, готовый к сохранению. nil — размеры вне допустимых.
     func make(floorHex: String, floorEnglish: String) -> FloorPlan? {
         guard var plan = FloorPlanBuilder.manual(name: title, width: width, depth: depth, window: window) else { return nil }
+        // Комната, вытянутая вглубь, ложится на план боком: дверь и мебель поворачиваются вместе с ней.
+        let pose = plan.placement ?? .identity, turn = (pose.rotation * 180 / .pi).rounded()
         if let doorY, let index = plan.segments.firstIndex(where: { $0.kind == .door }) {
-            plan.segments[index].start = PlanPoint(x: 0, y: doorY + 0.4)
-            plan.segments[index].end = PlanPoint(x: 0, y: doorY - 0.4)
+            plan.segments[index].start = pose.unapply(PlanPoint(x: 0, y: doorY + 0.4))
+            plan.segments[index].end = pose.unapply(PlanPoint(x: 0, y: doorY - 0.4))
         }
         let furniture: [[String: Any]] = items.map { item in
-            var entry: [String: Any] = ["name": item.name, "kind": item.kind, "x": item.x, "y": item.y,
-                                        "width": item.width, "depth": item.depth, "rotation": item.rotation]
+            let spot = pose.unapply(PlanPoint(x: item.x, y: item.y)), angle = (item.rotation - turn + 360).truncatingRemainder(dividingBy: 360)
+            var entry: [String: Any] = ["name": item.name, "kind": item.kind, "x": spot.x, "y": spot.y,
+                                        "width": item.width, "depth": item.depth, "rotation": angle]
             if let material = item.material { entry["material"] = material }
             if let color = item.color { entry["color"] = color }
             return entry
@@ -72,6 +75,56 @@ struct RoomTemplate: Identifiable {
               let proposal = try? JSONDecoder().decode(DesignProposal.self, from: data) else { return plan }
         plan.proposals = [proposal]
         return plan
+    }
+}
+
+// MARK: Свой размер
+
+extension RoomTemplate {
+    /// До какого размера комнату тянем: дальше это уже другая комната.
+    static let widths = 0.8...1.6
+
+    /// Та же комната своего размера. Что стояло у стены, у стены и остаётся; стулья идут со столом, тумбы — с кроватью; остальное
+    /// раздвигается вместе со стенами. Размеры самой мебели не меняются.
+    func resized(width newWidth: Double, depth newDepth: Double) -> RoomTemplate {
+        guard abs(newWidth - width) > 0.001 || abs(newDepth - depth) > 0.001 else { return self }
+        /// Половины предмета вдоль осей комнаты: на четверть оборота ширина и глубина меняются местами.
+        func half(_ item: Item) -> (x: Double, y: Double) {
+            let turned = abs(Int((item.rotation / 90).rounded()) % 2) == 1
+            return turned ? (item.depth / 2, item.width / 2) : (item.width / 2, item.depth / 2)
+        }
+        func place(_ center: Double, _ half: Double, _ old: Double, _ new: Double) -> Double {
+            let near = center - half, far = old - center - half
+            if near < 0.3, near <= far { return max(half, center) }
+            if far < 0.3 { return new - max(half, old - center) }
+            return center * new / old
+        }
+        var spots = items.map { item in
+            let h = half(item)
+            return (x: place(item.x, h.x, width, newWidth), y: place(item.y, h.y, depth, newDepth))
+        }
+        let leaders: Set<String> = ["bed", "sofa", "table", "desk"]
+        for (index, item) in items.enumerated() {
+            let follows = item.kind == "chair" || item.kind == "pendant" || item.name.contains("Тумба прикроватная") || item.name.contains("Журнальный стол")
+            guard follows else { continue }
+            let lead = items.indices.filter { $0 != index && leaders.contains(items[$0].kind) && !items[$0].name.contains("Журнальный стол") }
+                .map { (at: $0, far: hypot(items[$0].x - item.x, items[$0].y - item.y)) }.min { $0.far < $1.far }
+            // Стул у окна сам по себе: идёт со столом только то, что стоит рядом с ним.
+            guard let lead, lead.far < 1.75 else { continue }
+            spots[index] = (item.x + spots[lead.at].x - items[lead.at].x, item.y + spots[lead.at].y - items[lead.at].y)
+        }
+        let moved = zip(items, spots).map { item, spot in
+            Item(name: item.name, kind: item.kind, x: spot.x, y: spot.y, width: item.width, depth: item.depth, rotation: item.rotation, material: item.material, color: item.color)
+        }
+        return RoomTemplate(id: id, title: title, group: group, width: newWidth, depth: newDepth, window: window, doorY: doorY.map { $0 * newDepth / depth }, style: style,
+                            purpose: purpose, palette: palette, wallHex: wallHex, wallPattern: wallPattern, wallName: wallName, wallEnglish: wallEnglish,
+                            floor: floor, floorName: floorName, items: moved)
+    }
+
+    /// Мебель встала с проходами и не мешает двери.
+    var isRoomy: Bool {
+        guard let plan = make(floorHex: "#9B7B5E", floorEnglish: ""), let design = plan.proposals.first else { return false }
+        return LayoutCheck.issues(plan: plan, furniture: design.furniture).isEmpty
     }
 }
 
