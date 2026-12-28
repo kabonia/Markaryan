@@ -18,11 +18,28 @@ import SceneKit
         guard rate != 0 else { return }
         Task { @MainActor [weak rig] in
             try? await Task.sleep(for: .seconds(delay))
+            if UserDefaults.standard.bool(forKey: "filmClean"), let view = rig?.view { bare(view) }
             rig?.film(yaw: rate)
             ready()
             // Правки сцены и панели останавливают камеру — продолжаем поворот.
             for _ in 0..<400 { try? await Task.sleep(for: .milliseconds(150)); rig?.film(yaw: rate) }
         }
+    }
+
+    /// Чистая сцена во весь экран: вид забирается в своё окно поверх всего, без кнопок и строки состояния.
+    private static var window: UIWindow?
+    private static func bare(_ view: SCNView) {
+        guard let scene = view.window?.windowScene else { return }
+        let own = UIWindow(windowScene: scene), host = FilmBareHost()
+        own.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
+        own.rootViewController = host
+        own.isHidden = false
+        window = own
+        view.removeFromSuperview()
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.frame = own.bounds
+        host.view.addSubview(view)
     }
 
     /// Гостиная — первой: про неё все экраны комнаты.
@@ -80,4 +97,9 @@ struct FilmHouse: View {
             ready = true
         }
     }
+}
+
+private final class FilmBareHost: UIViewController {
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
 }

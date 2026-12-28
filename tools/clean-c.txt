@@ -1,0 +1,2 @@
+c-finish evening:studio-film-finish 0 clean 0.05 16 34
+c-nets evening:studio-3d-networks 0 clean 0.09 30 20

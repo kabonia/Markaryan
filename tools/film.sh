@@ -22,12 +22,12 @@ while read -r name route wait kind arg delay dur; do
   data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
   [ -z "$data" ] || rm -f "$data/Documents/shot-ready" "$data/Documents/film-ready"
   extra=(-film YES)
-  case "${kind:-}" in spin) extra+=(-filmSpin "$arg" -filmDelay "$delay") ;; live) extra+=(-filmLive YES -filmDelay "$delay") ;; esac
+  case "${kind:-}" in spin) extra+=(-filmSpin "$arg" -filmDelay "$delay") ;; clean) extra+=(-filmSpin "$arg" -filmDelay "$delay" -filmClean YES) ;; live) extra+=(-filmLive YES -filmDelay "$delay") ;; esac
   limit 60 xcrun simctl launch "$udid" "$bundle" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES "${extra[@]}" -screenshotRoute "$route" >/dev/null || { echo "не открылся $route"; continue; }
   [ -n "$data" ] || data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
   for _ in $(seq 100); do [ -f "$data/Documents/shot-ready" ] && break; sleep 0.5; done
   if [ -n "${kind:-}" ]; then
-    case "$kind" in rec) sleep "$delay" ;; spin) for _ in $(seq 280); do [ -f "$data/Documents/film-ready" ] && break; sleep 0.25; done ;; esac
+    case "$kind" in rec) sleep "$delay" ;; spin|clean) for _ in $(seq 280); do [ -f "$data/Documents/film-ready" ] && break; sleep 0.25; done ;; esac
     # Запись начинается не сразу: ждём её слова, потом считаем секунды.
     xcrun simctl io "$udid" recordVideo --codec h264 --force "$OUT/$name.mp4" > "$OUT/$name.log" 2>&1 & rec=$!
     for _ in $(seq 100); do grep -q started "$OUT/$name.log" 2>/dev/null && break; sleep 0.2; done
