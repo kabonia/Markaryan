@@ -31,8 +31,12 @@ swiftc -swift-version 5 -O "$CORE/SelfTestLog.swift" "$CORE/MaketFit.swift" "$CO
 "$OUT/markaryan-launch-tests"
 
 # Строительный уровень: режим сам и без дрожания, углы и нужный уклон, что поднять, сглаживание, настройка в два положения.
-swiftc -swift-version 5 -O "$CORE/LevelMath.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
+swiftc -swift-version 5 -O "$CORE/LevelMath.swift" "$CORE/LevelCamera.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
 "$OUT/markaryan-level-tests"
+
+# Комната в камере: план ложится на стены, которые видит телефон; место на стене, метки, что построено не там.
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/RoomWalls.swift" "$CORE/PlanLocator.swift" Tests/PlanLocator/main.swift -o "$OUT/markaryan-plan-locator-tests"
+"$OUT/markaryan-plan-locator-tests"
 
 # Поверхности любой формы: свод, полукруг, купол, конус, шатёр, волна, контур; арочный навес и листы по дуге.
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceShapes/main.swift -o "$OUT/markaryan-surface-tests"
