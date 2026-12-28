@@ -126,6 +126,7 @@ func server(_ file: String, _ pattern: String) -> Double? {
 let terms: [String: Double?] = [
     "object": server("object-sync.js", #"const KEEP_DAYS = (\d+);"#), "share": server("shares.js", #"const DAYS = (\d+);"#),
     "crew": server("crew.js", #"const IDLE_DAYS = (\d+);"#), "model": server("model-shares.js", #"const DAYS = (\d+);"#), "walk": server("walk-shares.js", #"const DAYS = (\d+);"#),
+    "proposal": server("proposals.js", #"const DAYS = (\d+);"#),
     "estimate": server("smeta.js", #"\nconst KEEP_DAYS = (\d+);"#), "house": server("house-scans.js", #"'ready' && age > (\d+) \* DAY"#),
     "programs": server("cad.js", #"CAD_KEEP_DAYS \|\| (\d+)"#), "render": server("index.js", #"RENDER_CACHE_MS = (\d+) \* 3_600_000"#).map { $0 / 24 },
 ]
