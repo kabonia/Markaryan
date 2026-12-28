@@ -84,6 +84,11 @@ import UserNotifications
         let places = canPlace && NotifyPrefs.isOn(.nika) ? tipPlaces(objects, store: store) : []
         out += news.ledger.tips.plan(places, opened: news.ledger.opened ?? now, now: now)
         if canPlace, NotifyPrefs.isOn(.morning) { out += MorningCall.plan(now: now) }
+        if canPlace, NotifyPrefs.isOn(.payments) {
+            out += objects.filter { !$0.isSilent && !$0.isLoose }.compactMap { object in
+                ReminderPlan.short(object.workspace, cap: MoneyGauge.cap(limit: store.budgetLimit(for: object.workspace.id), planned: object.workspace.budgetPlanned), now: now)
+            }
+        }
         return out
     }
 

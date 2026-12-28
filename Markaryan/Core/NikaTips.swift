@@ -176,6 +176,7 @@ extension ResultAddress {
     static let screens: [String: AppPlace] = [
         "home": .tab(.home), "works": .tab(.works), "remarks": .remarks, "schedule": .schedule, "acceptance": .acceptance, "tasks": .tasks,
         "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send, "parcel": .parcel, "contract": .contracts, "morning": .morning, "warranties": .warranties,
+        "spending": .spending, "proposals": .proposal,
     ]
 
     /// Место адреса `.screen`; nil — это другой адрес.

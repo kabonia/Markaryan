@@ -618,6 +618,10 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var needAt: Date? = nil
     var markAt: Date? = nil
     var priceAt: Date? = nil
+    /// Кто взял или положил в корзину: имя в общем объекте; nil — не сказано. Второй видит его в строке и не берёт то же самое.
+    var takenBy: String? = nil
+    /// Сколько упаковок осталось лишних — вписал человек; 0 — «оставлю себе», nil — считаем сами (Leftovers.swift).
+    var leftover: Double? = nil
 
     init(id: UUID = UUID(), key: String, name: String, unit: String, quantity: Double, contributions: [String: Double] = [:],
          package: ShoppingPackage? = nil, fixedPacks: Int? = nil, packLabel: String? = nil, manualCount: Double? = nil,
@@ -688,7 +692,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, key, name, unit, quantity, contributions, package, fixedPacks, packLabel, manualCount, stage, section, status
         case boughtCount, plannedPrice, actualPrice, spentRecorded, recorded, barcodes, note, norm, custom, addedAt, boughtAt
-        case storeName, productURL, article, reserveIncluded, needAt, markAt, priceAt
+        case storeName, productURL, article, reserveIncluded, needAt, markAt, priceAt, takenBy, leftover
     }
 
     /// Чтение с запасом на будущее: чего нет в файле — по умолчанию, незнакомый этап или статус не ломают список.
@@ -729,6 +733,8 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.needAt = optional(.needAt, Date.self)
         self.markAt = optional(.markAt, Date.self)
         self.priceAt = optional(.priceAt, Date.self)
+        self.takenBy = optional(.takenBy, String.self)
+        self.leftover = optional(.leftover, Double.self)
     }
 
     /// Ключ для памяти штрихкодов: название и единица, без источника.
@@ -1311,9 +1317,11 @@ struct ShoppingList: Codable, Equatable, Sendable {
             if item.status == .bought {
                 item.boughtCount = 0
                 item.boughtAt = nil
+                item.leftover = nil
             }
         }
         item.status = status
+        item.takenBy = status == .needed || ShoppingBuyer.name.isEmpty ? nil : ShoppingBuyer.name
         items[index] = item
         updatedAt = now
     }
@@ -1428,16 +1436,18 @@ struct ShoppingList: Codable, Equatable, Sendable {
 
     /// Список по очереди — так он открывается: «В корзине», «Сейчас» (`currentStage`), «Позже», «Куплено». Пустых групп нет.
     /// `stage` — только этот вид работ, `hideBought` — без «Куплено».
-    func queue(stage: ShoppingStage? = nil, hideBought: Bool = false) -> [ShoppingGroup] {
-        let now = currentStage, r = reserve
+    /// `week` — когда по графику начинаются работы: знаем — «На этой неделе» вместо «Сейчас» (ShoppingWeek).
+    func queue(stage: ShoppingStage? = nil, hideBought: Bool = false, week: ShoppingWeek? = nil) -> [ShoppingGroup] {
+        let r = reserve
         let visible = stage == nil ? items : items.filter { $0.stage == stage }
         let needed = visible.filter { $0.status == .needed }
         // Выбрали один вид работ — делить его на «сейчас» и «позже» незачем.
-        let first = stage ?? now
-        let later = Self.workOrder.flatMap { part in needed.filter { $0.stage == part && part != first } }
+        let soon = stage.map { Set([$0]) } ?? nowStages(week)
+        let first = stage ?? Self.workOrder.first(where: soon.contains)
+        let later = laterOrder(week).flatMap { part in needed.filter { $0.stage == part && !soon.contains(part) } }
         let parts: [(String, String, String, [ShoppingItem])] = [
             ("cart", "В корзине", "cart.fill", visible.filter { $0.status == .inCart }),
-            ("now", stage == nil ? "Сейчас" : "Нужно", first?.symbol ?? "bag", needed.filter { $0.stage == first }),
+            ("now", stage != nil ? "Нужно" : isThisWeek(week) ? "На этой неделе" : "Сейчас", first?.symbol ?? "bag", needed.filter { soon.contains($0.stage) }),
             ("later", "Позже", "calendar", later),
             ("bought", "Куплено", "checkmark.circle", hideBought ? [] : visible.filter(\.isBought))
         ]
@@ -1446,6 +1456,33 @@ struct ShoppingList: Codable, Equatable, Sendable {
             return ShoppingGroup(id: id, title: title, symbol: symbol, items: list, bought: id == "bought" ? list.count : 0,
                                  planned: list.compactMap { $0.plannedTotal(reserve: r) }.reduce(0, +))
         }
+    }
+
+    /// Что покупают сейчас: работы, которые идут или начнутся за неделю; графика нет или до работ далеко — первый по ходу
+    /// ремонта вид работ, где ещё есть что купить. Инструмент и расходники нужны вместе с первой же работой по графику.
+    func nowStages(_ week: ShoppingWeek?) -> Set<ShoppingStage> {
+        let open = Set(items.filter { $0.status == .needed }.map(\.stage))
+        var soon = open.filter { week?.isSoon($0) == true }
+        if !soon.isEmpty { return open.contains(.tools) ? soon.union([.tools]) : soon }
+        if let next = week?.next(open) { soon = [next] } else if let now = currentStage { soon = [now] }
+        return soon
+    }
+
+    /// «На этой неделе» пишем, только когда это сказал график.
+    func isThisWeek(_ week: ShoppingWeek?) -> Bool { items.contains { $0.status == .needed && week?.isSoon($0.stage) == true } }
+
+    /// К какому дню понадобится следующее из «Позже»; nil — графика нет.
+    func laterDate(_ week: ShoppingWeek?) -> Date? {
+        let soon = nowStages(week), rest = items.filter { $0.status == .needed && !soon.contains($0.stage) }
+        return rest.compactMap { week?.starts[$0.stage] }.min()
+    }
+
+    private func laterOrder(_ week: ShoppingWeek?) -> [ShoppingStage] {
+        guard let starts = week?.starts, !starts.isEmpty else { return Self.workOrder }
+        return Self.workOrder.enumerated().sorted { a, b in
+            let x = starts[a.element] ?? .distantFuture, y = starts[b.element] ?? .distantFuture
+            return x != y ? x < y : a.offset < b.offset
+        }.map(\.element)
     }
 
     /// Сколько позиций на каждом этапе (для чипов).
@@ -2523,6 +2560,56 @@ final class ShoppingListStore {
     private static var cache: [String: (stamp: FileStamp, list: ShoppingList)] = [:]
 }
 
+/// Кто сейчас покупает на этом iPhone — подпись «взял» в общем списке. Ставит приложение (имя человека в объекте).
+enum ShoppingBuyer {
+    nonisolated(unsafe) static var name = ""
+}
+
+/// Что покупать на этой неделе: по графику работ, а не весь список сразу.
+struct ShoppingWeek: Equatable, Sendable {
+    /// Когда начинаются работы, к которым это покупают; уже идущие — сегодня.
+    let starts: [ShoppingStage: Date]
+    let now: Date
+    /// Материал нужен к началу работ: смотрим на неделю вперёд.
+    static let ahead: TimeInterval = 7 * 86_400
+
+    /// Работа графика: название, начало и сделана ли.
+    struct Work: Equatable, Sendable {
+        var title: String
+        var start: Date
+        var isDone: Bool
+    }
+
+    init(_ works: [Work], now: Date = Date()) {
+        var starts: [ShoppingStage: Date] = [:]
+        for work in works where !work.isDone {
+            guard let stage = Self.stage(of: work.title) else { continue }
+            let start = max(work.start, now)
+            starts[stage] = min(starts[stage] ?? start, start)
+        }
+        self.starts = starts
+        self.now = now
+    }
+
+    func isSoon(_ stage: ShoppingStage) -> Bool { starts[stage].map { $0.timeIntervalSince(now) < Self.ahead } ?? false }
+
+    /// Ближайший по графику вид работ из этих.
+    func next(_ stages: Set<ShoppingStage>) -> ShoppingStage? {
+        starts.filter { stages.contains($0.key) }.min { ($0.value, $0.key.rawValue) < ($1.value, $1.key.rawValue) }?.key
+    }
+
+    /// Какие покупки нужны этой работе: «Плитка в санузле» — чистовые, «Штукатурка стен» — черновые; не понять — nil.
+    static func stage(of work: String) -> ShoppingStage? {
+        let text = ShoppingClassifier.normalized(work)
+        func has(_ words: [String]) -> Bool { words.contains { text.contains($0) } }
+        if has(["электр", "розет", "проводк", "кабел", "щит"]) { return .electrical }
+        if has(["сантех", "водоснаб", "канализ", "отоплен", "трубы", "водопровод"]) { return .plumbing }
+        if has(["штукатур", "стяжк", "шпатл", "шпакл", "перегород", "кладк", "гипсокартон", "черново", "наливн", "фундамент", "утеплен", "кровл"]) { return .rough }
+        if has(["плитк", "покрас", "окраск", "обои", "обоев", "ламинат", "паркет", "чистов", "плинтус", "двер", "потол", "полы", "пола", "отделк"]) { return .finish }
+        return nil
+    }
+}
+
 /// Сколько куплено из списка закупки.
 struct ShoppingProgress: Equatable, Sendable {
     var bought: Int
@@ -2550,6 +2637,8 @@ extension ShoppingItem {
         out.boughtCount = other.boughtCount
         out.boughtAt = other.boughtAt
         out.markAt = other.markAt
+        out.takenBy = other.takenBy
+        out.leftover = other.leftover
         return out
     }
 
@@ -2571,7 +2660,7 @@ extension ShoppingItem {
     }
 
     private func isSameMark(_ other: ShoppingItem) -> Bool {
-        status == other.status && boughtCount == other.boughtCount && boughtAt == other.boughtAt
+        status == other.status && boughtCount == other.boughtCount && boughtAt == other.boughtAt && takenBy == other.takenBy && leftover == other.leftover
     }
 
     /// Эта позиция с правками карточки: `next` — что сохранили, `was` — что открыли.

@@ -100,10 +100,14 @@ struct ShoppingListView: View {
     @State private var stageFilter: ShoppingStage?
     /// «Куплено» свёрнуто до трёх строк: главное — что ещё купить.
     @State private var showsBought = false
+    /// «Позже» свёрнуто в одну строку: в магазине нужно то, что на этой неделе.
+    @State private var showsLater = false
     @State private var sheet: ShoppingSheet?
     @State private var scanning = false
     @State private var scannedAtOnce = false
     @State private var confirmClear = false
+    /// Знакомый товар не из списка: ждёт «Всё равно взять».
+    @State private var stranger: (code: String, entry: ShoppingBarcodeMemory.Entry)?
     /// «Убрать купленное», а часть ещё не записана в «Потрачено»: сначала спросить.
     @State private var confirmUnrecorded = false
     /// «Не куплено» у товара, который уже в «Потрачено»: спросить, убрать ли и сумму.
@@ -156,7 +160,20 @@ struct ShoppingListView: View {
             .onChange(of: list) { _, newValue in save(newValue) }
             .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { reload($0) }
             .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
+            .task(id: list.projectKey) { await together() }
     }
+
+    /// Общий список открыт у двоих в разных магазинах: пока экран открыт, спрашиваем правки второго раз в десять секунд.
+    private func together() async {
+        ShoppingBuyer.name = MemberName.answer ?? ""
+        guard demo == nil, let object = store.activeProjectID, ObjectSync.code(object) != nil else { return }
+        while !Task.isCancelled {
+            await ObjectSync.refresh(store, object: object, force: true)
+            try? await Task.sleep(for: .seconds(10))
+        }
+    }
+
+    private var week: ShoppingWeek { store.shoppingWeek }
 
     @ViewBuilder private var page: some View {
         if list.isEmpty {
@@ -277,6 +294,7 @@ struct ShoppingListView: View {
 
     @ViewBuilder private var content: some View {
         summary
+        if demo == nil, totals.items > totals.bought { ShoppingStoreCard(project: list.projectKey) }
         MaketSegments(selection: $order.animation(.snappy), items: [ShoppingOrder.queue, .shop, .room].map { ($0, $0.title, nil) }, fill: true)
         leftoverCard
         missed
@@ -287,15 +305,17 @@ struct ShoppingListView: View {
         numbers
         actions
         if let id = store.activeProjectID, demo == nil, ObjectSync.code(id) != nil {
-            Text("Список общий для всех, кто открыл объект по коду.").captionStyle()
+            Text("Список общий: кто что взял, видно всем, кто открыл объект по коду.").captionStyle()
         }
     }
 
     /// «78 708 ₽ — осталось купить, куплено 4 из 15»: сколько ещё везти денег в магазин.
     private var summary: some View {
-        let t = totals
+        let t = totals, soon = nowSum
         return VStack(alignment: .leading, spacing: 10) {
-            if t.remaining > 0 {
+            if let soon {
+                MoneyBigSum(sum: CalculationEngine.money(soon.sum), note: (soon.isWeek ? "купить на этой неделе" : "купить сейчас").tr + " · " + String(format: "куплено %lld из %lld".tr, t.bought, t.items))
+            } else if t.remaining > 0 {
                 MoneyBigSum(sum: CalculationEngine.money(t.remaining), note: String(format: "осталось купить · куплено %lld из %lld".tr, t.bought, t.items))
             } else {
                 Text(verbatim: String(format: "Куплено %lld из %lld".tr, t.bought, t.items)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
@@ -303,6 +323,16 @@ struct ShoppingListView: View {
             MaketRuler(progress: t.progress, height: 14).accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Сколько везти в магазин сейчас; nil — всё нужно сразу или цен нет.
+    private var nowSum: (sum: Double, isWeek: Bool)? {
+        guard order == .queue, stageFilter == nil else { return nil }
+        let week = week, soon = list.nowStages(week)
+        let open = list.items.filter { !$0.isBought }
+        guard open.contains(where: { $0.status == .needed && !soon.contains($0.stage) }) else { return nil }
+        let sum = open.filter { $0.status == .inCart || soon.contains($0.stage) }.reduce(0) { $0 + ($1.effectivePrice ?? 0) * $1.remainingCount(reserve: list.reserve) }
+        return sum > 0 ? (sum, list.isThisWeek(week)) : nil
     }
 
     private var leftovers: [Leftover] { Leftover.list(list.items, reserve: list.reservePercent / 100) }
@@ -381,7 +411,7 @@ struct ShoppingListView: View {
     // MARK: Список
 
     private var groups: [ShoppingGroup] {
-        order == .queue ? list.queue(stage: stageFilter, hideBought: hideBought)
+        order == .queue ? list.queue(stage: stageFilter, hideBought: hideBought, week: week)
             : list.groups(by: order.grouping, stage: order == .shop || order == .room ? nil : stageFilter, hideBought: hideBought)
     }
 
@@ -390,7 +420,26 @@ struct ShoppingListView: View {
         if groups.isEmpty {
             MaketEmptyState(symbol: "checkmark", title: hideBought ? "Всё куплено" : "Здесь покупок нет", text: hideBought ? "Купленное скрыто — показать его можно в «Ещё»." : "")
         }
-        ForEach(groups) { group($0) }
+        ForEach(groups) { item in if item.id == "later", !showsLater { laterRow(item) } else { group(item) } }
+    }
+
+    /// «Позже · 12 позиций, с 14 января» — ждёт своего дня и не путает.
+    private func laterRow(_ group: ShoppingGroup) -> some View {
+        let day = list.laterDate(week).map { String(format: "понадобится с %@".tr, $0.formatted(.dateTime.day().month(.wide))) }
+        let note = [ShopWords.items(group.items.count), day ?? "", group.planned > 0 ? "≈ " + CalculationEngine.money(group.planned) : ""].filter { !$0.isEmpty }
+        return Button { Haptics.tap(); withAnimation(.snappy) { showsLater = true } } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Позже").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: note.joined(separator: " · ")).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12).softCard().contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .accessibilityHint(Text("Показать"))
     }
 
     private static let shortBought = 3
@@ -404,7 +453,7 @@ struct ShoppingListView: View {
                 ForEach(shown) { item in
                     ShoppingItemRow(item: item, reserve: list.reserve, origins: list.sources.count > 1 ? list.origins(of: item) : [],
                                     request: list.lastRequest(for: item.id), separator: isShort || item.id != shown.last?.id,
-                                    toggle: { toggleBought(item) }, cart: { list.toggleCart(item.id); Haptics.tap() }, open: { sheet = .edit(item.id) })
+                                    me: ShoppingBuyer.name, toggle: { toggleBought(item) }, cart: { list.toggleCart(item.id); Haptics.tap() }, open: { sheet = .edit(item.id) })
                         .contextMenu { rowMenu(item) }
                 }
                 if isShort {
@@ -439,6 +488,7 @@ struct ShoppingListView: View {
         Button { toggleBought(item) } label: {
             Label(item.isBought ? "Не куплено" : "Куплено", systemImage: item.isBought ? "arrow.uturn.backward" : "checkmark.circle")
         }
+        if !item.isBought { Button { sheet = .swap(item.id) } label: { Label("Нет в магазине — заменить", systemImage: "arrow.left.arrow.right") } }
         Button { sheet = .whereToBuy(item.id) } label: { Label("Где купить", systemImage: "magnifyingglass") }
         Button { sheet = .edit(item.id) } label: { Label("Изменить", systemImage: "pencil") }
         Button(role: .destructive) { remove(item.id) } label: { Label("Удалить", systemImage: "trash") }
@@ -562,6 +612,9 @@ struct ShoppingListView: View {
                     MaketActionRow(symbol: "bell", title: "Напомнить купить", detail: "пришлём уведомление к нужному дню", separator: true) { sheet = .reminder }
                 }
                 PlaceRow(.stores, "mappin.and.ellipse", "Магазины рядом", "на карте, с дорогой и телефоном")
+                if let id = store.activeProjectID, demo == nil, ObjectSync.code(id) == nil {
+                    MaketActionRow(symbol: "person.2", title: "Покупать вдвоём", detail: "второй увидит, что вы уже взяли", separator: true) { sheet = .together }
+                }
                 if demo == nil {
                     MaketActionRow(symbol: "arrow.triangle.2.circlepath", title: "Обновить из сметы",
                                    detail: "добавим новое из расчётов, купленное не тронем", chevron: false, separator: true) { refreshFromProject() }
@@ -665,14 +718,20 @@ struct ShoppingListView: View {
         case .add(let code): ShoppingAddSheet(code: code) { add($0, code: code) }
         case .edit(let id):
             if let item = list.item(id) {
-                ShoppingItemEditor(item: item, reserve: list.reserve, origins: list.origins(of: item)) { update($0, was: $1) } onDelete: { remove(id) }
+                ShoppingItemEditor(item: item, reserve: list.reserve, origins: list.origins(of: item), swap: item.isBought ? nil : { swapLater(id) }) { update($0, was: $1) } onDelete: { remove(id) }
             } else {
                 MaketEmptyState(symbol: "trash", title: "Товар убран из списка", page: true)
             }
         case .record(let draft): PurchaseSheet(draft: draft, list: $list, isDemo: demo != nil)
         case .whereToBuy(let id):
             if let item = list.item(id) { ShoppingWhereToBuySheet(item: item) { list.update($0, was: item) } }
-        case .leftovers: LeftoversSheet(list: leftovers)
+        case .leftovers: LeftoversSheet(list: leftovers, giveBack: giveBack, keep: keep)
+        case .swap(let id):
+            if let item = list.item(id) {
+                let wet = list.isWet(item)
+                ShoppingSwapSheet(item: item, wet: wet, swaps: MaterialFit.swaps(for: item, wet: wet, prices: list.shops.prices)) { swap(id, to: $0) } compare: { open(.compareShops) }
+            }
+        case .together: if let id = store.activeProjectID { ObjectInviteSheet(object: id) }
         case .storeRequest:
             StoreRequestSheet(list: list, demo: demo != nil) { storeName, ids in
                 list.logRequest(store: storeName, itemIDs: ids)
@@ -683,6 +742,39 @@ struct ShoppingListView: View {
         case .reminder: ShoppingReminderSheet(initial: list.reminder) { setReminder($0) }
         }
     }
+
+    // MARK: Замена и лишнее
+
+    /// Из карточки товара: окно замены — когда карточка закроется.
+    private func swapLater(_ id: UUID) {
+        sheet = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            sheet = .swap(id)
+        }
+    }
+
+    private func swap(_ id: UUID, to next: MaterialFit.Swap) {
+        let old = list
+        withAnimation(.snappy) { list.swap(id, to: next) }
+        offerBack("Замена в списке", old)
+    }
+
+    /// «Вернул»: товара стало меньше, деньги ушли из «Потрачено».
+    private func giveBack(_ item: Leftover) {
+        let old = list, before = store.ledger
+        let back = list.giveBack(item.id, count: item.count)
+        if demo == nil, !back.isEmpty { store.changeMoney { $0.apply(back) } }
+        let undo = MoneyUndo(object: store.activeProjectID, before: before, after: store.ledger), state = $list, io = self.io, persist = demo == nil && loaded
+        Haptics.success()
+        UndoCenter.shared.offer("Вернули в магазин".tr) {
+            if persist, !back.isEmpty { store.undoMoney(undo) }
+            if state.wrappedValue.projectKey == old.projectKey { withAnimation(.snappy) { state.wrappedValue = old } }
+            if persist { try? io.save(old) }
+        }
+    }
+
+    private func keep(_ item: Leftover) { withAnimation(.snappy) { list.setLeftover(0, of: item.id) } }
 
     @discardableResult
     private func add(_ new: ShoppingNewItem, code: String?) -> UUID? {
@@ -729,21 +821,47 @@ struct ShoppingListView: View {
         } onLink: { code, id, run in
             list.link(code: code, to: id, memory: &memory)
             saveMemory()
-            run.mark(list.item(id)?.name.tr ?? "")
+            answer(id, already: false, run)
         } onNew: { code, new, run in
             guard let id = add(new, code: code) else { return }
             run.mark(list.item(id)?.name.tr ?? new.name)
+        } onTake: { run in
+            if let stranger { list.addKnown(stranger.entry, code: stranger.code); run.mark(stranger.entry.name.tr) }
+            stranger = nil
+            run.clear()
+        } guess: { texts in
+            BarcodeAnswer.guess(texts, list)
         }
+    }
+
+    /// Ответ о товаре списка. Не подойдёт — из корзины его убираем и ищем на полке нужный.
+    private func answer(_ id: UUID, already: Bool, _ run: BarcodeRun) {
+        guard let item = list.item(id) else { return }
+        let answer = BarcodeAnswer.about(item, list, texts: run.texts, tag: BarcodeAnswer.tag(run.texts), already: already)
+        if case .wrong = answer.kind {
+            if !already { list.setStatus(.needed, of: id) }
+            look(for: item, run)
+            run.say(answer, counts: false)
+        } else {
+            run.isRight = nil
+            run.say(answer, counts: !already)
+        }
+    }
+
+    private func look(for item: ShoppingItem, _ run: BarcodeRun) {
+        let wet = list.isWet(item)
+        run.isRight = { BarcodeAnswer.isRight($0, for: item, wet: wet) }
     }
 
     private func scanned(_ raw: String, _ run: BarcodeRun) {
         switch list.applyScan(raw, memory: memory) {
-        case .matched(let id, let alreadyBought):
-            let name = list.item(id)?.name.tr ?? ""
-            run.mark(name, text: alreadyBought ? String(format: "«%@» уже куплено".tr, name) : nil)
+        case .matched(let id, let alreadyBought): answer(id, already: alreadyBought, run)
         case .known(let code, let entry):
-            list.addKnown(entry, code: code)
-            run.mark(entry.name.tr)
+            // Знаком, но в списке его нет: сами в корзину не кладём — вдруг взяли не то.
+            stranger = (code, entry)
+            let answer = BarcodeAnswer.stranger(([entry.name] + run.texts).joined(separator: " "), list)
+            if case .wrong = answer.kind, let item = answer.item.flatMap({ list.item($0) }) { look(for: item, run) }
+            run.say(answer.kind == .notYours ? BarcodeAnswer(kind: .notYours, name: entry.name) : answer, counts: false)
         case .unknown(let code): run.ask(code)
         case nil: run.tell("Это не код товара. Наведите на полоски или введите цифры под ними.".tr)
         }
@@ -780,6 +898,10 @@ private enum ShoppingSheet: Identifiable {
     /// «Заявка в магазин»: нумерованный список с доставкой — продавцу или снабженцу.
     case storeRequest
     case leftovers
+    /// «Нет в магазине»: чем заменить.
+    case swap(UUID)
+    /// Позвать второго в общий объект.
+    case together
 
     var id: String {
         switch self {
@@ -790,6 +912,8 @@ private enum ShoppingSheet: Identifiable {
         case .whereToBuy(let id): return "where-" + id.uuidString
         case .storeRequest: return "storeRequest"
         case .leftovers: return "leftovers"
+        case .swap(let id): return "swap-" + id.uuidString
+        case .together: return "together"
         }
     }
 }
@@ -802,6 +926,8 @@ private struct ShoppingItemRow: View {
     /// Последняя заявка в магазин с этой позицией: «запрошено: Бауцентр, 7 дек.».
     var request: StoreRequest? = nil
     var separator = true
+    /// Своё имя: про себя «взял» не пишем.
+    var me = ""
     let toggle: () -> Void
     let cart: () -> Void
     let open: () -> Void
@@ -852,6 +978,7 @@ private struct ShoppingItemRow: View {
             if let rest = item.topUpCount(reserve: reserve) {
                 Text(String(format: "докупить %@".tr, item.countText(rest))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
             }
+            if let who { Text(verbatim: who).font(.footnote.weight(.bold)).foregroundStyle(Theme.success) }
             if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2) }
         }
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -865,6 +992,12 @@ private struct ShoppingItemRow: View {
         let price = item.isBought ? (item.spent > 0 ? item.spent : nil) : item.plannedTotal(reserve: reserve)
         let money = price.map { CalculationEngine.money($0) } ?? (item.isBought ? "" : "цена не указана".tr)
         return [item.buyText(reserve: reserve), money].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// «Лена: уже в корзине» — второй раз не брать.
+    private var who: String? {
+        guard let name = item.takenBy, !name.isEmpty, name != me, item.status != .needed else { return nil }
+        return String(format: (item.isBought ? "%@: куплено" : "%@: уже в корзине").tr, name)
     }
 
     private var detail: String? {

@@ -227,4 +227,21 @@ same(ResultAddress(to: .shopping, object: home.id), ResultAddress(.shopping, obj
 same(ResultAddress(target: .purchase, object: home.id), ResultAddress(.shopping, object: home.id), "и из «Ждут вас»")
 check(ResultAddress(.screen, id: "нет такого").screen == .tab(.home), "незнакомый экран — «Дом»")
 
+// Лишнее: за три дня до конца возврата; деньги кончаются раньше ремонта — предупреждаем.
+do {
+    var list = ShoppingList(projectKey: home.id.uuidString, title: "Дом")
+    list.addCustom(name: "Плитка", unit: "уп", count: 10, price: 900, now: now)
+    list.setStatus(.bought, of: list.items[0].id, now: now)
+    check(ReminderPlan.returns(list, now: now, calendar: moscow).isEmpty, "ровно сколько нужно")
+    list.setLeftover(3, of: list.items[0].id)
+    let back = ReminderPlan.returns(list, now: now, calendar: moscow)
+    check(back.count == 1 && back[0].kind == .deliveries && back[0].title.contains("Плитка") && ReminderPlan.isOurs(back[0].id) && back[0].link?.object == home.id, "что осталось: \(back)")
+    var poor = home
+    poor.budgetItems = [ProjectBudgetItem(id: "a", title: "А", planned: 100_000, actual: 140_000), ProjectBudgetItem(id: "b", title: "Б", planned: 100_000, actual: 130_000), ProjectBudgetItem(id: "c", title: "Кухня", planned: 200_000)]
+    poor.money = ObjectMoney(spends: [SpendRecord(itemID: "a", amount: 140_000, date: now - 30 * 86_400), SpendRecord(itemID: "b", amount: 130_000, date: now - 86_400)])
+    let short = ReminderPlan.short(poor, cap: 400_000, now: now, calendar: moscow)
+    check(short?.kind == .payments && short.map { $0.date > now && ReminderPlan.isOurs($0.id) } == true && short?.link?.screen == .spending, "не хватит: \(String(describing: short))")
+    check(ReminderPlan.short(poor, cap: 900_000, now: now, calendar: moscow) == nil, "хватает — молчим")
+}
+
 print("Напоминания: \(passed) проверок")

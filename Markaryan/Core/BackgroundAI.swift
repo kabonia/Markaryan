@@ -293,6 +293,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         BackgroundAI.shared.reconnect()
         FrameCourier.shared.reconnect()
         BackgroundRefresh.register()
+        // Кнопки списка на экране блокировки будят приложение в фоне: ответить должны сразу.
+        MainActor.assumeIsolated { ShoppingActivityCenter.shared.install() }
         // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
         DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
         // Ответы ИИ, которые пришли без нас: разложить по местам, когда приложение на экране (сообщения — людям, а не фону).
@@ -358,6 +360,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// Приложение только запускается — ссылка дождётся главного экрана. «Позвонить» в напоминании о задаче — сразу звонок.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         if let url = TaskReminders.callURL(response) { Task { @MainActor in UIApplication.shared.open(url) } }
+        let request = response.notification.request, action = response.actionIdentifier
+        if request.identifier.hasPrefix(ShopNearbyCenter.prefix), action != UNNotificationDismissActionIdentifier {
+            let info = request.content.userInfo, route = action == NotifyCategories.routeAction, address = Self.address(request)
+            Task { @MainActor in
+                ShopNearbyCenter.opened(info, route: route)
+                if !route, let address { DeepLinkCenter.shared.open(.result(address)) }
+            }
+            completionHandler()
+            return
+        }
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let address = Self.address(response.notification.request) {
             Task { @MainActor in DeepLinkCenter.shared.open(.result(address)) }
         }
