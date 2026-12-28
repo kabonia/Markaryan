@@ -78,7 +78,8 @@ private struct StageOffers: View {
     }
 }
 
-/// «Путь ремонта» — шесть этапов сверху вниз одной нитью: пройденные с галочкой, текущий — карточкой с одной жёлтой кнопкой.
+/// «Путь ремонта» — шесть этапов сверху вниз одной нитью: пройденные с галочкой, текущий — карточкой: что дальше.
+/// Дальше — одна жёлтая кнопка внизу.
 struct RepairPathView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
@@ -105,6 +106,8 @@ struct RepairPathView: View {
             .readableWidth()
         }
         .screenBackground()
+        // Один шаг дальше — всегда на виду, на каком бы этапе ни остановились глазами.
+        .maketPinned { if let stage = path.current { next(stage) } }
         .pageTitle("Путь ремонта")
         .task { await PurchaseFacts.shared.refresh(store) }
         .helperScreen("Путь ремонта")
@@ -133,12 +136,16 @@ struct RepairPathView: View {
                 if !step.detail.isEmpty { Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: step.button, icon: "arrow.right") { open(step.open) }
             StageOffers(stage: stage, offers: path.offers(stage))
         }
         .padding(14)
         .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .padding(.vertical, 4)
+    }
+
+    private func next(_ stage: MaketStage) -> some View {
+        let step = NextStep.stage(NextStep.Facts.active(store), at: stage)
+        return PrimaryButton(title: step.button, icon: "arrow.right") { open(step.open) }
     }
 
     private func row(_ stage: MaketStage, _ path: MaketPath) -> some View {

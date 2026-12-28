@@ -144,7 +144,7 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 "$OUT/markaryan-reel-tests"
 
 # Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
-NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaLook.swift $CORE/NikaPocket.swift $CORE/NikaTongues.swift"
+NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaLook.swift $CORE/FingerPath.swift $CORE/NikaPocket.swift $CORE/NikaTongues.swift"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
@@ -157,6 +157,9 @@ swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands
 # Карта приложения: что где лежит — для Ники, поддержки и голоса; сводка объекта и готовые вопросы; слова звонка; переводы имён.
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
 "$OUT/markaryan-appguide-tests"
+# Помощь показывает пальцем: дороги — те же, что на экранах (читает сами экраны), вопросы «как…?» и какая кнопка светится сейчас.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/FingerPath/main.swift -o "$OUT/markaryan-finger-tests"
+"$OUT/markaryan-finger-tests"
 
 # Дела: фраза и ответ сервера → что именно записать в объект.
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/NikaDeed/main.swift -o "$OUT/markaryan-nikadeed-tests"
@@ -517,6 +520,10 @@ swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE
 # «Кто что делал»: чужие правки после обмена — чьи, что именно и «Вернуть», пока запись не трогали.
 swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/ObjectPeople.swift" "$CORE/SharedObject.swift" "$CORE/AccessHistory.swift" "$CORE/SharedChanges.swift" Tests/Works/Stubs.swift Tests/SharedChanges/main.swift -o "$OUT/markaryan-shared-changes-tests"
 "$OUT/markaryan-shared-changes-tests"
+
+# «Наклейка на щиток»: комнаты, снимки поровну, без лишних полей; ответ сервера.
+swiftc -swift-version 5 "$CORE/WallPassport.swift" Tests/WallPassport/main.swift -o "$OUT/markaryan-wall-passport-tests"
+"$OUT/markaryan-wall-passport-tests"
 
 # Фото словами: без подписей — по тому, что телефон увидел, комнате, дню и работам графика.
 swiftc -swift-version 5 -O "$CORE/PhotoFinder.swift" Tests/PhotoFinder/main.swift -o "$OUT/markaryan-photo-finder-tests"

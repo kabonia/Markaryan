@@ -817,6 +817,7 @@ struct MaketActionRowLabel: View {
         .overlay(alignment: .bottom) {
             if separator { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
+        .fingerSpot(title)
         .contentShape(Rectangle())
         .modifier(MaketClarityScheme(tone: tone))
         .accessibilityElement(children: .combine)

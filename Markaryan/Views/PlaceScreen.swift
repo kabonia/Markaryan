@@ -46,6 +46,7 @@ struct PlaceScreen: View {
         case .contracts: return AnyView(ContractsPlace(id: nil))
         case .contract(let id): return AnyView(ContractsPlace(id: id).id(id))
         case .passport: return AnyView(ObjectPassportView())
+        case .wallSticker: return AnyView(WallStickerView())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
         case .houseYard: return AnyView(HouseYardView())

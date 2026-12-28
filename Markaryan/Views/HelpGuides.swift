@@ -99,6 +99,11 @@ struct HelpGuideView: View {
                 CatalogPriceChip(label: price).frame(maxWidth: .infinity, alignment: .leading)
             }
             PrimaryButton(title: item.tryTitle, icon: "arrow.right") { open(.feature(item.id)) }
+            // Не читать, а нажимать: на настоящем экране светится кнопка за кнопкой.
+            if let place = AppGuide.destination(item.id), FingerPath.route(to: place) != nil {
+                Button { Haptics.tap(); Task { await FingerCenter.shared.start(place) } } label: { SecondaryActionLabel(title: "Показать, куда нажать", icon: "hand.tap") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
             if HelpGuide.hasVideo(item.id) {
                 Button { Haptics.tap(); lesson = item } label: { SecondaryActionLabel(title: "Смотреть видео", icon: "play.fill") }
                     .buttonStyle(PressScaleStyle(scale: 0.98))

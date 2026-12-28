@@ -489,9 +489,8 @@ struct MarketEstimateView: View {
                                  reference: rows.filter { $0.kind == "work" }.reduce(0) { $0 + $1.total })
         VStack(alignment: .leading, spacing: 8) {
             // Свежие цены — новым платным поиском: сама цена не обновляется.
-            MaketButton(title: loading ? "Ищем цены…" : "Найти свежие цены", icon: "arrow.clockwise", primary: false, fill: true) { search() }
+            PaidButton(title: loading ? "Ищем цены…" : "Найти свежие цены", icon: "arrow.clockwise", work: .materialPrices, items: asks.count, busy: loading) { search() }
                 .maketDisabled(loading ? "Обычно до минуты" : store.priceCity.searchBlock)
-            PaidNote(kind: "priceEstimate25", items: asks.count)
             errorLabel
         }
         Text("Обычная цена — середина найденных предложений. Материалы — с запасом 10 %.").captionStyle()
@@ -502,8 +501,8 @@ struct MarketEstimateView: View {
             ShareLink(item: shareText(estimate)) { MaketButtonFace(title: "Отправить", icon: "paperplane.fill") }.buttonStyle(PressScaleStyle(scale: 0.98))
         } else if !loading {
             VStack(spacing: 8) {
-                PaidNote(kind: "priceEstimate25", items: asks.count)
-                PrimaryButton(title: "Найти цены", icon: "magnifyingglass") { search() }
+                PaidButton(title: "Найти цены", icon: "magnifyingglass", work: .materialPrices, items: asks.count, primary: true) { search() }
+                    .nikaOrbAvoids()
                     .maketDisabled(store.priceCity.searchBlock, dims: false)
                 if store.priceCity.searchBlock != nil {
                     PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44)

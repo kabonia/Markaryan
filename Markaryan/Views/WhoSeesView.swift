@@ -245,7 +245,7 @@ struct WhoSeesView: View {
                 news = until == nil ? "Доступ без срока".tr : result == .server ? AccessTerm.line(until) : "Сервер пока не закрывает сам: в этот день доступ закроет ваш iPhone, когда откроете приложение.".tr
                 Haptics.success()
             } catch {
-                problem = "Срок не сменился: ".tr + error.localizedDescription
+                problem = String(format: "Срок не сменился: %@".tr, error.localizedDescription)
                 Haptics.warning()
             }
         }

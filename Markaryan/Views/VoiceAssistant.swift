@@ -1310,6 +1310,7 @@ import os
         case .support: return .support
         case .stores(let query): return query?.isEmpty ?? true ? .stores : nil
         case .tour: return .tab(.home)
+        case .point(let id): return AppGuide.destination(id)
         default: return nil
         }
     }
@@ -1413,6 +1414,13 @@ import os
         case .tour:
             guard await AppNavigator.shared.closeWindows() else { return .failed("Сначала закончите здесь".tr, card: .busy) }
             HelperCenter.shared.startTour()
+            return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
+        case .point(let id):
+            guard let place = AppGuide.destination(id) else { return .failed("Такой функции пока нет".tr) }
+            guard await FingerCenter.shared.start(place) else {
+                return AppNavigator.shared.busy ? .failed("Сначала закончите здесь".tr, card: .busy) : await open(place, opened: done)
+            }
+            send(.wish(.fold))
             return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
         case .cancel:
             // Сервер понял просьбу свернуться или замолчать: о ней самой, экран не меняем.

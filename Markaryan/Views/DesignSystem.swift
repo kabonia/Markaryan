@@ -1095,6 +1095,7 @@ struct MaketButtonFace: View {
             .padding(.horizontal, fills ? 12 : 18)
             .maketButtonPlate(kind, wide: fills)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .fingerSpot(title)
     }
 
     @ViewBuilder private var label: some View {

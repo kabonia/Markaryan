@@ -503,9 +503,9 @@ private struct HouseScanWalkView: View {
                         Text("Возьмите из техпаспорта — сверим с достроенной стороной.").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     if let error { Label(error.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger) }
-                    PrimaryButton(title: saving ? "Сохраняем…" : (controlText.isEmpty ? "Отправить без размера" : "Отправить"), icon: "icloud.and.arrow.up") { Task { await sendScan() } }
+                    PaidButton(title: saving ? "Сохраняем…" : (controlText.isEmpty ? "Отправить без размера" : "Отправить"), icon: "icloud.and.arrow.up", work: .houseOutside,
+                               primary: true, busy: saving) { Task { await sendScan() } }
                         .disabled(saving)
-                    PaidNote(kind: "houseScan")
                 }
                 .padding(20)
                 .softCard()

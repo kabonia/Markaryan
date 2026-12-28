@@ -60,6 +60,7 @@ struct PlainRowFace: View {
         .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(minHeight: 68)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .fingerSpot(title)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -118,6 +119,7 @@ struct MoreSheet: View {
         .padding(.vertical, 10)
         .frame(minHeight: 68)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+        .fingerSpot(item.title)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

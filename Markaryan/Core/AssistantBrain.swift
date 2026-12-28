@@ -907,6 +907,8 @@ enum AssistantToolCatalog {
             AssistantTool("global.stores", "Строительные магазины рядом с объектом", args: ["query": "string? — что искать: «магазин плитки»"]),
             AssistantTool("global.support", "Поддержка приложения: чат или живой оператор", args: ["operator": "bool? — позвать оператора"]),
             AssistantTool("global.tour", "Экскурсия по приложению"),
+            AssistantTool("global.point", "Показать пальцем, куда нажать: на экране светится кнопка за кнопкой. На «как …» и «где …» о приложении — это, а не рассказ и не открытие",
+                          args: ["place": "string — место: то же имя, что для «открыть»"]),
             // «Закройся» и «сверни» — о помощнике. Без этих слов здесь ближайшее по смыслу действие — открыть вкладку.
             AssistantTool("global.cancel", "Замолчать или убрать себя с экрана: «стоп», «сверни», «закройся», «не мешай». Вкладку для этого не открывай"),
         ]
@@ -1417,6 +1419,10 @@ enum AssistantActionMapper {
             return .support(operator: a.bool("operator", "human", "live") ?? (tool == "operator"))
         case "help": return .help(a.string("topic", "query", "text"))
         case "tour", "apptour": return .tour
+        case "point", "showhow", "highlight":
+            guard let id = a.string("place", "id", "name", "feature").flatMap({ AppGuide.id(named: $0) }), let place = AppGuide.destination(id) else { return nil }
+            // Кнопками туда не показать (профиль, комната) — просто открываем.
+            return FingerPath.route(to: place) == nil ? .openFeature(id) : .point(id)
         case "cancel", "stop": return .cancel
         default: return nil
         }

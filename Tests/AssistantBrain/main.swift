@@ -80,6 +80,7 @@ func caseName(_ c: AssistantCommand) -> String {
     case .cancel: return "cancel"
     case .support: return "support"
     case .tour: return "tour"
+    case .point: return "point"
     }
 }
 

@@ -150,6 +150,8 @@ enum AssistantCommand: Equatable, Sendable {
     case support(operator: Bool)
     /// Экскурсия по приложению: что где и как этим пользоваться.
     case tour
+    /// «Как добавить чек?» — показать пальцем: на экране загорается нужная кнопка (`FingerPath`), id — место `AppGuide`.
+    case point(String)
 }
 
 struct AssistantStep: Equatable, Sendable {
@@ -283,6 +285,8 @@ enum AssistantParser {
         // «Позови оператора», «служба поддержки», «проведи экскурсию по приложению» — раньше связи, справки и вопросов.
         if let support = AssistantRules.support(all) { return single(support, 0.9) }
         if AssistantRules.isTour(all) { return single(.tour, 0.9) }
+        // «Как добавить чек?» — не рассказ, а сама кнопка: светится, нажали — следующая.
+        if !context.studioOpen, let id = FingerPath.asked(clean) { return single(.point(id), 0.9) }
         // «Добавь замечание: дверь не закрывается», «отметь оплату аванса», «напомни завтра…» — раньше «закрой», разделов и студии.
         if let deed = AssistantRules.deed(clean, all, context, now: now, calendar: calendar) { return made(deed) }
         // «Закрой приёмку», «выйди из сметы» — закрыть, а не открыть: названное не открываем.
@@ -3754,6 +3758,7 @@ enum AssistantTitles {
             if human { return en ? "Calling an operator" : "Зову оператора" }
             return en ? "Opening support" : "Открываю поддержку"
         case .tour: return en ? "Starting the app tour" : "Начинаю экскурсию по приложению"
+        case .point: return en ? "Showing where to tap" : "Показываю, куда нажать"
         }
     }
 

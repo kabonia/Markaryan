@@ -160,6 +160,8 @@ enum AppGuide {
             + "send files, send a file, send drawings, send the plan, send the estimate", studioWord: true),
         p("contracts", .objects, "Договор с мастером", "Contract with your contractor", "Документы", "сроки, цена и платежи по этапам",
           "договор, договоры, договор подряда, договор на ремонт, добавить договор, составить договор, подписать договор, contract, contracts, make a contract"),
+        p("wallSticker", .objects, "Наклейка на щиток", "Panel sticker", "Паспорт объекта", "код на дверцу: что внутри стен",
+          "наклейка на щиток, наклейка на щит, код на щиток, qr код, что внутри стен, наклейка для мастера, panel sticker, qr code, what is inside the walls"),
         p("diary", .objects, "Дневник", "Diary", "Паспорт объекта", "договорённости с датой",
           "дневник ремонта, журнал, журнал решений, журнал работ, заметки, договоренности, diary, journal, log, notes"),
         p("houseYard", .search, "Дом и участок", "House and yard", "Измерить", "участок в 3D, фасад и дом снаружи",
@@ -658,7 +660,7 @@ extension AppGuide {
         "receipt": .receipts, "scanReceipt": .scanReceipt, "apartment": .objectMap, "objectMap": .objectMap,
         // Объект и комнаты
         "allRooms": .allRooms, "addRoom": .addRoom, "planPhoto": .planPhoto, "roomBySize": .roomBySize, "drawRoom": .drawRoom, "outlineFloor": .outlineFloor, "readyRoom": .readyRoom,
-        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
+        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "wallSticker": .wallSticker, "houseYard": .houseYard, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "morning": .morning, "handsFree": .handsFree, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
         "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "drawings": .drawings,
