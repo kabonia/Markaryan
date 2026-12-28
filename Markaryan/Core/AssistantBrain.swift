@@ -1354,6 +1354,7 @@ enum AssistantActionMapper {
             if let id = feature(a.string("place", "id", "feature", "name"), ctx) {
                 // «Где нельзя сверлить на кухне»: комнату и слой ответ не несёт — берём из самих слов, как без связи.
                 if id == "engineering" { AssistantVocabulary.prepareEngineering(ctx) }
+                if id == "parcel", let kind = ParcelAsk.kind(in: ctx.said) { ParcelAsk.pending = (kind, Date()) }
                 return AppGuide.command(id)
             }
             // Место не узнали, а раздел назван верно — открыть хотя бы его.

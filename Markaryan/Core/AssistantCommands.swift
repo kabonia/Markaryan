@@ -315,6 +315,11 @@ enum AssistantParser {
         // «Купил 20 мешков цемента» — отчёт о покупке без суммы, а не расчёт на 20 м³: пусть переспросят, сколько заплатили.
         if AssistantRules.spendWithoutMoney(all) || AssistantRules.aboutMoney(all) { return single(.ask(clean), 0.3) }
         if let topic = AssistantRules.help(all) { return single(.help(topic), 0.9) }
+        // «Куда лучше поставить теплицу?» — «Участок» покажет место и объяснит почему.
+        if !context.studioOpen, let kind = ParcelAsk.kind(in: clean) {
+            ParcelAsk.pending = (kind, Date())
+            return single(.openFeature("parcel"), 0.9)
+        }
         // «Покажи проводку на кухне», «где трубы в ванной», «где нельзя сверлить» — экран «Инженерные сети» со слоем и комнатой.
         if let request = AssistantRules.engineering(all, context) {
             AssistantEngineering.pending = request

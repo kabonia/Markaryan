@@ -84,14 +84,18 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/WallLens.swift" "$CORE/MorningBrie
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/CADWalls.swift" Tests/CAD/main.swift -o "$OUT/markaryan-cad-tests"
 "$OUT/markaryan-cad-tests"
 
-swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/ParcelShape.swift" "$CORE/ParcelDocument.swift" "$CORE/ParcelWords.swift" "$CORE/ParcelDrawing.swift" Tests/Parcel/main.swift -o "$OUT/markaryan-parcel-tests"
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/ParcelShape.swift" "$CORE/ParcelDocument.swift" "$CORE/ParcelWords.swift" "$CORE/ParcelDrawing.swift" "$CORE/SiteFix.swift" Tests/Parcel/main.swift -o "$OUT/markaryan-parcel-tests"
 "$OUT/markaryan-parcel-tests"
 
 # Солнце на участке: тень построек, часы солнца за день, самое солнечное место.
-swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/ParcelShape.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/ParcelSun.swift" Tests/ParcelSun/main.swift -o "$OUT/markaryan-parcel-sun-tests"
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/ParcelShape.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/ParcelSun.swift" "$CORE/ParcelWords.swift" "$CORE/ParcelDocument.swift" "$CORE/ParcelAdvice.swift" Tests/ParcelSun/main.swift -o "$OUT/markaryan-parcel-sun-tests"
 "$OUT/markaryan-parcel-sun-tests"
 
-swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" Tests/House/main.swift -o "$OUT/markaryan-house-tests"
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseWear.swift" Tests/House/main.swift -o "$OUT/markaryan-house-tests"
+
+# Дом обводится, пока идёте: куски стен вместе, забор и сосед не в счёт, скаты по сетке, черновой размер.
+swiftc -swift-version 5 -O "$CORE/HouseOutline.swift" Tests/HouseOutline/main.swift -o "$OUT/markaryan-house-outline-tests"
+"$OUT/markaryan-house-outline-tests"
 
 # Сканы дома: макет на диске без связи, список сервера поверх своего, ожидание, отделка одна на дом.
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseScanBook.swift" "$CORE/HouseFinish.swift" Tests/HouseScans/main.swift -o "$OUT/markaryan-house-scans-tests"
@@ -144,7 +148,7 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 "$OUT/markaryan-reel-tests"
 
 # Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
-NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
+NIKA="$CORE/AppPlaces.swift $CORE/ParcelAsk.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
@@ -353,7 +357,7 @@ swiftc -swift-version 5 -O "$CORE/OrbPlacement.swift" Tests/OrbPlacement/main.sw
 swiftc -swift-version 5 -O "$CORE/ButtonRow.swift" Tests/ButtonRow/main.swift -o "$OUT/markaryan-button-row-tests"
 "$OUT/markaryan-button-row-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" "$CORE/HouseRooms.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"
 # Правила 3D‑студии: сколько видно сообщение, угол обзора у глаз, кадр рендера, мебель на плане, какой дом «Снаружи».
 swiftc -swift-version 5 -O "$CORE/StudioRules.swift" Tests/StudioRules/main.swift -o "$OUT/markaryan-studiorules-tests"
@@ -473,7 +477,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 # вентиляция, проверка по нормам и спецификация (Engineering*); что уточнить, советы к замечаниям и «где сверлить» (GuideTests);
 # «В смету» — та же сумма, что под схемой (EstimateTests).
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/SocketAdvice.swift" "$CORE/LineLoad.swift" "$CORE/PanelPhoto.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/HomePowerTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
 # Сумма под схемой сетей = «Электрика» и «Сантехника» в «Сколько стоит ремонт».
 # shellcheck disable=SC2086
@@ -546,7 +550,7 @@ swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AmountWo
 # список листов с обычными названиями, выбор комнаты, имена файлов и настройки оформления (ListTests).
 . Tests/DrawingSamples/files.sh
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift Tests/Drawings/ListTests.swift -o "$OUT/markaryan-drawings-tests"
+swiftc -swift-version 5 -O $DRAWING_FILES "$CORE/DrawingRuler.swift" "$CORE/DrawingHandout.swift" Tests/Drawings/main.swift Tests/Drawings/ListTests.swift Tests/Drawings/RulerTests.swift -o "$OUT/markaryan-drawings-tests"
 "$OUT/markaryan-drawings-tests"
 # «Отправить» и «Документы»: кому → что уйдёт, мастерам без цен и бюджета, причина у серой плитки, остановка сборки,
 # отчёт сообщением, что открывается на просмотр (SendKit, ObjectDocs).

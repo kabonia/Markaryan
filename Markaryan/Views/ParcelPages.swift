@@ -278,7 +278,7 @@ struct ParcelKindsSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                WindowHeader(title: "Что добавить?", note: "Встанет туда, где можно. Потом подвинете пальцем.")
+                WindowHeader(title: "Что добавить?", note: "Встанет туда, где лучше, и скажем почему. Потом подвинете пальцем.")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 8) {
                     ForEach(Self.order, id: \.self) { kind in
                         Button { Haptics.tap(); choose(kind) } label: { tile(kind) }.buttonStyle(PressScaleStyle(scale: 0.96))

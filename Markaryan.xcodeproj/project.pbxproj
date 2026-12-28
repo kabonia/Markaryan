@@ -586,6 +586,10 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C14E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift */; };
+		C1C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift */; };
+		C177F398324B73EBDC77364A /* Markaryan/Core/ParcelAdvice.swift in Sources */ = {isa = PBXBuildFile; fileRef = C277F398324B73EBDC77364A /* Markaryan/Core/ParcelAdvice.swift */; };
+		C14812C433597883862D2C2E /* Markaryan/Core/SiteFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24812C433597883862D2C2E /* Markaryan/Core/SiteFix.swift */; };
 		C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */; };
 		C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */; };
 		C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */; };
@@ -1315,6 +1319,10 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C24E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelAsk.swift; sourceTree = "<group>"; };
+		C2C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SiteARView.swift; sourceTree = "<group>"; };
+		C277F398324B73EBDC77364A /* Markaryan/Core/ParcelAdvice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelAdvice.swift; sourceTree = "<group>"; };
+		C24812C433597883862D2C2E /* Markaryan/Core/SiteFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SiteFix.swift; sourceTree = "<group>"; };
 		C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DocSheetCard.swift; sourceTree = "<group>"; };
 		C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaSight.swift; sourceTree = "<group>"; };
 		C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SheetText.swift; sourceTree = "<group>"; };
@@ -2150,6 +2158,10 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C24E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift */,
+				C2C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift */,
+				C277F398324B73EBDC77364A /* Markaryan/Core/ParcelAdvice.swift */,
+				C24812C433597883862D2C2E /* Markaryan/Core/SiteFix.swift */,
 				C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */,
 				C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */,
 				C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */,
@@ -3391,6 +3403,10 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C14E783225B43FBB9BF7E34F /* Markaryan/Core/ParcelAsk.swift in Sources */,
+				C1C9F4659C5F18C8A77204A5 /* Markaryan/Views/SiteARView.swift in Sources */,
+				C177F398324B73EBDC77364A /* Markaryan/Core/ParcelAdvice.swift in Sources */,
+				C14812C433597883862D2C2E /* Markaryan/Core/SiteFix.swift in Sources */,
 				C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */,
 				C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */,
 				C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */,
