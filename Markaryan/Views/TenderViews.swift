@@ -1105,6 +1105,8 @@ private struct TenderReviewCard: View {
     @State private var sending = false
     /// Согласие показать итог на странице мастера; без него — только рейтинг.
     @State private var consent = false
+    /// Показать ещё и фото «было — стало», и цену: отдельное согласие, это снимки вашего дома.
+    @State private var showsWork = false
     /// Перерисовка в момент, когда сервер начинает принимать приёмку: кнопка появляется сама.
     @State private var clock = Date()
 
@@ -1153,6 +1155,14 @@ private struct TenderReviewCard: View {
             }
             .tint(Theme.accent)
             Text(consent ? "Итог увидят другие заказчики на странице мастера." : "Сейчас итог пойдёт только в рейтинг.").captionStyle()
+            if consent, let work {
+                Toggle(isOn: $showsWork) { Text("И эту работу: фото «было — стало», срок и цену").font(.subheadline).foregroundStyle(Theme.ink) }.tint(Theme.accent)
+                HStack(spacing: 8) {
+                    WorkShot(file: work.before, link: nil).frame(height: 110)
+                    WorkShot(file: work.after, link: nil).frame(height: 110)
+                }
+                Text("Проверьте снимки: на них не должно быть людей, адреса и документов. Имени и адреса мы не показываем.").captionStyle()
+            }
             Text(String(format: "В норме: %lld из %lld".tr, good, sent.count)).font(.headline).foregroundStyle(Theme.ink)
             MaketButton(title: sending ? "Отправляем…" : "Отправить итог в рейтинг", icon: "star.fill", primary: false, fill: true) { send(sent, good: good, defects: defects) }
                 .disabled(sending)
@@ -1176,11 +1186,20 @@ private struct TenderReviewCard: View {
         .accessibilityValue(good ? "В норме".tr : "Больше допуска".tr)
     }
 
+    /// Работа, у которой есть и «было», и «стало»: показывать без пары нечего.
+    private var work: ShownWork? {
+        guard let pair = store.pastWorks(contactID: nil, name: winner.name, phone: winner.phone).first(where: { $0.before != nil && $0.after != nil }) else { return nil }
+        var shown = pair
+        shown.title = tender.title
+        shown.price = winner.total
+        return shown
+    }
+
     private func send(_ sent: [AcceptanceItem], good: Int, defects: Int) {
-        let payload = sent.map(\.json), publish = consent
+        let payload = sent.map(\.json), publish = consent, shown = showsWork ? work : nil
         sending = true
         Task {
-            reviewed = await center.review(tender, checks: sent.count, ok: good, defects: defects, items: payload, publish: publish)
+            reviewed = await center.review(tender, checks: sent.count, ok: good, defects: defects, items: payload, publish: publish, work: shown)
             sending = false
             if reviewed == nil { Haptics.warning() } else { Haptics.success() }
         }
