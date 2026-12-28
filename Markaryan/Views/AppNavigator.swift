@@ -235,7 +235,10 @@ import UIKit
             store?.showAR = true
         case .houseOutside: store?.showHouseScan = true
         case .studioRoom(let id): studio(id)
-        case .studio: if let id = latestRoom { studio(id) } else { note = .demoStudio }
+        // Без комнаты студия открывается домом на участке: он сам — вход во все комнаты.
+        case .studio: if let id = latestRoom { studioWhole(id) } else { note = .demoStudio }
+        case .xray: if let id = latestRoom { studioWhole(id, live: "xray") } else { AssistantBus.shared.openStudio(demo: true, live: "xray") }
+        case .yardScan: if let id = latestRoom { studioWhole(id, live: "scan") } else { AssistantBus.shared.openStudio(demo: true, live: "scan") }
         case .walkRoom(let id): stroll(id)
         case .walk: if let id = latestRoom { stroll(id) } else { note = .demoWalk }
         case .process(let id): return TaskCenter.shared.showDetail(id)
@@ -253,6 +256,16 @@ import UIKit
             AssistantBus.shared.openStudio(apartmentID: home.id, mode: mode)
         } else {
             AssistantBus.shared.openStudio(planID: roomID, mode: mode)
+        }
+    }
+
+    /// Весь дом или квартира, где эта комната. `live` — что показать живой сцене; квартира открывается комнатой, как раньше.
+    private func studioWhole(_ roomID: UUID, live: String? = nil) {
+        guard live != nil || store?.objectKind.hasExterior == true else { studio(roomID); return }
+        if let home = apartment(of: roomID) {
+            AssistantBus.shared.openStudio(apartmentID: home.id, live: live ?? "")
+        } else {
+            AssistantBus.shared.openStudio(planID: roomID, live: live ?? "")
         }
     }
 

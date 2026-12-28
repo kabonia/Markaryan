@@ -187,6 +187,10 @@ enum AppGuide {
     private static let design: [Place] = [
         p("studio", .objects, "3D‑студия", "3D studio", "", "кнопка «Открыть в 3D»: мебель, стены и отделка",
           "студия, редактор, редактор комнаты, studio, 3d editor", studioWord: true),
+        p("xray", .objects, "Рентген дома", "House X‑ray", "", "провода и трубы сквозь стены",
+          "рентген, прозрачный дом, провода в стенах, трубы в стенах, покажи рентген, x ray, xray, house x ray, see through walls", studioWord: true),
+        p("yardScan", .objects, "Снять двор", "Scan the yard", "", "обойти участок вдоль забора",
+          "снять участок, скан двора, скан участка, сканировать двор, сканировать участок, обойти участок, скан террасы, yard scan, scan yard, scan the garden", studioWord: true),
         p("live360", .objects, "Прогулка", "Walkthrough", "Ещё", "пройтись по дому, фото 360°",
           "прогулка по дому, прогулка по квартире, 3d тур, виртуальный тур, фото 360, walk, walk through, house walkthrough, walk through the house, virtual tour, 360 photo", studioWord: true),
         p("roomDesign", .objects, "Сделать дизайн", "Design it", "", "стиль, мебель и цвета по плану комнаты",
@@ -661,7 +665,7 @@ extension AppGuide {
         "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "morning": .morning, "handsFree": .handsFree, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
-        "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "drawings": .drawings,
+        "xray": .xray, "yardScan": .yardScan, "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "drawings": .drawings,
         // Деньги
         "spending": .spending, "estimate": .estimate, "payments": .payments, "comparePrices": .comparePrices, "compareShops": .compareShops, "barcode": .barcode, "stores": .stores,
         "priceSources": .priceSources, "myCalculations": .myCalculations, "priceList": .priceList, "proposal": .proposal,

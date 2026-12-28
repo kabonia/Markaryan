@@ -465,6 +465,8 @@ struct LiveHouseScreen: View {
             Button("Оставить как есть", role: .cancel) { decide(nil) }
         }
         .helperScreen("Живая студия")
+        // Внизу свой микрофон: он понимает «зима», «баня из бревна», «покажи кухню».
+        .hidesAssistantOrb()
     }
 
     private func begin() {
@@ -524,3 +526,29 @@ extension AppStore {
                               itemID: source)
     }
 }
+
+#if DEBUG
+/// Снимки экрана: пример «Дом в соснах».
+struct LiveHouseDemoRoute: View {
+    let state: String
+
+    static let yard = LiveYard(border: [PlanPoint(x: -9, y: -8), PlanPoint(x: 24, y: -9), PlanPoint(x: 25, y: 22), PlanPoint(x: -8, y: 23)],
+                               terrace: [PlanPoint(x: 2, y: 12), PlanPoint(x: 11, y: 12), PlanPoint(x: 11, y: 16), PlanPoint(x: 2, y: 16)],
+                               trees: [.init(x: -5, y: 18, height: 8, leafy: true), .init(x: 20, y: 17, height: 13, leafy: false),
+                                       .init(x: 21, y: -4, height: 13, leafy: false), .init(x: -6, y: -3, height: 7, leafy: true)])
+
+    var body: some View {
+        LiveHouseScreen(LiveHouseRequest(plans: DemoContent.villa().rooms, demo: true, open: command, only: state == "live-only")) { _ in }
+    }
+
+    private var command: String? {
+        switch state {
+        case "live-xray", "live-only": return "xray"
+        case "live-winter": return "зима"
+        case "live-build": return "беседка 4 на 5"
+        case "live-yard": return "scan"
+        default: return nil
+        }
+    }
+}
+#endif

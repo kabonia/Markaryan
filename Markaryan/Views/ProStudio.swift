@@ -18,13 +18,15 @@ struct ProStudioScreen: View {
     var startMode: ProStudioController.Mode? = nil
     var startPanel: StudioPanel? = nil
     var startPlanTool: StudioPlanTool? = nil
+    /// Сразу дом на участке и что с ним сделать (`StudioRequest.live`).
+    var live: String? = nil
 
     var body: some View {
         if showsDemo {
             let project = StudioDemo.project()
             ProStudioView(plans: project.plans, focus: project.plans.first.map { ($0.id, nil) }, title: project.title, house: project.house,
                           startOutside: startOutside, persist: false, startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool, isDemo: true,
-                          startLive: startsLive)
+                          startLive: startsLive, liveCommand: live)
         } else {
             let plans = rooms
             // «Дом из комнат»: у дома свой фасад — открываем с ним откуда угодно, а не с чужим образцом.
@@ -34,12 +36,12 @@ struct ProStudioScreen: View {
             let title = first?.apartmentName ?? first?.name ?? (house != nil ? "Мой дом".tr : "3D‑студия".tr)
             ProStudioView(plans: plans, focus: first.map { ($0.id, $0.id == planID ? proposalID : nil) }, title: title,
                           house: house, startOutside: startOutside || plans.isEmpty, persist: true,
-                          startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool, startLive: startsLive)
+                          startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool, startLive: startsLive, liveCommand: live)
         }
     }
 
     /// Студию открыли без комнаты и без дела — первым человек видит свой дом целиком, на участке.
-    private var startsLive: Bool { planID == nil && startMode == nil && startPanel == nil && startPlanTool == nil }
+    private var startsLive: Bool { live != nil || planID == nil && startMode == nil && startPanel == nil && startPlanTool == nil }
 
     /// Ни плана, ни квартиры, ни дома, а у человека ещё нет планов — показываем демо.
     private var showsDemo: Bool {
@@ -64,7 +66,7 @@ extension ProStudioScreen {
     /// Запрос из любого места (`AssistantBus.shared.openStudio`): план, квартира, демо, режим.
     init(request: StudioRequest) {
         self.init(planID: request.planID, apartmentID: request.apartmentID, demo: request.demo,
-                  startMode: request.mode.map { ProStudioController.Mode($0) })
+                  startMode: request.mode.map { ProStudioController.Mode($0) }, live: request.live)
     }
 }
 
@@ -242,6 +244,7 @@ struct ProStudioView: View {
     @State private var liveFirst = false
     /// Студию открыли без комнаты: первым — дом.
     private let startLive: Bool
+    private let liveCommand: String?
     /// Комнаты в 3D пока не собираем: на экране живая сцена, две сразу съели бы память.
     @State private var roomsHeld: Bool
     /// Начальное состояние (снимки экрана, демо): вызывается, когда сцена уже на экране.
@@ -249,11 +252,12 @@ struct ProStudioView: View {
 
     @MainActor init(plans: [FloorPlan], focus: (FloorPlan.ID, UUID?)?, title: String, house: HouseResult?, startOutside: Bool, persist: Bool,
                     startMode: ProStudioController.Mode? = nil, startPanel: StudioPanel? = nil, startPlanTool: StudioPlanTool? = nil,
-                    isDemo: Bool = false, startLive: Bool = false, setting: ObjectSetting? = nil, configure: ((ProStudioController) -> Void)? = nil) {
+                    isDemo: Bool = false, startLive: Bool = false, liveCommand: String? = nil, setting: ObjectSetting? = nil, configure: ((ProStudioController) -> Void)? = nil) {
         self.persist = persist
         self.isDemo = isDemo
         self.startPanel = startPanel
         self.startLive = startLive
+        self.liveCommand = liveCommand
         self.configure = configure
         let key = persist && !isDemo ? Self.modeKey(plans) : nil
         self.modeKey = key
@@ -271,7 +275,7 @@ struct ProStudioView: View {
                                                             startMode: mode, startPlanTool: startPlanTool, setting: setting,
                                                             demoNow: isDemo && setting.kind.hasExterior && (configure != nil || startOutside || mode == .outside)))
         _planMounted = State(initialValue: mode == .plan || startPlanTool != nil)
-        _roomsHeld = State(initialValue: startLive && configure == nil && setting.kind.hasExterior && !plans.isEmpty)
+        _roomsHeld = State(initialValue: startLive && configure == nil && (setting.kind.hasExterior || liveCommand == "xray") && !plans.isEmpty)
     }
 
     /// Ключ последнего режима проекта (квартира или комната).
@@ -475,7 +479,7 @@ extension ProStudioView {
             }
         }
         studio.liveHouse = configure == nil ? { openLive() } : nil
-        if !returned, startLive || studio.mode == .outside && studio.twinIsSample, openLive() { liveFirst = true } else { roomsHeld = false }
+        if !returned, startLive || studio.mode == .outside && studio.twinIsSample, openLive(liveCommand.flatMap { $0.isEmpty ? nil : $0 }) { liveFirst = true } else { roomsHeld = false }
         if let startPanel {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 450_000_000)
@@ -548,15 +552,18 @@ extension ProStudioView {
     // MARK: Живая студия: дом на участке
 
     /// У дома есть комнаты — сцена соберётся. Снимки экрана и упавшая сцена — без неё.
-    private var liveReady: Bool { !liveOff && configure == nil && studio.setting.kind.hasExterior && !studio.rooms.isEmpty }
+    private var liveReady: Bool { liveWorks && studio.setting.kind.hasExterior }
+    private var liveWorks: Bool { !liveOff && configure == nil && !studio.rooms.isEmpty }
 
     /// false — показывать нечего или нечем: студия рисует дом сама. Без движения окна: это тот же режим «Снаружи».
     @discardableResult private func openLive(_ command: String? = nil) -> Bool {
-        guard liveReady, live == nil else { return live != nil }
+        // У квартиры участка нет, а «Рентген» есть.
+        let only = command == "xray" && !studio.setting.kind.hasExterior
+        guard liveReady || only && liveWorks, live == nil else { return live != nil }
         if sheetDetent != .collapsed { collapseSheet() }
         studio.selection = nil
         let request = LiveHouseRequest(plans: StudioNetworks.objectPlans(plans: studio.plans, rooms: studio.rooms), chosen: studio.chosenProposals,
-                                       kind: studio.setting.kind, demo: isDemo || !persist, open: command)
+                                       kind: studio.setting.kind, demo: isDemo || !persist, open: command, only: only)
         withTransaction(Transaction.still) { live = request }
         return true
     }

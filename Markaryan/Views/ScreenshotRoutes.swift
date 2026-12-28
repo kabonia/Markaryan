@@ -390,6 +390,11 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "apartment-whole")
         } else if route == "studio-house" {
             StudioDemoRoute(state: "house")
+        } else if route == "live" || route.hasPrefix("live-") {
+            // «live», «live-xray», «live-only», «live-winter», «live-yard» — живая студия на примере «Дом в соснах».
+            LiveHouseDemoRoute(state: route)
+        } else if route == "yardscan" {
+            YardScanScreen(plans: DemoContent.villa().rooms, sample: LiveHouseDemoRoute.yard) { _ in }
         } else if route == "studio-house-cut" {
             StudioDemoRoute(state: "house-cut")
         } else if route == "studio-house-cut-level2" {

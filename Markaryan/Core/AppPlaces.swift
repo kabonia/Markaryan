@@ -52,6 +52,8 @@ enum AppPlace: Hashable, Sendable {
     // Дизайн
     case designPhoto, tryFinish, facade, pictures, materials, furniture, openings, variants, ideas
     case studio, studioRoom(UUID), walk, walkRoom(UUID), movie, clientVideo, drawings, networks
+    /// Живая студия: «Рентген дома» и «Снять двор».
+    case xray, yardScan
     // Деньги. `estimateNetworks` — «Что вошло» сметы, сразу «Электрика» и «Сантехника»: сюда ведёт «В смету» со схемы.
     case spending, estimate, estimateNetworks, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
     case shopping, compareShops, barcode, stores, receipts, scanReceipt, payments, payment(UUID)
@@ -88,7 +90,7 @@ extension AppPlace {
         case .tab(let tab): return (tab, .tab)
         // Во весь экран: камера и 3D (обложки уже висят на RootView)
         case .scanRoom, .outlineFloor, .houseOutside, .ruler, .area, .process: return (.home, .cover)
-        case .studio, .studioRoom, .walk, .walkRoom: return (.objects, .cover)
+        case .studio, .studioRoom, .walk, .walkRoom, .xray, .yardScan: return (.objects, .cover)
         // Окна
         case .inbox, .offline, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)

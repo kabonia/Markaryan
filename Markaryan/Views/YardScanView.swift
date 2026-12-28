@@ -322,6 +322,7 @@ struct YardScanScreen: View {
         }
         .onDisappear { model.stop() }
         .helperScreen("Снять двор")
+        .hidesAssistantOrb()
     }
 
     // MARK: Съёмка

@@ -30,8 +30,8 @@ import Combine
         if studioIsDemo { studioIsDemo = false }
     }
 
-    func openStudio(planID: UUID? = nil, apartmentID: UUID? = nil, demo: Bool = false, mode: AssistantStudioMode? = nil) {
-        studioRequest = StudioRequest(planID: planID, apartmentID: apartmentID, demo: demo, mode: mode)
+    func openStudio(planID: UUID? = nil, apartmentID: UUID? = nil, demo: Bool = false, mode: AssistantStudioMode? = nil, live: String? = nil) {
+        studioRequest = StudioRequest(planID: planID, apartmentID: apartmentID, demo: demo, mode: mode, live: live)
     }
 
     // MARK: Ника: размер, место, громкость
@@ -106,6 +106,8 @@ struct StudioRequest: Identifiable, Equatable {
     /// Демо‑проект «Дом в соснах».
     var demo: Bool
     var mode: AssistantStudioMode?
+    /// Сразу дом на участке: "" — просто дом, "xray", "scan" или слова («зима», «баня из бревна»).
+    var live: String? = nil
 }
 
 // MARK: - Связь голосом: «позвони прорабу», «найди магазин плитки рядом»
