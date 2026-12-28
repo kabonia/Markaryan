@@ -93,6 +93,8 @@ import Vision
             reached = max(reached, step)
             lostSince = nil
             show(step == 0 ? tab(route, in: window.bounds.size) : found[step])
+            // Кнопку нашли по надписи: перечитываем, пока светится, — страницу могли прокрутить.
+            if read?.step == step { readScreen(step, route, window) }
         case .scroll(let step, _):
             lostSince = nil
             show(nil)
@@ -140,7 +142,7 @@ import Vision
                 // Одинаковых надписей может быть несколько: видимая важнее.
                 if out[index].map({ side($0, in: window) == .inside }) != true { out[index] = frame }
             }
-            if out[index] == nil, let read, read.step == index, Date().timeIntervalSince(read.at) < 1.6 { out[index] = read.rect }
+            if out[index] == nil, let read, read.step == index, Date().timeIntervalSince(read.at) < 2.4 { out[index] = read.rect }
         }
         return out
     }
@@ -203,7 +205,7 @@ enum FingerWords {
             }
         }
         switch hint {
-        case .press(0): return String(format: "Нажмите «%@» внизу".tr, name(0))
+        case .press(0): return String(format: (AppNavigator.shared.compact ? "Нажмите «%@» внизу" : "Нажмите «%@»").tr, name(0))
         case .press(let step): return String(format: "Нажмите «%@»".tr, name(step))
         case .scroll(let step, let up): return String(format: (up ? "Листайте вверх: там «%@»" : "Листайте вниз: там «%@»").tr, name(step))
         case .lost: return "Этой кнопки здесь нет. Вернитесь назад или откройте сразу.".tr

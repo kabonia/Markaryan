@@ -86,6 +86,7 @@ check(hint([3: .inside], .receipts, tabs: false) == .press(3), "на экран�
 check(hint([:], .scanReceipt, tabs: false) == .done, "пришли")
 check(hint([:], .passport, tabs: false) == .lost, "ушли не туда")
 check(hint([:], .tab(.works)) == .press(0), "не та вкладка")
+check(hint([1: .inside], .tab(.works)) == .press(0), "«Ещё» чужой вкладки не подсвечиваем")
 
 // Кнопка на самом экране: ждём, пока её нажмут.
 let remark = FingerPath.route(to: .remarks)!

@@ -16,6 +16,10 @@ enum NikaPocket: Equatable, Sendable {
         guard !said.isEmpty else { return nil }
         var context = context
         context.deeds = true
+        // «Купить два мешка клея» — в список покупок: здесь надиктовали напоминание себе, а не задачу бригаде.
+        if let what = shopping(said, now, calendar), let buy = AssistantParser.parse("Добавь в закупку " + what, context: context, now: now, calendar: calendar).steps.first?.deed, case .buy = buy {
+            return .deed(buy)
+        }
         let plan = AssistantParser.parse(said, context: context, now: now, calendar: calendar)
         if plan.steps.count == 1, plan.confidence >= 0.5, let step = plan.steps.first {
             if let deed = step.deed, adds(deed) { return .deed(deed) }
@@ -34,6 +38,13 @@ enum NikaPocket: Equatable, Sendable {
         case .task, .buy, .remark, .work: return true
         case .move, .mark, .like, .reach, .photo, .recall: return false
         }
+    }
+
+    /// «Купить ещё…», «докупить…» → что именно; со сроком («купить завтра») — это задача.
+    private static func shopping(_ said: String, _ now: Date, _ calendar: Calendar) -> String? {
+        let text = said.lowercased()
+        guard let lead = ["купить ещё ", "купить еще ", "купить ", "докупить "].first(where: text.hasPrefix), NikaWhen.find(in: said, now: now, calendar: calendar) == nil else { return nil }
+        return String(said.dropFirst(lead.count))
     }
 
     /// «Запиши: купить клей», «Ника, запиши что…» — сами слова просьбы не записываем.

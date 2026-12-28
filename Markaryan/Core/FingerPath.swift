@@ -148,8 +148,10 @@ enum FingerPath {
         }
         // Нажали кнопку на самом экране — открылось то, за чем шли.
         if route.deeper, reached == last { return .done }
+        // «Ещё» есть на каждой вкладке: на чужой это не та кнопка.
+        let away = here != nil && here != home.map { AppPlace.tab($0).key }
         // Самая дальняя из видимых: нижние шаги остались под окном «Ещё».
-        let known = seen.keys.filter { $0 > 0 && !(route.deeper && $0 == last) }.sorted(by: >)
+        let known = seen.keys.filter { $0 > (away ? 1 : 0) && !(route.deeper && $0 == last) }.sorted(by: >)
         if let step = known.first(where: { seen[$0] == .inside }) { return .press(step) }
         if let step = known.first, let side = seen[step] { return .scroll(step, up: side == .above) }
         guard tabsShown, let home else { return .lost }

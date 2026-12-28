@@ -237,7 +237,7 @@ check(action("global.contact", ["role": "foreman"]) == nil && action("global.ope
 
 // Инструменты дел уходят на сервер, только когда приложение умеет их делать, — и со всеми помещаются в каталог.
 let before = Set(AssistantToolCatalog.global(context: flat).map(\.name)), with = Set(AssistantToolCatalog.global(context: able).map(\.name))
-check(with.subtracting(before) == ["global.move", "global.mark", "global.remark", "global.buy"] && before.isSubset(of: with), "tools of deeds: \(with.subtracting(before))")
+check(with.subtracting(before) == ["global.move", "global.mark", "global.remark", "global.buy", "global.work", "global.like", "global.photo", "global.recall"] && before.isSubset(of: with), "tools of deeds: \(with.subtracting(before))")
 let tools = AssistantToolCatalog.global(context: able) + AssistantToolCatalog.studio
 check(AssistantLimits.tools(tools).count == tools.count, "every tool fits: \(tools.reduce(0) { $0 + AssistantLimits.estimate($1) })")
 
