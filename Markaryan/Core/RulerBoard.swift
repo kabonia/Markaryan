@@ -118,6 +118,35 @@ enum PhotoMarks {
     }
 }
 
+// MARK: Что перед камерой
+
+/// Часть фигуры перед камерой: за спиной точки «проецируются» задом наперёд, поэтому до рисования их отрезаем.
+enum FrontClip {
+    /// `camera` — камера в мире (16 чисел по столбцам), смотрит по −z; `near` — ближе этого не рисуем, м.
+    static func polygon(_ points: [SIMD3<Float>], camera m: [Float], near: Float = 0.05) -> [SIMD3<Float>] {
+        guard m.count == 16, points.count >= 2 else { return [] }
+        func ahead(_ p: SIMD3<Float>) -> Float { -((p.x - m[12]) * m[8] + (p.y - m[13]) * m[9] + (p.z - m[14]) * m[10]) - near }
+        var out: [SIMD3<Float>] = []
+        for index in points.indices {
+            let a = points[index], b = points[(index + 1) % points.count], da = ahead(a), db = ahead(b)
+            if da >= 0 { out.append(a) }
+            if (da >= 0) != (db >= 0) { out.append(a + (b - a) * (da / (da - db))) }
+        }
+        return out
+    }
+
+    /// Отрезок; nil — он весь за спиной.
+    static func line(_ a: SIMD3<Float>, _ b: SIMD3<Float>, camera m: [Float], near: Float = 0.05) -> (SIMD3<Float>, SIMD3<Float>)? {
+        guard m.count == 16 else { return nil }
+        func ahead(_ p: SIMD3<Float>) -> Float { -((p.x - m[12]) * m[8] + (p.y - m[13]) * m[9] + (p.z - m[14]) * m[10]) - near }
+        let da = ahead(a), db = ahead(b)
+        if da < 0, db < 0 { return nil }
+        if da >= 0, db >= 0 { return (a, b) }
+        let cut = a + (b - a) * (da / (da - db))
+        return da >= 0 ? (a, cut) : (cut, b)
+    }
+}
+
 // MARK: Что сказали
 
 enum RulerWords {
@@ -246,6 +275,40 @@ enum WallGaps {
             if own.found, own.area > length * height * 0.9 { continue }
             if out.contains(where: { shared($0, own) > 0.3 * min($0.area, own.area) }) { continue }
             out.append(own)
+        }
+        return out
+    }
+
+    /// Окна и двери по точкам, которые датчик глубины узнал на этой стене: кучки точек — рамками. `cell` — размер клетки, м.
+    static func found(_ points: [SIMD2<Double>], door: Bool, length: Double, height: Double, cell: Double = 0.1) -> [WallGap] {
+        guard points.count >= 8, length > 0.3, height > 0.3 else { return [] }
+        let w = Int((length / cell).rounded(.up)), h = Int((height / cell).rounded(.up))
+        guard w * h < 100_000 else { return [] }
+        var count = [Int](repeating: 0, count: w * h)
+        for point in points where point.x >= 0 && point.y >= 0 && point.x < length && point.y < height {
+            count[min(h - 1, Int(point.y / cell)) * w + min(w - 1, Int(point.x / cell))] += 1
+        }
+        var out: [WallGap] = [], seen = [Bool](repeating: false, count: w * h)
+        for start in count.indices where count[start] > 0 && !seen[start] {
+            var stack = [start], cells: [Int] = []
+            seen[start] = true
+            while let at = stack.popLast() {
+                cells.append(at)
+                let x = at % w, y = at / w
+                // Через пустую клетку — ещё то же окно: на стекле датчик видит не всё.
+                for dy in -2...2 { for dx in -2...2 where x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h {
+                    let next = (y + dy) * w + x + dx
+                    if count[next] > 0, !seen[next] { seen[next] = true; stack.append(next) }
+                } }
+            }
+            guard cells.count >= 6 else { continue }
+            let xs = cells.map { $0 % w }, ys = cells.map { $0 / w }
+            // Рамка заполнена хотя бы на четверть: россыпь отдельных точек — ошибка датчика.
+            guard let left = xs.min(), let right = xs.max(), let low = ys.min(), let high = ys.max(),
+                  Double(cells.count) >= Double((right - left + 1) * (high - low + 1)) * 0.25 else { continue }
+            let gap = WallGap(door: door, x: Double(left) * cell, y: door && low <= 2 ? 0 : Double(low) * cell, width: Double(right - left + 1) * cell,
+                              height: Double(high + 1) * cell - (door && low <= 2 ? 0 : Double(low) * cell), found: true)
+            if gap.width >= 0.4, gap.height >= 0.4 { out.append(gap) }
         }
         return out
     }

@@ -96,5 +96,26 @@ check(near(painted, wall.length * wall.height - gaps.reduce(0) { $0 + $1.area })
 check(pieces.allSatisfy { piece in gaps.allSatisfy { WallGaps.shared(piece, $0) < 1e-9 } }, "paint does not cover the window")
 check(near(WallGaps.pieces([], length: 3, height: 2).reduce(0) { $0 + $1.area }, 6), "a plain wall is one piece")
 
+// Точки датчика на окне — одна рамка; россыпь — ничего; дверь стоит на полу.
+var glass: [SIMD2<Double>] = []
+for x in stride(from: 1.05, to: 2.5, by: 0.14) { for y in stride(from: 0.95, to: 2.3, by: 0.17) { glass.append(SIMD2(x, y)) } }
+let seen = WallGaps.found(glass, door: false, length: 4.2, height: 2.7)
+check(seen.count == 1 && near(seen[0].x, 1, 0.11) && near(seen[0].width, 1.5, 0.21) && near(seen[0].y, 0.9, 0.11) && near(seen[0].height, 1.4, 0.21) && seen[0].found, "a window from points: \(seen)")
+let twoWindows = WallGaps.found(glass.map { SIMD2($0.x - 0.9, $0.y) } + glass.map { SIMD2($0.x + 1.2, $0.y) }, door: false, length: 4.2, height: 2.7)
+check(twoWindows.count == 2, "two windows: \(twoWindows.count)")
+check(WallGaps.found([SIMD2(0.1, 0.1), SIMD2(4, 2.5), SIMD2(2, 1), SIMD2(3, 0.2), SIMD2(1, 2.4), SIMD2(0.5, 1.7), SIMD2(3.7, 1.1), SIMD2(2.6, 2.6), SIMD2(9, 9)], door: false, length: 4.2, height: 2.7).isEmpty, "stray points")
+let doorway = WallGaps.found(glass.map { SIMD2($0.x, $0.y - 0.75) }, door: true, length: 4.2, height: 2.7)
+check(doorway.first?.y == 0, "a door stands on the floor: \(doorway)")
+
+// MARK: За спиной не рисуем
+
+let camera: [Float] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.5, 0, 1]
+check(FrontClip.line(SIMD3(0, 1, -2), SIMD3(1, 1, -2), camera: camera).map { $0.0 == SIMD3(0, 1, -2) && $0.1 == SIMD3(1, 1, -2) } == true, "ahead stays whole")
+check(FrontClip.line(SIMD3(0, 1, 2), SIMD3(1, 1, 3), camera: camera) == nil, "behind is gone")
+if let cut = FrontClip.line(SIMD3(0, 1, -2), SIMD3(0, 1, 2), camera: camera) { check(near(Double(cut.1.z), -0.05, 0.001), "cut at the lens: \(cut)") } else { check(false, "half ahead") }
+let quad = FrontClip.polygon([SIMD3(-1, 0, -3), SIMD3(1, 0, -3), SIMD3(1, 0, 3), SIMD3(-1, 0, 3)], camera: camera)
+check(quad.count == 4 && quad.allSatisfy { $0.z <= -0.049 }, "floor under the feet: \(quad)")
+check(FrontClip.polygon([SIMD3(-1, 0, 3), SIMD3(1, 0, 3), SIMD3(1, 0, 5)], camera: camera).isEmpty, "all behind")
+
 print(failures == 0 ? "Ruler: OK" : "Ruler: \(failures) failures")
 exit(failures == 0 ? 0 : 1)

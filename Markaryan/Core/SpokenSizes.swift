@@ -22,8 +22,19 @@ struct SpokenSizes {
     }
 
     let tokens: [Token]
+    /// После каких слов стояла запятая: «на пять, окно» — это не пять окон.
+    let pauses: Set<Int>
 
-    init(_ text: String) { tokens = Self.joined(Self.split(text)) }
+    init(_ text: String) {
+        var words: [Token] = [], commas: Set<Int> = []
+        for token in Self.joined(Self.split(text)) {
+            if token == Self.comma { commas.insert(words.count - 1) } else { words.append(token) }
+        }
+        tokens = words
+        pauses = commas
+    }
+
+    private static let comma = Token.word(",")
 
     // MARK: Слова и числа
 
@@ -35,8 +46,10 @@ struct SpokenSizes {
         var out: [Token] = [], word = "", number = ""
         func close() {
             if !word.isEmpty { out.append(.word(word)); word = "" }
+            let paused = number.last.map { !$0.isNumber } ?? false
             while let last = number.last, !last.isNumber { number.removeLast() }
             if let value = Double(number.replacingOccurrences(of: ",", with: ".")) { out.append(.number(value)) }
+            if paused { out.append(comma) }
             number = ""
         }
         for character in fold(text) {
@@ -56,6 +69,7 @@ struct SpokenSizes {
                 word.append(character)
             } else {
                 close()
+                if [",", ".", ";", ":", "，", "。", "、"].contains(character), out.last != comma { out.append(comma) }
             }
         }
         close()
@@ -103,7 +117,12 @@ struct SpokenSizes {
                     least = 100
                 } else if let part = tens[next], least > 10 { value += part; least = 10 }
                 else if let part = teens[next], least > 10 { value += part; least = 1 }
-                else if let part = ones[next], least > 1 { value += part; least = value < 10 && taken == 0 ? 10_000 : 1 }
+                else if let part = ones[next], least > 1 {
+                    // «Потолок два семьдесят два окна»: последнее «два» — уже про окна.
+                    if taken > 0, value >= 20, index + taken + 1 < raw.count, isCounted(raw[index + taken + 1].word) { break }
+                    value += part
+                    least = value < 10 && taken == 0 ? 10_000 : 1
+                }
                 else { break }
                 taken += 1
                 if least == 10_000, index + taken < raw.count, hundreds[raw[index + taken].word] == nil { break }
@@ -123,6 +142,11 @@ struct SpokenSizes {
             index += 1
         }
         return done
+    }
+
+    /// То, что считают штуками.
+    private static func isCounted(_ word: String) -> Bool {
+        ["окн", "окон", "двер", "проем", "window", "door", "ventana", "puerta"].contains { word.hasPrefix($0) }
     }
 
     // MARK: Длины
@@ -164,7 +188,7 @@ struct SpokenSizes {
                 continue
             }
             // «Два семьдесят» — 2,70: метры и сразу сантиметры.
-            if value >= 1, value < 10, value == value.rounded(), let small = next.number, small >= 10, small < 100, small == small.rounded(),
+            if value >= 1, value < 10, value == value.rounded(), !pauses.contains(index), let small = next.number, small >= 10, small < 100, small == small.rounded(),
                index + 2 >= tokens.count || Self.unit(tokens[index + 2].word) != 1 {
                 let tail = index + 2 < tokens.count && Self.unit(tokens[index + 2].word) == 0.01 ? 3 : 2
                 out.append(Length(metres: value + small / 100, hasUnit: false, range: index..<(index + tail)))
@@ -179,7 +203,7 @@ struct SpokenSizes {
 
     /// Сантиметры после метров: «2 м 10», «метр восемьдесят», «2 метра 10 сантиметров».
     private func part(after index: Int) -> (metres: Double, end: Int)? {
-        guard index + 1 < tokens.count, let value = tokens[index + 1].number, value >= 1, value < 100, value == value.rounded() else { return nil }
+        guard index + 1 < tokens.count, !pauses.contains(index), let value = tokens[index + 1].number, value >= 1, value < 100, value == value.rounded() else { return nil }
         let after = index + 2 < tokens.count ? tokens[index + 2].word : ""
         // «4 метра на 5 метров» и «2 метра 3 окна» — это уже другое число.
         if let unit = Self.unit(after) { return unit == 0.01 ? (value / 100, index + 3) : nil }
