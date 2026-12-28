@@ -67,10 +67,15 @@ export function folderLinks({ dir, file, days }) {
     fs.writeFileSync(`${record(id)}.tmp`, JSON.stringify(meta));
     fs.renameSync(`${record(id)}.tmp`, record(id));
   }
+  /** До какого дня открывается: общий срок вида или день, который назвал хозяин, — что раньше. */
+  const until = (meta) => {
+    const last = Date.parse(meta.createdAt) + days * 86_400_000, own = Date.parse(meta.closesAt ?? '');
+    return new Date(own < last ? own : last).toISOString();
+  };
   /** Живая ссылка: не закрыта и срок не вышел. */
   function alive(id) {
     const meta = raw(id);
-    return meta && !meta.closedAt && Date.now() - Date.parse(meta.createdAt) <= days * 86_400_000 ? meta : null;
+    return meta && !meta.closedAt && Date.now() <= Date.parse(until(meta)) ? meta : null;
   }
   return {
     ids() { try { return fs.readdirSync(dir()).filter(validId); } catch { return []; } },
@@ -83,7 +88,12 @@ export function folderLinks({ dir, file, days }) {
       return Boolean(meta);
     },
     closed: (id) => Boolean(raw(id)?.closedAt),
-    until: (meta) => new Date(Date.parse(meta.createdAt) + days * 86_400_000).toISOString(),
+    until,
+    /** Открыта до названного дня; null — общий срок вида. */
+    limit(id, closesAt) {
+      const { closesAt: _, ...meta } = alive(id) ?? {};
+      if (meta.createdAt) save(id, closesAt ? { ...meta, closesAt } : meta);
+    },
     opened(id, agent) {
       const meta = alive(id);
       const next = meta && openedNow(meta, agent);

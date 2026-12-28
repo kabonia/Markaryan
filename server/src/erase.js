@@ -15,6 +15,7 @@ import * as objectSync from './object-sync.js';
 import * as shares from './shares.js';
 import * as walkShares from './walk-shares.js';
 import * as modelShares from './model-shares.js';
+import * as passport from './passport.js';
 import * as crew from './crew.js';
 import * as tenders from './tenders.js';
 import * as support from './support.js';
@@ -85,11 +86,11 @@ function without(value, installId) {
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== installId).map(([key, item]) => [key, without(item, installId)]));
 }
 
-/** Ссылки: сводка (/s), прогулка (/w), 3D‑модель (/m). Содержимое удаляется, а по адресу до конца срока видно, что доступ закрыт. */
+/** Ссылки: сводка (/s), прогулка (/w), 3D‑модель (/m), наклейка на щиток (/p). Содержимое удаляется, а по адресу до конца срока видно, что доступ закрыт. */
 function links(installId, { dry = false } = {}) {
   const mine = ownerTag(installId);
   let count = 0;
-  for (const store of [shares.links, walkShares.links, modelShares.links]) {
+  for (const store of [shares.links, walkShares.links, modelShares.links, passport.links]) {
     for (const id of store.ids()) {
       if (store.raw(id)?.owner !== mine) continue;
       count += 1;

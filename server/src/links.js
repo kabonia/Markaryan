@@ -1,14 +1,15 @@
 // «Кто видит объект», часть «по ссылкам»: все живые ссылки объекта одним списком — подрядчику и мастеру (/s), прогулка (/w),
-// 3D‑модель (/m), запрос цен (/t), страница мастера (/b) — и закрытие любой раньше срока. Хозяин общего объекта видит и закрывает и те ссылки,
+// 3D‑модель (/m), запрос цен (/t), страница мастера (/b), наклейка на щиток (/p) — и закрытие любой раньше срока. Хозяин общего объекта видит и закрывает и те ссылки,
 // которые сделали другие участники (в том числе бывшие); остальные участники видят тот же список и закрывают только свои.
 // Адрес ссылки отдаётся только тому, кто её сделал: остальным — короткая метка.
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { ApiError } from './util.js';
+import { ApiError, dayOf } from './util.js';
 import { objectId, ownerTag } from './link-kit.js';
 import * as shares from './shares.js';
 import * as walkShares from './walk-shares.js';
 import * as modelShares from './model-shares.js';
+import * as passport from './passport.js';
 import * as tenders from './tenders.js';
 import * as crew from './crew.js';
 import * as objectSync from './object-sync.js';
@@ -20,6 +21,7 @@ const KINDS = {
   model: { letter: 'm', store: modelShares.links },
   prices: { letter: 't', store: tenders.links },
   crew: { letter: 'b', store: crew.links },
+  passport: { letter: 'p', store: passport.links },
 };
 const byLetter = (letter) => Object.values(KINDS).find((kind) => kind.letter === letter)?.store;
 
@@ -93,7 +95,7 @@ export function list(installId, { object, code } = {}) {
     links.push({
       key: link.key, kind: link.kind, title: meta.title || '', to: meta.to || null, bound, mine,
       by: maker ? { name: maker.name, gone: maker.gone } : null, canClose: mayClose(who, link),
-      createdAt: meta.createdAt, until: link.until, opens: Number.isInteger(meta.opens) ? meta.opens : null, openedAt: meta.openedAt || null,
+      createdAt: meta.createdAt, until: KINDS[link.kind].store.until(meta), limits: Boolean(KINDS[link.kind].store.limit), opens: Number.isInteger(meta.opens) ? meta.opens : null, openedAt: meta.openedAt || null,
       ...(link.kind === 'prices' ? { bids: meta.bids?.length || 0, chosen: Boolean(meta.winner) } : {}),
       ...(mine ? { url: `${base}/${KINDS[link.kind].letter}/${link.id}` } : {}),
     });
@@ -119,6 +121,17 @@ export function close(installId, body = {}) {
   if (!mayClose(who, link)) throw new ApiError(403, 'Закрыть ссылку может тот, кто её сделал, или хозяин объекта.', { code: 'not_owner' });
   shut(link);
   return { ok: true, closed: 1 };
+}
+/** «До пятницы»: в названный день ссылка перестанет открываться сама. `until` null — снова общий срок. */
+export function limit(installId, body = {}) {
+  const who = asker(installId, body), closesAt = dayOf(body.until);
+  const link = catalog().find((x) => x.key === String(body.key ?? ''));
+  if (!link || !isAlive(link)) throw new ApiError(404, 'Ссылка уже закрыта.', { code: 'closed_link' });
+  if (!mayClose(who, link)) throw new ApiError(403, 'Менять срок ссылки может тот, кто её сделал, или хозяин объекта.', { code: 'not_owner' });
+  const { store } = KINDS[link.kind];
+  if (!store.limit) throw new ApiError(400, 'У этой ссылки срок не меняется.', { code: 'no_limit' });
+  store.limit(link.id, closesAt);
+  return { ok: true, until: store.until(store.alive(link.id)) };
 }
 const isAlive = (link) => Boolean(KINDS[link.kind].store.alive(link.id));
 const shut = (link) => KINDS[link.kind].store.close(link.id);

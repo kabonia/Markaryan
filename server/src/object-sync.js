@@ -4,12 +4,14 @@
 //
 // Кто видит объект: у каждого участника короткая метка, имя (вписывает сам, по желанию) и время последнего входа —
 // номера установок наружу не уходят. Хозяин закрывает доступ одному или всем и меняет код. Код сменили — своих
-// участников прежний код пускает по‑прежнему (их телефоны узнают новый сами), новых — уже нет.
+// участников прежний код пускает по‑прежнему (их телефоны узнают новый сами), новых — уже нет. Доступ бывает и на время: в
+// названный день он закрывается сам. Кто и когда что поправил, сервер помнит по отметкам правок объекта: только чья правка и
+// какой записи, без содержимого.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { ApiError } from './util.js';
+import { ApiError, dayOf } from './util.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const dir = () => path.join(config.dataDir, 'objects');
@@ -29,6 +31,7 @@ const OLD_CODES = 50;
 
 const notFound = () => new ApiError(404, 'Объект с таким кодом не найден.', { code: 'not_found' });
 const closedForAll = () => new ApiError(410, 'Хозяин закрыл доступ к этому объекту.', { code: 'closed' });
+const outOfTime = () => new ApiError(403, 'Время доступа к этому объекту вышло. Попросите хозяина продлить.', { code: 'removed' });
 const closedForYou = () => new ApiError(403, 'Хозяин закрыл вам доступ к этому объекту.', { code: 'removed' });
 const codeChanged = () => new ApiError(403, 'Хозяин сменил код. Попросите у него новый.', { code: 'code_changed' });
 
@@ -71,7 +74,17 @@ function open(code) {
   if (entry.closedAt) throw closedForAll();
   const dirty = entry.members.some((m) => !entry.people?.[m]);
   for (const install of entry.members) person(entry, install);
+  if (expire(entry)) return { entry, stale: true, dirty: false };
   return { entry, stale, dirty };
+}
+
+/** Чей день прошёл — тем доступ закрыт, и код сменился: по старому они не вернутся. true — кто‑то вышел. */
+function expire(entry, now = Date.now()) {
+  const over = entry.members.filter((m) => m !== entry.owner && entry.people[m].until && Date.parse(entry.people[m].until) <= now);
+  if (!over.length) return false;
+  for (const install of over) dismiss(entry, install, 'expired');
+  changeCode(entry);
+  return true;
 }
 
 function checkWorkspace(workspace) {
@@ -178,6 +191,7 @@ function dismiss(entry, installId, why) {
 function requireMember(entry, installId, stale) {
   if (entry.members.includes(installId)) return;
   if (entry.former?.[installId]?.why === 'removed') throw closedForYou();
+  if (entry.former?.[installId]?.why === 'expired') throw outOfTime();
   if (stale) throw codeChanged();
   throw new ApiError(403, 'Сначала откройте объект по коду.', { code: 'not_member' });
 }
@@ -189,10 +203,34 @@ function requireOwner(entry, installId) {
 function view(entry, installId) {
   const people = entry.members.map((install) => {
     const p = entry.people[install];
-    return { id: p.id, name: p.name, owner: install === entry.owner, me: install === installId, joinedAt: p.joinedAt, seenAt: p.seenAt };
+    return { id: p.id, name: p.name, owner: install === entry.owner, me: install === installId, joinedAt: p.joinedAt, seenAt: p.seenAt, until: p.until || null };
   });
   people.sort((a, b) => Number(b.owner) - Number(a.owner) || String(a.joinedAt || '').localeCompare(String(b.joinedAt || '')));
-  return { code: entry.code, owner: entry.owner === installId, max: MAX_PEOPLE, people };
+  return { code: entry.code, owner: entry.owner === installId, max: MAX_PEOPLE, people, log: history(entry, installId) };
+}
+
+// ---------- кто что поправил ----------
+
+const LOG = 80, LOG_KEYS = 24;
+/** Записи объекта, у которых отметка правки или удаления стала новее: «task:…», «plan:…»; удалённые — с минусом. */
+export function changed(before, after) {
+  const news = (part) => {
+    const old = before?.[part] ?? {}, now = after?.[part] ?? {};
+    return Object.keys(now).filter((key) => typeof now[key] === 'number' && !(now[key] <= (old[key] ?? -Infinity)));
+  };
+  return [...news('stamps'), ...news('deletedIDs').map((key) => `-${key}`)].filter((key) => /^[\w.:-]{1,90}$/.test(key));
+}
+function record(entry, installId, workspace) {
+  const what = changed(entry.workspace, workspace);
+  if (!what.length) return;
+  entry.log = [...(entry.log || []), { v: entry.version + 1, by: person(entry, installId).id, at: new Date().toISOString(), what: what.slice(0, LOG_KEYS), more: Math.max(0, what.length - LOG_KEYS) }].slice(-LOG);
+}
+/** Правки после версии `since`, новые первыми: чья (короткая метка и имя), когда и каких записей. */
+function history(entry, installId, since = 0) {
+  const names = new Map([...Object.values(entry.former || {}), ...Object.values(entry.people || {})].map((p) => [p.id, p.name]));
+  const me = entry.people[installId]?.id;
+  return (entry.log || []).filter((item) => item.v > since).reverse()
+    .map(({ v, by, at, what, more }) => ({ v, at, what, more, by: { id: by, name: names.get(by) || '', me: by === me, owner: by === entry.people[entry.owner]?.id } }));
 }
 
 // ---------- код ----------
@@ -286,7 +324,8 @@ export function put(installId, code, body) {
   // Под этим кодом живёт один объект: другой (перепутанный код, чужая копия) его не затрёт.
   if (!sameObject(body.workspace.id, entry.workspace.id)) throw new ApiError(409, 'Под этим кодом другой объект. Откройте его по коду ещё раз.', { code: 'other_object' });
   // Объект изменили на другом iPhone: отдаём текущий — приложение сливает правки и отправляет снова.
-  if (Number(body?.baseVersion) !== entry.version) return { code: entry.code, conflict: true, version: entry.version, workspace: entry.workspace };
+  if (Number(body?.baseVersion) !== entry.version) return { code: entry.code, conflict: true, version: entry.version, workspace: entry.workspace, log: history(entry, installId, Number(body?.baseVersion) || 0) };
+  record(entry, installId, body.workspace);
   entry.version += 1;
   entry.workspace = body.workspace;
   entry.updatedAt = new Date().toISOString();
@@ -332,6 +371,20 @@ export function remove(installId, code, body) {
     const former = Object.values(entry.former || {}).some((p) => p.id === label);
     if (!former) throw new ApiError(404, 'Такого участника нет. Обновите список.', { code: 'no_person' });
   }
+  return view(entry, installId);
+}
+
+/** «До пятницы»: в названный день доступ участника закроется сам. `until` пусто — без срока. */
+export function limit(installId, code, body) {
+  const { entry, stale } = open(code);
+  requireMember(entry, installId, stale);
+  requireOwner(entry, installId);
+  const target = entry.members.find((m) => entry.people[m].id === String(body?.person ?? ''));
+  if (!target) throw new ApiError(404, 'Такого участника нет. Обновите список.', { code: 'no_person' });
+  if (target === installId) throw new ApiError(400, 'Хозяину срок не ставится.');
+  const until = dayOf(body?.until);
+  if (until) entry.people[target].until = until; else delete entry.people[target].until;
+  save(entry.code, entry);
   return view(entry, installId);
 }
 

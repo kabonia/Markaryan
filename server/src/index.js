@@ -41,6 +41,7 @@ import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
 import * as links from './links.js';
+import * as passport from './passport.js';
 import { closedPage } from './link-kit.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
@@ -776,7 +777,7 @@ const erasures = guard.limiter({ max: 20, ms: 3_600_000 }), accountLooksFrom = g
 
 const DAY_MS = 86_400_000;
 /** Запросы, от которых на сервере остаётся новое: с одного адреса — столько в сутки на все установки вместе. */
-const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
+const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/share/passport', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
 const NEW_PER_ADDRESS = () => Number(process.env.NEW_PER_ADDRESS_PER_DAY || 300);
 /** У мобильного оператора за одним адресом — сотни людей: подтверждённым приложениям предел впятеро больше. */
 const perAddress = (times) => Object.fromEntries([...CREATES].map((route) => [route, guard.limiter({ max: () => NEW_PER_ADDRESS() * times, ms: DAY_MS })]));
@@ -854,7 +855,7 @@ async function handle(req, res) {
   if (req.method === 'GET' && (url.pathname === '/v1/market/resumes' || url.pathname === '/v1/market/owner')) return handleResumeSearch(req, res, url);
   if (url.pathname.startsWith('/v1/auth/avito/') || url.pathname.startsWith('/v1/avito/')) return handleMarket(req, res, url, avito, 'avito', 'Avito');
   // Страницу ссылки открыл человек (шлёт сама страница): хозяин видит «открывали вчера».
-  const openedPath = /^\/([swmt])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
+  const openedPath = /^\/([swmtp])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
   if (req.method === 'POST' && openedPath) {
     links.opened(openedPath[1], openedPath[2], req.headers['user-agent']);
     res.writeHead(204);
@@ -907,6 +908,19 @@ async function handle(req, res) {
     const { lang, headers } = pageLanguage(req, url, shares.languageOf(sharePath[1]));
     const page = shares.page(sharePath[1], lang);
     return page ? html(res, page, 200, headers) : closedLink(req, res, 's', sharePath[1]);
+  }
+  // «Наклейка на щиток»: что внутри стен и чем отделано — мастер наводит телефон на код.
+  const passportPath = /^\/p\/([A-Za-z0-9_-]{12})(?:\/([0-9a-f-]{8,40})\.jpg)?$/.exec(url.pathname);
+  if (req.method === 'GET' && passportPath) {
+    if (passportPath[2]) {
+      const picture = passport.image(passportPath[1], passportPath[2]);
+      if (!picture) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
+      return res.end(picture);
+    }
+    const { lang, headers } = pageLanguage(req, url, passport.languageOf(passportPath[1]));
+    const page = passport.page(passportPath[1], lang);
+    return page ? html(res, page, 200, headers) : closedLink(req, res, 'p', passportPath[1]);
   }
   // «Ссылка мастеру»: его работы и замечания, фото, «Готово» — в браузере телефона, без приложения.
   if (await crew.route(req, res, url, { ip: clientIP(req), readBody, readRaw })) return;
@@ -1067,6 +1081,8 @@ async function handle(req, res) {
   const about = { object: req.headers['x-object-id'], lang: languageOf(req.headers['x-app-language']) };
   if (req.method === 'GET' && url.pathname === '/v1/share/links') return send(res, 200, links.list(installId, { object: url.searchParams.get('object'), code: url.searchParams.get('code') }));
   if (req.method === 'POST' && url.pathname === '/v1/share/links/close') return send(res, 200, links.close(installId, await readBody(req, 4096)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/links/until') return send(res, 200, links.limit(installId, await readBody(req, 4096)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/passport') return send(res, 200, passport.publish(installId, await readBody(req, 40_000_000), about));
   if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000), about));
   // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом GLB (им модель вертится в любом браузере) и снимок JPEG.
   if (req.method === 'PUT' && url.pathname === '/v1/share/model') {
@@ -1088,12 +1104,13 @@ async function handle(req, res) {
   if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1]));
   if (objectPath && req.method === 'PUT') return send(res, 200, objectSync.put(installId, objectPath[1], await readBody(req, 6_000_000)));
   // Кто видит объект: список людей, своё имя; хозяин — закрыть доступ одному, сменить код, закрыть всем.
-  const accessPath = /^\/v1\/objects\/([A-Z0-9]{8})\/(people|name|remove|code|leave)$/.exec(url.pathname);
+  const accessPath = /^\/v1\/objects\/([A-Z0-9]{8})\/(people|name|remove|until|code|leave)$/.exec(url.pathname);
   if (accessPath && req.method === 'GET' && accessPath[2] === 'people') return send(res, 200, objectSync.people(installId, accessPath[1]));
   if (accessPath && req.method === 'POST' && accessPath[2] !== 'people') {
     const [, code, action] = accessPath;
     if (action === 'name') return send(res, 200, objectSync.rename(installId, code, await readBody(req, 4096)));
     if (action === 'remove') return send(res, 200, objectSync.remove(installId, code, await readBody(req, 4096)));
+    if (action === 'until') return send(res, 200, objectSync.limit(installId, code, await readBody(req, 4096)));
     if (action === 'code') return send(res, 200, objectSync.renew(installId, code));
     return send(res, 200, objectSync.leave(installId, code));
   }

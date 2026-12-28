@@ -89,7 +89,7 @@ function erase(id) {
 
 const sizeOf = (link) => [...Object.values(link.photos), ...Object.values(link.pictures)].reduce((sum, file) => sum + (file.bytes || 0), 0);
 const note = (link) => ({
-  owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt),
+  owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt), closesAt: link.closesAt ? Date.parse(link.closesAt) : 0,
   bytes: sizeOf(link), title: [link.content.name, link.content.title].filter(Boolean).join(' · '),
   waiting: link.events.filter((e) => !e.got && e.kind !== 'undo').length, cameAt: link.cameAt || '',
 });
@@ -110,12 +110,17 @@ function known() {
   return index;
 }
 const expired = (touchedAt, now) => !(now - touchedAt <= IDLE_DAYS * DAY);
+/** День, до которого пустил хозяин, прошёл. */
+const due = (n, now) => Boolean(n.closesAt) && now >= n.closesAt;
 
 /** Живая ссылка или null: неверный ключ, закрыта, срок вышел. */
 function open(id, now = Date.now()) {
   const found = KEY.test(String(id)) ? known().get(id) : null;
   if (!found || found.closed || expired(found.touchedAt, now)) return null;
-  return load(id);
+  const link = load(id);
+  // Срок вышел — закрываем сами; что мастер успел прислать, приложение ещё заберёт.
+  if (link && due(found, now)) { shutLink(link, now); return null; }
+  return link;
 }
 /** Своя ссылка установки; чужая и закрытая — одно и то же «нет». */
 function own(owner, id, now) {
@@ -127,7 +132,7 @@ function leftover(owner, id) {
   const found = KEY.test(String(id)) ? known().get(id) : null;
   return found?.closed && found.owner === owner ? load(id) : null;
 }
-const ownIds = (owner, now) => [...known()].filter(([, n]) => n.owner === owner && !n.closed && !expired(n.touchedAt, now)).map(([id]) => id);
+const ownIds = (owner, now) => [...known()].filter(([, n]) => n.owner === owner && !n.closed && !expired(n.touchedAt, now) && !due(n, now)).map(([id]) => id);
 
 // ---------- частота ----------
 
@@ -262,7 +267,7 @@ function summary(link) {
     id: link.id, url: `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/b/${link.id}`, object: link.object, master: link.master,
     title: link.content.title, name: link.content.name, lang: link.content.lang, createdAt: link.createdAt,
     openedAt: link.opened?.last || null, firstOpenedAt: link.opened?.first || null, opens: link.opened?.count || 0,
-    last: link.last, saved: link.acked, until: iso(Date.parse(link.touchedAt) + IDLE_DAYS * DAY),
+    last: link.last, saved: link.acked, until: iso(Date.parse(link.touchedAt) + IDLE_DAYS * DAY), closesAt: link.closesAt || null,
   };
 }
 const eventForApp = (link, e) => ({
@@ -439,7 +444,10 @@ export function forgetInstall(installId, { dry = false } = {}) {
 /** Закрыть сразу, без вопросов: содержимое и доставленное удаляются, незабранные ответы ждут приложение ещё PHOTO_DAYS. */
 function shut(id, now = Date.now()) {
   const link = open(id, now);
-  if (!link) return;
+  if (link) shutLink(link, now);
+}
+function shutLink(link, now) {
+  const { id } = link;
   const left = link.events.filter((e) => !e.got);
   if (!left.length) { erase(id); return; }
   const keep = new Set(left.flatMap((e) => e.photos));
@@ -450,17 +458,21 @@ function shut(id, now = Date.now()) {
 
 /**
  * Ссылки этого вида для списка «Кто видит объект» — по одной записи, как у остальных ссылок: номера, чья и о чём, жива ли,
- * закрыть. Срока‑числа нет (`until` — null): ссылка живёт, пока приложение за ней приходит.
+ * закрыть. Хозяин не назвал день — срока нет (`until` — null): ссылка живёт, пока приложение за ней приходит.
  */
 export const links = {
   ids: () => [...known().keys()],
   raw: (id) => { const link = load(id); return link && { owner: link.owner, object: link.object, createdAt: link.createdAt, ...(link.closedAt ? { closedAt: link.closedAt } : {}) }; },
   alive: (id) => {
     const link = open(id);
-    return link && { owner: link.owner, object: link.object, title: link.content.title, to: link.content.name, createdAt: link.createdAt, opens: link.opened?.count || 0, openedAt: link.opened?.last || null };
+    return link && { owner: link.owner, object: link.object, title: link.content.title, to: link.content.name, createdAt: link.createdAt, opens: link.opened?.count || 0, openedAt: link.opened?.last || null, closesAt: link.closesAt || null };
   },
   closed: (id) => Boolean(known().get(id)?.closed),
-  until: () => null,
+  until: (meta) => meta?.closesAt || null,
+  limit(id, closesAt) {
+    const link = open(id);
+    if (link) save({ ...link, closesAt: closesAt || undefined });
+  },
   // Открытия считает сама страница (hello).
   opened() {},
   close: (id) => shut(id),
@@ -696,6 +708,7 @@ export function sweep(now = Date.now()) {
       try { if (now - fs.statSync(folder(id)).mtimeMs > DAY) erase(id); } catch { /* уже нет */ }
       continue;
     }
+    if (!link.closedAt && due(note(link), now)) { shutLink(link, now); done.links += 1; continue; }
     if (expired(Date.parse(link.touchedAt), now) || (link.closedAt && now - Date.parse(link.closedAt) > PHOTO_DAYS * DAY)) { erase(id); done.links += 1; continue; }
     const old = link.events.filter((e) => e.got && now - Date.parse(e.got) > PHOTO_DAYS * DAY).flatMap((e) => e.photos);
     for (const [name, info] of Object.entries(link.photos)) if (!info.n && now - Date.parse(info.at) > 3 * DAY) old.push(name);
