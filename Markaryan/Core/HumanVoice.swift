@@ -419,6 +419,20 @@ import Combine
         return .failed
     }
 
+    /// Голос Ники для ролика: фразы целиком, ничего не звучит. nil — голоса сейчас нет или он кончился на сегодня:
+    /// ролик прочитает голос iPhone, а не половина одним голосом, половина другим.
+    nonisolated static func recording(_ lines: [String]) async -> [Data]? {
+        let request = SpeechRequest()
+        var out: [Data] = []
+        for text in lines {
+            if let ready = SpeechCache.read(request.key(text)) { out.append(ready); continue }
+            var got = Data()
+            guard !Task.isCancelled, case .whole = await fetch(text, request, onSound: { got.append($0) }) else { return nil }
+            out.append(got)
+        }
+        return out
+    }
+
     private func heard(_ event: SpeechPlayer.Event, tag: String, token: Int) {
         guard generation == token else { return }
         switch event {
