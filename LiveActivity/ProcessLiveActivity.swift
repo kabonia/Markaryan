@@ -10,6 +10,7 @@ struct SmetaProWidgets: WidgetBundle {
     var body: some Widget {
         ProcessLiveActivity()
         BudgetLiveActivity()
+        HandsFreeLiveActivity()
         QuickActionsWidget()
     }
 }

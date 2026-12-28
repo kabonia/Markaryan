@@ -114,6 +114,13 @@ struct HandsFreeRun: Equatable, Sendable {
     private(set) var finished = false
 
     init(_ guide: HandsFree.Guide) { self.guide = guide }
+    /// С места, где остановились.
+    init(_ guide: HandsFree.Guide, index: Int, ends: Date?) {
+        self.guide = guide
+        self.index = min(max(0, index), guide.steps.count - 1)
+        self.ends = ends
+    }
+    var saved: HandsFreeSaved { HandsFreeSaved(guide: guide.id, index: index, ends: ends, at: Date()) }
 
     var step: HandsFree.Step { guide.steps[index] }
     var isLast: Bool { index == guide.steps.count - 1 }
