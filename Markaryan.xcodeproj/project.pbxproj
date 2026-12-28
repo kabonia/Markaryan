@@ -244,6 +244,7 @@
 		C30DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */; };
 		C386776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C486776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg */; };
 		C32453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C42453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings */; };
+		C15010F3842C9F2F729BA5CE /* Markaryan/LiveStudio in Resources */ = {isa = PBXBuildFile; fileRef = C25010F3842C9F2F729BA5CE /* Markaryan/LiveStudio */; };
 		9CB14E7F39205BD145B488D6 /* LiveActivity/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5595565A867754DAE901E969 /* LiveActivity/Localizable.xcstrings */; };
 		C3F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C4F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings */; };
 		C37C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C47C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings */; };
@@ -586,6 +587,9 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C15A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */; };
+		C17798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */; };
+		C1A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */; };
 		C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */; };
 		C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */; };
 		C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */; };
@@ -1315,6 +1319,9 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/YardScanView.swift; sourceTree = "<group>"; };
+		C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveHouseView.swift; sourceTree = "<group>"; };
+		C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveHouse.swift; sourceTree = "<group>"; };
 		C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DocSheetCard.swift; sourceTree = "<group>"; };
 		C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaSight.swift; sourceTree = "<group>"; };
 		C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SheetText.swift; sourceTree = "<group>"; };
@@ -1751,6 +1758,7 @@
 		C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-1.jpg; sourceTree = "<group>"; };
 		C486776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-0.jpg; sourceTree = "<group>"; };
 		C42453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/Localizable.xcstrings; sourceTree = "<group>"; };
+		C25010F3842C9F2F729BA5CE /* Markaryan/LiveStudio */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Markaryan/LiveStudio; sourceTree = "<group>"; };
 		5595565A867754DAE901E969 /* LiveActivity/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = LiveActivity/Localizable.xcstrings; sourceTree = "<group>"; };
 		C4F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/InfoPlist.xcstrings; sourceTree = "<group>"; };
 		C47C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/AppShortcuts.xcstrings; sourceTree = "<group>"; };
@@ -2150,6 +2158,9 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */,
+				C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */,
+				C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */,
 				C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */,
 				C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */,
 				C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */,
@@ -2648,6 +2659,7 @@
 				C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */,
 				C486776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg */,
 				C42453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings */,
+				C25010F3842C9F2F729BA5CE /* Markaryan/LiveStudio */,
 				C4F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings */,
 				C47C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings */,
 				287A87EF29FDDB1211210671 /* Markaryan/PrivacyInfo.xcprivacy */,
@@ -2923,6 +2935,7 @@
 				C30DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg in Resources */,
 				C386776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg in Resources */,
 				C32453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings in Resources */,
+				C15010F3842C9F2F729BA5CE /* Markaryan/LiveStudio in Resources */,
 				C3F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings in Resources */,
 				C37C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings in Resources */,
 				BED89B0B916E9CA1B5B3BC84 /* Markaryan/PrivacyInfo.xcprivacy in Resources */,
@@ -3391,6 +3404,9 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C15A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift in Sources */,
+				C17798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift in Sources */,
+				C1A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift in Sources */,
 				C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */,
 				C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */,
 				C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */,

@@ -23,7 +23,8 @@ struct ProStudioScreen: View {
         if showsDemo {
             let project = StudioDemo.project()
             ProStudioView(plans: project.plans, focus: project.plans.first.map { ($0.id, nil) }, title: project.title, house: project.house,
-                          startOutside: startOutside, persist: false, startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool, isDemo: true)
+                          startOutside: startOutside, persist: false, startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool, isDemo: true,
+                          startLive: startsLive)
         } else {
             let plans = rooms
             // «Дом из комнат»: у дома свой фасад — открываем с ним откуда угодно, а не с чужим образцом.
@@ -33,9 +34,12 @@ struct ProStudioScreen: View {
             let title = first?.apartmentName ?? first?.name ?? (house != nil ? "Мой дом".tr : "3D‑студия".tr)
             ProStudioView(plans: plans, focus: first.map { ($0.id, $0.id == planID ? proposalID : nil) }, title: title,
                           house: house, startOutside: startOutside || plans.isEmpty, persist: true,
-                          startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool)
+                          startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool, startLive: startsLive)
         }
     }
+
+    /// Студию открыли без комнаты и без дела — первым человек видит свой дом целиком, на участке.
+    private var startsLive: Bool { planID == nil && startMode == nil && startPanel == nil && startPlanTool == nil }
 
     /// Ни плана, ни квартиры, ни дома, а у человека ещё нет планов — показываем демо.
     private var showsDemo: Bool {
@@ -230,15 +234,26 @@ struct ProStudioView: View {
     @State private var unhideByChip = false
     /// Ключ сохранённого режима (2D или 3D) проекта; nil — пример и снимки экрана: не сохраняем.
     private let modeKey: String?
+    /// Живая студия поверх: дом на участке («Снаружи», «Дом с улицы»).
+    @State private var live: LiveHouseRequest?
+    /// Живая сцена на этом iPhone не запустилась — «Снаружи» показывает обычный 3D‑дом.
+    @State private var liveOff = false
+    /// Открыли сразу домом: «‹» закрывает студию, а не показывает план под ней.
+    @State private var liveFirst = false
+    /// Студию открыли без комнаты: первым — дом.
+    private let startLive: Bool
+    /// Комнаты в 3D пока не собираем: на экране живая сцена, две сразу съели бы память.
+    @State private var roomsHeld: Bool
     /// Начальное состояние (снимки экрана, демо): вызывается, когда сцена уже на экране.
     private let configure: ((ProStudioController) -> Void)?
 
     @MainActor init(plans: [FloorPlan], focus: (FloorPlan.ID, UUID?)?, title: String, house: HouseResult?, startOutside: Bool, persist: Bool,
                     startMode: ProStudioController.Mode? = nil, startPanel: StudioPanel? = nil, startPlanTool: StudioPlanTool? = nil,
-                    isDemo: Bool = false, setting: ObjectSetting? = nil, configure: ((ProStudioController) -> Void)? = nil) {
+                    isDemo: Bool = false, startLive: Bool = false, setting: ObjectSetting? = nil, configure: ((ProStudioController) -> Void)? = nil) {
         self.persist = persist
         self.isDemo = isDemo
         self.startPanel = startPanel
+        self.startLive = startLive
         self.configure = configure
         let key = persist && !isDemo ? Self.modeKey(plans) : nil
         self.modeKey = key
@@ -256,6 +271,7 @@ struct ProStudioView: View {
                                                             startMode: mode, startPlanTool: startPlanTool, setting: setting,
                                                             demoNow: isDemo && setting.kind.hasExterior && (configure != nil || startOutside || mode == .outside)))
         _planMounted = State(initialValue: mode == .plan || startPlanTool != nil)
+        _roomsHeld = State(initialValue: startLive && configure == nil && setting.kind.hasExterior && !plans.isEmpty)
     }
 
     /// Ключ последнего режима проекта (квартира или комната).
@@ -458,6 +474,8 @@ extension ProStudioView {
                 coachPending = false
             }
         }
+        studio.liveHouse = configure == nil ? { openLive() } : nil
+        if !returned, startLive || studio.mode == .outside && studio.twinIsSample, openLive() { liveFirst = true } else { roomsHeld = false }
         if let startPanel {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 450_000_000)
@@ -517,12 +535,57 @@ extension ProStudioView {
     }
 
     /// Поверх студии её же экран во весь рост.
-    private var covered: Bool { walk != nil || drawingRequest != nil || engineeringOpen }
+    private var covered: Bool { walk != nil || drawingRequest != nil || engineeringOpen || live != nil }
 
     private func uncover() {
         walk = nil
         drawingRequest = nil
         engineeringOpen = false
+        live = nil
+        roomsHeld = false
+    }
+
+    // MARK: Живая студия: дом на участке
+
+    /// У дома есть комнаты — сцена соберётся. Снимки экрана и упавшая сцена — без неё.
+    private var liveReady: Bool { !liveOff && configure == nil && studio.setting.kind.hasExterior && !studio.rooms.isEmpty }
+
+    /// false — показывать нечего или нечем: студия рисует дом сама. Без движения окна: это тот же режим «Снаружи».
+    @discardableResult private func openLive(_ command: String? = nil) -> Bool {
+        guard liveReady, live == nil else { return live != nil }
+        if sheetDetent != .collapsed { collapseSheet() }
+        studio.selection = nil
+        let request = LiveHouseRequest(plans: StudioNetworks.objectPlans(plans: studio.plans, rooms: studio.rooms), chosen: studio.chosenProposals,
+                                       kind: studio.setting.kind, demo: isDemo || !persist, open: command)
+        withTransaction(Transaction.still) { live = request }
+        return true
+    }
+
+    private func liveDone(_ exit: LiveHouseExit) {
+        let first = liveFirst
+        liveFirst = false
+        if exit != .back || !first { roomsHeld = false }
+        withTransaction(Transaction.still) { live = nil }
+        switch exit {
+        case .back:
+            if first { close() }
+        case .plan:
+            setMode(.plan)
+        case .room(let id):
+            if studio.wholeHouse { studio.exitHouse() }
+            if studio.mode != .inside { studio.mode = .inside }
+            if let plan = studio.plans.first(where: { $0.id == id }), let level = plan.level, level != studio.level { studio.setLevel(level) }
+            if let index = studio.rooms.firstIndex(where: { $0.id == id }) { studio.frameRoom(index) }
+        case .engineering:
+            Task { @MainActor in
+                // Два окна во весь экран разом iOS не показывает.
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                openEngineering(.panel)
+            }
+        case .failed:
+            liveOff = true
+            if studio.twin == nil || studio.twinIsSample && !isDemo { studio.enterHouse(.outside) } else { setMode(.outside) }
+        }
     }
 
     private func publish() {
@@ -675,7 +738,7 @@ extension ProStudioView {
         ZStack {
             // Пока SceneKit не нарисовал первый кадр (первое открытие после установки — сборка шейдеров), над 3D —
             // «Строим 3D: стены, свет, мебель…», а не пустое место.
-            if !studio.rooms.isEmpty { ProStudioSceneView(studio: studio).overlay { StudioSceneLoadingCover(studio: studio) } }
+            if !studio.rooms.isEmpty, !roomsHeld { ProStudioSceneView(studio: studio).overlay { StudioSceneLoadingCover(studio: studio) } }
             if studio.mode == .outside {
                 if demoHouseBuilding {
                     StudioBuildingCard()
@@ -984,7 +1047,7 @@ extension ProStudioView {
         var items = [StudioModeSegment.Item(id: "2d", title: plan, label: "2D‑план"),
                      StudioModeSegment.Item(id: "3d", title: "3D", label: "Показать в 3D")]
         if !wideLayout { items.append(StudioModeSegment.Item(id: "eyes", title: "Внутри", label: "Как будто вы в комнате")) }
-        if studio.twin != nil, !studio.twinIsSample || isDemo || houseWaiting {
+        if liveReady || studio.twin != nil && (!studio.twinIsSample || isDemo || houseWaiting) {
             items.append(StudioModeSegment.Item(id: "outside", title: "Снаружи", label: "Дом снаружи"))
         }
         return items
@@ -2073,6 +2136,8 @@ extension ProStudioView {
     /// Режим студии. «Весь дом» — в 3D; план правится по этажам: подсказываем, какой этаж открыт.
     private func setMode(_ mode: ProStudioController.Mode) {
         guard mode != studio.mode else { return }
+        // Свой снятый дом показываем как снят; иначе «Снаружи» — живая сцена.
+        if mode == .outside, studio.twin == nil || studio.twinIsSample || isDemo, openLive() { return }
         if mode == .outside, studio.twin == nil { return }
         if mode != .outside, studio.rooms.isEmpty { return }
         if mode == .plan, studio.wholeHouse, let index = studio.levels.firstIndex(of: studio.level) {
@@ -2786,6 +2851,7 @@ extension ProStudioView {
                 DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering)
             })
             .background(Color.clear.fullScreenCover(isPresented: $engineeringOpen, onDismiss: loadNetworkSettings) { engineeringScreen })
+            .background(Color.clear.fullScreenCover(item: $live) { request in LiveHouseScreen(request) { exit in liveDone(exit) } })
             .background(Color.clear.sheet(item: $share) { item in ActivityShareSheet(items: item.items).presentationDetents([.medium, .large]) })
             .background(Color.clear.sheet(item: $market) { target in NavigationStack { MarketEstimateView(plan: target.plan, proposal: target.proposal) } })
     }

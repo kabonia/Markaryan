@@ -262,6 +262,8 @@ struct EngineeringScreen: View {
     @State private var visible: Set<EngLayer> = Set(EngLayer.allCases)
     @State private var level = 0
     @State private var threeD = false
+    /// «Рентген»: весь дом прозрачный, внутри светятся трубы и провода.
+    @State private var xray: LiveHouseRequest?
     @State private var tab: EngineeringTab = .layers
     /// Автомат, которого коснулись на щитке.
     @State private var breaker: PanelStrip.Kind?
@@ -364,6 +366,13 @@ struct EngineeringScreen: View {
         .navigationDestination(item: $pushed) { step in PlaceView(step.place) }
         .navigationDestination(isPresented: $drawings) { DrawingsPage(recipient: .master, sections: DrawingSection.networks) }
         .sheet(item: $window) { item in sheetContent(item) }
+        .fullScreenCover(item: $xray) { request in
+            LiveHouseScreen(request) { exit in
+                xray = nil
+                // Сцена на этом iPhone не запустилась — обычный 3D.
+                if exit == .failed { threeD = true }
+            }
+        }
     }
 
     @ViewBuilder private func sheetContent(_ item: Window) -> some View {
@@ -586,10 +595,20 @@ struct EngineeringScreen: View {
         load()
     }
 
+    private enum Look: Hashable { case plan, solid, xray }
+
+    /// «Рентген» открывается поверх и закрывается туда, откуда его открыли.
+    private var lookBinding: Binding<Look> {
+        Binding(get: { threeD ? .solid : .plan }, set: { look in
+            guard look == .xray else { threeD = look == .solid; return }
+            xray = LiveHouseRequest(plans: plans, kind: kind, demo: isDemo, only: true)
+        })
+    }
+
     private var controls: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                MaketSegments(selection: $threeD, items: [(false, "План", nil), (true, "3D", "cube")])
+                MaketSegments(selection: lookBinding, items: [(Look.plan, "План", nil), (Look.solid, "3D", nil), (Look.xray, "Рентген", nil)])
                 if let levels = result?.levels, levels.count > 1 { levelMenu(levels) }
                 Spacer(minLength: 0)
                 if computing { ProgressView().tint(Theme.accent).accessibilityLabel(Text("Считаем схему…")) }
@@ -612,7 +631,8 @@ struct EngineeringScreen: View {
                 }
             }
         } label: {
-            Label(String(format: "Этаж %lld".tr, level + 1), systemImage: "square.stack.3d.up")
+            // Рядом три вида: на узком iPhone важнее слово, чем значок.
+            Text(verbatim: String(format: "Этаж %lld".tr, level + 1)).lineLimit(1)
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .glassPanel(in: MaketPlate(), chip: true)

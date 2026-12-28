@@ -81,6 +81,7 @@ struct ProjectDeletionPreview: Identifiable {
         for plan in workspace.floorPlans { ProposalDraftStore.clear(ProposalDraftStore.room(plan.id)) }
         // Участок и черновики («План пальцем», «План по картинке») этого объекта.
         ParcelStore.remove(workspace.id)
+        for key in Set(workspace.floorPlans.map { $0.apartmentID ?? $0.id }) { LiveHouseStore.remove(key) }
         SketchDraft.clear(workspace.id)
         PlanImageDraft.clear(workspace.id)
 

@@ -260,6 +260,8 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var houseBuilding = false
     /// Какой вид дома показать, когда он соберётся.
     var housePending = StudioHousePreset.outside
+    /// Показать дом живой сценой; false — её нет, дом рисует студия. Ставит экран студии.
+    var liveHouse: (() -> Bool)?
     /// Ошибка: сама не исчезает — крестик и, где уместно, «Повторить».
     @Published var problem: StudioProblem?
     func fail(_ text: String, price: Int? = nil, other: StudioProblemWay? = nil, retry: (() -> Void)? = nil) {

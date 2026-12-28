@@ -486,13 +486,14 @@ extension ProStudioController {
     var dollhouse: Bool { wholeHouse && housePreset == .cutaway }
 
     /// Концепции комнат, выбранные в студии (активный этаж), — их и показывает весь дом.
-    private var chosenProposals: [UUID: UUID] {
+    var chosenProposals: [UUID: UUID] {
         rooms.reduce(into: [UUID: UUID]()) { result, room in if let id = room.proposalID { result[room.id] = id } }
     }
 
     /// «Весь дом»: строится при первом входе (с подсказкой), дальше — мгновенно.
     func enterHouse(_ preset: StudioHousePreset = .outside) {
         guard hasHouse else { return }
+        if preset == .outside, setting.kind.hasExterior, liveHouse?() == true { return }
         if mode != .inside { mode = .inside }
         houseStage.exterior = setting.kind.hasExterior
         if !houseStage.isBuilt {
@@ -560,6 +561,7 @@ extension ProStudioController {
     /// Ракурс «Весь дом»; «Снаружи» ещё раз — дом поворачивается.
     func setHousePreset(_ preset: StudioHousePreset) {
         guard wholeHouse else { enterHouse(preset); return }
+        if preset == .outside, setting.kind.hasExterior, liveHouse?() == true { return }
         // «Снаружи» или «В разрезе» ещё раз — дом поворачивается на четверть (другая сторона участка).
         if preset == housePreset, preset == .outside || preset == .cutaway { houseStage.turn = (houseStage.turn + 1) % 4 }
         showHouse(preset, animated: true)

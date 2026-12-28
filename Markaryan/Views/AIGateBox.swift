@@ -241,6 +241,7 @@ extension AIWork {
         case .defects: return "remarks"
         case .ownMaterial: return "finish"
         case .photoQuestion, .question: return "nika"
+        case .yardBuild: return "studio"
         }
     }
 }

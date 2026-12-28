@@ -1588,7 +1588,7 @@ export const subjectOf = (ref) => {
  */
 export const TOOL_FEATURES = {
   floor_plan: 'planPhoto', design_proposal: 'roomDesign', count_result: 'photoCount', receipt: 'receipt', quote: 'quoteCheck',
-  room_size: 'roomSize', defects: 'defects', land_plot: 'parcel',
+  room_size: 'roomSize', defects: 'defects', land_plot: 'parcel', yard_model: 'yardBuild',
 };
 const REF_FEATURES = { photodesign: 'photoDesign', facade: 'facade', live360: 'photo360', street360: 'photo360', walk: 'walkVideo', house: 'house360', house360: 'house360', housephotos: 'house360',
   render: 'render', design: 'render',
@@ -1598,7 +1598,7 @@ export const FEATURE_TITLES = {
   planPhoto: 'План по фото', roomDesign: 'Дизайн комнаты', photoCount: 'Посчитать штуки', receipt: 'Снять чек', quoteCheck: 'Проверить смету мастера',
   roomSize: 'Размеры по фото', defects: 'Замечания по фото', photoDesign: 'Дизайн по фото', photo360: 'Фото 360°', walkVideo: 'Видеоролик прогулки',
   house360: 'Дом в 360°', render: 'Рендер', facade: 'Фасад дома', scanDetails: 'Детали комнаты по скану', photoQuestion: 'Вопрос с фото',
-  materialPrices: 'Цены материалов', parcel: 'Выписка на участок',
+  materialPrices: 'Цены материалов', parcel: 'Выписка на участок', yardBuild: 'Постройка по словам',
 };
 const FEATURES = new Set(Object.keys(FEATURE_TITLES));
 export const featureOf = (entry) => (FEATURES.has(entry?.feature) ? entry.feature : REF_FEATURES[prefixOf(entry?.ref)]);
