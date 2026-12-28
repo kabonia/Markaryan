@@ -44,11 +44,13 @@ struct PanelShot: Codable, Equatable {
     /// Номинал из надписи: «C16», «С 25» русскими буквами, «B10». Просто «16» без буквы — не номинал: числа на щитке есть и другие.
     static func rating(_ text: String) -> Int? {
         let latin = text.uppercased().map { c -> Character in ["С": "C", "В": "B", "О": "0", "O": "0"][c] ?? c }
-        let chars = Array(latin.filter { $0 != " " })
+        // Пробел отделяет номинал от марки: «ABB C32», а внутри самого номинала его пропускаем — «С 25».
+        let chars = Array(latin)
         for i in chars.indices where "BCD".contains(chars[i]) {
             guard i == 0 || !chars[i - 1].isLetter && !chars[i - 1].isNumber else { continue }
             var digits = ""
             var j = i + 1
+            while j < chars.count, chars[j] == " " { j += 1 }
             while j < chars.count, chars[j].isNumber, digits.count < 3 { digits.append(chars[j]); j += 1 }
             if j < chars.count, chars[j].isLetter && chars[j] != "A" && chars[j] != "А" { continue }
             if let value = Int(digits), ratings.contains(value) { return value }
