@@ -120,6 +120,9 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
+        } else if route.hasPrefix("dom-") {
+            // Щиток на фото (dom-panel), «Не выбьет ли» (dom-load), «Раздать мастерам» (dom-handout).
+            DomShotRoute(route: String(route.dropFirst("dom-".count)))
         } else if route.hasPrefix("eng-") {
             // «Электрика и трубы» на примере «Дом в соснах» (первый этаж): план, щиток, проверка, материалы, «Стены» (eng-walls).
             NavigationStack {
