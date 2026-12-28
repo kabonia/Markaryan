@@ -642,7 +642,8 @@ struct ShopAdvice: Equatable, Sendable {
     /// На скольких одинаковых позициях сравнили магазины (`ShopScore.common`); 0 — сравнивать не с чем.
     let shared: Int
 
-    static func make(_ table: ShopTable) -> ShopAdvice {
+    /// `roads` — где магазины: лишний магазин берём, только если он окупает ещё и дорогу.
+    static func make(_ table: ShopTable, roads: ShopRoads? = nil) -> ShopAdvice {
         let count = table.rows.count, shops = table.shops, priced = table.priced
         let coverage = Dictionary(uniqueKeysWithValues: shops.map { shop in (shop.id, Set(priced.filter { $0.offer(in: shop.id) != nil }.map(\.id))) })
         let fullest = coverage.values.map(\.count).max() ?? 0
@@ -659,7 +660,7 @@ struct ShopAdvice: Equatable, Sendable {
 
         let lowestGoods = priced.reduce(0) { $0 + ($1.best?.total ?? 0) }
         let trip = max(ShopRules.tripFloor, (lowestGoods * ShopRules.tripShare / 50).rounded() * 50)
-        let set = ShopChooser(table, shops: shops, trip: trip).best()
+        let set = ShopChooser(table, shops: shops, trip: trip, roads: roads).best()
         let across = table.plan(across: set)
         let many = across.parts.count > 1 ? across : nil
 
@@ -741,10 +742,13 @@ struct ShopChooser {
     /// Позиция без магазина хуже любой переплаты.
     private static let missing = 1e12
 
-    init(_ table: ShopTable, shops: [Shop], trip: Double) {
+    init(_ table: ShopTable, shops: [Shop], trip: Double, roads: ShopRoads? = nil) {
         self.shops = shops.map(\.id)
         costs = table.priced.map { row in shops.map { row.offer(in: $0.id)?.total ?? .infinity } }
-        fee = shops.map { (table.delivery[$0.id] ?? 0) + trip }
+        fee = shops.map { shop in
+            let delivery = table.delivery[shop.id] ?? 0
+            return delivery + max(trip, delivery > 0 ? 0 : roads?.detour(shop.id) ?? 0)
+        }
     }
 
     /// Прямой ввод — для проверки перебором.
