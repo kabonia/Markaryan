@@ -11,10 +11,10 @@ import UserNotifications
 
 /// Вид уведомления, в порядке списка. `rawValue` — ключ сохранённого переключателя: имена не менять.
 enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
-    case payments, tasks, deliveries, acceptance, photoOfDay, crew, ready, nika, morning
+    case payments, tasks, deliveries, acceptance, photoOfDay, crew, prices, ready, nika, morning
 
     /// Что приложение присылает — весь список экрана «Уведомления». Источник пропал — уберите вид отсюда.
-    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .crew, .ready, .nika, .morning]
+    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .crew, .prices, .ready, .nika, .morning]
 
     var id: String { rawValue }
 
@@ -27,6 +27,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .acceptance: return "Приёмка"
         case .photoOfDay: return "Фото дня"
         case .crew: return "Сообщения мастеров"
+        case .prices: return "Цены материалов"
         case .ready: return "Готово у ИИ"
         case .nika: return "Советы Ники"
         case .morning: return "Утро за 30 секунд"
@@ -41,6 +42,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .acceptance: return "когда мастер сдал работу или исправил замечание"
         case .photoOfDay: return "в 19:00, если за день мастера прислали фото"
         case .crew: return "что написали по вашей ссылке и какую цену назвали"
+        case .prices: return "когда материал из вашей сметы подешевел"
         case .ready: return "рендер, смета, макет — когда приложение свёрнуто"
         case .nika: return "одно дело, не чаще раза в день, в 11:00"
         case .morning: return "в 8:00: что сегодня, сколько платить, что решить вам"
@@ -55,6 +57,7 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .acceptance: return "checkmark.shield"
         case .photoOfDay: return "photo.on.rectangle"
         case .crew: return "bubble.left"
+        case .prices: return "tag"
         case .ready: return "checkmark.circle"
         case .nika: return "sparkles"
         case .morning: return "sun.max"
@@ -62,13 +65,13 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Узнаём из сети: в свёрнутом приложении это бывает, только когда iPhone даст обновиться (`NotifyPrefs.lateNote`).
-    var mayBeLate: Bool { self == .acceptance || self == .photoOfDay || self == .crew }
+    var mayBeLate: Bool { self == .acceptance || self == .photoOfDay || self == .crew || self == .prices }
 
     /// Деньги и доставка не ждут: пробиваются через режим «Не беспокоить» iPhone, если человек это разрешил.
     var urgent: Bool { self == .payments || self == .deliveries }
 
     /// Для сведения: приходит без звука в любое время.
-    var silent: Bool { self == .photoOfDay || self == .nika }
+    var silent: Bool { self == .photoOfDay || self == .nika || self == .prices }
 
     /// Переключатель не трогали. Советы и утро — только если человек включил их сам.
     var onAtFirst: Bool { self != .nika && self != .morning }

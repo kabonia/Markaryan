@@ -40,6 +40,7 @@ enum BackgroundRefresh {
         schedule(waiting: false)
         let work = Task { @MainActor in
             await NewsCenter.shared.check()
+            await PriceWatcher.shared.check(background: true)
             schedule(waiting: NewsCenter.shared.isWaiting)
             finish(!Task.isCancelled)
         }

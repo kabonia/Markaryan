@@ -7,14 +7,20 @@ extension AppStore {
     /// Город для цен: выбран или нет. На экране — он, а не `projectCity`: у того есть запасной город.
     var priceCity: PriceCity { PriceCity(city: userRegion?.city, region: userRegion?.region) }
 
+    /// День мастера в этом городе, ₽: по нему цена работ превращается в недели.
+    var masterDayRate: Double { WorkSchedule.moscowDayRate * RegionPriceFactor.factor(regionName: userRegion?.region, city: userRegion?.city) }
+
     /// Комнаты для расчёта: с дизайном — по нему, без дизайна — обычная отделка с работами, которые уже выбраны в комнате.
     func quoteRooms(_ plans: [FloorPlan]? = nil) -> [RepairQuote.Room] {
         (plans ?? floorPlans).map { RepairQuote.room($0, works: roomWorks(for: $0.id)) }
     }
 
     /// Простой, обычный и дорогой ремонт этих комнат — с ценами города и настройками открытого объекта. `whole` false — одна комната.
-    func repairQuotes(_ rooms: [RepairQuote.Room], whole: Bool = true) -> [RepairQuote] {
-        RepairQuote.tiers(rooms, options: studioEstimateOptions(RepairQuote.turnkey(objectPriceSettings, tier: .standard)), whole: whole)
+    /// `hands` — что человек сделает сам, если считают просто площадь; nil — как решено в объекте.
+    func repairQuotes(_ rooms: [RepairQuote.Room], whole: Bool = true, hands: [String]?? = nil) -> [RepairQuote] {
+        var settings = RepairQuote.turnkey(objectPriceSettings, tier: .standard)
+        if let hands { settings.ownHands = hands }
+        return RepairQuote.tiers(rooms, options: studioEstimateOptions(settings), whole: whole)
     }
 
     /// Расчёт с тем ремонтом, который выбран в объекте: сумма на «Смете» и в «Моей квартире». Комнат нет — nil.
@@ -122,7 +128,11 @@ extension AppStore {
         let title = quote.title(room: quote.whole ? nil : rooms.first?.plan.name.tr)
         let result = quote.document(title: title, city: priceCity.city, rooms: rooms)
         guard let id = DocEstimateCenter.shared.keep(result, .repair, answers: OwnEstimate.answers(asked), object: inObject ? activeProjectID : nil) else { return nil }
-        if quote.whole { objectPriceSettings = RepairQuote.turnkey(objectPriceSettings, tier: quote.tier) }
+        if quote.whole {
+            var settings = RepairQuote.turnkey(objectPriceSettings, tier: quote.tier)
+            if let input { settings.ownHands = input.hands }
+            objectPriceSettings = settings
+        }
         if let input { lastInputs[RepairQuote.Input.key] = input.saved }
         return id
     }

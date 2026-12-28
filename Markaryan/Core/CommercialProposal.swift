@@ -1672,7 +1672,7 @@ extension StudioEstimate {
                     let name = verbs[group].map { "\($0)\(place): \(l.title)" } ?? "\(l.title)\(place)"
                     let goods = l.material + l.furniture
                     let resources = goods > 0.5 ? [DocResource(name: l.title, unit: l.unit, quantity: l.quantity, price: price(stuff(l), l.quantity), sum: goods)] : []
-                    items.append(DocWork(id: "\(sIndex + 1).\(wIndex + 1)", section: group, name: name, unit: l.unit, quantity: l.quantity,
+                    items.append(DocWork(id: "\(sIndex + 1).\(wIndex + 1)", section: group, name: name, unit: l.unit, quantity: l.quantity, basis: l.ownHands > 0 ? StudioEstimate.Line.handsNote : nil,
                                          price: price(labor(l), l.quantity), materials: resources, laborSum: l.labor, sum: l.total))
                 }
             }

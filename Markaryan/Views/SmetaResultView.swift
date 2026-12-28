@@ -89,6 +89,7 @@ struct DocEstimateResultView: View {
                 if let note { Label(note.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                 oldPricesRow
                 if own == .house, saved?.answers != nil { lookRow }
+                if let timeline { MoneyTimelineCard(timeline: timeline, onStart: setStart) }
                 MaketSegments(selection: $tab, items: [(.smeta, "Смета", nil), (.goods, "Закупка", nil), (.sources, "Источники", nil)], fill: true)
                 switch tab {
                 case .smeta: smetaTab
@@ -219,6 +220,21 @@ struct DocEstimateResultView: View {
             MaketActionRow(symbol: "wand.and.stars", title: "Как будет выглядеть дом", detail: "картинка с фасадом и кровлей из сметы", priceKind: "imageEdit",
                            clip: "facade") { page = .look }
         }
+    }
+
+    // MARK: Сколько нужно сейчас
+
+    /// По месяцам делим то, что строится дольше месяца. День начала — тот же, что в «Графике и рисках».
+    private var timeline: MoneyTimeline? {
+        let start = workspace.workspace.terms?.start ?? store.objectPriceSettings.startDate ?? Date()
+        guard let made = MoneyTimeline(result.buildStages(dayRate: ProposalExportSheet.dayRate(for: result)), start: start), !made.isShort else { return nil }
+        return made
+    }
+
+    private func setStart(_ date: Date) {
+        var terms = workspace.workspace.terms ?? ContractTerms(start: date)
+        terms.start = date
+        workspace.workspace.terms = terms
     }
 
     // MARK: Прежние свои цены дома

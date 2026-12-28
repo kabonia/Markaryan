@@ -838,6 +838,12 @@ async function handle(req, res) {
     const q = (name) => url.searchParams.get(name);
     return send(res, 200, house.priceSource({ city: q('city'), region: q('region'), lat: Number.parseFloat(q('lat')), lon: Number.parseFloat(q('lon')) }));
   }
+  // «Смета сама следит за ценами»: нынешние цены города на материалы из сметы. Собраны раз в неделю, бесплатно.
+  if (req.method === 'GET' && url.pathname === '/v1/house/prices/materials') {
+    if (!openCalls.take(clientIP(req))) throw tooOften('через минуту');
+    const q = (name) => url.searchParams.get(name);
+    return send(res, 200, house.materialPrices({ city: q('city'), region: q('region'), lat: Number.parseFloat(q('lat')), lon: Number.parseFloat(q('lon')), codes: String(q('codes') || '').split(',') }));
+  }
   // Солнечные панели по скатам дома из 3D‑обмера: PVGIS, бесплатно.
   if (req.method === 'POST' && url.pathname === '/v1/house/solar') return send(res, 200, await solar.solar(await readBody(req, 64 * 1024), clientIP(req)));
   if (req.method === 'POST' && url.pathname === '/v1/metal/estimate') {

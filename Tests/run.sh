@@ -216,13 +216,18 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/Furn
 # «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами,
 # сохранённые сметы без документов, куда ведёт «Смета», размеры комнаты для калькуляторов.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" "$CORE/CalculatorPicture.swift" "$CORE/CostTower.swift" "$CORE/RoomWalls.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnHands.swift" "$CORE/RoomPriceSpots.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" "$CORE/CalculatorPicture.swift" "$CORE/CostTower.swift" "$CORE/RoomWalls.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
 "$OUT/markaryan-repair-quote-tests"
 # Тот же расчёт, сохранённый сметой: суммы, «от и до», «что надо, что не надо». Модели — без экранной части, как в ScopeDoc.
 { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^extension StudioEstimate \{/{f=1} f' "$CORE/CommercialProposal.swift"; awk '/^extension RepairQuote \{/{f=1} f' "$CORE/RepairQuote+App.swift"; } > "$OUT/MarkaryanQuoteDoc.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$CORE/OwnEstimate.swift" "$CORE/EstimateForms.swift" "$CORE/EstimateNotes.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseForm.swift" "$OUT/MarkaryanQuoteDoc.swift" Tests/ScopeDoc/Stubs.swift Tests/RepairQuote/Doc/main.swift -o "$OUT/markaryan-repair-quote-doc-tests"
 "$OUT/markaryan-repair-quote-doc-tests"
+
+# «Смета сама следит за ценами»: за чем следим, когда говорим «подешевело», смена города, старая запись.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/PriceWatch.swift" Tests/PriceWatch/main.swift -o "$OUT/markaryan-price-watch-tests"
+"$OUT/markaryan-price-watch-tests"
 
 # Пример «Дом в соснах»: 19 комнат на 2 этажах, дом не поворачивается, расстановка без замечаний, двери парами, тур из холла.
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/LivedIn.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
@@ -507,7 +512,7 @@ swiftc -swift-version 5 -O "$CORE/CostTower.swift" Tests/CostTower/main.swift -o
 "$OUT/markaryan-cost-tower-tests"
 
 # Рисунок дома, навеса, ангара и забора по размерам.
-swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" Tests/BuildSketch/main.swift -o "$OUT/markaryan-build-sketch-tests"
+swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" "$CORE/HouseStages.swift" Tests/BuildSketch/main.swift -o "$OUT/markaryan-build-sketch-tests"
 "$OUT/markaryan-build-sketch-tests"
 
 # «Сколько кубов в куче» без скана: откос, вал, кузов, яма, сверка с накладной — и то же тело, что считает скан.

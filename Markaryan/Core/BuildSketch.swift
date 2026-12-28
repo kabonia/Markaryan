@@ -51,17 +51,33 @@ struct BuildSketch: Equatable, Sendable {
 
     // MARK: Дом
 
+    /// Что уже построено: плита фундамента, коробка без крыши, дом целиком.
+    enum Built: Int, Sendable { case foundation, walls, whole }
+
     /// `floors` — высоты этажей; `roof` — ключ `HouseOptions.roof`; `pitch` — уклон, °.
-    static func house(length l: Double, width w: Double, floors: [Double], basement: Bool, roof: String, pitch: Double) -> BuildSketch {
+    static func house(length l: Double, width w: Double, floors: [Double], basement: Bool, roof: String, pitch: Double, built: Built = .whole) -> BuildSketch {
         var s = BuildSketch()
         guard l > 0, w > 0, !floors.isEmpty else { return s }
         s.ground(l, w, margin: max(1.6, (l + w) * 0.09))
         let foot = basement ? 0.9 : 0.4, top = foot + floors.reduce(0, +)
-        s.front(w, 0, l, 0, foot, .base(1)); s.side(l, 0, w, 0, foot, .base(0.6))
+        let aside = max(1.6, (l + w) * 0.09) * 0.72
+        s.mark(l, P(l / 2, w + aside, 0)); s.mark(w, P(l + aside, w / 2, 0))
+        s.front(w, 0, l, 0, foot, .base(built == .whole ? 1 : 0.8)); s.side(l, 0, w, 0, foot, .base(0.6))
+        if built != .whole {
+            // Крыши ещё нет: видно плиту, а у коробки — и дальние стены изнутри.
+            s.add([P(0, 0, foot), P(l, 0, foot), P(l, w, foot), P(0, w, foot)], .base(1))
+            guard built == .walls else { return s }
+            s.side(0, 0, w, foot, top, .wall(0.5)); s.front(0, 0, l, foot, top, .wall(0.72))
+        }
         s.front(w, 0, l, foot, top, .wall(1)); s.side(l, 0, w, foot, top, .wall(0.6))
         s.openings(l, w, floors: floors, foot: foot)
+        if built == .walls {
+            // Верх стен — полосой: видно толщину кладки.
+            let t = 0.4
+            s.add([P(0, w - t, top), P(l, w - t, top), P(l, w, top), P(0, w, top)], .wall(1)); s.add([P(l - t, 0, top), P(l, 0, top), P(l, w, top), P(l - t, w, top)], .wall(1))
+            return s
+        }
         s.roof(l, w, top, roof, tan(min(60, max(3, pitch)) * .pi / 180))
-        s.mark(l, P(l / 2, w + max(1.6, (l + w) * 0.09) * 0.72, 0)); s.mark(w, P(l + max(1.6, (l + w) * 0.09) * 0.72, w / 2, 0))
         return s
     }
 
