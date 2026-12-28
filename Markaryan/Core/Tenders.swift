@@ -52,6 +52,8 @@ struct Tender: Codable, Identifiable, Hashable {
     var reviewFrom: String?
     /// Когда хозяин закрыл запрос: новых цен не будет, полученные остались.
     var stoppedAt: String?
+    /// Сколько картинок (план, фото) мастер видит на странице; прежний сервер их не показывает — nil.
+    var pictures: Int?
     var lines: [TenderLine]
     var bids: [TenderBid]
 
@@ -321,6 +323,55 @@ enum TenderLoadResult { case found, missing, failed }
         return TenderCreation(id: id, tender: tenders.first { $0.id == id }, sent: sent.count, total: ready.count)
     }
 
+    // MARK: План и фото
+
+    /// Больше картинок сервер к запросу не берёт.
+    static let maxPictures = 6
+    /// Картинки, которые ещё не на странице мастера: их приложим к сообщению.
+    private static func pictureFolder(_ id: String) -> URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("tender-pictures/\(id)", isDirectory: true) }
+
+    func waitingPictures(_ id: String) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: Self.pictureFolder(id), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// Положить план и фото на страницу мастера. Не вышло (нет связи, прежний сервер) — они остаются здесь и уйдут вместе с сообщением.
+    func attach(_ pictures: [Data], to id: String) async {
+        let folder = Self.pictureFolder(id)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (index, data) in pictures.prefix(Self.maxPictures).enumerated() { try? data.write(to: folder.appendingPathComponent("\(index + 1).jpg"), options: .atomic) }
+        await sendWaitingPictures(id)
+    }
+
+    /// Повторить то, что в прошлый раз не ушло.
+    func sendWaitingPictures(_ id: String) async {
+        let files = waitingPictures(id)
+        guard !files.isEmpty, let base = AIServerConfig.marketURL else { return }
+        var isPlaced = false
+        for file in files {
+            guard let data = try? Data(contentsOf: file), let number = Int(file.deletingPathExtension().lastPathComponent) else { continue }
+            var request = AIServerConfig.request(base, "v1/tenders/\(id)/pictures/\(number)", method: "PUT", timeout: 60)
+            request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+            request.httpBody = data
+            guard let (_, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { break }
+            try? FileManager.default.removeItem(at: file)
+            isPlaced = true
+        }
+        if isPlaced { _ = await load(id) }
+    }
+
+    // MARK: Кому отправили
+
+    func ask(_ tender: Tender) -> TenderAsk {
+        UserDefaults.standard.data(forKey: "tenderAsk.\(tender.id)").flatMap { try? JSONDecoder().decode(TenderAsk.self, from: $0) } ?? TenderAsk()
+    }
+
+    func noteSent(_ tender: Tender, phone: String, name: String) {
+        var ask = ask(tender)
+        ask.sent(phone, name: name)
+        if let data = try? JSONEncoder().encode(ask) { UserDefaults.standard.set(data, forKey: "tenderAsk.\(tender.id)") }
+        objectWillChange.send()
+    }
+
     /// Сколько строк было в смете, если в тендер ушли не все (nil — ушли все).
     func linesInEstimate(of tender: Tender) -> Int? {
         let total = UserDefaults.standard.integer(forKey: "tenderReceived.\(tender.id)")
@@ -379,6 +430,7 @@ enum TenderLoadResult { case found, missing, failed }
             var alive = false
             if try await isMissing(path, method: "DELETE") { alive = try await !isMissing(path) }
             if alive { hidden.insert(tender.id) } else { Self.keys(tender.id).forEach(UserDefaults.standard.removeObject(forKey:)) }
+            try? FileManager.default.removeItem(at: Self.pictureFolder(tender.id))
             loadedSingly.remove(tender.id)
             keep(tenders.filter { $0.id != tender.id })
             return alive ? .hidden : .deleted
@@ -403,7 +455,7 @@ enum TenderLoadResult { case found, missing, failed }
     }
 
     private static func keys(_ id: String) -> [String] {
-        ["tenderSeen", "tenderObject", "tenderChosen", "tenderReceived", "tenderReviewed"].map { "\($0).\(id)" }
+        ["tenderSeen", "tenderAsk", "tenderObject", "tenderChosen", "tenderReceived", "tenderReviewed"].map { "\($0).\(id)" }
     }
 
     /// Кому уже отправили итог приёмки: выбрать другого мастера после этого можно, но рейтинг останется у прежнего.

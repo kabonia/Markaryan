@@ -20,6 +20,45 @@ const form = (fields) => {
   return f;
 };
 
+/** Короткий, но целый JPEG; с `place` — с блоком EXIF, где бывает место съёмки. */
+function jpeg({ place = false } = {}) {
+  const block = (marker, body) => { const head = Buffer.from([0xff, marker, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([head, body]); };
+  const frame = Buffer.from([8, 0x04, 0xb0, 0x06, 0x40, 1, 1, 0x11, 0]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), ...(place ? [block(0xe1, Buffer.from('Exif\0\0место съёмки'))] : []), block(0xc0, frame), block(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(400, 0x5a), Buffer.from([0xff, 0xd9])]);
+}
+
+test('план и фото к запросу: по номерам, без места съёмки, только свои и пока запрос открыт', () => {
+  const { id } = tenders.create(OWNER, { title: 'Ванная', lines: [{ name: 'Плитка', unit: 'м²', quantity: 4 }] });
+  assert.equal(tenders.get(OWNER, id).pictures, 0);
+  assert.doesNotMatch(tenders.page(id), /План и фото/);
+  assert.equal(tenders.addPicture(OWNER, id, 1, jpeg({ place: true })).pictures, 1);
+  assert.equal(tenders.addPicture(OWNER, id, 1, jpeg()).pictures, 1); // повтор после обрыва — та же картинка
+  assert.equal(tenders.addPicture(OWNER, id, 3, jpeg({ place: true })).pictures, 2);
+  assert.equal(tenders.get(OWNER, id).pictures, 2);
+  assert.ok(!tenders.picture(id, 3).includes('Exif'));
+  const page = tenders.page(id);
+  assert.match(page, /План и фото/);
+  assert.match(page, new RegExp(`/t/${id}/p/3`));
+  assert.throws(() => tenders.addPicture('install-stranger-0123456', id, 2, jpeg()), (e) => e.status === 404);
+  assert.throws(() => tenders.addPicture(OWNER, id, 7, jpeg()), (e) => e.status === 400);
+  assert.throws(() => tenders.addPicture(OWNER, id, 2, Buffer.from('не картинка')), (e) => e.status === 400);
+  assert.throws(() => tenders.addPicture(OWNER, id, 2, Buffer.concat([jpeg(), Buffer.alloc(1_500_000)])), (e) => e.status === 400);
+  assert.throws(() => tenders.picture(id, 2), (e) => e.status === 404);
+  const files = path.join(dataDir, 'tenders', 'pictures', id);
+  assert.ok(fs.existsSync(files));
+  tenders.close(OWNER, id);
+  assert.ok(!fs.existsSync(files));
+  assert.equal(tenders.get(OWNER, id).pictures, 0);
+  assert.throws(() => tenders.picture(id, 1), (e) => e.status === 410);
+  assert.throws(() => tenders.addPicture(OWNER, id, 1, jpeg()), (e) => e.status === 409);
+  // Удалили запрос — картинок тоже нет; папка с ними списку запросов не мешает.
+  const other = tenders.create(OWNER, { title: 'Кухня', lines: [{ name: 'Пол', unit: 'м²', quantity: 9 }] }).id;
+  tenders.addPicture(OWNER, other, 1, jpeg());
+  tenders.remove(OWNER, other);
+  assert.ok(!fs.existsSync(path.join(dataDir, 'tenders', 'pictures', other)));
+  assert.ok(tenders.list(OWNER).tenders.every((t) => t.id !== other));
+});
+
 test('строка без объёма отброшена — номера строк и цены совпадают с позицией', async () => {
   const created = tenders.create(OWNER, {
     title: 'Ванная', city: 'Сочи',

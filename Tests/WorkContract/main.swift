@@ -658,4 +658,39 @@ for code in ["en", "es", "zh-Hans"] {
 }
 AppLanguage.code = "ru"
 
+// Из проверенной сметы: работы и цены мастера, забытое — отдельными строками и один раз.
+do {
+    var quote = ContractQuote(contractor: "Артём", lines: [.init(title: "Штукатурка", isWork: true, quantity: 58, unit: "м²", sum: 52_200), .init(title: "Стяжка", isWork: true, quantity: 18, unit: "м²", sum: 19_800)],
+                              total: 72_000, forgotten: [("Вывоз мусора", 14_000), ("Уборка", nil)])
+    var contract = WorkContract(number: 1)
+    contract.take(quote)
+    check(contract.master.name == "Артём" && contract.price == 72_000 && contract.materials == .owner && contract.worksTouched, "работы мастера: \(contract.price)")
+    contract.add(quote.forgotten, grows: true)
+    check(contract.works.map(\.title) == ["Штукатурка", "Стяжка", "Вывоз мусора", "Уборка"], "забытое — в конце")
+    check(contract.price >= 85_000 && contract.price <= 87_000, "цена выросла на вывоз: \(contract.price)")
+    let count = contract.works.count, price = contract.price
+    contract.add(quote.forgotten)
+    check(contract.works.count == count && contract.price == price, "второй раз не вносим")
+    // Материалы и скидка по работам не раскладываются: цена — как в смете внизу, плюс забытое.
+    quote.lines += [.init(title: "Плитка", isWork: false, quantity: 20, unit: "м²", sum: 30_000), .init(title: "Скидка", isWork: true, quantity: 1, unit: "", sum: -2_000)]
+    quote.total = 100_000
+    var whole = WorkContract(number: 2)
+    whole.take(quote)
+    whole.add(quote.forgotten, grows: true)
+    check(whole.materials == .included && whole.price == 114_000 && whole.works.count == 4 && whole.works.allSatisfy { $0.price == nil }, "общая цена: \(whole.price)")
+    // Договорились о своей сумме — дописанная работа её не меняет.
+    whole.price = 90_000
+    whole.add([("Плинтус", 9_000)])
+    check(whole.price == 90_000 && whole.works.count == 5, "свою цену не трогаем")
+    var book = ObjectWorks()
+    book.keepContract(contract)
+    var signed = WorkContract(number: 3)
+    signed.master.name = "Самвел"
+    signed.markSigned(on: signed.date, copy: nil)
+    book.keepContract(signed)
+    check(book.draft(for: " артём ")?.id == contract.id && book.draft(for: "Самвел") == nil && book.draft(for: "Игорь") == nil, "черновик этого мастера, подписанный не трогаем")
+    book.keepContract(WorkContract(number: 4))
+    check(book.draft(for: "Игорь")?.number == 4 && book.draft(for: "")?.number == 4, "пустой черновик подойдёт")
+}
+
 print("WorkContract tests passed: \(passed)")

@@ -5,6 +5,7 @@ import SwiftUI
 extension DocEstimateResultView {
     var smetaTab: some View {
         VStack(alignment: .leading, spacing: 14) {
+            missingCard
             EstimateScopeCard(scoped: scoped, scope: $workspace.workspace.scope)
             if workspace.workspace.changesEstimate { resetRow }
             sectionsCard
@@ -109,7 +110,8 @@ extension DocEstimateResultView {
 
     @ViewBuilder private func row(_ work: DocWork, own: Bool, add: Double?) -> some View {
         let line = own ? ownLine(work) : nil
-        DocWorkRow(work: work, state: scoped.state(work), add: add, ownPrices: line == nil ? $workspace.workspace.ownPrices : nil) { setScope($0, [work]) }
+        let source = sheet(of: work)
+        DocWorkRow(work: work, state: scoped.state(work), add: add, ownPrices: line == nil ? $workspace.workspace.ownPrices : nil, source: source, showSource: { sheet = source.map { .source($0) } }) { setScope($0, [work]) }
             edit: { line.map { line in { sheet = .line(line) } } }
     }
 
@@ -118,11 +120,41 @@ extension DocEstimateResultView {
         workspace.workspace.ownLines.enumerated().first { SmetaWorkspace.ownNumber($0.offset) == work.id }?.element
     }
 
+    // MARK: Чего нет в проекте
+
+    /// Проверки, которые закрывает одна новая строка: забытая работа с названием.
+    private var forgotten: [EstimateCheck] {
+        workspace.workspace.open(workspace.checks(result), for: result).filter { $0.addition != nil }
+    }
+
+    /// Забытое — сразу с ценой: узнать сейчас дешевле, чем в середине стройки.
+    @ViewBuilder private var missingCard: some View {
+        let checks = forgotten
+        if !checks.isEmpty {
+            let volumes = WorkVolumes(result.sections.flatMap(\.items).map { ($0.name, $0.unit, $0.quantity) })
+            let items = ForgottenWorks.list(checks.compactMap(\.addition), volumes: volumes, factor: RegionPriceFactor.factor(regionName: store.userRegion?.region, city: result.city),
+                                            overrides: WorkPriceOverrides.all)
+            ForgottenWorksPanel(title: (result.sources ?? []).isEmpty ? "Чего нет в смете" : "Чего нет в проекте", note: "Всплывёт на стройке — лучше учесть сейчас.", items: items, button: "Добавить всё", icon: "plus",
+                                open: { sheet = .line(SmetaOwnLine(name: $0.title.tr, sum: $0.sum ?? 0)) }, skip: { skip($0, checks) }) { addAll(items) }
+        }
+    }
+
+    private func skip(_ item: ForgottenWorks.Priced, _ checks: [EstimateCheck]) {
+        workspace.workspace.dismissedChecks += checks.filter { $0.addition == item.title }.map(\.id)
+    }
+
+    private func addAll(_ items: [ForgottenWorks.Priced]) {
+        let before = workspace.workspace
+        withAnimation(.snappy) { for item in items { if let sum = item.sum { workspace.workspace.addOwn(item.title.tr, sum: sum) } } }
+        Haptics.success()
+        UndoCenter.shared.offer("Добавлено в смету") { workspace.workspace = before }
+    }
+
     // MARK: На что обратить внимание
 
     /// Замечания сервера и проверки без сети. Закрыли «Не нужно» или добавили строку — замечание уходит; пусто — карточки нет.
     @ViewBuilder private var attentionCard: some View {
-        let checks = workspace.workspace.open(workspace.checks(result), for: result)
+        let checks = workspace.workspace.open(workspace.checks(result), for: result).filter { $0.addition == nil }
         let issues = source.audit?.issues ?? []
         let unpriced = result.unpriced ?? 0
         if !checks.isEmpty || !issues.isEmpty || unpriced > 0 {
@@ -142,10 +174,6 @@ extension DocEstimateResultView {
         VStack(alignment: .leading, spacing: 8) {
             SmetaIssueRow(severity: check.severity.rawValue, text: check.text.tr, hint: check.hint?.tr)
             HStack(spacing: 10) {
-                if let addition = check.addition {
-                    Button { Haptics.tap(); sheet = .line(SmetaOwnLine(name: addition.tr, sum: 0)) } label: { Text("Добавить").smallAction() }
-                        .accessibilityLabel(Text(String(format: "Добавить: %@".tr, addition.tr)))
-                }
                 Button { Haptics.selection(); withAnimation(.snappy) { workspace.workspace.dismissedChecks.append(check.id) } } label: { Text("Не нужно").smallAction() }
                     .accessibilityLabel(Text(String(format: "Не нужно: %@".tr, check.text.tr)))
             }
@@ -218,17 +246,22 @@ struct DocWorkRow: View {
     let add: Double?
     /// Свои цены сметы; nil — у строки, которую человек добавил сам: её правят целиком.
     let ownPrices: Binding<[String: Double]>?
+    /// Лист, где написана строка; nil — показать нечего.
+    let source: DocSheetSource?
+    let showSource: () -> Void
     let onState: (ScopeState) -> Void
     /// Поправить свою строку; nil — строка из расчёта.
     let edit: () -> (() -> Void)?
     @State private var open = false
 
     init(work: DocWork, state: ScopeState = .included, add: Double? = nil, ownPrices: Binding<[String: Double]>? = nil,
-         onState: @escaping (ScopeState) -> Void, edit: @escaping () -> (() -> Void)? = { nil }) {
+         source: DocSheetSource? = nil, showSource: @escaping () -> Void = {}, onState: @escaping (ScopeState) -> Void, edit: @escaping () -> (() -> Void)? = { nil }) {
         self.work = work
         self.state = state
         self.add = add
         self.ownPrices = ownPrices
+        self.source = source
+        self.showSource = showSource
         self.onState = onState
         self.edit = edit
     }
@@ -279,6 +312,15 @@ struct DocWorkRow: View {
         VStack(alignment: .leading, spacing: 8) {
             if let ownPrices {
                 OwnPriceEditor(unit: work.unit, price: work.price, own: ownPrices, key: SmetaPriceKey.work(work))
+            }
+            if let source {
+                let page = source.pages.first
+                let name = source.isKnown ? String(format: "Открыть лист %lld".tr, page?.sheet ?? 1) : "Показать на чертеже".tr
+                Button { Haptics.tap(); showSource() } label: {
+                    Label { Text(verbatim: name) } icon: { Image(systemName: "doc.viewfinder") }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 16).frame(minHeight: 44).quietPlate()
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
             }
             note("Позиция %@", work.id, "number")
             if let basis = work.basis, !basis.isEmpty { Label(basis.tr, systemImage: "ruler").font(.subheadline).foregroundStyle(Theme.ink) }

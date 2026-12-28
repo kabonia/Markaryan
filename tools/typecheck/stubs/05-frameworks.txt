@@ -44,6 +44,7 @@ enum SFSpeechRecognizerAuthorizationStatus: Int { case notDetermined, denied, re
 class SFSpeechRecognitionRequest: NSObject { var shouldReportPartialResults: Bool; var requiresOnDeviceRecognition: Bool; var addsPunctuation: Bool; var contextualStrings: [String]; var taskHint: SFSpeechRecognitionTaskHint }
 enum SFSpeechRecognitionTaskHint: Int { case unspecified, dictation, search, confirmation }
 class SFSpeechAudioBufferRecognitionRequest: SFSpeechRecognitionRequest { func append(_ b: AVAudioPCMBuffer); func endAudio() }
+class SFSpeechURLRecognitionRequest: SFSpeechRecognitionRequest { init(url: URL); var url: URL { get } }
 class SFSpeechRecognitionResult: NSObject { var isFinal: Bool { get }; var bestTranscription: SFTranscription { get } }
 class SFTranscription: NSObject { var formattedString: String { get } }
 class SFSpeechRecognitionTask: NSObject { func cancel(); func finish(); var isCancelled: Bool { get } }

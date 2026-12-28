@@ -96,6 +96,25 @@ extension AppStore {
         }
     }
 
+    /// «Внести в договор» из проверки сметы: черновик с этим мастером дополняем, нет его — заводим с его работами и ценой.
+    /// Возвращает договор и как отменить.
+    func writeForgotten(_ quote: ContractQuote) -> (id: UUID, undo: () -> Void)? {
+        guard inObject else { return nil }
+        if let before = objectWorks.draft(for: quote.contractor) {
+            var next = before
+            next.add(quote.forgotten)
+            keepContract(next)
+            return (next.id, { [weak self] in self?.keepContract(before) })
+        }
+        var contract = WorkContract.draft(number: objectWorks.nextContractNumber, master: nil, from: contractSources([:], person: nil))
+        contract.take(quote)
+        contract.add(quote.forgotten, grows: true)
+        contract.apply(.thirds)
+        keepContract(contract)
+        let id = contract.id
+        return (id, { [weak self] in _ = self?.removeContract(id) })
+    }
+
     /// Папки договоров, которых в объекте уже нет (удалили на другом телефоне), — убрать. Зовём, когда открыли список.
     func sweepContractFiles() { contractFiles.sweep(keeping: Set(objectWorks.contracts.map(\.id)).union(ContractTrash.held)) }
 

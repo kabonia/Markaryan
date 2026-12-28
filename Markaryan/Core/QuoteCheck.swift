@@ -153,6 +153,22 @@ struct QuoteVerdict: Identifiable {
     /// Сколько переплата по строке против обычной цены рынка.
     var overpay: Double { level == .over ? max(0, (line.price - (marketUnit ?? line.price)) * line.quantity) : 0 }
 
+    /// О какой цене разумно попросить: посередине между обычной и верхней ценой города, круглая. Совсем обычную просить тоже можно, но
+    /// на середину соглашаются чаще. nil — просить не о чем.
+    var offer: Double? {
+        guard level == .over, let typical = marketUnit else { return nil }
+        let middle = (typical + min(market?.high ?? typical * 1.2, line.price)) / 2
+        let step: Double = middle >= 3_000 ? 100 : middle >= 1_000 ? 50 : middle >= 100 ? 10 : 1
+        let round = (middle / step).rounded() * step
+        return round < line.price && round >= typical ? round : typical.rounded()
+    }
+
+    /// Самая низкая цена, которую нашли в городе: рядом с обычной она — «хорошая». nil — не нашли или она почти обычная.
+    var goodUnit: Double? {
+        guard let typical = marketUnit, let low = market?.low, low > 0, low < typical * 0.97 else { return nil }
+        return low
+    }
+
     /// На сколько процентов цена мастера выше (или ниже) обычной.
     var percent: Int {
         guard let typical = marketUnit, typical > 0 else { return 0 }
@@ -407,23 +423,39 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         return out
     }
 
-    /// Письмо мастеру вопросами: дороже обычного, похоже на повтор, что входит в дешёвую цену, что забыли. nil — спрашивать не о чем.
-    func letter(_ text: ResultText, soft: Bool) -> String? {
-        let tr = text.tr, all = ranked
+    /// Каким тоном писать мастеру.
+    enum Tone: String, CaseIterable { case plain, soft, short }
+
+    /// Письмо мастеру: о какой цене просим, что похоже на повтор, что входит в дешёвую цену, что забыли. Коротко — только главное, без
+    /// списка. nil — спрашивать не о чем.
+    func letter(_ text: ResultText, tone: Tone = .plain) -> String? {
+        let tr = text.tr, all = ranked, brief = tone == .short
         var asks: [String] = []
-        for verdict in all.filter({ $0.level == .over }).prefix(6) {
+        for verdict in all.filter({ $0.level == .over }).prefix(brief ? 3 : 6) {
             let unit = verdict.line.unit.isEmpty ? "" : "/" + verdict.line.unit
             let his = text.money(verdict.line.price) + unit, usual = text.money(verdict.marketUnit ?? 0) + unit
-            asks.append(String(format: tr(soft ? "%@: у вас %@, в городе встречается около %@. Получится ближе к этой цене?" : "%@: у вас %@, по городу около %@. Почему дороже?"),
-                               verdict.line.name, his, usual))
+            let wish = text.money(verdict.offer ?? verdict.marketUnit ?? 0)
+            let words: String
+            switch tone {
+            case .plain: words = "%@: у вас %@, по городу около %@. Сделаем по %@?"
+            case .soft: words = "%@: у вас %@, в городе встречается около %@. Получится по %@?"
+            case .short: words = "%@: у вас %@, по городу %@. Сделаем по %@?"
+            }
+            asks.append(String(format: tr(words), verdict.line.name, his, usual, wish))
         }
-        for pair in doubles.prefix(3) { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
-        for verdict in all.filter({ $0.level == .cheap || $0.level == .odd }).prefix(4) { asks.append(String(format: tr("%@: что входит в эту цену?"), verdict.line.name)) }
+        if !brief {
+            for pair in doubles.prefix(3) { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
+        }
+        let odd = all.filter { $0.level == .cheap || $0.level == .odd }
+        for verdict in odd.prefix(brief ? 1 : 4) { asks.append(String(format: tr("%@: что входит в эту цену?"), verdict.line.name)) }
         if let missing = reading?.possiblyMissing, !missing.isEmpty {
-            let list = missing.prefix(5).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
+            let list = missing.prefix(brief ? 3 : 5).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
             asks.append(String(format: tr("Входит ли это в цену: %@?"), list))
         }
+        if asks.isEmpty, brief, let pair = doubles.first { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
         guard !asks.isEmpty else { return nil }
+        if brief { return ([tr("Здравствуйте! По смете:")] + asks + [tr("Спасибо!")]).joined(separator: "\n") }
+        let soft = tone == .soft
         let hello = tr(soft ? "Здравствуйте! Спасибо за подробную смету. Подскажите, пожалуйста:" : "Здравствуйте! По смете есть вопросы.")
         let bye = tr(soft ? "Хочется работать с вами, поэтому уточняем заранее. Спасибо!" : "Ответьте, пожалуйста, и договоримся о начале.")
         return ([hello] + asks.enumerated().map { "\($0.offset + 1). " + $0.element } + [bye]).joined(separator: "\n")

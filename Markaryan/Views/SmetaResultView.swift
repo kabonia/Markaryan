@@ -38,6 +38,8 @@ struct DocEstimateResultView: View {
     @State var expanded: Set<String> = []
     @State var sheet: ResultSheet?
     @State var page: ResultPage?
+    /// Листы документов, по которым считали: пока они есть на этом iPhone.
+    @State var pages: [(doc: String, files: [URL])] = []
     @State private var exportFailed = false
     @State private var formatsOpen = false
     @State private var moreOpen = false
@@ -52,6 +54,8 @@ struct DocEstimateResultView: View {
         /// Своя строка: поправить или добавить по замечанию.
         case line(SmetaOwnLine)
         case cutting(CADCanopy)
+        /// «Откуда эта цифра»: лист, где написана строка.
+        case source(DocSheetSource)
 
         var id: String {
             switch self {
@@ -61,6 +65,7 @@ struct DocEstimateResultView: View {
             case .ownWork: return "work"
             case .line(let line): return line.id.uuidString
             case .cutting: return "cutting"
+            case .source(let source): return "source-" + source.id
             }
         }
     }
@@ -89,6 +94,7 @@ struct DocEstimateResultView: View {
                 if let note { Label(note.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
                 oldPricesRow
                 if own == .house, saved?.answers != nil { lookRow }
+                if let timeline { MoneyTimelineCard(timeline: timeline, onStart: setStart) }
                 MaketSegments(selection: $tab, items: [(.smeta, "Смета", nil), (.goods, "Закупка", nil), (.sources, "Источники", nil)], fill: true)
                 switch tab {
                 case .smeta: smetaTab
@@ -119,11 +125,21 @@ struct DocEstimateResultView: View {
         .sheet(item: $sheet) { sheetView($0) }
         .onChange(of: workspace.workspace) { _, _ in rescope() }
         .onChange(of: source) { _, _ in rescope() }
+        .task {
+            guard let saveID, own == nil else { return }
+            pages = await Task.detached(priority: .userInitiated) { DocEstimateCenter.sheets(saveID) }.value
+        }
         .onAppear {
             rescope()
             syncTotal(scoped.result.totals.typical.total)
             if let saveID { links.autoLink(.docEstimate, id: saveID, title: result.title, subtitle: CalculationEngine.money(t.total), store: store) }
         }
+    }
+
+    /// Лист, где написана эта строка; своя строка, техника и смета по размерам — nil.
+    func sheet(of work: DocWork) -> DocSheetSource? {
+        guard !pages.isEmpty, work.added != true, work.section != DocEstimateResult.logisticsTitle, work.section != DocEstimateResult.ownTitle else { return nil }
+        return DocSheetSource(id: work.id, name: work.name, unit: work.unit, quantity: work.quantity, refs: (work.sheets ?? []).map { ($0.doc, $0.sheet) }, docs: pages)
     }
 
     private var helperDetails: String {
@@ -221,6 +237,21 @@ struct DocEstimateResultView: View {
         }
     }
 
+    // MARK: Сколько нужно сейчас
+
+    /// По месяцам делим то, что строится дольше месяца. День начала — тот же, что в «Графике и рисках».
+    private var timeline: MoneyTimeline? {
+        let start = workspace.workspace.terms?.start ?? store.objectPriceSettings.startDate ?? Date()
+        guard let made = MoneyTimeline(result.buildStages(dayRate: ProposalExportSheet.dayRate(for: result)), start: start), !made.isShort else { return nil }
+        return made
+    }
+
+    private func setStart(_ date: Date) {
+        var terms = workspace.workspace.terms ?? ContractTerms(start: date)
+        terms.start = date
+        workspace.workspace.terms = terms
+    }
+
     // MARK: Прежние свои цены дома
 
     private var oldPrices: [String: Double] {
@@ -260,7 +291,8 @@ struct DocEstimateResultView: View {
                                    detail: object == nil ? "будет на плитке «Смета»" : "переложить в другой", separator: true) { sheet = .object }
                 }
                 TenderStartButton(title: result.title, about: result.object?.summary ?? "", row: true) {
-                    result.sections.flatMap(\.items).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity, market: $0.price?.typical) }
+                    // Что человек делает сам, мастеров не касается.
+                    result.sections.flatMap(\.items).filter { $0.basis != StudioEstimate.Line.handsNote }.map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity, market: $0.price?.typical) }
                 }
             }
         }
@@ -350,6 +382,7 @@ struct DocEstimateResultView: View {
             OwnWorkSheet { rate, count, _ in workspace.workspace.addOwn(rate.title, sum: rate.typical * count) }
         case .line(let line): lineSheet(line)
         case .cutting(let canopy): CADCanopySheet(canopy: canopy, title: result.title)
+        case .source(let source): SheetSourceView(source: source)
         }
     }
 

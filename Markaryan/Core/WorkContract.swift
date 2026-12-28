@@ -1015,9 +1015,76 @@ enum ContractPayments {
     }
 }
 
+// MARK: - Из проверенной сметы мастера
+
+/// Смета мастера и то, что в ней забыли, — для договора.
+struct ContractQuote: Equatable {
+    struct Line: Equatable {
+        var title: String
+        var isWork: Bool
+        var quantity: Double
+        var unit: String
+        /// ₽ за строку; у скидки — с минусом.
+        var sum: Double
+    }
+    /// Кто прислал; пусто — не знаем.
+    var contractor = ""
+    var lines: [Line] = []
+    /// Сколько написано в смете внизу, ₽.
+    var total = 0.0
+    /// Забытые работы: название и примерная цена; nil — цену договорятся сами.
+    var forgotten: [(title: String, sum: Double?)] = []
+
+    static func == (a: ContractQuote, b: ContractQuote) -> Bool {
+        a.contractor == b.contractor && a.lines == b.lines && a.total == b.total && a.forgotten.map(\.title) == b.forgotten.map(\.title) && a.forgotten.map(\.sum) == b.forgotten.map(\.sum)
+    }
+
+    /// По этому номеру строка договора узнаёт, что её уже внесли.
+    static func key(_ title: String) -> String { "forgotten-" + title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+}
+
+extension WorkContract {
+    /// Работы и цена — из сметы мастера, материалы в ней — значит, входят в цену. Забытое дописывает `add`.
+    mutating func take(_ quote: ContractQuote) {
+        master.name = quote.contractor
+        let hasGoods = quote.lines.contains { !$0.isWork && $0.sum > 0 }, hasDiscount = quote.lines.contains { $0.sum < 0 }
+        materials = hasGoods ? .included : .owner
+        // Скидка и материалы по работам не раскладываются: тогда цена общая, а не по строкам.
+        let isWhole = hasGoods || hasDiscount
+        works = quote.lines.filter { $0.isWork && $0.sum > 0 }.map {
+            Work(title: $0.title, quantity: $0.quantity > 0 ? $0.quantity : nil, unit: $0.unit, price: isWhole ? nil : $0.sum.rounded(), labor: $0.sum.rounded())
+        }
+        worksFrom = .own
+        worksTouched = true
+        priceFrom = isWhole ? .own : .works
+        if isWhole { price = quote.total.rounded() }
+        worksChanged()
+    }
+
+    /// Дописать забытые работы; уже внесённые второй раз не встают. Сумма: по работам — вырастет сама, из сметы мастера целиком
+    /// (`grows`) — добавим; ту, о которой договорились сами, не трогаем.
+    mutating func add(_ forgotten: [(title: String, sum: Double?)], grows: Bool = false) {
+        let priced = !works.isEmpty && works.allSatisfy { ($0.price ?? 0) > 0 }
+        for item in forgotten {
+            let key = ContractQuote.key(item.title), sum = (item.sum ?? 0).rounded()
+            guard !works.contains(where: { $0.source == key }) else { continue }
+            if grows, priceFrom == .own { price += sum }
+            keepWork(Work(title: item.title, price: priced && sum > 0 ? sum : nil, labor: sum, source: key))
+        }
+    }
+}
+
 // MARK: - Договоры объекта
 
 extension ObjectWorks {
+    /// Черновик, в который дописывают забытое: с этим мастером, иначе — самый свежий, где мастера ещё не выбрали.
+    func draft(for contractor: String) -> WorkContract? {
+        let name = contractor.trimmingCharacters(in: .whitespacesAndNewlines)
+        let drafts = contracts.filter { $0.state == .draft }.sorted { $0.createdAt > $1.createdAt }
+        if !name.isEmpty, let own = drafts.first(where: { $0.master.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }) { return own }
+        return drafts.first { $0.master.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (name.isEmpty || $0.works.isEmpty) }
+    }
+
     var nextContractNumber: Int { (contracts.map(\.number).max() ?? 0) + 1 }
 
     func contract(_ id: UUID) -> WorkContract? { contracts.first { $0.id == id } }

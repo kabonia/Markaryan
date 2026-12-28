@@ -103,6 +103,8 @@ struct RepairQuote: Equatable {
         /// nil — площадь ещё не вписывали: на экране подсказка, а не чужая цифра.
         var area: Double? = nil
         var tier: WorkTier = .standard
+        /// Что человек сделает сам (`OwnHands`); nil — ничего.
+        var hands: [String]? = nil
 
         init(place: Place = .flat, area: Double? = nil, tier: WorkTier = .standard) {
             self.place = place
@@ -115,11 +117,13 @@ struct RepairQuote: Equatable {
             place = (saved?["place"]).flatMap(Place.init(rawValue:)) ?? .flat
             area = (saved?["area"]).flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             tier = (saved?["tier"]).flatMap(WorkTier.init(rawValue:)) ?? .standard
+            hands = (saved?["hands"]).map { $0.split(separator: ",").map(String.init) }.flatMap { $0.isEmpty ? nil : $0 }
         }
 
         var saved: [String: String] {
             var out = ["place": place.rawValue, "tier": tier.rawValue]
             if let area { out["area"] = String(area) }
+            if let hands { out["hands"] = hands.joined(separator: ",") }
             return out
         }
     }

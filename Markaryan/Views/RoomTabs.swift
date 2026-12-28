@@ -210,6 +210,7 @@ struct RoomEstimateTab: View {
                 quote = store.roomQuote(plan.id)
                 counted = true
             }
+        if let quote, !quote.isEmpty { RoomPriceTags(plan: plan, tags: RoomPriceTag.list(quote.estimate, room: plan.id)) }
         MaketActionGroup {
             if let quote, !quote.isEmpty {
                 NavigationLink { RoomItemsPage(planID: plan.id) } label: {

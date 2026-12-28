@@ -155,6 +155,8 @@ struct StudioEstimate: Equatable {
         var source: WorksPriceBook.Source? = nil
         /// Цену материалов вписал человек: она точная, без «от и до».
         var ownMaterial = false
+        /// Работу человек делает сам: столько он за неё не платит, ₽. В `labor` тогда ноль, материалы — как были.
+        var ownHands: Double = 0
         var total: Double { material + labor + furniture }
         /// Этап для итогов и бюджета: свой или по группе.
         var workStage: WorkStage { stage ?? WorkStage.forGroup(group) }
@@ -170,6 +172,18 @@ struct StudioEstimate: Equatable {
         /// Своя работа объекта (`ObjectOwnWork.id`): касание — правка, «Убрать». nil — другая строка.
         var ownWork: UUID? { id.hasPrefix(Self.ownMark) ? UUID(uuidString: String(id.dropFirst(Self.ownMark.count))) : nil }
         static let ownMark = "own-"
+
+        /// Основание такой строки в сохранённой смете (файлы смет — по‑русски).
+        static let handsNote = "Делаете сами: в сумме только материалы"
+
+        /// «Сделаю сам»: работа этого вида не оплачивается. `codes` — начала кодов («finish.paint», «demo.»).
+        func done(byHand codes: [String]) -> Line {
+            guard labor > 0, let code, codes.contains(where: { code.hasPrefix($0) }) else { return self }
+            var copy = self
+            copy.ownHands = labor
+            copy.labor = 0
+            return copy
+        }
     }
 
     var lines: [Line] = []
@@ -217,6 +231,8 @@ struct StudioEstimate: Equatable {
         var logistics: LogisticsSettings? = nil
         /// Свои работы объекта: по комнатам и на весь объект.
         var ownWorks: [ObjectOwnWork] = []
+        /// Что человек сделает сам: начала кодов работ (`OwnHands`). Их работа в сумму не входит, материалы — входят.
+        var ownHands: [String] = []
 
         init(tier: WorkTier? = nil, laborFactor: Double = 1, materialsFactor: Double = 1, overrides: [String: WorkPriceOverride] = [:], networks: NetworksTakeoff? = nil,
              openings: Bool = true, rough: Bool = false, roomWorks: ((FloorPlan) -> RoomWorks?)? = nil,
@@ -247,6 +263,7 @@ struct StudioEstimate: Equatable {
                       electrics: settings.includeElectrics == true ? electrics : nil, plumbing: settings.includePlumbing ?? false,
                       logistics: settings.includeLogistics == true ? settings.logisticsSettings(floor: floor) : nil)
             ownWorks = settings.ownWorks ?? []
+            ownHands = settings.ownHands ?? []
         }
     }
 
@@ -348,6 +365,7 @@ struct StudioEstimate: Equatable {
         for work in o.ownWorks where work.room == nil {
             if let line = pricer.line(work, roomID: objectRoomID, room: objectRoomName) { lines.append(line) }
         }
+        if !o.ownHands.isEmpty { lines = lines.map { $0.done(byHand: o.ownHands) } }
         return StudioEstimate(lines: lines)
     }
 
@@ -1496,6 +1514,8 @@ struct ObjectPriceSettings: Codable, Hashable {
     var overrides: [WorkPriceOverride]? = nil
     /// Свои работы в смете: из прайса, вписанные руками, материал стены. Менять — `put` и `removeWork`.
     var ownWorks: [ObjectOwnWork]? = nil
+    /// Что человек делает сам (`OwnHands.Job.id`); nil — всё делают мастера.
+    var ownHands: [String]? = nil
 
     init() {}
 
@@ -1503,7 +1523,7 @@ struct ObjectPriceSettings: Codable, Hashable {
         case networks
         case tier, factorOverride, includeRough, includeElectrics, electricItemized, includePlumbing, includeLogistics, freightLift, floor
         case debrisTransport, crewSize, startDate, workSaturdays, dismissedHints, overrides
-        case ownWorks
+        case ownWorks, ownHands
     }
 
     init(from decoder: Decoder) throws {
@@ -1525,6 +1545,7 @@ struct ObjectPriceSettings: Codable, Hashable {
         dismissedHints = (try? c.decodeIfPresent([String].self, forKey: .dismissedHints)) ?? nil
         overrides = (try? c.decodeIfPresent([WorkPriceOverride].self, forKey: .overrides)) ?? nil
         ownWorks = (try? c.decodeIfPresent([ObjectOwnWork.Lossy].self, forKey: .ownWorks))?.compactMap(\.work)
+        ownHands = (try? c.decodeIfPresent([String].self, forKey: .ownHands)) ?? nil
     }
 
     /// Своя работа — новая или правка. Та же вещь второй раз (`source`: та же стена) заменяет прежнюю строку. Без названия, количества
