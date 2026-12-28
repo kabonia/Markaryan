@@ -8,6 +8,7 @@ import { ApiError } from './util.js';
 import { objectId, ownerTag } from './link-kit.js';
 import * as shares from './shares.js';
 import * as walkShares from './walk-shares.js';
+import * as voteShares from './vote-shares.js';
 import * as modelShares from './model-shares.js';
 import * as tenders from './tenders.js';
 import * as crew from './crew.js';
@@ -17,6 +18,7 @@ import * as objectSync from './object-sync.js';
 const KINDS = {
   summary: { letter: 's', store: shares.links },
   walk: { letter: 'w', store: walkShares.links },
+  vote: { letter: 'v', store: voteShares.links },
   model: { letter: 'm', store: modelShares.links },
   prices: { letter: 't', store: tenders.links },
   crew: { letter: 'b', store: crew.links },

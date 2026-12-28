@@ -14,6 +14,7 @@ import * as costs from './costs.js';
 import * as objectSync from './object-sync.js';
 import * as shares from './shares.js';
 import * as walkShares from './walk-shares.js';
+import * as voteShares from './vote-shares.js';
 import * as modelShares from './model-shares.js';
 import * as crew from './crew.js';
 import * as tenders from './tenders.js';
@@ -89,7 +90,7 @@ function without(value, installId) {
 function links(installId, { dry = false } = {}) {
   const mine = ownerTag(installId);
   let count = 0;
-  for (const store of [shares.links, walkShares.links, modelShares.links]) {
+  for (const store of [shares.links, walkShares.links, voteShares.links, modelShares.links]) {
     for (const id of store.ids()) {
       if (store.raw(id)?.owner !== mine) continue;
       count += 1;

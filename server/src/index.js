@@ -40,6 +40,8 @@ import * as dexatel from './dexatel.js';
 import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
+import * as voteShares from './vote-shares.js';
+import * as together from './together.js';
 import * as links from './links.js';
 import { closedPage } from './link-kit.js';
 import * as estimate from './estimate.js';
@@ -776,7 +778,7 @@ const erasures = guard.limiter({ max: 20, ms: 3_600_000 }), accountLooksFrom = g
 
 const DAY_MS = 86_400_000;
 /** Запросы, от которых на сервере остаётся новое: с одного адреса — столько в сутки на все установки вместе. */
-const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
+const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/share/vote', 'POST /v1/share/together', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
 const NEW_PER_ADDRESS = () => Number(process.env.NEW_PER_ADDRESS_PER_DAY || 300);
 /** У мобильного оператора за одним адресом — сотни людей: подтверждённым приложениям предел впятеро больше. */
 const perAddress = (times) => Object.fromEntries([...CREATES].map((route) => [route, guard.limiter({ max: () => NEW_PER_ADDRESS() * times, ms: DAY_MS })]));
@@ -854,7 +856,7 @@ async function handle(req, res) {
   if (req.method === 'GET' && (url.pathname === '/v1/market/resumes' || url.pathname === '/v1/market/owner')) return handleResumeSearch(req, res, url);
   if (url.pathname.startsWith('/v1/auth/avito/') || url.pathname.startsWith('/v1/avito/')) return handleMarket(req, res, url, avito, 'avito', 'Avito');
   // Страницу ссылки открыл человек (шлёт сама страница): хозяин видит «открывали вчера».
-  const openedPath = /^\/([swmt])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
+  const openedPath = /^\/([swmtv])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
   if (req.method === 'POST' && openedPath) {
     links.opened(openedPath[1], openedPath[2], req.headers['user-agent']);
     res.writeHead(204);
@@ -892,6 +894,33 @@ async function handle(req, res) {
     }
     const page = walkShares.open(walkPath[1]);
     if (!page) return closedLink(req, res, 'w', walkPath[1]);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
+  }
+  // «Пусть выберет семья»: варианты лентой и сердечки, без приложения.
+  const votePath = /^\/v\/([A-Za-z0-9_-]{12})(?:\/(\d)\.jpg)?$/.exec(url.pathname);
+  if (req.method === 'GET' && votePath) {
+    if (votePath[2] !== undefined) {
+      const picture = voteShares.image(votePath[1], votePath[2]);
+      if (!picture) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
+      return res.end(picture);
+    }
+    const page = voteShares.open(votePath[1]);
+    if (!page) return closedLink(req, res, 'v', votePath[1]);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
+  }
+  const likePath = /^\/v\/([A-Za-z0-9_-]{12})\/like$/.exec(url.pathname);
+  if (req.method === 'POST' && likePath) {
+    if (!openCalls.take(clientIP(req))) throw tooOften('через минуту');
+    return send(res, 200, voteShares.vote(likePath[1], await readBody(req, 4096)));
+  }
+  // «Гуляем вместе»: приглашение открывает приложение.
+  const togetherPath = /^\/g\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && togetherPath) {
+    const page = together.open(togetherPath[1]);
+    if (!page) return html(res, closedPage(req, false), 404);
     res.writeHead(200, page.headers);
     return res.end(page.body);
   }
@@ -1079,6 +1108,15 @@ async function handle(req, res) {
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
   if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
   if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000), about));
+  if (req.method === 'POST' && url.pathname === '/v1/share/vote') return send(res, 200, voteShares.create(installId, await readBody(req, 11_000_000), about));
+  const voteResult = /^\/v1\/share\/vote\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && voteResult) return send(res, 200, voteShares.result(installId, voteResult[1]));
+  if (req.method === 'POST' && url.pathname === '/v1/share/together') return send(res, 200, together.create(installId, await readBody(req, 6_000_000)));
+  const togetherPlans = /^\/v1\/share\/together\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && togetherPlans) {
+    const found = together.plans(togetherPlans[1]);
+    return found ? send(res, 200, found) : send(res, 410, { error: 'Эта прогулка уже закончилась. Попросите новую ссылку.' });
+  }
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Ссылка мастеру: создать, обновить, забрать ответы и фото, закрыть.
   if (url.pathname === '/v1/crew' || url.pathname.startsWith('/v1/crew/')) return crew.api(req, res, url, { installId, ip, send, readBody, readRaw });
@@ -1824,6 +1862,8 @@ server.headersTimeout = 60_000;
 // бы запрос в соединение, которое сервер в ту же секунду закрыл, и человек увидел бы ошибку связи.
 server.keepAliveTimeout = 130_000;
 dexatel.look(); // WhatsApp: утверждён ли текст сообщения
+// Живая связь «Гуляем вместе»: других постоянных соединений у сервера нет.
+server.on('upgrade', (req, socket) => { socket.on('error', () => socket.destroy()); if (!together.upgrade(req, socket)) socket.destroy(); });
 server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
@@ -1845,6 +1885,7 @@ every(6 * 3600_000, 'photo3d', () => photo3d.sweep());
 every(6 * 3600_000, 'house-scans', () => houseScans.cleanup());
 every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
+every(6 * 3600_000, 'vote-shares', () => voteShares.enforceCap());
 every(24 * 3600_000, 'shares', () => shares.cleanup());
 every(3 * 3600_000, 'crew', () => crew.sweep());
 every(24 * 3600_000, 'objects', () => objectSync.cleanup(Date.now(), people.isWallet));
