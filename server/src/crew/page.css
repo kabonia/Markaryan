@@ -120,6 +120,7 @@ h1:focus{outline:0}
 @media (max-width:379px){nav .btn .i{display:none}nav .btn.main .i{display:block}}
 @media (max-width:345px){h1{font-size:23px}h2{font-size:20px}.btn{font-size:17px}nav .btn{padding:8px 11px;font-size:16px}nav .btn.main{font-size:17px}}
 .lang{margin:14px 0 0}
+.card.due{margin-top:12px}
 .lang summary{font-size:16px;font-weight:600;color:var(--muted)}
 .lang summary .i{margin:-3px 8px 0 0}
 .lang>div{margin:10px -8px 0 0;overflow:hidden}

@@ -126,7 +126,7 @@ export function crewView(S, T, base, today, pending) {
 
   var html = '', jobs = open(S.jobs), fixes = open(S.fixes), left = 0, i, row = '';
   for (i = 0; i < fixes.length; i += 1) if (fixes[i].state !== 'sent') left += 1;
-  if (S.notice) html += '<div class="card"><div class="state wait">' + icon('alert') + '<p><b>' + br(S.notice) + '</b></p></div></div>';
+  if (S.notice) html += '<div class="card due"><div class="state wait">' + icon('alert') + '<p><b>' + br(S.notice) + '</b></p></div></div>';
   html += '<section>' + (jobs.length ? works(jobs) : '<h2>' + esc(T.works) + '</h2>' + (S.jobs.length ? '' : '<div class="card"><p class="text">' + esc(T.worksNone) + '</p></div>'))
     + accepted(finished(S.jobs), 'jobs-done') + '</section>';
   if (S.fixes.length) {
