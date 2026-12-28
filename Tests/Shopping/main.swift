@@ -745,4 +745,105 @@ let orderData = try! JSONEncoder().encode(order)
 check((try? JSONDecoder().decode(ShoppingList.self, from: orderData))?.requests.count == 1, "заявки сохраняются")
 check(old?.requests.isEmpty == true, "старый список без заявок читается")
 
+// Что купить на этой неделе: по графику работ; графика нет — как раньше, первый вид работ.
+do {
+    var list = ShoppingList(projectKey: "week", title: "Квартира")
+    list.merge([ShoppingSourceLine(name: "Штукатурка гипсовая", quantity: 90, unit: "кг", pack: "мешок 30 кг"), ShoppingSourceLine(name: "Плиточный клей", quantity: 50, unit: "кг"),
+                ShoppingSourceLine(name: "Кабель ВВГ 3х2,5", quantity: 100, unit: "м"), ShoppingSourceLine(name: "Крестики 2 мм", quantity: 1, unit: "уп")],
+               from: ShoppingImportSource(key: "calc", title: "Смета"), now: t0)
+    check(list.queue().map(\.title) == ["Сейчас", "Позже"] && list.queue()[0].items.map(\.stage) == [.rough], "без графика — черновые сначала")
+    let day: TimeInterval = 86_400
+    let week = ShoppingWeek([.init(title: "Штукатурка стен", start: t0 - 9 * day, isDone: true), .init(title: "Плитка в санузле", start: t0 + 3 * day, isDone: false),
+                             .init(title: "Электрика", start: t0 + 30 * day, isDone: false)], now: t0)
+    let groups = list.queue(week: week)
+    check(groups.map(\.title) == ["На этой неделе", "Позже"], "по графику: \(groups.map(\.title))")
+    check(Set(groups[0].items.map(\.name)) == ["Плиточный клей", "Крестики 2 мм"], "плитка через три дня — клей и крестики сейчас: \(groups[0].items.map(\.name))")
+    check(list.laterDate(week) == t0 + 30 * day, "остальное — к электрике")
+    let far = ShoppingWeek([.init(title: "Электрика", start: t0 + 30 * day, isDone: false)], now: t0)
+    check(list.queue(week: far).first?.title == "Сейчас" && list.queue(week: far)[0].items.map(\.stage) == [.electrical], "до работ месяц — ближайшее по графику, но не «на этой неделе»")
+    check(ShoppingWeek.stage(of: "Приезд дизайнера") == nil, "не про материалы")
+}
+
+// Кто взял — видно второму; снял отметку — подписи нет.
+do {
+    var mine = ShoppingList(projectKey: "two", title: "Дом")
+    mine.merge([ShoppingSourceLine(name: "Затирка", quantity: 2, unit: "кг")], from: ShoppingImportSource(key: "calc", title: "Смета"), now: t0)
+    var theirs = mine
+    ShoppingBuyer.name = "Лена"
+    let old = theirs
+    theirs.setStatus(.inCart, of: theirs.items[0].id, now: t0 + 60)
+    theirs.stampChanges(from: old, now: t0 + 60)
+    ShoppingBuyer.name = ""
+    let merged = ShoppingList.merged(local: mine, remote: theirs, now: t0 + 90)!
+    check(merged.items[0].status == .inCart && merged.items[0].takenBy == "Лена", "у Лены в корзине")
+    let copy = try! JSONDecoder().decode(ShoppingList.self, from: JSONEncoder().encode(merged))
+    check(copy.items[0].takenBy == "Лена", "подпись сохраняется")
+    theirs.setStatus(.needed, of: theirs.items[0].id)
+    check(theirs.items[0].takenBy == nil, "вернула на полку")
+}
+
+// Подойдёт или нет: по свойствам, а не по названию.
+do {
+    typealias Fit = MaterialFit
+    func isNo(_ v: Fit.Verdict) -> Bool { if case .no = v { return true } else { return false } }
+    check(isNo(Fit.check("Штукатурка гипсовая Ротбанд 30 кг", for: "Штукатурка", wet: true)) && Fit.check("Штукатурка гипсовая", for: "Штукатурка", wet: false) == .fits, "гипс — не для ванной")
+    check(Fit.check("Клей для плитки Ceresit CM 17 C2 TE S1", for: "Плиточный клей", wet: true) == .fits, "C2 годится")
+    check(isNo(Fit.check("Клей плиточный C1", for: "Клей для плитки, керамогранит 60×60", wet: false)), "керамограниту C1 слаб")
+    check(isNo(Fit.check("Гипсокартон ГКЛ 12,5 мм", for: "Гипсокартон", wet: true)) && Fit.check("ГКЛВ 12,5 мм влагостойкий", for: "Гипсокартон", wet: true) == .fits, "в ванную — зелёный")
+    check(isNo(Fit.check("Ламинат 32 класс", for: "Ламинат", wet: true)) && Fit.check("Кварцвинил SPC", for: "Ламинат", wet: true) == .fits, "ламинат в ванной вздуется")
+    check(isNo(Fit.check("Кабель ВВГнг 3х1,5", for: "Кабель ВВГ 3×2,5", wet: false)) && Fit.check("Кабель NYM 3х2.5", for: "Кабель ВВГ 3×2,5", wet: false) == .fits, "сечение не меньше")
+    check(isNo(Fit.check("Провод ПВС 3х2,5", for: "Кабель ВВГ 3×2,5", wet: false)), "ПВС в стену не кладут")
+    check(Fit.check("Краска белая", for: "Плиточный клей", wet: false) == .other && Fit.check("Шуруповёрт", for: "Плиточный клей", wet: true) == .unknown, "другой товар и непонятное")
+    check(Fit.check("Клей для плитки", for: "Плиточный клей", wet: true) == .unknown, "на упаковке не сказано — не обещаем")
+    check(Fit.isWet("Санузел 4 м²") && !Fit.isWet("Спальня"), "мокрые комнаты")
+    check(Fit.section("ВВГнг(A)-LS 3×2,5")?.cores == 3 && Fit.section("ВВГ 5х10")?.area == 10 && Fit.section("плитка 60х60") == nil, "сечение: размер плитки — не сечение")
+
+    var list = ShoppingList(projectKey: "swap", title: "Квартира")
+    list.merge([ShoppingSourceLine(name: "Штукатурка гипсовая", quantity: 90, unit: "кг", pack: "мешок 30 кг", packPrice: 500)], from: ShoppingImportSource(key: "room-1", title: "Спальня"), now: t0)
+    list.merge([ShoppingSourceLine(name: "Плиточный клей", quantity: 100, unit: "кг", pack: "мешок 25 кг", packPrice: 610)], from: ShoppingImportSource(key: "room-2", title: "Ванная"), now: t0)
+    let plaster = list.items[0], glue = list.items[1]
+    check(!list.isWet(plaster) && list.isWet(glue), "клей — для ванной")
+    let shop = Shop(id: "petrovich", title: "Петрович")
+    list.shops.put(ShopPrice(item: glue.key, shop: shop, price: 700, size: 25, product: "Клей Litokol C2 для влажных помещений 25 кг", source: .search, seen: t0, city: "Казань"))
+    list.shops.put(ShopPrice(item: glue.key, shop: Shop(id: "x", title: "Икс"), price: 300, size: 25, product: "Клей гипсовый для плитки", source: .search, seen: t0, city: "Казань"))
+    let swaps = Fit.swaps(for: glue, wet: true, prices: list.shops.prices)
+    check(swaps.filter(\.fits).count == 3 && swaps[0].shop == "Петрович" && swaps[0].price == 700, "сначала найденное в магазине: \(swaps)")
+    check(!swaps.contains { $0.name.contains("гипсовый") } && swaps.last?.fits == false, "негодное не предлагаем, а слабое называем")
+    let cement = Fit.swaps(for: plaster, wet: false).first { $0.name.contains("цементная") }!
+    list.swap(plaster.id, to: cement, now: t0 + 10)
+    check(list.items[0].name == "Штукатурка цементная" && list.items[0].buyCount() == 6, "расход больше — мешков не 3, а 6: \(list.items[0].buyCount())")
+    list.swap(glue.id, to: swaps[0], now: t0 + 10)
+    check(list.items[1].plannedPrice == 700 && list.items[1].storeName == "Петрович" && list.shops.prices.isEmpty, "цена замены, прежние цены ушли")
+    let again = list.merge([ShoppingSourceLine(name: "Плиточный клей", quantity: 100, unit: "кг", pack: "мешок 25 кг")], from: ShoppingImportSource(key: "room-2", title: "Ванная"), automatic: true, now: t0 + 20)
+    check(again.added == 0 && list.items.count == 2 && list.items[1].name.hasPrefix("Клей Litokol"), "расчёт комнаты замену не отменяет и второй раз клей не добавляет")
+}
+
+// Сканер: ваше или нет, сколько взять, цена здесь, не подойдёт; экран блокировки — что взять следующим.
+do {
+    var list = ShoppingList(projectKey: "scan", title: "Квартира")
+    list.merge([ShoppingSourceLine(name: "Плиточный клей", quantity: 100, unit: "кг", pack: "мешок 25 кг", packPrice: 650), ShoppingSourceLine(name: "Затирка белая", quantity: 2, unit: "кг", packPrice: 640)],
+               from: ShoppingImportSource(key: "room-2", title: "Ванная"), now: t0)
+    let glue = list.items[0]
+    list.shops.put(ShopPrice(item: glue.key, shop: Shop(id: "base", title: "База"), price: 610, size: 25, source: .own, seen: t0))
+    let yes = BarcodeAnswer.about(glue, list, texts: ["Клей плиточный C2 для влажных помещений"], tag: 700)
+    check(yes.kind == .yours && yes.need.hasPrefix("4 мешка") && yes.price?.best == 610 && yes.price?.difference == 90 && yes.price?.shop == "База", "ваш клей, на 90 ₽ дороже: \(yes)")
+    if case .wrong(let reason, _) = BarcodeAnswer.about(glue, list, texts: ["Клей для плитки гипсовый"]).kind { check(reason.contains("воды"), "почему") } else { check(false, "гипсовый — не для ванной") }
+    check(BarcodeAnswer.stranger("Клей для плитки гипсовый 25 кг", list).item == glue.id, "взяли не то вместо нужного")
+    check(BarcodeAnswer.stranger("Шуруповёрт", list).kind == .notYours, "просто не из списка")
+    check(BarcodeAnswer.guess(["ЗАТИРКА", "белая 2 кг"], list) == list.items[1].id, "что написано на упаковке")
+    check(BarcodeAnswer.isRight("Клей плиточный C2 TE", for: glue, wet: true) && !BarcodeAnswer.isRight("Краска", for: glue, wet: true), "вот этот")
+    check(BarcodeAnswer.tag(["Клей", "25 кг", "700 ₽"]) == 700 && BarcodeAnswer.tag(["1 249.90"]) == 1_249.9 && BarcodeAnswer.tag(["699,-"]) == 699, "ценник")
+    check(BarcodeAnswer.tag(["-20 %", "25 кг"]) == nil && BarcodeAnswer.tag(["12.50", "17.90"]) == nil && BarcodeAnswer.tag(["850 ₽", "790 ₽ по карте"]) == 850, "не цена, две разные, по карте")
+
+    var trip = ShoppingTrip.make(list, week: nil)
+    check(trip.current != nil && trip.next != nil && trip.taken == 0 && trip.total == 2, "две покупки: \(trip.total)")
+    let first = trip.current!.id
+    check(ShoppingTrip.make(list, week: nil, skipped: [first]).current?.id != first, "«Дальше» — следующая")
+    list.setStatus(.inCart, of: first)
+    trip = ShoppingTrip.make(list, week: nil)
+    check(trip.taken == 1 && trip.total == 2 && trip.current?.id != first && trip.cart > 0, "«Взял» — одной меньше")
+    list.setStatus(.inCart, of: trip.current!.id)
+    check(ShoppingTrip.make(list, week: nil).current == nil, "всё взяли")
+}
+
 print("Shopping tests passed: \(passed)")
