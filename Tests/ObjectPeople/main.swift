@@ -230,4 +230,57 @@ check((try? JSONDecoder().decode(AccessBook.self, from: JSONEncoder().encode(poc
 check(SharedObject.missingPhoto(shared: true) == "Фото на iPhone того, кто снял" && SharedObject.missingPhoto(shared: true, author: " Анна ") == "Фото на iPhone: Анна" && SharedObject.missingPhoto(shared: false, author: "Анна") == "Этого фото нет на iPhone", "вместо серого значка — чьё фото")
 check(SharedObject.photoRequest(about: "замечание №3 «Скол»", object: "Квартира") == "Пришлите, пожалуйста, фото: замечание №3 «Скол». Объект «Квартира».", "просьба прислать фото")
 check(SharedObject.estimateRequest(boss, sum: "1 200 000 ₽", object: "Дом").contains("Квартира, 1 200 000 ₽"), "просьба прислать смету")
+// MARK: Доступ на время и лента
+
+do {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Moscow")!
+    let ru = Locale(identifier: "ru_RU")
+    func day(_ day: Int, _ hour: Int = 12, month: Int = 12) -> Date { calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))! }
+    // 28 декабря 2026 — понедельник.
+    let monday = AccessTerm.choices(now: day(28), calendar: calendar)
+    check(monday.map(\.title) == ["До пятницы", "На неделю", "На месяц", "Без срока"] && monday[3].until == nil, "ready terms")
+    check(monday[0].until == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 23, minute: 59)), "until the end of Friday: \(String(describing: monday[0].until))")
+    let friday = AccessTerm.choices(now: day(25), calendar: calendar)[0].until!
+    check(calendar.component(.weekday, from: friday) == 6 && friday > day(26), "on Friday — the next one")
+    check(AccessTerm.line(friday, now: day(28), calendar: calendar, locale: ru) == "Закроется сам: 1 января" || AccessTerm.line(friday, now: day(28), calendar: calendar, locale: ru).hasPrefix("Закроется сам: 1 января"), "the day in words")
+    check(AccessTerm.line(day(28, 23), now: day(28), calendar: calendar, locale: ru) == "Закроется сам сегодня вечером" && AccessTerm.line(nil).isEmpty, "today and never")
+
+    // Прежний сервер: срок соблюдает iPhone — один раз.
+    var book = AccessBook()
+    let object = UUID()
+    book.keep(LocalTerm(kind: .person, target: "p1", object: object, title: "Артём", until: day(28)), target: "p1")
+    book.keep(LocalTerm(kind: .link, target: "l1", object: object, title: "Ссылка", host: "https://x", until: day(30)), target: "l1")
+    let saved = try! JSONDecoder().decode(AccessBook.self, from: JSONEncoder().encode(book))
+    check(saved == book, "terms survive a restart")
+    let over = book.due(now: day(29))
+    check(over.count == 1 && over[0].kind == .person && over[0].target == "p1" && over[0].title == "Артём" && book.terms.count == 1 && book.due(now: day(29)).isEmpty, "only what is over, only once")
+    book.keep(nil, target: "l1")
+    check(book.terms.isEmpty, "the term is lifted")
+
+    // Журнал сервера.
+    let log = AccessEdit.read(["log": [["v": 7, "at": "2026-12-28T14:20:00.000Z", "what": ["task:1"], "by": ["id": "a", "name": "Лена", "me": false, "owner": false]],
+                                       ["v": 6, "at": "2026-12-28T10:00:00.000Z", "what": ["plan:2"], "by": ["id": "me", "name": "Олег", "me": true]], ["v": 5]]])
+    check(log?.count == 2 && log?[0].name == "Лена" && log?[1].me == true && AccessEdit.read([:]) == nil, "the server log")
+    check(AccessFeed.author(of: "task:1", removed: false, in: log!)?.name == "Лена" && AccessFeed.author(of: "diary:9", removed: false, in: log!)?.name == "Лена", "one other person — whose else")
+    let two = log! + [AccessEdit(version: 4, at: day(27), who: "b", name: "Иван", what: ["-task:3"])]
+    check(AccessFeed.author(of: "diary:9", removed: false, in: two) == nil && AccessFeed.author(of: "task:3", removed: true, in: two)?.name == "Иван", "two people — only for sure")
+
+    // Лента: правки, входы, ссылки; вход рядом с правкой — не отдельная новость.
+    let person = ObjectPerson(id: "a", name: "Лена", seenAt: day(28, 14)), guest = ObjectPerson(id: "g", seenAt: day(27, 9))
+    var link = OpenLink(key: "k", type: "crew", title: "Артём", to: "Артём")
+    link.openedAt = day(28, 17)
+    let list = AccessSnapshot(people: [ObjectPerson(id: "me", name: "Олег", owner: true, me: true, seenAt: day(28, 18)), person, guest], links: [link])
+    var change = SharedChange(key: "task:1", kind: .added, title: "задача «Клей»", at: day(28, 14), name: "Лена")
+    let feed = AccessFeed.items(changes: [change], list: list)
+    check(feed.map(\.what) == ["Открывали ссылку", "Новое: задача «Клей»", "Смотрел объект"] && feed.map(\.who) == ["Мастеру: Артём", "Лена", "Участник"] && feed[1].canUndo, "the feed: \(feed.map { $0.who + " " + $0.what })")
+    change.undone = true
+    check(!AccessFeed.items(changes: [change], list: nil)[0].canUndo && AccessFeed.days(feed, calendar: calendar).map(\.items.count) == [2, 1], "by days; the returned is not returned twice")
+
+    // Дизайнер и наклейка — своими словами; старый сохранённый список читается.
+    var designer = OpenLink(key: "d", type: "summary", to: OpenLink.designer)
+    designer.limits = nil
+    check(designer.name == "Дизайнеру" && designer.sees.contains("Денег там нет") && OpenLink(key: "p", type: "passport").kind == .passport, "new kinds of links")
+}
+
 print("ObjectPeople tests passed: \(passed)")

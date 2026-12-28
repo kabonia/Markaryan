@@ -183,6 +183,7 @@ struct WhoSeesView: View {
         let links = list.links.filter(\.bound)
         let loose = list.links.filter { !$0.bound }
         hero(list, links: links.count)
+        feed
         if code != nil {
             if isOwner { meCard(list) }
             people(list)
@@ -217,6 +218,37 @@ struct WhoSeesView: View {
         }
         .maketHero()
         .accessibilityElement(children: .combine)
+    }
+
+    /// «Кто что делал»: сколько событий сегодня — строкой, лента — за ней.
+    @ViewBuilder private var feed: some View {
+        let items = AccessFeedView.items(id, store: store)
+        if !items.isEmpty {
+            let today = items.filter { Calendar.current.isDateInToday($0.at) }.count
+            MaketActionGroup {
+                NavigationLink { AccessFeedView(object: id) } label: {
+                    MaketActionRowLabel(symbol: "clock.arrow.circlepath", title: "Кто что делал",
+                                        detail: today > 0 ? String(format: "сегодня: %lld".tr, today) : items[0].who + " · " + ObjectPeople.when(items[0].at))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+        }
+    }
+
+    /// Срок доступа: поставить, продлить, снять.
+    private func limit(_ work: @escaping () async throws -> ObjectAccessCenter.TermResult, _ until: Date?) {
+        news = nil
+        problem = nil
+        Task {
+            do {
+                let result = try await work()
+                news = until == nil ? "Доступ без срока".tr : result == .server ? AccessTerm.line(until) : "Сервер пока не закрывает сам: в этот день доступ закроет ваш iPhone, когда откроете приложение.".tr
+                Haptics.success()
+            } catch {
+                problem = "Срок не сменился: ".tr + error.localizedDescription
+                Haptics.warning()
+            }
+        }
     }
 
     // MARK: Люди
@@ -267,7 +299,9 @@ struct WhoSeesView: View {
         return WhoSeesPersonRow(person: person, closing: closing, sending: closing.map(isSending) ?? false,
                                 close: isOwner && !person.me ? { ask(.person(person)) } : nil,
                                 keep: closing.flatMap(keeping),
-                                rename: person.me ? { startNaming() } : nil)
+                                rename: person.me ? { startNaming() } : nil,
+                                until: person.until ?? access.localTerm(person.id), phoneOnly: access.localTerm(person.id) != nil,
+                                limit: isOwner && !person.me ? { until in limit({ try await access.limit(person, until: until, in: id) }, until) } : nil)
     }
 
     // MARK: Ссылки
@@ -290,7 +324,9 @@ struct WhoSeesView: View {
         return WhoSeesLinkRow(link: link, closing: closing, sending: closing.map(isSending) ?? false,
                               close: link.canClose ? { ask(.link(link)) } : nil,
                               keep: closing.flatMap(keeping),
-                              open: page.map { url in { openURL(url) } })
+                              open: page.map { url in { openURL(url) } },
+                              phoneTerm: access.localTerm(link.key),
+                              limit: link.canClose && link.kind != .prices ? { until in limit({ try await access.limit(link, until: until, in: id) }, until) } : nil)
     }
 
     /// «Не закрывать» — у того, что закрываем по одному; у «закрыть всем» она одна, внизу.
@@ -530,6 +566,9 @@ private struct WhoSeesPersonRow: View {
     let close: (() -> Void)?
     let keep: (() -> Void)?
     let rename: (() -> Void)?
+    var until: Date?
+    var phoneOnly = false
+    var limit: ((Date?) -> Void)?
 
     private var title: String {
         guard person.me else { return person.owner && person.name.isEmpty ? "Хозяин".tr : person.shownName }
@@ -559,6 +598,7 @@ private struct WhoSeesPersonRow: View {
                 if closing != nil {
                     WhoSeesWaiting(sending: sending, keep: keep)
                 } else if let close {
+                    if let limit { AccessTermMenu(until: until, phoneOnly: phoneOnly, set: limit) }
                     Button { Haptics.tap(); close() } label: { MaketButtonFace(title: "Закрыть доступ", kind: .second, wide: false) }
                         .buttonStyle(PressScaleStyle(scale: 0.97))
                         .accessibilityLabel(Text(String(format: "Закрыть доступ: %@".tr, title)))
@@ -579,6 +619,9 @@ private struct WhoSeesLinkRow: View {
     let close: (() -> Void)?
     let keep: (() -> Void)?
     let open: (() -> Void)?
+    /// Срок, который соблюдает этот iPhone.
+    var phoneTerm: Date?
+    var limit: ((Date?) -> Void)?
 
     private var clip: String {
         switch link.kind {
@@ -587,7 +630,7 @@ private struct WhoSeesLinkRow: View {
         case .model: return "photo3d"
         case .prices: return "quotecheck"
         case .estimate: return "smeta"
-        case .contractor, .summary, .other: return "docs"
+        case .contractor, .designer, .passport, .summary, .other: return "docs"
         }
     }
 
@@ -612,6 +655,8 @@ private struct WhoSeesLinkRow: View {
                 if closing != nil {
                     WhoSeesWaiting(sending: sending, keep: keep)
                 } else {
+                    // Общий срок вида (30 дней) уже написан выше: здесь — только если срок поставил хозяин или его нет.
+                    if let limit { AccessTermMenu(until: phoneTerm, phoneOnly: phoneTerm != nil, set: limit) }
                     buttons
                 }
             }

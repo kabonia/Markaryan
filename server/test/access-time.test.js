@@ -116,6 +116,15 @@ test('ссылка до пятницы: мастеру и подрядчику; 
   assert.equal(links.limit(OWNER, { key: one.key, object: HOME, until: null }).until, own);
 });
 
+test('сводка сразу с днём закрытия', () => {
+  fresh();
+  const until = later(2 * DAY), made = shares.create(OWNER, { title: 'Квартира', text: 'КОМНАТЫ', to: 'designer', until }, { object: HOME });
+  assert.equal(made.until, until);
+  assert.ok(shares.page(made.id));
+  assert.equal(after(3 * DAY, () => shares.page(made.id)), null);
+  assert.throws(() => shares.create(OWNER, { text: 'КОМНАТЫ', until: later(-DAY) }), refused('bad_day'));
+});
+
 const jpeg = (n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, n)]).toString('base64');
 const room = (extra = {}) => ({ name: 'Гостиная', lines: [{ title: 'Краска стен', value: 'шалфей, матовая' }], photos: [{ id: 'aaaaaaaa-1', caption: 'Трубы <отопления>', wall: 'Стена А', date: '2026-04-18' }], ...extra });
 

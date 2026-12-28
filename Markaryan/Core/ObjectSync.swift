@@ -291,7 +291,10 @@ enum MemberName {
             if json["conflict"] as? Bool == true, let remote = decode(json["workspace"]) {
                 // Пока шёл запрос, здесь могли что-то поправить — сливаем с тем, что есть сейчас, а не с отправленным.
                 let current = store.workspaceSnapshot(id) ?? local
-                store.replaceWorkspace(merge(local: current, remote: remote))
+                let merged = merge(local: current, remote: remote)
+                store.replaceWorkspace(merged)
+                // Что поменяли другие и как было — в ленту «Кто что делал».
+                SharedChangesLog.shared.add(SharedChange.find(before: current, after: merged, log: AccessEdit.read(json) ?? []), object: id)
                 ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: id)
                 remember(id, code: now, version: json["version"] as? Int ?? 0)
                 continue
@@ -504,6 +507,7 @@ private struct AccessFarewell: Codable {
         loading.insert(object)
         let reading = Task {
             // Сначала недозакрытое: человек открыл список или потянул его вниз как раз за этим.
+            closeDue()
             await work()
             // Доступ закончился, номер установки сменился, список поменялся здесь же — читаем ещё раз, но не бесконечно.
             for _ in 0..<3 {
@@ -683,6 +687,57 @@ private struct AccessFarewell: Codable {
         update { $0.lists[object.uuidString] = next }
     }
 
+    // MARK: Доступ на время
+
+    /// «До пятницы»: в названный день сервер закроет доступ сам. true — срок поставлен; прежний сервер так не умеет — тогда закроет
+    /// этот iPhone, когда приложение откроют, и об этом говорит экран.
+    enum TermResult: Equatable { case server, phone }
+
+    func limit(_ person: ObjectPerson, until: Date?, in object: UUID) async throws -> TermResult {
+        guard let code = ObjectSync.code(object) else { throw ClaudeError.api("Объект не найден.") }
+        let body: [String: Any] = ["person": person.id, "until": AccessTerm.text(until) ?? NSNull()]
+        do {
+            apply(try await ObjectSync.request("v1/objects/\(code)/until", method: "POST", body: body), to: object)
+            update { $0.keep(nil, target: person.id) }
+            return .server
+        } catch let error as ObjectRefusal where error.refusal == .notSupported {
+            keep(until, kind: .person, target: person.id, title: person.shownName, host: nil, object: object)
+            return .phone
+        }
+    }
+
+    func limit(_ link: OpenLink, until: Date?, in object: UUID) async throws -> TermResult {
+        var body: [String: Any] = ["key": link.key, "object": object.uuidString, "until": AccessTerm.text(until) ?? NSNull()]
+        if let code = ObjectSync.code(object) { body["code"] = code }
+        do {
+            let json = try await ObjectSync.request("v1/share/links/until", method: "POST", body: body, base: link.host.flatMap(URL.init(string:)))
+            update { book in
+                book.keep(nil, target: link.key)
+                guard let at = book.lists[object.uuidString]?.links.firstIndex(where: { $0.key == link.key }) else { return }
+                book.lists[object.uuidString]?.links[at].until = ObjectPeople.date(json["until"])
+            }
+            return .server
+        } catch let error as ObjectRefusal where error.refusal == .notSupported {
+            keep(until, kind: .link, target: link.key, title: link.name, host: link.host, object: object)
+            return .phone
+        }
+    }
+
+    private func keep(_ until: Date?, kind: AccessClosing.Kind, target: String, title: String, host: String?, object: UUID) {
+        update { $0.keep(until.map { LocalTerm(kind: kind, target: target, object: object, title: title, host: host, until: $0) }, target: target) }
+    }
+
+    /// Срок, который соблюдает этот iPhone.
+    func localTerm(_ target: String) -> Date? { book.terms.first { $0.target == target }?.until }
+
+    /// Дни вышли — закрыть: в ту же очередь, что и рукой.
+    private func closeDue() {
+        guard book.terms.contains(where: { $0.until <= Date() }) else { return }
+        var over: [AccessClosing] = []
+        update { over = $0.due() }
+        place(over)
+    }
+
     // MARK: Закрыть
 
     /// Закрыть доступ всем (хозяин) или выйти (участник) — что поставить в очередь. Запрос цен, у которого объект помнит
@@ -847,6 +902,7 @@ private struct AccessFarewell: Codable {
 
     /// Досказать серверу: очередь закрытий и просьба удалённого аккаунта.
     func finish(anew: Bool = false) async {
+        closeDue()
         await work(anew: anew)
         await sayFarewell()
     }
@@ -867,7 +923,9 @@ private struct AccessFarewell: Codable {
             $0.lost[object.uuidString] = nil
             $0.parted[object.uuidString] = nil
             $0.estimates[object.uuidString] = nil
+            $0.terms.removeAll { $0.object == object }
         }
+        SharedChangesLog.shared.forget(object)
     }
 
     func closeDeleted(code: String) async {

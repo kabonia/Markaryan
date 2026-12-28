@@ -164,7 +164,7 @@ enum ReminderPlan {
 
     /// Приставки номеров, которые ставит пересборка: стоящее с ними и не вошедшее в новый список — лишнее. «maket.nikaHint.» ставила
     /// подсказка прежней версии — вторым уведомлением о той же задаче.
-    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, "maket.nikaHint."]
+    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, DayReport.prefix, "maket.nikaHint."]
     static func isOurs(_ id: String) -> Bool { prefixes.contains(where: id.hasPrefix) }
 
     /// Уведомление уже пришло, а дела больше нет: сделали, оплатили, купили — на этом телефоне или на другом. Его убираем.

@@ -19,6 +19,8 @@ struct ObjectPerson: Codable, Equatable, Identifiable {
     var joinedAt: Date?
     /// Когда его приложение последний раз обращалось к объекту.
     var seenAt: Date?
+    /// До какого дня открыт доступ; nil — без срока.
+    var until: Date? = nil
 
     /// Имя для списка: свой экран зовёт человека «Вы».
     var shownName: String {
@@ -33,6 +35,10 @@ struct OpenLink: Codable, Equatable, Identifiable {
     enum Kind: Equatable {
         /// Подрядчику по договору: работы, задачи и его платежи.
         case contractor
+        /// Дизайнеру: комнаты, планы и материалы.
+        case designer
+        /// Наклейка на щиток: что внутри стен и чем отделано.
+        case passport
         /// Мастеру: только его работы.
         case master(String)
         /// Объём работ по смете, без цен.
@@ -76,6 +82,8 @@ struct OpenLink: Codable, Equatable, Identifiable {
     var boundHere = false
     /// Сервер, на котором она живёт (если серверов два).
     var host: String?
+    /// Сервер умеет закрыть её в названный день.
+    var limits: Bool? = nil
 
     var id: String { key }
 
@@ -87,11 +95,13 @@ struct OpenLink: Codable, Equatable, Identifiable {
             case "": return .summary
             case Self.contractor: return .contractor
             case Self.estimate: return .estimate
+            case Self.designer: return .designer
             default: return .master(who)
             }
         case "walk": return .walk
         case "model": return .model
         case "prices": return .prices
+        case "passport": return .passport
         case "crew": return .crew(who.isEmpty ? title : who)
         default: return .other
         }
@@ -100,11 +110,14 @@ struct OpenLink: Codable, Equatable, Identifiable {
     /// Значения `to`, которые приложение шлёт при создании ссылки (остальное — имя мастера).
     static let contractor = "contractor"
     static let estimate = "estimate"
+    static let designer = "designer"
 
     /// Строка списка: кому или что.
     var name: String {
         switch kind {
         case .contractor: return "Подрядчику".tr
+        case .designer: return "Дизайнеру".tr
+        case .passport: return "Наклейка на щиток".tr
         case .master(let who), .crew(let who): return who.isEmpty ? "Мастеру".tr : String(format: "Мастеру: %@".tr, who)
         case .estimate: return "Список работ без цен".tr
         case .summary: return "Сводка по объекту".tr
@@ -119,6 +132,8 @@ struct OpenLink: Codable, Equatable, Identifiable {
     var sees: String {
         switch kind {
         case .contractor: return "Видит работы, задачи и платежи по договору. Бюджета и трат там нет.".tr
+        case .designer: return "Видит комнаты, планы и материалы. Денег там нет.".tr
+        case .passport: return "Видно, что внутри стен и чем отделано. Адреса, имён и денег там нет.".tr
         case .master: return "Видит только свои работы. Денег там нет.".tr
         case .crew: return "Видит только свои работы, присылает фото и отчёты. Денег там нет.".tr
         case .estimate: return "Видит работы и объёмы. Цен там нет.".tr
@@ -288,6 +303,8 @@ struct AccessBook: Codable, Equatable {
     var parted: [String: Date] = [:]
     /// Последняя смета объекта: сумма и дата — у кого бы ни лежал её файл (SharedObject.swift).
     var estimates: [String: EstimateNote] = [:]
+    /// Сроки, которые соблюдает этот iPhone: сервер прежней версии сам не закроет.
+    var terms: [LocalTerm] = []
 
     init() {}
 
@@ -300,6 +317,7 @@ struct AccessBook: Codable, Equatable {
         lost = (try? box.decode([String: LostAccess].self, forKey: .lost)) ?? [:]
         parted = (try? box.decode([String: Date].self, forKey: .parted)) ?? [:]
         estimates = (try? box.decode([String: EstimateNote].self, forKey: .estimates)) ?? [:]
+        terms = (try? box.decode([LocalTerm].self, forKey: .terms)) ?? []
     }
 
     /// Поставить в очередь. То же самое второй раз не ставится; «всем» забирает с собой людей и ссылки этого объекта.
@@ -347,6 +365,21 @@ struct AccessBook: Codable, Equatable {
         lists[object.uuidString] = list
     }
 
+    // MARK: Сроки
+
+    /// Срок соблюдает этот iPhone; nil — снят.
+    mutating func keep(_ term: LocalTerm?, target: String) {
+        terms.removeAll { $0.target == target }
+        if let term { terms.append(term) }
+    }
+
+    /// День прошёл: кого закрыть. Второй раз не вернутся.
+    mutating func due(now: Date = Date()) -> [AccessClosing] {
+        let over = terms.filter { $0.until <= now }
+        terms.removeAll { $0.until <= now }
+        return over.map { AccessClosing(kind: $0.kind, object: $0.object, target: $0.target, title: $0.title, host: $0.host) }
+    }
+
     /// Ждёт ли этот человек или ссылка закрытия.
     func waiting(_ target: String, object: UUID) -> AccessClosing? {
         closings.first { $0.object == object && ($0.target == target || $0.kind == .everyone) }
@@ -387,7 +420,7 @@ enum ObjectPeople {
         return list.compactMap { item in
             guard let id = item["id"] as? String, !id.isEmpty else { return nil }
             return ObjectPerson(id: id, name: item["name"] as? String ?? "", owner: item["owner"] as? Bool ?? false,
-                                me: item["me"] as? Bool ?? false, joinedAt: date(item["joinedAt"]), seenAt: date(item["seenAt"]))
+                                me: item["me"] as? Bool ?? false, joinedAt: date(item["joinedAt"]), seenAt: date(item["seenAt"]), until: date(item["until"]))
         }
     }
 
@@ -413,6 +446,7 @@ enum ObjectPeople {
             link.bids = (item["bids"] as? NSNumber)?.intValue
             link.chosen = item["chosen"] as? Bool ?? false
             link.url = item["url"] as? String
+            link.limits = item["limits"] as? Bool ?? false
             link.host = host
             return link
         }

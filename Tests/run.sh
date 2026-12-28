@@ -442,7 +442,7 @@ swiftc -swift-version 5 -O "$CORE/CADJobBook.swift" Tests/CADJobs/main.swift -o 
 "$OUT/markaryan-cad-jobs-tests"
 # «Кто видит объект»: люди и ссылки из ответов нового и прежнего сервера, отказы, очередь «Закроем, когда появится связь»,
 # вход по коду без порчи чужого объекта.
-swiftc -swift-version 5 -O "$CORE/ObjectPeople.swift" "$CORE/SharedObject.swift" Tests/ObjectPeople/Stubs.swift Tests/ObjectPeople/main.swift -o "$OUT/markaryan-object-people-tests"
+swiftc -swift-version 5 -O "$CORE/ObjectPeople.swift" "$CORE/SharedObject.swift" "$CORE/AccessHistory.swift" Tests/ObjectPeople/Stubs.swift Tests/ObjectPeople/main.swift -o "$OUT/markaryan-object-people-tests"
 "$OUT/markaryan-object-people-tests"
 # Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек и черновика.
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" "$CORE/DocDraft.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
@@ -514,6 +514,10 @@ swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" Tests/BuildSketch/main.swif
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
 "$OUT/markaryan-pile-tests"
 
+# «Кто что делал»: чужие правки после обмена — чьи, что именно и «Вернуть», пока запись не трогали.
+swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/ObjectPeople.swift" "$CORE/SharedObject.swift" "$CORE/AccessHistory.swift" "$CORE/SharedChanges.swift" Tests/Works/Stubs.swift Tests/SharedChanges/main.swift -o "$OUT/markaryan-shared-changes-tests"
+"$OUT/markaryan-shared-changes-tests"
+
 # Фото словами: без подписей — по тому, что телефон увидел, комнате, дню и работам графика.
 swiftc -swift-version 5 -O "$CORE/PhotoFinder.swift" Tests/PhotoFinder/main.swift -o "$OUT/markaryan-photo-finder-tests"
 "$OUT/markaryan-photo-finder-tests"
@@ -530,7 +534,7 @@ swiftc -swift-version 5 -O "$OUT/MarkaryanTender.swift" "$CORE/TenderHonest.swif
 "$OUT/markaryan-home-path-tests"
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».
-NOTIFY_FILES="$CORE/MorningBrief.swift $CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
+NOTIFY_FILES="$CORE/DayReport.swift $CORE/MorningBrief.swift $CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES $HOME_FILES $NOTIFY_FILES Tests/Reminders/main.swift -o "$OUT/markaryan-reminder-tests"
 "$OUT/markaryan-reminder-tests"

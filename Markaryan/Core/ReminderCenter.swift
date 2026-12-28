@@ -83,6 +83,7 @@ import UserNotifications
         }
         let places = canPlace && NotifyPrefs.isOn(.nika) ? tipPlaces(objects, store: store) : []
         out += news.ledger.tips.plan(places, opened: news.ledger.opened ?? now, now: now)
+        if canPlace, NotifyPrefs.isOn(.dayReport) { out += DayReport.evening(objects, now: now, money: { CalculationEngine.money($0) }) }
         if canPlace, NotifyPrefs.isOn(.morning) {
             out += MorningCall.plan(now: now, money: { CalculationEngine.money($0) }) { morning($0, objects: objects, store: store) }
         }
