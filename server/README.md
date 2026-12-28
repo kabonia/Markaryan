@@ -326,7 +326,8 @@ curl -X PUT https://ваш-домен/v1/admin/partners -H "x-admin-key: КЛЮ�
 крупные. Он тратит баланс OpenRouter, не больше `PRICE_WEEKLY_BUDGET_USD` за неделю ($6), поэтому включает его владелец:
 `HOUSE_PRICES_WEEKLY=1` в настройках и `deploy/update.sh` (или `systemctl enable --now artstroy-house-prices.timer`). Когда
 собирали в последний раз — в журнале запуска сервера, в `scripts/finance-report.mjs` и в выводе `update.sh`. Приложение
-узнаёт до расчёта, чьи цены возьмёт смета: `GET /v1/house/prices?city=Сочи`.
+узнаёт до расчёта, чьи цены возьмёт смета: `GET /v1/house/prices?city=Сочи`,
+а для «Слежу за ценами» берёт обычные цены материалов города: `GET /v1/house/prices/materials?city=Сочи&codes=laminate,paint`.
 
 ## Подключение на сервере без Docker
 ```

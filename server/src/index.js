@@ -917,6 +917,14 @@ async function handle(req, res) {
   // «Ссылка мастеру»: его работы и замечания, фото, «Готово» — в браузере телефона, без приложения.
   if (await crew.route(req, res, url, { ip: clientIP(req), readBody, readRaw })) return;
   // Тендер по точной смете: страница для подрядчика и его предложение (браузер, без приложения), рейтинг по замерам.
+  const tenderImage = /^\/t\/([A-Za-z0-9_-]{12})\/p\/(\d)$/.exec(url.pathname);
+  if (tenderImage && req.method === 'GET') {
+    let picture;
+    try { picture = tenders.picture(tenderImage[1], Number(tenderImage[2])); } catch (error) { return failedPage(req, res, error, pageLanguage(req, url, tenders.languageOf(tenderImage[1])).lang); }
+    // `no-cache`: запрос закрыли — картинка не остаётся жить в чужом кэше.
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, no-cache', 'X-Robots-Tag': 'noindex, nofollow, noarchive', ...PAGE_HEADERS });
+    return res.end(picture);
+  }
   const tenderPath = /^\/t\/([A-Za-z0-9_-]{12})(\/code)?$/.exec(url.pathname);
   if (tenderPath && (req.method === 'POST' || (req.method === 'GET' && !tenderPath[2]))) return tenderPage(req, res, url, tenderPath[1], Boolean(tenderPath[2]));
   // Код из SMS для каталога «Проверено замерами» (запись или удаление) и запрос кода на удаление со страницы рейтинга.
@@ -1116,6 +1124,9 @@ async function handle(req, res) {
   }
   if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024), about));
   if (req.method === 'GET' && url.pathname === '/v1/tenders') return send(res, 200, tenders.list(installId, appLanguage(req)));
+  // План и фото к запросу: по одной картинке, повтор заменяет.
+  const tenderPicture = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})\/pictures\/(\d)$/.exec(url.pathname);
+  if (tenderPicture && req.method === 'PUT') return send(res, 200, tenders.addPicture(installId, tenderPicture[1], Number(tenderPicture[2]), await readRaw(req, tenders.MAX_PICTURE_BYTES)));
   const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review|close))?$/.exec(url.pathname);
   if (tenderApi && req.method === 'GET' && !tenderApi[2]) return send(res, 200, tenders.get(installId, tenderApi[1], appLanguage(req)));
   if (tenderApi && req.method === 'DELETE' && !tenderApi[2]) return send(res, 200, tenders.remove(installId, tenderApi[1]));

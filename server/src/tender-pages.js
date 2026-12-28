@@ -43,6 +43,14 @@ f.addEventListener('input',()=>{sum();keep()});f.addEventListener('submit',()=>{
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});sum()`;
 };
 
+/** План и фото: крупно открывается касанием. */
+function pictures(T, t) {
+  const list = Array.isArray(t.pictures) ? t.pictures : [];
+  if (!list.length) return '';
+  const items = list.map((n, i) => `<a href="/t/${t.id}/p/${Number(n)}" target="_blank" rel="noopener"><img src="/t/${t.id}/p/${Number(n)}" alt="${esc(`${T.pictures} ${i + 1}`)}" loading="lazy" style="display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px"></a>`).join('');
+  return `<h2>${esc(T.pictures)}</h2><div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))">${items}</div>`;
+}
+
 /**
  * Страница запроса цен. `mine` — предложение этого мастера (форма заполнена им), `values` — введённое в прошлый раз,
  * `error` и `wrong` — что поправить и в каком поле, `extra` — карточка под своим предложением («Подтвердите номер»).
@@ -64,7 +72,7 @@ export function offerPage(lang, t, { key, mine = null, values = {}, error = '', 
   }).join('');
   const chips = TRADE_KEYS.map((k) => `<label class="chip"><input type="checkbox" name="trade" value="${k}"${checked.includes(k) ? ' checked' : ''}><span>${esc(tradeTitle(k, lang))}</span></label>`).join('');
   const body = `${error ? `<div class="card bad" role="alert"><b>${esc(error)}</b><p class="muted">${esc(T.kept)}</p></div>` : sent}
-${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : ''}
+${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : ''}${pictures(T, t)}
 <form method="post" action="${address}" style="display:grid;gap:14px;min-width:0"><input type="hidden" name="key" value="${esc(key)}">
 <h2>${esc(T.prices)}</h2><p class="muted" style="margin:0 2px">${esc(T.pricesHint)}</p>
 <div class="card">${rows}<div class="sum"><span>${esc(T.total)}</span><span class="total" id="total">${money(lang, 0)}</span></div></div>

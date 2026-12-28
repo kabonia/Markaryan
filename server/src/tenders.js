@@ -16,6 +16,7 @@ import * as guard from './guard.js';
 import * as pages from './tender-pages.js';
 import { TEXTS, TRADE_KEYS, tradeTitle } from './tender-texts.js';
 import { objectId, openedNow, ownerTag, seenScript, validId } from './link-kit.js';
+import { cleanJpeg } from './crew/jpeg.js';
 
 const dir = () => path.join(config.dataDir, 'tenders');
 const contractorsFile = () => path.join(config.dataDir, 'contractors.json');
@@ -70,12 +71,24 @@ function owners() {
   return ownerOf;
 }
 const mineOf = (installId) => [...owners()].filter(([, { owner }]) => owner === installId).map(([id]) => id);
+// План и фото к запросу — рядом с ним и живут столько же; закрытому запросу они не нужны.
+const pictureDir = (id) => path.join(dir(), 'pictures', id);
+const dropPictures = (id) => fs.rmSync(pictureDir(id), { recursive: true, force: true });
 function dropTender(id) {
+  dropPictures(id);
   fs.rmSync(path.join(dir(), `${id}.json`), { force: true });
   owners().delete(id);
 }
 /** Заказчик удалил запрос: предложений и телефонов больше нет, а мастер по старой ссылке увидит, что запрос закрыт. */
-const eraseTender = (id) => writeTender({ id, stoppedAt: new Date().toISOString(), lang: languageOf(id) ?? undefined });
+const eraseTender = (id) => { writeTender({ id, stoppedAt: new Date().toISOString(), lang: languageOf(id) ?? undefined }); dropPictures(id); };
+
+/** Закрыть запрос: полученное остаётся, план и фото мастерам больше не видны. */
+function stopTender(t) {
+  const next = { ...t, stoppedAt: new Date().toISOString(), pictures: undefined };
+  writeTender(next);
+  dropPictures(t.id);
+  return next;
+}
 
 /** Мастера и их приёмки. `change` — собираемся записать: файл не читается — отказ, а не пустой каталог поверх него. */
 function contractors({ change = false } = {}) {
@@ -101,7 +114,7 @@ export const links = {
   },
   close(id) {
     const t = readTender(id);
-    if (!t.stoppedAt) writeTender({ ...t, stoppedAt: new Date().toISOString() });
+    if (!t.stoppedAt) stopTender(t);
   },
 };
 function saveContractors(all) {
@@ -208,6 +221,8 @@ function ownerView(t, lang) {
     chosenAt: t.winner ? (t.chosenAt || t.createdAt) : null,
     reviewFrom: t.winner ? new Date(Date.parse(t.chosenAt || t.createdAt) + reviewDays() * 86_400_000).toISOString() : null,
     lines: t.lines.map((l) => ({ ...l, quantity: Math.min(l.quantity, MAX.quantity) })),
+    // Сколько картинок (план, фото) мастер видит на странице.
+    pictures: picturesOf(t).length,
     bids: t.bids.map((b) => bidView(b, t, all, lang)),
   };
 }
@@ -238,9 +253,33 @@ function ownTender(installId, id) {
 /** Закрыть запрос: мастера новых цен не пришлют, полученные остаются. То же поле закрывает ссылку в «Кто видит объект». */
 export function close(installId, id, lang) {
   const t = ownTender(installId, id);
-  if (!t.stoppedAt) { t.stoppedAt = new Date().toISOString(); writeTender(t); }
-  return ownerView(t, lang);
+  return ownerView(t.stoppedAt ? t : stopTender(t), lang);
 }
+/** План и фото к запросу: не больше стольких и не тяжелее. */
+export const MAX_PICTURES = 6, MAX_PICTURE_BYTES = 1_500_000;
+const picturesOf = (t) => (Array.isArray(t.pictures) ? t.pictures.filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_PICTURES) : []);
+/** Картинка под своим номером: повтор после обрыва заменяет её, а не добавляет вторую. Место съёмки из файла убираем. */
+export function addPicture(installId, id, n, bytes) {
+  const t = ownTender(installId, id);
+  if (!(n >= 1 && n <= MAX_PICTURES)) throw new ApiError(400, `К запросу — не больше ${MAX_PICTURES} картинок.`);
+  if (t.stoppedAt || t.closed) throw new ApiError(409, 'Запрос уже закрыт.');
+  const picture = bytes?.length <= MAX_PICTURE_BYTES ? cleanJpeg(bytes) : null;
+  if (!picture) throw new ApiError(400, 'Картинка не подошла: нужен JPEG до 1,5 МБ.');
+  fs.mkdirSync(pictureDir(id), { recursive: true });
+  const file = path.join(pictureDir(id), `${n}.jpg`);
+  fs.writeFileSync(`${file}.tmp`, picture.data);
+  fs.renameSync(`${file}.tmp`, file);
+  t.pictures = [...new Set([...picturesOf(t), n])].sort((a, b) => a - b);
+  writeTender(t);
+  return { id, pictures: t.pictures.length };
+}
+/** Картинка для страницы мастера; закрытый запрос и чужой номер — «нет такой». */
+export function picture(id, n) {
+  const t = openTender(id);
+  if (!picturesOf(t).includes(n)) throw refuse(404, 'gone');
+  try { return fs.readFileSync(path.join(pictureDir(id), `${n}.jpg`)); } catch { throw refuse(404, 'gone'); }
+}
+
 /** Удалить запрос вместе с предложениями и телефонами мастеров. Приёмки остаются в рейтинге. */
 export function remove(installId, id) {
   ownTender(installId, id);
