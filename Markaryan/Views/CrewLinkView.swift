@@ -524,6 +524,7 @@ struct CrewDoneCard: View {
                     Text(verbatim: from).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 if !item.note.isEmpty { Text(verbatim: item.note).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                if let compared = compared(item, title) { RemarkCompare(remark: compared) }
                 if !item.photos.isEmpty { strip(item.photos) }
                 if store.waitsForOwner(item) { buttons } else { result(item) }
             }
@@ -539,6 +540,15 @@ struct CrewDoneCard: View {
             }
             .sheet(item: $shown) { MaketPhotoViewer(photo: $0) }
         }
+    }
+
+    /// «Было» и «стало» одной шторкой: своё фото места и первое фото мастера.
+    private func compared(_ item: Handover, _ title: String) -> Remark? {
+        guard let before = store.beforePhoto(id), let after = item.photos.first, before != after, store.projectPhotos.contains(where: { $0.id == after }) else { return nil }
+        var pair = Remark(number: 0, title: title)
+        (pair.beforePhoto, pair.afterPhoto, pair.fixedAt) = (before, after, item.at)
+        pair.createdAt = store.projectPhotos.first { $0.id == before }?.date ?? item.at
+        return pair
     }
 
     @ViewBuilder private func tag(_ item: Handover) -> some View {

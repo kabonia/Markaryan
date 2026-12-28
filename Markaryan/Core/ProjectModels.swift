@@ -121,6 +121,8 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     var roomID: UUID? = nil
     /// Стена комнаты, у которой поставили метку на макете.
     var wall: Int? = nil
+    /// Фото места с меткой «здесь» (ProjectPhoto): мастер видит точку, а не «там, справа».
+    var photo: UUID? = nil
 
     init(id: UUID = UUID(), title: String, assignee: String = "", dueDate: Date? = nil, status: ProjectTaskStatus = .planned, notes: String = "", createdAt: Date = .now,
          assigneePhone: String? = nil, assigneeTelegram: String? = nil, roomID: UUID? = nil) {
@@ -140,7 +142,7 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     fileprivate enum CodingKeys: String, CodingKey {
         case roomID
         case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram
-        case remindAt, timed, timeSetAt, wall
+        case remindAt, timed, timeSetAt, wall, photo
     }
 }
 
@@ -995,7 +997,11 @@ extension ProjectWorkspace {
             guard let a = l?.first(where: { $0.id == item.id }), let b = r?.first(where: { $0.id == item.id }) else { return item[keyPath: path] }
             return known(prefix + item.id.uuidString, a[keyPath: path], b[keyPath: path])
         }
-        for index in out.tasks.indices { out.tasks[index].wall = field(SyncKey.wall, out.tasks[index], local.tasks, remote.tasks, \.wall) }
+        for index in out.tasks.indices {
+            out.tasks[index].wall = field(SyncKey.wall, out.tasks[index], local.tasks, remote.tasks, \.wall)
+            // Прежняя версия фото места не знает: оно было у любого из двух — остаётся.
+            if out.tasks[index].photo == nil { out.tasks[index].photo = localTasks[out.tasks[index].id]?.photo ?? remote.tasks.first { $0.id == out.tasks[index].id }?.photo }
+        }
         let items = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
             var m = r
             m.actual = max(l.actual, r.actual)
@@ -1196,6 +1202,7 @@ extension ProjectWorkspace {
             out.diary = []
             out.checklistDone = []
             out.projectPhotos = []
+            for index in out.tasks.indices { out.tasks[index].photo = nil }
             out.money = nil
             // Шаблон: график работ остаётся (снова «ждёт»), замечания, отчёты и акты — нет.
             out.works = works?.template.starting(on: Date())
@@ -1229,6 +1236,7 @@ extension ProjectWorkspace {
                 clone.takenAt = original.takenAt
                 return clone
             }
+            for index in out.tasks.indices { out.tasks[index].photo = out.tasks[index].photo.flatMap { photoIDs[$0] ?? ($0) } }
             out.works = works?.remapped(room: { room($0) }, photo: { photoIDs[$0] }, plan: { plan($0) })
             // Дубль проходит этапы заново, как и вехи выше; «дизайн не нужен» остаётся — это про сам объект.
             if mode == .full { out.works?.stages.removeAll { $0.state == .done } }
