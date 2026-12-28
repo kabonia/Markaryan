@@ -125,25 +125,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The microphone is used by the voice assistant: say what to do — “remove the rug”, “calculate tiles”, “open the estimate”."
+            "value": "The microphone is used by the voice assistant: say what to do — “remove the rug”, “calculate tiles”, “open the estimate”. In a shared walk the others hear you."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El micrófono lo usa el asistente de voz: di qué hacer — «quita la alfombra», «calcula los azulejos», «abre el presupuesto»."
+            "value": "El micrófono lo usa el asistente de voz: di qué hacer — «quita la alfombra», «calcula los azulejos», «abre el presupuesto». En el paseo conjunto los demás le oyen."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету»."
+            "value": "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету». В совместной прогулке вас слышат остальные."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "麦克风用于语音助手：说出要做什么——“移走地毯”“计算瓷砖”“打开预算”。"
+            "value": "麦克风用于语音助手：说出要做什么——“移走地毯”“计算瓷砖”“打开预算”。一起漫游时，其他人能听到您。"
           }
         }
       }

@@ -145,5 +145,116 @@ near(ReelMusic.level(at: 5, speech: [4...6]), 0.16, 1e-9, "под речью т�
 near(ReelMusic.level(at: 9, speech: [4...6]), 0.55, 1e-9, "без речи громко")
 check(ReelMusic.level(at: 6.25, speech: [4...6]) > 0.17 && ReelMusic.level(at: 6.25, speech: [4...6]) < 0.54, "между ними плавно")
 
+// 7. Пять стилей и цена каждого.
+check(PhotoStyles.five().count == 5 && Set(PhotoStyles.five()).count == 5, "пять разных")
+check(PhotoStyles.five(first: "eco") == ["eco", "scandi", "loft", "minimal", "artdeco"], "свой — первым")
+check(PhotoStyles.five().allSatisfy { id in DesignStyle.all.contains { $0.id == id } }, "все есть в каталоге")
+check(PhotoStyles.missing(["scandi", "loft"], made: ["loft", ""]) == ["scandi"], "повтор — только того, чего нет")
+let quotes = PhotoStyles.five().compactMap { id in StyleQuote.make(style: DesignStyle.all.first { $0.id == id }!, room: .living, plan: nil, area: 18) }
+check(quotes.count == 5, "цена есть у каждого стиля: \(quotes.count)")
+check(quotes.allSatisfy { $0.total > 50_000 && $0.total < 9_000_000 && abs($0.area - 18) < 0.2 }, "цены похожи на правду: \(quotes.map(\.total))")
+check(Set(quotes.map(\.total)).count > 1, "стили стоят по‑разному: \(quotes.map(\.total))")
+let big = StyleQuote.make(style: DesignStyle.all[0], room: .living, plan: nil, area: 40)!, small = StyleQuote.make(style: DesignStyle.all[0], room: .living, plan: nil, area: 12)!
+check(big.total > small.total, "большая комната дороже")
+check(StyleQuote.make(style: DesignStyle.all[0], room: .facade, plan: nil, area: 18) == nil, "у фасада цены комнаты нет")
+
+// 8. Вещи на картинке.
+var map = [Int32](repeating: 199, count: 100 * 80)
+func fill(_ label: Int32, _ x: Range<Int>, _ y: Range<Int>) { for yy in y { for xx in x { map[yy * 100 + xx] = label } } }
+fill(63, 10..<50, 45..<65); fill(130, 45..<55, 2..<14); fill(200, 5..<70, 66..<78); fill(62, 80..<82, 50..<51); fill(130, 88..<96, 30..<62)
+let things = PhotoThing.find(width: 100, height: 80, labels: map)
+check(things.map(\.name).contains("Диван") && things.map(\.name).contains("Люстра") && things.map(\.name).contains("Торшер") && things.map(\.name).contains("Ковёр"), "нашлись: \(things.map(\.name))")
+check(!things.map(\.name).contains("Стул"), "крошку не берём")
+if let sofa = things.first(where: { $0.name == "Диван" }) { near(sofa.spotX, 0.3, 0.03, "точка на диване"); near(sofa.width, 0.4, 0.01, "рамка дивана") }
+check(things.allSatisfy { thing in FurnitureCatalog.all.contains { $0.name == thing.name } }, "каждая есть в каталоге")
+for label in Int32(0)...200 { if let name = PhotoThing.name(label: label, top: true, wide: 0.3) { check(FurnitureCatalog.all.contains { $0.name == name }, "в каталоге: \(name)") } }
+
+// 9. Просьба об одной поверхности.
+func colour(_ word: String) -> String? { word.hasPrefix("зелен") || word.hasPrefix("темно-зелен") || word == "green" ? "#4F7A4A" : word.hasPrefix("бел") ? "#F4F4F1" : nil }
+check(PhotoWish.parse("Сделай стены зелёными", colour: colour) == .walls("#4F7A4A"), "стены зелёные")
+check(PhotoWish.parse("потолок белый", colour: colour) == .ceiling("#F4F4F1"), "потолок — не пол")
+check(PhotoWish.parse("пол потемнее", colour: colour) == .floor("walnut") && PhotoWish.parse("Пол как светлый дуб", colour: colour) == .floor("oak-light"), "пол по словам")
+check(PhotoWish.parse("green walls", colour: colour) == .walls("#4F7A4A"), "по‑английски")
+for text in ["вместо дивана кресло", "стены зелёные и пол светлый", "зелёный диван", "убери люстру", "стены из кирпича", "полка на стене белая", "стены красивые"] {
+    check(PhotoWish.parse(text, colour: colour) == nil, "это к ИИ: \(text)")
+}
+
+// 10. Правка картинки: меняется только своё пятно, общий сдвиг яркости — не правка.
+let w10 = 96, h10 = 72
+var was = [SIMD3<Float>](repeating: .zero, count: w10 * h10)
+for y in 0..<h10 { for x in 0..<w10 { was[y * w10 + x] = SIMD3(0.4 + 0.2 * Float(x) / 96, 0.45, 0.5 - 0.1 * Float(y) / 72) } }
+var now10 = was.map { $0 + SIMD3(0.03, 0.03, 0.02) }
+for y in 40..<60 { for x in 20..<45 { now10[y * w10 + x] = SIMD3(0.1, 0.35, 0.15) } }
+if let mask = PhotoEditMask.changed(was, now10, width: w10, height: h10) {
+    check(mask[50 * w10 + 32] > 0.95, "новое кресло берём целиком")
+    check(mask[10 * w10 + 80] < 0.02 && mask[65 * w10 + 85] < 0.02, "остальное не тронуто")
+} else { check(false, "маска правки есть") }
+var whole = was; for i in whole.indices where i % 97 != 0 && (i / w10) > 12 { whole[i] = SIMD3(Float(i % 7) / 7, 0.9, 0.1) }
+check(PhotoEditMask.changed(was, whole, width: w10, height: h10) == nil, "поменялось почти всё — это новый вариант")
+
+// 11. Взгляд за телефоном.
+func turned(_ yaw: Double, _ pitch: Double) -> (Double, Double, Double, Double) {
+    // Телефон стоит вертикально (экран к человеку), потом повёрнут вокруг вертикали и наклонён.
+    let a = (Double.pi / 2 + pitch) / 2, b = -yaw / 2
+    let q1 = (sin(a), 0.0, 0.0, cos(a)), q2 = (0.0, 0.0, sin(b), cos(b))
+    return (q2.3 * q1.0 + q2.0 * q1.3 + q2.1 * q1.2 - q2.2 * q1.1, q2.3 * q1.1 - q2.0 * q1.2 + q2.1 * q1.3 + q2.2 * q1.0,
+            q2.3 * q1.2 + q2.0 * q1.1 - q2.1 * q1.0 + q2.2 * q1.3, q2.3 * q1.3 - q2.0 * q1.0 - q2.1 * q1.1 - q2.2 * q1.2)
+}
+func gaze(_ yaw: Double, _ pitch: Double) -> (yaw: Double, pitch: Double, steady: Bool) { let q = turned(yaw, pitch); return WalkGaze.direction(x: q.0, y: q.1, z: q.2, w: q.3) }
+let zero = gaze(0, 0), right = gaze(0.5, 0), up = gaze(0, 0.3)
+near(zero.pitch, 0, 1e-9, "вертикальный телефон смотрит прямо")
+near(remainder(right.yaw - zero.yaw, 2 * .pi), 0.5, 1e-9, "повернули вправо — взгляд вправо")
+near(up.pitch, 0.3, 1e-9, "подняли — взгляд вверх")
+check(!gaze(0, -1.5).steady && zero.steady, "лежит экраном вверх — направления нет")
+var tracker = WalkGazeTracker()
+check(tracker.feed(yaw: 3.1, pitch: 0, steady: true) == nil, "первый замер — точка отсчёта")
+if let step = tracker.feed(yaw: -3.1, pitch: 0.1, steady: true) { near(step.yaw, 2 * .pi - 6.2, 1e-9, "через ±π без оборота"); near(step.pitch, 0.1, 1e-9, "наклон") } else { check(false, "поворот есть") }
+check(tracker.feed(yaw: -3.0995, pitch: 0.1, steady: true) == nil, "дрожь не двигает")
+check(tracker.feed(yaw: 0, pitch: 0.1, steady: true) == nil, "скачок датчика не двигает")
+
+// 12. Дверь: коснулись — встали в соседней комнате лицом внутрь.
+func box(_ name: String, _ x: Double, _ w: Double, doorAt: Double?) -> FloorPlan {
+    var plan = FloorPlanBuilder.manual(name: name, width: w, depth: 4)!
+    plan.segments = plan.segments.filter { $0.kind == .wall }.map { s in var s = s; s.start.x += x; s.end.x += x; return s }
+    plan.floorPolygon = [PlanPoint(x: x, y: 0), PlanPoint(x: x + w, y: 0), PlanPoint(x: x + w, y: 4), PlanPoint(x: x, y: 4)]
+    if let at = doorAt { plan.segments.append(PlanSegment(kind: .door, start: PlanPoint(x: at, y: 1.5), end: PlanPoint(x: at, y: 2.4))) }
+    return plan
+}
+let left12 = box("А", 0, 3, doorAt: 3), right12 = box("Б", 3.1, 4, doorAt: 3.1)
+let walk12 = WalkMap(rooms: [left12, right12].map { WalkRoom(id: $0.id, name: $0.name, plan: $0, label: PlanPoint(x: ($0.bounds.minX + $0.bounds.maxX) / 2, y: 2)) })
+if let next = walk12.passage(near: PlanPoint(x: 3, y: 2), from: 0) {
+    check(next.room == 1 && right12.contains(next.pose.point), "встали в соседней: \(next.pose)")
+    check(cos(next.pose.yaw) > 0.7, "смотрим внутрь")
+} else { check(false, "дверь ведёт в соседнюю") }
+check(walk12.passage(near: PlanPoint(x: 0, y: 2), from: 0) == nil, "у глухой стены двери нет")
+
+// 13. Дом на настоящие стены.
+let walls13 = HomeFit.walls(of: left12)
+check(walls13.count == 4, "четыре стены: \(walls13.count)")
+if let top = walls13.first(where: { abs($0.left.y) < 0.01 && abs($0.right.y) < 0.01 }) {
+    check(top.left.x < top.right.x, "изнутри левый угол слева")
+    let fit = HomeFit.place(top, a: (5, 5), b: (5, 8))
+    func world(_ p: PlanPoint) -> (Double, Double) { (p.x * cos(fit.turn) + p.y * sin(fit.turn) + fit.x, -p.x * sin(fit.turn) + p.y * cos(fit.turn) + fit.z) }
+    near(world(top.left).0, 5, 1e-9, "левый угол x"); near(world(top.left).1, 5, 1e-9, "левый угол z"); near(world(top.right).1, 8, 1e-9, "правый угол")
+    // Комната — перед стеной, а не за ней: стоим лицом к стене, комната за спиной.
+    let inside = world(PlanPoint(x: 1.5, y: 2))
+    check(inside.0 < 5, "комната с нужной стороны: \(inside)")
+}
+check(HomeFit.order(walls13, measured: 3.05).first?.length ?? 0 < 3.2 && HomeFit.order(walls13, measured: 9).isEmpty, "стена по длине")
+
+// 14. Вместе.
+if case .pose(let who, let pose, let level)? = WalkWord(Data(WalkWord.say(WalkPose(x: 1.23456, y: -2, yaw: 7, pitch: 0.1), level: 1).replacingOccurrences(of: "{", with: "{\"who\":3,").utf8)) {
+    check(who == 3 && level == 1, "кто и где"); near(pose.x, 1.235, 1e-9, "место"); near(pose.yaw, remainder(7, 2 * .pi), 0.001, "взгляд")
+} else { check(false, "место разобрано") }
+check(WalkWord(Data("{\"t\":\"pose\",\"who\":1,\"x\":1e9,\"y\":0,\"a\":0}".utf8)) == nil && WalkWord(Data("мусор".utf8)) == nil, "чужое не ломает")
+check(WalkWord(Data("{\"t\":\"hello\",\"you\":2,\"people\":[{\"who\":1,\"name\":\"Анна\"}]}".utf8)) == .hello(you: 2, people: [.init(who: 1, name: "Анна")]), "приветствие")
+var follower = WalkFollower(WalkPose(x: 0, y: 0, yaw: 3))
+follower.aim(WalkPose(x: 1, y: 0, yaw: -3))
+for _ in 0..<60 { follower.step(1.0 / 60) }
+near(follower.pose.x, 1, 0.01, "дошёл"); check(abs(follower.pose.yaw) > 2.9, "повернулся коротким путём")
+follower.aim(WalkPose(x: 9, y: 0, yaw: 0)); near(follower.pose.x, 9, 1e-9, "далеко — встал сразу")
+for value in [Float(0), 0.01, -0.01, 0.3, -0.7, 1, -1] { near(Double(WalkVoice.unpack(WalkVoice.pack(value))), Double(value), max(0.002, Double(abs(value)) * 0.04), "звук \(value)") }
+check(!WalkVoice.speaks([Float](repeating: 0.001, count: 640)) && WalkVoice.speaks((0..<640).map { sin(Float($0) / 5) * 0.1 }), "тишина и речь")
+
 print("Dizain: прошло \(passed), не прошло \(failed)")
 exit(failed == 0 ? 0 : 1)
