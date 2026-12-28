@@ -38,8 +38,19 @@ private struct ApartmentPageBody: View {
     @ObservedObject private var renders = RoomRenderJobs.shared
     @ObservedObject private var estimates = DocEstimateCenter.shared
     @State private var threeD = true
-    /// Этаж на макете: 0 — первый; nil — нижний из имеющихся.
+    /// Этаж на макете: 0 — первый; nil — весь дом сразу, а если этаж один — он.
     @State private var level: Int?
+    /// Этажи раскрыты: 0 — дом собран, 1 — врозь.
+    @State private var spread = 0.0
+    /// Комнаты летят на свои места.
+    @State private var flight: PuzzleFlight?
+    @State private var landed = 0.0
+    /// Комнаты можно сложить, но сами мы в этом не уверены: предлагаем.
+    @State private var offer: FlatPuzzle.Result?
+    /// Пустые места этажа и то, которого коснулись.
+    @State private var gaps: [FlatPuzzle.Gap] = []
+    @State private var gap: FlatPuzzle.Gap?
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var selected: UUID?
     @State private var choosing = false
     @State private var naming = false
@@ -52,12 +63,14 @@ private struct ApartmentPageBody: View {
 
     var body: some View {
         let summary = store.apartmentSummary(apartment)
-        let floor = summary.floors.first { $0.level == level } ?? summary.floors.first
+        let house = apartment.isGrouped && summary.floors.count > 1
+        let floor = summary.floors.first { $0.level == level } ?? (house ? nil : summary.floors.first)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                maket(floor)
-                if summary.floors.count > 1, let floor { floors(summary, now: floor.level) }
+                if house, floor == nil { whole(summary) } else { maket(floor) }
+                if summary.floors.count > 1 { floors(summary, now: floor?.level ?? Self.wholeHouse, house: house) }
                 if let room = summary.rooms.first(where: { $0.id == selected }) { picked(room) }
+                if let offer { joinCard(offer) }
                 numbers(summary)
                 WholeViewButtons(rooms: apartment.rooms, gold: false)
                 rooms(summary)
@@ -74,6 +87,11 @@ private struct ApartmentPageBody: View {
         .featureIntro(.apartment)
         .sheet(isPresented: $choosing) { list }
         .sheet(isPresented: $naming) { ApartmentNameSheet(apartment: apartment) }
+        .task(id: FlatPuzzle.key(apartment.rooms)) { await puzzle() }
+        .task(id: gapsKey(floor)) { await findGaps(floor) }
+        .confirmationDialog(gap.map(gapTitle) ?? "", isPresented: Binding(get: { gap != nil }, set: { if !$0 { gap = nil } }), titleVisibility: .visible, presenting: gap) { gapAnswers($0) } message: { _ in
+            Text("Снимете — комната встанет на это место сама.")
+        }
         .confirmationDialog(title, isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { answer($0) } message: { note($0) }
     }
 
@@ -120,31 +138,146 @@ private struct ApartmentPageBody: View {
         let numbers = Dictionary((floor?.rooms ?? []).map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
         let insets = EdgeInsets(top: 12, leading: threeD ? 4 : 30, bottom: 12, trailing: 4)
         return ZStack(alignment: .topTrailing) {
-            MaketModelView(layout: layout, rooms: threeD ? MaketRoomInfo.all(plans: apartment.rooms, tasks: store.projectTasks, works: store.objectWorks) : [],
-                           threeD: threeD, selected: $selected, showChips: threeD, numbers: numbers, insets: insets)
-                .overlay { if !threeD { ApartmentNumbers(layout: layout, numbers: numbers, selected: selected, insets: insets) } }
+            if let flight {
+                PuzzleFlightView(flight: flight, share: landed, insets: insets).transition(.opacity)
+            } else {
+                MaketModelView(layout: layout, rooms: threeD ? MaketRoomInfo.all(plans: apartment.rooms, tasks: store.projectTasks, works: store.objectWorks) : [],
+                               threeD: threeD, selected: $selected, showChips: threeD, numbers: numbers, insets: insets, gaps: marks) { id in gap = gaps.first { $0.id == id } }
+                    .overlay { if !threeD { ApartmentNumbers(layout: layout, numbers: numbers, selected: selected, insets: insets) } }
+                    .transition(.opacity)
+            }
             MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", nil)])
         }
         .frame(height: 330)
         .animation(.snappy, value: threeD)
     }
 
-    private func floors(_ summary: ApartmentSummary, now: Int) -> some View {
-        MaketSegments(selection: Binding(get: { now }, set: { level = $0; selected = nil }),
-                      items: summary.floors.map { ($0.level, MaketLayout.floorTitle($0.level), nil) }, fill: true)
+    /// Весь дом: разведите пальцы — этажи разлетаются, коснитесь комнаты — войдите в неё.
+    private func whole(_ summary: ApartmentSummary) -> some View {
+        MaketFloorsView(plans: apartment.rooms, levels: summary.floors.map(\.level), selected: $selected,
+                        insets: EdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8), spread: $spread)
+            .frame(height: 400)
+            .overlay(alignment: .bottomTrailing) {
+                Button {
+                    Haptics.tap()
+                    withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { spread = spread < 0.5 ? 1 : 0 }
+                } label: {
+                    Label(spread < 0.5 ? "Раскрыть этажи" : "Собрать дом", systemImage: spread < 0.5 ? "arrow.up.and.down" : "arrow.down.and.line.horizontal.and.arrow.up")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 14).frame(minHeight: 44).glassPanel(in: MaketPlate(), chip: true)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+            }
+    }
+
+    /// «Весь дом» в переключателе этажей.
+    private static let wholeHouse = -99
+
+    private func floors(_ summary: ApartmentSummary, now: Int, house: Bool) -> some View {
+        let all: [(Int, String, String?)] = summary.floors.map { ($0.level, MaketLayout.floorTitle($0.level), nil) }
+        return MaketSegments(selection: Binding(get: { now }, set: { level = $0 == Self.wholeHouse ? nil : $0; selected = nil }),
+                             items: (house ? [(Self.wholeHouse, "Весь дом", nil)] : []) + all, fill: true)
+    }
+
+    // MARK: Комнаты прилипают
+
+    /// Комнаты, снятые по одной, — на свои места. Уверены — складываем сразу (это можно отменить), нет — предлагаем.
+    private func puzzle() async {
+        offer = nil
+        let rooms = apartment.rooms, key = FlatPuzzle.key(rooms)
+        guard isWhole, rooms.count > 1, rooms.count <= 24, !FlatMemory.declined(key) else { return }
+        let box = HouseBuildBox(value: rooms)
+        let found = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: FlatPuzzle.solve(box.value)) }.value.value
+        guard !Task.isCancelled, let found, found.joined > 1 else { return }
+        // Своим делом: набор комнат сейчас изменится, и эта задача закончится, а полёт должен долететь.
+        if found.isSure { Task { await join(found) } } else { withAnimation(.snappy) { offer = found } }
+    }
+
+    private func join(_ result: FlatPuzzle.Result) async {
+        let from = MaketLayout.cached(apartment.rooms, level: level ?? 0)
+        withAnimation(.snappy) { offer = nil; threeD = true }
+        store.joinRooms(result)
+        let ids = Set(result.rooms.map(\.id))
+        let to = MaketLayout.cached(store.floorPlans.filter { ids.contains($0.id) }, level: level ?? 0)
+        Haptics.success()
+        guard !still, from.rooms.count > 1 else { return }
+        landed = 0
+        flight = PuzzleFlight(from: from, to: to, doors: result.doors)
+        withAnimation(.linear(duration: 1.7)) { landed = 1 }
+        try? await Task.sleep(for: .milliseconds(1750))
+        withAnimation(.easeInOut(duration: 0.35)) { flight = nil }
+    }
+
+    private func joinCard(_ result: FlatPuzzle.Result) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: String(format: "Комнаты складываются: %lld из %lld".tr, result.joined, result.rooms.count)).font(.headline).foregroundStyle(Theme.ink)
+            Text(result.loose.isEmpty ? "Двери и стены сошлись не везде — посмотрите, всё ли на месте." : "Остальные встанут рядом — их подвинете пальцем на плане.").font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            MaketButtonRow {
+                MaketButton(title: "Сложить", icon: "puzzlepiece", primary: false, fill: true) { Task { await join(result) } }
+                MaketButton(title: "Не надо", primary: false, fill: true) {
+                    FlatMemory.decline(FlatPuzzle.key(apartment.rooms))
+                    withAnimation(.snappy) { offer = nil }
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .transition(.opacity)
+    }
+
+    // MARK: Чего не хватает
+
+    private func gapsKey(_ floor: ApartmentSummary.Floor?) -> String { FlatPuzzle.key(apartment.rooms) + "#\(floor?.level ?? Self.wholeHouse)" }
+
+    private func findGaps(_ floor: ApartmentSummary.Floor?) async {
+        gaps = []
+        guard apartment.isGrouped, let floor else { return }
+        let box = HouseBuildBox(value: apartment.rooms.map { HouseAssembly.Room(plan: $0) }), shown = floor.level
+        let found = await Task.detached(priority: .userInitiated) { FlatPuzzle.gaps(box.value, level: shown) }.value
+        guard !Task.isCancelled else { return }
+        withAnimation(.snappy) { gaps = found.filter { !FlatMemory.declined(gapMark($0)) }.prefix(3).map { $0 } }
+    }
+
+    /// Дыра этой квартиры: у другой с таким же номером она своя.
+    private func gapMark(_ gap: FlatPuzzle.Gap) -> String { apartment.id.uuidString.prefix(8) + gap.id }
+
+    /// На макете — в его координатах.
+    private var marks: [MaketGap] {
+        guard !gaps.isEmpty else { return [] }
+        let place = HouseAssembly.layoutTransform(apartment.rooms)
+        return gaps.map { MaketGap(id: $0.id, outline: $0.outline.map(place.apply), title: String(format: "Здесь %@?".tr, $0.guess.tr.lowercased())) }
+    }
+
+    private func gapTitle(_ gap: FlatPuzzle.Gap) -> String { String(format: "Похоже, здесь %@, %@".tr, gap.guess.tr.lowercased(), Units.area(gap.area, digits: 0)) }
+
+    @ViewBuilder private func gapAnswers(_ gap: FlatPuzzle.Gap) -> some View {
+        Button("Снять за минуту") { RoomRetaking.shared.stop(); open(.scanRoom) }
+        Button("Добавить без съёмки, примерно") {
+            if store.fillGap(gap, home: apartment) != nil { Haptics.success() }
+        }
+        Button("Здесь ничего нет") {
+            FlatMemory.decline(gapMark(gap))
+            withAnimation(.snappy) { gaps.removeAll { $0.id == gap.id } }
+        }
+        Button("Отмена", role: .cancel) {}
     }
 
     /// Комнаты коснулись на макете: что это за комната и как её открыть.
     private func picked(_ room: ApartmentSummary.Room) -> some View {
-        HStack(spacing: 12) {
-            MaketRoomPicture(planID: room.id).frame(width: 72, height: 56).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: room.name.tr + " · " + Units.area(room.area)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(room.step.short.tr).font(.subheadline).foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                MaketRoomPicture(planID: room.id).frame(width: 72, height: 56).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: room.name.tr + " · " + Units.area(room.area)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(room.step.short.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            MaketButton(title: "Открыть комнату", primary: false) { open(.room(room.id)) }
+            MaketButtonRow {
+                MaketButton(title: "Войти", icon: "figure.walk", primary: false, fill: true) { open(.walkRoom(room.id)) }
+                MaketButton(title: "Открыть комнату", primary: false, fill: true) { open(.room(room.id)) }
+            }
         }
         .padding(12).softCard()
         .transition(.opacity.combined(with: .move(edge: .top)))

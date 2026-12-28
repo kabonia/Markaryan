@@ -347,6 +347,7 @@ enum ScreenshotRoute {
         } else if route == "scan-review" { ScanReviewDemoView()
         } else if route == "room-scan" { RoomScanView()
         } else if route == "ar-measure" { ARMeasureView()
+        } else if route == "room-ready" || route == "flat-ready" || route == "flat-floors" { ReadyDemoRoute(kind: route)
         } else if route.hasPrefix("measure-") { MeasureDemoRoute(kind: String(route.dropFirst(8)))
         } else if route.hasPrefix("level") { LevelView.shot(String(route.dropFirst(5).drop { $0 == "-" }))
         } else if route == "voice" || route.hasPrefix("maket-voice") || NikaShot.states.contains(route) {
@@ -1544,6 +1545,34 @@ private struct SelfTestReport: View {
     }
 }
 #endif
+
+/// После съёмки, для снимков: `room-ready` — комната и четыре картинки «что дальше», `flat-ready` — то же про квартиру,
+/// `flat-floors` — этажи разведены.
+private struct ReadyDemoRoute: View {
+    let kind: String
+    @EnvironmentObject private var store: AppStore
+    @State private var selected: UUID?
+    @State private var spread = 1.0
+
+    /// Два этажа из одного: у примера этаж один.
+    private var floors: [FloorPlan] {
+        let rooms = store.floorPlans
+        return rooms + rooms.prefix(3).map { plan in
+            var upper = plan
+            upper.id = UUID()
+            upper.level = 1
+            return upper
+        }
+    }
+
+    var body: some View {
+        switch kind {
+        case "flat-ready": RoomReadyView(rooms: store.floorPlans.map(\.id)) { _ in }
+        case "flat-floors": MaketFloorsView(plans: floors, levels: [0, 1], selected: $selected, spread: $spread).screenBackground()
+        default: RoomReadyView(rooms: store.floorPlans.prefix(1).map(\.id)) { _ in }
+        }
+    }
+}
 
 /// Обмер без камеры, для снимков: `measure-floor` (углы пола), `measure-ruler`, `measure-finish` (проверка комнаты),
 /// `measure-retake`, `measure-result-floor`, `measure-result-wall`, `measure-result-length`.
