@@ -78,9 +78,11 @@ check(!hold.take(corner) && hold.held?.kind == .edge && hold.take(corner) && hol
 
 // Успевает 8 раз в секунду.
 let busy = shot { x, y in 128 + 60 * sin(x * 0.9) * sin(y * 0.8) + (x > 50 ? 40 : 0) }
-let began = Date()
+// Время процессора, а не часы на стене: соседние тесты замер не портят.
+let began = clock()
 for _ in 0..<50 { _ = find(busy) }
-check(Date().timeIntervalSince(began) / 50 < 0.02, "one look takes \(Date().timeIntervalSince(began) / 50) s")
+let look = Double(clock() - began) / Double(CLOCKS_PER_SEC) / 50
+check(look < 0.02, "one look takes \(look) s")
 
 print(failures == 0 ? "Edge snap: OK" : "Edge snap: \(failures) failures")
 exit(failures == 0 ? 0 : 1)

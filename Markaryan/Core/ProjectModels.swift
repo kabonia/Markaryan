@@ -784,6 +784,8 @@ extension ProjectWorkspace {
         static let ownPrice = "ownPrice:", networks = "networks", wall = "wall:", prep = "prep:", moveIn = "moveIn"
         /// То же: фото места у задачи, когда закончили работу и сколько сохнет, удержание в акте, новый срок и неустойка по договору.
         static let photo = "photo:", doneAt = "doneAt:", dryDays = "dryDays:", hold = "hold:", extended = "extended:", held = "held:"
+        /// И ещё: где на стене висит метка замечания, что сказало сравнение двух фото и какие работы человек делает сам.
+        static let spot = "spot:", photoCheck = "photoCheck:", ownHands = "ownHands"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -861,6 +863,7 @@ extension ProjectWorkspace {
         if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
         if old.priceSettings?.networks != priceSettings?.networks { touch(SyncKey.networks, at: now) }
+        if old.priceSettings?.ownHands != priceSettings?.ownHands { touch(SyncKey.ownHands, at: now) }
         recordList(SyncKey.ownWork, from: old.priceSettings?.ownWorks ?? [], to: priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }, at: now)
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
         if old.works != works {
@@ -894,6 +897,8 @@ extension ProjectWorkspace {
         recordList(WorksKey.remark, from: old.remarks, to: new.remarks, key: { $0.id.uuidString }, at: now)
         recordField(SyncKey.prep, from: old.schedule, to: new.schedule, \.prep, at: now)
         recordField(SyncKey.wall, from: old.remarks, to: new.remarks, \.wall, at: now)
+        recordField(SyncKey.spot, from: old.remarks, to: new.remarks, \.spot, at: now)
+        recordField(SyncKey.photoCheck, from: old.remarks, to: new.remarks, \.photoCheck, at: now)
         recordField(SyncKey.doneAt, from: old.schedule, to: new.schedule, \.doneAt, at: now)
         recordField(SyncKey.dryDays, from: old.schedule, to: new.schedule, \.dryDays, at: now)
         recordField(SyncKey.hold, from: old.acts, to: new.acts, \.hold, at: now)
@@ -1085,6 +1090,7 @@ extension ProjectWorkspace {
             out.priceSettings = remote.priceSettings ?? local.priceSettings
         }
         out.priceSettings?.networks = known(SyncKey.networks, local.priceSettings?.networks, remote.priceSettings?.networks)
+        out.priceSettings?.ownHands = known(SyncKey.ownHands, local.priceSettings?.ownHands, remote.priceSettings?.ownHands)
         // Свои работы — построчно: один добавил строку, другой в это время сменил уровень ремонта — остаётся и то, и другое.
         let ownWorks = list(SyncKey.ownWork, local.priceSettings?.ownWorks ?? [], remote.priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }) { _, r in r }
         out.priceSettings?.ownWorks = ObjectOwnWork.onePerWall(ownWorks) { stamps[SyncKey.ownWork + $0.id.uuidString] ?? .distantPast }
@@ -1097,7 +1103,12 @@ extension ProjectWorkspace {
         let book = WorksMerge(localStamps: localStamps, remoteStamps: remoteStamps, deleted: deleted).merge(local.works, remote.works)
         out.works = book.works
         if var works = out.works {
-            for index in works.remarks.indices { works.remarks[index].wall = field(SyncKey.wall, works.remarks[index], local.works?.remarks, remote.works?.remarks, \.wall) }
+            for index in works.remarks.indices {
+                let item = works.remarks[index], mine = local.works?.remarks, theirs = remote.works?.remarks
+                works.remarks[index].wall = field(SyncKey.wall, item, mine, theirs, \.wall)
+                works.remarks[index].spot = field(SyncKey.spot, item, mine, theirs, \.spot)
+                works.remarks[index].photoCheck = field(SyncKey.photoCheck, item, mine, theirs, \.knownCheck) ?? ""
+            }
             for index in works.schedule.indices {
                 let item = works.schedule[index], mine = local.works?.schedule, theirs = remote.works?.schedule
                 works.schedule[index].prep = field(SyncKey.prep, item, mine, theirs, \.knownPrep) ?? []

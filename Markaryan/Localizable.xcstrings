@@ -492648,6 +492648,903 @@
           }
         }
       }
+    },
+    "Мастер делает только то, что в списке. Вы принимаете и платите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contractor does only what is on the list. You accept the work and pay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El profesional hace solo lo que está en la lista. Usted acepta el trabajo y paga."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅只做清单上的活。您验收并付款。"
+          }
+        }
+      }
+    },
+    "Приведёт помощников — за их работу отвечает сам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If they bring helpers, they answer for the helpers' work."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si trae ayudantes, responde por el trabajo de ellos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅带帮手来，帮手的活由师傅负责。"
+          }
+        }
+      }
+    },
+    "Сделал лишнее без вашего согласия — платить за это не нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra work done without your consent does not have to be paid for."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que haga de más sin su consentimiento no hay que pagarlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未经您同意多做的活，不用付钱。"
+          }
+        }
+      }
+    },
+    "Делать нужно ровно и по нормам: их и проверяют на приёмке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The work must be straight and to standard: that is what you check at acceptance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El trabajo debe quedar recto y según las normas: eso se comprueba en la recepción."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活要做得平直、符合标准：验收时查的就是这些。"
+          }
+        }
+      }
+    },
+    "По этим дням видно, опоздал мастер или нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These dates show whether the contractor is late."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con estas fechas se ve si el profesional se retrasó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看这些日期就知道师傅有没有拖延。"
+          }
+        }
+      }
+    },
+    "Задержали деньги или материалы вы — срок сдвигается, мастер не виноват.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you delay the money or materials, the deadline moves and the contractor is not at fault."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si usted retrasa el dinero o los materiales, el plazo se mueve y el profesional no tiene la culpa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果是您拖延了付款或材料，工期顺延，师傅没有责任。"
+          }
+        }
+      }
+    },
+    "«Не успеваю» — ещё не новый срок. Новый — только с вашим письменным «да».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“I won't make it” is not a new deadline. A new one needs your written “yes”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«No llego a tiempo» no es un plazo nuevo. El nuevo necesita su «sí» por escrito."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“来不及了”不等于新工期。只有您书面同意，新工期才算数。"
+          }
+        }
+      }
+    },
+    "Мастер сказал «готово» — у вас есть %@, чтобы прийти и проверить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once the contractor says “done”, you have %@ to come and check."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando el profesional dice «listo», usted tiene %@ para venir y revisar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅说“做好了”后，您有 %@ 的时间来检查。"
+          }
+        }
+      }
+    },
+    "Нашли недоделку — исправит бесплатно за %@. Не исправил — можно заплатить меньше.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you find a flaw, it is fixed free of charge within %@. If not, you may pay less."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si encuentra un defecto, lo corrige gratis en %@. Si no lo corrige, puede pagar menos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现毛病，师傅在 %@ 内免费修好。没修好，可以少付钱。"
+          }
+        }
+      }
+    },
+    "Подпись пальцем на телефоне — настоящая подпись.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A signature drawn with a finger on the phone is a real signature."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La firma con el dedo en el teléfono es una firma de verdad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指在手机上签的名也是正式签名。"
+          }
+        }
+      }
+    },
+    "Трубы и провода вы увидите до того, как их закроют. Фото останутся у вас.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You will see the pipes and wires before they are covered. The photos stay with you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verá las tuberías y los cables antes de que los tapen. Las fotos se quedan con usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水管和电线封起来之前您会看到，照片也留给您。"
+          }
+        }
+      }
+    },
+    "Отвалится плитка или треснет шов в эти %@ — переделает бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If a tile falls off or a joint cracks within %@, it is redone free of charge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si en %@ se cae un azulejo o se agrieta una junta, lo rehace gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 内瓷砖脱落或接缝开裂，免费返工。"
+          }
+        }
+      }
+    },
+    "Сломали сами или чинил кто‑то другой — гарантии нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you broke it yourself or someone else repaired it, there is no warranty."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si lo rompió usted o lo reparó otra persona, no hay garantía."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己弄坏的或别人修过的，不在保修范围内。"
+          }
+        }
+      }
+    },
+    "Что‑то забыли записать — закон всё равно вас защищает.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If something was left out, the law still protects you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si se olvidó anotar algo, la ley le protege igualmente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "就算漏写了什么，法律仍然保护您。"
+          }
+        }
+      }
+    },
+    "Сумма за опоздание не названа: получить её будет сложнее.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sum is set for being late: it will be harder to claim one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se fijó una suma por retraso: será más difícil cobrarla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有写明拖延赔多少：到时会更难要到。"
+          }
+        }
+      }
+    },
+    "Опоздал на день — минус %1$@ из оплаты. Больше %2$@ удержать нельзя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each day late takes %1$@ off the payment. No more than %2$@ can be withheld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada día de retraso resta %1$@ del pago. No se puede retener más de %2$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每拖一天，从工钱里扣 %1$@。最多只能扣 %2$@。"
+          }
+        }
+      }
+    },
+    "Передумали — расстаться можно в любой день. Платите только за сделанное.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you change your mind, you can part ways any day. You pay only for what is done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si cambia de idea, puede terminar cualquier día. Paga solo lo hecho."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改主意了，随时可以终止。只付已做完的部分。"
+          }
+        }
+      }
+    },
+    "Не пришёл вовремя или явно не успевает — можно взять другого.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If they do not start on time or clearly will not finish, you can hire someone else."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si no empieza a tiempo o claramente no llega, puede contratar a otro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没按时来或明显来不及，可以换人。"
+          }
+        }
+      }
+    },
+    "Не платите дольше 10 дней после напоминания — мастер может уйти.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you do not pay within 10 days of a reminder, the contractor may leave."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si no paga en 10 días tras el recordatorio, el profesional puede irse."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒后超过 10 天不付款，师傅可以离开。"
+          }
+        }
+      }
+    },
+    "Расстались — посчитали сделанное. Лишний аванс, ключи и материалы возвращаются вам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you part ways, the finished work is counted. Extra advance, keys and materials come back to you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al terminar se cuenta lo hecho. El anticipo sobrante, las llaves y los materiales vuelven a usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终止时结算已做的活。多付的预付款、钥匙和材料都退还给您。"
+          }
+        }
+      }
+    },
+    "Договорились в переписке — это считается.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you agree on in messages counts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo acordado por mensajes cuenta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在聊天里说定的也算数。"
+          }
+        }
+      }
+    },
+    "Сначала пробуете решить миром, потом суд.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First you try to settle it peacefully, then the court."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero se intenta resolver por las buenas; después, el tribunal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先协商解决，不行再上法院。"
+          }
+        }
+      }
+    },
+    "Паспорт и телефон друг друга никому не показываете.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neither of you shows the other's ID or phone number to anyone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguno muestra a nadie el documento ni el teléfono del otro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双方都不向别人透露对方的证件和电话。"
+          }
+        }
+      }
+    },
+    "Работает со дня подписи. По одному экземпляру каждому.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It takes effect on the day it is signed. One copy for each of you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vale desde el día de la firma. Un ejemplar para cada uno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自签字之日起生效。双方各一份。"
+          }
+        }
+      }
+    },
+    "О чём не написали, решает закон о подряде.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything not written here is decided by contract law."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que no está escrito lo decide la ley de obras."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有写明的事项，按承揽法律处理。"
+          }
+        }
+      }
+    },
+    "Посреди ремонта цена не вырастет: только если вы оба это подпишете.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price will not go up mid-project unless you both sign for it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio no subirá a mitad de la reforma, salvo que ambos lo firmen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修中途不会涨价，除非双方都签字同意。"
+          }
+        }
+      }
+    },
+    "Платите за работу. Плитку, клей и краску покупаете сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You pay for the labour. You buy the tiles, adhesive and paint yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paga la mano de obra. Los azulejos, la cola y la pintura los compra usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您付工钱。瓷砖、胶和涂料自己买。"
+          }
+        }
+      }
+    },
+    "Материалы уже в этой цене: отдельно за них не платите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials are included in this price: you do not pay for them separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los materiales ya están en este precio: no se pagan aparte."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料已包含在价格里，不用另外付。"
+          }
+        }
+      }
+    },
+    "За материалы платите отдельно и только по чекам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You pay for materials separately and only against receipts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los materiales se pagan aparte y solo con recibos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料另付，而且只凭小票付。"
+          }
+        }
+      }
+    },
+    "Платите после приёмки, а не вперёд.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You pay after acceptance, not in advance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paga después de la recepción, no por adelantado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收后付款，不预付。"
+          }
+        }
+      }
+    },
+    "Вперёд отдаёте %@, остальное — когда сделано.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You pay %@ in advance and the rest when it is done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adelanta %@ y paga el resto cuando esté hecho."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预付 %@，其余做完再付。"
+          }
+        }
+      }
+    },
+    "Берите чек или расписку: так видно, что вы заплатили.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a receipt or a written note: it shows that you paid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pida un recibo o un justificante: así consta que pagó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要小票或收条：这样能证明您付过钱。"
+          }
+        }
+      }
+    },
+    "Мастер заранее говорит, что купить. Остатки — ваши.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contractor tells you in advance what to buy. Leftovers are yours."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El profesional avisa con antelación qué comprar. Lo que sobre es suyo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅提前告诉您要买什么。剩下的归您。"
+          }
+        }
+      }
+    },
+    "Материалы покупает мастер и отвечает, если они плохие. Чеки можно попросить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contractor buys the materials and answers for bad ones. You may ask for receipts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El profesional compra los materiales y responde si son malos. Puede pedirle los recibos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料由师傅买，质量不好由他负责。您可以要小票。"
+          }
+        }
+      }
+    },
+    "Мастер покупает по вашему списку и отдаёт чеки. Остатки — ваши.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contractor buys from your list and hands over the receipts. Leftovers are yours."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El profesional compra según su lista y entrega los recibos. Lo que sobre es suyo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅按您的清单买，并交出小票。剩下的归您。"
+          }
+        }
+      }
+    },
+    "Мусор мастер вывозит сам, за это доплачивать не нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contractor takes the rubbish away at no extra cost."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El profesional se lleva los escombros sin coste extra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾由师傅运走，不用另外付钱。"
+          }
+        }
+      }
+    },
+    "Мусор мастер складывает в мешки, вывозите вы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contractor bags the rubbish, you take it away."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El profesional mete los escombros en sacos; se los lleva usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅把垃圾装袋，由您运走。"
+          }
+        }
+      }
+    },
+    "Залил соседей или поцарапал лифт — платит мастер.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If they flood the neighbours or scratch the lift, the contractor pays."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si inunda a los vecinos o raya el ascensor, paga el profesional."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漏水淹到邻居或刮坏电梯，由师傅赔。"
+          }
+        }
+      }
+    },
+    "Приехать и посмотреть можно в любой день.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can come and look on any day."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede venir a mirar cualquier día."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任何一天都可以来看。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -293,6 +293,8 @@ struct Remark: Codable, Identifiable, Equatable {
     var fixNote: String = ""
     /// Что сказало сравнение двух фото («Скола больше нет»): за него заплачено, оно остаётся с этой попыткой.
     var photoCheck: String = ""
+    /// Для обмена между телефонами: пусто — значит, не знаем.
+    var knownCheck: String? { photoCheck.isEmpty ? nil : photoCheck }
     /// Проверка, которая нашла это замечание (`AcceptanceCheck.id`); nil — записали руками.
     var checkID: UUID?
     /// История: возвраты с их фото не пропадают, даже если мастер переделывал несколько раз.

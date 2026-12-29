@@ -75,7 +75,10 @@ check((10_000...90_000).contains(heat(gasblock)), "дом 120 м² на газе
 // Забор по линии пальцем: дрожь уходит, угол остаётся, ворота и калитка встают на длинной стороне.
 typealias Spot = FenceLine.Spot
 var fence = FenceLine()
-let shaky = (0...100).map { Spot(x: Double($0) * 0.2, y: sin(Double($0)) * 0.1) } + (1...50).map { Spot(x: 20 + cos(Double($0)) * 0.08, y: Double($0) * 0.2) }
+// Две части по отдельности: одним выражением компилятор под нагрузкой не укладывается во время.
+let along: [Spot] = (0...100).map { step in Spot(x: Double(step) * 0.2, y: sin(Double(step)) * 0.1) }
+let across: [Spot] = (1...50).map { step in Spot(x: 20 + cos(Double(step)) * 0.08, y: Double(step) * 0.2) }
+let shaky = along + across
 check(fence.add(shaky) && fence.runs[0].count == 3 && abs(fence.length - 30) < 0.4, "двадцать и десять метров, один угол: \(fence.runs[0]) \(fence.length)")
 check(!fence.add([Spot(x: 0, y: 0), Spot(x: 0.3, y: 0)]) && fence.runs.count == 1, "короткий мазок — не забор")
 let parts = fence.pieces(gates: 1, wickets: 1)
