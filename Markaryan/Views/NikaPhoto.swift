@@ -43,7 +43,8 @@ import UIKit
 
     private func took(_ image: UIImage?) {
         guard let image else { return }
-        NikaDraft.shared.photo = NikaPhotos.fitted(image)
+        let box = HouseBuildBox(value: image)
+        Task { NikaDraft.shared.photo = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: NikaPhotos.fitted(box.value)) }.value.value }
     }
 }
 

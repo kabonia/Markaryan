@@ -128,7 +128,7 @@ for plan in [bath, kitchen, garage] {
     check(!quote.isEmpty && quote.works.typical > 0 && quote.materials.typical > 0 && quote.plainRooms == 1, "\(plan.name): сумма есть и без дизайна")
     check(quote.furniture == 0, "\(plan.name): приборы обычной отделки — не мебель человека")
     let groups = Set(quote.groups.map(\.group))
-    check(groups.isSuperset(of: ["Черновые работы", "Электрика", "Полы", "Стены", "Потолок", "Плинтус"]) && !groups.contains("Мебель"), "\(plan.name): что вошло \(groups)")
+    check(groups.isSuperset(of: (plan.name == "Санузел" ? [] : ["Плинтус"]) + ["Черновые работы", "Электрика", "Полы", "Стены", "Потолок"]) && !groups.contains("Мебель"), "\(plan.name): что вошло \(groups)")
 }
 let bathQuote = RepairQuote.make([RepairQuote.room(bath)], options: turnkey())
 check(bathQuote.groups.contains { $0.group == "Сантехника" } && bathQuote.missing.contains(.fixtures), "санузел: сантехник в сумме, ванна и унитаз — нет")
@@ -192,14 +192,17 @@ if let floor = priced.estimate.lines.first(where: { $0.code == "finish.laminate"
 
 // MARK: Что не вошло
 
-let usual = RepairQuote.make(flatRooms, options: options(ObjectPriceSettings()))
+var finishOnly = ObjectPriceSettings()
+finishOnly.includeRough = false; finishOnly.includeElectrics = false; finishOnly.includePlumbing = false; finishOnly.includeLogistics = false
+let usual = RepairQuote.make(flatRooms, options: options(finishOnly))
 check(usual.missing == [.furniture, .fixtures, .openings, .rough, .electrics, .plumbing, .logistics] && !usual.isTurnkey, "только отделка: \(usual.missing)")
 check(flat.missing == [.furniture, .fixtures, .openings, .demolition], "под ключ: \(flat.missing)")
 check(flat.missingText == "Не вошло: мебель и техника, ванна, унитаз и раковина, новые окна и двери, снятие старой отделки", flat.missingText ?? "nil")
 check(RepairQuote.missingText([]) == nil, "вошло всё — строки нет")
-check(RepairQuote.missing(in: ObjectPriceSettings()) == [.rough, .electrics, .plumbing, .logistics], "смета студии по умолчанию")
-check(RepairQuote.missingText(RepairQuote.missing(in: ObjectPriceSettings())) == "Не вошло: черновые работы, электрика, работа сантехника, вывоз мусора", "подпись под сметой студии")
-var added = ObjectPriceSettings()
+check(RepairQuote.missing(in: ObjectPriceSettings()).isEmpty, "ничего не убирали — вошло всё")
+check(RepairQuote.missing(in: finishOnly) == [.rough, .electrics, .plumbing, .logistics], "убрали сами")
+check(RepairQuote.missingText(RepairQuote.missing(in: finishOnly)) == "Не вошло: черновые работы, электрика, работа сантехника, вывоз мусора", "подпись под сметой студии")
+var added = finishOnly
 RepairQuote.include(RepairQuote.missing(in: added) + [.furniture], in: &added)
 check(added.includeRough == true && added.includeElectrics == true && added.includePlumbing == true && added.includeLogistics == true && RepairQuote.missing(in: added).isEmpty, "«Добавить»")
 var refused = ObjectPriceSettings()
@@ -292,6 +295,54 @@ do {
     check((try? JSONEncoder().encode(spec)).flatMap { try? JSONDecoder().decode(WindowSpec.self, from: $0) } == spec, "своя цена сохраняется")
 }
 
+// MARK: Одна смета на всех экранах
+
+do {
+    let apartment = RepairQuote.rooms(.flat, area: 55), whole = RepairQuote.make(apartment, options: turnkey())
+    // Настройки не трогали — тот же ремонт «под ключ», а не одна отделка.
+    let untouched = RepairQuote.make(apartment, options: options(ObjectPriceSettings()))
+    check(untouched == whole && untouched.isTurnkey, "настроек нет — под ключ: \(untouched.estimate.total) и \(whole.estimate.total)")
+    // Срок — со всеми этапами: одна стяжка сохнет дольше 11 дней.
+    let days = WorkSchedule.make(untouched.estimate, crewSize: 2)
+    check(Set(days.stages.map(\.stage)).isSuperset(of: [.rough, .electrical, .plumbing, .finish]) && days.calendarDays > 40, "срок по смете под ключ: \(days.calendarDays) дн.")
+    var noElectrics = ObjectPriceSettings()
+    noElectrics.includeElectrics = false
+    check(RepairQuote.missingText(RepairQuote.make(apartment, options: options(noElectrics)).missingWorks)?.contains("электрика") == true, "убрали электрику — под сроком это сказано")
+
+    // Студия: та же сумма, мебель — рядом. Комнаты без дизайна посчитаны и там.
+    let plans = flatRooms.map(\.plan)
+    var all = turnkey()
+    all.objectRooms = Set(plans.map(\.id))
+    let object = RepairQuote.make(plans.map { RepairQuote.room($0) }, options: all)
+    let studio = RepairQuote.studio(plans.map { (plan: $0, proposal: $0.chosenProposal) }, options: all)
+    check(studio == object && near(studio.furnished.repair, object.estimate.total, 0.01), "студия и «Смета» — одно число")
+    check(studio.goods.furniture > 0 && near(studio.furnished.total - studio.furnished.repair, studio.furniture, 0.01) && !studio.missingBesideGoods.contains(.furniture), "мебель — отдельно")
+    let one = RepairQuote.studio([(plan: living, proposal: living.chosenProposal)], options: all), page = RepairQuote.make([RepairQuote.room(living)], options: all, whole: false)
+    check(one == page && one.missing.contains(.shared), "открыта одна комната — сумма её страницы: \(one.estimate.total) и \(page.estimate.total)")
+    check(one.roomSums.map(\.total) == object.roomSums.filter { $0.id == living.id }.map(\.total) && one.roomSums.first?.total == one.total.typical, "и её строка в квартире")
+
+    // Договор и график берут те же комнаты: работ ровно столько, сколько в смете, и без дизайна тоже.
+    let bare = RepairQuote.make([RepairQuote.room(bath), RepairQuote.room(kitchen)], options: turnkey())
+    let contract = StudioEstimate.make([bath, kitchen].map { plan in (plan: plan, proposal: Optional(RepairQuote.room(plan).design)) }, options: options(ObjectPriceSettings()))
+    check(near(contract.lines.filter { $0.labor >= 1 }.reduce(0) { $0 + $1.labor }, bare.estimate.works, 1), "работы договора — работы сметы")
+
+    // Округление одно: на экране и в сохранённой смете.
+    for area in stride(from: 18.0, through: 120, by: 1) {
+        let quote = RepairQuote.make(RepairQuote.rooms(.flat, area: area), options: turnkey())
+        check(MoneyText.short(quote.total.typical) == MoneyText.short(quote.estimate.total), "\(area) м²: \(MoneyText.short(quote.total.typical)) и \(MoneyText.short(quote.estimate.total))")
+        check(quote.works.low <= quote.works.typical && quote.works.typical <= quote.works.high && quote.materials.low <= quote.materials.typical && quote.materials.typical <= quote.materials.high, "\(area) м²: края по порядку")
+    }
+
+    // Своя работа из прайса — тем же материалом, что строка сметы: город, уровень ремонта и «от и до».
+    for tier in WorkTier.allCases {
+        let settings = turnkey(tier, city: "Воронеж", region: "Воронежская область"), pricer = WorkPricer(tier: settings.tier, laborFactor: settings.laborFactor, materialsFactor: settings.materialsFactor, overrides: [:])
+        let code = "rough.waterproofing", id = UUID()
+        let line = pricer.line(WorkQuantity(code: code, quantity: 10), id: "a", roomID: id, room: "")!
+        let added = pricer.line(ObjectOwnWork.priced(WorksPriceBook.rate(code)!, quantity: 10, room: id), roomID: id, room: "")!
+        check(near(line.material, added.material, 0.001) && near(line.labor, added.labor, 0.001) && added.materialRange == line.materialRange, "\(tier): своя \(added.material), в смете \(line.material)")
+    }
+}
+
 // MARK: Свои работы: из прайса и вписанные — в комнате, в квартире, в предложении, графике и бюджете
 
 do {
@@ -356,17 +407,94 @@ do {
     let before = room(settings), walls = before.estimate.lines.first { $0.id.hasSuffix("-walls") }!, putty = before.estimate.lines.first { $0.code == "finish.putty.paint" }!
     check(settings.put(.wall(0, of: kitchen, title: "Кабанчик белый 10×20", area: 8, cost: 10_400, code: "finish.tile.wall")), "плитка на стену А")
     let after = room(settings), tile = after.estimate.lines.first { $0.ownWork != nil }!
-    check(tile.group == "Стены" && tile.quantity == 8 && near(tile.material, 10_400, 0.01) && near(tile.labor, 8 * 2_000, 0.01), "плитка — в «Стенах»: материал по упаковкам, работа по расценке: \(tile)")
+    check(tile.group == "Стены" && tile.quantity == 8 && near(tile.material, 10_400, 0.01) && near(tile.labor, 8 * 2_400, 0.01), "плитка — в «Стенах»: материал по упаковкам, работа по расценке: \(tile)")
     check(near(after.estimate.lines.first { $0.id == walls.id }!.quantity, walls.quantity - 8, 0.01), "эти 8 м² больше не красим")
     check(near(after.estimate.lines.first { $0.code == "finish.putty.paint" }!.quantity, putty.quantity - 8, 0.01), "и под покраску не шпаклюем")
     let perWall = walls.total / walls.quantity, perPutty = putty.total / putty.quantity
-    check(near(after.estimate.total - before.estimate.total, 10_400 + 16_000 - 8 * (perWall + perPutty), 0.5), "сумма комнаты изменилась ровно на разницу")
+    check(near(after.estimate.total - before.estimate.total, 10_400 + 19_200 - 8 * (perWall + perPutty), 0.5), "сумма комнаты изменилась ровно на разницу")
     let first = settings.ownWorks![0].id
     check(settings.put(.wall(0, of: kitchen, title: "Краска шалфей", area: 8, cost: 3_450, code: "finish.paint")) && settings.ownWorks?.count == 1 && settings.ownWorks?[0].id == first, "другой материал на ту же стену заменяет прежний")
     check(near(room(settings).estimate.lines.first { $0.code == "finish.putty.paint" }!.quantity, putty.quantity, 0.01), "под краску шпаклёвка нужна")
     check(settings.put(.wall(1, of: kitchen, title: "Плитка", area: 500, cost: 1, code: "finish.tile.wall")) && room(settings).estimate.lines.first { $0.id == walls.id }!.quantity == 0, "площадь не уходит в минус")
     settings.ownWorks = nil
     check(room(settings) == before, "убрали — прежняя смета")
+}
+
+// MARK: Одна работа — одна цена, и ничего не забыто
+
+do {
+    func room(_ area: Double, _ kind: RoomKind) -> RepairQuote.Room {
+        let width = (area * 1.25).squareRoot()
+        let plan = FloorPlanBuilder.manual(name: kind == .bathroom ? "Санузел" : kind == .kitchen ? "Кухня" : "Гостиная", width: width, depth: area / width, window: kind != .bathroom)!
+        return RepairQuote.Room(plan: plan, design: RepairQuote.typicalDesign(for: plan, kind: kind), isPlain: true)
+    }
+    // Ставка отделки в смете — та же, что в «Прайсе работ» и калькуляторе.
+    let floors: [String?] = [nil, "oak-light", "oak", "walnut", "marble", "microcement", "tile-white", "tile-checker"], walls: [String?] = [nil, "wallpaper-linen", "tile-metro", "tile-square", "tile-marble", "brick-red", "panel-oak"]
+    for price in floors.map({ ($0, StudioPriceBook.floor($0), StudioPriceBook.floorCode($0)) }) + walls.map({ ($0, StudioPriceBook.walls(pattern: $0), StudioPriceBook.wallsCode($0)) }) {
+        check(near(price.1.labor, (WorksPriceBook.rate(price.2)!.typical * price.1.extra).rounded(), 0.01) && price.1.extra <= 1.15, "\(price.0 ?? "обычная"): работа \(price.1.labor) — по прайсу \(price.2)")
+    }
+    let laminate = RepairQuote.make([room(20, .living)], options: turnkey()).estimate.lines.first { $0.code == "finish.laminate" }!
+    check(near(laminate.labor / laminate.quantity, WorksPriceBook.price(CalculationKind.laminate.laborCode!).value, 0.01), "ламинат в смете и в калькуляторе")
+    check(StudioPriceBook.ceiling.labor >= WorksPriceBook.rate("finish.putty.paint")!.typical + WorksPriceBook.rate("finish.paint")!.typical, "потолок не дешевле таких же работ на стене")
+    // Цена города пришла — она в смете, с надбавкой за мрамор; своя цена — ровно как вписана.
+    var marble = RepairQuote.typicalDesign(for: kitchen)
+    marble.floor.pattern = "marble"
+    func floor(_ own: [String: WorkPriceOverride] = [:]) -> StudioEstimate.Line {
+        RepairQuote.make([RepairQuote.room(kitchen, design: marble)], options: turnkey(own: own)).estimate.lines.first { $0.id.hasSuffix("-floor") }!
+    }
+    WorksPriceBook.market = { $0 == "finish.tile.floor" ? 3_000 : nil }
+    check(near(floor().labor / floor().quantity, 3_450, 0.01) && floor().source == .market, "цена города в смете комнаты: \(floor().labor / floor().quantity)")
+    let mine = floor(["finish.tile.floor": WorkPriceOverride(code: "finish.tile.floor", title: "", unit: "м²", labor: 1_000)])
+    check(near(mine.labor / mine.quantity, 1_000, 0.01) && mine.source == .user, "своя цена — без надбавки")
+    WorksPriceBook.market = nil
+
+    // Санузел 4 м²: приборы у стен, розетки не теряются, выводы — по одному, плинтуса под плиткой нет, стены грунтуют и под плитку.
+    let bathRoom = room(4, .bathroom), bathQuote = RepairQuote.make([bathRoom], options: turnkey())
+    func line(_ code: String, _ quote: RepairQuote) -> StudioEstimate.Line? { quote.estimate.lines.first { $0.code == code } }
+    check(line("el.point", bathQuote)?.quantity == 4, "санузел: свет, выключатель, стиральная машина и розетка у зеркала — \(line("el.point", bathQuote)?.quantity ?? 0)")
+    check(line("pl.point", bathQuote)?.quantity == 12 && near(line("pl.point", bathQuote)?.total ?? 0, 34_800, 0.5), "12 выводов — 34 800 ₽: \(line("pl.point", bathQuote)?.total ?? 0)")
+    check(line("finish.skirting", bathQuote) == nil && line("finish.skirting", RepairQuote.make([room(10, .kitchen)], options: turnkey())) != nil, "плинтус — на кухне, а не под плиткой")
+    let works = RoomWorks.suggested(for: .bathroom), s = RoomMaterials.surfaces(bathRoom.plan)
+    check(works.workQuantities(bathRoom.plan).first { $0.code == "rough.primer" }?.basis.hasPrefix("слоёв: стены 2") == true, "грунт — перед штукатуркой и под плитку")
+    // Все розетки, которым нет места, остаются в счёте.
+    var tight = bathRoom.design
+    for index in tight.furniture.indices { tight.furniture[index].x = s.floor.squareRoot() / 2; tight.furniture[index].y = s.floor.squareRoot() / 2 }
+    let crowded = ElectricPlanner.plan(for: bathRoom.plan, proposal: tight, room: .bathroom)
+    check(crowded.sockets.count + crowded.unplaced.count == 2 && ElectricPlanner.workSummary(plan: bathRoom.plan, proposal: tight, room: .bathroom).points == 4, "места на плане нет — в смете розетка есть: \(crowded.unplaced)")
+    check(ElectricPlanner.plan(for: room(10, .kitchen).plan, proposal: room(10, .kitchen).design, room: .kitchen).points.contains { $0.purpose == "холодильник" }, "холодильнику нужна розетка")
+
+    // Плитка: смета покупает столько же, сколько список материалов.
+    let list = RoomMaterials.calculate(bathRoom.plan, works: works).flatMap(\.lines)
+    let tile = line("finish.tile.wall", bathQuote)!, bought = list.first { $0.name.contains("— стены") && $0.name.hasPrefix("Плитка") }!
+    check(near(tile.material, bought.quantity * 1_900, tile.material * 0.01), "плитка на стены: смета \(tile.material / 1_900) м², список \(bought.quantity) м²")
+    // Гидроизоляция — одна площадь и один расход.
+    let wet = line("rough.waterproofing", bathQuote)!.quantity, mastic = list.first { $0.name == "Обмазочная гидроизоляция" }!.quantity
+    var fields = Dictionary(CalculationKind.waterproofing.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
+    fields.merge(CalculationKind.waterproofing.values(from: bathRoom.plan)!) { _, new in new }
+    let counted = try! CalculationEngine.calculate(.waterproofing, values: fields)
+    check(near(wet, s.floor + s.perimeter * 0.2 + 4.8, 0.001) && near(counted.lines[0].value, wet, 0.02) && near(counted.lines[1].value, mastic, 0.06), "мастика: \(mastic) и \(counted.lines[1].value)")
+    // Обои: калькулятор и материалы комнаты — один счёт.
+    var papered = RoomWorks.suggested(for: .living)
+    papered.wallpaper = true; papered.paintWalls = false
+    let rolls = RoomMaterials.calculate(living, works: papered).flatMap(\.lines).first { $0.unit == "рулон" }!.quantity
+    var paper = Dictionary(CalculationKind.wallpaper.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
+    paper.merge(CalculationKind.wallpaper.values(from: living)!) { _, new in new }
+    check((try? CalculationEngine.calculate(.wallpaper, values: paper).lines[4].value) == rolls, "рулонов: \(rolls)")
+    let gypsum = RoomMaterials.calculate(living, works: .suggested(for: .living)).flatMap(\.lines).first { $0.name == "Гипсовая штукатурка" }!
+    check(gypsum.norm.hasPrefix("8,5 кг/м² на 10 мм × 15 мм"), "норма гипсовой: \(gypsum.norm)")
+
+    // Откосы: в обычных работах есть, а сохранённые работы без них — об этом сказано.
+    let plain = room(20, .living), sill = RepairQuote.make([plain], options: turnkey())
+    check(near(line("win.slopes.plaster", sill)?.quantity ?? 0, 4.2, 0.01) && !sill.missing.contains(.slopes), "откосы окна 1,2 × 1,5 — 4,2 м")
+    var saved = RoomWorks.suggested(for: .living)
+    saved.slopes = nil
+    let old = RepairQuote.make([plain], options: options(RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), works: { _ in saved }))
+    check(line("win.slopes.plaster", old) == nil && old.missing.contains(.slopes) && old.missingText?.contains("откосы окон") == true, "старые работы не меняются: \(old.missingText ?? "")")
+    check(RepairQuote.missing(inNote: "Не вошло: новые окна и двери, откосы окон.") == [.openings, .slopes], "примечание читается обратно")
+
+    // Квартира 55 м² «под ключ»: ₽/м² растёт от простого к дорогому и держится рынка.
+    let flat = RepairQuote.tiers(RepairQuote.rooms(.flat, area: 55), options: turnkey()).map(\.perM2)
+    check(flat[0] < flat[1] && flat[1] < flat[2] && (17_000...22_000).contains(flat[0]) && (22_000...30_000).contains(flat[1]) && (31_000...44_000).contains(flat[2]), "₽/м²: \(flat.map { $0.rounded() })")
 }
 
 // MARK: Свой материал: цена за м² — и на стенах, и на полу, до студии и после
@@ -391,7 +519,7 @@ do {
         check(!all.contains { $0.code?.hasPrefix("finish.putty") == true }, "\(tier): под плитку не шпаклюют")
     }
     let labor = lines(look, .standard, city: nil).first { $0.id.hasSuffix("-walls") }!.labor
-    check(near(labor / s.wallsNet, StudioPriceBook.walls(pattern: "tile-metro").labor, 0.01), "работа — как у плитки из каталога")
+    check(near(labor / s.wallsNet, 2_400, 0.01), "работа — как у плитки из каталога")
     // Студию открывали — она ставит свою подсказку цены пола: сумма та же.
     let cold = lines(look, .standard, city: nil)
     StudioPriceBook.userFloorPrice = { $0 == key ? 2_400 : nil }
@@ -403,10 +531,23 @@ do {
     let slats = lines(look, .standard, city: nil).first { $0.id.hasSuffix("-walls") }!
     check(slats.code == "finish.panels" && !slats.isOwnPrice && near(slats.material, s.wallsNet * 1.1 * StudioPriceBook.walls(pattern: "panel-oak").material, 0.01), "цену не вписали — как похожий из каталога")
     StudioPriceBook.userFinish = nil; StudioPriceBook.userFloorPrice = nil
-    check(StudioPriceBook.wallsCode(key) == "finish.paint" && StudioPriceBook.walls(pattern: key) == StudioPriceBook.Price(material: 600, labor: 500), "материал удалили — прежний расчёт")
+    check(StudioPriceBook.wallsCode(key) == "finish.paint" && StudioPriceBook.walls(pattern: key) == StudioPriceBook.Price(material: 600, labor: 450), "материал удалили — прежний расчёт")
     let kinds: [(String, Double, Double, OwnFinish.Kind)] = [("Керамогранит серый", 60, 60, .tile), ("Обои с листьями", 53, 1_000, .wallpaper), ("Декоративный кирпич", 6, 25, .stone), ("Краска", 100, 100, .paint),
                                                              ("Мой материал", 20, 20, .tile), ("Мой материал", 106, 1_000, .wallpaper), ("Мой материал", 19, 129, .panel), ("Wood panel", 60, 240, .panel)]
     for (name, width, height, kind) in kinds { check(OwnFinish(name: name, widthCM: width, heightCM: height, price: nil).kind == kind, "\(name) \(width)×\(height): \(OwnFinish(name: name, widthCM: width, heightCM: height, price: nil).kind)") }
+    // Что выбрали, когда добавляли, важнее названия: обои «Rasch» кусочком 25 × 25 — не плитка.
+    let made: [(String, OwnFinish.Kind)] = [("wallpaper", .wallpaper), ("wallTile", .tile), ("floorTile", .tile), ("panel", .panel), ("laminate", .panel), ("carpet", .panel), ("paint", .paint)]
+    for (chosen, kind) in made { check(OwnFinish(name: "Rasch", widthCM: 25, heightCM: 25, price: nil, made: chosen).kind == kind, "\(chosen) — это \(kind)") }
+    check(OwnFinish(name: "Кирпич", widthCM: 60, heightCM: 60, price: nil, made: "panel").kind == .stone, "«Панели, кирпич» — по названию")
+    // Микроцемент, бетон и мрамор на стенах — не краска: ни цена, ни работа.
+    check(["microcement", "concrete"].allSatisfy { StudioPriceBook.wallsCode($0) == "finish.microcement" && StudioPriceBook.walls(pattern: $0) == StudioPriceBook.floor($0) }, "микроцемент и бетон на стене — как на полу")
+    check(StudioPriceBook.wallsCode("marble") == "finish.tile.wall" && StudioPriceBook.walls(pattern: "marble") == StudioPriceBook.walls(pattern: "tile-marble"), "мрамор на стене — плитка")
+    for walls in ["marble", "microcement", "concrete"] {
+        var design = OfflineDesigner.propose(plan: living, style: "Современный", purpose: "", wishes: "")
+        design?.walls.pattern = walls
+        let works = RoomWorks.suggested(for: .living, design: design)
+        check(!works.paintWalls && works.resolvedPutty == .off && works.wallTiles == (walls == "marble"), "\(walls) на стене — без покраски и шпаклёвки под неё")
+    }
 }
 
 // Кухня с островом и верхними шкафами: мойка одна.
@@ -616,8 +757,9 @@ CalculationEngine.locale = Locale(identifier: "ru_RU")
 
 // Плитка: упаковки считает калькулятор, здесь — размеры, запас на диагональ и затирка.
 check(TileCalc.sizes.map(\.title) == ["20×20", "30×30", "30×60", "60×60", "60×120"] && TileCalc.sizes.allSatisfy { $0.pack > 1 }, "размеры плитки")
-check(near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[3], reserve: 10), 0.4, 0.05) && near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 10), 0.9, 0.05), "мелкая плитка — затирки больше: \(TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 10))")
-check(TileCalc.groutKg(area: 0, size: TileCalc.sizes[1], reserve: 10) == 0 && TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 25) > TileCalc.groutKg(area: 10, size: TileCalc.sizes[1], reserve: 10), "диагональ — больше")
+// (А + Б) / (А × Б) × 9 мм × 2 мм × 1,6 + 10 %: 60×60 — 0,106 кг/м², 30×30 — 0,211.
+check(near(TileCalc.groutKg(area: 25, size: TileCalc.sizes[3]), 2.6, 0.05) && near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[1]), 2.1, 0.05), "затирка: \(TileCalc.groutKg(area: 25, size: TileCalc.sizes[3]))")
+check(TileCalc.groutKg(area: 0, size: TileCalc.sizes[1]) == 0, "нет площади — нет затирки")
 // Размер возвращается вместе с расчётом: выбранный, по упаковке у старых расчётов, «Другой» — nil.
 check(TileCalc.size([TileCalc.key: "30×60", "package": "1,44"])?.title == "30×60", "выбранный размер плитки помнится")
 check(TileCalc.size(["package": "1,08"])?.title == "30×30" && TileCalc.size(["package": "1,44"])?.title == "60×60", "старый расчёт: размер — по упаковке")
@@ -657,6 +799,94 @@ check(near(TileWall(width: 2, height: 2, holes: [.init(from: 0.5, bottom: 0, to:
 check(TileWall.saved([TileWall.wideKey: "2,4", TileWall.highKey: "2,7", "area": "6,48"]) == bathWall && TileWall.saved([TileWall.wideKey: "2,4", TileWall.highKey: "2,7", "area": "25"]) == nil, "стена помнится, пока площадь её")
 check(!TileWall(width: 30, height: 30).fits(TileCalc.sizes[0]) && bathWall.fits(TileCalc.sizes[0]), "огромную стену мелкой плиткой не рисуем")
 check(TileWall.walls(hallway).count == 4, "у прямоугольной комнаты четыре стены: \(TileWall.walls(hallway).count)")
+
+// «Что сделаю сам»: работа уходит из суммы, материалы и общая площадь остаются, снял галочку — сумма прежняя.
+do {
+    let rooms = RepairQuote.rooms(.flat, area: 54)
+    func quote(_ hands: [String]) -> RepairQuote {
+        var settings = RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard)
+        settings.ownHands = hands
+        return RepairQuote.make(rooms, options: StudioEstimate.Options(settings: settings, regionName: nil, city: "Москва", floor: 1))
+    }
+    let all = quote([]), mine = quote(["finish.paint", "finish.skirting"])
+    let offers = OwnHands.offers(all.estimate), taken = OwnHands.offers(mine.estimate)
+    check(!offers.isEmpty && offers.allSatisfy { !$0.mine && $0.saves > 0 && $0.evenings >= 1 }, "есть что предложить: \(offers.map(\.id))")
+    check(!offers.contains { $0.id.hasPrefix("el.") || $0.id.hasPrefix("pl.") }, "электрику и воду самому не предлагаем")
+    check(taken.filter(\.mine).map(\.id) == ["finish.paint", "finish.skirting"], "отмечены две работы: \(taken.filter(\.mine).map(\.id))")
+    check(offers.map(\.id) == taken.map(\.id) && zip(offers, taken).allSatisfy { near($0.saves, $1.saves, 0.01) && $0.evenings == $1.evenings }, "сколько даёт работа — не зависит от галочки")
+    let sum = OwnHands.sum(taken)
+    check(near(all.estimate.works - mine.estimate.works, sum.saves, 0.01) && near(all.estimate.materials, mine.estimate.materials, 0.01), "ушла только работа: \(sum)")
+    check(mine.total.typical < all.total.typical && mine.works.typical < all.works.typical && near(mine.materials.typical, all.materials.typical, 10_000), "сумма упала: \(mine.total.typical) \(all.total.typical)")
+    let paint = taken.first { $0.id == "finish.paint" }!
+    let area = mine.estimate.lines.filter { $0.code == "finish.paint" }.reduce(0) { $0 + $1.quantity }
+    check(paint.evenings == Int((area / 50 * 8 * 1.8 / 3 - 0.001).rounded(.up)), "вечера — по выработке: \(paint.evenings) на \(area) м²")
+    // Старую отделку снимет сам, а перегородку, окна и сантехнику — мастер: их цена остаётся в сумме.
+    func demolition(_ hands: [String]) -> StudioEstimate {
+        var settings = ObjectPriceSettings()
+        settings.ownHands = hands
+        settings.ownWorks = ["demo.tile", "demo.partition.brick", "demo.window", "demo.fixture"].map { ObjectOwnWork(code: $0, title: $0, unit: "м²", quantity: 10) }
+        return StudioEstimate.make([], options: StudioEstimate.Options(settings: settings, regionName: nil, city: "Москва", floor: 1))
+    }
+    let paid = demolition([]), partly = demolition(["demo."])
+    let brick = paid.lines.first { $0.code == "demo.partition.brick" }?.labor ?? 0
+    check(brick > 0 && partly.lines.filter { $0.ownHands > 0 }.map(\.code) == ["demo.tile"] && partly.lines.first { $0.code == "demo.partition.brick" }?.labor == brick, "сам — только отделка: \(partly.lines.map { ($0.code ?? "", $0.labor) })")
+    check(OwnHands.offers(paid).map(\.id) == ["demo."] && near(OwnHands.offers(paid)[0].saves, paid.works - partly.works, 0.01), "и сбережёт ровно столько")
+    check(OwnHands.toggled("a", in: nil) == ["a"] && OwnHands.toggled("a", in: ["a"]) == nil && OwnHands.toggled("b", in: ["a"]) == ["a", "b"], "галочка туда и обратно")
+    var saved = ObjectPriceSettings(); saved.ownHands = ["finish.paint"]
+    let again = try! JSONDecoder().decode(ObjectPriceSettings.self, from: JSONEncoder().encode(saved))
+    check(again.ownHands == ["finish.paint"] && (try! JSONDecoder().decode(ObjectPriceSettings.self, from: Data("{}".utf8))).ownHands == nil, "объект помнит, старый открывается")
+}
+
+// Ползунок «просто — дорого»: между делениями сумма и картинка перетекают, в покое — посчитанный ремонт.
+do {
+    let tiers = RepairQuote.tiers(RepairQuote.rooms(.flat, area: 54), options: StudioEstimate.Options(settings: RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), regionName: nil, city: "Москва", floor: 1))
+    let sums = tiers.map(\.total.typical)
+    let half = TierScale(sums: sums, position: 0.5), end = TierScale(sums: sums, position: 9), start = TierScale(sums: sums, position: -1)
+    check(half.low == 0 && half.high == 1 && near(half.share, 0.5, 0.001) && near(half.sum, (sums[0] + sums[1]) / 2, 0.01), "посередине")
+    check(end.low == 2 && end.high == 2 && end.sum == sums[2] && start.sum == sums[0] && end.nearest == 2, "за края не уходит")
+    check(TierScale(sums: [], position: 1).sum == 0 && TierScale(sums: sums, position: 1.6).nearest == 2, "пусто и ближайшее деление")
+    let up = tiers[1].gain(over: tiers[0])
+    check(up != nil && up!.more == sums[1] - sums[0] && up!.what.contains("прочный ламинат") && !up!.what.contains("покраска"), "что даёт доплата: \(String(describing: up))")
+    check(tiers[0].gain(over: tiers[1]) == nil, "дешевле — не доплата")
+}
+
+// Ценники на комнате: в сумме — ровно смета комнаты, на своих местах, друг друга не закрывают.
+do {
+    let rooms = RepairQuote.rooms(.flat, area: 54)
+    let quote = RepairQuote.make(rooms, options: StudioEstimate.Options(settings: RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), regionName: nil, city: "Москва", floor: 1))
+    for room in rooms {
+        let tags = RoomPriceTag.list(quote.estimate, room: room.plan.id)
+        let all = quote.estimate.lines.filter { $0.roomID == room.plan.id }.reduce(0) { $0 + $1.labor + $1.material }
+        check(near(tags.reduce(0) { $0 + $1.total }, all, 100), "\(room.plan.name): ценники сходятся со сметой")
+        check([.floor, .walls, .ceiling].allSatisfy { spot in tags.contains { $0.spot == spot } }, "\(room.plan.name): пол, стены и потолок есть")
+    }
+    let floor = RoomPriceTag.list(quote.estimate, room: rooms.last!.plan.id).first { $0.spot == .floor }!
+    check(floor.lines.contains { $0.code == "finish.laminate" } && floor.lines.contains { $0.code == "finish.skirting" }, "на полу — ламинат и плинтус")
+    let boxes = TagLayout.spread([.init(x: 100, y: 50, width: 120, height: 30), .init(x: 110, y: 52, width: 120, height: 30), .init(x: 400, y: 400, width: 120, height: 30)], width: 300, height: 200)
+    check(!boxes[0].touches(boxes[1], gap: 0), "соседние разошлись: \(boxes)")
+    check(boxes.allSatisfy { $0.x >= 60 && $0.x <= 240 && $0.y >= 15 && $0.y <= 185 }, "все внутри картинки")
+}
+
+// Калькулятор голосом: ответ, а не «открыла калькулятор».
+ScreenText.localize = { $0 }
+ScreenText.russian = { true }
+let path = ["length": "10", "width": "1,5", "thickness": "100"]
+check(CalculatorVoice.answer(.slab, named: path) == "1,5 куба при толщине 10 см. С запасом — 1,65 куба.", "дорожка: \(CalculatorVoice.answer(.slab, named: path) ?? "нет")")
+check(CalculatorVoice.answer(.slab, values: ["length": "10", "width": "1,5", "thickness": "150", "reserve": "10"])?.hasPrefix("2,25 куба при толщине 15 см.") == true, "а если толщина пятнадцать")
+check(CalculatorVoice.answer(.slab, named: ["length": "10"]) == nil, "ширины не назвали — не выдумываем")
+check(CalculatorVoice.answer(.plaster, named: ["area": "50"])?.hasPrefix("16 мешков при толщине 10 мм.") == true, "штукатурка без чужих проёмов: \(CalculatorVoice.answer(.plaster, named: ["area": "50"]) ?? "нет")")
+check(CalculatorVoice.answer(.wallpaper, named: ["perimeter": "16"]) == nil, "обоям нужна высота")
+check(CalculatorVoice.missing(.wallpaper, named: ["perimeter": "16"]).map(\.id) == ["height"] && CalculatorVoice.missing(.masonry, named: ["length": "10", "height": "3"]).isEmpty, "чего не хватает: только то, что меняет ответ")
+check(CalculatorVoice.answer(.primer, named: ["area": "40"])?.contains("слоёв: 1.") == true, "грунтовка: слои вслух: \(CalculatorVoice.answer(.primer, named: ["area": "40"]) ?? "нет")")
+check(!CalculationKind.allCases.contains { kind in CalculatorVoice.answer(kind, values: Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { a, _ in a }))?.contains("..") == true }, "двух точек подряд нет")
+// Цену материала не вписали — сумма только за работу, так и говорим.
+let onlyWork = CalculatorVoice.answer(.plaster, named: ["area": "50", "labor": "700"]) ?? ""
+check(onlyWork.contains("Работа — примерно 35") && !onlyWork.contains("Это примерно"), "только работа: \(onlyWork)")
+check(CalculatorVoice.answer(.plaster, named: ["area": "50", "price": "500"])?.contains("Это примерно 8") == true, "материал: \(CalculatorVoice.answer(.plaster, named: ["area": "50", "price": "500"]) ?? "нет")")
+check([1, 2, 5, 11, 21, 22.5].map { CalculatorVoice.cubes($0) } == ["1 куб", "2 куба", "5 кубов", "11 кубов", "21 куб", "22,5 куба"], "кубы словами")
+if let bags = try? CalculationEngine.calculate(.plaster, values: ["area": "50", "openings": "0", "thickness": "10", "consumption": "0,85", "package": "30", "reserve": "10"]) {
+    check(CalculatorVoice.weight(.plaster, ["package": "30"], bags) == 480, "16 мешков по 30 кг — 480 кг: \(String(describing: CalculatorVoice.weight(.plaster, ["package": "30"], bags)))")
+}
 
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")

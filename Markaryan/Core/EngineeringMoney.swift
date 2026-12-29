@@ -144,7 +144,7 @@ struct EngineeringMoney: Equatable {
     func inEstimate(_ settings: ObjectPriceSettings, works: (UUID) -> RoomWorks?) -> InEstimate {
         guard let saved = settings.networks else { return .absent }
         let itemized = settings.electricItemized == true
-        let included = settings.includeElectrics == true && settings.includePlumbing == true
+        let included = settings.includeElectrics != false && settings.includePlumbing != false
         let typed = takeoff.rooms.contains { works($0.id)?.typedPoints == true }
         // Комнату удалили — смета её и не считает; важно, чтобы те, что есть, были такими же.
         let was = Dictionary(saved.using(itemized: itemized).rooms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

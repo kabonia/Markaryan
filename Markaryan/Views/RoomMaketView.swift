@@ -140,7 +140,9 @@ struct RoomMaketView: View {
         let long = RoomWalls.labelled(scene.walls, turn: angle)
         let named = Set(long.map(\.index))
         ForEach(scene.walls.filter { !named.contains($0.index) && isLetterShown($0, frame) }) { wall in
-            Text(MaketWalls.letter(wall.index)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.Day.muted)
+            Text(MaketWalls.letter(wall.index)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
+                .frame(width: 24, height: 24).background(Theme.photoTag, in: Circle())
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge).allowsHitTesting(false)
                 .position(frame.point(wall.middle - wall.outward * 0.28))
         }
         ForEach(long) { wall in
@@ -275,7 +277,7 @@ struct DesignPicture: View {
         Color.clear
             .frame(maxWidth: .infinity)
             .overlay {
-                if let url { LocalThumbnail(url: url, maxPixel: maxPixel) } else { RoomLook3D(plan: plan, design: design) }
+                if let url { LocalThumbnail(url: url, maxPixel: maxPixel) } else { RoomLook3D(plan: plan, design: design, maxPixel: Int(maxPixel)) }
             }
             .background(Theme.panelRaised)
             .clipped()
@@ -287,6 +289,7 @@ struct DesignPicture: View {
 struct RoomLook3D: View {
     let plan: FloorPlan
     let design: DesignProposal?
+    var maxPixel = 1100
     @State private var image: UIImage?
 
     var body: some View {
@@ -299,7 +302,7 @@ struct RoomLook3D: View {
             .clipped()
             .accessibilityHidden(true)
             .task(id: RoomLookShots.key(plan, design)) {
-                let made = await RoomLookShots.shared.picture(plan, design)
+                let made = await RoomLookShots.shared.picture(plan, design, maxPixel: maxPixel)
                 if !Task.isCancelled, let made { withAnimation(.easeOut(duration: 0.25)) { image = made } }
             }
     }
@@ -334,19 +337,19 @@ actor RoomLookShots {
     }
 
     /// Готовый снимок — сразу, не дожидаясь, пока дорисуются другие комнаты; нет его — в очередь.
-    nonisolated func picture(_ plan: FloorPlan, _ design: DesignProposal?) async -> UIImage? {
+    nonisolated func picture(_ plan: FloorPlan, _ design: DesignProposal?, maxPixel: Int = 1100) async -> UIImage? {
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            Self.url(plan, design).flatMap { UIImage(contentsOfFile: $0.path) }
+            Self.url(plan, design).flatMap { RenderThumbnails.thumbnail($0, maxPixel: maxPixel) }
         }.value
         if let ready { return ready }
-        return await draw(plan, design)
+        return await draw(plan, design, maxPixel: maxPixel)
     }
 
-    private func draw(_ plan: FloorPlan, _ design: DesignProposal?) -> UIImage? {
+    private func draw(_ plan: FloorPlan, _ design: DesignProposal?, maxPixel: Int) -> UIImage? {
         guard !Task.isCancelled else { return nil }
         let url = Self.url(plan, design)
         // Пока ждали очереди, его уже нарисовали.
-        if let url, let ready = UIImage(contentsOfFile: url.path) { return ready }
+        if let url, let ready = RenderThumbnails.thumbnail(url, maxPixel: maxPixel) { return ready }
         guard plan.bounds.maxX - plan.bounds.minX > 0.3, plan.bounds.maxY - plan.bounds.minY > 0.3 else { return nil }
         let ground = UIColor(Theme.panel).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         guard let image = Room3DBuilder.snapshot(plan: plan, proposal: design, mode: .top, size: CGSize(width: 1100, height: 1100),
@@ -355,7 +358,7 @@ actor RoomLookShots {
             let prefix = Self.owner(plan, design)
             let old = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             for name in old where name.hasPrefix(prefix) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
-            try? data.write(to: url, options: .atomic)
+            if (try? data.write(to: url, options: .atomic)) != nil, let ready = RenderThumbnails.thumbnail(url, maxPixel: maxPixel) { return ready }
         }
         return image
     }

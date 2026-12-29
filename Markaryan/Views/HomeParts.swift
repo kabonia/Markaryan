@@ -33,7 +33,7 @@ extension AppFunction {
     }
 }
 
-/// Цена функции словами: чёрная метка «бесплатно», жёлтая «4 кредита»; точной ещё нет — серым «цена — перед запуском».
+/// Цена функции: чёрная метка «бесплатно», самоцвет с числом; точной ещё нет — серым «цена — перед запуском».
 /// Прайс не пришёл — ничего: «бесплатно» по ошибке не пишем.
 struct FunctionPriceTag: View {
     let item: AppFunction
@@ -69,7 +69,7 @@ struct TilePairs<Item: Identifiable, Tile: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let perRow = typeSize.isAccessibilitySize ? 1 : 2
+        let perRow = typeSize.isBig ? 1 : 2
         VStack(spacing: 14) {
             ForEach(Array(stride(from: 0, to: items.count, by: perRow)), id: \.self) { start in
                 row(Array(items[start..<min(start + perRow, items.count)]), perRow: perRow)
@@ -94,6 +94,10 @@ struct MaketRoomPicture: View {
     let planID: UUID
     /// Снимок 3D‑модели целиком, а не обрезанный по рамке: на большом месте видно всю комнату. Рендер всегда во всё место.
     var whole = false
+    /// Сколько снизу закрывает карточка: модель целиком стоит над ней.
+    var covered: CGFloat = 0
+    /// Длинная сторона в точках экрана телефона: строке списка — маленькая.
+    var maxPixel = RenderThumbnails.maxPixel
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
@@ -109,7 +113,7 @@ struct MaketRoomPicture: View {
                         // Светлая страница: графитовый снимок — карточкой, а не тёмным пятном с размытым краем.
                         Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }
                             .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-                            .padding(.horizontal, 20).padding(.top, 64).transition(.opacity)
+                            .padding(.horizontal, 20).padding(.top, 64).padding(.bottom, covered).transition(.opacity)
                     } else if whole, isModel {
                         Image(uiImage: image).resizable().scaledToFit()
                             .mask {
@@ -121,7 +125,7 @@ struct MaketRoomPicture: View {
                                 LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
                                                        .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
                             }
-                            .padding(.top, 30).transition(.opacity)
+                            .padding(.top, 30).padding(.bottom, covered).transition(.opacity)
                     } else {
                         Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
                     }
@@ -143,12 +147,12 @@ struct MaketRoomPicture: View {
 
     private func load(_ plan: FloorPlan?) async {
         guard let plan else { return }
-        let url = store.roomPicture(plan)
+        let url = store.roomPicture(plan), maxPixel = maxPixel
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            url.flatMap { RenderThumbnails.thumbnail($0) }
+            url.flatMap { RenderThumbnails.thumbnail($0, maxPixel: maxPixel) }
         }.value
         if let ready { show(ready, model: false); return }
-        let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal)
+        let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal, maxPixel: maxPixel)
         if !Task.isCancelled, let made { show(made, model: true) }
     }
 

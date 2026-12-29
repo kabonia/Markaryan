@@ -41,7 +41,7 @@ struct ProjectDeletionPreview: Identifiable {
     /// Удалить объект насовсем: всё его — с диска и из списков; оплаченное — в «Оплаченные». Ничего от него не остаётся
     /// ни на главной, ни в «Недавних», ни в виджете на экране блокировки.
     static func deleteProject(_ id: UUID, store: AppStore) {
-        MaketObjectArchive.shared.restore(id)
+        MaketObjectArchive.shared.forget(id)
         store.deleteObject(id)
     }
 
@@ -79,10 +79,13 @@ struct ProjectDeletionPreview: Identifiable {
         // Недописанные предложения заказчику; выданные остаются в «Выданных».
         ProposalDraftStore.clear(ProposalDraftStore.object(workspace.id))
         for plan in workspace.floorPlans { ProposalDraftStore.clear(ProposalDraftStore.room(plan.id)) }
-        // Участок и черновики («План пальцем», «План по картинке») этого объекта.
+        // Участок и черновики («План пальцем», «План по картинке», скан) этого объекта.
         ParcelStore.remove(workspace.id)
+        for key in [workspace.id] + LiveHouseStore.keys(workspace.floorPlans) { LiveHouseStore.remove(key) }
         SketchDraft.clear(workspace.id)
         PlanImageDraft.clear(workspace.id)
+        RoomScanDraft.clear(workspace.id)
+        RoomScanDraft.clear(workspace.id, floor: true)
 
         // Оплаченные файлы для программ (IFC, STEP, раскрой) — в «Оплаченные».
         CADJobCollector.forget(object: workspace.id, rooms: workspace.floorPlans.map(\.id), name: name)

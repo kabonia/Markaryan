@@ -77,22 +77,45 @@ enum HandsFree {
 
     enum Command: Equatable, Sendable { case next, back, again, timer, stop }
 
+    /// Слова целиком: «подальше» и «against» — не команды; с «*» — по началу слова; из двух слов — подряд.
     private static let words: [(Command, [String])] = [
-        (.stop, ["стоп", "хватит", "закончи", "закрой", "stop", "finish", "quit", "basta", "termina", "停", "结束"]),
-        (.back, ["назад", "вернись", "предыдущ", "back", "previous", "atrás", "atras", "anterior", "上一步", "返回"]),
-        (.again, ["повтор", "ещё раз", "еще раз", "не расслыш", "repeat", "again", "repite", "otra vez", "重复", "再说"]),
-        (.timer, ["таймер", "засеки", "засечь", "время пошло", "timer", "temporizador", "cronómetro", "计时"]),
-        (.next, ["дальше", "далее", "следующ", "готово", "сделал", "next", "done", "ready", "siguiente", "listo", "下一步", "好了"]),
+        (.stop, ["стоп", "хватит", "закончи", "закончить", "закрой", "stop", "finish", "quit", "basta", "termina"]),
+        (.back, ["назад", "вернись", "предыдущ*", "back", "previous", "atrás", "atras", "anterior"]),
+        (.again, ["повтор*", "еще раз", "расслыш*", "repeat", "again", "repite", "repita", "otra vez"]),
+        (.timer, ["таймер*", "засек*", "засечь", "время пошло", "timer", "temporizador", "cronómetro", "cronometro"]),
+        (.next, ["дальше", "далее", "следующ*", "готово", "сделал", "сделала", "сделали", "закончил", "закончила", "закончили", "next", "done", "ready", "finished",
+                 "siguiente", "listo", "lista", "terminado", "hecho"]),
     ]
+    /// Иероглифы пишут слитно: ищем внутри фразы.
+    private static let glyphs: [(Command, [String])] = [(.back, ["上一步", "返回"]), (.again, ["重复", "再说"]), (.timer, ["计时"]), (.next, ["下一步", "好了"])]
+    /// С чем «стоп» — всё ещё просто «стоп»: «ну всё, хватит». «Клея не хватит» — разговор, и дело от него не заканчивается.
+    private static let around: Set<String> = ["ну", "все", "ладно", "ника", "пожалуйста", "спасибо", "ok", "okay", "now", "please", "ya", "por", "favor"]
 
-    /// Команда в новых словах; несколько — важна последняя. Незнакомое — nil: разговор рядом шагов не листает.
+    /// Команда в новых словах; несколько — важна последняя. Незнакомое и «ещё не готово» — nil: разговор рядом шагов не листает.
     static func command(_ said: String) -> Command? {
-        let text = said.lowercased()
+        let text = said.lowercased().replacingOccurrences(of: "ё", with: "е"), all = text.split { !$0.isLetter }.map(String.init)
+        func command(at index: Int) -> Command? {
+            let word = all[index], pair = index > 0 ? all[index - 1] + " " + word : ""
+            return words.first { $0.1.contains { $0 == word || $0 == pair || $0.last == "*" && word.hasPrefix($0.dropLast()) } }?.0
+        }
+        var last: Command?
+        for index in all.indices {
+            guard let found = command(at: index) else { continue }
+            let before = all[max(0, index - 2)..<index].joined(separator: " ")
+            let denied = ["не", "not"].contains(all[max(0, index - 1)]) || ["не надо", "не нужно", "not yet", "isn t", "no está", "no esta"].contains(before)
+            // «Не расслышал» — просьба повторить, хоть и с «не».
+            if denied, !all[index].hasPrefix("расслыш") { continue }
+            if found == .stop, !all.allSatisfy({ word in around.contains(word) || words[0].1.contains(word) }) { continue }
+            last = found
+        }
+        if let last { return last }
+        if ["停", "停止", "停下", "结束", "结束吧"].contains(all.joined()) { return .stop }
         var best: (command: Command, at: String.Index)?
-        for (command, list) in words {
+        for (command, list) in glyphs {
             for word in list {
-                guard let range = text.range(of: word, options: .backwards) else { continue }
-                if best == nil || range.lowerBound > best!.at { best = (command, range.lowerBound) }
+                guard let range = text.range(of: word, options: .backwards), best.map({ range.lowerBound > $0.at }) ?? true else { continue }
+                if range.lowerBound > text.startIndex, "没不".contains(text[text.index(before: range.lowerBound)]) { continue }
+                best = (command, range.lowerBound)
             }
         }
         return best?.command
@@ -114,6 +137,13 @@ struct HandsFreeRun: Equatable, Sendable {
     private(set) var finished = false
 
     init(_ guide: HandsFree.Guide) { self.guide = guide }
+    /// С места, где остановились.
+    init(_ guide: HandsFree.Guide, index: Int, ends: Date?) {
+        self.guide = guide
+        self.index = min(max(0, index), guide.steps.count - 1)
+        self.ends = ends
+    }
+    var saved: HandsFreeSaved { HandsFreeSaved(guide: guide.id, index: index, ends: ends, at: Date()) }
 
     var step: HandsFree.Step { guide.steps[index] }
     var isLast: Bool { index == guide.steps.count - 1 }
@@ -143,7 +173,8 @@ struct HandsFreeRun: Equatable, Sendable {
             ends = nil
         case .timer:
             guard let seconds = step.seconds else { return false }
-            ends = ends == nil ? now.addingTimeInterval(Double(seconds)) : nil
+            // «Ещё столько же» после звонка — те же часы заново: при закрытом приложении отметить, что они отзвенели, было некому.
+            ends = ends.map { $0 > now } == true ? nil : now.addingTimeInterval(Double(seconds))
         case .again: return true
         case .stop: finished = true
         }

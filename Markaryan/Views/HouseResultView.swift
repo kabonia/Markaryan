@@ -495,9 +495,12 @@ private struct HouseUnsentRow: View {
                 MaketRuler(progress: mine.share, height: 14)
             } else {
                 // Прерванная загрузка уже оплачена: цена — только у того, что ещё не заказывали.
-                if scan.state.serverID == nil { PaidNote(kind: "houseScan") }
                 HStack(spacing: 10) {
-                    MaketButton(title: "Отправить", icon: "icloud.and.arrow.up", fill: true) { send() }
+                    if scan.state.serverID == nil {
+                        PaidButton(title: "Отправить", icon: "icloud.and.arrow.up", work: .houseOutside, primary: true) { send() }
+                    } else {
+                        MaketButton(title: "Отправить", icon: "icloud.and.arrow.up", fill: true) { send() }
+                    }
                     MaketButton(title: "Удалить", icon: nil, primary: false, action: erase)
                 }
             }

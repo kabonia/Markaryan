@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import { startServer, install } from './with-server.js';
+import { startServer, install, until } from './with-server.js';
+import { asPhone } from '../src/voice-ahead.js';
 
 const ME = install(51), BROKE = install(52);
 /** Что приложение скачивает при первом открытии помощника: прежние сборки — по предложению, новые — фразами целиком. */
@@ -15,16 +16,27 @@ const WARM_UP = [['Секунду…'], ['Так, сейчас посмотрю.
 
 const ANSWER = { say: 'Стены займут двадцать квадратных метров.', actions: [], remember: [], forget: [], expectReply: false, emotion: 'neutral', addressed: true };
 
-/** Поддельный поставщик: модель `down` не отвечает; каждая фраза — новый звук, кусками; «ОБРЫВ» в тексте — рвётся на середине. */
+/**
+ * Поддельный поставщик: модель `down` не отвечает; каждая фраза — новый звук, кусками; «ОБРЫВ» в тексте — рвётся на середине.
+ * Ника отвечает фразой `say`; `hold` — потоком, и дописывает ответ, только когда её фразу уже попросили озвучить.
+ */
 async function voices(t) {
-  const state = { calls: [], down: '' };
+  const state = { calls: [], down: '', say: ANSWER.say, hold: false };
   const fake = http.createServer(async (req, res) => {
     let raw = ''; for await (const chunk of req) raw += chunk;
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (req.method !== 'POST') return json(200, { data: [] });
     const body = JSON.parse(raw);
-    if (!req.url.endsWith('/audio/speech')) return json(200, { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(ANSWER) } }], usage: { cost: 0.0004 } });
-    state.calls.push({ model: body.model, text: body.input, options: body.provider?.options?.elevenlabs });
+    if (!req.url.endsWith('/audio/speech')) {
+      const { say, ...rest } = ANSWER, answer = JSON.stringify({ say: state.say, ...rest }), usage = { cost: 0.0004 };
+      if (!state.hold) return json(200, { choices: [{ finish_reason: 'stop', message: { content: answer } }], usage });
+      const cut = answer.indexOf('"actions"'), calls = state.calls.length;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: answer.slice(0, cut) } }] })}\n\n`);
+      state.held = await until(() => state.calls.length > calls);
+      return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: answer.slice(cut) }, finish_reason: 'stop' }], usage })}\n\ndata: [DONE]\n\n`);
+    }
+    state.calls.push({ model: body.model, text: body.input, speed: body.speed, options: body.provider?.options?.elevenlabs });
     if (state.down && body.model.includes(state.down)) return json(500, { error: { message: 'down' } });
     res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
     const sound = state.calls.length;
@@ -182,4 +194,50 @@ test('откат без выпуска: TTS_STREAM=0 — всем целиком
   assert.deepEqual([again.headers.get('x-tts-cache'), again.headers.get('x-tts-voice')], ['live', calmer]);
   assert.notDeepEqual(again.body, first.body);
   assert.deepEqual(fake.calls.at(-1).options.voice_settings, { stability: 0.5 });
+});
+
+test('голос ответа готовится, пока модель дописывает ответ: одна озвучка, один счёт; не говорит вслух — заранее не готовим', async (t) => {
+  const { server, fake, say, state, ask } = await start(t, { ANSWER_VOICE_CHARS: '700' });
+  // Говорит ли телефон вслух, ещё неизвестно; попросил озвучить ответ слово в слово — говорит.
+  fake.say = 'Первая фраза.';
+  await ask(BROKE, 'a1');
+  assert.equal(fake.calls.length, 0);
+  await say(BROKE, fake.say, { speed: 1.1, stream: true });
+  fake.hold = true;
+  fake.say = `${'Плитка на пол и на стены в ванную. '.repeat(17)}Вот так...`;
+  await ask(BROKE, 'a2');
+  assert.ok(fake.held, 'озвучка началась раньше, чем ответ дописан');
+  const phrase = fake.say.replace('...', '…');
+  assert.deepEqual([fake.calls.length, fake.calls[1].text, fake.calls[1].speed], [2, phrase, 1.1], 'как попросит телефон');
+  assert.equal((await say(BROKE, phrase, { speed: 1.1, stream: true })).status, 200);
+  assert.equal(fake.calls.length, 2, 'телефон слышит уже готовящуюся');
+  // Из запаса двух ответов (по 700 знаков) она взята: длинных фраз туда поместится ещё одна, следующая — в дневном лимите.
+  const before = await state(BROKE), long = 'Обои на стены и плинтус по всему полу. '.repeat(17).trim();
+  await say(BROKE, `${long} раз`);
+  assert.deepEqual(await state(BROKE), before);
+  await say(BROKE, `${long} два`);
+  assert.deepEqual(await state(BROKE), { ...before, left: before.left - 1 });
+  // За вопрос платили — и расход на его голос записан к нему.
+  const paid = () => fs.readFileSync(`${server.dir}/costs.log`, 'utf8').trim().split('\n').map((line) => JSON.parse(line)).filter((r) => r.kind === 'tts' && r.usd > 0 && r.paidBy === 'credits').length;
+  assert.ok(await until(() => paid() === 3));
+
+  // Приготовленную не попросили (Нику выключили) — следующую заранее не готовим; снова заговорила — готовим.
+  fake.say = 'Вторая фраза.';
+  await ask(BROKE, 'a3');
+  fake.hold = false;
+  const calls = fake.calls.length;
+  for (const [key, text] of [['a4', 'Третья фраза.'], ['a5', 'Четвёртая фраза.']]) { fake.say = text; await ask(BROKE, key); }
+  assert.equal(fake.calls.length, calls);
+  await say(BROKE, fake.say, { stream: true });
+  fake.say = 'Пятая фраза.';
+  await ask(BROKE, 'a6');
+  assert.ok(await until(() => fake.calls.at(-1).text === 'Пятая фраза.'));
+});
+
+test('фраза для телефона: точки и многоточия — как в приложении; что он переписывает словами, заранее не готовим', () => {
+  assert.equal(asPhone('Так... Готово!. Дальше?', 'ru'), 'Так… Готово! Дальше?');
+  assert.equal(asPhone('Записала: двенадцать тысяч, «плитка» — 40 %.', 'ru'), 'Записала: двенадцать тысяч, «плитка» — 40 %.');
+  assert.equal(asPhone('¿Abro el presupuesto? «Cocina», 2,5 metros.', 'es'), '¿Abro el presupuesto? «Cocina», 2,5 metros.');
+  for (const say of ['Площадь 20 м².', 'Это 4 500 ₽.', 'Плитка 60 x 60.', 'Плитка 60х60.', '— Готово.', '1. Обои', 'Смотрите www.site.ru', '…', '', 'я'.repeat(700)]) assert.equal(asPhone(say, 'ru'), null, say);
+  for (const say of ['The room is 2,5 m wide.', 'I opened «Budget».']) assert.equal(asPhone(say, 'en'), null, say);
 });

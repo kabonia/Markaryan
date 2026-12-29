@@ -581,9 +581,10 @@ struct OpeningFormView: View {
                 }
                 if kind == .door { Toggle("Петли с другой стороны", isOn: $hingeAtEnd) }
             } header: {
-                Text("Размеры, м")
+                Text(verbatim: Units.lengthUnitTitle("Размеры"))
             } footer: {
-                Text(String(format: "Можно вводить в сантиметрах: 80 — это 0,8 м. Потолок здесь — %@ м.".tr, PlanEditor.meters(ceiling)))
+                Text(verbatim: Units.imperial ? String(format: "Потолок здесь — %@.".tr, Units.length(ceiling))
+                    : String(format: "Можно вводить в сантиметрах: 80 — это 0,8 м. Потолок здесь — %@ м.".tr, text(ceiling)))
             }
             if kind == .window || kind == .door { typeSection }
             if let error {
@@ -603,27 +604,27 @@ struct OpeningFormView: View {
         .onChange(of: kind) { oldKind, newKind in
             guard ready else { return }
             // Typical sizes when a door becomes a window and back.
-            let current = PlanEditor.parseMeters(height) ?? 0
+            let current = metres(height) ?? 0
             // Высокий проём, ставший окном, — это окно в пол: высоту не трогаем, подоконника нет.
-            if newKind == .window && current > 1.9 { floorWindow = true; sill = PlanEditor.meters(0) }
-            if newKind == .window && current <= 1.9 && (PlanEditor.parseMeters(sill) ?? 0) < Self.floorSill && !floorWindow { sill = PlanEditor.meters(0.85) }
-            if oldKind == .window && newKind != .window && current < 1.8 { height = PlanEditor.meters(min(2.1, ceiling - 0.05)) }
+            if newKind == .window && current > 1.9 { floorWindow = true; sill = text(0) }
+            if newKind == .window && current <= 1.9 && (metres(sill) ?? 0) < Self.floorSill && !floorWindow { sill = text(0.85) }
+            if oldKind == .window && newKind != .window && current < 1.8 { height = text(min(2.1, ceiling - 0.05)) }
         }
         .onChange(of: floorWindow) { _, on in
             guard ready else { return }
-            if on { sill = PlanEditor.meters(0) }
-            else if (PlanEditor.parseMeters(sill) ?? 0) < Self.floorSill {
-                let tall = PlanEditor.parseMeters(height) ?? 1.5
-                sill = PlanEditor.meters(max(0, min(0.85, ceiling - tall)))
+            if on { sill = text(0) }
+            else if (metres(sill) ?? 0) < Self.floorSill {
+                let tall = metres(height) ?? 1.5
+                sill = text(max(0, min(0.85, ceiling - tall)))
             }
         }
     }
 
     /// Проём с введёнными размерами — для рисунка стены.
     private func sketch(_ length: Double) -> MaketOpeningDraft {
-        MaketOpeningDraft(kind: kind, wall: 0, offset: PlanEditor.parseMeters(from) ?? initial.from, width: PlanEditor.parseMeters(width) ?? initial.width,
-                          height: PlanEditor.parseMeters(height) ?? initial.height,
-                          sill: kind == .window ? (floorWindow ? 0 : PlanEditor.parseMeters(sill) ?? initial.sill) : 0)
+        MaketOpeningDraft(kind: kind, wall: 0, offset: metres(from) ?? initial.from, width: metres(width) ?? initial.width,
+                          height: metres(height) ?? initial.height,
+                          sill: kind == .window ? (floorWindow ? 0 : metres(sill) ?? initial.sill) : 0)
     }
 
     /// Заголовок по тому, что выбрано сейчас в «Что это».
@@ -640,9 +641,9 @@ struct OpeningFormView: View {
         let label = kind == .window ? window.map { OpeningLabels.window($0, localized: true) } : door.map { OpeningLabels.door($0, localized: true) }
         return Section {
             NavigationLink {
-                OpeningTypeEditor(kind: kind, width: PlanEditor.parseMeters(width) ?? initial.width,
-                                  height: PlanEditor.parseMeters(height) ?? initial.height,
-                                  sill: kind == .window ? (floorWindow ? 0 : (PlanEditor.parseMeters(sill) ?? initial.sill)) : 0,
+                OpeningTypeEditor(kind: kind, width: metres(width) ?? initial.width,
+                                  height: metres(height) ?? initial.height,
+                                  sill: kind == .window ? (floorWindow ? 0 : (metres(sill) ?? initial.sill)) : 0,
                                   plan: plan, window: $window, door: $door)
             } label: {
                 HStack {
@@ -659,12 +660,17 @@ struct OpeningFormView: View {
         }
     }
 
+    private func metres(_ text: String) -> Double? { Sketch.parseLength(text, imperial: Units.imperial) }
+    private func text(_ metres: Double) -> String { Sketch.lengthText(metres, imperial: Units.imperial) }
+    /// Не тронули — размер прежний: округление в поле его не сдвигает.
+    private func read(_ field: String, _ old: Double) -> Double? { field == text(old) ? old : metres(field) }
+
     private func field(_ title: String, text: Binding<String>) -> some View {
         HStack {
             Text(title.tr)
             Spacer()
             TextField("0,00", text: text)
-                .keyboardType(.decimalPad)
+                .keyboardType(MaketMeasureText.keyboard)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 110)
         }
@@ -675,10 +681,10 @@ struct OpeningFormView: View {
         loaded = true
         kind = initial.kind
         wall = initial.wall
-        from = PlanEditor.meters(initial.from)
-        width = PlanEditor.meters(initial.width)
-        height = PlanEditor.meters(initial.height)
-        sill = PlanEditor.meters(initial.sill)
+        from = text(initial.from)
+        width = text(initial.width)
+        height = text(initial.height)
+        sill = text(initial.sill)
         floorWindow = initial.kind == .window && initial.sill < Self.floorSill
         hingeAtEnd = initial.hingeAtEnd
         window = initial.window
@@ -687,17 +693,17 @@ struct OpeningFormView: View {
     }
 
     private func save() {
-        guard let start = PlanEditor.parseMeters(from), let size = PlanEditor.parseMeters(width), let tall = PlanEditor.parseMeters(height) else {
+        guard let start = read(from, initial.from), let size = read(width, initial.width), let tall = read(height, initial.height) else {
             error = "Заполните размеры числами."
             return
         }
-        var bottom = kind == .window ? (floorWindow ? 0 : (PlanEditor.parseMeters(sill) ?? 0.85)) : 0
+        var bottom = kind == .window ? (floorWindow ? 0 : (read(sill, initial.sill) ?? 0.85)) : 0
         // Окно помещается по высоте, но мешает подоконник — опускаем подоконник, а не отказываем.
         if kind == .window, tall <= ceiling + 0.001, bottom + tall > ceiling + 0.001 {
             bottom = max(0, ceiling - tall)
-            sill = PlanEditor.meters(bottom)
+            sill = text(bottom)
             if bottom < Self.floorSill { floorWindow = true }
-            error = String(format: "Подоконник опущен до %@ м, чтобы окно поместилось под потолок %@ м. Нажмите «Готово» ещё раз.".tr, sill, PlanEditor.meters(ceiling))
+            error = String(format: "Подоконник опущен до %@, чтобы окно поместилось под потолок %@. Нажмите «Готово» ещё раз.".tr, Units.length(bottom), Units.length(ceiling))
             return
         }
         // Всё, чего в форме нет (тип окна или двери), остаётся из исходного проёма.
@@ -760,26 +766,6 @@ enum StudioRenders {
 
 // MARK: - Цена кадров с замком геометрии
 
-/// Цена под кнопкой функции, которая рисует через общий конвейер: наибольшее, что спишет задача из `frames` кадров
-/// (кадры и запас проверочных перерисовок, `GeometryLockedRender.credits`). Больше этого задача не списывает.
-/// Пакет кадров — «Из пакета», как у `PaidNote`; при выключенной оплате ничего не показывает.
-struct LockedPriceNote: View {
-    let frames: Int
-    var kind = "imageEdit"
-    @ObservedObject private var billing = BillingCenter.shared
-
-    var body: some View {
-        if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
-            HStack(spacing: 6) { Text("Из пакета").font(.footnote).foregroundStyle(Theme.muted); PackTag(count: packs) }
-        } else if billing.me?.enabled == true, let credits = GeometryLockedRender.credits(frames: max(1, frames)) ?? billing.credits(for: kind) {
-            HStack(spacing: 6) {
-                Text("До").font(.footnote).foregroundStyle(Theme.muted)
-                CreditTag(credits: credits)
-            }
-        }
-    }
-}
-
 // MARK: - Геометрически точный рендер для экранов дизайна
 
 /// Общий путь экранов дизайна к фотореализму: точный эскиз из 3D (SketchRig: кадр, линии, глубина, классы)
@@ -817,15 +803,23 @@ struct LockedPriceNote: View {
         return rig.capture(pointOfView: shooter, size: size, exposure: exposure, hidden: hidden, interior: interior)
     }
 
-    /// То же, что `room`, но разбор кадра идёт вне главного потока: интерфейс не замирает на 2K‑эскизе.
+    /// То же, что `room`, но сборка комнаты и разбор кадра идут вне главного потока: интерфейс не замирает на 2K‑эскизе.
     static func roomAsync(plan: FloorPlan, proposal: DesignProposal?, viewpoint: Int = 0, shot: InteriorShot? = nil,
                           size: CGSize = interiorSize) async -> SketchPasses? {
-        let scene = Room3DBuilder.scene(plan: plan, proposal: proposal, mode: .interior, viewpoint: viewpoint, shot: shot, livedIn: true)
+        let input = HouseBuildBox(value: (plan, proposal, shot))
+        let scene = await Task.detached(priority: .userInitiated) {
+            HouseBuildBox(value: Room3DBuilder.scene(plan: input.value.0, proposal: input.value.1, mode: .interior, viewpoint: viewpoint,
+                                                     shot: input.value.2, livedIn: true))
+        }.value.value
         if let camera = scene.rootNode.childNode(withName: "camera", recursively: false), let device = MTLCreateSystemDefaultDevice(),
            let passes = await captureAsync(rig: SketchRig(scene: scene, device: device), scene: scene, from: camera, size: size, interior: true) {
             return passes
         }
-        return Room3DBuilder.snapshot(plan: plan, proposal: proposal, mode: .interior, viewpoint: viewpoint, shot: shot, size: size).map { SketchPasses(image: $0) }
+        let picture = await Task.detached(priority: .userInitiated) {
+            HouseBuildBox(value: Room3DBuilder.snapshot(plan: input.value.0, proposal: input.value.1, mode: .interior, viewpoint: viewpoint,
+                                                        shot: input.value.2, size: size))
+        }.value.value
+        return picture.map { SketchPasses(image: $0) }
     }
 
     /// То же, что `capture`, но главный поток занят только снимками SceneKit: камера‑эскиз ставится и убирается вокруг

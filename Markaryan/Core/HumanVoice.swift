@@ -99,6 +99,7 @@ import Combine
     /// Готовые фразы уже скачивались в этом запуске (`warmUp`) · ждут, пока станет ясно, какой это сервер.
     private var warmed: Set<String> = []
     private var postponed: [String] = []
+    private var postponedAsked: [String] = []
     /// Зазвучала реплика — для замера «конец фразы → первый звук» (раз на реплику).
     var onFirstSound: (@MainActor () -> Void)?
     /// Слуху: наушники вынули, речь уже остановлена; говорила ли она в этот миг.
@@ -191,6 +192,7 @@ import Combine
         }
         refreshNotice(Date())
         if !postponed.isEmpty { warmUp(postponed) }
+        if !postponedAsked.isEmpty { warmUp(postponedAsked, asked: true) }
     }
 
     /// Замолчать сразу (перебили голосом, нажали на шар, закрыли панель).
@@ -208,11 +210,13 @@ import Combine
 
     /// Заранее скачать частые фразы, пока есть связь: они звучат сразу и без связи. Раз за запуск, по одной, только тех, что
     /// нет в кэше; при отказе или паузе сервера — ничего. Прежний сервер (меток голоса не присылает) считает каждую такую фразу
-    /// вопросом: у него заранее не просим. Меток ещё не знаем — вернёмся к этому, когда сервер ответит.
-    func warmUp(_ phrases: [String]) {
+    /// вопросом: у него заранее не просим. Меток ещё не знаем — вернёмся к этому, когда сервер ответит. `asked` — прочитать вслух
+    /// попросили сами («Руки заняты»): и при выключенных ответах голосом.
+    func warmUp(_ phrases: [String], asked: Bool = false) {
         let now = Date()
-        postponed = SpeechCache.streams ? [] : phrases
-        guard Self.speaksAnswers, SpeechCache.streams, now >= refusedUntil, now >= serverPausedUntil else { return }
+        let later = SpeechCache.streams ? [] : phrases
+        if asked { postponedAsked = later } else { postponed = later }
+        guard asked || Self.speaksAnswers, SpeechCache.streams, now >= refusedUntil, now >= serverPausedUntil else { return }
         let request = SpeechRequest()
         let todo = phrases.filter { warmed.insert([request.voice, request.language, "\(request.speed)", $0].joined(separator: "\u{1F}")).inserted }
         guard !todo.isEmpty else { return }
@@ -417,6 +421,20 @@ import Combine
             }
         }
         return .failed
+    }
+
+    /// Голос Ники для ролика: фразы целиком, ничего не звучит. nil — голоса сейчас нет или он кончился на сегодня:
+    /// ролик прочитает голос iPhone, а не половина одним голосом, половина другим.
+    nonisolated static func recording(_ lines: [String]) async -> [Data]? {
+        let request = SpeechRequest()
+        var out: [Data] = []
+        for text in lines {
+            if let ready = SpeechCache.read(request.key(text)) { out.append(ready); continue }
+            var got = Data()
+            guard !Task.isCancelled, case .whole = await fetch(text, request, onSound: { got.append($0) }) else { return nil }
+            out.append(got)
+        }
+        return out
     }
 
     private func heard(_ event: SpeechPlayer.Event, tag: String, token: Int) {

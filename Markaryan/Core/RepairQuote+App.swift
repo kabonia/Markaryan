@@ -7,14 +7,18 @@ extension AppStore {
     /// Город для цен: выбран или нет. На экране — он, а не `projectCity`: у того есть запасной город.
     var priceCity: PriceCity { PriceCity(city: userRegion?.city, region: userRegion?.region) }
 
+    /// День мастера в этом городе, ₽: по нему цена работ превращается в недели.
+    var masterDayRate: Double { WorkSchedule.moscowDayRate * RegionPriceFactor.factor(regionName: userRegion?.region, city: userRegion?.city) }
+
     /// Комнаты для расчёта: с дизайном — по нему, без дизайна — обычная отделка с работами, которые уже выбраны в комнате.
     func quoteRooms(_ plans: [FloorPlan]? = nil) -> [RepairQuote.Room] {
         (plans ?? floorPlans).map { RepairQuote.room($0, works: roomWorks(for: $0.id)) }
     }
 
-    /// Простой, обычный и дорогой ремонт этих комнат — с ценами города и настройками открытого объекта. `whole` false — одна комната.
-    func repairQuotes(_ rooms: [RepairQuote.Room], whole: Bool = true) -> [RepairQuote] {
-        RepairQuote.tiers(rooms, options: studioEstimateOptions(RepairQuote.turnkey(objectPriceSettings, tier: .standard)), whole: whole)
+    private func tierOptions(_ hands: [String]??) -> StudioEstimate.Options {
+        var settings = RepairQuote.turnkey(objectPriceSettings, tier: .standard)
+        if let hands { settings.ownHands = hands }
+        return studioEstimateOptions(settings)
     }
 
     /// Расчёт с тем ремонтом, который выбран в объекте: сумма на «Смете» и в «Моей квартире». Комнат нет — nil.
@@ -27,14 +31,52 @@ extension AppStore {
         floorPlans.first { $0.id == planID }.map { quote(quoteRooms([$0]), whole: false) }
     }
 
-    /// Та же сумма комнаты, но с другим вариантом дизайна, — «Сравнить варианты» и страница варианта.
-    func roomQuote(_ planID: UUID, design: DesignProposal) -> RepairQuote? {
-        floorPlans.first { $0.id == planID }.map { quote([RepairQuote.room($0, design: design, works: roomWorks(for: $0.id))], whole: false) }
+    /// То же, что `objectQuote` и `roomQuote`, но в фоне: на большую квартиру уходят десятки миллисекунд.
+    func objectQuoteLater() async -> RepairQuote? { floorPlans.isEmpty ? nil : await quoteLater(quoteRooms()) }
+
+    /// `design` — с другим вариантом дизайна: «Сравнить варианты» и страница варианта.
+    func roomQuoteLater(_ planID: UUID, design: DesignProposal? = nil) async -> RepairQuote? {
+        guard let plan = floorPlans.first(where: { $0.id == planID }) else { return nil }
+        let rooms = design.map { [RepairQuote.room(plan, design: $0, works: roomWorks(for: plan.id))] } ?? quoteRooms([plan])
+        return await quoteLater(rooms, whole: false)
+    }
+
+    /// Простой, обычный и дорогой ремонт этих комнат — с ценами города и настройками открытого объекта. `whole` false — одна комната.
+    /// `hands` — что человек сделает сам, если считают просто площадь; nil — как решено в объекте.
+    func repairQuotesLater(_ rooms: [RepairQuote.Room], whole: Bool = true, hands: [String]?? = nil) async -> [RepairQuote] {
+        let input = HouseBuildBox(value: (rooms: rooms, options: tierOptions(hands)))
+        return await Task.detached(priority: .userInitiated) { HouseBuildBox(value: RepairQuote.tiers(input.value.rooms, options: input.value.options, whole: whole)) }.value.value
+    }
+
+    private func quoteLater(_ rooms: [RepairQuote.Room], whole: Bool = true) async -> RepairQuote {
+        let input = HouseBuildBox(value: (rooms: rooms, options: studioEstimateOptions()))
+        return await Task.detached(priority: .userInitiated) { HouseBuildBox(value: RepairQuote.make(input.value.rooms, options: input.value.options, whole: whole)) }.value.value
     }
 
     private func quote(_ rooms: [RepairQuote.Room], whole: Bool = true) -> RepairQuote {
-        let settings = objectPriceSettings
-        return RepairQuote.make(rooms, options: studioEstimateOptions(RepairQuote.turnkey(settings, tier: settings.tier ?? .standard)), whole: whole)
+        RepairQuote.make(rooms, options: studioEstimateOptions(), whole: whole)
+    }
+
+    /// Все комнаты объекта, а у открытых в студии — дизайн прямо из неё: ещё не записанная правка уже в сумме.
+    func studioRooms(_ open: [(plan: FloorPlan, proposal: DesignProposal?)]) -> [RepairQuote.Room] {
+        let fresh = Dictionary(open.map { ($0.plan.id, RepairQuote.room($0.plan, design: $0.proposal, works: roomWorks(for: $0.plan.id))) }, uniquingKeysWith: { first, _ in first })
+        return quoteRooms().map { fresh[$0.plan.id] ?? $0 }
+    }
+
+    func objectQuote(_ rooms: [RepairQuote.Room]) -> RepairQuote { quote(rooms) }
+
+    /// «Предложение заказчику» по комнатам — одно и то же из студии и из «Сметы»: без мебели и с ней, если её попросят.
+    func roomsProposal(_ quote: RepairQuote, rooms: [RepairQuote.Room], title: String? = nil) -> (result: DocEstimateResult, furnished: DocEstimateResult?) {
+        let title = title ?? quote.title(room: quote.whole ? nil : rooms.first?.plan.name.tr), city = priceCity.city
+        return (quote.document(title: title, city: city, rooms: rooms),
+                quote.goods.lines.isEmpty ? nil : quote.document(title: title, city: city, rooms: rooms, furniture: true))
+    }
+
+    /// Город, уровень и состав работ для цены стиля по фото — как у сметы комнаты; свои работы открытого объекта к ней не относятся.
+    var styleOptions: StudioEstimate.Options {
+        var options = studioEstimateOptions(RepairQuote.turnkey(objectPriceSettings, tier: objectPriceSettings.tier ?? .standard))
+        options.ownWorks = []
+        return options
     }
 
     /// От чего зависит сумма по комнатам. Считать — в `.task(id: store.quoteKey)`: на большую квартиру уходят десятки миллисекунд,
@@ -66,6 +108,29 @@ extension AppStore {
         // Цена своей плитки и своей работы в прайсе — тоже в сумме.
         hasher.combine(UserMaterialStore.shared.items)
         hasher.combine(WorksPriceBook.customRates)
+        return hasher.finalize()
+    }
+
+    /// Забытые работы и всё, от чего они зависят: ничего не поменялось — смету заново не разбираем.
+    func keptHints(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)], estimate: StudioEstimate, in kept: Kept<HintsKey, [EstimateHint]>) -> [EstimateHint] {
+        guard activeProjectID != nil else { return [] }
+        let key = HintsKey(rooms: rooms.map { Self.hintsHash($0.plan, $0.proposal) }, works: rooms.map { roomWorks(for: $0.plan.id) }, estimate: estimate, settings: objectPriceSettings)
+        return kept.value(key) { estimateHints(rooms, estimate: estimate) }
+    }
+
+    private static func hintsHash(_ plan: FloorPlan, _ design: DesignProposal?) -> Int {
+        var hasher = Hasher()
+        hasher.combine(plan.id)
+        hasher.combine(plan.name)
+        hasher.combine(plan.editedAt)
+        hasher.combine(plan.netFloorArea)
+        hasher.combine(plan.segments)
+        if let design {
+            hasher.combine(design.id)
+            hasher.combine(design.roomKind)
+            hasher.combine([design.floor, design.walls, design.ceiling])
+            hasher.combine(design.furniture)
+        }
         return hasher.finalize()
     }
 
@@ -122,7 +187,11 @@ extension AppStore {
         let title = quote.title(room: quote.whole ? nil : rooms.first?.plan.name.tr)
         let result = quote.document(title: title, city: priceCity.city, rooms: rooms)
         guard let id = DocEstimateCenter.shared.keep(result, .repair, answers: OwnEstimate.answers(asked), object: inObject ? activeProjectID : nil) else { return nil }
-        if quote.whole { objectPriceSettings = RepairQuote.turnkey(objectPriceSettings, tier: quote.tier) }
+        if quote.whole {
+            var settings = RepairQuote.turnkey(objectPriceSettings, tier: quote.tier)
+            if let input { settings.ownHands = input.hands }
+            objectPriceSettings = settings
+        }
         if let input { lastInputs[RepairQuote.Input.key] = input.saved }
         return id
     }
@@ -176,12 +245,12 @@ extension AppStore {
 
     /// «Ремонт обойдётся от … до …»: у сохранённой сметы — её цены, у комнат — быстрый расчёт; считать нечего — nil. Читает файл
     /// и считает комнаты — звать в `.task`, а не при перерисовке.
-    func smetaRange() -> MoneyRange? {
+    func smetaRange() async -> MoneyRange? {
         switch smetaEntry {
         case .saved(let id, let total):
             guard let sums = DocEstimateCenter.shared.chosen(id)?.result.totals else { return MoneyRange(exact: total) }
             return MoneyRange(low: sums.low.total, typical: sums.typical.total, high: sums.high.total)
-        case .rooms: return objectQuote()?.total
+        case .rooms: return await objectQuoteLater()?.total
         case .ask: return nil
         }
     }
@@ -197,8 +266,10 @@ struct KeptEstimate: Hashable {
 
 extension RepairQuote {
     /// Тот же расчёт сметой: открывается, сравнивается и отправляется, как любая другая. Документы — по‑русски, как все файлы смет.
-    func document(title: String, city: String, rooms: [Room]) -> DocEstimateResult {
-        var result = estimate.proposal(title: title, city: city, rooms: rooms.map { (plan: $0.plan, proposal: $0.design) }, spread: true)
+    /// `furniture` — вместе с мебелью дизайна, отдельным последним разделом.
+    func document(title: String, city: String, rooms: [Room], furniture: Bool = false) -> DocEstimateResult {
+        let missing = furniture ? missingBesideGoods : missing
+        var result = (furniture ? furnished : estimate).proposal(title: title, city: city, rooms: rooms.map { (plan: $0.plan, proposal: $0.design) }, spread: true)
         var notes = result.assumptions ?? []
         if isGuessed {
             // Плана ещё нет — ссылаться на него нельзя.
@@ -211,4 +282,23 @@ extension RepairQuote {
         result.prices = .init(city: city, labor: laborFactor)
         return result
     }
+}
+
+/// Посчитанное для экрана: держится в `@State` и считается заново, только когда поменялся ключ.
+final class Kept<Key: Equatable, Value> {
+    private var last: (key: Key, value: Value)?
+
+    func value(_ key: Key, _ make: () -> Value) -> Value {
+        if let last, last.key == key { return last.value }
+        let value = make()
+        last = (key, value)
+        return value
+    }
+}
+
+struct HintsKey: Equatable {
+    let rooms: [Int]
+    let works: [RoomWorks?]
+    let estimate: StudioEstimate
+    let settings: ObjectPriceSettings
 }

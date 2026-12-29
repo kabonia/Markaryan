@@ -35,6 +35,8 @@ struct ParcelPicture: View {
         Canvas { context, size in
             guard plan.corners.count >= 2, size.width > 20, size.height > 20 else { return }
             let frame = ParcelFrame(plan.polygon, width: size.width, height: size.height, margin: margin)
+            var options = options
+            options.spares = spares
             let items = ParcelDrawing.items(plan, frame, words, options)
             // Расстояния и подпись выбранной постройки важнее остальных имён: места заняты ими.
             var taken = spares ? items.compactMap { item in isMinor(item) ? nil : box(item, context) } : []

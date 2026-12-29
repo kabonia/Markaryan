@@ -44,14 +44,18 @@ struct WalkSite {
     /// От забора — не ближе.
     static let fenceInset = 0.6
 
-    init?(map: WalkMap) {
+    /// `door` — какую наружную дверь считать выходом; nil или такой уже нет — выбираем сами.
+    init?(map: WalkMap, door own: UUID? = nil) {
         guard !map.rooms.isEmpty else { return nil }
         // Выход: дверь, которая не ведёт в другую комнату (не ворота гаража — они закрыты); двери нет — середина
         // самой длинной наружной стены. Других дверей наружу нет, только ворота — выходим через них, они открыты.
         let gates = WalkSite.garageDoors(in: map)
         let gateIDs = Set(gates.map(\.id))
         var found: (room: Int, door: PlanSegment?, a: PlanPoint, z: PlanPoint)?
-        for index in map.rooms.indices {
+        for index in map.rooms.indices where own != nil && found == nil {
+            found = map.doors[index].first { $0.id == own }.map { (index, $0, $0.start, $0.end) }
+        }
+        for index in map.rooms.indices where found == nil {
             let inner = Set(map.neighbours(of: index).map(\.door.id))
             let outer = map.doors[index].filter { !inner.contains($0.id) && !gateIDs.contains($0.id) }
             if let entrance = outer.first(where: { $0.kind == .door }) ?? outer.first {
@@ -177,6 +181,15 @@ struct WalkSite {
             }
         }
         return out
+    }
+
+    /// Двери на улицу: не ведут в другую комнату и не ворота гаража.
+    static func exits(in map: WalkMap) -> [PlanSegment] {
+        let gates = Set(garageDoors(in: map).map(\.id))
+        return map.rooms.indices.flatMap { index -> [PlanSegment] in
+            let inner = Set(map.neighbours(of: index).map(\.door.id))
+            return map.doors[index].filter { $0.kind == .door && !inner.contains($0.id) && !gates.contains($0.id) }
+        }
     }
 
     // MARK: Размеры

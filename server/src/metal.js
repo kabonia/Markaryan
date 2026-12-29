@@ -11,6 +11,7 @@ const pick = (v, allowed, d) => (allowed.includes(v) ? v : d);
 const clamp = (v, min, max, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(Math.max(x, min), max) : d; };
 const r2 = (x) => Math.round(x * 100) / 100;
 const up = (x) => Math.ceil(x - 1e-9);
+const n = (x) => String(r2(x)).replace('.', ',');
 
 // kg per metre of the profiles used (ГОСТ 30245, typical wall thickness).
 const KG = { p200: 35.8, p160: 23.7, p120: 14.4, p100: 9.0, p80: 7.1, p60: 5.2, p60x2: 3.6, p40: 2.3, p40x20: 1.7 };
@@ -19,7 +20,8 @@ const PAINT_M2_PER_KG = 0.05; // outer surface of profile pipe ≈ 0.04–0.07 m
 export function cleanParams(body = {}) {
   return {
     type: pick(body.type, ['canopy', 'hangar', 'fence'], 'canopy'),
-    length: clamp(body.length, 2, 200, 6), width: clamp(body.width, 2, 48, 4), height: clamp(body.height, 1, 12, 2.7),
+    // Забор — вокруг всего участка: 40 соток это уже 250 м.
+    length: clamp(body.length, 2, body.type === 'fence' ? 1000 : 200, 6), width: clamp(body.width, 2, 48, 4), height: clamp(body.height, 1, 12, 2.7),
     roof: pick(body.roof, ['single', 'gable', 'arch'], 'single'),
     cover: pick(body.cover, ['polycarb', 'profroof', 'metaltile'], 'polycarb'),
     walls: pick(body.walls, ['profwall', 'sandwich', 'open'], 'profwall'),
@@ -46,7 +48,8 @@ export function lines(p) {
   const works = [], logistics = [];
   const W_ = (section, code, quantity, basis, materials = []) => {
     if (!(quantity > 0)) return;
-    works.push({ section, code, quantity: r2(quantity), basis, materials: materials.filter((m) => m.quantity > 0).map((m) => ({ ...m, quantity: m.unit === 'шт' ? up(m.quantity) : r2(m.quantity) })) });
+    const r = (x, unit) => (unit === 'т' ? Math.round(x * 1000) / 1000 : r2(x));
+    works.push({ section, code, quantity: r(quantity, BY_CODE.get(code).unit), basis, materials: materials.filter((m) => m.quantity > 0).map((m) => ({ ...m, quantity: m.unit === 'шт' ? up(m.quantity) : r(m.quantity, m.unit) })) });
   };
   const M = (code, quantity) => ({ code, unit: BY_CODE.get(code).unit, quantity });
   const L_ = (code, quantity, basis) => { if (quantity > 0) logistics.push({ code, quantity: up(quantity), basis }); };
@@ -117,7 +120,6 @@ export function lines(p) {
       const fl = L * W * 0.15;
       W_('Полы', 'w_floor', fl, `бетонный пол 150 мм, ${r2(L * W)} м², сетка Ø8`, [M('concrete', fl), M('rebar', L * W * 0.006), M('sand', L * W * 0.2 * 1.2)]);
       concrete += fl; rebar += L * W * 0.006; pours += 1;
-      L_('d_dump', L * W * 0.2 * 1.2 * 1.6 / 20, `${r2(L * W * 0.24)} м³ песка под пол`);
     }
     const lifts = Math.max(1, (steel.heavy + steel.light) / 6);
     L_('m_crane', lifts, `монтаж ${r2(steel.heavy + steel.light)} т каркаса, ≈6 т за смену`);
@@ -151,9 +153,11 @@ export function lines(p) {
   if (pours && concrete > 6) L_('m_pump', pours, `${r2(concrete)} м³ бетона`);
   // Up to 1,5 t of 6-metre pipes go on a long «газель»; more (or 12 m) — a long truck.
   const metalT = t * 1.05 + rebar;
-  if (metalT > 1.5) L_('d_long', metalT / 10, `${r2(metalT)} т металла (трубы и прокат 6–12 м)`);
-  else if (metalT > 0) L_('d_van', 1, `${r2(metalT)} т труб длиной 6 м`);
-  if (cladT > 0.05) L_(cladT > 1.5 ? 'd_manip' : 'd_van', cladT > 1.5 ? cladT / 10 : 1, `${r2(cladT)} т листа/панелей/ворот`);
+  if (metalT > 1.5) L_('d_long', metalT / 10, `${n(metalT)} т металла (трубы и прокат 6–12 м)`);
+  if (cladT > 1.5) L_('d_manip', cladT / 10, `${n(cladT)} т листа/панелей/ворот`);
+  // Что не заняло большую машину, едет вместе: в «газель» входит 1,5 т.
+  const van = [metalT <= 1.5 && metalT > 0 && [metalT, 'т труб длиной 6 м'], cladT <= 1.5 && cladT > 0.05 && [cladT, 'т листа, панелей и ворот']].filter(Boolean);
+  L_('d_van', van.reduce((sum, [tons]) => sum + tons, 0) / 1.5, van.map(([tons, what]) => `${n(tons)} ${what}`).join(' и '));
   return { works, logistics, steel: t };
 }
 

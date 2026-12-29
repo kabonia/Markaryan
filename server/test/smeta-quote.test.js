@@ -62,6 +62,47 @@ test('triage: a text-layer table is counted for free, a title page is skipped, t
   smeta.setAgents();
 });
 
+test('ни один документ и ни одна страница текста не теряются молча', async () => {
+  // Двадцать фото листов — двадцать документов по одному листу.
+  const docs = Array.from({ length: 20 }, (_, i) => ({ name: `Фото листа ${i + 1}`, kind: 'ar', pages: [{ image: picture(), text: '' }] }));
+  assert.equal(smeta.cleanInput({ city: 'Сочи', docs }).docs.length, 20);
+  assert.throws(() => smeta.cleanInput({ city: 'Сочи', docs: Array.from({ length: 101 }, () => ({ name: 'Лист', text: 'Стяжка 54 м²' })) }), (e) => e.status === 400 && /Не больше 100 файлов/.test(e.message));
+  // Длинное описание читается по частям, а не до 50 000 знаков.
+  const story = `Дом у моря. ${'Стены, полы и потолки привести в порядок. '.repeat(2_600)}В конце — баня из бруса.`;
+  const input = smeta.cleanInput({ city: 'Сочи', docs: [{ name: 'ТЗ', kind: 'tz', text: story }] });
+  const triage = await smeta.triagePages(input);
+  const plan = smeta.readingPlan(input, triage);
+  assert.equal(triage.texts[0].descriptive, true);
+  assert.equal(plan.length, 3);
+  assert.ok(plan.every((chunk) => chunk.text.length < 50_000 && !chunk.table) && plan.at(-1).text.includes('баня из бруса'));
+});
+
+test('ответ ИИ оборвался по длине — кусок дочитывается половинами, строки не теряются и не двоятся', async () => {
+  const list = Array.from({ length: 150 }, (_, i) => `Работа номер ${i + 1}\t${i + 1}\tм²`);
+  const input = smeta.cleanInput({ city: 'Сочи', text: ['Наименование\tКол-во\tЕд.', ...list].join('\n') });
+  const triage = await smeta.triagePages(input);
+  const asked = [];
+  smeta.setAgents({ json: async ({ messages, meta }) => {
+    const items = [...messages[0].text.matchAll(/^(Работа номер \d+)\t(\d+)\t/gm)].map((m) => ({ section: 'Отделка', name: m[1], unit: 'м²', quantity: Number(m[2]), how: 'table', confidence: 'high' }));
+    asked.push(items.length);
+    // Больше ста строк за раз «не помещаются»: хвост пропал.
+    meta.truncated = items.length > 100;
+    return { items: items.slice(0, 100), facts: [] };
+  } });
+  const readings = await smeta.read(input, triage);
+  smeta.setAgents();
+  const names = readings.flatMap((r) => r.items.map((it) => it.name));
+  assert.deepEqual(asked, [120, 30, 60, 60]);
+  assert.equal(names.length, 150);
+  assert.equal(new Set(names).size, 150);
+  assert.equal(smeta.doubt({ mode: 'text', expected: 5, pages: [] }, { items: [{ confidence: 'high', how: 'table' }], truncated: true }), 'all');
+  // Список без шапки: первые строки не повторяются в каждом куске, иначе посчитались бы дважды.
+  const bare = smeta.cleanInput({ city: 'Сочи', text: list.join('\n') });
+  const parts = smeta.readingPlan(bare, await smeta.triagePages(bare)).map((chunk) => chunk.text);
+  assert.equal(parts.length, 2);
+  assert.equal(parts.join('\n').match(/^Работа номер 1\t/gm).length, 1);
+});
+
 test('quote: the price follows positions, not sheets', () => {
   const page = (positions, mode = 'drawing', i = 0) => ({ doc: 0, page: i, kind: mode === 'skip' ? 'title' : 'drawing', useful: mode !== 'skip', positions: mode === 'skip' ? 0 : positions, mode });
   // A sheet with 10 positions and a sheet with 100: by sheets they cost the same (18), by content — not.
@@ -168,6 +209,96 @@ test('lead estimator: A and B side by side, the patch is applied by code (groups
   assert.equal(notes.length, 1); // only the membrane is left open
 });
 
+test('ведомость: итог группы не затирается правкой одной строки, кг и тонны складываются, «100 м²» — это сотни', () => {
+  const row = (id, name, unit, a) => ({ id, section: 'Стены', name, unit, a, b: null, basis: '', conf: 'high' });
+  const total = smeta.applyPatch([row('r1', 'Кладка 1 этаж', 'м³', 32.7), row('r2', 'Кладка 2 этаж', 'м³', 26.1)], {
+    groups: [{ ids: ['r1', 'r2'], name: 'Кладка', quantity: 58.8 }], fixes: [{ id: 'r1', quantity: 32.7 }],
+  });
+  assert.deepEqual(total.works.map((w) => [w.name, w.quantity]), [['Кладка', 58.8]]);
+  const mixed = smeta.applyPatch([row('r1', 'Арматура А500', 'т', 1.2), row('r2', 'Арматура А240', 'кг', 300), row('r3', 'Бетон', 'м³', 10)], { groups: [{ ids: ['r1', 'r2', 'r3'], name: 'Арматура' }] });
+  assert.deepEqual(mixed.works.map((w) => [w.name, w.unit, w.quantity]), [['Арматура', 'т', 1.5], ['Бетон', 'м³', 10]]);
+  const { rows } = smeta.mergeRows([{ chunk: 0, agent: 'A', doc: 'ВОР', items: [{ section: 'Полы', name: 'Стяжка', unit: '100 м2', quantity: 1.2, how: 'table', confidence: 'high' }] }]);
+  assert.deepEqual([rows[0].unit, rows[0].a], ['м²', 120]);
+});
+
+test('ведомость: разные единицы приводятся до сложения, несводимые — в расхождения, мелкие тонны не пропадают', () => {
+  const row = (id, name, unit, a) => ({ id, section: 'Стены', name, unit, a, b: null, basis: '', conf: 'high' });
+  const works = (rows, patch) => smeta.applyPatch(rows, patch).works.map((w) => [w.name, w.unit, w.quantity]);
+  const steel = [row('r1', 'Армирование плиты', 'т', 4.86), row('r2', 'Армирование плит перекрытия', 'кг', 5760)];
+  assert.deepEqual(works(steel, { groups: [{ ids: ['r1', 'r2'] }] }), [['Армирование плиты', 'т', 10.62]]);
+  // Итог назван в килограммах — и единица берётся та же, а не тонны первой строки.
+  assert.deepEqual(works(steel, { groups: [{ ids: ['r1', 'r2'], name: 'Армирование', quantity: 10620 }] }), [['Армирование', 'кг', 10620]]);
+  assert.deepEqual(works([row('r1', 'Штукатурка', '100 м²', 6.2), row('r2', 'Штукатурка стен', 'м2', 42)], { groups: [{ ids: ['r2', 'r1'] }] }), [['Штукатурка стен', 'м2', 662]]);
+  const apart = smeta.applyPatch([row('r1', 'Облицовка', 'м²', 12), row('r2', 'Облицовка плиткой', 'шт', 300)], { groups: [{ ids: ['r1', 'r2'] }] });
+  assert.deepEqual(apart.works.map((w) => w.quantity), [12, 300]);
+  assert.match(apart.notes.join(), /«Облицовка».*12 м² и 300 шт.*не сложены/);
+
+  const read = (agent, unit, quantity) => ({ chunk: 0, agent, doc: 'ВОР', items: [{ section: 'Отделка', name: 'Штукатурка стен', unit, quantity, source: 'лист 2', how: 'table', confidence: 'high' }] });
+  for (const unit of ['100 м²', '100 м2', '100м2']) {
+    const { rows } = smeta.mergeRows([read('A', unit, 6.2), read('B', 'м²', 620)]);
+    assert.deepEqual(rows.map((r) => [r.unit, r.a, r.b]), [['м²', 620, 620]], unit);
+    assert.equal(rows[0].basis, `6,2 × ${unit}; лист 2`);
+  }
+  assert.deepEqual(smeta.mergeRows([read('A', 'тыс. шт', 12)]).rows.map((r) => [r.unit, r.a]), [['шт', 12000]]);
+  assert.deepEqual(works([row('r1', 'Штукатурка', 'м²', 500)], { fixes: [{ id: 'r1', unit: '100 м²', quantity: 6.2 }], additions: [{ name: 'Кирпич', unit: '1000 шт', quantity: 1.5 }] }),
+    [['Штукатурка', 'м²', 620], ['Кирпич', 'шт', 1500]]);
+  assert.deepEqual(works([row('r1', 'Штукатурка', 'м²', 620)], { fixes: [{ id: 'r1', unit: '100 м²' }] }), [['Штукатурка', 'м²', 620]]);
+
+  assert.deepEqual(works([row('r1', 'Закладные детали', 'т', 0.0042), row('r2', 'Проволока вязальная', 'т.', 0.036), row('r3', 'Хомуты', 'т', 0.0002), row('r4', 'Бетон подливки', 'м3', 0.004), row('r5', 'Арматура', 'т', 1.25)], {}).map((w) => w[2]),
+    [0.004, 0.036, 0.001, 0.004, 1.25]);
+});
+
+test('таблица на два листа: у каждой работы свой лист и раздел, ни одна не пропала и не повторилась', async () => {
+  const sheet = (k, from, to) => [`Лист ${k}:`, '№\tНаименование работ\tЕд. изм.\tКоличество', `Раздел ${k}. Этаж ${k}`, ...Array.from({ length: to - from + 1 }, (_, i) => `${from + i}\tУстройство конструкции номер ${from + i}\tм2\t${from + i},5`)].join('\n');
+  const text = `${sheet(1, 1, 150)}\n\n${sheet(2, 151, 300)}`;
+  const plan = smeta.readingPlan({ docs: [{ name: 'ВОР', kind: 'other', text, pages: [] }], text: '' }, { texts: [{ doc: 0, descriptive: false, rows: 300, positions: 300 }], pages: [] });
+  assert.ok(plan.length > 1);
+  const seen = [];
+  for (const chunk of plan) {
+    let place = '';
+    for (const line of chunk.text.split('\n')) {
+      if (/^Лист \d/.test(line)) place = line;
+      else if (/^Раздел/.test(line)) place += line;
+      const n = Number(/^(\d+)\tУстр/.exec(line)?.[1]);
+      if (n) { seen.push(n); assert.ok(place.includes(n <= 150 ? 'Лист 1:Раздел 1' : 'Лист 2:Раздел 2'), `${n}: ${place}`); }
+    }
+  }
+  assert.deepEqual(seen, Array.from({ length: 300 }, (_, i) => i + 1));
+});
+
+test('лист, который не прочёл никто, назван по имени; прочитанный вторым чтецом — нет', async () => {
+  const input = smeta.cleanInput({ city: 'Сочи', docs: [{ name: 'АР.pdf', kind: 'ar', pages: [{ image: picture(), text: '' }, { image: picture('y'), text: '' }] }] });
+  const triage = { texts: [], pages: [0, 1].map((page) => ({ doc: 0, page, useful: true, mode: 'vision', positions: 5 })) };
+  let secondFails = true;
+  smeta.setAgents({ json: async ({ messages, system, meta }) => {
+    const sheets = sheetsOf(messages);
+    if (!isSecond(system) && sheets.length > 1) { meta.truncated = true; return { items: [] }; }
+    if (sheets.includes(2) && (secondFails || !isSecond(system))) throw new Error('занят');
+    return { items: [{ section: 'Стены', name: `Кладка ${sheets}`, unit: 'м²', quantity: 10, how: 'table', confidence: 'high', sheet: sheets[0] }] };
+  } });
+  assert.deepEqual(smeta.unread(await smeta.read(input, triage)), ['АР.pdf, лист 2']);
+  secondFails = false;
+  assert.deepEqual(smeta.unread(await smeta.read(input, triage)), []);
+  smeta.setAgents();
+});
+
+test('откуда цифра: у работы — лист документа; у сложенной из двух строк — оба, у добавленной ИИ — ничего', () => {
+  const { rows } = smeta.mergeRows([
+    { chunk: 0, agent: 'A', doc: 'АР', items: [
+      { section: 'Стены', name: 'Кладка первый этаж', unit: 'м²', quantity: 60, how: 'dims', confidence: 'high', sheet: 3 },
+      { section: 'Полы', name: 'Стяжка цементная', unit: 'м²', quantity: 80, how: 'table', confidence: 'high' },
+    ] },
+    { chunk: 1, agent: 'A', doc: 'КР', items: [{ section: 'Стены', name: 'Кладка второй этаж', unit: 'м²', quantity: 40, how: 'dims', confidence: 'high', sheet: 7 }] },
+  ]);
+  const alone = smeta.applyPatch(rows, {}).works;
+  assert.deepEqual(alone.find((w) => /первый/.test(w.name)).sheets, [{ doc: 'АР', sheet: 3 }]);
+  assert.equal(alone.find((w) => /Стяжка/.test(w.name)).sheets, undefined); // лист не назван — не выдумываем
+  const walls = rows.filter((r) => /Кладка/.test(r.name)).map((r) => r.id);
+  const { works } = smeta.applyPatch(rows, { groups: [{ ids: walls, name: 'Кладка стен' }], additions: [{ section: 'Стены', name: 'Армирование кладки', unit: 'м.п.', quantity: 30 }] });
+  assert.deepEqual(works.find((w) => w.name === 'Кладка стен').sheets, [{ doc: 'АР', sheet: 3 }, { doc: 'КР', sheet: 7 }]);
+  assert.equal(works.find((w) => /Армирование/.test(w.name)).sheets, undefined);
+});
+
 test('norms: a work normed once is taken from the cache (any spelling of the unit), only new works go to the AI', async () => {
   const asked = [];
   smeta.setAgents({
@@ -188,6 +319,27 @@ test('norms: a work normed once is taken from the cache (any spelling of the uni
   assert.equal(again[0].materials[0].quantity, 15.75);
   assert.equal(again[0].laborName, 'Кладка газобетона');
   assert.ok(fs.existsSync(path.join(config.dataDir, 'smeta-norms.json')));
+  smeta.setAgents();
+});
+
+test('нормы: оборванный ответ не запоминается, последняя работа спрашивается отдельно; быстрая модель молчит — прежняя', async () => {
+  const works = (from) => [1, 2, 3].map((n) => ({ id: `N${from + n}`, section: 'Полы', name: `Стяжка вид ${from + n}`, unit: 'м²', quantity: 10, basis: '' }));
+  const full = (id) => ({ id, laborName: 'Стяжка', materials: [{ name: 'Смесь', unit: 'кг', norm: 5, waste: 5 }, { name: 'Сетка', unit: 'м²', norm: 1, waste: 10 }], machines: [] });
+  const asked = [];
+  let mode = 'cut';
+  smeta.setAgents({ json: async ({ messages, model, effort, meta }) => {
+    const ids = [...messages[0].text.matchAll(/"id":"(\w+)"/g)].map((m) => m[1]);
+    asked.push(`${model}/${effort}: ${ids.join(',')}`);
+    if (mode === 'silent' && model === 'google/gemini-helium') throw new Error('занят');
+    if (mode === 'cut' && ids.length > 1) { meta.truncated = true; const list = ids.map(full); list.at(-1).materials.length = 1; return { works: list }; }
+    return { works: ids.map(full) };
+  } });
+  const cut = await smeta.norms(works(0), { city: 'Сочи' });
+  assert.deepEqual(cut.map((w) => w.materials.length), [2, 2, 2]);
+  assert.deepEqual(asked.splice(0), ['google/gemini-helium/low: N1,N2,N3', 'google/gemini-helium/low: N3']);
+  mode = 'silent';
+  assert.deepEqual((await smeta.norms(works(10), { city: 'Сочи' })).map((w) => w.materials.length), [2, 2, 2]);
+  assert.deepEqual(asked, ['google/gemini-helium/low: N11,N12,N13', 'google/gemini-4-neon/medium: N11,N12,N13']);
   smeta.setAgents();
 });
 

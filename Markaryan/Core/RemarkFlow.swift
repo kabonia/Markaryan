@@ -17,6 +17,8 @@ struct RemarkDraft: Equatable {
     var place = ""
     /// Стена, у которой поставили метку на макете.
     var wall: Int?
+    /// Точное место на ней — когда его узнала камера.
+    var spot: WallSpot?
     var severity: Remark.Severity = .fix
     var assigneeID: UUID?
     var assignee = ""
@@ -29,7 +31,7 @@ struct RemarkDraft: Equatable {
 
     init(_ remark: Remark) {
         title = remark.title; detail = remark.detail
-        roomID = remark.roomID; room = remark.room; place = remark.place; wall = remark.wall
+        roomID = remark.roomID; room = remark.room; place = remark.place; wall = remark.wall; spot = remark.spot
         severity = remark.severity
         assigneeID = remark.assigneeID; assignee = remark.assignee
         due = remark.due; photo = remark.beforePhoto
@@ -161,6 +163,8 @@ extension Remark {
         keepPast()
         status = .fixed
         fixedAt = date
+        // Прежняя проверка — про прежнее фото.
+        photoCheck = ""
         if let photo { afterPhoto = photo }
         if !note.isEmpty { fixNote = note }
         log.append(RemarkEvent(.fixed, date: date, note: note, photo: photo))
@@ -187,12 +191,22 @@ extension Remark {
         if status == .open { status = .sent }
     }
 
-    /// Принято: замечание закрыто.
-    mutating func accept(at date: Date = Date()) {
+    /// Принято: замечание закрыто. `note` — почему, если закрылось само (по двум фото).
+    mutating func accept(note: String = "", at date: Date = Date()) {
         keepPast()
         status = .accepted
         closedAt = date
-        log.append(RemarkEvent(.accepted, date: date))
+        log.append(RemarkEvent(.accepted, date: date, note: note))
+    }
+
+    /// Сравнили «было» и «стало». Точно исправлено — замечание закрывается само; иначе решает человек. true — закрылось.
+    @discardableResult
+    mutating func judge(_ verdict: FixVerdict, at date: Date = Date()) -> Bool {
+        // Слов нет — остаётся сам итог: проверка сделана и оплачена.
+        photoCheck = verdict.note.isEmpty ? verdict.title.tr : verdict.note
+        guard verdict.closes, awaitsCheck else { return false }
+        accept(note: verdict.note, at: date)
+        return true
     }
 
     /// Закрыли по ошибке («Отменить»): замечание там же, где было, а не «вернули мастеру».
@@ -222,6 +236,7 @@ extension Remark {
         afterPhoto = nil
         // Ответ про прошлую попытку остаётся в истории: к новой он не относится.
         fixNote = ""
+        photoCheck = ""
         fixedAt = nil
         closedAt = nil
         log.append(RemarkEvent(.returned, date: date, note: note, photo: photo))
@@ -271,6 +286,40 @@ extension Remark {
     }
 }
 
+/// Ответ на «исправлено ли»: ИИ сравнил снимки «было» и «стало».
+struct FixVerdict: Decodable, Equatable {
+    enum State: String, Decodable { case fixed, left, unsure }
+    var state: State
+    /// На обоих снимках одно и то же место.
+    var samePlace: Bool
+    /// Одной короткой фразой: «Скола больше нет».
+    var note: String
+
+    init(state: State, samePlace: Bool, note: String) { self.state = state; self.samePlace = samePlace; self.note = note }
+
+    private enum CodingKeys: String, CodingKey { case state, samePlace, note }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        state = (try? c.decode(State.self, forKey: .state)) ?? .unsure
+        samePlace = (try? c.decode(Bool.self, forKey: .samePlace)) ?? false
+        note = ((try? c.decode(String.self, forKey: .note)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Закрываем сами, только когда сомнений нет и снято то же место.
+    var closes: Bool { state == .fixed && samePlace }
+
+    /// Русский ключ.
+    var title: String {
+        if !samePlace { return "На фото другое место" }
+        switch state {
+        case .fixed: return "Исправлено"
+        case .left: return "Ещё не исправлено"
+        case .unsure: return "По фото не понять"
+        }
+    }
+}
+
 // MARK: Сообщение мастеру
 
 /// Текст замечаний для мастера: номер, комната и место, что не так, до какого числа. Фото уходят рядом (`photosToSend`).
@@ -308,13 +357,17 @@ enum ReportMessage {
     static func text(_ report: DailyReport, day: (Date) -> String = RoomAcceptance.day) -> String {
         var out = [[String(format: "Отчёт за %@".tr, day(report.date)), report.author].filter { !$0.isEmpty }.joined(separator: " · ")]
         out += report.lines.map { line in
-            let share = line.share.map { " — \(Int((min(max($0, 0), 1) * 100).rounded())) %" } ?? ""
-            return "• " + line.title + share + (line.note.isEmpty ? "" : " (\(line.note))")
+            "• " + line.title + (line.shareWords.map { " — " + $0 } ?? "") + (line.note.isEmpty ? "" : " (\(line.note))")
         }
         if !report.needs.isEmpty { out.append(String(format: "Нужно: %@".tr, report.needs)) }
         if !report.tomorrow.isEmpty { out.append(String(format: "Завтра: %@".tr, report.tomorrow)) }
         return out.joined(separator: "\n")
     }
+}
+
+extension DailyReport.Line {
+    /// «60 %»; работа идёт, а доли ещё нет — «в работе». nil — строка без процента.
+    var shareWords: String? { share.map { $0 > 0 ? "\(Int((min($0, 1) * 100).rounded())) %" : "в работе".tr } }
 }
 
 // MARK: Действия над списком
@@ -336,6 +389,7 @@ extension ObjectWorks {
                             assigneeID: draft.assigneeID, assignee: draft.assignee, due: draft.due, beforePhoto: draft.photo,
                             checkID: checkID, createdAt: date)
         remark.wall = draft.roomID == nil ? nil : draft.wall
+        remark.spot = remark.wall == nil ? nil : draft.spot
         remarks.append(remark)
         lastNumber = max(lastNumber, remark.number)
         return remark
@@ -368,6 +422,7 @@ extension ObjectWorks {
             remark.place = draft.place
             // Другая комната — другие стены.
             remark.wall = before.roomID == draft.roomID ? draft.wall : nil
+            remark.spot = remark.wall != nil && remark.wall == before.wall ? draft.spot : nil
             remark.severity = draft.severity
             remark.due = draft.due
             remark.beforePhoto = draft.photo

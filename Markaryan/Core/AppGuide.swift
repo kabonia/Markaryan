@@ -54,34 +54,34 @@ enum AppGuide {
 
     // MARK: Вкладки
 
-    /// Имя вкладки на экране: русский ключ и по‑английски. «Мои объекты» — не вкладка, а окно по названию объекта вверху.
+    /// Имя вкладки на экране: русский ключ и по‑английски. «Дизайн» — уже не вкладка, но его просят: это дизайн последней комнаты.
     static func name(_ tab: AssistantTab) -> (ru: String, en: String) {
         switch tab {
-        case .home: return ("Дом", "Home")
+        case .home: return ("Главная", "Home")
         case .design: return ("Дизайн", "Design")
         case .money: return ("Деньги", "Money")
-        case .works: return ("Работы", "Work")
-        case .search: return ("Поиск", "Search")
+        case .works: return ("Мастера", "Crew")
+        case .search: return ("Чем помочь?", "How can I help?")
         case .profile: return ("Профиль", "Profile")
-        case .objects: return ("Мои объекты", "My projects")
+        case .objects: return ("Объекты", "Projects")
         }
     }
 
-    /// Имя вкладки на языке приложения. У «Дома» и «Работ» свои переводы (Home, Work): в других местах «Дом» — House, «Работы» — Labor.
+    /// Имя вкладки на языке приложения. У «Главной» и «Мастеров» могут быть свои переводы — ключом «Вкладка «…»».
     static func shown(_ tab: AssistantTab, _ tr: (String) -> String) -> String {
         let ru = name(tab).ru, own = "Вкладка «\(ru)»", translated = tr(own)
         return translated == own ? tr(ru) : translated
     }
 
-    /// Как просят открыть вкладку. «Дом» в открытой студии — вид снаружи, а не вкладка (`homeInStudio`).
+    /// Как просят открыть вкладку. «Дом» в открытой студии — вид снаружи, а не главная (`homeInStudio`).
     private static let tabWords: [(AssistantTab, String)] = [
-        (.home, "главная, главный экран, домой, начало, мой объект, объект, проект, мой проект, home, main, main screen, home screen, my project, project, site"),
+        (.home, "главный экран, на главную, домой, начало, main, main screen, home screen"),
         (.design, "дизайн, студия дизайна, design"),
         (.money, "деньги, финансы, money, finances"),
-        (.works, "работы, стройка, работы на объекте, works, jobs, construction"),
+        (.works, "работы, стройка, работы на объекте, мои мастера, work, works, jobs, construction"),
         (.search, "поиск, поиск по приложению, search"),
         (.profile, "профиль, личный кабинет, кабинет профиля, profile, my profile"),
-        (.objects, "мои объекты, объекты, проекты, все объекты, список объектов, другой объект, другой проект, другая квартира, сменить объект, сменить проект, "
+        (.objects, "мои объекты, мой объект, объект, проект, мой проект, мои проекты, продолжить, где остановился, my project, project, site, проекты, все объекты, список объектов, другой объект, другой проект, другая квартира, сменить объект, сменить проект, "
             + "выбрать объект, my projects, projects, objects, sites, switch project, change project, another project"),
     ]
 
@@ -94,150 +94,163 @@ enum AppGuide {
         return all.filter { $0.shelf.isEmpty } + all.filter { !$0.shelf.isEmpty }
     }()
 
+    /// Полка со способами снять комнату и измерить.
+    static let adding = "Добавить комнату"
+
     private static let home: [Place] = [
-        p("apartment", .home, "Вся квартира", "Whole apartment", "", "карточка объекта: все комнаты на плане и в 3D",
+        p("apartment", .objects, "Вся квартира", "Whole apartment", "Ещё", "карточка объекта: все комнаты на плане и в 3D",
           "квартира, квартира целиком, весь дом, дом целиком, все помещение, помещение целиком, общий план, план квартиры, план дома, площадь квартиры, "
             + "вся квартира на одном плане, макет, макет объекта, макет квартиры, макет дома, макет во весь экран, apartment, flat, entire apartment, "
             + "apartment plan, whole flat, whole house, project model, apartment model, house model", studioWord: true),
-        p("project", .home, "Путь ремонта", "Renovation path", "", "полоса под макетом: шесть этапов, где вы сейчас",
+        p("project", .objects, "Путь ремонта", "Renovation path", "Ещё", "шесть этапов, где вы сейчас",
           "этап, этапы, этапы ремонта, этап ремонта, этапы работ, что дальше, что делать дальше, stages, renovation stages, whats next, what's next"),
-        p("example", .home, "Пример: Дом в соснах", "Example: House in the Pines", "", "готовый объект, бесплатно", "дом в соснах, house in the pines"),
-        p("morning", .home, "Утро за 30 секунд", "Morning in 30 seconds", "", "сводка дня",
+        p("example", .objects, "Пример: Дом в соснах", "Example: House in the Pines", "", "все функции на готовом доме, бесплатно", "дом в соснах, house in the pines"),
+        p("morning", .profile, "Утро за 30 секунд", "Morning in 30 seconds", "Ника", "сводка дня",
           "утренняя сводка, сводка дня, план на день, daily summary, plan for today"),
         p("handsFree", .works, "Руки заняты", "Hands busy", "", "шаги вслух: плитка, краска, обои",
           "без рук, hands free, пошагово, шаги вслух, потекла вода, step by step"),
         p("allFunctions", .home, "Все функции", "All features", "", "каталог с ценами и роликами",
           "функции, что умеет приложение, возможности приложения, каталог функций, список функций, features, all functions, what can the app do"),
 
-        p("addRoom", .home, "Добавить комнату", "Add room", "Комнаты", "все способы в одном окне",
+        p("addRoom", .objects, "Добавить комнату", "Add room", "Комнаты", "все способы в одном окне",
           "новая комната, еще комната, еще одна комната, добавить еще комнату, добавить еще одну комнату, добавить помещение, новое помещение, "
             + "new room, another room, add another room", studioWord: true),
-        p("allRooms", .home, "Все комнаты", "All rooms", "Комнаты", "найти, перенести, объединить",
+        p("allRooms", .objects, "Все комнаты", "All rooms", "Комнаты", "найти, перенести, объединить",
           "комнаты, комната, список комнат, мои комнаты, сканы и планы, мои сканы, мои планы, rooms, room, my rooms, list of rooms, scans and plans, my scans",
           studioWord: true),
-        p("houseRooms", .home, "Дом из комнат", "House from rooms", "Все комнаты", "комнаты и этажи — в один дом", "собрать дом, собрать дом из комнат, assemble a house"),
+        p("houseRooms", .objects, "Дом из комнат", "House from rooms", "Все комнаты", "комнаты и этажи — в один дом", "собрать дом, собрать дом из комнат, assemble a house"),
 
-        p("scan", .home, "Скан комнаты", "Room scan", "Измерить", "камерой, 2 минуты; на обычном iPhone — обвести пол",
+        p("scan", .objects, "Скан комнаты", "Room scan", "Добавить комнату", "камерой, 2 минуты; на обычном iPhone — обвести пол",
           "скан, сканирование, снять комнату, снять комнату камерой, снять квартиру, обмер, обмер комнаты, обмер квартиры, scan, scan room"),
-        p("ar", .home, "Рулетка", "Tape measure", "Измерить", "длина камерой", "ar рулетка, линейка, tape, ruler, ar tape", studioWord: true),
-        p("area", .home, "Площадь", "Area", "Измерить", "рулетка: обвести пол или стену", "измерить площадь, площадь камерой, measure area, measure the area", studioWord: true),
-        p("planPhoto", .home, "План по фото", "Plan from photo", "Измерить", "с бумаги, картинки или PDF",
+        p("ar", .objects, "Рулетка", "Tape measure", "Добавить комнату", "длина камерой", "ar рулетка, линейка, tape, ruler, ar tape", studioWord: true),
+        p("area", .objects, "Площадь", "Area", "Добавить комнату", "рулетка: обвести пол или стену", "измерить площадь, площадь камерой, measure area, measure the area", studioWord: true),
+        p("planPhoto", .objects, "План по фото", "Plan from photo", "Добавить комнату", "с бумаги, картинки или PDF",
           "фото плана, план с фото, план по фотографии, план из pdf, план бти, загрузить план, загрузить фото плана, снять план, сфотографировать план, распознать план, "
             + "floor plan photo, photo of a plan, photo of the plan, upload a plan, upload a floor plan, floor plan from photo"),
-        p("pile", .home, "Сколько кубов в куче", "Pile volume", "Измерить", "песок, щебень, грунт: кубы, тонны, машины",
+        p("pile", .objects, "Сколько кубов в куче", "Pile volume", "Добавить комнату", "песок, щебень, грунт: кубы, тонны, машины",
           "кубы в куче, объём кучи, объем кучи, сколько кубов, куча песка, куча щебня, гора песка, гора материала, сколько песка в куче, сверить с накладной, how much is in the pile, "
             + "volume of a pile, sand pile, gravel pile"),
-        p("photoScan", .home, "Предмет в 3D", "Object in 3D", "Измерить", "снять мебель, деталь или двор и измерить",
+        p("photoScan", .objects, "Предмет в 3D", "Object in 3D", "Добавить комнату", "снять мебель, деталь или двор и измерить",
           "3d копия предмета, 3d модель предмета, скан модели, скан предмета, скан предметов и участка, 3d copy of an object, 3d object, object scan"),
-        p("house", .home, "Дом снаружи", "House exterior", "Измерить", "обойти дом с камерой: стены и крыша",
+        p("house", .objects, "Дом снаружи", "House exterior", "Добавить комнату", "обойти дом с камерой: стены и крыша",
           "макет дома снаружи, house exterior model, house outside, outside of the house", studioWord: true),
 
-        p("roomBySize", .home, "По размерам", "By dimensions", "Добавить комнату", "длина, ширина, высота",
+        p("roomBySize", .objects, "По размерам", "By dimensions", "Добавить комнату", "длина, ширина, высота",
           "комната по размерам, ввести размеры, ввести размеры комнаты, ввести размеры вручную, размеры вручную, room by dimensions, "
             + "enter dimensions, enter room dimensions, enter sizes"),
-        p("drawRoom", .home, "Нарисовать комнату", "Draw a room", "Добавить комнату", "пальцем на плане",
+        p("drawRoom", .objects, "Нарисовать комнату", "Draw a room", "Добавить комнату", "пальцем на плане",
           "нарисовать, нарисовать план, нарисовать план комнаты, нарисовать квартиру, нарисовать план квартиры, draw, draw a plan, draw a floor plan", studioWord: true),
-        p("outlineFloor", .home, "Обвести пол камерой", "Trace the floor with the camera", "Добавить комнату", "подойдёт любой iPhone",
+        p("outlineFloor", .objects, "Обвести пол камерой", "Trace the floor with the camera", "Добавить комнату", "подойдёт любой iPhone",
           "обвести пол, контур пола, trace the floor, outline the floor"),
-        p("photoRoom", .home, "Размеры по фото", "Size from photo", "Добавить комнату", "по нескольким снимкам комнаты",
+        p("photoRoom", .objects, "Размеры по фото", "Size from photo", "Добавить комнату", "по нескольким снимкам комнаты",
           "по фото комнаты, комната по фото, размеры комнаты по фото, измерить по фото, обмер по фото, room from photos, from photos of the room, "
             + "size from photos, measure from photos"),
-        p("readyRoom", .home, "Готовая комната", "Room template", "Добавить комнату", "типовая, уже с мебелью",
+        p("readyRoom", .objects, "Готовая комната", "Room template", "Добавить комнату", "типовая, уже с мебелью",
           "готовые комнаты, шаблон комнаты, шаблоны комнат, типовая комната, типовая планировка, ready room, room templates"),
-        p("importRoom", .home, "Из файла", "From a file", "Добавить комнату", "план, картинка или копия объекта",
+        p("importRoom", .objects, "Из файла", "From a file", "Добавить комнату", "план, картинка или копия объекта",
           "комната из файла, загрузить файл, импорт, импорт файла, import, import a file"),
 
-        p("files", .home, "Фото и файлы", "Photos and files", "Всё об объекте", "всё снятое и сделанное: фото, рендеры, ролики, скрытые работы",
+        p("files", .objects, "Фото и файлы", "Photos and files", "Ещё", "всё снятое и сделанное: фото, рендеры, ролики, скрытые работы",
           "фото, фотографии, файлы, файлы объекта, фото объекта, галерея, добавить фото, сделать фото, сфотографировать, снять фото, скрытые работы, photos, files, "
             + "project photos, project files, take a photo, hidden works", studioWord: true),
-        p("documents", .home, "Документы", "Documents", "Всё об объекте", "чертежи, сметы, акты и договоры", "бумаги, мои документы, documents, papers"),
-        p("passport", .home, "Паспорт объекта", "Project profile", "Всё об объекте", "адрес, площадь, погода, гарантия и копия",
+        p("documents", .objects, "Документы", "Documents", "Ещё", "чертежи, сметы, акты и договоры", "бумаги, мои документы, documents, papers"),
+        p("passport", .objects, "Паспорт объекта", "Project profile", "Ещё", "адрес, площадь, погода, гарантия и копия",
           "паспорт, данные объекта, адрес объекта, погода, погода на объекте, гарантия, гарантии, резервная копия, копия объекта, сохранить копию, project passport, "
             + "project address, weather, warranty, backup"),
-        p("send", .home, "Отправить", "Send", "Всё об объекте", "мастеру, заказчику или себе",
+        p("send", .objects, "Отправить", "Send", "Ещё", "мастеру, заказчику или себе",
           "отправить файлы, отправить файл, отправить план, отправить чертежи, отправить смету, отправить мастеру, отправить чертежи мастеру, отправить мастеру чертежи, "
             + "отправить план мастеру, отправить смету мастеру, отправить мастеру файлы, поделиться, поделиться файлами, экспорт, export, share, share files, "
             + "send files, send a file, send drawings, send the plan, send the estimate", studioWord: true),
-        p("contracts", .home, "Договор с мастером", "Contract with your contractor", "Документы", "сроки, цена и платежи по этапам",
+        p("contracts", .objects, "Договор с мастером", "Contract with your contractor", "Документы", "сроки, цена и платежи по этапам",
           "договор, договоры, договор подряда, договор на ремонт, добавить договор, составить договор, подписать договор, contract, contracts, make a contract"),
-        p("diary", .home, "Дневник", "Diary", "Паспорт объекта", "договорённости с датой",
+        p("wallSticker", .objects, "Наклейка на щиток", "Panel sticker", "Паспорт объекта", "код на дверцу: что внутри стен",
+          "наклейка на щиток, наклейка на щит, код на щиток, qr код, наклейка для мастера, panel sticker, qr code, what is inside the walls"),
+        p("diary", .objects, "Дневник", "Diary", "Паспорт объекта", "договорённости с датой",
           "дневник ремонта, журнал, журнал решений, журнал работ, заметки, договоренности, diary, journal, log, notes"),
-        p("houseYard", .search, "Дом и участок", "House and yard", "Измерить", "участок в 3D, фасад и дом снаружи",
+        p("houseYard", .objects, "Дом и участок", "House and yard", "Ещё", "участок в 3D, фасад и дом снаружи",
           "дача, загородный дом, частный дом, двор, house and yard, country house, exterior"),
-        p("parcel", .home, "Участок", "Lot", "Паспорт объекта", "по кадастровому номеру: границы и можно ли строить",
+        p("parcel", .objects, "Участок", "Lot", "Ещё", "по кадастровому номеру: границы и можно ли строить",
           "участок по егрн, проверить участок, кадастр, кадастровый номер, land plot, parcel, plot, land registry"),
-        p("cad", .home, "Для программ (CAD)", "For CAD software", "Отправить", "DXF, IFC и 3D‑модель",
+        p("cad", .objects, "Для программ (CAD)", "For CAD software", "Отправить", "DXF, IFC и 3D‑модель",
           "для программ, cad, dxf, ifc, dwg, автокад, экспорт в cad, экспорт в dxf, экспорт в автокад, autocad, export to cad, export to dxf", studioWord: true),
 
-        p("newObject", .home, "Новый объект", "New project", "Мои объекты", "квартира, дом или помещение",
+        p("newObject", .objects, "Новый объект", "New project", "Мои объекты", "квартира, дом или помещение",
           "новый проект, добавить объект, добавить проект, новая квартира, новый дом, новый ремонт, еще один объект, добавить еще один объект, добавить квартиру, "
             + "new object, new site, new apartment, new flat, new house, add a project, create a project"),
-        p("joinByCode", .home, "Открыть по коду", "Open by code", "Мои объекты", "объект, которым с вами поделились, или копия из файла",
+        p("joinByCode", .objects, "Открыть по коду", "Open by code", "Мои объекты", "объект, которым с вами поделились, или копия из файла",
           "код объекта, ввести код, код приглашения, войти по коду, меня пригласили, присоединиться к объекту, восстановить копию, восстановить объект, "
             + "открыть копию, join by code, enter code, invite code, restore a backup"),
-        p("archive", .home, "Архив", "Archive", "Мои объекты", "убранные объекты: вернуть или удалить",
+        p("archive", .objects, "Архив", "Archive", "Мои объекты", "убранные объекты: вернуть или удалить",
           "архив объектов, архивные объекты, старые объекты, archive, archived projects, old projects"),
 
-        p("roomMaterials", .home, "Сколько купить", "How much to buy", "страница комнаты", "плитка, клей и краска",
+        p("roomMaterials", .objects, "Сколько купить", "How much to buy", "страница комнаты", "плитка, клей и краска",
           "материалы комнаты, сколько материалов, сколько купить материалов, сколько нужно материалов, расход материалов, room materials"),
-        p("market", .home, "Цена этого дизайна", "Price of this design", "страница комнаты", "по магазинам и мастерам города",
+        p("market", .objects, "Цена этого дизайна", "Price of this design", "страница комнаты", "по магазинам и мастерам города",
           "цена дизайна, стоимость дизайна, сколько стоит дизайн, сколько стоит этот дизайн"),
     ]
 
     private static let design: [Place] = [
-        p("studio", .design, "3D‑студия", "3D studio", "", "кнопка «Открыть в 3D»: мебель, стены и отделка",
+        p("studio", .objects, "3D‑студия", "3D studio", "Ещё", "кнопка «Открыть в 3D»: мебель, стены и отделка",
           "студия, редактор, редактор комнаты, studio, 3d editor", studioWord: true),
-        p("live360", .design, "Прогулка", "Walkthrough", "", "пройтись по дому, фото 360°",
+        p("liveHouse", .home, "Дом вживую", "Live house", "Все функции", "фасад и погода",
+          "живая студия, дом зимой, дом осенью, live house, house in seasons", studioWord: true),
+        p("buildWords", .home, "Построить словами", "Build by words", "Все функции", "баня, беседка, бассейн",
+          "построить баню, поставить беседку, построить постройку, build a sauna, build by words", studioWord: true),
+        p("wallLens", .home, "Что внутри стены", "Inside the wall", "Все функции", "по фото до отделки",
+          "заглянуть в стену, лупа, что в стене, look inside the wall, inside the wall"),
+        p("xray", .home, "Рентген дома", "House X‑ray", "Все функции", "провода и трубы сквозь стены",
+          "рентген, прозрачный дом, провода в стенах, трубы в стенах, покажи рентген, x ray, xray, house x ray, see through walls", studioWord: true),
+        p("yardScan", .home, "Снять двор", "Scan the yard", "Все функции", "обойти участок вдоль забора",
+          "снять участок, скан двора, скан участка, сканировать двор, сканировать участок, обойти участок, скан террасы, yard scan, scan yard, scan the garden", studioWord: true),
+        p("live360", .objects, "Прогулка", "Walkthrough", "Ещё", "пройтись по дому, фото 360°",
           "прогулка по дому, прогулка по квартире, 3d тур, виртуальный тур, фото 360, walk, walk through, house walkthrough, walk through the house, virtual tour, 360 photo", studioWord: true),
-        p("roomDesign", .design, "Сделать дизайн", "Design it", "", "стиль, мебель и цвета по плану комнаты",
+        p("roomDesign", .objects, "Сделать дизайн", "Design it", "страница комнаты", "стиль, мебель и цвета по плану комнаты",
           "дизайн комнаты, дизайн квартиры, дизайн проект, дизайн по скану, дизайн по плану, сделать дизайн комнаты, room design, design a room, "
             + "design from scan, make a design", studioWord: true),
-        p("variants", .design, "Варианты", "Options", "страница комнаты", "сравнить дизайны комнаты",
+        p("variants", .objects, "Варианты", "Options", "страница комнаты", "сравнить дизайны комнаты",
           "варианты дизайна, сравнить варианты, сравнить дизайн, варианты комнаты, design options, variants, compare designs", studioWord: true),
 
-        p("design", .design, "Дизайн по фото", "Design from a photo", "Увидеть", "ваша комната в новом стиле",
+        p("design", .home, "Дизайн по фото", "Design from a photo", "Все функции", "ваша комната в новом стиле",
           "комната в новом стиле, новый стиль, редизайн, сделать дизайн по фото, сфотографировать комнату, design from photo, redesign, restyle my room"),
-        p("finish", .design, "Примерить отделку", "Try on finishes", "Увидеть", "стены, пол и потолок на вашем фото",
+        p("finish", .home, "Примерить отделку", "Try on finishes", "Все функции", "стены, пол и потолок на вашем фото",
           "примерка, примерка отделки, примерить обои, примерить краску, примерить плитку, try finishes, try paint, try wallpaper"),
-        p("facade", .design, "Фасад дома", "House facade", "Увидеть", "дом и участок после стройки",
+        p("facade", .home, "Фасад дома", "House facade", "Все функции", "дом и участок после стройки",
           "фасадиучасток, дизайн фасада, ландшафт, facade, facade and yard, facade design", studioWord: true),
-        p("pictures", .design, "Мои рендеры", "My renders", "Увидеть", "все рендеры объекта",
+        p("pictures", .objects, "Мои рендеры", "My renders", "Ещё", "все рендеры объекта",
           "рендер, рендеры, последний рендер, готовые рендеры, картинки, готовые картинки, finished pictures, ready images, finished images, pictures, images, "
             + "renders, render", studioWord: true),
 
-        p("materials", .design, "Материалы", "Materials", "Подобрать", "ваша плитка, обои и мебель — в рендер",
-          "мои материалы, свои материалы, каталог материалов, добавить материал, my materials, own materials", studioWord: true),
-        p("furniture", .design, "Мебель", "Furniture", "Подобрать", "каталог и подбор в магазинах",
+        p("materials", .objects, "Материалы", "Materials", "Ещё", "свои обои, плитка, пол и мебель в 3D",
+          "мои материалы, свои материалы, своя отделка, свои обои, своя плитка, своя мебель, добавить свои обои, добавить свою мебель, каталог материалов, добавить материал, my materials, own materials", studioWord: true),
+        p("furniture", .objects, "Мебель", "Furniture", "Ещё", "каталог и подбор в магазинах",
           "каталог мебели, подобрать мебель, выбрать мебель, furniture catalog, choose furniture", studioWord: true),
-        p("openings", .design, "Окна и двери", "Windows & doors", "Подобрать", "виды, размеры и цены", "окна, двери, windows and doors, windows, doors", studioWord: true),
-        p("ideas", .design, "Идеи", "Ideas", "Подобрать", "интерьеры и стили",
+        p("openings", .objects, "Окна и двери", "Windows & doors", "Ещё", "виды, размеры и цены", "окна, двери, windows and doors, windows, doors", studioWord: true),
+        p("ideas", .home, "Идеи", "Ideas", "Все функции", "интерьеры и стили",
           "идеи дизайна, идеи интерьера, идеи для ремонта, вдохновение, стили, design ideas, inspiration, styles"),
 
-        p("drawings", .design, "Чертежи", "Drawings", "Показать", "планы, развёртки и размеры для мастеров",
+        p("drawings", .objects, "Чертежи", "Drawings", "Ещё", "планы, развёртки и размеры для мастеров",
           "рабочие чертежи, чертежи для мастеров, альбом чертежей, развертки, развертки стен, план с размерами, blueprints, working drawings, wall elevations"),
-        p("engineering", .design, "Электрика и трубы", "Wiring and pipes", "Показать", "розетки, щиток, вода, отопление",
+        p("engineering", .objects, "Электрика и трубы", "Wiring and pipes", "Ещё", "розетки, щиток, вода, отопление",
           "инженерные сети, инженерка, сети, utilities, engineering networks"),
-        p("walk", .design, "Видеоролик", "Video", "Показать", "фильм по дому с новым дизайном",
+        p("walk", .objects, "Видеоролик", "Video", "Ещё", "фильм по дому с новым дизайном",
           "видеоролик прогулки, видео, видео прогулки, ролик прогулки, фильм по дому, видео дома, видео квартиры, walk video, walkthrough video, video tour", studioWord: true),
-        p("panorama", .design, "Панорама", "Panorama", "Показать", "снять комнату вокруг себя",
-          "панорама комнаты, снять панораму, панорама 360, take a panorama", studioWord: true),
-        p("reel", .design, "Видео для заказчика", "Client video", "Видеоролик", "кадры, голос и субтитры", "видео для клиента, ролик для заказчика, ролик для соцсетей"),
+        p("reel", .objects, "Видео для заказчика", "Client video", "Видеоролик", "кадры, голос и субтитры", "видео для клиента, ролик для заказчика, ролик для соцсетей"),
     ]
 
     private static let money: [Place] = [
-        p("spending", .money, "На что ушло", "Where the money went", "", "сумма вверху: статьи, траты и остаток",
+        p("spending", .money, "На что ушло", "Where the money went", "Ещё", "сумма вверху: статьи, траты и остаток",
           "траты, расходы, потрачено, бюджет, остаток, перерасход, на что ушли деньги, куда ушли деньги, сколько потрачено, сколько уже потрачено, сколько денег потрачено, "
             + "сколько я потратил, сколько я уже потратил, сколько мы потратили, сколько мы уже потратили, сколько уже потратили, сколько потратили, сколько ушло, "
             + "сколько денег ушло, сколько осталось денег, сколько денег осталось, spending, expenses, budget, where did the money go, how much have i spent, "
             + "how much have we spent, how much did i spend"),
-        p("estimate", .money, "Смета", "Estimate", "", "работы и материалы по комнатам, сохранённые сметы",
+        p("estimate", .money, "Смета", "Estimate", "Ещё", "работы и материалы по комнатам, сохранённые сметы",
           "смета квартиры, смета объекта, смета ремонта, смета по комнатам, последняя смета, общая смета, сохраненная смета, сохраненные сметы, сравнить сметы, "
             + "сравнить две сметы, посчитать смету, посчитать смету ремонта, сделать смету, составить смету, make an estimate, calculate the estimate, quote, "
             + "latest estimate, last estimate, saved estimates", studioWord: true),
-        p("purchase", .money, "Закупка", "Procurement", "", "что купить и что уже куплено",
+        p("purchase", .money, "Закупка", "Procurement", "Ещё", "что купить и что уже куплено",
           "список покупок, список закупки, покупки, что купить, что нужно купить, что осталось купить, shopping list, shopping, purchases, what to buy"),
-        p("receipt", .money, "Чеки", "Receipts", "", "все снятые чеки", "сохраненные чеки, saved receipts"),
-        p("payments", .money, "Платежи", "Payments", "", "кому, сколько и когда",
+        p("receipt", .money, "Чеки", "Receipts", "Ещё", "все снятые чеки", "сохраненные чеки, saved receipts"),
+        p("payments", .money, "Платежи", "Payments", "Ещё", "кому, сколько и когда",
           "оплаты, оплата, график платежей, следующий платеж, ближайший платеж, когда следующий платеж, когда платить, кому платить, сколько осталось заплатить, "
             + "сколько еще платить, сколько еще заплатить, сколько я должен, сколько мы должны, payment schedule, next payment, how much is left to pay"),
         p("scanReceipt", .money, "Снять чек", "Photograph receipt", "Чеки", "фото чека — и трата записана",
@@ -246,14 +259,14 @@ enum AppGuide {
         p("fullEstimate", .money, "Сколько стоит ремонт", "What the renovation costs", "Посчитать и проверить", "сумма от и до: мои комнаты или по площади",
           "сколько будет стоить ремонт, сколько стоит ремонт квартиры, стоимость ремонта, цена ремонта, посчитать ремонт, посчитать стоимость ремонта, "
             + "смета по площади, типовая смета, how much does a renovation cost, how much does renovation cost, renovation cost, renovation price, estimate by area"),
-        p("quoteCheck", .money, "Проверить смету мастера", "Check a tradesman's quote", "Посчитать и проверить", "где завышено и что забыли",
+        p("quoteCheck", .money, "Проверить смету мастера", "Check a tradesman's quote", "Ещё", "где завышено и что забыли",
           "проверить смету, проверка сметы, проверить смету подрядчика, проверить смету бригады, смета мастера, check a quote, check the quote, "
             + "check an estimate, check the estimate"),
-        p("comparePrices", .money, "Сравнить цены мастеров", "Compare tradesmen's prices", "Посчитать и проверить", "запрос нескольким мастерам",
+        p("comparePrices", .money, "Сравнить цены мастеров", "Compare tradesmen's prices", "Ещё", "запрос нескольким мастерам",
           "сравнить мастеров, сравнить цены, сравнить подрядчиков, сравнить бригады, тендер, тендеры, запросить цены, compare quotes, compare prices, "
             + "compare contractors, tender"),
-        p("calculators", .money, "Калькуляторы", "Calculators", "Посчитать и проверить", "плитка, краска, бетон", "калькулятор, calculator"),
-        p("count", .money, "Посчитать штуки", "Count items", "Посчитать и проверить", "по фото: трубы, доски, арматура",
+        p("calculators", .money, "Калькуляторы", "Calculators", "Ещё", "плитка, краска, бетон", "калькулятор, calculator"),
+        p("count", .money, "Посчитать штуки", "Count items", "Ещё", "по фото: трубы, доски, арматура",
           "посчитать штуки по фото, счет штук, счет по фото, посчитать по фото, count from photo, count items in a photo"),
         p("houseEstimate", .money, "Смета дома", "Home construction estimate", "Сколько стоит ремонт", "построить дом: фундамент, стены, кровля",
           "сколько стоит дом, сколько стоит построить дом, сколько будет стоить дом, стоимость дома, цена дома, построить дом, house estimate, house cost, cost of a house"),
@@ -262,17 +275,17 @@ enum AppGuide {
         p("docs", .money, "Смета по документам", "Estimate from documents", "Сколько стоит ремонт", "чертежи, ТЗ или Excel",
           "смета по чертежам, смета из excel, смета из pdf, загрузить чертежи, посчитать по чертежам, estimate from drawings, upload drawings"),
 
-        p("barcode", .money, "Штрихкод", "Barcode", "Закупка", "отметить покупку в магазине", "сканер штрихкода, сканировать штрихкод, barcode scanner, scan a barcode"),
+        p("barcode", .money, "Штрихкод", "Barcode", "Закупка", "ваше ли это и сколько взять", "сканер штрихкода, сканировать штрихкод, barcode scanner, scan a barcode"),
         p("stores", .money, "Магазины рядом", "Stores nearby", "Закупка", "на карте, с маршрутом", "магазины, строительные магазины, hardware stores"),
-        p("compareShops", .money, "Сравнить магазины", "Compare stores", "Закупка", "где список выйдет дешевле",
+        p("compareShops", .money, "Сравнить магазины", "Compare stores", "Ещё", "где список выйдет дешевле",
           "где дешевле, где купить дешевле, где выгоднее, цены в магазинах, сравнить цены в магазинах, compare shops, store prices, where is it cheaper"),
 
-        p("priceSources", .money, "Откуда цены", "Where prices come from", "Справочно", "город, источники и дата",
+        p("priceSources", .money, "Откуда цены", "Where prices come from", "Ещё", "город, источники и дата",
           "источники цен, откуда берутся цены, откуда вы берете цены, цены города, price sources, where do prices come from"),
-        p("myCalculations", .money, "Мои расчёты", "My calculations", "Справочно", "всё, что вы посчитали",
+        p("myCalculations", .money, "Мои расчёты", "My calculations", "Ещё", "всё, что вы посчитали",
           "расчеты, сохраненные расчеты, история расчетов, calculations, saved calculations"),
-        p("priceList", .money, "Прайс работ", "Labor price list", "Справочно", "расценки и ваши цены", "прайс, расценки, цены на работы, цена работ, labor prices, price list"),
-        p("proposal", .money, "Предложение заказчику", "Client proposal", "Справочно", "смета с вашими реквизитами, PDF",
+        p("priceList", .money, "Прайс работ", "Labor price list", "Ещё", "расценки и ваши цены", "прайс, расценки, цены на работы, цена работ, labor prices, price list"),
+        p("proposal", .money, "Предложение заказчику", "Client proposal", "Ещё", "ссылка с ценой и подписью или PDF",
           "коммерческое предложение, кп, предложение клиенту, предложение для заказчика, proposal, commercial proposal"),
     ]
 
@@ -280,18 +293,20 @@ enum AppGuide {
         p("schedule", .works, "График", "Schedule", "", "сроки и порядок работ",
           "график работ, график ремонта, план работ, сроки, сроки ремонта, календарь, расписание, когда закончат, когда закончим, когда сдача, timeline, work schedule, "
             + "calendar"),
-        p("remarks", .works, "Замечания", "Issues", "", "что исправить: фото, место и срок",
+        p("inbox", .works, "Сообщения", "Messages", "Ещё", "что ждёт вас и что прислали мастера",
+          "новости, что нового, входящие, что прислал мастер, ждут вас, inbox, news, what's new"),
+        p("remarks", .works, "Замечания", "Issues", "Ещё", "что исправить: фото, место и срок",
           "дефекты, список дефектов, недоделки, недочеты, что исправить, remarks, snags"),
-        p("acceptance", .works, "Приёмка", "Final walkthrough", "", "проверьте работу, потом подпишите акт",
+        p("acceptance", .works, "Приёмка", "Final walkthrough", "Ещё", "проверьте работу, потом подпишите акт",
           "приемка работ, приемка ремонта, приемка комнаты, начать приемку, принять работу, принять работы, принять ремонт, принять квартиру, проверить ремонт, "
             + "проверить работу, проверить качество, проверить ремонт по фото, найти дефекты, акт, акт приемки, подписать акт, подписать акт приемки, чек лист, "
             + "чек лист приемки, строительные нормы, acceptance, inspection, sign the act, checklist"),
-        p("reports", .works, "Отчёты", "Reports", "", "что сделали за день", "отчет за день, отчет мастера, дневной отчет, фотоотчет, отчет за сегодня, daily report, report"),
-        p("team", .works, "Команда", "Team", "", "мастера, семья и доступ к объекту", "участники, бригада, моя бригада, доступ к объекту, crew, my team"),
-        p("tasks", .works, "Задачи", "Tasks", "", "дела и кто отвечает",
+        p("reports", .works, "Отчёты", "Reports", "Ещё", "что сделали за день", "отчет за день, отчет мастера, дневной отчет, фотоотчет, отчет за сегодня, daily report, report"),
+        p("team", .works, "Команда", "Team", "Ещё", "мастера, семья и доступ к объекту", "участники, бригада, моя бригада, доступ к объекту, my team"),
+        p("tasks", .works, "Задачи", "Tasks", "Ещё", "дела и кто отвечает",
           "дела, список дел, задачи на сегодня, дела на сегодня, задачи на завтра, to do list, todo list, my tasks"),
-        p("findMaster", .works, "Найти мастера", "Find a tradesman", "", "контакты и вызов",
-          "мастера, мастер, поиск мастера, найти бригаду, найти подрядчика, контакты, контакты мастеров, find a contractor, contractor, contractors, craftsman, craftsmen, tradesmen, contacts"),
+        p("findMaster", .works, "Найти мастера", "Find a tradesman", "Ещё", "контакты и вызов",
+          "поиск мастера, найти бригаду, найти подрядчика, контакты, контакты мастеров, find a contractor, contractor, contractors, craftsman, craftsmen, tradesmen, contacts"),
         p("newRemark", .works, "Снять замечание", "Photograph an issue", "Замечания", "сразу камера, потом комната и слова голосом",
           "добавить замечание, новое замечание, записать замечание, замечание с фото, сфотографировать замечание, сфотографировать дефект, сфотографировать брак, "
             + "добавить дефект, add an issue, new issue, photograph a defect"),
@@ -311,14 +326,14 @@ enum AppGuide {
     ]
 
     private static let search: [Place] = [
-        p("bubbleLevel", .search, "Уровень", "Level", "Инструменты", "приложите телефон: ровно или нет",
+        p("bubbleLevel", .objects, "Уровень", "Level", "Добавить комнату", "приложите телефон: ровно или нет",
           "строительный уровень, пузырьковый уровень, лазерный уровень, электронный уровень, spirit level, bubble level", studioWord: true),
-        p("carry", .search, "Пронесём?", "Will it fit?", "Инструменты", "пройдёт ли мебель в двери и повернёт ли в коридоре",
-          "пронести диван, занести мебель, пройдёт ли в дверь, влезет ли в дверь, fit through the door, carry the sofa"),
     ]
 
     private static let profile: [Place] = [
-        p("credits", .profile, "Кредиты", "Credits", "", "плитка справа вверху: остаток, пакеты, все цены",
+        p("profileFace", .profile, "Ваше фото", "Your photo", "", "картинка профиля",
+          "аватар, аватарка, фото профиля, сменить фото профиля, моё фото, поменять аватар, avatar, profile photo, profile picture, change my avatar"),
+        p("credits", .profile, "Кредиты", "Credits", "", "значок справа вверху: остаток, пакеты, все цены",
           "баланс, пополнить, пополнить баланс, купить кредиты, сколько у меня кредитов, сколько осталось кредитов, сколько кредитов, остаток кредитов, "
             + "пакеты, подписка, тариф, тарифы, цены функций, восстановить покупки, balance, top up, top up balance, buy credits, subscription, plans, pricing, "
             + "how many credits do i have"),
@@ -382,6 +397,14 @@ extension AppGuide {
     /// эту неделю».
     /// - Parameter studio: открыта студия: слова о ней самой («материалы», «смета») — не места.
     static func lookup(_ words: [String], studio: Bool = false) -> (id: String, match: Match)? {
+        guard let hit = sought(words, studio: studio) else { return nil }
+        // «Найди мастера по плитке» — искать нового, а не открыть вкладку «Мастера».
+        return hit.id == tabID(.works) && words.contains(where: hiring.contains) ? ("findMaster", hit.match) : hit
+    }
+
+    private static let hiring: Set<String> = ["найди", "найти", "найдите", "ищу", "искать", "find"]
+
+    private static func sought(_ words: [String], studio: Bool) -> (id: String, match: Match)? {
         guard let first = words.first, words.count <= 12 else { return nil }
         func exact(_ list: ArraySlice<String>) -> (id: String, match: Match)? {
             index[key(list)].flatMap { studio && isStudioWord($0.id) ? nil : ($0.id, $0.shown ? .name : .word) }
@@ -435,13 +458,14 @@ extension AppGuide {
             if !key.isEmpty, map[key] == nil { map[key] = (id, shown) }
         }
         for tab in AssistantTab.allCases {
-            add(name(tab).ru, tab == .home ? homeInStudio : tabID(tab), shown: true)
+            add(name(tab).ru, tabID(tab), shown: true)
             add(name(tab).en, tabID(tab), shown: true)
         }
         for place in places { for name in [place.ru, place.en] { add(name, place.id, shown: true) } }
         for place in places { for name in place.also { add(name, place.id, shown: false) } }
         for (tab, names) in tabWords { for name in list(names) { add(name, tabID(tab), shown: false) } }
-        add("house", homeInStudio, shown: false)
+        // «Дом» и «house»: в студии — вид снаружи, вне её — главная.
+        for word in ["дом", "house"] { add(word, homeInStudio, shown: false) }
         return map
     }()
 
@@ -577,10 +601,10 @@ extension AppGuide {
     static func layout(_ tr: (String) -> String) -> String {
         func q(_ id: String) -> String { "«" + tr(place(id)?.ru ?? id) + "»" }
         func t(_ tab: AssistantTab) -> String { "«" + shown(tab, tr) + "»" }
-        let bar = "Где что в этой версии приложения (верь этому, если выше описано иначе): внизу вкладки \(t(.home)), \(t(.design)), \(t(.money)), \(t(.works)), справа \(t(.search)); "
-            + "вкладок «Объекты» и «Студия» нет."
-        let top = " Вверху: слева плитка с буквой — \(t(.profile)), название объекта — \(t(.objects)), справа \(q("credits"))."
-        let inside = " \(q("addRoom")), \(q("files")), \(q("documents")), \(q("passport")) — \(t(.home)); 3D‑студия — \(t(.design)), кнопка «\(tr("Открыть в 3D"))»; "
+        let bar = "Где что в этой версии приложения (верь этому, если выше описано иначе): внизу вкладки \(t(.home)), \(t(.objects)), \(t(.money)), \(t(.works)), справа шар Ники — \(t(.search)); "
+            + "вкладок «Дизайн» и «Студия» нет."
+        let top = " Вверху слева круглая картинка — \(t(.profile)), там же \(q("credits"))."
+        let inside = " Начатое, комнаты, \(q("addRoom")), \(q("files")), \(q("documents")), \(q("drawings")) — \(t(.objects)); "
             + "\(q("estimate")), \(q("receipt")), \(q("fullEstimate")) — \(t(.money)); \(q("schedule")), \(q("remarks")), \(q("acceptance")), \(q("team")) — \(t(.works))."
         return bar + top + inside
     }
@@ -637,12 +661,12 @@ extension AppGuide {
         if let tab = tab(id) {
             switch tab {
             case .home: return .tab(.home)
-            case .design: return .tab(.design)
+            case .design: return .variants
             case .money: return .tab(.money)
             case .works: return .tab(.works)
             case .search: return .tab(.search)
             case .profile: return .profile
-            case .objects: return .objects
+            case .objects: return .tab(.objects)
             }
         }
         return own[id] ?? AppPlace.old[id]
@@ -653,18 +677,18 @@ extension AppGuide {
         "receipt": .receipts, "scanReceipt": .scanReceipt, "apartment": .objectMap, "objectMap": .objectMap,
         // Объект и комнаты
         "allRooms": .allRooms, "addRoom": .addRoom, "planPhoto": .planPhoto, "roomBySize": .roomBySize, "drawRoom": .drawRoom, "outlineFloor": .outlineFloor, "readyRoom": .readyRoom,
-        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "carry": .carry, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "houseYard": .houseYard, "diary": .diary,
+        "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "wallSticker": .wallSticker, "houseYard": .houseYard, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "morning": .morning, "handsFree": .handsFree, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
-        "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "panorama": .panorama, "drawings": .drawings,
+        "liveHouse": .liveHouse, "buildWords": .buildWords, "wallLens": .wallLens, "xray": .xray, "yardScan": .yardScan, "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "drawings": .drawings,
         // Деньги
         "spending": .spending, "estimate": .estimate, "payments": .payments, "comparePrices": .comparePrices, "compareShops": .compareShops, "barcode": .barcode, "stores": .stores,
         "priceSources": .priceSources, "myCalculations": .myCalculations, "priceList": .priceList, "proposal": .proposal,
         // Работы
-        "schedule": .schedule, "remarks": .remarks, "newRemark": .newRemark(), "level": .level, "checklists": .checklists, "reports": .reports, "team": .team, "invite": .invite,
+        "schedule": .schedule, "inbox": .inbox, "remarks": .remarks, "newRemark": .newRemark(), "level": .level, "checklists": .checklists, "reports": .reports, "team": .team, "invite": .invite,
         "whoSees": .whoSees, "tasks": .tasks, "findMaster": .findMaster,
         // Профиль
-        "credits": .credits, "creditsHistory": .creditsHistory, "requisites": .requisites, "settings": .settings, "city": .city, "notifications": .notifications, "nikaSettings": .nikaSettings,
+        "profileFace": .profileFace, "credits": .credits, "creditsHistory": .creditsHistory, "requisites": .requisites, "settings": .settings, "city": .city, "notifications": .notifications, "nikaSettings": .nikaSettings,
         "help": .help, "support": .support, "myFiles": .myFiles, "privacy": .privacy, "account": .account, "aiConsent": .aiConsent, "about": .about,
     ]
 }
@@ -687,7 +711,7 @@ extension AppGuide {
         let rooms = store.floorPlans.map { $0.name.tr }
         // Объект из архива по имени не открываем: правки в нём не видно ни на одном экране.
         let objects = store.listedObjects
-        let object: AppPlace = part.flatMap { destination(place($0)) } ?? .tab(.home)
+        let object: AppPlace = part.flatMap { destination(place($0)) } ?? .tab(.objects)
         func room(_ index: Int) -> (AppPlace?, String?) { (.room(store.floorPlans[index].id, part.flatMap { RoomTab(rawValue: $0.rawValue) }), nil) }
         switch named(name, rooms: rooms, objects: objects.map(\.displayName), open: objects.firstIndex { $0.id == store.activeProjectID }) {
         case .room(let index): return room(index)
@@ -699,7 +723,7 @@ extension AppGuide {
         case .none:
             let old = store.objects.filter { item in !objects.contains { $0.id == item.id } }.map(\.displayName)
             if case .object(let index) = named(name, rooms: [], objects: old, open: nil) {
-                return (nil, String(format: "Объект «%@» в архиве. Верните его в «Моих объектах» или назовите другой.".tr, old[index]))
+                return (nil, String(format: "Объект «%@» в архиве. Верните его: «Объекты», «Ещё», «Архив» — или назовите другой.".tr, old[index]))
             }
             // Оговорка или слово из середины названия: для комнаты это не страшно, а объект по догадке не меняем.
             if let index = AssistantScreenText.match(name, in: rooms) { return room(index) }

@@ -6,32 +6,66 @@ import SwiftUI
 /// (`trashed`, правила — Core/ObjectTrash.swift): их не видно нигде, кроме «Удалённого».
 @MainActor final class MaketObjectArchive: ObservableObject {
     static let shared = MaketObjectArchive()
-    private static let key = "maket.archivedObjects", trashKey = "maket.trashedObjects"
+    private static let key = "maket.archivedObjects", trashKey = "maket.trashedObjects", marksKey = "maket.archiveMarks"
 
     /// Убранные с глаз: и архив, и удалённые.
     @Published private(set) var ids: Set<UUID>
     /// Удалённые: когда удалили.
     @Published private(set) var trashed: [UUID: Date]
+    /// Когда убрали или вернули: по этому сходятся телефоны одного аккаунта.
+    private var moments: [String: Int]
 
     private init() {
         let raw = UserDefaults.standard.stringArray(forKey: Self.key) ?? []
         ids = Set(raw.compactMap(UUID.init(uuidString:)))
         let gone = UserDefaults.standard.dictionary(forKey: Self.trashKey) as? [String: Date] ?? [:]
         trashed = Dictionary(gone.compactMap { key, date in UUID(uuidString: key).map { ($0, date) } }, uniquingKeysWith: { a, _ in a })
+        moments = UserDefaults.standard.dictionary(forKey: Self.marksKey) as? [String: Int] ?? [:]
+        // Убрали ещё до отметок: любая новая правка важнее.
+        for id in ids where trashed[id] == nil && moments[id.uuidString] == nil { moments[id.uuidString] = 1 }
     }
 
     func contains(_ id: UUID) -> Bool { ids.contains(id) }
 
     func isTrashed(_ id: UUID) -> Bool { trashed[id] != nil }
 
-    func archive(_ id: UUID) { ids.insert(id); save() }
+    func archive(_ id: UUID) { note(id); ids.insert(id); save() }
     func trash(_ id: UUID, at date: Date = Date()) { trashed[id] = date; ids.insert(id); save() }
     /// Из архива и из «Удалённого» — обратно в список.
-    func restore(_ id: UUID) { trashed[id] = nil; ids.remove(id); save() }
+    func restore(_ id: UUID) {
+        if !isTrashed(id) || moments[id.uuidString] != nil { note(id) }
+        trashed[id] = nil
+        ids.remove(id)
+        save()
+    }
+    /// Объекта больше нет.
+    func forget(_ id: UUID) { moments[id.uuidString] = nil; trashed[id] = nil; ids.remove(id); save() }
+
+    /// Отметка для копии в аккаунте; nil — объект в архив не убирали.
+    func mark(_ id: UUID) -> AccountObjects.Shelf? { moments[id.uuidString].map { AccountObjects.Shelf(on: ids.contains(id), at: $0) } }
+
+    /// Отметка с другого телефона аккаунта: новее своей — принимаем.
+    func learn(_ id: UUID, _ other: AccountObjects.Shelf?) {
+        guard let other, !isTrashed(id), other.beats(mark(id)) else { return }
+        moments[id.uuidString] = other.at
+        if other.on { ids.insert(id) } else { ids.remove(id) }
+        save()
+    }
+
+    private func note(_ id: UUID) { moments[id.uuidString] = Int(Date().timeIntervalSince1970) }
 
     private func save() {
+        UserDefaults.standard.set(moments, forKey: Self.marksKey)
         UserDefaults.standard.set(ids.map(\.uuidString).sorted(), forKey: Self.key)
         UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: trashed.map { ($0.key.uuidString, $0.value) }), forKey: Self.trashKey)
+    }
+}
+
+extension AppStore {
+    /// Объектов в архиве: удалённые и открытый сейчас — не в счёт.
+    @MainActor var archivedCount: Int {
+        let archive = MaketObjectArchive.shared
+        return objects.filter { archive.contains($0.id) && !archive.isTrashed($0.id) && $0.id != activeProjectID }.count
     }
 }
 
@@ -69,7 +103,7 @@ struct MaketObjectArchiveView: View {
         .deleteProjectSheet(item: $deleting)
         .onChange(of: store.objects.count) { _, _ in
             // Удалённый объект больше не числится в архиве.
-            for id in archive.ids where !store.objects.contains(where: { $0.id == id }) { archive.restore(id) }
+            for id in archive.ids where !store.objects.contains(where: { $0.id == id }) { archive.forget(id) }
         }
     }
 

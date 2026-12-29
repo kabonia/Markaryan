@@ -1,7 +1,6 @@
 import SwiftUI
 
-#if DEBUG
-/// Примеры «Сравнить магазины» для снимков экрана: маршруты «shops…» (ScreenshotRoutes). Цены придуманы.
+/// Готовое сравнение для примера «Дом в соснах» и снимков экрана (маршруты «shops…»). Цены придуманы.
 extension ShopCompareDemo {
     static func make(_ route: String) -> ShopCompareDemo {
         let now = Date()
@@ -20,6 +19,8 @@ extension ShopCompareDemo {
         case "old": demo.fill(now.addingTimeInterval(-20 * 86_400))
         default: demo.fill(now.addingTimeInterval(-86_400))
         }
+        // Дорога: Краснодар, объект и три магазина вокруг.
+        demo.roads = ShopRoads(home: .init(latitude: 45.035, longitude: 38.975), shops: ["lemanapro": .init(latitude: 45.09, longitude: 38.90), "petrovich": .init(latitude: 45.05, longitude: 39.03), "saturn": .init(latitude: 45.02, longitude: 39.07)])
         switch state {
         case "found": demo.state = .found(.init(priced: 10, asked: 11))
         case "item": demo.sheet = .item(id("Плиточный клей"), entering: false)
@@ -66,4 +67,3 @@ extension ShopCompareDemo {
         list.shops.mark(items == .max ? list.items.map(\.key) : known, city: city ?? "", now: seen)
     }
 }
-#endif

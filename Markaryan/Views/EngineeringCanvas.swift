@@ -146,7 +146,9 @@ struct EngineeringCanvas: View {
     let onSelect: (EngSelection?) -> Void
     let onMove: (String, PlanPoint) -> Void
 
-    @GestureState private var pinch: CGFloat = 1
+    @GestureState private var pinch: (scale: CGFloat, at: CGPoint) = (1, .zero)
+    /// Палец на плане. Гаснет и тогда, когда жест перебила система: звонок, шторка уведомлений.
+    @GestureState private var held = false
     @State private var dragPan: CGSize = .zero
     @State private var dragTurn: Double = 0
     @State private var dragging: (id: String, point: CGPoint)?
@@ -154,13 +156,14 @@ struct EngineeringCanvas: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let projection = projection(proxy.size)
+            let projection = projection(proxy.size), frame = inner(proxy.size, insets)
             Canvas { context, _ in draw(context, projection) }
                 .contentShape(Rectangle())
                 .gesture(SpatialTapGesture().onEnded { value in tap(value.location, projection) })
-                .simultaneousGesture(drag(projection))
-                .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
-                    .onEnded { value in viewport.zoom = min(12, max(0.5, viewport.zoom * value.magnification)) })
+                .simultaneousGesture(drag(projection).updating($held) { _, on, _ in on = true })
+                .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = (value.magnification, value.startLocation) }
+                    .onEnded { value in (viewport.zoom, viewport.pan) = zoomed(value.magnification, at: value.startLocation, frame) })
+                .onChange(of: held) { _, on in if !on { letGo() } }
                 .accessibilityLabel(Text(threeD ? "Электрика и трубы в 3D" : "План: электрика и трубы"))
                 .accessibilityChildren { spoken }
         }
@@ -200,9 +203,16 @@ struct EngineeringCanvas: View {
             let b = room.plan.bounds
             bounds = (b.minX - 0.6, b.minY - 0.6, b.maxX + 0.6, b.maxY + 0.6)
         }
-        let height = rooms.map(\.ceiling).max() ?? 2.7
+        let height = rooms.map(\.ceiling).max() ?? 2.7, view = zoomed(pinch.scale, at: pinch.at, frame)
         return EngProjection(bounds: bounds, height: height, threeD: threeD, turn: viewport.turn + dragTurn, frame: frame,
-                             zoom: viewport.zoom * pinch, pan: CGSize(width: viewport.pan.width + dragPan.width, height: viewport.pan.height + dragPan.height))
+                             zoom: view.zoom, pan: CGSize(width: view.pan.width + dragPan.width, height: view.pan.height + dragPan.height))
+    }
+
+    /// Масштаб и сдвиг после щипка: место между пальцами остаётся под ними.
+    private func zoomed(_ scale: CGFloat, at point: CGPoint, _ frame: CGRect) -> (zoom: CGFloat, pan: CGSize) {
+        let zoom = min(12, max(0.5, viewport.zoom * scale)), k = zoom / viewport.zoom
+        let x = point.x - frame.midX, y = point.y - frame.midY
+        return (zoom, CGSize(width: x + (viewport.pan.width - x) * k, height: y + (viewport.pan.height - y) * k))
     }
 
     // MARK: Жесты
@@ -235,11 +245,15 @@ struct EngineeringCanvas: View {
                     viewport.pan.width += value.translation.width
                     viewport.pan.height += value.translation.height
                 }
-                dragTurn = 0
-                dragPan = .zero
-                dragging = nil
-                dragMode = 0
+                letGo()
             }
+    }
+
+    private func letGo() {
+        dragTurn = 0
+        dragPan = .zero
+        dragging = nil
+        dragMode = 0
     }
 
     private var devices: [EngDevice] { plan.devices(level: level).filter { layers.contains($0.layer) } }
@@ -372,7 +386,6 @@ struct EngineeringCanvas: View {
                 }
             }
         }
-        if !threeD { drawNames(rooms, context, projection) }
         // Трассы.
         let selectedRun: String? = { if case .run(let id)? = selection { return id }; return nil }()
         for run in runs {
@@ -415,6 +428,7 @@ struct EngineeringCanvas: View {
                              at: CGPoint(x: at.x + size * 0.9, y: at.y - size * 0.9))
             }
         }
+        if !threeD { drawNames(rooms, devices, context, projection, size) }
         drawIssues(context, projection)
         drawCorner(context, projection)
         drawWalls(context, projection)
@@ -435,14 +449,34 @@ struct EngineeringCanvas: View {
         }
     }
 
-    /// Имя комнаты — не мельче 13 и только там, где помещается.
-    private func drawNames(_ rooms: [EngRoom], _ context: GraphicsContext, _ projection: EngProjection) {
+    /// Имя комнаты — не мельче 13, на подложке поверх линий и там, где меньше закрывает точек; длинное — в две строки.
+    private func drawNames(_ rooms: [EngRoom], _ devices: [EngDevice], _ context: GraphicsContext, _ projection: EngProjection, _ glyph: CGFloat) {
+        let points = devices.map { projection.point($0.node) }
         for room in rooms {
-            let name = context.resolve(Text(room.name.tr).font(.footnote.weight(.semibold)).foregroundColor(Theme.inkSecondary))
-            let size = name.measure(in: CGSize(width: 400, height: 60))
-            let span = CGFloat(room.labelSpan(height: Double(size.height / projection.scale))) * projection.scale
-            guard size.width <= span else { continue }
-            context.draw(name, at: projection.point(room.label), anchor: .center)
+            var floor = Path()
+            floor.addLines(room.outline.map { projection.point($0) })
+            floor.closeSubpath()
+            let center = projection.point(room.label), full = room.name.tr
+            let split = full.split(separator: " ", maxSplits: 1).joined(separator: "\n")
+            for text in full == split ? [full] : [full, split] {
+                let name = context.resolve(Text(verbatim: text).font(.footnote.weight(.semibold)).foregroundColor(Theme.inkSecondary))
+                let size = name.measure(in: CGSize(width: 400, height: 60))
+                let plates = [0, -16, 16, -32, 32].map { (shift: CGFloat) in
+                    CGRect(x: center.x - size.width / 2 - 4, y: center.y + shift - size.height / 2 - 1, width: size.width + 8, height: size.height + 2)
+                }.filter { plate in
+                    [CGPoint(x: plate.minX, y: plate.minY), CGPoint(x: plate.maxX, y: plate.minY),
+                     CGPoint(x: plate.minX, y: plate.maxY), CGPoint(x: plate.maxX, y: plate.maxY)].allSatisfy { floor.contains($0) }
+                }
+                func hidden(_ plate: CGRect) -> Int {
+                    let near = plate.insetBy(dx: -glyph * 0.6, dy: -glyph * 0.6)
+                    return points.filter { near.contains($0) }.count
+                }
+                // Пока точки двигают, имя их не закрывает.
+                guard let plate = plates.min(by: { hidden($0) < hidden($1) }), !editing || hidden(plate) == 0 else { continue }
+                context.fill(Path(roundedRect: plate, cornerRadius: 5), with: .color(EngPalette.floor.opacity(0.85)))
+                context.draw(name, at: CGPoint(x: plate.midX, y: plate.midY), anchor: .center)
+                break
+            }
         }
     }
 

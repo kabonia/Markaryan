@@ -47,9 +47,10 @@ for work in AIWait.allCases {
 }
 
 // Узнаём работу.
-check(AIWait(path: "v1/ai/json", tool: "design_proposal") == .roomDesign && AIWait(path: "v1/ai/json", tool: "quote") == .quoteCheck, "by tool")
-check(AIWait(path: "v1/ai/price-estimate", tool: nil) == .materialPrices && AIWait(path: "v1/ai/price-estimate", tool: "shop_prices") == .shopPrices, "by path")
+check(AIWait(path: "v1/ai/json", tool: "design_proposal") == .roomDesign && AIWait(path: "v1/ai/json", tool: "quote") == .quoteCheck && AIWait(path: "v1/ai/json", tool: "trouble") == .photoQuestion, "by tool")
+check(AIWait(path: "v1/ai/price-estimate", tool: nil) == .materialPrices && AIWait(path: "v1/ai/price-estimate", tool: "shop_prices") == .shopPrices && AIWait(path: "v1/ai/price-estimate", tool: "similar_goods") == .similar, "by path")
 check(AIWait(task: "shops-1") == .shopPrices && AIWait.shopPrices.text().leave.contains("закупку"), "shop prices land in the shopping list")
+check(AIWait(path: "v1/ai/json", tool: "yard_model") == .yardBuild && AIWait.yardBuild.text().leave.contains("у этого дома"), "a build by words waits at its house")
 check(AIWait(path: "v1/ai/json", tool: "новое") == nil && AIWait(path: "v1/ai/json", tool: nil) == nil, "unknown tool")
 check(AIWait(task: "render-materials-1") == .roomLook && AIWait(task: "render-1") == .render && AIWait(task: "render-studio-1") == .render, "render tasks")
 check(AIWait(task: "roomdesign-1") == .roomDesign && AIWait(task: "smeta-1") == .smeta && AIWait(task: "street360-x") == .photo360 && AIWait(task: "housephotos-x") == .housePhotos && AIWait(task: "housepicture-x") == .housePhotos && AIWait(task: "housescan-x") == .houseOutside, "other tasks")

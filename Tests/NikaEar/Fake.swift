@@ -76,6 +76,7 @@ final class AVAudioSession: @unchecked Sendable {
     static func sharedInstance() -> AVAudioSession { one }
     private(set) var category = Category.none, mode = Mode.default, active = false
     func setCategory(_ category: Category, mode: Mode, options: CategoryOptions) throws { self.category = category; self.mode = mode }
+    func setAllowHapticsAndSystemSoundsDuringRecording(_ on: Bool) throws {}
     func setActive(_ on: Bool, options: SetActiveOptions = []) throws { if on, Phone.busy { throw URLError(.unknown) }; active = on }
 }
 final class AVAudioApplication: @unchecked Sendable {

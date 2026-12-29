@@ -59,7 +59,40 @@ enum WallFinishCatalog {
         return all.first { $0.id == id }
     }
 
-    private static let cache = NSCache<NSString, UIImage>()
+    private static let cache = kept(megabytes: 32), samples = kept(megabytes: 8)
+
+    private static func kept(megabytes: Int) -> NSCache<NSString, UIImage> {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = megabytes * 1_048_576
+        return cache
+    }
+
+    private static func keep(_ image: UIImage, _ key: NSString, in cache: NSCache<NSString, UIImage>) {
+        cache.setObject(image, forKey: key, cost: Int(image.size.width * image.scale * image.size.height * image.scale) * 4)
+    }
+
+    /// Образец для кружка и плитки, если он уже нарисован.
+    static func readySample(_ finish: WallFinish) -> UIImage? { samples.object(forKey: finish.id as NSString) }
+
+    /// Маленький образец: большая фактура рисуется в фоне, по одной, и в памяти не остаётся.
+    static func sample(_ finish: WallFinish) async -> UIImage { await SampleMaker.shared.make(finish) }
+
+    private actor SampleMaker {
+        static let shared = SampleMaker()
+
+        func make(_ finish: WallFinish) -> UIImage {
+            if let ready = WallFinishCatalog.readySample(finish) { return ready }
+            return autoreleasepool {
+                let own = UserMaterialFiles.image(finish.id)
+                let full = own ?? WallFinishCatalog.draw(finish, UIColor(hexString: finish.hex) ?? .white)
+                let share = min(1, 240 / max(full.size.width, full.size.height, 1))
+                let small = full.preparingThumbnail(of: CGSize(width: full.size.width * share, height: full.size.height * share)) ?? full
+                // Фото своего материала можно поменять — его образец не запоминаем.
+                if own == nil { WallFinishCatalog.keep(small, finish.id as NSString, in: WallFinishCatalog.samples) }
+                return small
+            }
+        }
+    }
 
     /// Картинка одного повтора. base — цвет стены (обои, белёный кирпич); nil — цвет образца.
     static func texture(_ finish: WallFinish, base: UIColor? = nil) -> UIImage {
@@ -67,10 +100,16 @@ enum WallFinishCatalog {
         let color = base ?? UIColor(hexString: finish.hex) ?? .white
         let key = "\(finish.id)-\(SurfaceArt.hex(color))" as NSString
         if let cached = cache.object(forKey: key) { return cached }
+        let image = draw(finish, color)
+        keep(image, key, in: cache)
+        return image
+    }
+
+    private static func draw(_ finish: WallFinish, _ color: UIColor) -> UIImage {
         // ≈ 1000 точек на метр, но не больше 1024 по стороне.
         let scale = min(1024 / max(finish.repeatSize.width, finish.repeatSize.height), 1000)
         let size = CGSize(width: (finish.repeatSize.width * scale).rounded(), height: (finish.repeatSize.height * scale).rounded())
-        let image = SurfaceArt.draw(size) { ctx in
+        return SurfaceArt.draw(size) { ctx in
             switch finish.id {
             case "wallpaper-stripe": SurfaceArt.stripes(ctx, size, base: color)
             case "wallpaper-diamond": SurfaceArt.diamonds(ctx, size, base: color)
@@ -85,8 +124,6 @@ enum WallFinishCatalog {
             default: SurfaceArt.photo(ctx, size, name: finish.id, base: color)
             }
         }
-        cache.setObject(image, forKey: key)
-        return image
     }
 
     /// Материал стены с отделкой: повтор — в метрах (стены строятся с координатами текстуры в метрах).

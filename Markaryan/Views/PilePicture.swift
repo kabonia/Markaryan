@@ -66,7 +66,9 @@ struct PilePicture: View {
         if long {
             let y: CGFloat = base + depth + 13
             measure(context, CGPoint(x: middle - half, y: y), CGPoint(x: middle + half, y: y), Units.length(along))
-            plate(context, "ширина".tr + " " + Units.length(across), at: CGPoint(x: middle + half * 0.45, y: base + depth * 0.2))
+            // Над меткой длины, не на ней: на крупном шрифте метки выше.
+            let lift = plate(context, "ширина".tr + " " + Units.length(across), at: .zero, draws: false).height + 3
+            plate(context, "ширина".tr + " " + Units.length(across), at: CGPoint(x: middle + half * 0.45, y: min(base + depth * 0.2, y - lift)))
         } else {
             around(context, center: CGPoint(x: middle, y: base), half: half + 9, depth: depth + 7)
             plate(context, Units.length(pile.around), at: CGPoint(x: middle, y: base + depth + 9))
@@ -239,11 +241,14 @@ struct PilePicture: View {
     }
 
     /// `quiet` — размер, который посчитан сам, а не вписан.
-    private func plate(_ context: GraphicsContext, _ text: String, at point: CGPoint, quiet: Bool = false) {
+    @discardableResult
+    private func plate(_ context: GraphicsContext, _ text: String, at point: CGPoint, quiet: Bool = false, draws: Bool = true) -> CGRect {
         let label = context.resolve(Text(verbatim: text).font(.footnote.weight(.semibold)).foregroundStyle(quiet ? Theme.ink : Theme.onAccent))
         let size = label.measure(in: CGSize(width: 240, height: 40))
         let box = CGRect(x: point.x - size.width / 2 - 9, y: point.y - size.height / 2 - 4, width: size.width + 18, height: size.height + 8)
+        guard draws else { return box }
         context.fill(Path(roundedRect: box, cornerRadius: 9, style: .continuous), with: .color(quiet ? Theme.panel : Theme.fill))
         context.draw(label, at: point, anchor: .center)
+        return box
     }
 }

@@ -24,6 +24,8 @@ struct RepairQuote: Equatable {
     var whole: Bool
     /// Смета студии без мебели: из неё «Что вошло», график, сохранение и отправка.
     var estimate: StudioEstimate
+    /// Мебель и техника из дизайна — отдельным разделом: в студии, в бюджете и, если попросят, в предложении.
+    var goods = StudioEstimate()
     /// Площадь пола, м².
     var area: Double
     var works: MoneyRange
@@ -40,6 +42,9 @@ struct RepairQuote: Equatable {
     var isGuessed: Bool
     /// Поправка на город или своя, с которой посчитаны работы (1 — Москва).
     var laborFactor: Double
+
+    /// Смета вместе с мебелью дизайна: ремонт в ней тот же (`StudioEstimate.repair`).
+    var furnished: StudioEstimate { StudioEstimate(lines: estimate.lines + goods.lines) }
 
     /// Итог складывается из тех же округлённых сумм, что на экране: 195 + 125 = 320.
     var total: MoneyRange { works + materials }
@@ -89,9 +94,11 @@ struct RepairQuote: Equatable {
             }
         }
         /// Что не так с площадью (уже переведено); nil — можно считать.
-        func problem(_ area: Double?) -> String? {
+        /// `show` — площадь с единицей, если человек считает не в метрах.
+        func problem(_ area: Double?, show: ((Double) -> String)? = nil) -> String? {
             guard let area, area.isFinite, area > 0 else { return PriceText.tr("Впишите площадь.") }
             guard !limits.contains(area) else { return nil }
+            if let show { return String(format: PriceText.tr("Площадь — от %@ до %@."), show(limits.lowerBound), show(limits.upperBound)) }
             return String(format: PriceText.tr("Площадь — от %@ до %@ м²."), CalculationEngine.format(limits.lowerBound), CalculationEngine.format(limits.upperBound))
         }
     }
@@ -103,6 +110,8 @@ struct RepairQuote: Equatable {
         /// nil — площадь ещё не вписывали: на экране подсказка, а не чужая цифра.
         var area: Double? = nil
         var tier: WorkTier = .standard
+        /// Что человек сделает сам (`OwnHands`); nil — ничего.
+        var hands: [String]? = nil
 
         init(place: Place = .flat, area: Double? = nil, tier: WorkTier = .standard) {
             self.place = place
@@ -115,11 +124,13 @@ struct RepairQuote: Equatable {
             place = (saved?["place"]).flatMap(Place.init(rawValue:)) ?? .flat
             area = (saved?["area"]).flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             tier = (saved?["tier"]).flatMap(WorkTier.init(rawValue:)) ?? .standard
+            hands = (saved?["hands"]).map { $0.split(separator: ",").map(String.init) }.flatMap { $0.isEmpty ? nil : $0 }
         }
 
         var saved: [String: String] {
             var out = ["place": place.rawValue, "tier": tier.rawValue]
             if let area { out["area"] = String(area) }
+            if let hands { out["hands"] = hands.joined(separator: ",") }
             return out
         }
     }
@@ -202,7 +213,7 @@ struct RepairQuote: Equatable {
         } else {
             design.walls = finish("Покраска стен", "")
         }
-        design.ceiling = finish("Покраска потолка", "")
+        design.ceiling = finish("Шпаклёвка и покраска потолка", "")
         design.furniture = fixtures(kind, plan: plan)
         return design
     }
@@ -214,7 +225,12 @@ struct RepairQuote: Equatable {
         return finish
     }
 
+    /// Приборы встают вдоль стен, как в жизни: от их мест зависит, сколько розеток посчитает электрика.
     private static func fixtures(_ kind: RoomKind, plan: FloorPlan) -> [DesignFurniture] {
+        appliances(kind, plan: plan).reduce(into: []) { $0.append(FurnitureEditor.placeNew($1, plan: plan, furniture: $0)) }
+    }
+
+    private static func appliances(_ kind: RoomKind, plan: FloorPlan) -> [DesignFurniture] {
         let b = plan.bounds
         let x = (b.minX + b.maxX) / 2, y = (b.minY + b.maxY) / 2
         func item(_ name: String, _ kind: String, _ width: Double, _ depth: Double) -> DesignFurniture {
@@ -228,7 +244,8 @@ struct RepairQuote: Equatable {
             return small + [item("Ванна", "bathtub", 1.5, 0.7), item("Стиральная машина", "washer", 0.6, 0.55),
                             item("Полотенцесушитель", "towel", 0.5, 0.1)]
         case .kitchen, .cafe:
-            return [item("Кухонный гарнитур", "kitchen", 2.4, 0.6), item("Посудомоечная машина", "appliance", 0.6, 0.6)]
+            return [item("Кухонный гарнитур", "kitchen", 2.4, 0.6), item("Посудомоечная машина", "appliance", 0.6, 0.6),
+                    item("Холодильник", "appliance", 0.6, 0.6)]
         default:
             return []
         }
@@ -238,9 +255,9 @@ struct RepairQuote: Equatable {
 
     /// «Под ключ»: о чём человек уже сказал в настройках объекта — как есть, остальное включено. Эти же настройки
     /// «Сохранить в объект» записывает в объект — и смета студии с расчётом сходятся.
-    static func turnkey(_ settings: ObjectPriceSettings, tier: WorkTier) -> ObjectPriceSettings {
+    static func turnkey(_ settings: ObjectPriceSettings, tier: WorkTier? = nil) -> ObjectPriceSettings {
         var out = settings
-        out.tier = tier
+        out.tier = tier ?? settings.tier
         out.includeRough = settings.includeRough ?? true
         out.includeElectrics = settings.includeElectrics ?? true
         out.includePlumbing = settings.includePlumbing ?? true
@@ -257,12 +274,12 @@ struct RepairQuote: Equatable {
         if rooms.contains(where: \.isGuessed) { options.ownWorks = [] }
         let full = StudioEstimate.make(rooms.map { (plan: $0.plan, proposal: $0.design) }, options: options)
         let plain = Set(rooms.filter(\.isPlain).map(\.plan.id))
-        var lines: [StudioEstimate.Line] = []
-        var works = MoneyRange.zero, materials = MoneyRange.zero, furniture = 0.0
+        var lines: [StudioEstimate.Line] = [], goods: [StudioEstimate.Line] = []
+        var works = MoneyRange.zero, materials = MoneyRange.zero
         for line in full.lines {
             if line.group == "Мебель" {
                 // Приборы обычной отделки — не выбранная мебель: их цену не показываем.
-                if !plain.contains(line.roomID) { furniture += line.furniture }
+                if !plain.contains(line.roomID) { goods.append(line) }
                 continue
             }
             guard whole || line.roomID != StudioEstimate.objectRoomID else { continue }
@@ -271,12 +288,28 @@ struct RepairQuote: Equatable {
             materials = materials + line.materialRange
         }
         let estimate = StudioEstimate(lines: lines)
-        let step = MoneyRange.step(for: works.typical + materials.typical)
-        return RepairQuote(tier: options.tier ?? .standard, whole: whole, estimate: estimate, area: rooms.reduce(0) { $0 + $1.plan.netFloorArea },
-                           works: works.rounded(to: step), materials: materials.rounded(to: step), furniture: furniture,
-                           missing: missing(estimate, kinds: rooms.map(\.kind), options: options, whole: whole),
+        let sums = split(works, materials)
+        return RepairQuote(tier: options.tier ?? .standard, whole: whole, estimate: estimate, goods: StudioEstimate(lines: goods), area: rooms.reduce(0) { $0 + $1.plan.netFloorArea },
+                           works: sums.works, materials: sums.materials, furniture: goods.reduce(0) { $0 + $1.furniture },
+                           missing: missing(estimate, rooms: rooms, options: options, whole: whole),
                            finish: finish(rooms, tier: options.tier ?? .standard), rooms: rooms.count, plainRooms: plain.count,
                            isGuessed: rooms.contains(where: \.isGuessed), laborFactor: options.laborFactor)
+    }
+
+    /// Округляется итог, а материалы — остаток: «работы + материалы = итог», и итог тот же, что в сохранённой смете и в файлах.
+    private static func split(_ works: MoneyRange, _ materials: MoneyRange) -> (works: MoneyRange, materials: MoneyRange) {
+        let sum = works + materials, total = sum.shown(as: sum.typical), work = works.shown(as: sum.typical)
+        func rest(_ side: KeyPath<MoneyRange, Double>) -> Double { max(0, total[keyPath: side] - work[keyPath: side]) }
+        let stuff = MoneyRange(low: min(rest(\.low), rest(\.typical)), typical: rest(\.typical), high: max(rest(\.high), rest(\.typical)))
+        func labor(_ side: KeyPath<MoneyRange, Double>) -> Double { total[keyPath: side] - stuff[keyPath: side] }
+        return (MoneyRange(low: labor(\.low), typical: labor(\.typical), high: labor(\.high)), stuff)
+    }
+
+    /// Комнаты студии той же сметой, что на «Смете»: у комнаты без дизайна — обычная отделка; открыты не все комнаты объекта — щит и вывоз
+    /// мусора в сумму не входят. `floor` — один этаж из нескольких.
+    static func studio(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)], options: StudioEstimate.Options, floor: Bool = false) -> RepairQuote {
+        let here = Set(rooms.map(\.plan.id)), whole = options.objectRooms.isDisjoint(with: here) || options.objectRooms.isSubset(of: here)
+        return make(rooms.map { room($0.plan, design: $0.proposal, works: options.roomWorks?($0.plan)) }, options: options, whole: whole && !floor)
     }
 
     /// Три ремонта сразу — на карточках видно, во сколько обойдётся каждый. Настройки объекта, кроме уровня, — из `options`.
@@ -315,8 +348,8 @@ struct RepairQuote: Equatable {
             materials[line.roomID, default: 0] += line.material
         }
         let sums = order.map { id -> RoomSum in
-            let work = works[id] ?? 0, material = materials[id] ?? 0, step = MoneyRange.step(for: work + material)
-            return RoomSum(id: id, name: names[id] ?? "", total: MoneyRange(exact: work).rounded(to: step).typical + MoneyRange(exact: material).rounded(to: step).typical)
+            let sum = (works[id] ?? 0) + (materials[id] ?? 0)
+            return RoomSum(id: id, name: names[id] ?? "", total: MoneyRange(exact: sum).shown(as: sum).typical)
         }
         return sums.filter { !$0.isShared } + sums.filter(\.isShared)
     }
@@ -371,13 +404,14 @@ struct RepairQuote: Equatable {
 
     /// Чего в сумме нет: видно сразу под ней.
     enum Missing: String, CaseIterable, Identifiable {
-        case furniture, fixtures, openings, demolition, rough, electrics, plumbing, logistics, shared
+        case furniture, fixtures, openings, slopes, demolition, rough, electrics, plumbing, logistics, shared
         var id: String { rawValue }
         var title: String {
             switch self {
             case .furniture: return "мебель и техника"
             case .fixtures: return "ванна, унитаз и раковина"
             case .openings: return "новые окна и двери"
+            case .slopes: return "откосы окон"
             case .demolition: return "снятие старой отделки"
             case .rough: return "черновые работы"
             case .electrics: return "электрика"
@@ -393,7 +427,7 @@ struct RepairQuote: Equatable {
             case .electrics: return \.includeElectrics
             case .plumbing: return \.includePlumbing
             case .logistics: return \.includeLogistics
-            case .furniture, .fixtures, .openings, .demolition, .shared: return nil
+            case .furniture, .fixtures, .openings, .slopes, .demolition, .shared: return nil
             }
         }
     }
@@ -418,22 +452,30 @@ struct RepairQuote: Equatable {
         return Missing.allCases.filter(found.contains)
     }
 
-    /// Чего нет в смете студии и смете квартиры с этими настройками объекта (мебель и отделка — по дизайну, они в ней есть).
+    /// Что человек убрал из сметы объекта сам.
     static func missing(in settings: ObjectPriceSettings) -> [Missing] {
-        Missing.allCases.filter { item in item.setting.map { settings[keyPath: $0] != true } ?? false }
+        Missing.allCases.filter { item in item.setting.map { settings[keyPath: $0] == false } ?? false }
     }
+    /// Только работы: срок ремонта от мебели и приборов не зависит.
+    var missingWorks: [Missing] { missing.filter { $0 != .furniture && $0 != .fixtures } }
+    /// Мебель дизайна показана рядом отдельным разделом — среди «Не вошло» её не повторяем.
+    var missingBesideGoods: [Missing] { goods.lines.isEmpty ? missing : plainRooms == 0 ? missingWorks : missing.filter { $0 != .furniture } }
 
     /// «Добавить» у строки «Не вошло»: включить то, что включается настройкой объекта.
     static func include(_ items: [Missing], in settings: inout ObjectPriceSettings) {
         for item in items { if let setting = item.setting { settings[keyPath: setting] = true } }
     }
 
-    private static func missing(_ estimate: StudioEstimate, kinds: [RoomKind], options: StudioEstimate.Options, whole: Bool) -> [Missing] {
+    private static func missing(_ estimate: StudioEstimate, rooms: [Room], options: StudioEstimate.Options, whole: Bool) -> [Missing] {
+        let kinds = rooms.map(\.kind)
         let stages = Set(estimate.lines.map(\.workStage))
         var out: [Missing] = [.furniture]
         if kinds.contains(.bathroom) { out.append(.fixtures) }
         // Окно и дверь с выбранным типом — строка без кода работы; одни откосы старого окна — ещё не новое окно.
         if !estimate.lines.contains(where: { $0.workStage == .windowsDoors && $0.code == nil }) { out.append(.openings) }
+        if options.rough, rooms.contains(where: { $0.plan.windows.contains { $0.window == nil } }), !estimate.lines.contains(where: { $0.code?.hasPrefix("win.slopes") == true }) {
+            out.append(.slopes)
+        }
         if !options.rough { out.append(.rough) } else if !stages.contains(.demolition) { out.append(.demolition) }
         if options.electrics == nil { out.append(.electrics) }
         if !options.plumbing && kinds.contains(where: { $0 == .bathroom || $0 == .kitchen }) { out.append(.plumbing) }

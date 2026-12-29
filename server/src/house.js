@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { ApiError } from './util.js';
 import { cityDemand } from './city-demand.js';
 import { normalizePlace } from './market.js';
-import { CATALOG, BY_CODE, regionFactor } from './house-catalog.js';
+import { CATALOG, BY_CODE, OVERHEAD, regionFactor } from './house-catalog.js';
 import { totals, taxOptions } from './smeta.js';
 
 // ---------- input ----------
@@ -140,7 +140,7 @@ export function geometry(p) {
   const gableTri = 0.5 * W * (W / 2) * tan; // один фронтон двускатной
   let roofArea = 0, gables = 0, gutters = 0, complex = false;
   switch (p.roof) {
-    case 'flat': roofArea = S0 + 0.6 * P; break;
+    case 'flat': roofArea = S0 + 0.6 * P; gables = 0.6 * P; break; // парапет 0,6 м — та же стена
     case 'gable': roofArea = plan / Math.cos(rad); gables = 2 * gableTri; gutters = 2 * (L + 2 * over); break;
     case 'hip': case 'tent': roofArea = plan / Math.cos(rad); gutters = 2 * (L + W + 4 * over); complex = true; break;
     case 'half_hip': roofArea = (plan / Math.cos(rad)) * 1.03; gables = gableTri; gutters = 2 * (L + 2 * over) + W; complex = true; break;
@@ -161,8 +161,16 @@ export function geometry(p) {
   const extNet = Math.max(extGross - (above + attic) * 0.14 - extDoors * 2.1, 0); // окна цоколя — в стенах цоколя
   const partitionLen = 0.35 * S0;
   const partitions = Math.max(partitionLen * H + (attic ? partitionLen * 0.6 * 2.3 : 0) + (basement ? 0.2 * S0 * p.basement.height : 0) - intDoors * 1.6, 0);
+  // Полы, стяжка и потолки — внутри стен: без наружных, несущей и перегородок. Площадь дома остаётся по наружным размерам.
+  const innerThick = !wall.heavy ? wall.thick : p.walls === 'brick' || p.walls === 'ceramic' ? 0.38 : Math.min(wall.thick, 0.3);
+  const within = (t, tIn, part) => Math.max((L - 2 * t) * (W - 2 * t) - (bearing ? (L - 2 * t) * tIn : 0) - part * 0.1, 0);
+  const floorIn = within(wall.thick, innerThick, partitionLen);
+  const basementIn = basement ? within(p.basement.walls === 'fbs' ? 0.4 : 0.3, p.basement.walls === 'fbs' ? 0.4 : 0.3, 0.2 * S0) : 0;
+  const usable = floorIn * F + (attic ? floorIn * 0.75 : 0) + basementIn;
+  // Лестницы: одна на каждый подъём, на высокий этаж (выше 4 м) — два марша.
+  const flights = [...Hs.slice(0, attic ? F : F - 1), ...(basement ? [p.basement.height] : [])].reduce((t, h) => t + up(h / 4), 0);
   const bathrooms = p.bathrooms ?? Math.max(1, Math.round(area / 70));
-  return { L, W, F, H, Hs, P, S0, area, above, attic, basement, gables, windows, extDoors, intDoors, bearing, extGross, extNet, partitionLen, partitions, bathrooms, roofArea, gutters, complex, wall };
+  return { L, W, F, H, Hs, P, S0, area, above, attic, basement, gables, windows, extDoors, intDoors, bearing, extGross, extNet, partitionLen, partitions, innerThick, floorIn, basementIn, usable, flights, bathrooms, roofArea, gutters, complex, wall };
 }
 
 // ---------- prices ----------
@@ -192,6 +200,19 @@ export function pricesStatus() {
 export function priceSource({ city, region, lat, lon } = {}) {
   const { get: _, ...source } = resolvePrices(String(city || '').slice(0, 60), lat, lon, String(region || '').slice(0, 80));
   return { ...source, updatedAt: source.updatedAt ?? (source.cities > 1 ? pricesStatus().updatedAt : null) };
+}
+
+/**
+ * Почём сейчас в городе материалы из этого списка — для «Смета сама следит за ценами». Только настоящие предложения самого города
+ * или соседнего (до 300 км): ориентир не меняется, и «подешевело» по нему сказать нельзя.
+ */
+export function materialPrices({ city, region, lat, lon, codes = [] } = {}) {
+  const prices = resolvePrices(String(city || '').slice(0, 60), lat, lon, String(region || '').slice(0, 80));
+  const items = [...new Set(codes)].slice(0, 60).filter((code) => BY_CODE.get(code)?.kind === 'material').flatMap((code) => {
+    const item = BY_CODE.get(code), price = prices.get(code);
+    return price.estimated ? [] : [{ code, name: item.name, unit: item.unit, typical: price.typical, low: price.low }];
+  });
+  return { city: prices.city, updatedAt: prices.updatedAt, items };
 }
 
 function distanceKm(a, b) {
@@ -246,14 +267,16 @@ export function lines(p) {
   const { L, W, F, H, Hs, P, S0, wall } = g;
   const works = [];
   const notes = [];
-  const W_ = (section, code, quantity, basis, materials = []) => {
+  // `label` — у работы, которая в разделе встречается не раз: «…: пол первого этажа», «…: чердак».
+  const W_ = (section, code, quantity, basis, materials = [], label = '') => {
     if (!(quantity > 0)) return;
     // Materials stay fractional per work (priced as used); bags and pieces are rounded up once, in the purchase list.
-    works.push({ section, code, quantity: r2(quantity), basis, materials: materials.filter((m) => m.quantity > 0).map((m) => ({ ...m, quantity: fine(m.quantity) })) });
+    works.push({ section, code, label, quantity: r2(quantity), basis, materials: materials.filter((m) => m.quantity > 0).map((m) => ({ ...m, quantity: fine(m.quantity) })) });
   };
   const M = (code, quantity, note = '') => ({ code, unit: BY_CODE.get(code).unit, quantity, note });
-  const t = { sand: 0, gravel: 0, steel: 0, wood: 0, blocks: 0, roof: 0, bags: 0, finish: 0 };
-  let excavation = 0, pours = 0, crane = 0;
+  const t = { gravel: 0, steel: 0, wood: 0, blocks: 0, roof: 0, bags: 0, finish: 0 };
+  let excavation = 0, backfill = 0, soilOut = 0, pours = 0, crane = 0;
+  const digs = [];
   const has = (f) => p.foundations.includes(f);
   const pileKind = has('bored') ? 'bored' : has('piles') ? 'screw' : null;
   const rigid = has('strip') || has('slab') || has('ushp');
@@ -264,6 +287,7 @@ export function lines(p) {
 
   // Фундамент (и цокольный этаж)
   const F_ = 'Фундамент', Z_ = 'Земляные работы';
+  const dig_ = (volume, basis) => { excavation += volume; digs.push({ volume, basis }); };
   const pilesUnder = (count, basis) => {
     if (pileKind === 'bored') {
       W_(F_, 'w_bored_pile', count, `буронабивные сваи Ø300 мм, 2,5 м: ${basis}`, [M('concrete', count * 0.18), M('rebar', count * 0.02)]);
@@ -275,71 +299,72 @@ export function lines(p) {
   };
   const grid = (step) => up(L / step + 1) * up(W / step + 1);
   if (p.basement.on) {
-    const Hb = p.basement.height, depth = r2(Hb / 2), pitA = (L + 2) * (W + 2), dig = pitA * (depth + 0.45);
-    excavation += dig;
-    W_(Z_, 'w_dig', dig, `котлован под цокольный этаж ${n(pitA)} м² × ${n(depth + 0.45)} м: пол цоколя на ${n(depth)} м ниже земли`);
+    const Hb = p.basement.height, depth = r2(Hb / 2), pitA = (L + 2) * (W + 2);
+    // Под полом цоколя — плита 0,3, подушка 0,4 и утеплитель 0,1 м.
+    const under = r2(0.7 + (p.basement.insulate ? 0.1 : 0)), dig = pitA * (depth + under);
+    dig_(dig, `котлован под цокольный этаж ${n(pitA)} м² × ${n(depth + under)} м: пол цоколя на ${n(depth)} м ниже земли, под ним плита и подушка ${n(under)} м`);
     const A = (L + 0.6) * (W + 0.6), conc = A * 0.3 * 1.02;
+    backfill = (pitA - A) * under + (pitA - S0) * depth;
+    soilOut = dig - backfill;
+    const lenB = P + g.bearing, inside = g.bearing ? ' + внутренняя несущая' : '';
     W_(F_, 'w_cushion', A * 0.4, 'подушка: песок 300 мм + щебень 100 мм', [M('sand', A * 0.3 * 1.2), M('gravel', A * 0.1 * 1.2)]);
     if (pileKind) pilesUnder(grid(2), `сетка 2×2 м под плитой цоколя (${n(S0)} м²)`);
     W_(F_, 'w_slab', conc, `плита цокольного этажа ${n(L + 0.6)} × ${n(W + 0.6)} м × 300 мм`,
       [M('concrete', conc), M('rebar', conc * 0.11), M('board', (2 * (L + W + 1.2)) * 0.3 * 0.025), ...(p.basement.insulate ? [M('xps', A)] : [])]);
-    t.sand += A * 0.3 * 1.2 * 1.6; t.gravel += A * 0.1 * 1.2 * 1.4; t.steel += conc * 0.11; pours += 1;
+    t.gravel += A * 0.1 * 1.2 * 1.4; t.steel += conc * 0.11; pours += 1;
     if (p.basement.walls === 'fbs') {
-      const rows = up(Hb / 0.6), inRow = up(P / 2.4), blocks = rows * inRow, beltB = P * 0.4 * 0.25;
-      W_(F_, 'w_fbs', blocks, `стены цоколя из ФБС 24.4.6: ${inRow} блоков в ряду × ${rows} рядов`, [M('fbs', blocks), M('mortar', blocks * 1.5)]);
+      const rows = up(Hb / 0.6), inRow = up(lenB / 2.4), blocks = rows * inRow, beltB = lenB * 0.4 * 0.25;
+      W_(F_, 'w_fbs', blocks, `стены цоколя из ФБС 24.4.6: ${inRow} блоков в ряду × ${rows} рядов${inside ? ` (периметр${inside})` : ''}`, [M('fbs', blocks), M('mortar', blocks * 1.5)]);
       W_(F_, 'w_belt', beltB, 'армопояс по блокам ФБС под перекрытие', [M('concrete', beltB), M('rebar', beltB * 0.1)]);
       t.blocks += blocks * 1.3; t.bags += blocks * 1.5 * 0.025; t.steel += beltB * 0.1; crane += Math.max(1, blocks / 45);
     } else {
-      const vol = P * Hb * 0.3 * 1.03;
-      W_(F_, 'w_basement_walls', vol, `монолитные стены цоколя 300 мм: периметр ${n(P)} м × высота ${n(Hb)} м`,
-        [M('concrete', vol), M('rebar', vol * 0.09), M('board', P * Hb * 2 * 0.025 * 0.5, 'опалубка, оборачиваемость 2')]);
-      t.steel += vol * 0.09; t.wood += P * Hb * 2 * 0.025 * 0.5 * 0.55; pours += 1;
+      const vol = lenB * Hb * 0.3 * 1.03;
+      W_(F_, 'w_basement_walls', vol, `монолитные стены цоколя 300 мм: ${n(lenB)} м (периметр${inside}) × высота ${n(Hb)} м`,
+        [M('concrete', vol), M('rebar', vol * 0.09), M('board', lenB * Hb * 2 * 0.025 * 0.5, 'опалубка, оборачиваемость 2')]);
+      t.steel += vol * 0.09; t.wood += lenB * Hb * 2 * 0.025 * 0.5 * 0.55; pours += 1;
     }
     W_(F_, 'w_waterproof', P * Hb + A, 'гидроизоляция стен цоколя снаружи и под плитой', [M('waterproof', (P * Hb + A) * 1.15)]);
     if (p.basement.insulate) W_(F_, 'w_insulate_base', P * Hb, 'утепление стен цоколя XPS 100 мм снаружи', [M('xps', P * Hb * 1.05)]);
     W_(F_, 'w_drainage', P + 8, 'пристенный дренаж по периметру с колодцами', [M('drain_pipe', P + 8), M('geotextile', (P + 8) * 2), M('gravel', (P + 8) * 0.3)]);
     t.gravel += (P + 8) * 0.3 * 1.4;
-    W_(Z_, 'w_backfill', dig * 0.35, 'обратная засыпка пазух котлована после гидроизоляции');
     if (rigid || has('columns')) notes.push('С цокольным этажом отдельные лента, плита или столбы не нужны — фундамент это плита и стены цоколя.');
   } else {
     if (has('strip')) {
       const len = P + g.bearing, h = pileKind ? 0.7 : 1.5, b = 0.4, depth = pileKind ? 0.8 : 1.3;
       const conc = len * b * h * 1.02;
-      excavation += len * 0.8 * depth;
-      W_(Z_, 'w_dig', len * 0.8 * depth, `траншея ${n(len)} м.п. × 0,8 × ${n(depth)} м`);
-      W_(F_, 'w_cushion', len * 0.8 * 0.2, 'подушка 200 мм под ленту', [M('sand', len * 0.8 * 0.2 * 1.2)]);
+      dig_(len * 0.8 * depth, `траншея ${n(len)} м.п. × 0,8 × ${n(depth)} м`);
+      W_(F_, 'w_cushion', len * 0.8 * 0.2, 'подушка 200 мм под ленту', [M('sand', len * 0.8 * 0.2 * 1.2)], has('slab') ? 'под лентой' : '');
       if (pileKind) pilesUnder(up(len / 2), `под лентой с шагом 2 м — свайно‑ростверковый (${n(len)} м.п.)`);
       W_(F_, 'w_strip', conc, `${pileKind ? 'лента‑ростверк' : 'лента'} ${n(len)} м.п. × ${n(b)} × ${n(h)} м (периметр ${n(P)} м${g.bearing ? ' + внутренняя несущая' : ''})`,
         [M('concrete', conc), M('rebar', conc * 0.08), M('board', 2 * len * h * 0.025 * 0.5, 'опалубка, оборачиваемость 2')]);
-      W_(F_, 'w_waterproof', len * (h + b), 'боковая и горизонтальная гидроизоляция ленты', [M('waterproof', len * (h + b) * 1.15)]);
-      t.sand += len * 0.8 * 0.2 * 1.2 * 1.6; t.steel += conc * 0.08; t.wood += 2 * len * h * 0.025 * 0.5 * 0.55; pours += 1;
+      W_(F_, 'w_waterproof', len * (h + b), 'боковая и горизонтальная гидроизоляция ленты', [M('waterproof', len * (h + b) * 1.15)], has('slab') ? 'лента' : '');
+      t.steel += conc * 0.08; t.wood += 2 * len * h * 0.025 * 0.5 * 0.55; pours += 1;
       if (!has('slab')) {
-        const floorConc = S0 * 0.1;
-        W_(F_, 'w_floor', floorConc, `бетонный пол по грунту 100 мм внутри ленты, ${n(S0)} м²`, [M('concrete', floorConc), M('rebar', S0 * 0.005), M('sand', S0 * 0.2 * 1.2), M('xps', S0)]);
-        t.sand += S0 * 0.2 * 1.2 * 1.6; t.steel += S0 * 0.005; pours += 1;
+        const A = g.floorIn, floorConc = A * 0.1;
+        W_(F_, 'w_floor', floorConc, `бетонный пол по грунту 100 мм между стенами, ${n(A)} м²`, [M('concrete', floorConc), M('rebar', A * 0.005), M('sand', A * 0.2 * 1.2), M('xps', A)]);
+        t.steel += A * 0.005; pours += 1;
       }
     }
     if (has('slab')) {
       const inside = has('strip'); // плита в обвязке ленты вместо пола по грунту
       const A = inside ? S0 : (L + 0.6) * (W + 0.6), th = inside ? 0.2 : pileKind ? 0.25 : 0.3, conc = A * th * 1.02;
-      if (!inside) { excavation += A * 0.5; W_(Z_, 'w_dig', A * 0.5, `котлован под плиту ${n(A)} м² × 0,5 м`); }
-      W_(F_, 'w_cushion', A * 0.4, 'подушка: песок 300 мм + щебень 100 мм', [M('sand', A * 0.3 * 1.2), M('gravel', A * 0.1 * 1.2)]);
+      if (!inside) dig_(A * 0.5, `котлован под плиту ${n(A)} м² × 0,5 м`);
+      W_(F_, 'w_cushion', A * 0.4, 'подушка: песок 300 мм + щебень 100 мм', [M('sand', A * 0.3 * 1.2), M('gravel', A * 0.1 * 1.2)], inside ? 'под плитой' : '');
       if (pileKind && !inside) pilesUnder(grid(2), `сетка 2×2 м под плитой — свайно‑плитный (${n(S0)} м²)`);
       W_(F_, 'w_slab', conc, inside ? `плита ${n(S0)} м² × 200 мм в обвязке ленты` : `плита ${n(L + 0.6)} × ${n(W + 0.6)} м × ${Math.round(th * 1000)} мм`,
         [M('concrete', conc), M('rebar', conc * 0.11), M('xps', A), ...(inside ? [] : [M('board', (2 * (L + W + 1.2)) * th * 0.025)])]);
-      W_(F_, 'w_waterproof', A, 'гидроизоляция под плиту', [M('waterproof', A * 1.15)]);
-      t.sand += A * 0.3 * 1.2 * 1.6; t.gravel += A * 0.1 * 1.2 * 1.4; t.steel += conc * 0.11; pours += 1;
+      W_(F_, 'w_waterproof', A, 'гидроизоляция под плиту', [M('waterproof', A * 1.15)], inside ? 'под плитой' : '');
+      t.gravel += A * 0.1 * 1.2 * 1.4; t.steel += conc * 0.11; pours += 1;
     }
     if (has('ushp')) {
       const A = (L + 0.6) * (W + 0.6), conc = A * 0.1 + P * 0.25 * 0.35;
-      excavation += A * 0.4;
-      W_(Z_, 'w_dig', A * 0.4, `котлован под УШП ${n(A)} м² × 0,4 м`);
+      dig_(A * 0.4, `котлован под УШП ${n(A)} м² × 0,4 м`);
       W_(F_, 'w_cushion', A * 0.4, 'подушка: щебень 200 мм + песок 200 мм', [M('sand', A * 0.2 * 1.2), M('gravel', A * 0.2 * 1.2)]);
       if (pileKind) pilesUnder(grid(2.5), 'сетка 2,5×2,5 м под УШП — для слабых и пучинистых грунтов');
       W_(F_, 'w_ushp', A, `УШП ${n(A)} м²: XPS 200 мм, плита 100 мм с рёбрами по периметру, тёплый пол и коммуникации в плите`,
         [M('concrete', conc), M('rebar', conc * 0.1), M('xps', A * 2 + P * 0.6 * 2)]);
       W_(F_, 'w_drainage', P + 4, 'дренаж по периметру УШП', [M('drain_pipe', P + 4), M('geotextile', (P + 4) * 2)]);
-      t.sand += A * 0.2 * 1.2 * 1.6; t.gravel += A * 0.2 * 1.2 * 1.4; t.steel += conc * 0.1; pours += 1;
+      t.gravel += A * 0.2 * 1.2 * 1.4; t.steel += conc * 0.1; pours += 1;
     }
     if (pileKind && !rigid) {
       const count = up(P / 2) + up(g.bearing / 2.5) + up(S0 / 9);
@@ -364,6 +389,16 @@ export function lines(p) {
     }
   }
 
+  // До 50 м³ экскаватор едет на полную смену — по метрам такой объём не берут.
+  if (excavation > 0 && excavation < 50 && digs.length) W_(Z_, 'w_dig_shift', 1, digs.map((d) => d.basis).join('; ') + `: ${n(excavation)} м³ — работа на одну смену`);
+  else digs.forEach((d) => W_(Z_, 'w_dig', d.volume, d.basis));
+  W_(Z_, 'w_backfill', backfill, `грунт обратно вокруг стен цоколя после гидроизоляции; остальные ${n(soilOut)} м³ — на вывоз`);
+  if (p.finish !== 'shell' && (p.basement.on || rigid || pileKind === 'bored')) {
+    const A = P + 4;
+    W_(F_, 'w_blind_area', A, `отмостка вокруг дома шириной 1 м: ${n(A)} м², бетон 100 мм с сеткой по песку`, [M('concrete', A * 0.1 * 1.02), M('rebar', A * 0.003), M('sand', A * 0.1 * 1.2)]);
+    t.steel += A * 0.003;
+  }
+
   // Стены и перегородки
   const S_ = 'Стены и перегородки';
   const inner = g.bearing * H;
@@ -379,9 +414,8 @@ export function lines(p) {
   const mas = MASONRY[p.walls];
   const mm = Math.round(wall.thick * 1000);
   if (mas) {
-    const innerThick = p.walls === 'brick' || p.walls === 'ceramic' ? 0.38 : Math.min(wall.thick, 0.3);
-    const vol = (g.extNet * wall.thick + inner * innerThick) * 1.04;
-    W_(S_, mas.work, vol, `${wall.title} ${mm} мм: наружные ${n(g.extNet)} м² за вычетом окон и дверей × ${n(wall.thick)} м${inner ? ` + несущая ${n(inner)} м²` : ''}${g.gables ? ' (с фронтонами)' : ''}`,
+    const vol = (g.extNet * wall.thick + inner * g.innerThick) * 1.04;
+    W_(S_, mas.work, vol, `${wall.title} ${mm} мм: наружные ${n(g.extNet)} м² за вычетом окон и дверей × ${n(wall.thick)} м${inner ? ` + несущая ${n(inner)} м²` : ''}${g.gables ? (p.roof === 'flat' ? ' (с парапетом)' : ' (с фронтонами)') : ''}`,
       [...mas.mat.map(([code, k]) => M(code, vol * k)), M(mas.bind[0], vol * mas.bind[1])]);
     t.blocks += vol * mas.tons; t.bags += vol * mas.bind[1] * 0.025;
   } else if (p.walls === 'icf') {
@@ -413,6 +447,11 @@ export function lines(p) {
     t.steel += belt * 0.1;
   }
   if (wall.heavy) {
+    // Перемычки: окно 1,5 м и двери — с опиранием в обе стороны; в наружной стене — в несколько рядов по толщине.
+    const open = mas ? ((g.above + g.attic) * 0.14 / 2.7) * 1.9 + g.extDoors * 1.3 : 0, doors = g.intDoors * 1.3;
+    const lintels = open * Math.max(1, Math.floor(wall.thick / 0.12)) + doors;
+    W_(S_, 'w_lintel', open + doors, `перемычки над ${open ? 'окнами и дверями' : 'дверями'}: ${n(open + doors)} м.п. проёмов с опиранием`, [M('lintel', lintels)]);
+    t.blocks += lintels * 0.04;
     const partVol = g.partitions * 0.1 * 1.05;
     W_(S_, 'w_partition', g.partitions, `перегородки из газобетона 100 мм: ≈${n(g.partitionLen)} м.п. на этаж`, [M('gasblock', partVol), M('glue', partVol * 1.1)]);
     t.blocks += partVol * 0.55;
@@ -428,33 +467,46 @@ export function lines(p) {
 
   // Перекрытия
   const O_ = 'Перекрытия';
+  // Дом на сваях или столбах без ленты и плиты: пол первого этажа — утеплённый, по лагам.
+  if (!p.basement.on && !rigid) {
+    W_(O_, 'w_beams', S0, `пол первого этажа ${n(S0)} м²: лаги 50×200 мм по обвязке, утепление 200 мм, черновой пол`,
+      [M('lumber', S0 * 0.02), M('wool', S0 * 2), M('osb', S0 * 1.05), M('membrane', S0 * 2.2)], 'пол первого этажа');
+    t.wood += S0 * 0.02 * 0.5 + S0 * 1.05 * 0.008;
+  }
   const slabArea = S0 * (F - 1) + g.basement;
   const slabKind = !wall.heavy && !p.basement.on ? 'wood' : p.slabs;
   if (slabArea > 0) {
+    const where = F > 1 ? 'между этажами' : 'над цоколем';
     const what = `${F > 1 ? 'межэтажные' : ''}${F > 1 && g.basement ? ' и ' : ''}${g.basement ? 'над цоколем' : ''}`;
     if (slabKind === 'monolith') {
       const c = slabArea * 0.2;
-      W_(O_, 'w_monolith', c, `монолит 200 мм (${what}), ${n(slabArea)} м²`, [M('concrete', c), M('rebar', c * 0.12)]);
+      W_(O_, 'w_monolith', c, `монолит 200 мм (${what}), ${n(slabArea)} м²`, [M('concrete', c), M('rebar', c * 0.12)], p.roof === 'flat' ? where : '');
       t.steel += c * 0.12; pours += (F - 1) + (g.basement ? 1 : 0);
     } else if (slabKind === 'hollow') {
       W_(O_, 'w_hollowcore', slabArea, `пустотные плиты ПК (${what}), ${n(slabArea)} м² — монтаж краном`, [M('hollowcore', slabArea * 1.02)]);
       t.blocks += slabArea * 0.32; crane += Math.max(1, slabArea / 150);
     } else {
-      W_(O_, 'w_beams', slabArea, `по деревянным балкам (${what}), ${n(slabArea)} м²`, [M('lumber', slabArea * 0.06), M('wool', slabArea), M('osb', slabArea * 1.05)]);
+      W_(O_, 'w_beams', slabArea, `по деревянным балкам (${what}), ${n(slabArea)} м²`, [M('lumber', slabArea * 0.06), M('wool', slabArea), M('osb', slabArea * 1.05)], where);
       t.wood += slabArea * 0.06 * 0.5;
       if (g.basement) notes.push('Над цоколем надёжнее монолит или пустотные плиты: дерево над подвалом — только с вентиляцией и антисептиком.');
     }
-    if (p.sound.slabs) W_(O_, 'w_sound_floor', slabArea, `шумоизоляция перекрытий — «плавающий пол»: ${n(slabArea)} м²`, [M('acoustic_mat', slabArea * 1.1)]);
+    if (p.sound.slabs) W_(O_, 'w_sound_floor', slabArea, `шумоизоляция перекрытий — «плавающий пол»: ${n(slabArea)} м²`, [M('acoustic_mat', slabArea * 1.1)], g.attic ? where : '');
   }
   if (p.roof !== 'flat') {
-    W_(O_, 'w_beams', S0, `${g.attic ? 'пол мансардного этажа' : 'чердачное перекрытие'} по балкам, ${n(S0)} м²`, [M('lumber', S0 * 0.05), M('membrane', S0 * 1.1), ...(g.attic ? [M('osb', S0 * 1.05)] : [])]);
+    W_(O_, 'w_beams', S0, `${g.attic ? 'пол мансардного этажа' : 'чердачное перекрытие'} по балкам, ${n(S0)} м²`, [M('lumber', S0 * 0.05), M('membrane', S0 * 1.1), ...(g.attic ? [M('osb', S0 * 1.05)] : [])], g.attic ? 'пол мансарды' : 'чердак');
     t.wood += S0 * 0.05 * 0.5;
     if (p.roofInsulation === 'attic' && !g.attic) W_(O_, 'w_attic', S0, 'утепление чердачного перекрытия 200 мм', [M('wool', S0 * 2)]);
-    if (p.sound.slabs && g.attic) W_(O_, 'w_sound_floor', S0, 'шумоизоляция пола мансарды', [M('acoustic_mat', S0 * 1.1)]);
+    if (p.sound.slabs && g.attic) W_(O_, 'w_sound_floor', S0, 'шумоизоляция пола мансарды', [M('acoustic_mat', S0 * 1.1)], 'пол мансарды');
   } else {
     const c = S0 * 0.2;
-    W_(O_, 'w_monolith', c, `плита покрытия 200 мм под плоскую кровлю, ${n(S0)} м²`, [M('concrete', c), M('rebar', c * 0.12)]);
+    W_(O_, 'w_monolith', c, `плита покрытия 200 мм под плоскую кровлю, ${n(S0)} м²`, [M('concrete', c), M('rebar', c * 0.12)], 'под крышей');
     t.steel += c * 0.12; pours += 1;
+  }
+  if (g.flights) {
+    const basis = `подъёмов на этаж: ${g.flights}`;
+    if (p.finish === 'turnkey') { W_(O_, 'w_stair', g.flights, `${basis}; готовая, с перилами`, [M('stair', g.flights)]); t.wood += g.flights * 0.3; }
+    else if (wall.heavy) { W_(O_, 'w_stair_mono', g.flights, `${basis}; бетонная, без отделки и перил`, [M('concrete', g.flights * 1.3), M('rebar', g.flights * 0.12)]); t.steel += g.flights * 0.12; }
+    else { W_(O_, 'w_stair_wood', g.flights, `${basis}; черновая из доски, без перил`, [M('lumber', g.flights * 0.4)]); t.wood += g.flights * 0.2; }
   }
 
   // Кровля
@@ -505,12 +557,13 @@ export function lines(p) {
   if (wetOk && p.facade === 'paint') W_(FA, 'w_facade_paint', fa, `фасадная покраска: ${n(fa)} м²`, [M('facade_paint', fa * 1.05)]);
   if (wetOk && p.facade === 'clinker') { W_(FA, 'w_clinker', fa, `клинкерная плитка: ${n(fa)} м²${ins !== 'none' ? ' по утеплителю' : ''}`, [M('clinker', fa * 1.06)]); t.blocks += fa * 0.02; }
   if (p.facade === 'facing') {
-    const mats = [M('facing_brick', fa * 51), M('mortar', fa * 4), M('flex_ties', fa * 5), ...(ins !== 'none' ? [M(insCode, insQty)] : [])];
+    const mats = [M('facing_brick', fa * 51), M('mortar', fa * 2.1), M('flex_ties', fa * 5), ...(ins !== 'none' ? [M(insCode, insQty)] : [])];
     W_(FA, 'w_facing', fa, `облицовка в полкирпича ${n(fa)} м²${ins !== 'none' ? ` с утеплителем в зазоре (${insText})` : ''}`, mats);
-    t.blocks += fa * 51 * 0.0025; t.bags += fa * 4 * 0.025;
+    t.blocks += fa * 51 * 0.0025; t.bags += fa * 2.1 * 0.025;
   }
   if (p.facade === 'siding' || p.facade === 'planken') {
-    const mats = [M(p.facade, fa * 1.08), M('subframe_wood', fa), M('membrane', fa * 1.1), ...(ins !== 'none' ? [M('facade_wool', insQty)] : [])];
+    // Обрешётка для сайдинга уже в его цене.
+    const mats = [M(p.facade, fa * 1.08), ...(p.facade === 'planken' ? [M('subframe_wood', fa)] : []), M('membrane', fa * 1.1), ...(ins !== 'none' ? [M('facade_wool', insQty)] : [])];
     W_(FA, ins !== 'none' ? 'w_vent_facade' : p.facade === 'siding' ? 'w_siding' : 'w_planken', fa, `${LABEL.facade[p.facade]} по обрешётке: ${n(fa)} м²${ins !== 'none' ? ` + утепление (${insText}) и ветрозащита` : ''}`, mats);
     t.wood += fa * 0.004;
   }
@@ -522,7 +575,7 @@ export function lines(p) {
   }
   if (p.basement.on) {
     const bandH = r2(Math.max(0.3, p.basement.height / 2)), band = P * bandH;
-    W_(FA, 'w_clinker', band, `отделка надземной части цоколя клинкерной плиткой: ${n(P)} м × ${n(bandH)} м`, [M('clinker', band * 1.06)]);
+    W_(FA, 'w_clinker', band, `отделка надземной части цоколя клинкерной плиткой: ${n(P)} м × ${n(bandH)} м`, [M('clinker', band * 1.06)], p.facade === 'clinker' ? 'цоколь' : '');
     t.blocks += band * 0.02;
   }
 
@@ -537,6 +590,8 @@ export function lines(p) {
     W_(E_, 'w_heating', rads, `радиатор на ≈12 м²: ${rads} шт.`, [M('radiator', rads)]);
     W_(E_, 'w_boiler', 1, e.heating === 'gas' ? 'газовый котёл (без подключения к газу — ТУ отдельно)' : 'электрокотёл', [M(e.heating === 'gas' ? 'boiler' : 'eboiler', 1)]);
   }
+  if (e.heating === 'gas') W_(E_, 'w_chimney', 1, 'дымоход котла через стену или крышу', [M('chimney', 1)]);
+  if (p.finish !== 'shell') W_(E_, 'w_vent', g.bathrooms + 1, g.bathrooms ? `вытяжка: санузлы (${g.bathrooms}) и кухня` : 'вытяжка кухни', [M('vent_duct', g.bathrooms + 1)]);
   if (e.sewer === 'septic') W_(E_, 'w_septic', 1, 'автономная канализация', [M('septic', 1)]);
   if (e.well) W_(E_, 'w_well', 40, 'скважина ≈40 м (глубина уточняется по участку)', [M('pump', 1)]);
 
@@ -544,21 +599,29 @@ export function lines(p) {
   const I_ = 'Внутренняя отделка';
   if (p.finish !== 'shell') {
     // Штукатурка «по маякам» — по кладке и монолиту; каркас, СИП, брус и бревно не штукатурят. Стены цоколя — бетон, штукатурятся.
-    const basementWalls = g.basement ? P * p.basement.height : 0;
-    const plaster = (wall.heavy ? (g.extNet - g.gables) + inner * 2 + g.partitions * 2 : 0) + basementWalls;
+    const basementWalls = g.basement ? (P + g.bearing * 2) * p.basement.height : 0;
+    // Наружные стены изнутри: фронтоны — только у жилой мансарды; её скаты зашивают гипсокартоном в любом доме.
+    const outer = g.extNet - (g.attic ? 0 : g.gables), slopes = g.attic ? 2 * L * 2.6 : 0;
+    const plaster = (wall.heavy ? outer + inner * 2 + g.partitions * 2 : 0) + basementWalls;
     if (plaster > 0) { W_(I_, 'w_plaster', plaster, `штукатурка стен по маякам${g.basement ? ' (включая стены цоколя)' : ''}`, [M('gypsum', plaster * 10 / 30)]); t.bags += plaster * 10 / 1000; }
+    const gkl = (wall.heavy ? 0 : g.partitions * 2 + (woodWalls ? 0 : outer + inner * 2)) + slopes;
+    if (gkl > 0) {
+      W_(I_, 'w_gkl', gkl, `гипсокартон на ${[!wall.heavy && !woodWalls && 'стены', !wall.heavy && 'перегородки', slopes && 'скаты мансарды'].filter(Boolean).join(', ')}: ${n(gkl)} м²`, [M('gkl', gkl * 1.05)]);
+      t.finish += gkl * 1.05 * 0.012;
+    }
     // Стяжка — только по бетону: пол на ленте или плите, плита цоколя, монолит и пустотные плиты. УШП — уже чистовая плита.
-    const ground = g.basement || has('strip') || has('slab') ? S0 : 0;
-    const screed = ground + (slabKind !== 'wood' ? slabArea : 0);
+    const ground = g.basement || has('strip') || has('slab') ? (g.basement ? g.basementIn : g.floorIn) : 0;
+    const screed = ground + (slabKind !== 'wood' ? g.floorIn * (F - 1 + (g.basement ? 1 : 0)) : 0);
     if (screed > 0) { W_(I_, 'w_screed', screed, `стяжка 50 мм: ${n(screed)} м²`, [M('screed_mix', screed * 2.5)]); t.bags += screed * 2.5 * 0.04; }
     if (p.finish === 'turnkey') {
-      const tileFloor = g.bathrooms * 6, tileWalls = g.bathrooms * 20 + 3;
+      const tileFloor = g.bathrooms * 6, tileWalls = g.bathrooms * 20 + 3, rooms = Math.max(g.usable - tileFloor, 0);
       W_(I_, 'w_tile', tileFloor + tileWalls, `с/у: пол ${tileFloor} м² + стены ${tileWalls} м² (с фартуком кухни)`, [M('tile', (tileFloor + tileWalls) * 1.1)]);
-      W_(I_, 'w_laminate', Math.max(area - tileFloor, 0), 'ламинат в комнатах', [M('laminate', Math.max(area - tileFloor, 0) * 1.07)]);
-      const paint = Math.max((wall.heavy ? plaster : (g.extNet + g.partitions * 2 + basementWalls)) - tileWalls, 0);
+      W_(I_, 'w_laminate', rooms, `ламинат в комнатах: пол внутри стен ${n(g.usable)} м² без санузлов`, [M('laminate', rooms * 1.07)]);
+      const paint = Math.max(plaster + gkl - tileWalls, 0);
       W_(I_, 'w_paint', paint, 'шпаклёвка и покраска стен', [M('paint_set', paint)]);
-      W_(I_, 'w_ceiling', area, 'натяжные потолки', []);
-      t.finish += (tileFloor + tileWalls) * 0.025 + area * 0.009;
+      if (woodWalls) W_(I_, 'w_wood_finish', outer + inner * 2, `стены из ${p.walls === 'log' ? 'бревна' : 'бруса'} изнутри: шлифовка и масло в 2 слоя`, [M('wood_oil', outer + inner * 2)]);
+      W_(I_, 'w_ceiling', g.usable, 'натяжные потолки внутри стен', []);
+      t.finish += (tileFloor + tileWalls) * 0.025 + rooms * 0.009;
     }
   }
   if (Hs.some((h) => h > 4)) notes.push(`Этаж выше 4 м (${Hs.map((h) => String(h).replace('.', ',')).join(' / ')} м): заложен второй армопояс; для высоких стен нужен расчёт конструктора — возможно, пилоны или ригели.`);
@@ -566,17 +629,20 @@ export function lines(p) {
   // Техника и доставка — as they are really hired: shifts, outings, trips.
   const logistics = [];
   const L_ = (code, quantity, basis) => { if (quantity > 0) logistics.push({ code, quantity: up(quantity), basis }); };
-  if (excavation > 0) L_('m_excavator', Math.max(1, excavation / 250), `${n(excavation)} м³ грунта, ≈250 м³ за смену`);
+  if (excavation > 0 && !digs.length) L_('m_excavator', Math.max(1, excavation / 250), `${n(excavation)} м³ грунта, ≈250 м³ за смену`);
   L_('m_pump', pours, `${pours} заливк${pours === 1 ? 'а' : 'и'}: фундамент${pours > 1 ? ', стены и плиты' : ''}`);
   if (crane > 0) L_('m_crane', crane, `${g.basement && p.basement.walls === 'fbs' ? 'блоки ФБС' : ''}${g.basement && p.basement.walls === 'fbs' && slabKind === 'hollow' ? ' и ' : ''}${slabKind === 'hollow' ? 'пустотные плиты' : ''}`);
   const facadeArea = works.filter((w) => w.section === FA && w.code !== 'w_clinker').reduce((s, w) => Math.max(s, w.quantity), 0);
   if (facadeArea > 0 && H > 3.2) L_('m_scaffold', facadeArea * 2, `леса на ${n(facadeArea)} м² фасада на 2 месяца`);
-  L_('d_dump', (t.sand + t.gravel) / 20, `${n(t.sand + t.gravel)} т песка и щебня`);
+  L_('d_dump', t.gravel / 20, `${n(t.gravel)} т щебня; доставка песка уже в его цене`);
+  L_('d_soil', (soilOut * 1.7) / 20, `${n(soilOut)} м³ лишнего грунта из котлована`);
+  L_('d_trash', (area * (p.finish === 'shell' ? 0.06 : 0.12)) / 8, `строительный мусор: ≈${n(area * (p.finish === 'shell' ? 0.06 : 0.12))} м³`);
   L_('d_long', (t.steel + t.wood) / 10, `${n(t.steel)} т арматуры и металла, ${n(t.wood)} т пиломатериала`);
   const pallets = t.blocks + t.roof + (t.bags > 3 ? t.bags : 0);
   L_('d_manip', pallets / 10, `${n(pallets)} т на поддонах: блоки/кирпич${t.roof ? ', кровля' : ''}${t.bags > 3 ? ', смеси в мешках' : ''}`);
   const van = t.finish + (t.bags > 3 ? 0 : t.bags);
   L_('d_van', van > 0.05 ? Math.max(1, van / 1.5) : 0, 'отделочные материалы и мелочь');
+  if (digs.length && !g.basement) notes.push('Грунт из траншей и котлована остаётся на участке: его вывоза в смете нет.');
   return { geometry: g, works, logistics, notes };
 }
 
@@ -595,11 +661,14 @@ export function estimate(body, { lat, lon } = {}) {
   const ins = p.facadeInsulation.material === 'none' ? '' : `, утепление — ${p.facadeInsulation.material === 'wool' ? 'минвата' : 'пенопласт'} ${p.facadeInsulation.thickness} мм`;
   const heights = `высота этажей ${g.Hs.map((h) => String(h).replace('.', ',')).join(' / ')} м${g.basement ? `, цоколь ${String(p.basement.height).replace('.', ',')} м` : ''}`;
   const result = build({
-    works, logistics, order: SECTION_ORDER, city: p.city, region: p.region, lat, lon, options: p.options, title,
+    works, logistics, order: SECTION_ORDER, city: p.city, region: p.region, lat, lon, options: p.options, title, overheadPct: OVERHEAD.pct,
     object: { name: title, type: 'Жилой дом', area: r2(g.area), floors: p.floors,
       summary: `${title}: стены — ${WALL[p.walls].title} ${Math.round(p.wallThick * 1000)} мм, фундамент — ${foundationLabel(p)}, кровля — ${LABEL.roof[p.roof]} (${LABEL.roofCover[p.roofCover]}), фасад — ${LABEL.facade[p.facade]}${ins}, отделка — ${LABEL.finish[p.finish]}${p.sound.partitions || p.sound.slabs ? ', с шумоизоляцией' : ''}.` },
     assumptions: [
       `Геометрия: периметр ${n(g.P)} м, пятно ${n(g.S0)} м², ${heights}, остекление ${n(g.windows)} м², перегородки ≈${n(g.partitionLen)} м.п. на этаж. Объёмы посчитаны по размерам, а не «на квадратный метр».`,
+      `Площадь ${n(g.area)} м² — по наружным размерам. Полы и потолки посчитаны внутри стен: ${n(g.usable)} м².`,
+      `В итоге есть ${OVERHEAD.pct} % на организацию стройки: прораб, накладные и прибыль подрядчика. Нанимаете бригады сами — уберите эту строку.`,
+      ...(p.finish === 'turnkey' ? ['Расчёт — по ценам бригад и магазинов. Строительная компания в Москве и области обычно берёт за дом под ключ дороже: 65–140 тыс. ₽ за м², смотря какие стены.'] : []),
       'Не входит: проект и согласования, подключение к сетям (газ, электричество, вода), благоустройство участка, мебель и техника.',
       ...notes,
     ],
@@ -611,7 +680,7 @@ export function estimate(body, { lat, lon } = {}) {
  * Prices the lines with the city's weekly book and assembles the answer in the shape of «Смета по документам»:
  * sections of works with their materials, «Техника и доставка», the purchase list and the totals.
  */
-export function build({ works, logistics, order, city, region = '', lat, lon, options, title, object, assumptions = [] }) {
+export function build({ works, logistics, order, city, region = '', lat, lon, options, title, object, assumptions = [], overheadPct = 0 }) {
   const prices = resolvePrices(city, lat, lon, region);
   const zero = () => ({ low: 0, typical: 0, high: 0 });
   const add = (t, pr, q) => { t.low += pr.low * q; t.typical += pr.typical * q; t.high += pr.high * q; };
@@ -637,7 +706,7 @@ export function build({ works, logistics, order, city, region = '', lat, lon, op
       return { name: mi.name, unit: mi.unit, quantity: m.quantity, price: mp, sum: r2(mp.typical * m.quantity) };
     });
     const laborSum = r2(price.typical * w.quantity);
-    s.items.push({ id: `${order.indexOf(w.section) + 1}.${n}`, section: w.section, name: item.name.replace(/ \(работа[^)]*\)| \(на [^)]*\)/g, ''), unit: item.unit, quantity: w.quantity, basis: w.basis, confidence: 'medium', price, materials, machines: [], laborSum, sum: r2(laborSum + materials.reduce((t, m) => t + m.sum, 0)) });
+    s.items.push({ id: `${order.indexOf(w.section) + 1}.${n}`, section: w.section, name: item.name.replace(/ \(работа[^)]*\)| \(на [^)]*\)/g, '') + (w.label ? `: ${w.label}` : ''), unit: item.unit, quantity: w.quantity, basis: w.basis, confidence: 'medium', price, materials, machines: [], laborSum, sum: r2(laborSum + materials.reduce((t, m) => t + m.sum, 0)) });
     sections.set(w.section, s);
   }
   const ordered = order.filter((t) => sections.has(t)).map((t) => sections.get(t));
@@ -654,15 +723,26 @@ export function build({ works, logistics, order, city, region = '', lat, lon, op
     });
     ordered.push(s);
   }
+  const extra = { machines: machinesRange, delivery: deliveryRange };
+  if (overheadPct > 0) {
+    // Свой раздел и единица «%»: в закупку не попадает, доли разделов стройки не меняет, процент можно поправить.
+    const all = totals(ordered, { contingencyPct: 0 }, extra);
+    const price = { low: fine(all.low.subtotal / 100), typical: fine(all.typical.subtotal / 100), high: fine(all.high.subtotal / 100), example: '', sources: [], missing: false, estimated: true, note: OVERHEAD.note };
+    const s = { title: OVERHEAD.section, works: zero(), materials: zero(), machines: zero(), items: [] };
+    add(s.works, price, overheadPct);
+    const sum = r2(price.typical * overheadPct);
+    s.items.push({ id: `${order.length + 1}.1`, section: s.title, name: OVERHEAD.name, unit: '%', quantity: overheadPct, basis: OVERHEAD.basis, confidence: 'medium', price, materials: [], machines: [], laborSum: sum, sum });
+    ordered.push(s);
+  }
 
   const where = prices.coverage === 'city' ? `г. ${prices.city}` : prices.coverage === 'nearby' ? `ближайший город с ценами — ${prices.city} (${prices.distanceKm} км)` : prices.cities > 1 ? `медиана по городам России (${prices.cities})` : 'ориентир — по городам России цен пока нет';
   const date = prices.updatedAt ? String(prices.updatedAt).slice(0, 10).split('-').reverse().join('.') : null;
   return {
     title, city, createdAt: new Date().toISOString(), object,
     sections: ordered,
-    materials: [...purchase.values()].map((l) => ({ ...l, quantity: COUNTABLE.test(l.unit) ? up(l.quantity) : r2(l.quantity) })),
+    materials: [...purchase.values()].map((l) => ({ ...l, quantity: COUNTABLE.test(l.unit) ? up(l.quantity) : l.unit === 'т' ? Math.round(l.quantity * 1000) / 1000 : r2(l.quantity) })),
     machines: ordered.find((s) => s.title === 'Техника и доставка')?.items.map((i) => ({ key: i.id, name: i.name, unit: i.unit, quantity: i.quantity, price: i.price })) || [],
-    totals: totals(ordered, options, { machines: machinesRange, delivery: deliveryRange }),
+    totals: totals(ordered, options, extra),
     options,
     assumptions: [`Цены: ${where}${date ? `, обновлены ${date}` : ''}. Реальные предложения со ссылками — ${realCount} из ${totalCount} позиций; остальные — ориентир (помечены *).`, ...assumptions],
     discrepancies: [],

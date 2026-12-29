@@ -20,6 +20,8 @@ const FOUND = {
   room_size: (answer) => positive(answer?.length) && positive(answer?.width),
   // Выписка на участок: кадастровый номер, площадь или углы границы (в приложении — ParcelExtract).
   land_plot: (answer) => answer?.found !== false && (positive(answer?.area) || list(answer?.points).length >= 3 || /\d+\s*:\s*\d+\s*:\s*\d+\s*:\s*\d+/.test(String(answer?.number ?? '').slice(0, 200))),
+  // Постройка по словам: из одной‑двух деталей ничего не соберёшь (в приложении — LiveHouse.checkedBuild).
+  yard_model: (answer) => list(answer?.parts).filter((part) => positive(part?.w) && positive(part?.h)).length >= 3,
 };
 /** Русские фразы — те же, что в приложении: прежние сборки переводят их по своему каталогу. */
 const TEXT = {
@@ -46,6 +48,10 @@ const TEXT = {
     en: 'No plot details found. Shoot the whole sheet, straight and in good light.',
     es: 'No se encontraron datos de la parcela. Fotografíe la hoja entera, recta y con buena luz.',
     zh: '未找到地块信息。请在光线充足处端正拍摄整页。',
+  },
+  yard_model: {
+    ru: 'Не получилось собрать. Скажите чуть подробнее, например размер и материал.', en: "Couldn't build it. Say a little more, such as size and material.",
+    es: 'No se pudo construir. Da más detalles, como el tamaño y el material.', zh: '没能搭建出来。请说得更具体些，例如尺寸和材料。',
   },
 };
 

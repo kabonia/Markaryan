@@ -15,15 +15,17 @@ struct OfflineView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: network.online ? "Связь есть" : "Нет интернета")
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 8) { works; waits }
-                    VStack(spacing: 8) { works; waits }
-                }
-                SectionHeader("Обновится само").padding(.top, 6)
-                MaketActionGroup {
-                    row("tag", "Цены и кредиты", "как только появится связь")
-                    row("doc.text", "Незаконченные сметы", "продолжим с того же места")
-                    row("star", "Оплата", "не потеряется: отправим ещё раз", last: true)
+                if network.online { works } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 8) { works; waits }
+                        VStack(spacing: 8) { works; waits }
+                    }
+                    SectionHeader("Обновится само").padding(.top, 6)
+                    MaketActionGroup {
+                        row("tag", "Цены и кредиты", "как только появится связь")
+                        row("doc.text", "Незаконченные сметы", "продолжим с того же места")
+                        row("star", "Оплата", "не потеряется: отправим ещё раз", last: true)
+                    }
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
@@ -45,12 +47,15 @@ struct OfflineView: View {
     }
 
     private var works: some View {
-        column("Работает", symbol: "checkmark", color: Theme.success, ["Рулетка и скан", "3D‑студия", "Смета", "Чеки и фото", "Чертежи", "Калькуляторы"])
+        column("Работает", symbol: "checkmark", color: Theme.success, ["Рулетка и скан", "3D‑студия", "Смета", "Чеки и фото", "Чертежи", "Калькуляторы"] + (network.online ? Self.net : []))
     }
 
     private var waits: some View {
-        column("Подождёт", symbol: "clock", color: Theme.muted, ["Дизайн ИИ", "Ника", "Отправка"])
+        column("Подождёт", symbol: "clock", color: Theme.muted, Self.net)
     }
+
+    /// Без интернета не идёт.
+    private static let net = ["Дизайн ИИ", "Ника", "Отправка"]
 
     private func column(_ title: LocalizedStringKey, symbol: String, color: Color, _ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -126,10 +131,10 @@ struct PhoneSpaceView: View {
         .pageTitle(Text("Место на iPhone"))
         .helperScreen("Место на iPhone")
         .maketPinned {
-            if worth || cleaning {
-                PrimaryButton(title: cleaning ? "Освобождаем…" : String(format: "Освободить %@".tr, Self.words(spare)), icon: "trash") { Task { await clean() } }.disabled(cleaning)
-            } else if let freed {
+            if let freed, !cleaning {
                 Text(verbatim: String(format: "Освободили %@".tr, Self.words(freed))).font(.headline).foregroundStyle(Theme.success).frame(maxWidth: .infinity)
+            } else if worth || cleaning {
+                PrimaryButton(title: cleaning ? "Освобождаем…" : String(format: "Освободить %@".tr, Self.words(spare)), icon: "trash") { Task { await clean() } }.disabled(cleaning)
             } else if sizes != nil {
                 MaketDisabledReason("Убирать пока нечего")
             }

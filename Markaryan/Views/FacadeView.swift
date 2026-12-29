@@ -52,11 +52,13 @@ struct FacadeView: View {
 
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openPlace) private var open
     @ObservedObject private var center = FacadeCenter.shared
     @State private var subject: Subject = .house
     @State private var look: FacadeLook?
     @State private var wishes = ""
+    @StateObject private var task = AITask()
     @State private var source: UIImage?
     /// Без фото: рисуем по описанию.
     @State private var byWords = false
@@ -72,11 +74,19 @@ struct FacadeView: View {
     @State private var showFiles = false
     @State private var captured: UIImage?
     @State private var shareFile: SharedFile?
+    @State private var sending = false
     @State private var viewing: PhotoSheetItem?
     @State private var savedToPhotos = false
     @State private var savedToFiles = false
+    /// Чем сделан каждый вариант — рядом с `results`: подпись, цена и «Ещё вариант» берутся отсюда, а не из выбранного внизу.
+    @State private var asks: [FacadeCenter.Ask] = []
+    /// Стены дома, если он снят или собран из комнат: тогда цена — за весь дом.
+    @State private var walls: Double?
+    @State private var fence: Double?
 
     private static let top = "now"
+    private var ask: FacadeCenter.Ask? { asks.indices.contains(shown) ? asks[shown] : nil }
+    private var added: [String] { ask?.added ?? [] }
     private var current: UIImage? { results.indices.contains(shown) ? results[shown] : nil }
     private var clean: String { wishes.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var signature: String { [subject == .house ? "house" : "yard", look?.id ?? "", clean].joined(separator: "|") }
@@ -86,6 +96,9 @@ struct FacadeView: View {
     private var pictured: Bool { !started || staged }
 
     var body: some View {
+        let _ = task.now("Фасад дома".tr, price: BillingCenter.shared.price(kind == "image" ? .picture : .facade), blocked: started ? missing : "Сначала сфотографируйте дом", running: center.run != nil) {
+            AITask.started("Фасад дома".tr) { draw() }
+        }
         ScrollViewReader { proxy in
             ScrollView {
                 if !started { hero } else if staged { stage }
@@ -104,11 +117,13 @@ struct FacadeView: View {
         .maketPinned { bar }
         // Под шапкой снимок во всю ширину; название нужно, только пока ИИ рисует или дом описывают словами.
         .pageTitle(pictured ? "" : "Фасад дома".tr).helperScreen("Фасад дома")
+        .aiTask(task, words: $wishes)
         .toolbarBackground(pictured ? .hidden : .automatic, for: .navigationBar)
         .onAppear(perform: restore)
         .onAppear { center.watching += 1 }
+        .onAppear { walls = HouseMoney.walls(store); fence = ParcelStore.load(store.activeProjectID)?.layout?.perimeter }
         .onDisappear { center.watching -= 1 }
-        .onReceive(center.painted) { image in add(image) }
+        .onReceive(center.painted) { show($0) }
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
@@ -134,8 +149,8 @@ struct FacadeView: View {
             .overlay {
                 LinearGradient(stops: [.init(color: Color.black.opacity(0.4), location: 0), .init(color: Color.black.opacity(0), location: 0.26),
                                        // Слова стоят на снимке: в светлой теме подложка под ними плотнее.
-                                       .init(color: Theme.background.opacity(0), location: scheme == .light ? 0.42 : 0.6),
-                                       .init(color: Theme.background.opacity(scheme == .light ? 0.86 : 0.55), location: scheme == .light ? 0.62 : 0.82), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
+                                       .init(color: Theme.background.opacity(0), location: typeSize.isBig ? 0.28 : scheme == .light ? 0.42 : 0.6),
+                                       .init(color: Theme.background.opacity(typeSize.isBig || scheme == .light ? 0.86 : 0.55), location: typeSize.isBig ? 0.52 : scheme == .light ? 0.62 : 0.82), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
                     .allowsHitTesting(false)
             }
             .overlay(alignment: .bottom) {
@@ -171,31 +186,41 @@ struct FacadeView: View {
             }
         }
         .id(Self.top)
-        if center.run == nil, let failure = center.failure { DesignFailureCard(text: failure) { draw() } }
+        if center.run == nil, let failure = center.failure { DesignFailureCard(text: failure) { center.again(store) } }
         if let problem { DesignFailureCard(text: problem) }
-        if let current, center.run == nil { next(current) }
+        if let current, center.run == nil {
+            if ask?.isPlot != true { yard }
+            next(current)
+        }
         DesignBlock(title: "Что на фото?") {
             PillSegmented(selection: $subject, segments: [PillSegment("Дом", value: Subject.house), PillSegment("Участок", value: Subject.yard)], style: .neutral)
                 .onChange(of: subject) { _, _ in look = nil }
         }
         DesignBlock(title: "Каким сделать?", asks: missing != nil) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(subject == .house ? FacadeLook.house : FacadeLook.yard) { tile($0) }
+                HStack(alignment: .top, spacing: 12) {
+                    if subject == .house { ForEach(FacadeLook.house) { wear($0) } } else { ForEach(FacadeLook.yard) { tile($0) } }
                 }
+                .scrollTargetLayout()
                 .padding(.vertical, 4)
             }
             .scrollClipDisabled()
+            .scrollTargetBehavior(.viewAligned)
+            if subject == .house, walls == nil, HouseMoney.known {
+                Text("Цена — за квадратный метр стены, с работой. Снимите дом — посчитаем за весь.").captionStyle()
+            }
         }
         DesignBlock(title: "Пожелания", value: look == nil ? nil : "по желанию") {
-            TextField((byWords ? "Например: одноэтажный дом с террасой, тёмная крыша" : "Например: тёмная крыша, подсветка входа").tr, text: $wishes, axis: .vertical)
-                .lineLimit(2...6).padding(14).fieldSurface()
+            WishField(example: (byWords ? "Например: одноэтажный дом с террасой, тёмная крыша" : "Например: тёмная крыша, подсветка входа").tr, text: $wishes)
         }
         if byWords, source == nil {
             Button { Haptics.tap(); withAnimation(.snappy) { byWords = false } } label: { SecondaryActionLabel(title: "Всё-таки по фото", icon: "camera") }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         }
-        ApplePlaygroundButton(prompt: [look?.english, clean.isEmpty ? nil : clean].compactMap { $0 }.joined(separator: ". ")) { image in add(image) }
+        ApplePlaygroundButton(prompt: [look?.english, clean.isEmpty ? nil : clean].compactMap { $0 }.joined(separator: ". ")) { image in
+            center.keep(image, as: request)
+            show(image)
+        }
     }
 
     @ViewBuilder private var stage: some View {
@@ -228,7 +253,8 @@ struct FacadeView: View {
     private func result(_ after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: (look?.title ?? (subject == .house ? "Новый фасад" : "Новый двор")).tr).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: resultTitle).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
+                if let money = resultMoney { Text(verbatim: money).font(.headline).monospacedDigit().foregroundStyle(Theme.ink) }
                 if results.count > 1 { Text(verbatim: String(format: "вариант %lld из %lld".tr, shown + 1, results.count)).font(.subheadline).foregroundStyle(Theme.muted) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -259,6 +285,91 @@ struct FacadeView: View {
         .padding(16).softCard()
     }
 
+    /// «Дерево · Терраса · Забор».
+    private var resultTitle: String {
+        let plot = ask?.isPlot == true
+        let base = ((plot ? FacadeLook.yard : FacadeLook.house).first { $0.id == ask?.style }?.title ?? (plot ? "Новый двор" : "Новый фасад")).tr
+        let more = added.compactMap { id in FacadeLook.yard.first { $0.id == id }?.title.tr }
+        return ([base] + more).joined(separator: " · ")
+    }
+
+    /// Фасад и двор вместе — ориентир с работой; дом не снят — цены за дом нет, и сумму не выдумываем.
+    private var resultMoney: String? {
+        guard HouseMoney.known, ask?.isPlot != true else { return nil }
+        let place = HouseMoney.place(store)
+        let yard = added.reduce(0) { $0 + (YardAddition.of($1, fence: fence)?.cost(place) ?? 0) }
+        guard let walls, let id = ask?.style, let wear = HouseWear.of(id) else { return yard > 0 ? String(format: "двор ≈ %@".tr, CalculationEngine.money(yard)) : nil }
+        return "≈ " + CalculationEngine.money(wear.price(area: walls, place) + yard)
+    }
+
+    /// Фасады листаются крупно, как одежда: вид, цена с работой и сколько лет не трогать.
+    private func wear(_ item: FacadeLook) -> some View {
+        let on = look == item, wear = HouseWear.of(item.id)
+        return Button { Haptics.selection(); withAnimation(.snappy) { look = on ? nil : item } } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Color.clear.frame(width: 236, height: 168).overlay { Image(item.picture).resizable().scaledToFill() }.clipped()
+                    .modifier(StyleTileFrame(on: on))
+                WearWords(title: item.title.tr, price: wear.flatMap { HouseMoney.price($0, area: walls, store) }, care: wear?.care.tr)
+                    .frame(width: 236, alignment: .leading).padding(.leading, 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    // MARK: Дом вместе с двором
+
+    /// Забор, сад, терраса, стоянка — по одному касанию к тому дому, что уже нарисован.
+    private var yard: some View {
+        DesignBlock(title: "Добавить во двор") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(["terrace", "garden", "parking", "fence"].compactMap { id in FacadeLook.yard.first { $0.id == id } }) { addition($0) }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollClipDisabled()
+            Text("Дом останется вашим: меняется только двор.").captionStyle()
+        }
+    }
+
+    private func addition(_ item: FacadeLook) -> some View {
+        let done = added.contains(item.id), info = YardAddition.of(item.id, fence: fence)
+        return Button { Haptics.tap(); addToYard(item) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Color.clear.frame(width: 148, height: 108).overlay { Image(item.picture).resizable().scaledToFill() }.clipped()
+                    .modifier(StyleTileFrame(on: done))
+                    .overlay(alignment: .bottomLeading) { if !done { MaketTag(price("imageEdit"), kind: .photo).padding(8) } }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    if done { Text("стоит").font(.footnote).foregroundStyle(Theme.success) } else if let info {
+                        Text(verbatim: yardNote(info)).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                }
+                .frame(width: 148, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .disabled(done)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// «+ 286 000 ₽ · 24 м²».
+    private func yardNote(_ info: YardAddition) -> String {
+        let size = info.unit == "м" ? Units.run(info.amount) : Units.area(info.amount, digits: 0)
+        guard HouseMoney.known else { return size }
+        return "+ " + CalculationEngine.money(info.cost(HouseMoney.place(store))) + " · " + size
+    }
+
+    private func addToYard(_ item: FacadeLook) {
+        guard center.run == nil, let base = current ?? source, !added.contains(item.id) else { return }
+        problem = nil
+        center.start(FacadeCenter.Ask(source: base, yard: true, look: item.id, english: item.english, wishes: ask?.wishes ?? "", origin: source, house: ask?.style, added: added + [item.id]), store: store)
+    }
+
     private func tile(_ item: FacadeLook) -> some View {
         let on = look == item
         return Button { Haptics.selection(); withAnimation(.snappy) { look = on ? nil : item } } label: {
@@ -276,7 +387,7 @@ struct FacadeView: View {
 
     /// Смета дома откроется с этой отделкой: размеры и остальное человек уже выбирал — остаются.
     private func openEstimate() {
-        if subject == .house, let choice = look?.estimate {
+        if let choice = FacadeLook.house.first(where: { $0.id == ask?.style })?.estimate {
             let key = "houseParams.v1"
             var form = OwnEstimate.form(HouseParams.self, from: UserDefaults.standard.string(forKey: key)) ?? HouseParams()
             form.facade = choice.facade
@@ -288,7 +399,7 @@ struct FacadeView: View {
 
     private func next(_ image: UIImage) -> some View {
         MaketActionGroup {
-            if subject == .house {
+            if ask?.isPlot != true {
                 MaketActionRow(symbol: "list.bullet.rectangle", title: "Из чего и сколько стоит", detail: "смета дома с этой отделкой", separator: true, clip: "smeta", action: openEstimate)
             }
             MaketActionRow(symbol: savedToPhotos ? "checkmark" : "square.and.arrow.down", title: savedToPhotos ? "Сохранено в «Фото»" : "Сохранить в «Фото»",
@@ -305,29 +416,30 @@ struct FacadeView: View {
 
     @ViewBuilder private var bar: some View {
         if !started {
-            PhotoStartBar(title: "Сфотографировать дом", note: MaketPrice.promise(BillingCenter.shared.credits(for: "imageEdit"), pack: fromPack),
+            PhotoStartBar(title: "Сфотографировать дом", note: MaketPrice.promise(BillingCenter.shared.credits(for: "imageEdit"), pack: fromPack("imageEdit")),
                           camera: { showCamera = true }, gallery: { showGallery = true })
         } else if center.run != nil {
             PrimaryButton(title: "ИИ рисует…", icon: "wand.and.stars") {}.disabled(true)
         } else if current != nil, made == signature {
             PrimaryButton(title: "Отправить", icon: "paperplane") { share() }
-            Button { Haptics.tap(); draw() } label: { SecondaryActionLabel(title: String(format: "Ещё вариант · %@".tr, price), icon: "arrow.clockwise") }
+            // Тот же дом с той же отделкой и двором, что на картинке сверху.
+            let more = ask ?? request
+            Button { Haptics.tap(); problem = nil; center.start(more, store: store) } label: { SecondaryActionLabel(title: String(format: "Ещё вариант · %@".tr, price(more.source == nil ? "image" : "imageEdit")), icon: "arrow.clockwise") }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         } else {
-            PrimaryButton(title: String(format: "Сделать · %@".tr, price), icon: "wand.and.stars") { draw() }
+            PrimaryButton(title: String(format: "Сделать · %@".tr, price(kind)), icon: "wand.and.stars") { draw() }
                 .maketDisabled(missing, dims: false)
             if missing == nil { Text("Около минуты. Не получится — кредиты вернутся.").captionStyle() }
         }
     }
 
-    private var price: String {
-        fromPack ? "из пакета".tr : MaketPrice.label(BillingCenter.shared.credits(for: "imageEdit"))
-    }
+    /// Правка фото или картинка по словам — у каждой своя цена.
+    private var kind: String { byWords && source == nil ? "image" : "imageEdit" }
+
+    private func price(_ kind: String) -> String { fromPack(kind) ? "из пакета".tr : MaketPrice.label(BillingCenter.shared.credits(for: kind)) }
 
     /// Остался пакет картинок — платится из него.
-    private var fromPack: Bool {
-        BillingCenter.shared.me?.enabled == true && (BillingCenter.shared.me?.packs?[BillingView.packKey("imageEdit")] ?? 0) > 0
-    }
+    private func fromPack(_ kind: String) -> Bool { (BillingCenter.shared.me?.packLeft(kind) ?? 0) > 0 }
 
     // MARK: Действия
 
@@ -335,15 +447,18 @@ struct FacadeView: View {
     private func restore() {
         if demo, !started, let before = UIImage(named: "house-before"), let after = UIImage(named: "house-after") {
             source = before; results = [after, before]; look = FacadeLook.house.first { $0.id == "mix" }; made = signature
+            asks = [request, request]
             return
         }
         guard !started, let last = center.last else { return }
-        source = last.source
-        byWords = last.source == nil
-        subject = last.yard ? .yard : .house
-        look = (last.yard ? FacadeLook.yard : FacadeLook.house).first { $0.id == last.look }
+        // Последним рисовали двор к этому дому — на экране дом и всё, что к нему добавили.
+        source = last.added.isEmpty ? last.source : last.origin
+        byWords = source == nil
+        subject = last.isPlot ? .yard : .house
+        look = (last.isPlot ? FacadeLook.yard : FacadeLook.house).first { $0.id == last.style }
         wishes = last.wishes
         results = center.results
+        asks = center.asks
         shown = max(0, results.count - 1)
         made = signature
     }
@@ -356,12 +471,18 @@ struct FacadeView: View {
         made = nil
         problem = nil
         fresh = false
+        asks = []
         clearSaved()
         center.reset()
     }
 
-    private func add(_ image: UIImage) {
+    /// Новая картинка уже у `center` — показать её последней.
+    private func show(_ image: UIImage) {
+        guard let last = center.asks.last else { return }
+        // Пока рисовали по словам, вернулись к «Сфотографировать дом» — картинка всё равно на экране.
+        if source == nil { byWords = true }
         results.append(image)
+        asks.append(last)
         shown = results.count - 1
         if made == nil { made = signature }
         fresh = true
@@ -372,18 +493,21 @@ struct FacadeView: View {
 
     private func clearSaved() { savedToPhotos = false; savedToFiles = false }
 
+    /// Что просим по выбранному внизу.
+    private var request: FacadeCenter.Ask { FacadeCenter.Ask(source: source, yard: subject == .yard, look: look?.id, english: look?.english ?? "", wishes: clean) }
+
     private func draw() {
         guard missing == nil, center.run == nil else { return }
         problem = nil
         // С этим выбором и рисуем: поменяют, пока ждут, — кнопка предложит нарисовать по‑новому.
         made = signature
-        center.start(FacadeCenter.Ask(source: source, yard: subject == .yard, look: look?.id, english: look?.english ?? "", wishes: clean), store: store)
+        center.start(request, store: store)
     }
 
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         pickerItem = nil
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+        guard let data = await item.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }
@@ -409,16 +533,22 @@ struct FacadeView: View {
 
     private func toFiles(_ image: UIImage) {
         do {
-            try store.addProjectPhoto(image, caption: "Фасад дома".tr + (look.map { ": " + $0.title.tr } ?? ""))
+            try store.addProjectPhoto(image, caption: "Фасад дома".tr + (ask?.style == nil && added.isEmpty ? "" : ": " + resultTitle))
             savedToFiles = true
             Haptics.success()
         } catch { problem = error.localizedDescription }
     }
 
     private func share() {
-        guard let current, let url = PictureActions.file(current, name: "Фасад дома".tr) else { return }
-        shareFile = SharedFile(url: url)
-        store.track("visualization_shared")
+        guard !sending, let current else { return }
+        sending = true
+        Task {
+            let url = await PictureActions.file(current, name: "Фасад дома".tr)
+            sending = false
+            guard let url else { return }
+            shareFile = SharedFile(url: url)
+            store.track("visualization_shared")
+        }
     }
 }
 
@@ -433,6 +563,15 @@ struct FacadeView: View {
         let look: String?
         let english: String
         let wishes: String
+        /// Двор добавляют к уже нарисованному дому: первое фото, отделка дома и всё, что во дворе вместе с новым.
+        var origin: UIImage?
+        var house: String?
+        var added: [String] = []
+
+        /// На картинке участок, а не дом.
+        var isPlot: Bool { yard && added.isEmpty }
+        /// Отделка дома на картинке, у участка — что с ним сделали.
+        var style: String? { added.isEmpty ? look : house }
     }
     struct Run {
         let base: UIImage?
@@ -444,39 +583,61 @@ struct FacadeView: View {
     /// Что просили в последний раз и что получилось — пока приложение открыто; сами картинки уже в «Моих рендерах».
     private(set) var last: Ask?
     private(set) var results: [UIImage] = []
+    /// Чем сделана каждая картинка.
+    private(set) var asks: [Ask] = []
     let painted = PassthroughSubject<UIImage, Never>()
     /// Экран открыт: ход, картинку и ошибку показывает он сам, иначе скажет общая плашка.
     var watching = 0
     /// Ответ не дошёл (связь, срок): тот же запрос с тем же ключом забирает готовое без второй оплаты.
     private var pending: (signature: String, key: String)?
+    /// Номер снимка: рисунок к прежнему фото на новый экран не попадёт.
+    private var shoot = 0
 
     /// Новое фото: прежние варианты — не его.
     func reset() {
-        guard run == nil else { return }
+        shoot += 1
         last = nil
         results = []
+        asks = []
         failure = nil
         pending = nil
     }
 
+    /// Повторить то, что не вышло: и двор — двором, а не новым фасадом.
+    func again(_ store: AppStore) {
+        if let last { start(last, store: store) }
+    }
+
+    /// Картинка сделана без сервера: она тоже в «Моих рендерах» и не пропадёт с экрана.
+    func keep(_ image: UIImage, as ask: Ask) {
+        if last == nil { last = ask }
+        results.append(image)
+        asks.append(ask)
+        let title = "Фасад дома".tr
+        Task.detached(priority: .utility) { MyFiles.add(image, to: .renders, title: title) }
+    }
+
     func start(_ ask: Ask, store: AppStore) {
-        guard run == nil else { return }
+        guard run == nil, !ExampleHouse.shared.stops(.facade) else { return }
         run = Run(base: ask.source, startedAt: Date())
         failure = nil
         last = ask
-        UIApplication.shared.isIdleTimerDisabled = true
-        let signature = [ask.look ?? "", ask.wishes, ask.source.map { "\(ObjectIdentifier($0).hashValue)" } ?? "", "\(results.count)"].joined(separator: "|")
+        ScreenAwake.hold("facade")
+        let signature = [ask.yard ? "yard" : "house", ask.look ?? "", ask.wishes, ask.source.map { "\(ObjectIdentifier($0).hashValue)" } ?? "", "\(results.count)"].joined(separator: "|")
         let key = pending.flatMap { $0.signature == signature ? $0.key : nil } ?? "facade:\(UUID().uuidString.prefix(8)):0"
         pending = (signature, key)
         // Цена с кнопки: дороже сервер не спишет, а спросит.
         let launch = AILaunch(.facade, price: BillingCenter.shared.price(ask.source == nil ? .picture : .facade),
                               place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID))
+        let shoot = shoot
         Task {
-            defer { run = nil; UIApplication.shared.isIdleTimerDisabled = false }
+            defer { run = nil; ScreenAwake.release("facade") }
             do {
                 let image = try await launch.run { try await draw(ask, key: key, store: store) }
+                guard shoot == self.shoot else { return }
                 pending = nil
                 results.append(image)
+                asks.append(ask)
                 painted.send(image)
                 store.track("visualization_created")
                 store.registerMeaningfulAction()
@@ -485,6 +646,7 @@ struct FacadeView: View {
                     UndoCenter.shared.ready("Фасад дома нарисован") { AppNavigator.shared.go(.facade) }
                 }
             } catch {
+                guard shoot == self.shoot else { return }
                 if error is ClaudeError { pending = nil }
                 failure = error.localizedDescription
                 if watching > 0 { HelperCenter.shared.noted(error, action: "Фасад дома") } else {
@@ -498,15 +660,18 @@ struct FacadeView: View {
     private func draw(_ ask: Ask, key: String, store: AppStore) async throws -> UIImage {
         // Запуск был без сети — возможности сервера ещё не пришли: спросить сейчас.
         if !store.photorealAvailable { await store.refreshAICapabilities(force: true) }
-        let words = ask.wishes.isEmpty ? "" : await store.englishPrompt(ask.wishes)
+        // Пожелания были к самому дому: двор добавляют без них.
+        let words = ask.wishes.isEmpty || !ask.added.isEmpty ? "" : await store.englishPrompt(ask.wishes)
         let wanted = [ask.english, words].filter { !$0.isEmpty }.joined(separator: ". ")
         if let source = ask.source, store.photorealAvailable {
-            let prompt = "Edit this photo of \(ask.yard ? "a plot around a house" : "a house"). Change: \(wanted). Keep the camera, perspective, the shape and proportions of the house, the roof, windows and doors in the same places. Photorealistic architectural photography: natural daylight, real materials with visible texture, no text, no people."
+            // К готовому дому добавляют двор: сам дом — каким нарисован.
+            let place = ask.added.isEmpty ? (ask.yard ? "plot around a house" : "house") : "house with its yard"
+            let prompt = RealPhotoEdit.prompt(place: place, wish: (ask.added.isEmpty ? "" : "add next to the house, on the ground: ") + wanted, outdoors: true)
             return try await RenderRetry.run(track: false) { try await store.photorealRender(source, prompt: prompt, requestKey: key) }.image
         }
         if ask.source == nil, store.picturesByDescriptionAvailable {
             let subject = ask.yard ? "a landscaped plot around a private house" : "a private house with its facade and garden"
-            return try await store.pictureByDescription("Professional architectural photography of \(subject): \(wanted). Realistic materials, natural daylight, wide-angle lens, no people, no text.")
+            return try await store.pictureByDescription("Professional architectural photography of \(subject): \(wanted). Realistic materials, natural daylight, wide-angle lens, no people, no text.", aspectRatio: "16:9", requestKey: key)
         }
         return try await store.createVisualization(style: ask.yard ? "space" : "object", brief: wanted, source: ask.source)
     }

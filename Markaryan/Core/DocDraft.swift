@@ -17,6 +17,8 @@ struct DocDraft: Codable, Equatable {
         var pages: [String] = []
         /// Есть таблица Excel — файл `table`.
         var hasTable = false
+        /// Сколько листов PDF не взяли: больше за раз не прочитать.
+        var left: Int? = nil
 
         func page(_ index: Int) -> String { "\(id.uuidString)-\(index).jpg" }
         var table: String { id.uuidString + ".xlsx" }
@@ -26,6 +28,8 @@ struct DocDraft: Codable, Equatable {
     var title = ""
     /// «Список работ» — словами.
     var text = ""
+    /// Задание: что сделать с файлами («только материалы, кухню не трогай»).
+    var wish = ""
     var docs: [Doc] = []
     /// `TaxMode.rawValue`; nil — как в реквизитах.
     var taxMode: String? = nil
@@ -35,8 +39,25 @@ struct DocDraft: Codable, Equatable {
     /// Номер задания, цену которого показали: «Запустить» с ним — и черновик ждёт эту смету (`DocDraftStore.launched`).
     var job: String? = nil
 
+    /// Слова из голосового: к файлам — это задание, без файлов — сами работы.
+    static func heard(_ said: String, text: String, wish: String, hasDocs: Bool) -> (text: String, wish: String) {
+        func join(_ words: String) -> String { [words.trimmingCharacters(in: .whitespacesAndNewlines), said].filter { !$0.isEmpty }.joined(separator: ". ") }
+        return hasDocs ? (text, join(wish)) : (join(text), wish)
+    }
+
+    /// Имя документа без повтора — по нему у готовой сметы находят лист: «План», «План (2)».
+    static func free(_ name: String, among taken: [String]) -> String {
+        guard taken.contains(name) else { return name }
+        return (2...taken.count + 2).lazy.map { name + " (\($0))" }.first { !taken.contains($0) } ?? name
+    }
+
+    /// «Фото листа 4»: номер, которого ещё нет.
+    static func numbered(_ format: String, among taken: [String]) -> String {
+        (taken.count + 1...taken.count * 2 + 1).lazy.map { String(format: format, $0) }.first { !taken.contains($0) } ?? format
+    }
+
     /// Ни файлов, ни списка работ: хранить нечего.
-    var isEmpty: Bool { docs.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var isEmpty: Bool { docs.isEmpty && (text + wish).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     init() {}
 
@@ -45,6 +66,7 @@ struct DocDraft: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         title = (try? c.decode(String.self, forKey: .title)) ?? ""
         text = (try? c.decode(String.self, forKey: .text)) ?? ""
+        wish = (try? c.decode(String.self, forKey: .wish)) ?? ""
         docs = (try? c.decode([Doc].self, forKey: .docs)) ?? []
         taxMode = try? c.decode(String.self, forKey: .taxMode)
         deliveryInPercent = (try? c.decode(Bool.self, forKey: .deliveryInPercent)) ?? false

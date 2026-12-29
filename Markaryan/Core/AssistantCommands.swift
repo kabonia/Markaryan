@@ -4,8 +4,8 @@ import Foundation
 // Чистый Foundation (без SwiftUI/UIKit/Combine): разбор проверяется тестами на Linux (Tests/Assistant).
 // Выполняет план экран помощника (Views/VoiceAssistant.swift); студийные шаги идут в открытую студию через AssistantBus.
 
-/// Вкладка внизу экрана: home «Дом» (мой объект), design «Дизайн», money «Деньги», works «Работы», search «Поиск»;
-/// profile — окно профиля, objects — окно «Мои объекты» (список, новый объект, архив) по названию объекта вверху.
+/// Вкладка внизу экрана: home «Главная», objects «Объекты» (начатое, комнаты), money «Деньги», works «Мастера», search «Чем помочь?» за шаром;
+/// profile — окно профиля, design — дизайн последней комнаты: своей вкладки у него больше нет.
 enum AssistantTab: String, CaseIterable, Equatable, Sendable { case home, design, money, works, search, profile, objects }
 
 /// Вкладка страницы комнаты: размеры, дизайн, смета, работы, фото.
@@ -150,6 +150,8 @@ enum AssistantCommand: Equatable, Sendable {
     case support(operator: Bool)
     /// Экскурсия по приложению: что где и как этим пользоваться.
     case tour
+    /// «Как добавить чек?» — показать пальцем: на экране загорается нужная кнопка (`FingerPath`), id — место `AppGuide`.
+    case point(String)
 }
 
 struct AssistantStep: Equatable, Sendable {
@@ -216,6 +218,8 @@ struct AssistantContext: Equatable, Sendable {
     var assistantName = ""
     /// Приложение умеет дела (`NikaDeed`): их инструменты уходят на сервер. Без признака сервер вернул бы действие, которое некому сделать.
     var deeds = false
+    /// Открытый калькулятор (`CalculationKind.rawValue`): «а если толщина пятнадцать?» — про него.
+    var calculator: String?
     /// Что человек сказал: «где нельзя сверлить на кухне» — комната и слой схемы нужны и тогда, когда экран открывает ответ сервера.
     var said = ""
 
@@ -283,6 +287,8 @@ enum AssistantParser {
         // «Позови оператора», «служба поддержки», «проведи экскурсию по приложению» — раньше связи, справки и вопросов.
         if let support = AssistantRules.support(all) { return single(support, 0.9) }
         if AssistantRules.isTour(all) { return single(.tour, 0.9) }
+        // «Как добавить чек?» — не рассказ, а сама кнопка: светится, нажали — следующая.
+        if !context.studioOpen, let id = FingerPath.asked(clean) { return single(.point(id), 0.9) }
         // «Добавь замечание: дверь не закрывается», «отметь оплату аванса», «напомни завтра…» — раньше «закрой», разделов и студии.
         if let deed = AssistantRules.deed(clean, all, context, now: now, calendar: calendar) { return made(deed) }
         // «Закрой приёмку», «выйди из сметы» — закрыть, а не открыть: названное не открываем.
@@ -297,7 +303,7 @@ enum AssistantParser {
         }
         // «Чеки», «открой график», «где мои файлы» — место приложения, названное целиком: раньше задач, заметок и вопросов
         // («отчёт за день» — не свет в студии, «чек‑лист» — не чек, «проверить смету» — не задача).
-        // Свои комнаты и объекты — тут же: «открой дом у озера» — объект, а не вкладка «Дом».
+        // Свои комнаты и объекты — тут же: «открой дом у озера» — объект, а не «Главная».
         if let place = AssistantRules.destination(all, context, studio: context.studioOpen) ?? AssistantRules.whole(all, context) { return single(place, 0.9) }
         // «Что в комнате?», «какие детали нашёл скан?» — это про студию, а не вопрос помощнику.
         if let listing = AssistantRules.listing(all, context) {
@@ -315,6 +321,11 @@ enum AssistantParser {
         // «Купил 20 мешков цемента» — отчёт о покупке без суммы, а не расчёт на 20 м³: пусть переспросят, сколько заплатили.
         if AssistantRules.spendWithoutMoney(all) || AssistantRules.aboutMoney(all) { return single(.ask(clean), 0.3) }
         if let topic = AssistantRules.help(all) { return single(.help(topic), 0.9) }
+        // «Куда лучше поставить теплицу?» — «Участок» покажет место и объяснит почему.
+        if !context.studioOpen, let kind = ParcelAsk.kind(in: clean) {
+            ParcelAsk.pending = (kind, Date())
+            return single(.openFeature("parcel"), 0.9)
+        }
         // «Покажи проводку на кухне», «где трубы в ванной», «где нельзя сверлить» — экран «Инженерные сети» со слоем и комнатой.
         if let request = AssistantRules.engineering(all, context) {
             AssistantEngineering.pending = request
@@ -1384,7 +1395,7 @@ private enum AssistantRules {
         if let early = studioEarly(w, state), let segment = studioDone(early, 0.9) { return segment }
         if let id = featureA(w) { return done(.openFeature(id), 0.9) }
         if let scanned = AssistantRules.scan(w, studioActive: state.studioActive) { return done(scanned, 0.9) }
-        if let calc = calculator(w) { return done(calc.0, calc.1) }
+        if let calc = calculator(w) ?? ctx.calculator.flatMap({ recount(w, open: $0) }) { return done(calc.0, calc.1) }
         // Вид и привязки, единицы, листы, снимок, комнаты, каталог, «отрази», «подними на 1,2 м» — раньше предметов по названию.
         switch studioScreen(w, ctx, state) {
         case .commands(let commands, let confidence)?: if let segment = studioDone(commands, confidence) { return segment }
@@ -1495,8 +1506,7 @@ private enum AssistantRules {
         ("apartment", [["квартир", "целик"], ["вс", "квартир"], ["план", "квартир"], ["whole", "apartment"], ["apartment", "plan"], ["all", "rooms"]]),
         ("facade", [["фасадиучасток"], ["фасад", "фото"], ["визуализ", "дом"], ["ландшафт"], ["facade", "photo"], ["landscap"], ["exterior", "render"]]),
         ("parcel", [["участ"], ["егрн"], ["кадастр"], ["parcel"], ["plot"], ["land", "registry"]]),
-        ("panorama", [["панорам"], ["panoram"]]),
-        ("live360", [["360"], ["живой", "рендер"], ["живого", "рендер"], ["live", "render"]]),
+        ("live360", [["360"], ["панорам"], ["panoram"], ["живой", "рендер"], ["живого", "рендер"], ["live", "render"]]),
         ("walk", [["кинопрогулк"], ["кинопрогул"], ["фильм", "квартир"], ["видеоролик", "прогул"], ["ролик", "прогул"], ["walk", "video"], ["cinematic", "walk"], ["movie", "walk"], ["film", "walk"]]),
         ("finish", [["примерк"], ["примерь"], ["примерит"], ["примерять"], ["обо", "фото"], ["краск", "фото"], ["отделк", "фото"], ["try", "finish"],
                     ["try", "paint"], ["try", "wallpaper"], ["try", "on"]]),
@@ -1699,7 +1709,29 @@ private enum AssistantRules {
         ("selfLeveling", ["selfleveling"]),
     ]
 
+    /// Дорожка, отмостка, площадка: та же плита, только тоньше.
+    static let pathWords = ["дорожк", "отмостк", "площадк", "тротуар", "walkway", "driveway", "patio"]
+    /// Обычная толщина дорожки, мм: человек её не назвал — считаем с ней и говорим об этом вслух.
+    static let pathThickness = 100.0
+
+    static func paved(_ w: AssistantWords) -> Bool { w.has(pathWords) && w.has(["бетон", "залит", "залив", "concrete", "cement", "цемент"]) }
+
+    /// «А если толщина пятнадцать?», «а при ширине два метра»: новый размер для открытого калькулятора, остальные — прежние.
+    static func recount(_ w: AssistantWords, open kind: String) -> (AssistantCommand, Double)? {
+        guard let fields = calcFields[kind], !w.has(addVerbs) else { return nil }
+        let units = Dictionary(fields.map { ($0.key, $0.unit) }, uniquingKeysWith: { a, _ in a })
+        var values: [String: Double] = [:]
+        for q in AssistantText.quantities(w.t) {
+            guard q.second == nil, let label = q.label, let unit = units[label], values[label] == nil else { return nil }
+            values[label] = convert(q.value, from: q.unit, to: unit, kind: kind, key: label)
+        }
+        values = values.filter { $0.value > 0 }
+        guard !values.isEmpty, w.t.count <= 10 else { return nil }
+        return (.calculator(kind: kind, values: values), 0.85)
+    }
+
     static func calcKind(_ w: AssistantWords) -> String? {
+        if paved(w) { return "slab" }
         for (kind, stems) in calcKinds {
             if kind == "piles" { if w.word(["свая", "сваи", "свай", "сваю", "сваями", "сваях", "pile", "piles"]) { return kind } else { continue } }
             if kind == "strip" { if w.has(["ленточн", "strip"]) || w.has(["лент"]) && w.has(["фундамент", "foundation"]) { return kind } else { continue } }
@@ -1838,6 +1870,7 @@ private enum AssistantRules {
             if let field { put(field.key, q.value, q.unit) }
         }
         values = values.filter { $0.value > 0 }
+        if kind == "slab", paved(w), values["length"] != nil, values["thickness"] == nil { values["thickness"] = pathThickness }
         return (.calculator(kind: kind, values: values), hasVerb || !values.isEmpty ? 0.9 : 0.75)
     }
 
@@ -2165,7 +2198,7 @@ private enum AssistantRules {
         return nil
     }
 
-    /// «Вернись назад», «go back» — на «Дом».
+    /// «Вернись назад», «go back» — на «Главную».
     static func isBack(_ w: AssistantWords) -> Bool { w.has(["назад", "back"]) && w.t.allSatisfy(AppGuide.isService) }
 
     // MARK: Итог: студия открывается до первого студийного шага, комнаты делятся между соседними шагами
@@ -2836,6 +2869,11 @@ extension AssistantRules {
         if w.has(["сетк", "grid"]), !w.has(["плитк", "кафел", "tile"]), mentions(w).isEmpty {
             return [.viewPref("snapGrid", !off)]
         }
+        // «Сделай фон светлым», «верни чёрный фон»: фон самой студии, а не цвет стен.
+        if w.word(["фон", "фона", "фоном", "background"]), !walls {
+            if w.has(["светл", "бел", "light", "white"]) { return [.viewPref("lightBackground", !off)] }
+            if w.has(["чёрн", "черн", "тёмн", "темн", "black", "dark"]) { return [.viewPref("lightBackground", off)] }
+        }
         if walls, finishQuery(w) == nil, openingKind(w) == nil {
             let moving = w.has(["двиг", "тян", "тащ", "перемещ", "move", "drag"])
             if w.has(["откреп", "разблок", "unlock", "освобод"]) || moving && w.has(["разреш", "дай", "можно", "allow", "let"]) {
@@ -3447,7 +3485,7 @@ enum AssistantVocabulary {
                                  "sheet-close", "estimate", "share", "drawings", "drawing-set", "dxf", "estimate-pdf", "share-plan", "fit", "mode-2d", "mode-3d", "mode-outside", "ai-design", "draft", "hd",
                                  "360", "cine", "walk", "window", "networks", "measure", "camera-eye", "camera-top", "object-size", "object-look", "undo", "redo"]
     /// Переключатели листа «Вид и привязки» (StudioPrefs).
-    static let viewPrefs = ["snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside"]
+    static let viewPrefs = ["snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside", "lightBackground"]
     static let aspects = ["4:3", "16:9", "9:16"]
 
     /// Запрос студии по raw‑значению или словами: "estimate", «смета», «настройки», «каталог», «черновик», «на уровне глаз».
@@ -3501,9 +3539,11 @@ enum AssistantVocabulary {
         let aliases: [String: String] = ["walls": "snapWalls", "wallsnap": "snapWalls", "objects": "snapObjects", "objectsnap": "snapObjects",
                                          "furnituresnap": "snapObjects", "grid": "snapGrid", "gridsnap": "snapGrid", "lock": "lockWalls", "lockwall": "lockWalls",
                                          "furniture": "hideFurniture", "hide": "hideFurniture", "dims": "dimsInside", "dimensions": "dimsInside",
-                                         "inside": "dimsInside", "outside": "dimsOutside", "innerdims": "dimsInside", "outerdims": "dimsOutside"]
+                                         "inside": "dimsInside", "outside": "dimsOutside", "innerdims": "dimsInside", "outerdims": "dimsOutside",
+                                         "background": "lightBackground", "lightbackdrop": "lightBackground"]
         if let hit = aliases[key] { return hit }
         let w = AssistantWords(words(raw))
+        if w.word(["фон", "фона", "background"]) { return "lightBackground" }
         if w.has(["сетк"]) { return "snapGrid" }
         if w.has(["закреп", "зафикс", "блок"]) { return "lockWalls" }
         if w.has(["мебел"]) && !w.has(["привяз"]) { return "hideFurniture" }
@@ -3748,6 +3788,7 @@ enum AssistantTitles {
             if human { return en ? "Calling an operator" : "Зову оператора" }
             return en ? "Opening support" : "Открываю поддержку"
         case .tour: return en ? "Starting the app tour" : "Начинаю экскурсию по приложению"
+        case .point: return en ? "Showing where to tap" : "Показываю, куда нажать"
         }
     }
 
@@ -3899,6 +3940,7 @@ enum AssistantTitles {
             case "hideFurniture": return en ? (on ? "Hiding the furniture" : "Showing the furniture") : (on ? "Скрываю мебель" : "Показываю мебель")
             case "dimsInside": return en ? "Inside dimensions \(on ? "on" : "off")" : "Размеры внутри \(on ? "включены" : "выключены")"
             case "dimsOutside": return en ? "Outside dimensions \(on ? "on" : "off")" : "Размеры снаружи \(on ? "включены" : "выключены")"
+            case "lightBackground": return en ? (on ? "Light studio background" : "Black studio background") : (on ? "Делаю фон студии светлым" : "Делаю фон студии чёрным")
             default: return en ? "View" : "Вид"
             }
         case .units(let units):
@@ -4097,6 +4139,7 @@ private extension AssistantRules {
     static func deed(_ raw: String, _ w: AssistantWords, _ ctx: AssistantContext, now: Date, calendar: Calendar) -> NikaDeed? {
         let said = Said.list(raw)
         guard said.count >= 2, said.count <= 60 else { return nil }
+        if let look = NikaLook.deed(raw, rooms: ctx.roomNames, current: ctx.currentRoom) { return look }
         return remark(said, w, ctx) ?? marked(said, w) ?? moved(raw, w, ctx, now: now, calendar: calendar) ?? bought(said, w) ?? reached(said, w, ctx)
             ?? dated(raw, w, now: now, calendar: calendar)
     }
@@ -4109,6 +4152,9 @@ private extension AssistantRules {
         case .mark(let mark): return mark.kind.map { .openFeature($0.place) } ?? object(raw, w) ?? .ask(raw)
         case .remark: return .openFeature("newRemark")
         case .buy: return .openFeature("purchase")
+        case .work: return .openFeature("schedule")
+        case .photo: return .openFeature("files")
+        case .like, .recall: return .ask(raw)
         case .reach(let reach): return reach.role == nil && reach.trade == nil ? .ask(raw) : .contact(role: reach.role, trade: reach.trade, message: reach.message)
         }
     }

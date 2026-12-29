@@ -3,6 +3,7 @@ import UIKit
 import AVFoundation
 import CoreImage
 import ImageIO
+import Vision
 
 // MARK: - «Видео для клиента»: сборка ролика по сценарию ReelScript
 // 1) Озвучка: AVSpeechSynthesizer.write → буферы PCM → настоящая длина речи → сцены и субтитры под голос.
@@ -76,7 +77,9 @@ private struct ReelCanvas {
     let ctx: CGContext
     let size: CGSize
     var unit: CGFloat { min(size.width, size.height) / 1080 }
-    var vertical: Bool { size.height > size.width }
+    var vertical: Bool { size.height > size.width * 1.05 }
+    /// Вертикальный и квадратный: поля узкие, текст во всю ширину.
+    var narrow: Bool { size.height > size.width * 0.95 }
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
 }
 
@@ -152,7 +155,44 @@ struct ReelFrameRenderer {
         case .image: drawImageScene(scene, progress: progress, local: local, c)
         case .estimate: drawEstimate(scene, local: local, c)
         case .cta: drawCTA(scene, local: local, c)
+        case .compare: drawCompare(scene, progress: progress, local: local, c)
         }
+    }
+
+    /// Шторка: слева «стало», справа «было», оба кадра едут одинаково.
+    private func drawCompare(_ scene: ReelScene, progress: Double, local: Double, _ c: ReelCanvas) {
+        let u = c.unit, w = c.size.width, h = c.size.height
+        if !drawPhoto(scene.still, move: scene.move, progress: progress, c) { drawHero(c) }
+        let x = w * CGFloat(ReelWipe.after(at: local, duration: scene.duration))
+        if x > 0.5 {
+            c.ctx.saveGState()
+            c.ctx.clip(to: CGRect(x: 0, y: 0, width: x, height: h))
+            _ = drawPhoto(scene.other, move: scene.move, progress: progress, c)
+            c.ctx.restoreGState()
+        }
+        topShade(c)
+        if x > 1, x < w - 1 {
+            c.ctx.setFillColor(UIColor.white.cgColor)
+            c.ctx.fill(CGRect(x: x - 3 * u, y: 0, width: 6 * u, height: h))
+        }
+        // Слово живёт на своей половине и гаснет, когда ей не хватает места.
+        let font = UIFont.systemFont(ofSize: 44 * u, weight: .heavy), top = markOrigin(c).y + 92 * u, margin = markOrigin(c).x
+        func word(_ text: String, right: Bool, room: CGFloat) {
+            let label = attributed(text, font: font, color: right ? .white : ReelInk.ink), size = label.size()
+            let box = CGSize(width: ceil(size.width) + 44 * u, height: ceil(size.height) + 20 * u)
+            let alpha = min(1, max(0, (room - box.width - margin) / (40 * u)))
+            guard alpha > 0.01 else { return }
+            let rect = CGRect(x: right ? w - margin - box.width : margin, y: top, width: box.width, height: box.height)
+            c.ctx.saveGState()
+            c.ctx.setAlpha(alpha)
+            let tone = right ? UIColor.black.withAlphaComponent(0.5) : ReelInk.signal
+            tone.setFill()
+            UIBezierPath(roundedRect: rect, cornerRadius: rect.height / 2).fill()
+            label.draw(at: CGPoint(x: rect.minX + 22 * u, y: rect.minY + 10 * u))
+            c.ctx.restoreGState()
+        }
+        word(scene.headline, right: false, room: x)
+        word(scene.kicker, right: true, room: w - x)
     }
 
     // MARK: Сцены
@@ -163,8 +203,8 @@ struct ReelFrameRenderer {
         shade(c, from: h * (c.vertical ? 0.36 : 0.28), to: h, top: 0, bottom: 0.84)
         topShade(c)
 
-        let margin = (c.vertical ? 72 : 110) * u
-        let width = c.vertical ? w - margin * 2 : min(w * 0.62, w - margin * 2)
+        let margin = (c.narrow ? 72 : 110) * u
+        let width = c.narrow ? w - margin * 2 : min(w * 0.62, w - margin * 2)
         let bottom = c.vertical ? h * 0.76 : h - 118 * u
 
         // Капсулы фактов: площадь, комнаты, этажи, стиль.
@@ -271,7 +311,7 @@ struct ReelFrameRenderer {
         } else {
             drawHero(c)
         }
-        let cardWidth = c.vertical ? w - 64 * u * 2 : min(w * 0.52, 1000 * u)
+        let cardWidth = c.narrow ? w - 64 * u * 2 : min(w * 0.52, 1000 * u)
         let pad = 56 * u
         let inner = cardWidth - pad * 2
 
@@ -353,7 +393,7 @@ struct ReelFrameRenderer {
             let center = CGPoint(x: w / 2, y: h * (c.vertical ? 0.34 : 0.3))
             c.ctx.drawRadialGradient(glow, startCenter: center, startRadius: 0, endCenter: center, endRadius: min(w, h) * 0.7, options: [])
         }
-        let width = w - (c.vertical ? 90 : 300) * u * 2
+        let width = w - (c.narrow ? 90 : 300) * u * 2
         let markSize = (c.vertical ? 220 : 170) * u
         let headlineSize = (c.vertical ? 66 : 60) * u
         let headline = attributed(scene.headline, font: .systemFont(ofSize: headlineSize, weight: .heavy), color: .white, kern: -0.02 * headlineSize,
@@ -460,7 +500,7 @@ struct ReelFrameRenderer {
         guard alpha > 0.01, !caption.lines.isEmpty else { return }
         let u = c.unit, w = c.size.width, h = c.size.height
         let pad = CGSize(width: 30 * u, height: 16 * u)
-        let maxWidth = w - (c.vertical ? 90 : 300) * u * 2 - pad.width * 2
+        let maxWidth = w - (c.narrow ? 90 : 300) * u * 2 - pad.width * 2
         var fontSize = (c.vertical ? 54 : 46) * u
         let widest = caption.lines.map { attributed($0, font: .systemFont(ofSize: fontSize, weight: .bold), color: .white).size().width }.max() ?? 0
         if widest > maxWidth { fontSize *= maxWidth / widest }
@@ -593,7 +633,7 @@ private extension CGRect {
 /// Голоса iPhone для озвучки: лучшие (премиум, улучшенные) сверху; «новогодние» и личный голос не берём.
 enum ReelVoices {
     static func voices(for language: ReelLanguage) -> [AVSpeechSynthesisVoice] {
-        let prefix = language == .ru ? "ru" : "en"
+        let prefix = language.rawValue
         return AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix(prefix) && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice) }
             .sorted { rank($0, language) == rank($1, language) ? $0.name < $1.name : rank($0, language) > rank($1, language) }
@@ -602,12 +642,15 @@ enum ReelVoices {
     private static func rank(_ voice: AVSpeechSynthesisVoice, _ language: ReelLanguage) -> Int {
         var value = voice.quality.rawValue * 10
         if language == .en { value += voice.language == "en-US" ? 2 : voice.language == "en-GB" ? 1 : 0 }
+        // Испанский — как в приложении; китайский — путунхуа, а не кантонский.
+        if language == .es, voice.language == "es-ES" { value += 2 }
+        if language == .zh, voice.language == "zh-CN" { value += 20 }
         return value
     }
 
     /// Выбранный голос или лучший установленный для языка ролика.
     static func voice(id: String?, language: ReelLanguage) -> AVSpeechSynthesisVoice? {
-        if let id, let chosen = AVSpeechSynthesisVoice(identifier: id), chosen.language.hasPrefix(language == .ru ? "ru" : "en") { return chosen }
+        if let id, let chosen = AVSpeechSynthesisVoice(identifier: id), chosen.language.hasPrefix(language.rawValue) { return chosen }
         return voices(for: language).first ?? AVSpeechSynthesisVoice(language: language.voiceCode)
     }
 
@@ -733,6 +776,9 @@ enum ReelComposer {
         var assets: [ReelAsset?]
         var voiceOver: Bool
         var voiceIdentifier: String?
+        /// Рассказывает Ника; её голоса сейчас нет — голос iPhone.
+        var nika = false
+        var music = ReelMusic.none
         var mark: UIImage?
         var logo: UIImage?
         /// Имя файла без расширения.
@@ -751,26 +797,26 @@ enum ReelComposer {
 
     /// Собирает ролик и возвращает .mp4 во временной папке. Вызывать через await: работа идёт не на главном потоке.
     /// Отмена задачи останавливает сборку и убирает недописанные файлы.
-    static func render(_ request: Request, progress: @escaping @Sendable (Double, Stage) -> Void) async throws -> URL {
+    /// `voice` — уже записанная речь этого рассказа (`record`): второй и третий формат её не пишут заново.
+    static func render(_ request: Request, voice: Voice? = nil, progress: @escaping @Sendable (Double, Stage) -> Void) async throws -> URL {
         cleanOldFiles()
         let stamp = String(UUID().uuidString.prefix(8))
         let silent = folder.appendingPathComponent("frames-\(stamp).mp4")
         let narration = folder.appendingPathComponent("voice-\(stamp).m4a")
-        let narrationRaw = folder.appendingPathComponent("voice-\(stamp).caf")
         let output = folder.appendingPathComponent(fileName(request.fileName, stamp: stamp))
         defer {
-            for url in [silent, narration, narrationRaw] { try? FileManager.default.removeItem(at: url) }
+            for url in [silent, narration] { try? FileManager.default.removeItem(at: url) }
         }
 
         // 1. Голос: настоящая длина речи → сцены и субтитры под голос.
         var script = request.script
-        var audio: [Int: [AVAudioPCMBuffer]] = [:]
-        if request.voiceOver {
+        var audio: Voice = voice ?? [:]
+        if request.voiceOver, voice == nil {
             progress(0.01, .voice)
-            audio = await narrate(script, voiceID: request.voiceIdentifier) { progress(0.12 * $0, .voice) }
+            audio = await record(request) { progress(0.12 * $0, .voice) }
             try Task.checkCancellation()
-            if !audio.isEmpty { script = script.retimed(speech: audio.mapValues(ReelSpeechCollector.seconds)) }
         }
+        if !audio.isEmpty { script = script.retimed(speech: audio.mapValues { Double($0.count) / ReelMusic.rate }) }
 
         // 2. Картинки — по одной, уменьшенные при чтении.
         var images: [CGImage?] = []
@@ -794,14 +840,11 @@ enum ReelComposer {
         progress(0.95, .finishing)
         try? FileManager.default.removeItem(at: output)
         var done = false
-        if !audio.isEmpty {
-            if (try? writeNarration(audio, script: script, to: narration, compressed: true)) == true {
-                done = (try? await mux(video: silent, audio: narration, to: output, passthrough: true)) != nil
-            }
+        let sound = mix(audio, script: script, music: request.music)
+        if !sound.isEmpty, (try? ReelSound.write(sound, rate: ReelMusic.rate, to: narration)) != nil {
+            done = (try? await mux(video: silent, audio: narration, to: output, passthrough: true)) != nil
             try Task.checkCancellation()
-            if !done, (try? writeNarration(audio, script: script, to: narrationRaw, compressed: false)) == true {
-                done = (try? await mux(video: silent, audio: narrationRaw, to: output, passthrough: false)) != nil
-            }
+            if !done { done = (try? await mux(video: silent, audio: narration, to: output, passthrough: false)) != nil }
         }
         if !done {
             try? FileManager.default.removeItem(at: output)
@@ -833,11 +876,13 @@ enum ReelComposer {
         case .image: local = scene.duration * 0.5
         case .estimate: local = min(2.6, scene.duration - ReelScript.fade - 0.05)
         case .cta: local = min(1.6, scene.duration - 0.1)
+        // Шторка посередине: видно и «было», и «стало».
+        case .compare: local = scene.duration * 0.37
         }
         return scene.start + max(0, local)
     }
 
-    private static func fileName(_ title: String, stamp: String) -> String {
+    static func fileName(_ title: String, stamp: String) -> String {
         let clean = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return (clean.isEmpty ? "Reel" : String(clean.prefix(60))) + " \(stamp.prefix(4)).mp4"
@@ -854,61 +899,59 @@ enum ReelComposer {
 
     // MARK: Голос
 
-    private static func narrate(_ script: ReelScript, voiceID: String?, progress: (Double) -> Void) async -> [Int: [AVAudioPCMBuffer]] {
-        let lines = script.scenes.filter { !$0.narration.isEmpty }
-        guard !lines.isEmpty else { return [:] }
-        let speech = await MainActor.run { ReelSpeech(voiceID: voiceID, language: script.language) }
-        var out: [Int: [AVAudioPCMBuffer]] = [:]
+    /// Речь сцен: номер сцены → отсчёты моно с частотой `ReelMusic.rate`.
+    typealias Voice = [Int: [Float]]
+
+    /// Записать рассказ: голос Ники, если он сейчас есть, иначе голос iPhone. Один голос на весь ролик.
+    static func record(_ request: Request, progress: (Double) -> Void) async -> Voice {
+        let lines = request.script.scenes.filter { !$0.narration.isEmpty }
+        guard request.voiceOver, !lines.isEmpty else { return [:] }
+        // Голосом Ники читает наш сервер: слова рассказа уходят туда только с согласия, без него — голос iPhone.
+        if request.nika, await AIConsent.require(.text), let sounds = await HumanVoice.recording(lines.map(\.narration)), sounds.count == lines.count {
+            var out: Voice = [:]
+            for (scene, data) in zip(lines, sounds) {
+                guard let samples = SpeechFile.samples(data), samples.count > 4_000 else { out = [:]; break }
+                out[scene.id] = halved(samples)
+            }
+            if !out.isEmpty { progress(1); return out }
+        }
+        let script = request.script
+        let speech = await MainActor.run { ReelSpeech(voiceID: request.voiceIdentifier, language: script.language) }
+        var out: Voice = [:]
         for (index, scene) in lines.enumerated() {
             if Task.isCancelled { break }
-            let buffers = await speech.record(scene.narration)
-            if ReelSpeechCollector.seconds(buffers) > 0.2 { out[scene.id] = buffers }
+            let samples = ReelSound.mono(await speech.record(scene.narration), rate: ReelMusic.rate)
+            if Double(samples.count) > ReelMusic.rate * 0.2 { out[scene.id] = samples }
             progress(Double(index + 1) / Double(lines.count))
         }
         return out
     }
 
-    /// Речь всех сцен — одной дорожкой: каждая фраза с начала речи своей сцены, между ними тишина.
-    /// compressed — AAC (.m4a, склейка без перекодирования видео), иначе PCM (.caf).
-    private static func writeNarration(_ audio: [Int: [AVAudioPCMBuffer]], script: ReelScript, to url: URL, compressed: Bool) throws -> Bool {
-        guard let format = script.scenes.lazy.compactMap({ audio[$0.id]?.first?.format }).first else { return false }
-        try? FileManager.default.removeItem(at: url)
-        let settings: [String: Any] = compressed
-            ? [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: format.sampleRate, AVNumberOfChannelsKey: format.channelCount]
-            : format.settings
-        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
-        let rate = format.sampleRate
-        var written: AVAudioFramePosition = 0
-        for scene in script.scenes {
-            guard let buffers = audio[scene.id] else { continue }
-            let target = AVAudioFramePosition((scene.speechStart * rate).rounded())
-            if target > written {
-                try silence(file, format: format, frames: target - written)
-                written = target
-            }
-            for buffer in buffers where buffer.format == format {
-                try file.write(from: buffer)
-                written += AVAudioFramePosition(buffer.frameLength)
-            }
-        }
-        let end = AVAudioFramePosition((script.duration * rate).rounded())
-        if end > written { try silence(file, format: format, frames: end - written) }
-        return written > 0
+    /// 44 100 → 22 050: пары отсчётов складываются в один.
+    private static func halved(_ samples: [Float]) -> [Float] {
+        (0..<(samples.count / 2)).map { (samples[$0 * 2] + samples[$0 * 2 + 1]) / 2 }
     }
 
-    private static func silence(_ file: AVAudioFile, format: AVAudioFormat, frames: AVAudioFramePosition) throws {
-        let chunk = AVAudioFrameCount(max(1, Int(format.sampleRate)))
-        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { return }
-        var left = frames
-        while left > 0 {
-            let count = AVAudioFrameCount(min(AVAudioFramePosition(chunk), left))
-            buffer.frameLength = count
-            for part in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) {
-                if let data = part.mData { memset(data, 0, Int(part.mDataByteSize)) }
-            }
-            try file.write(from: buffer)
-            left -= AVAudioFramePosition(count)
+    /// Рассказ и музыка — одной дорожкой: каждая фраза со своей сценой, музыка под голосом стихает. Пусто — ролик без звука.
+    private static func mix(_ audio: Voice, script: ReelScript, music: ReelMusic) -> [Float] {
+        guard !audio.isEmpty || music != .none else { return [] }
+        let rate = ReelMusic.rate
+        var out = music.samples(seconds: script.duration)
+        let speech = script.scenes.compactMap { scene in audio[scene.id].map { scene.speechStart...(scene.speechStart + Double($0.count) / rate) } }
+        // Громкость меняется плавно — хватает сотни шагов в секунду.
+        let step = 220
+        for start in stride(from: 0, to: out.count, by: step) {
+            let level = Float(ReelMusic.level(at: Double(start) / rate, speech: speech))
+            for i in start..<min(start + step, out.count) { out[i] *= level }
         }
+        for scene in script.scenes {
+            guard let samples = audio[scene.id] else { continue }
+            let from = Int(scene.speechStart * rate)
+            // Все фразы — одной громкости.
+            let peak = samples.reduce(Float(0)) { max($0, abs($1)) }, gain = peak > 0.05 ? min(3, 0.85 / peak) : 1
+            for (i, value) in samples.enumerated() where from + i < out.count { out[from + i] = max(-1, min(1, out[from + i] + value * gain)) }
+        }
+        return out
     }
 
     // MARK: Видео
@@ -976,7 +1019,7 @@ enum ReelComposer {
     }
 
     /// Видео без звука + дорожка речи → один .mp4. passthrough — без перекодирования (AAC), иначе — заново (PCM).
-    private static func mux(video: URL, audio: URL, to url: URL, passthrough: Bool) async throws {
+    static func mux(video: URL, audio: URL, to url: URL, passthrough: Bool) async throws {
         let composition = AVMutableComposition()
         let videoAsset = AVURLAsset(url: video)
         let audioAsset = AVURLAsset(url: audio)
@@ -1011,5 +1054,60 @@ enum ReelComposer {
                 throw session.error ?? Failure.export
             }
         }
+    }
+}
+
+// MARK: - Звук и главное в кадре
+
+/// Готовые отсчёты — в файл .m4a (AAC), моно.
+enum ReelSound {
+    static func write(_ samples: [Float], rate: Double, to url: URL) throws {
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false) else { throw ReelComposer.Failure.export }
+        try? FileManager.default.removeItem(at: url)
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1],
+                                   commonFormat: .pcmFormatFloat32, interleaved: false)
+        let chunk = 32_768
+        var at = 0
+        while at < samples.count {
+            let count = min(chunk, samples.count - at)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)), let out = buffer.floatChannelData?[0] else { throw ReelComposer.Failure.export }
+            buffer.frameLength = AVAudioFrameCount(count)
+            for i in 0..<count { out[i] = samples[at + i] }
+            try file.write(from: buffer)
+            at += count
+        }
+    }
+
+    /// Буферы речи → отсчёты моно с нужной частотой.
+    static func mono(_ buffers: [AVAudioPCMBuffer], rate: Double) -> [Float] {
+        var out: [Float] = []
+        for buffer in buffers where buffer.format.sampleRate > 0 {
+            let count = Int(buffer.frameLength)
+            guard count > 1 else { continue }
+            var source = [Float](repeating: 0, count: count)
+            if let data = buffer.floatChannelData { for i in 0..<count { source[i] = data[0][i * buffer.stride] } }
+            else if let data = buffer.int16ChannelData { for i in 0..<count { source[i] = Float(data[0][i * buffer.stride]) / 32_768 } }
+            else if let data = buffer.int32ChannelData { for i in 0..<count { source[i] = Float(data[0][i * buffer.stride]) / 2_147_483_648 } }
+            else { continue }
+            let step = buffer.format.sampleRate / rate, made = Int(Double(count - 1) / step)
+            for i in 0..<made {
+                let at = Double(i) * step, low = Int(at), part = Float(at - Double(low))
+                out.append(source[low] * (1 - part) + source[min(count - 1, low + 1)] * part)
+            }
+        }
+        return out
+    }
+}
+
+/// Главное на картинке: куда смотрит глаз. Вертикальный и квадратный кадр вырезают вокруг него.
+enum ReelFocusFinder {
+    static func focus(_ image: CGImage) async -> (x: Double, y: Double) {
+        await Task.detached(priority: .userInitiated) { () -> (x: Double, y: Double) in
+            let request = VNGenerateAttentionBasedSaliencyImageRequest()
+            guard (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])) != nil,
+                  let box = request.results?.first?.salientObjects?.first?.boundingBox else { return (0.5, 0.5) }
+            // У Vision ноль снизу; к самому краю не прижимаемся.
+            return (min(0.8, max(0.2, Double(box.midX))), min(0.75, max(0.25, 1 - Double(box.midY))))
+        }.value
     }
 }

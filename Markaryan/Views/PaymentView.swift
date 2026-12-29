@@ -36,6 +36,7 @@ struct PaymentView: View {
     private func page(_ line: PaymentLine) -> some View {
         MoneyPage(String(format: "Платёж %lld".tr, line.number), subtitle: line.stage.title.tr) {
             amount(line)
+            if line.isOpen, let fair = store.fairPay(line) { FairPayCard(fair: fair, line: line, photos: store.workPhotos(line)) }
             if line.isPaid { PaidRows(line: line, correct: { sheet = .correct }) }
             when(line)
             papers(line)
@@ -81,8 +82,11 @@ struct PaymentView: View {
     }
 
     @ViewBuilder private func sum(_ line: PaymentLine) -> some View {
-        let big = line.isOpen ? line.now : line.paid
-        let title = !line.isOpen ? "Оплачено" : line.isPaid ? "Остаток к оплате" : "К оплате сейчас"
+        let late = line.stage.penalty ?? 0
+        // Удержали весь платёж: сейчас отдавать нечего, а сумма известна.
+        let kept: (title: String, sum: Double)? = line.isPaid || line.now >= 1 ? nil : line.held > 0 ? ("Удержано до исправления", line.held) : late > 0 ? ("Удержано за опоздание", late) : nil
+        let big = kept?.sum ?? (line.isOpen ? line.now : line.paid)
+        let title = kept?.title ?? (!line.isOpen ? "Оплачено" : line.isPaid ? "Остаток к оплате" : "К оплате сейчас")
         HStack(spacing: 8) {
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(line.isOpen ? Theme.muted : Theme.success)
             if line.isOverdue() { StatusTag("Просрочен", kind: .danger) }
@@ -92,8 +96,11 @@ struct PaymentView: View {
             .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText(value: big))
         if line.isPaid, line.isOpen {
             Text(verbatim: String(format: "Оплачено %@ из %@".tr, CalculationEngine.money(line.paid), CalculationEngine.money(line.full))).font(.body).foregroundStyle(Theme.muted)
-        } else if line.held > 0 {
+        } else if line.held > 0, kept == nil {
             Text(verbatim: String(format: "из %@ за этап".tr, CalculationEngine.money(line.full))).font(.body).foregroundStyle(Theme.muted)
+        }
+        if late > 0, line.full > 0 {
+            Text(verbatim: String(format: "Неустойка за опоздание: −%@".tr, CalculationEngine.money(late))).font(.body).foregroundStyle(Theme.muted)
         }
         if big <= 0 { MaketLink("Указать сумму договора") { sheet = .plan } }
     }
@@ -172,10 +179,10 @@ struct PaymentView: View {
     // MARK: Удержание
 
     private func hold(_ line: PaymentLine) -> some View {
-        let isOn = Binding(get: { line.stage.hold > 0 }, set: { on in withAnimation(.snappy) { store.updatePayment(id) { $0.hold = on ? 10 : 0 } } })
+        let isOn = Binding(get: { line.stage.hold > 0 }, set: { on in withAnimation(.snappy) { store.updatePayment(id) { $0.hold = on ? 10 : 0; $0.agreedHold = nil } } })
         return Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Оставить 10 % до исправления").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: String(format: "Оставить %lld %% до исправления".tr, Int((line.stage.hold > 0 ? line.stage.hold : 10).rounded()))).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: line.held > 0 ? String(format: "%@ отдадите, когда исправят замечания".tr, CalculationEngine.money(line.held)) : "если по акту остались замечания".tr).captionStyle()
             }
         }
@@ -216,7 +223,7 @@ struct PaymentView: View {
 
     @ViewBuilder private func window(_ window: Window, _ line: PaymentLine) -> some View {
         switch window {
-        case .pay: PayPaymentSheet(line: line)
+        case .pay: PayPaymentSheet(line: line, fair: store.fairPay(line)?.due)
         case .correct: CorrectPaymentSheet(line: line)
         case .when: PaymentWhenSheet(stage: line.stage)
         case .day: PaymentWhenSheet(stage: line.stage, asksDate: true)
@@ -228,6 +235,65 @@ struct PaymentView: View {
             }
         case .items: PaymentItemsSheet(stage: line.stage)
         }
+    }
+}
+
+/// «Сделано 60 % — честно сейчас 31 000 ₽»: по работам и задачам этого человека, рядом — его последние снимки. Приложение только
+/// подсказывает: сумму в окне оплаты можно вписать любую.
+private struct FairPayCard: View {
+    let fair: FairPay
+    let line: PaymentLine
+    let photos: [UUID]
+    @EnvironmentObject private var store: AppStore
+    @State private var shown: UUID?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(Theme.track, lineWidth: 7)
+                    Circle().trim(from: 0, to: max(0.01, fair.share)).stroke(Theme.fill, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Text(verbatim: "\(Int((fair.share * 100).rounded())) %").font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).padding(9)
+                }
+                .frame(width: 62, height: 62).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: about).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            if !photos.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(photos, id: \.self) { id in
+                            Button { shown = id } label: {
+                                ProjectPhotoByID(id: id, maxPixel: 300).frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(PressScaleStyle(scale: 0.97))
+                            .disabled(!store.projectPhotos.contains { $0.id == id })
+                            .accessibilityLabel(Text("Фото работы"))
+                        }
+                    }
+                }
+            } else {
+                Text("Фото этой работы ещё нет — посмотрите на месте.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .fullScreenCover(item: Binding(get: { shown.map(ShownPhoto.init) }, set: { shown = $0?.id })) { MaketPhotoViewer(photoID: $0.id) }
+    }
+
+    private struct ShownPhoto: Identifiable { let id: UUID }
+
+    private var title: String {
+        fair.due > 0 ? String(format: "За сделанное — %@".tr, CalculationEngine.money(fair.due)) : "За сделанное уже заплатили".tr
+    }
+
+    private var about: String {
+        let done = String(format: "закончено дел: %lld из %lld".tr, fair.done, fair.jobs)
+        let money = fair.paid > 0 ? String(format: "отдали %@ из %@".tr, CalculationEngine.money(fair.paid), CalculationEngine.money(fair.full)) : String(format: "всего %@".tr, CalculationEngine.money(fair.full))
+        return done + ", " + money
     }
 }
 
@@ -259,10 +325,16 @@ private struct PayPaymentSheet: View {
     @State private var items: Set<String> = []
     @State private var loaded = false
 
-    init(line: PaymentLine) {
+    /// Заплатили меньше, чем за весь этап: остальное не пропадает из графика.
+    @State private var keepsRest = true
+
+    /// `fair` — сколько честно за сделанное; больше самого платежа не подставляем.
+    init(line: PaymentLine, fair: Double? = nil) {
         self.line = line
-        _sum = State(initialValue: MoneyText.field(line.now))
+        _sum = State(initialValue: MoneyText.field(fair.map { $0 > 0 ? min($0, line.now) : line.now } ?? line.now))
     }
+
+    private var isPart: Bool { !line.isPaid && (amount ?? line.now) < line.now - 0.5 }
 
     private var amount: Double? { MoneyText.input(sum).flatMap { $0 >= 1 ? $0 : nil } }
     private var asksItems: Bool { line.stage.itemIDs == nil }
@@ -277,6 +349,7 @@ private struct PayPaymentSheet: View {
                     DatePicker("Когда", selection: $date, in: ...Date(), displayedComponents: .date).font(.body.weight(.semibold)).frame(minHeight: 56)
                 }
                 .padding(.horizontal, 16).softCard()
+                if isPart, let amount { PaymentRestToggle(left: line.now - amount, keeps: $keepsRest) }
                 if asksItems {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("За что платим").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
@@ -299,9 +372,22 @@ private struct PayPaymentSheet: View {
         guard let amount else { return }
         let chosen = store.budgetItems.map(\.id).filter { items.contains($0) }
         // Пока окно было открыто, платёж уже отметили — второй раз он не запишется.
-        if store.payPayment(line, amount: amount, items: asksItems ? chosen : nil, date: date) { Haptics.success() }
+        if store.payPayment(line, amount: amount, keepsRest: isPart && keepsRest, items: asksItems ? chosen : nil, date: date) { Haptics.success() }
         Task { await PurchaseFacts.shared.refresh(store) }
         dismiss()
+    }
+}
+
+/// Заплатили меньше: «Остальные 60 000 ₽ — позже» — остаток остаётся в графике.
+struct PaymentRestToggle: View {
+    let left: Double
+    @Binding var keeps: Bool
+
+    var body: some View {
+        Toggle(isOn: $keeps) {
+            Text(verbatim: String(format: "Остальные %@ — позже".tr, CalculationEngine.money(left))).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+        }
+        .padding(.horizontal, 16).frame(minHeight: 56).softCard()
     }
 }
 

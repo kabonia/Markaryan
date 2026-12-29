@@ -1,337 +1,70 @@
 import SwiftUI
 
-// MARK: - Вход и знакомство
-// Приветствие с роликом → линейка ремонта (одна комната от голых стен до готовой) → «Что у вас?» → «Что с ремонтом?» → «Где ремонт?» →
-// «С чего начнём?». Что спросить, с чего советовать и какие способы умеет этот iPhone — Core/FirstRun.swift. Камеру и уведомления здесь не
-// просим: спросит само дело. Вход — по номеру и почте (SignInView.swift): кнопка есть, когда сервер говорит, что способ работает; нет ни
-// одного — «Начать» и приглашение. Показывается один раз, новичку (`MarkaryanApp`); ещё раз — «Помощь» → «Знакомство ещё раз».
+// MARK: - Первый запуск
+// Вход (SignInView.swift) → одна комната за десять секунд проходит весь ремонт → «Что у вас?» — и человек в приложении. Город, камеру
+// и уведомления здесь не спрашиваем: спросит само дело. Показывается один раз, новичку (`MarkaryanApp`); ещё раз — «Помощь» →
+// «Знакомство ещё раз». Слова и порядок — Core/FirstRun.swift.
 
 struct MaketOnboardingView: View {
     @EnvironmentObject private var store: AppStore
-    @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var login = LoginCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let onFinish: () -> Void
+    /// Открыли из «Помощи»: ни входа, ни вопроса.
+    let again: Bool
+    let onFinish: () -> Void
 
     @State private var page: FirstRun.Page
-    @State private var home = FirstRun.Home.apartment
-    @State private var stage = FirstRun.Stage.planning
-    @State private var picked: FirstRun.Way?
-    @State private var otherCity = false
-    /// Открытый вход: номер или почта.
-    @State private var signIn: LoginKind?
-    @State private var asGuest = false
     /// Закрываем один раз: второе касание во время ухода экрана ничего не откроет.
     @State private var left = false
 
-    init(initialStep: Int = 0, onFinish: @escaping () -> Void) {
+    init(again: Bool = false, page: FirstRun.Page = .signIn, onFinish: @escaping () -> Void) {
+        self.again = again
         self.onFinish = onFinish
-        _page = State(initialValue: FirstRun.Page(rawValue: min(max(initialStep, 0), FirstRun.Page.allCases.count - 1)) ?? .hello)
+        _page = State(initialValue: again ? .show : page)
     }
 
-    private var phone: FirstRun.Phone { .this }
-    private var ways: [FirstRun.Way] { FirstRun.ways(home, stage, phone: phone) }
-    /// Выбран первый, пока человек не выбрал сам.
-    private var way: FirstRun.Way { picked.flatMap { ways.contains($0) ? $0 : nil } ?? ways[0] }
-
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack {
             Theme.background.ignoresSafeArea()
-            if let signIn {
-                SignInFlow(signIn) { turn(signIn: nil) } done: { entered($0) }.id(signIn).transition(.opacity)
-            } else {
-                content.id(page).transition(.opacity)
-                if page != .hello { top }
+            switch page {
+            case .signIn: SignInView(.first) { entered($0) }.transition(.opacity)
+            case .show, .home:
+                FirstShow(asks: page == .home, again: again) { answer($0) }.transition(.opacity)
             }
         }
-        .environment(\.colorScheme, .dark)
-        // Часы и заряд — белые и на светлой теме: под ними всегда тёмный снимок.
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(page == .signIn ? .light : .dark)
         .holdsScreen(true)
-        .sheet(isPresented: $otherCity) { RegionPickerView().environmentObject(store) }
-        .sheet(isPresented: $asGuest) { GuestSheet { turn(to: .story) } }
-        .task { if billing.me == nil { await billing.refreshBalance() } }
-        .task { await login.refresh() }
+        .task {
+            await login.refresh()
+            // Уже вошёл (приложение переустановили) — входить нечего.
+            if page == .signIn, login.me != nil { turn(to: .show) }
+        }
         .onAppear { QAPerf.firstFrame("onboarding") }
     }
 
-    // MARK: Шапка: назад, линейка, «Пропустить»
-
-    private var top: some View {
-        HStack(spacing: 14) {
-            CircleGlassButton("chevron.left", label: "Назад", tone: .dark) { turn(by: -1) }
-            if let progress = page.progress {
-                MaketRuler(progress: progress, marks: 4, minor: 4, height: 16, tint: Theme.onScene)
-                    .accessibilityLabel(Text(verbatim: String(format: "%lld из %lld".tr, page.rawValue - 1, 4)))
-            } else {
-                Spacer(minLength: 0)
-            }
-            Button { finish(nil) } label: {
-                Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
-                    .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 16).frame(minHeight: 44)
-                    .background(Theme.photoTag.opacity(0.7), in: Capsule())
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.96))
-            .accessibilityHint(Text("Закрыть знакомство и открыть «Дом»"))
-        }
-        .padding(.horizontal, 20).padding(.top, 6)
-        .readableWidth(720)
-    }
-
-    @ViewBuilder private var content: some View {
-        switch page {
-        case .hello: hello
-        case .story: EntryStory { turn(to: .home) }
-        case .home: homes
-        case .stage: stages
-        case .city: city
-        case .start: start
-        }
-    }
-
-    // MARK: 1. Приветствие
-
-    private var hello: some View {
-        EntryPage(clip: "home-login", share: 1, title: "Весь ремонт в вашем телефоне", note: "От голых стен до последнего чека") {
-            if login.state.works, login.me == nil {
-                VStack(spacing: 10) {
-                    if login.state.hasPhone { MaketButton(title: "Продолжить по номеру", icon: "iphone", fill: true) { turn(signIn: .phone) } }
-                    if login.state.hasMail { MaketButton(title: "Продолжить по почте", icon: "envelope", primary: !login.state.hasPhone, fill: true) { turn(signIn: .email) } }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { others }
-                        VStack(spacing: 0) { others }
-                    }
-                    legal
-                }
-            } else {
-                begin
-            }
-        } options: { EmptyView() }
-    }
-
-    /// Без входа: гостем или сразу к чужому объекту.
-    @ViewBuilder private var others: some View {
-        plain("Войти как гость") { Haptics.tap(); asGuest = true }
-        plain("По приглашению") { finish(.joinByCode, "code") }
-    }
-
-    private func plain(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(verbatim: title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(1).fixedSize()
-                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-
-    private var begin: some View {
-        Group {
-            VStack(spacing: 10) {
-                Button { Haptics.tap(); turn(to: .story) } label: { MaketButtonFace(title: "Начать", kind: .primary) }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                Button { finish(.joinByCode, "code") } label: {
-                    MaketButtonFace(title: "Меня пригласили", icon: "person.2", kind: .second)
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                Button { finish(.example, "example") } label: {
-                    Text("Посмотреть готовый дом").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                legal
-            }
-        }
-    }
-
-    /// Новый человек идёт знакомиться дальше, а тот, кто вернулся, — сразу к своим объектам.
+    /// Новый человек знакомится дальше, а тот, кто вернулся, — сразу к своим объектам.
     private func entered(_ result: SignInResult) {
-        if result == .known { finish(nil, "login") } else { turn(signIn: nil); turn(to: .story) }
-        Task { await ObjectKeeper.shared.refresh(store, force: true) }
-    }
-
-    private func turn(signIn next: LoginKind?) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { signIn = next }
-    }
-
-    @ViewBuilder private var legal: some View {
-        VStack(spacing: 2) {
-            Text("Продолжая, вы принимаете").foregroundStyle(Theme.muted)
-            HStack(spacing: 6) {
-                Link(destination: BillingView.termsURL) { Text("условия").underline() }
-                if let privacy = BillingView.privacyURL {
-                    Text("и").foregroundStyle(Theme.muted)
-                    Link(destination: privacy) { Text("политику данных").underline() }
-                }
-            }
-            .foregroundStyle(Theme.inkSecondary)
+        switch result {
+        case .known: finish(nil, "login")
+        case .invited: finish(.joinByCode, "code")
+        case .new, .guest, .linked: turn(to: .show)
         }
-        .font(.footnote)
+        if result == .known || result == .new { Task { await ObjectKeeper.shared.refresh(store, force: true) } }
     }
-
-    // MARK: 3. «Что у вас?»
-
-    private var homes: some View {
-        EntryPage(clip: ["home-kitchen", "", "home-shop"][FirstRun.Home.allCases.firstIndex(of: home) ?? 0], picture: home == .house ? "house-lit" : nil,
-                  title: "Что у вас?", note: "Подскажем этапы и посчитаем деньги") {
-            next { answer(home) }
-        } options: {
-            EntryChoices(items: FirstRun.Home.allCases.map { .init(id: $0.id, symbol: $0.symbol, title: $0.title, note: $0.note) }, picked: home.id) { id in
-                home = FirstRun.Home(rawValue: id) ?? .apartment
-            }
-        }
-    }
-
-    // MARK: 4. «Что с ремонтом?»
-
-    private var stages: some View {
-        EntryPage(clip: Self.clip(stage), title: "Что с ремонтом?", note: "От этого зависит, что покажем первым") {
-            next { stage.save(); picked = nil; turn(to: .city) }
-        } options: {
-            EntryChoices(items: FirstRun.Stage.allCases.map { .init(id: $0.id, symbol: $0.symbol, title: $0.title, note: $0.note) }, picked: stage.id) { id in
-                stage = FirstRun.Stage(rawValue: id) ?? .planning
-            }
-        }
-    }
-
-    private static func clip(_ stage: FirstRun.Stage) -> String {
-        switch stage {
-        case .planning: return "home-plan"
-        case .bare: return "home-bare"
-        case .going: return "home-crew"
-        case .finishing: return "home-living"
-        }
-    }
-
-    // MARK: 5. «Где ремонт?»
-
-    private static let cities = ["Москва", "Санкт-Петербург", "Казань", "Екатеринбург", "Новосибирск", "Краснодар"]
-
-    private var city: some View {
-        EntryPage(clip: "", picture: "house-above", title: "Где ремонт?", note: "Цены на работу и материалы местные") {
-            next(store.projectCityOrNil == nil ? "Выберу потом" : "Дальше") { turn(to: .start) }
-        } options: {
-            VStack(spacing: 14) {
-                Button {
-                    Haptics.tap()
-                    Task { _ = await store.detectRegion() }
-                } label: {
-                    HStack(spacing: 8) {
-                        if store.regionDetecting { ProgressView().tint(Theme.accent) } else { Image(systemName: "location") }
-                        Text("Определить по месту")
-                    }
-                    .font(.headline.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.97))
-                .disabled(store.regionDetecting)
-                if store.locationDenied {
-                    Text("Геопозиция выключена — выберите город из списка").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                }
-                FlowLayout(spacing: 8, centered: true) {
-                    ForEach(chips, id: \.self) { name in
-                        let on = store.projectCityOrNil == name
-                        Button { choose(name) } label: { Text(name.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).maketChoice(on) }
-                            .buttonStyle(PressScaleStyle(scale: 0.96))
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                    Button { Haptics.tap(); otherCity = true } label: {
-                        Text("Другой город").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).maketChoice(false)
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.96))
-                }
-            }
-        }
-    }
-
-    /// Крупные города, а выбранный в списке или по месту — первым.
-    private var chips: [String] {
-        guard let mine = store.projectCityOrNil, !Self.cities.contains(mine) else { return Self.cities }
-        return [mine] + Self.cities.dropLast()
-    }
-
-    private func choose(_ name: String) {
-        guard let region = UserRegion.cities.first(where: { $0.city == name }) else { return }
-        Haptics.selection()
-        withAnimation(.snappy(duration: 0.2)) { store.setRegion(region) }
-    }
-
-    // MARK: 6. «С чего начнём?»
-
-    private var start: some View {
-        EntryPage(clip: Self.film(way), picture: way == .designPhoto ? "room-after" : (way == .facade || way == .houseOutside ? "house-lit" : nil),
-                  title: "С чего начнём?", note: CreditGift.line(billing.me) ?? "Нужно одно дело, остальные потом".tr) {
-            VStack(spacing: 4) {
-                next(way.button) { finish(AppPlace(way), way.rawValue) }
-                MaketLink("Осмотреться самому", chevron: false) { finish(nil) }
-            }
-        } options: {
-            EntryChoices(items: ways.map { .init(id: $0.id, symbol: Self.symbol($0), title: $0.title, note: $0.note(phone), price: price($0)) }, picked: way.id) { id in
-                picked = FirstRun.Way(rawValue: id)
-            }
-        }
-    }
-
-    /// Цена работы ИИ; прайс ещё не пришёл — без цены, а не с чужим числом.
-    private func price(_ item: FirstRun.Way) -> String? {
-        guard let work = item.work else { return nil }
-        let price = billing.price(work)
-        switch price {
-        case .credits, .pack: return price.text
-        case .free, .loading, .failed, .atLaunch: return nil
-        }
-    }
-
-    private static func film(_ way: FirstRun.Way) -> String {
-        switch way {
-        case .scanRoom: return "home-walk"
-        case .planPhoto: return "home-plan"
-        case .drawRoom: return "home-draw"
-        case .roomBySize: return "home-tape"
-        case .scanReceipt: return "home-receipt"
-        case .schedule: return "home-contract"
-        case .acceptance, .newRemark: return "home-crew"
-        case .designPhoto, .houseOutside, .facade: return ""
-        }
-    }
-
-    private static func symbol(_ way: FirstRun.Way) -> String {
-        switch way {
-        case .scanRoom: return "viewfinder"
-        case .planPhoto: return "doc.text.image"
-        case .drawRoom: return "pencil"
-        case .designPhoto: return "wand.and.stars"
-        case .houseOutside: return "house"
-        case .facade: return "building"
-        case .roomBySize: return "ruler"
-        case .scanReceipt: return "receipt"
-        case .schedule: return "calendar"
-        case .acceptance: return "checkmark.seal"
-        case .newRemark: return "camera"
-        }
-    }
-
-    // MARK: Переходы
-
-    private func next(_ title: String = "Дальше", _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: { MaketButtonFace(title: title, kind: .primary) }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-
-    private func answer(_ item: FirstRun.Home) {
-        OnboardingGoal.save(item.goal)
-        // Объект уже чем‑то заполнен (знакомство открыли ещё раз) — его тип не трогаем.
-        if store.isActiveObjectBlank, let kind = ProjectKind(rawValue: item.kind) { store.setObjectKind(kind, source: .onboarding) }
-        picked = nil
-        turn(to: .stage)
-    }
-
-    private func turn(by step: Int) { turn(to: FirstRun.Page(rawValue: page.rawValue + step) ?? .hello) }
 
     private func turn(to next: FirstRun.Page) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { page = next }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { page = next }
     }
 
-    /// Закрыть знакомство и открыть первое дело: навигатор дождётся, пока оно уйдёт с экрана.
-    private func finish(_ place: AppPlace?, _ name: String = "skip") {
+    private func answer(_ home: FirstRun.Home?) {
+        guard let home else { return finish(nil, again ? "again" : "skip") }
+        OnboardingGoal.save(home.goal)
+        if store.isActiveObjectBlank, let kind = ProjectKind(rawValue: home.kind) { store.setObjectKind(kind, source: .onboarding) }
+        finish(nil, home.rawValue)
+    }
+
+    /// Навигатор откроет место, когда знакомство уйдёт с экрана.
+    private func finish(_ place: AppPlace?, _ name: String) {
         guard !left else { return }
         left = true
         if OnboardingGoal.saved == nil, place != .joinByCode { OnboardingGoal.save(OnboardingGoal.apartment.rawValue) }
@@ -342,200 +75,190 @@ struct MaketOnboardingView: View {
     }
 }
 
-// MARK: - Страница входа: ролик сверху, слова и ответы снизу
+// MARK: - Комната проходит весь ремонт
 
-private struct EntryPage<Options: View, Actions: View>: View {
-    /// Ролик `DemoRenders/<clip>.mp4` с кадром того же имени; пусто — стоит `picture`.
-    let clip: String
-    var picture: String?
-    /// Какую часть высоты занимает картинка.
-    var share: CGFloat
-    let title: String
-    let note: String
-    let actions: Actions
-    let options: Options
-    @Environment(\.dynamicTypeSize) private var textSize
+/// Пять шагов сами сменяют друг друга, на каждый раскрывается звено метра. Коснулись справа или слева — листает человек. В конце метр
+/// складывается в дом, и под ним один вопрос.
+private struct FirstShow: View {
+    @State var asks: Bool
+    let again: Bool
+    let done: (FirstRun.Home?) -> Void
 
-    init(clip: String, picture: String? = nil, share: CGFloat = 0.6, title: String, note: String,
-         @ViewBuilder actions: () -> Actions, @ViewBuilder options: () -> Options) {
-        self.clip = clip
-        self.picture = picture
-        self.share = share
-        self.title = title
-        self.note = note
-        self.actions = actions()
-        self.options = options()
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var step = 1
+    /// Где комната: 0 — голые стены, дальше — номер шага.
+    @State private var value = 0.0
+    @State private var byHand = false
+    @State private var picked: FirstRun.Home?
+
+    private var last: Int { FirstRun.stops.count }
+    private var stop: FirstRun.Stop { FirstRun.stops[step - 1] }
 
     var body: some View {
         GeometryReader { box in
             ZStack(alignment: .top) {
-                media.frame(width: box.size.width, height: box.size.height * share + 60).clipped().ignoresSafeArea(edges: .top)
-                ScrollView {
-                    VStack(spacing: 18) {
-                        Spacer(minLength: 120)
-                        VStack(spacing: 18) {
-                            VStack(spacing: 8) {
-                                Text(verbatim: title.tr.held).maketFont(34, .semibold, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
-                                    .accessibilityAddTraits(.isHeader)
-                                Text(verbatim: note.tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
-                            }
-                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                            options
-                            actions
-                        }
-                        .background { if textSize > .xLarge { wordsShade } }
-                    }
-                    .padding(.horizontal, 20).padding(.bottom, 10)
-                    .readableWidth(560)
-                    // Помещается — слова и кнопки внизу под пальцем; крупный шрифт — прокрутка.
-                    .frame(minHeight: box.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.hidden)
-            }
-        }
-    }
-
-    /// Крупные слова поднимаются на светлую часть картинки — под ними своя тень.
-    private var wordsShade: some View {
-        LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0), .init(color: Theme.background.opacity(0.72), location: 0.22),
-                               .init(color: Theme.background.opacity(0.86), location: 1)], startPoint: .top, endPoint: .bottom)
-            .padding(.top, -90).padding(.horizontal, -400).padding(.bottom, -200)
-            .accessibilityHidden(true)
-    }
-
-    private var media: some View {
-        ZStack {
-            Group {
-                if let picture {
-                    Color.clear.overlay { Image(picture).resizable().scaledToFill() }
+                if !asks {
+                    show(box).transition(.opacity)
                 } else {
-                    MaketClipPicture(clip: clip)
+                    question(box).transition(.opacity)
                 }
-            }
-            .id(picture ?? clip)
-            .transition(.opacity)
-            LinearGradient(stops: [.init(color: Color.black.opacity(0.4), location: 0), .init(color: Color.black.opacity(0), location: 0.25),
-                                   .init(color: Theme.background.opacity(0), location: 0.4), .init(color: Theme.background, location: share == 1 ? 0.92 : 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .animation(.easeInOut(duration: 0.35), value: picture ?? clip)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Ответы одним списком: значок, слова, галочка справа.
-private struct EntryChoices: View {
-    struct Item: Identifiable {
-        let id: String
-        let symbol: String
-        /// Русские ключи.
-        let title: String
-        let note: String
-        var price: String? = nil
-    }
-
-    let items: [Item]
-    let picked: String
-    let choose: (String) -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(items) { item in
-                let on = item.id == picked
-                Button { Haptics.selection(); withAnimation(.snappy(duration: 0.2)) { choose(item.id) } } label: { row(item, on: on) }
-                    .buttonStyle(PressScaleStyle(scale: 0.99))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                if item.id != items.last?.id { Divider().overlay(Theme.hairline).padding(.leading, 58) }
+                RulerDrawing(pose: pose(box), light: true)
             }
         }
-        .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .foregroundStyle(Theme.onScene)
+        .environment(\.colorScheme, .dark)
+        .task { await play() }
     }
 
-    private func row(_ item: Item, on: Bool) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: item.symbol).font(.title3.weight(.medium)).foregroundStyle(on ? Theme.accent : Theme.inkSecondary).frame(width: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                HStack(spacing: 6) {
-                    Text(item.note.tr).foregroundStyle(Theme.muted)
-                    if let price = item.price { Text(verbatim: "· " + price).foregroundStyle(Theme.accent) }
-                }
-                .font(.subheadline)
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            ZStack {
-                Circle().strokeBorder(on ? Color.clear : Theme.faint, lineWidth: 1.5)
-                if on {
-                    Circle().fill(Theme.fill)
-                    Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                }
-            }
-            .frame(width: 27, height: 27)
-        }
-        .padding(.horizontal, 15).padding(.vertical, 10)
-        .frame(minHeight: 62)
-        .background(on ? Theme.panelRaised : Color.clear)
-        .contentShape(Rectangle())
+    /// Во время показа метр лежит линейкой над словами, перед вопросом — стоит домом вверху.
+    private func pose(_ box: GeometryProxy) -> RulerPose {
+        let width = min(box.size.width, 560), side = (box.size.width - width) / 2
+        guard !asks else { return RulerFigure.house.pose(in: CGRect(x: side, y: 14, width: width, height: crown(box))) }
+        return RulerFigure.opened(step).pose(in: CGRect(x: side, y: box.size.height - 268, width: width, height: 60))
     }
-}
 
-// MARK: - Линейка ремонта: одна комната от голых стен до готовой
+    private func crown(_ box: GeometryProxy) -> CGFloat { min(max(box.size.height * 0.15, 72), 128) }
 
-private struct EntryStory: View {
-    let onNext: () -> Void
-    /// Место на линейке, 0…6.
-    @State private var value: Double = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // MARK: Показ
 
-    private var stop: FirstRun.Stop { FirstRun.stops[Int(value.rounded())] }
-
-    var body: some View {
-        GeometryReader { box in
-            let photo = min(box.size.height * 0.6, 620)
+    private func show(_ box: GeometryProxy) -> some View {
+        ZStack(alignment: .bottom) {
+            FirstRoom(value: value)
+                .overlay {
+                    LinearGradient(stops: [.init(color: Color.black.opacity(0.4), location: 0), .init(color: Color.black.opacity(0), location: 0.2),
+                                           .init(color: Color.black.opacity(0.1), location: 0.48), .init(color: Color.black.opacity(0.82), location: 0.68),
+                                           // Фото кончается на 0,74 высоты: чернота приходит раньше, края не видно.
+                                           .init(color: Color.black, location: 0.735)], startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                Color.clear.contentShape(Rectangle()).frame(width: box.size.width * 0.33).onTapGesture { move(-1) }
+                Color.clear.contentShape(Rectangle()).onTapGesture { move(1) }
+            }
+            .accessibilityHidden(true)
             VStack(spacing: 0) {
-                EntryRoom(value: value).frame(width: box.size.width, height: photo + 60).clipped()
-                    .overlay {
-                        LinearGradient(stops: [.init(color: Color.black.opacity(0.4), location: 0), .init(color: Color.black.opacity(0), location: 0.25),
-                                               .init(color: Theme.background.opacity(0), location: 0.62), .init(color: Theme.background, location: 1)],
-                                       startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
-                    }
-                    .padding(.top, -60)
-                    .accessibilityHidden(true)
-                VStack(spacing: 18) {
-                    EntryScrubber(value: $value)
-                    VStack(spacing: 6) {
-                        Text(stop.title.tr).maketFont(32, .semibold, relativeTo: .largeTitle).tracking(-1).foregroundStyle(Theme.ink)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(verbatim: stop.note.tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
-                    }
-                    .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentTransition(.opacity)
-                    .animation(.easeInOut(duration: 0.2), value: stop.id)
-                    Button { Haptics.tap(); onNext() } label: { MaketButtonFace(title: "Начать со своей комнаты", kind: .primary) }
-                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                VStack(spacing: 6) {
+                    Text(verbatim: stop.title.tr.held).maketFont(38, .semibold, relativeTo: .largeTitle).tracking(-1.4).lineLimit(1).minimumScaleFactor(0.6)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: stop.note.tr.held).font(.title3).foregroundStyle(Theme.onScene.opacity(0.82)).lineLimit(2).minimumScaleFactor(0.8)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 10)
-                .readableWidth(560)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .id(step)
+                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: 18).combined(with: .opacity), removal: .opacity))
+                .accessibilityElement(children: .combine)
+                .accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }
+                .allowsHitTesting(false)
+                .frame(height: 118, alignment: .top)
+                Button { Haptics.tap(); finish() } label: { MaketButtonFace(title: again ? "Понятно" : "Начать", kind: .primary) }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+            .padding(.horizontal, 20).padding(.bottom, 12)
+            .readableWidth(560)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+    }
+
+    private func play() async {
+        guard !asks else { return }
+        #if DEBUG
+        if ScreenshotMode.active { return still() }
+        #endif
+        await AppLaunch.shown()
+        guard !reduceMotion, !voiceOver else { return go(to: 2) }
+        go(to: 1)
+        while !byHand, !asks {
+            guard (try? await Task.sleep(for: .seconds(FirstRun.pace))) != nil, !byHand, !asks else { return }
+            if step < last { go(to: step + 1) } else { return finish() }
+        }
+    }
+
+    #if DEBUG
+    private func still() {
+        byHand = true
+        step = FirstShowRoute.step
+        value = Double(step)
+    }
+    #endif
+
+    private func move(_ way: Int) {
+        Haptics.selection()
+        byHand = true
+        if step + way > last { finish() } else { go(to: max(step + way, 1)) }
+    }
+
+    private func go(to next: Int) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 1)) { value = Double(next) }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.8)) { step = next }
+    }
+
+    private func finish() {
+        guard !again else { return done(nil) }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.75, dampingFraction: 0.84)) { asks = true }
+    }
+
+    // MARK: Вопрос
+
+    private func question(_ box: GeometryProxy) -> some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: crown(box) + 22)
+            Text("Что у вас?").maketFont(36, .semibold, relativeTo: .largeTitle).tracking(-1.3).accessibilityAddTraits(.isHeader)
+            Text(verbatim: "Настроим под вас. Потом можно поменять".tr.held).font(.body).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+                .padding(.top, 5).padding(.bottom, 18)
+            VStack(spacing: 12) {
+                ForEach(FirstRun.Home.allCases) { home in
+                    if picked == nil || picked == home { card(home).transition(.opacity) }
+                }
             }
         }
-        // Показать, что линейка живая: сама доезжает до «Размеров».
-        .task {
-            guard !reduceMotion, value == 0 else { return }
-            try? await Task.sleep(for: .milliseconds(900))
-            guard !Task.isCancelled, value == 0 else { return }
-            withAnimation(.easeInOut(duration: 1.4)) { value = 1 }
+        .padding(.horizontal, 20).padding(.bottom, 14)
+        .readableWidth(560)
+    }
+
+    private func card(_ home: FirstRun.Home) -> some View {
+        Button { choose(home) } label: {
+            Color.clear.overlay { Image(home.picture).resizable().scaledToFill() }
+                .overlay { LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.78)], startPoint: UnitPoint(x: 0.5, y: 0.3), endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(home.title.tr).maketFont(27, .semibold, relativeTo: .title).tracking(-0.8).lineLimit(1)
+                        Text(home.note.tr).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.82)).lineLimit(2)
+                    }
+                    .multilineTextAlignment(.leading).minimumScaleFactor(0.7)
+                    .padding(.horizontal, 18).padding(.bottom, 14)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if picked == home {
+                        Image(systemName: "checkmark").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .frame(width: 44, height: 44).background(Theme.sceneAccent, in: Circle()).padding(14).transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .frame(minHeight: 96, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    /// Выбранная карточка занимает место остальных — и открывается приложение.
+    private func choose(_ home: FirstRun.Home) {
+        guard picked == nil else { return }
+        Haptics.success()
+        withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.86)) { picked = home }
+        Task {
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 200 : 620))
+            done(home)
         }
     }
 }
 
-/// Слои комнаты: голые стены, размеры, дизайн, цены, закупка, работа, готово. Рисунок — в поле 390 × 500 снимка.
-private struct EntryRoom: View, Animatable {
+/// Слои комнаты: голые стены, размеры, дизайн, цены, работа, готово. Рисунок — в поле 390 × 500 снимка.
+private struct FirstRoom: View, Animatable {
     var value: Double
 
     var animatableData: Double {
@@ -547,33 +270,34 @@ private struct EntryRoom: View, Animatable {
 
     var body: some View {
         GeometryReader { box in
-            let k = max(box.size.width / Self.field.width, box.size.height / Self.field.height)
+            // Комната стоит в верхних двух третях экрана: ниже — слова.
+            let k = max(box.size.width / Self.field.width, box.size.height * 0.74 / Self.field.height)
             let size = CGSize(width: Self.field.width * k, height: Self.field.height * k)
             ZStack {
                 photo("room-before")
                 sizes(k).opacity(min(FirstRun.reveal(value, 0.35, 0.95), 1 - FirstRun.reveal(value, 1.05, 1.5)))
                 layer(FirstRun.reveal(value, 1.05, 1.95), size) { photo("room-after") }
                 prices(k).opacity(min(FirstRun.reveal(value, 2.4, 2.95), 1 - FirstRun.reveal(value, 3.05, 3.5)))
-                layer(FirstRun.reveal(value, 3.05, 3.95), size) { MaketClipPicture(clip: "home-cart", playing: value > 3.4 && value < 4.6) }
-                layer(FirstRun.reveal(value, 4.05, 4.95), size) { MaketClipPicture(clip: "home-crew", playing: value > 4.4 && value < 5.6) }
-                layer(FirstRun.reveal(value, 5.05, 5.95), size) { MaketClipPicture(clip: "home-living", playing: value > 5.4) }
+                layer(FirstRun.reveal(value, 3.05, 3.95), size) { MaketClipPicture(clip: "home-crew", playing: value > 3.4 && value < 4.6) }
+                layer(FirstRun.reveal(value, 4.05, 4.95), size) { MaketClipPicture(clip: "home-living", playing: value > 4.4) }
             }
             .frame(width: size.width, height: size.height)
-            .position(x: box.size.width / 2, y: box.size.height / 2)
+            .position(x: box.size.width / 2, y: size.height / 2)
         }
+        .background(Color.black)
     }
 
     private func photo(_ name: String) -> some View {
         Color.clear.overlay { Image(name).resizable().scaledToFill() }.clipped()
     }
 
-    /// Слой открывается слева направо, на краю — белая линия.
+    /// Слой открывается слева направо, на краю — жёлтая линия.
     @ViewBuilder private func layer<Content: View>(_ share: Double, _ size: CGSize, @ViewBuilder _ content: () -> Content) -> some View {
         if share > 0 {
             Color.clear.overlay { content() }.clipped()
                 .mask(alignment: .leading) { Rectangle().frame(width: size.width * share) }
                 .overlay(alignment: .leading) {
-                    if share < 1 { Rectangle().fill(Theme.onScene).frame(width: 2).offset(x: size.width * share - 1) }
+                    if share < 1 { Rectangle().fill(Theme.sceneAccent).frame(width: 3).offset(x: size.width * share - 1.5) }
                 }
         }
     }
@@ -587,6 +311,7 @@ private struct EntryRoom: View, Animatable {
                 line([(28, 122), (-60, 62)]); line([(363, 122), (452, 62)])
                 line([(94, 342), (94, 147), (296, 147), (296, 342)])
             }
+            .trim(from: 0, to: FirstRun.reveal(value, 0.3, 1))
             .stroke(Theme.sceneAccent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             tag("4,10 м".tr, 195, 372, k, main: true)
             tag("2,70 м".tr, 70, 235, k, main: true)
@@ -601,6 +326,8 @@ private struct EntryRoom: View, Animatable {
             tag("шторы 24 000 ₽".tr, 100, 262, k)
             tag("стены 41 000 ₽".tr, 290, 306, k)
         }
+        // Подписи стоят на своих местах картинки: крупнее они ушли бы за край.
+        .dynamicTypeSize(...DynamicTypeSize.large)
     }
 
     private func tag(_ text: String, _ x: CGFloat, _ y: CGFloat, _ k: CGFloat, main: Bool = false) -> some View {
@@ -612,85 +339,17 @@ private struct EntryRoom: View, Animatable {
     }
 }
 
-/// Метр с белой ручкой: семь остановок, отпустили — встаёт на ближайшую.
-private struct EntryScrubber: View {
-    @Binding var value: Double
-    @State private var start: Double?
-    @State private var mark = 0
+#if DEBUG
+/// «maket-onboarding-0» — вход, «-1»…«-5» — шаги показа, «-6» — вопрос.
+struct FirstShowRoute: View {
+    nonisolated(unsafe) static var step = 1
+    let number: Int
 
-    private var last: Double { Double(FirstRun.stops.count - 1) }
-    private static let knob: CGFloat = 46
-
-    var body: some View {
-        VStack(spacing: 7) {
-            GeometryReader { box in
-                let way = box.size.width - Self.knob, x = Self.knob / 2 + way * value / last
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panel).frame(height: 36)
-                    ruler(way).frame(height: 36)
-                    Circle().fill(Theme.onScene)
-                        .overlay { HStack(spacing: 5) {
-                                Image(systemName: "chevron.left")
-                                Image(systemName: "chevron.right")
-                            }
-                            .font(.caption.weight(.bold)).foregroundStyle(Theme.photoTag) }
-                        .frame(width: Self.knob, height: Self.knob)
-                        .shadow(color: Color.black.opacity(0.4), radius: 8, y: 2)
-                        .position(x: x, y: Self.knob / 2)
-                }
-                .frame(height: Self.knob)
-                .contentShape(Rectangle())
-                .gesture(drag(way))
-            }
-            .frame(height: Self.knob)
-            labels
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Время ремонта"))
-        .accessibilityValue(Text(FirstRun.stops[Int(value.rounded())].title.tr))
-        .accessibilityAdjustableAction { way in
-            let next = value.rounded() + (way == .increment ? 1 : -1)
-            value = min(max(next, 0), last)
-        }
+    init(route: String) {
+        number = Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0
+        Self.step = min(max(number, 1), FirstRun.stops.count)
     }
 
-    private func ruler(_ way: CGFloat) -> some View {
-        Canvas { context, size in
-            let steps = Int(last) * 6
-            for index in 0...steps {
-                let x = Self.knob / 2 + way * CGFloat(index) / CGFloat(steps), big = index % 6 == 0
-                let passed = Double(index) / 6 <= value + 0.01
-                let height: CGFloat = big ? 14 : 7
-                context.fill(Path(CGRect(x: x - (big ? 1 : 0.5), y: (size.height - height) / 2, width: big ? 2 : 1, height: height)),
-                             with: .color(passed ? Theme.sceneAccent : Theme.onScene.opacity(big ? 0.5 : 0.28)))
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private var labels: some View {
-        HStack(spacing: 0) {
-            ForEach(FirstRun.stops) { stop in
-                let on = stop.id == Int(value.rounded())
-                Text(stop.mark.tr).font(.caption2.weight(on ? .semibold : .regular)).foregroundStyle(on ? Theme.ink : Theme.muted)
-                    .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity)
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.large)
-    }
-
-    private func drag(_ way: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { drag in
-                let next = min(max(Double((drag.location.x - Self.knob / 2) / max(way, 1)) * last, 0), last)
-                // Взяли не за ручку — она подъезжает к пальцу, а не прыгает.
-                if start == nil { start = value; withAnimation(.easeOut(duration: 0.18)) { value = next } } else { value = next }
-                let now = Int(value.rounded())
-                if now != mark { mark = now; Haptics.selection() }
-            }
-            .onEnded { _ in
-                start = nil
-                withAnimation(.snappy(duration: 0.3)) { value = value.rounded() }
-            }
-    }
+    var body: some View { MaketOnboardingView(page: number == 0 ? .signIn : number > FirstRun.stops.count ? .home : .show) {} }
 }
+#endif

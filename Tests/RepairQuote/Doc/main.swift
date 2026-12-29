@@ -47,6 +47,15 @@ check(near(without.totals.typical.total, doc.totals.typical.total - electric.tot
 check(near(without.totals.low.total, doc.totals.low.total - electric.works.low - electric.materials.low, 1), "без электрики, дешёвый край")
 check(doc.scoped(EstimateScope()).result == doc, "ничего не убрали — та же смета")
 
+// «Сделаю сам»: у себя работа видна с пометкой, мастерам не уходит.
+var hands = options(.standard)
+hands.ownHands = ["finish.paint", "finish.skirting"]
+let byMe = RepairQuote.make(rooms, options: hands).document(title: "", city: "", rooms: rooms)
+let mine = byMe.sections.flatMap(\.items).filter(\.byHand), others = byMe.forMasters.sections
+check(mine.contains { $0.section == "Стены" } && mine.contains { $0.section == "Плинтус" } && mine.allSatisfy { ($0.laborSum ?? 0) == 0 }, "свои работы — без оплаты мастеру: \(mine.map(\.name))")
+check(!others.contains { $0.title == "Плинтус" } && !others.flatMap(\.items).contains(where: \.byHand) && others.flatMap(\.items).count == byMe.sections.flatMap(\.items).count - mine.count, "мастерам — всё остальное")
+check(doc.forMasters == doc, "сам ничего не делает — та же смета")
+
 // Записали на диск — прочитали.
 if let data = try? JSONEncoder().encode(doc), let back = try? JSONDecoder().decode(DocEstimateResult.self, from: data) {
     check(near(back.totals.high.total, doc.totals.high.total) && back.sections.count == doc.sections.count, "смета открывается с диска")
@@ -64,6 +73,24 @@ let proposal = quote.estimate.proposal(title: "КП", city: "Казань", room
 let furnished = StudioEstimate.make(rooms.map { (plan: $0.plan, proposal: $0.design) }, options: options(.standard)).proposal(title: "КП", city: "Казань", rooms: rooms.map { (plan: $0.plan, proposal: $0.design) })
 check(furnished.sections.last?.title == "Мебель" && furnished.sections.dropLast().map(\.title) == order, "мебель в КП — последней: \(furnished.sections.map(\.title))")
 check(proposal.totals.low == proposal.totals.typical && proposal.totals.high == proposal.totals.typical && near(proposal.totals.typical.total, quote.estimate.total), "КП заказчику — одна цена")
+
+// Материала — сколько купить: с запасом и по настоящей цене, а сумма та же.
+for line in quote.estimate.lines where line.id.hasSuffix("-floor") || line.id.hasSuffix("-walls") || line.code == "finish.putty.paint" {
+    let goods = doc.sections.flatMap(\.items).first { $0.name.contains(line.title) && $0.name.contains(line.room) }?.materials.first
+    let rate = line.material / (line.quantity * line.spare)
+    check(near(goods?.quantity ?? 0, line.quantity * line.spare, 0.001) && near(goods?.price?.typical ?? 0, rate, 0.01) && near(goods?.sum ?? 0, line.material, 0.01), "\(line.title): \(goods?.quantity ?? 0) × \(goods?.price?.typical ?? 0)")
+    check(line.code == "finish.putty.paint" ? line.spare == 1 && goods?.fileNote == "" : line.spare > 1 && goods?.fileNote == "с запасом \(CalculationEngine.format(((line.spare - 1) * 1000).rounded() / 10)) %", "\(line.title): \(goods?.fileNote ?? "")")
+}
+
+// «Предложение заказчику» — одно и то же из студии и со «Сметы»: мебель отдельным разделом и только по просьбе.
+let plan = rooms.last!.plan, look = OfflineDesigner.propose(plan: plan, style: "Современный", purpose: "Гостиная", wishes: "")!.placed(in: plan)
+let lived = rooms.dropLast() + [RepairQuote.room(plan, design: look)]
+let settled = RepairQuote.make(Array(lived), options: options(.standard)), inStudio = RepairQuote.studio(lived.map { (plan: $0.plan, proposal: $0.isPlain ? nil : $0.design) }, options: options(.standard))
+let fromList = settled.document(title: "", city: "Казань", rooms: Array(lived)), fromStudio = inStudio.document(title: "", city: "Казань", rooms: Array(lived))
+check(near(fromList.totals.typical.total, fromStudio.totals.typical.total) && near(fromList.totals.typical.total, settled.estimate.total) && fromList.sections == fromStudio.sections, "два входа — одна сумма: \(fromList.totals.typical.total) и \(fromStudio.totals.typical.total)")
+let withGoods = inStudio.document(title: "", city: "Казань", rooms: Array(lived), furniture: true)
+check(settled.furniture > 0 && withGoods.sections.last?.title == "Мебель" && near(withGoods.totals.typical.total - fromList.totals.typical.total, settled.furniture), "с мебелью: \(withGoods.totals.typical.total)")
+check(fromList.assumptions?.contains { $0.hasPrefix("Не вошло: мебель и техника") } == true && withGoods.assumptions?.contains { $0.contains("мебель и техника") } == false, "что не вошло — сказано")
 
 // Откуда цены и чего нет — две строки под суммой.
 let ru = Locale(identifier: "ru_RU")

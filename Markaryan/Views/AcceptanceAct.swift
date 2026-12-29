@@ -28,6 +28,7 @@ struct AcceptanceActView: View {
     @State private var question: RoomAcceptance.SignQuestion?
     @State private var asking = false
     @State private var checking = false
+    @State private var sending = false
     @AppStorage("acceptance.renewed") private var renewedRaw = ""
 
     /// Акт по номеру: «Ждут вас», «Документы», платёж.
@@ -184,6 +185,7 @@ struct AcceptanceActView: View {
                 .buttonStyle(.plain)
             }
             if !lines.isEmpty { PaperLine(); remarks(lines, act) }
+            if lines.contains(where: { !$0.closed }) { PaperLine(); holding(act, lines) }
             PaperLine(strong: true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Итог").font(.subheadline).foregroundStyle(PaperTone.muted)
@@ -244,6 +246,33 @@ struct AcceptanceActView: View {
         .padding(.vertical, 12)
     }
 
+    /// Что исправить, к какому дню и сколько удержать до этого. Сумму предлагаем, меняет её человек.
+    private func holding(_ act: RoomAcceptanceAct, _ lines: [ActLine]) -> some View {
+        let open = lines.filter { !$0.closed }, due = open.compactMap(\.due).max(), sum = act.hold ?? store.suggestedHold(act)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: due.map { String(format: "Исправить до %@".tr, WorksWaiting.day($0)) } ?? "Исправить".tr).font(.subheadline).foregroundStyle(PaperTone.muted)
+                Spacer(minLength: 8)
+                Text(verbatim: "\(open.count)").font(.subheadline.weight(.semibold))
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Удержать до исправления").font(.subheadline).foregroundStyle(PaperTone.muted)
+                Spacer(minLength: 8)
+                if act.isSigned {
+                    Text(verbatim: (act.hold ?? 0) > 0 ? CalculationEngine.money(act.hold ?? 0) : "нет".tr).font(.subheadline.weight(.semibold))
+                } else {
+                    TextField(text: Binding(get: { sum.map { String(Int(min($0, 999_999_999))) } ?? "" }, set: { self.act?.hold = Double(String($0.filter(\.isNumber).prefix(9))) ?? 0 })) { Text("сумма").foregroundStyle(PaperTone.muted) }
+                        .keyboardType(.numberPad).multilineTextAlignment(.trailing).font(.body.weight(.semibold)).foregroundStyle(PaperTone.ink).frame(width: 120)
+                    Text(verbatim: CalculationEngine.currencySymbol).font(.body.weight(.semibold))
+                }
+            }
+            .frame(minHeight: 44)
+            if !act.isSigned, act.hold == nil, sum != nil { Text("Предложили по платежу этому мастеру: поменяйте, как договоритесь.").font(.footnote).foregroundStyle(PaperTone.muted) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 12)
+    }
+
     /// Место подписи на листе: пусто — распишитесь здесь, есть — сама подпись и время.
     private func signBox(_ name: String, data: Data?, at: Date?, waits: Bool, sign: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -274,23 +303,22 @@ struct AcceptanceActView: View {
 
     // MARK: Что дальше
 
-    /// Ближайший неоплаченный платёж этого мастера; нет его — раздел «Платежи».
-    private func payment(_ act: RoomAcceptanceAct) -> PaymentStage? {
-        let open = store.paymentLines.filter(\.isOpen).map(\.stage)
-        return open.first { !act.executor.isEmpty && ContractorKit.same($0.payee, act.executor) }
-    }
-
+    /// Ближайший платёж этого мастера; нет его — раздел «Платежи», а удержание осталось только на бумаге: об этом говорим.
     private func next(_ act: RoomAcceptanceAct) -> some View {
-        let stage = payment(act)
+        let line = store.actPayment(act), stage = line?.stage
+        let isPlaced = store.paymentStages.contains { $0.actIDs?.contains(act.id) == true }
         return VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Что дальше")
             MaketActionGroup {
                 MaketActionRow(symbol: "banknote", title: "Отметить оплату", detail: stage.map { $0.payee.isEmpty ? $0.title.tr : $0.title.tr + " · " + $0.payee } ?? "раздел «Платежи»", clip: "pay") {
-                    if let stage {
-                        store.attachAct(act.id, to: stage.id)
-                        open(.payment(stage.id))
+                    if let line {
+                        store.holdPayment(line, by: act)
+                        open(.payment(line.id))
                     } else { open(.payments) }
                 }
+            }
+            if line == nil, !isPlaced, (act.hold ?? 0) > 0 {
+                Text("Платежа этому мастеру нет, поэтому удержание записано только в акте.").captionStyle()
             }
         }
     }
@@ -299,7 +327,7 @@ struct AcceptanceActView: View {
 
     @ViewBuilder private func footer(_ act: RoomAcceptanceAct) -> some View {
         if act.signedByBoth {
-            PrimaryButton(title: "Отправить акт", icon: "paperplane.fill") { AcceptanceActPDF.share(act, store: store) }
+            PrimaryButton(title: sending ? "Готовим акт…" : "Отправить акт", icon: "paperplane.fill") { AcceptanceActPDF.share(act, store: store, busy: $sending) }.disabled(sending)
         } else if act.ownerSignature != nil {
             PrimaryButton(title: "Дать подписать мастеру", icon: "signature") { signing = .executor }
             Text("Передайте телефон мастеру — он распишется пальцем.").captionStyle().multilineTextAlignment(.center)
@@ -454,31 +482,55 @@ struct SignatureSheet: View {
     }
 }
 
-/// PDF акта приёмки: состав, итог, замечания с фото и подписи. Всегда светлый — как на печати.
-@MainActor enum AcceptanceActPDF {
-    /// «Отправить акт» — готовый файл; не получилось — говорим почему, а не молчим.
-    static func share(_ act: RoomAcceptanceAct, store: AppStore) {
-        guard let url = make(act: act, store: store) else {
-            HelperCenter.shared.failed(ActFileError.noSpace)
-            return
+/// Файлы приёмки рисуются в фоне: два десятка снимков — не мгновение, экран при этом живой.
+private enum ActFile {
+    @MainActor private static var isMaking = false
+
+    /// Готовый файл — в «Отправить»; не получилось — говорим почему, а не молчим. Второе нажатие второго файла не начинает.
+    @MainActor static func share(busy: Binding<Bool>? = nil, _ make: @escaping @MainActor () async -> URL?) {
+        guard !isMaking else { return }
+        isMaking = true
+        busy?.wrappedValue = true
+        Task {
+            let url = await make()
+            isMaking = false
+            busy?.wrappedValue = false
+            if let url { ContactActions.share([url]) } else { HelperCenter.shared.failed(ActFileError.noSpace) }
         }
-        ContactActions.share([url])
+    }
+
+    /// Снимок размера печати и снова в JPEG: иначе он ляжет в PDF без сжатия, и такой файл не отправить.
+    static func picture(_ file: URL) -> UIImage? {
+        ReelImages.downsample(file, maxPixel: 1200).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }.flatMap(UIImage.init(data:))
+    }
+}
+
+/// PDF акта приёмки: состав, итог, замечания с фото и подписи. Всегда светлый — как на печати.
+enum AcceptanceActPDF {
+    /// «Отправить акт». `busy` — кнопка, которая ждёт файл.
+    @MainActor static func share(_ act: RoomAcceptanceAct, store: AppStore, busy: Binding<Bool>? = nil) {
+        ActFile.share(busy: busy) { await make(act: act, store: store) }
     }
 
     /// Замечания — какими были в день подписи (`lines(of:)`). Без подписей файл так и называется: черновик. `object` — чей акт,
-    /// если открыт не этот объект («Выгрузить всё»): имя, адрес, замечания и фото берём у него. Файл у актов разных объектов
-    /// одной комнаты называется одинаково — забирать сразу.
-    static func make(act: RoomAcceptanceAct, store: AppStore, object: ProjectWorkspace? = nil) -> URL? {
+    /// если открыт не этот объект («Выгрузить всё»): имя, адрес, замечания и фото берём у него.
+    @MainActor static func make(act: RoomAcceptanceAct, store: AppStore, object: ProjectWorkspace? = nil) async -> URL? {
         let works = object.map { $0.works ?? ObjectWorks() } ?? store.objectWorks
         let photos = object?.projectPhotos ?? store.projectPhotos
         let place = object.flatMap { store.objectName($0.id) } ?? store.projectDisplayName
         let address = (object?.passport ?? store.passport).address
-        let lines = works.lines(of: act)
+        let rows = works.lines(of: act).map { line in
+            (line: line, shots: [line.before, line.after].compactMap { id in photos.first { $0.id == id }.flatMap(store.projectPhotoURL) })
+        }
+        return try? await SendRunner.background { draw(act, rows, place: place, address: address) }
+    }
+
+    private static func draw(_ act: RoomAcceptanceAct, _ rows: [(line: ActLine, shots: [URL])], place: String, address: String) -> URL? {
         let name = act.isSigned ? "Акт приёмки".tr : "Черновик акта".tr
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         let margin: CGFloat = 40
         let safe = act.room.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent([name, safe].filter { !$0.isEmpty }.joined(separator: "-") + ".pdf")
+        let url = ExportFiles.url([name, safe].filter { !$0.isEmpty }.joined(separator: "-") + ".pdf")
         let ink = UIColor(Theme.paperInk), muted = UIColor(Theme.paperMuted)
         func attrs(_ size: CGFloat, _ weight: UIFont.Weight, _ color: UIColor) -> [NSAttributedString.Key: Any] {
             [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color]
@@ -505,16 +557,19 @@ struct SignatureSheet: View {
                 draw(String(format: "Мастер: %@".tr, act.executor.isEmpty ? "—" : act.executor), &y)
                 draw(String(format: "Проверено пунктов: %lld, в порядке: %lld".tr, act.checked, act.passed), &y)
                 draw(act.verdict, &y, weight: .semibold, height: 36)
+                if let hold = act.hold, hold > 0, rows.contains(where: { !$0.line.closed }) {
+                    draw(String(format: "Удержать до исправления замечаний: %@".tr, CalculationEngine.money(hold)), &y, weight: .semibold)
+                }
                 y += 6
-                for line in lines {
+                for (line, shots) in rows {
                     if y > page.height - 260 { context.beginPage(); y = margin }
                     draw(String(format: "Замечание %lld: %@".tr, line.number, line.title), &y, weight: .semibold)
                     let caption = line.caption(whole: act.roomID == nil)
                     if !caption.isEmpty { draw(caption, &y, size: 11, color: muted) }
                     var x = margin
-                    for id in [line.before, line.after].compactMap({ $0 }) {
-                        if let photo = photos.first(where: { $0.id == id }), let file = store.projectPhotoURL(photo),
-                           let image = UIImage(contentsOfFile: file.path) {
+                    for shot in shots {
+                        autoreleasepool {
+                            guard let image = ActFile.picture(shot) else { return }
                             let frame = CGRect(x: x, y: y, width: 150, height: 112)
                             context.cgContext.saveGState()
                             UIBezierPath(roundedRect: frame, cornerRadius: 6).addClip()
@@ -553,23 +608,19 @@ struct SignatureSheet: View {
 }
 
 /// «Список дефектов»: проверки с фото и нормами и замечания, записанные руками. Это не акт — подписей двух сторон в нём нет.
-@MainActor enum DefectListPDF {
-    static func share(checks: [AcceptanceCheck], remarks: [Remark]? = nil, store: AppStore) {
+enum DefectListPDF {
+    @MainActor static func share(checks: [AcceptanceCheck], remarks: [Remark]? = nil, store: AppStore) {
         let known = Set(checks.compactMap(\.remarkID))
         let own = (remarks ?? store.objectWorks.remarks).filter { !known.contains($0.id) }.sorted { $0.number < $1.number }
-        guard let url = pdf(checks: checks, remarks: own, store: store) else {
-            HelperCenter.shared.failed(ActFileError.noSpace)
-            return
-        }
-        ContactActions.share([url])
+        let rows = own.map { (remark: $0, place: [store.roomName(of: $0), $0.place].filter { !$0.isEmpty }.joined(separator: ", ")) }
+        let used = Set(checks.compactMap(\.photoID) + own.compactMap(\.beforePhoto))
+        let shots = Dictionary(store.projectPhotos.filter { used.contains($0.id) }.compactMap { photo in store.projectPhotoURL(photo).map { (photo.id, $0) } }) { first, _ in first }
+        let object = store.projectDisplayName
+        let head = [store.inObject ? object : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · ")
+        ActFile.share { try? await SendRunner.background { pdf(checks, rows, shots, object: object, head: head) } }
     }
 
-    private static func image(_ id: UUID?, _ store: AppStore) -> UIImage? {
-        guard let photo = store.projectPhotos.first(where: { $0.id == id }), let url = store.projectPhotoURL(photo) else { return nil }
-        return UIImage(contentsOfFile: url.path)
-    }
-
-    private static func pdf(checks: [AcceptanceCheck], remarks: [Remark], store: AppStore) -> URL? {
+    private static func pdf(_ checks: [AcceptanceCheck], _ remarks: [(remark: Remark, place: String)], _ shots: [UUID: URL], object: String, head: String) -> URL? {
         let page = CGRect(x: 0, y: 0, width: 595, height: 842), m: CGFloat = 40
         let ink = Brand.markInk, muted = UIColor(Theme.Day.muted), danger = UIColor(Theme.Day.danger)
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
@@ -582,19 +633,21 @@ struct SignatureSheet: View {
                 (s as NSString).draw(in: CGRect(x: m, y: y, width: page.width - 2 * m, height: rect.height + 2), withAttributes: attrs)
                 y += rect.height + gap
             }
-            func picture(_ image: UIImage?) {
-                guard let image else { return }
-                let w = min(300, page.width - 2 * m), h = w * image.size.height / max(1, image.size.width)
-                if y + h > page.height - m { newPage() }
-                image.draw(in: CGRect(x: m, y: y, width: w, height: h))
-                y += h + 10
+            func picture(_ id: UUID?) {
+                autoreleasepool {
+                    guard let image = id.flatMap({ shots[$0] }).flatMap(ActFile.picture) else { return }
+                    let w = min(300, page.width - 2 * m), h = w * image.size.height / max(1, image.size.width)
+                    if y + h > page.height - m { newPage() }
+                    image.draw(in: CGRect(x: m, y: y, width: w, height: h))
+                    y += h + 10
+                }
             }
             newPage()
             text("Список замечаний".tr, .boldSystemFont(ofSize: 20))
-            text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), muted, gap: 12)
+            text(head, .systemFont(ofSize: 11), muted, gap: 12)
             // Номера строк, которые ещё не исправлены: и проверки, и замечания, записанные руками.
             let bad: [Int] = checks.enumerated().filter { $0.element.isOpen }.map { $0.offset + 1 }
-            let open: [Int] = remarks.enumerated().filter { !$0.element.isClosed }.map { checks.count + $0.offset + 1 }
+            let open: [Int] = remarks.enumerated().filter { !$0.element.remark.isClosed }.map { checks.count + $0.offset + 1 }
             let numbers = bad + open
             text(String(format: "Проверок: %lld. Замечаний: %lld. В норме: %lld.".tr, checks.count, numbers.count, checks.filter(\.ok).count), .systemFont(ofSize: 11), gap: 14)
             for (i, c) in checks.enumerated() {
@@ -602,15 +655,15 @@ struct SignatureSheet: View {
                 if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : danger) }
                 text(c.detail.tr, .systemFont(ofSize: 10.5))
                 if !c.norm.isEmpty { text(String(format: "Норма (справочно): %@".tr, c.norm.tr), .italicSystemFont(ofSize: 9.5), muted) }
-                picture(image(c.photoID, store))
+                picture(c.photoID)
                 y += 6
             }
-            for (i, remark) in remarks.enumerated() {
-                let place = [store.roomName(of: remark), remark.place].filter { !$0.isEmpty }.joined(separator: ", ")
+            for (i, row) in remarks.enumerated() {
+                let remark = row.remark, place = row.place
                 let state = (remark.isClosed ? "исправлено" : "Замечание").tr
                 text("\(checks.count + i + 1). " + [place, remark.title].filter { !$0.isEmpty }.joined(separator: ": ") + " — " + state, .boldSystemFont(ofSize: 11.5), remark.isClosed ? ink : danger)
                 if !remark.detail.isEmpty { text(remark.detail, .systemFont(ofSize: 10.5)) }
-                picture(image(remark.beforePhoto, store))
+                picture(remark.beforePhoto)
                 y += 6
             }
             y += 10
@@ -628,8 +681,8 @@ struct SignatureSheet: View {
             text(String(format: "Подготовлено в приложении «%@»".tr, Brand.name), .systemFont(ofSize: 9), muted)
         }
         // «Ленина 5/1» — косая черта в имени файла стала бы папкой, и акт не сохранился бы.
-        let safe = String(store.projectDisplayName.components(separatedBy: CharacterSet(charactersIn: "/\\:\n")).joined(separator: "-").prefix(80))
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\("Список замечаний".tr) — \(safe.isEmpty ? Brand.name : safe).pdf")
+        let safe = String(object.components(separatedBy: CharacterSet(charactersIn: "/\\:\n")).joined(separator: "-").prefix(80))
+        let url = ExportFiles.url("\("Список замечаний".tr) — \(safe.isEmpty ? Brand.name : safe).pdf")
         do { try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return url } catch { return nil }
     }
 }

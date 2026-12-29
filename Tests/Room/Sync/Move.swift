@@ -23,10 +23,33 @@ private func photo(_ file: String, room: UUID? = nil, wall: Int? = nil) -> Proje
     ProjectPhoto(id: UUID(), createdAt: hour(0), caption: file, filename: file, roomID: room, wall: wall)
 }
 
+/// Мастер уехавшей работы записан и в новом объекте: ссылку ему можно дать сразу.
+private func crewMoves(_ from: ProjectWorkspace, _ to: ProjectWorkspace, cook: UUID, tile: UUID) {
+    var flat = from, house = to
+    let ivan = ObjectTeamMember(name: "Иван", phone: "+79001112233", shared: true), petr = ObjectTeamMember(name: "Пётр")
+    flat.team = [ivan, petr]
+    for index in flat.works!.handovers.indices { flat.works!.handovers[index].workerID = flat.works!.handovers[index].id == tile ? ivan.id : petr.id }
+    let start = flat
+    guard let move = RoomMove.perform(cook, from: &flat, to: &house, at: hour(10), copy: { $0 + "-копия" }) else { fatalError("FAIL: перенос с мастером") }
+    same(house.team?.map(\.name), ["Иван"], "Мастер плитки — в команде нового объекта")
+    check(house.team?.first?.shared == false, "…но телефон его людям нового объекта не открыт")
+    same(flat.team?.count, 2, "…и в прежнем остался")
+    guard move.undo(from: &house, to: &flat, at: hour(11), copy: { $0 + "-назад" }) != nil else { fatalError("FAIL: отмена с мастером") }
+    check((house.team ?? []).isEmpty && flat.team == start.team, "Отменили — уехал и мастер")
+    // Тот же человек уже записан там с этим телефоном.
+    var known = to
+    known.team = [ObjectTeamMember(name: "Иван Петров", phone: "+79001112233")]
+    var again = start
+    _ = RoomMove.perform(cook, from: &again, to: &known, at: hour(12), copy: { $0 + "-копия" })
+    same(known.team?.count, 1, "Второго Ивана не заводим")
+}
+
 func moveTests() {
     let cook = room("Кухня"), sleep = room("Спальня")
     let inCook = photo("кухня.jpg", room: cook.id, wall: 1), inSleep = photo("спальня.jpg", room: sleep.id), general = photo("общее.jpg")
-    let reported = photo("в-отчёте.jpg", room: cook.id), next = photo("дверь-в-спальню.jpg", room: sleep.id)
+    var reported = photo("в-отчёте.jpg", room: cook.id)
+    (reported.takenAt, reported.cables) = (hour(-2), [[0.1, 0.2, 0.3, 0.4]])
+    let next = photo("дверь-в-спальню.jpg", room: sleep.id)
 
     var flat = ProjectWorkspace()
     flat.floorPlans = [sleep, cook]
@@ -35,6 +58,10 @@ func moveTests() {
                   ProjectTask(title: "Позвонить в УК", createdAt: hour(0))]
     flat.projectPhotos = [inSleep, inCook, general, reported, next]
     flat.roomWorks = [cook.id.uuidString: RoomWorks(), sleep.id.uuidString: RoomWorks()]
+    // Плитка на стену кухни, работа на весь объект.
+    let wall = ObjectOwnWork.wall(1, of: cook, title: "Кабанчик", area: 8, cost: 16_000, code: "finish.tile.wall")
+    flat.priceSettings = ObjectPriceSettings()
+    flat.priceSettings?.ownWorks = [ObjectOwnWork(title: "Охрана", labor: 5_000), wall]
     var works = ObjectWorks()
     works.schedule = [WorkItem(title: "Плитка", place: "кухня", start: hour(1), end: hour(2)), WorkItem(title: "Обои", place: "спальня", start: hour(1), end: hour(2)),
                       WorkItem(title: "Привезут кухню", start: hour(1), end: hour(2), kind: .event), WorkItem(title: "Полы", start: hour(3), end: hour(4))]
@@ -70,6 +97,7 @@ func moveTests() {
     house.budgetItems = []
 
     let before = (flat: content(flat), house: content(house)), oldFlat = flat
+    crewMoves(flat, house, cook: cook.id, tile: tile)
     var copies: [String] = []
     func copied(_ file: String) -> String? { copies.append("копия-" + file); return copies.last }
 
@@ -98,6 +126,7 @@ func moveTests() {
     same(house.works?.handovers.map(\.id), [tile], "Сданное мастером ждёт хозяина там же, где сама работа")
     same(flat.works?.handovers.map(\.id), [paper], "…а сданное в других комнатах осталось")
     check(flat.roomWorks?[cook.id.uuidString] == nil && house.roomWorks?[cook.id.uuidString] != nil, "Работы комнаты для расчёта материалов — с ней")
+    check(flat.priceSettings?.ownWorks?.map(\.title) == ["Охрана"] && house.priceSettings?.ownWorks == [wall], "Плитка её стены — в смете нового объекта, общая работа — в прежней")
 
     same(flat.budgetItems.map(\.planned), [0, 900_000], "План комнаты уехал из бюджета прежнего объекта")
     check(flat.budgetItems[0].actual == 50_000 && house.budgetItems.map(\.planned) == [300_000] && house.budgetItems[0].actual == 0, "…а потраченное осталось там, где потратили")
@@ -107,7 +136,7 @@ func moveTests() {
     same(flat.projectPhotos.map(\.filename), ["спальня.jpg", "копия-в-отчёте.jpg", "дверь-в-спальню.jpg"], "Снимок в отчёте за день остался копией")
     check(Set(flat.projectPhotos.map(\.filename)).isDisjoint(with: house.projectPhotos.map(\.filename)), "Одного файла на два объекта нет")
     check(RoomMove.references(flat.works).subtracting(RoomMove.references(house.works)).contains(reported.id)
-        && flat.projectPhotos.contains { $0.id == reported.id && $0.roomID == nil }, "Отчёт по‑прежнему видит свой снимок")
+        && flat.projectPhotos.contains { $0.id == reported.id && $0.roomID == nil && $0.takenAt == reported.takenAt && $0.cables == reported.cables }, "Отчёт по‑прежнему видит свой снимок, с датой и проводами")
     same(house.projectPhotos.first { $0.id == inCook.id }?.wall, 1, "Стена у фото прежняя")
 
     // Общий объект: удалённая отсюда комната у соавтора не воскресает, а в новом объекте появляется у всех.
@@ -210,7 +239,13 @@ private func moneyTests(_ cook: FloorPlan, _ sleep: FloorPlan) {
     here.shops.put(found(primer, "lemana"))
     here.shops.put(found("чужое", "lemana"))
     there.shops.put(found(primer, "petrovich"))
+    let wallSource = ShoppingImportSource(key: "wall-\(cook.id.uuidString)-1", title: "Кухня · Стена Б")
+    here.merge([ShoppingSourceLine(name: "Кабанчик", quantity: 9, unit: "м²")], from: wallSource)
     here.handOver(room: cook.id, to: &there, now: hour(2))
+    check(here.items.isEmpty && there.items.contains { $0.contributions[wallSource.key] != nil } && there.sources.contains { $0.key == wallSource.key }, "Плитка её стены — тоже с ней")
+    var bare = there
+    check(bare.dropMissingRooms(existing: []) > 0 && !bare.items.contains { $0.contributions[wallSource.key] != nil }, "Комнаты нет — нет и плитки для её стены")
+    there.items.removeAll { $0.contributions[wallSource.key] != nil }
     same(there.shops.prices.map(\.shop.id).sorted(), ["lemana", "petrovich"], "Оплаченные цены магазинов — вместе с материалами комнаты")
     check(there.shops.prices.allSatisfy { $0.item == primer }, "…и только её материалов")
     same(there.items.count, 1, "Одинаковое — одной строкой")

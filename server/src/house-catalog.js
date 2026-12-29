@@ -46,6 +46,11 @@ export const CATALOG = [
   { code: 'eboiler', kind: 'material', name: 'Электрокотёл с обвязкой', unit: 'шт', base: 38000 },
   { code: 'septic', kind: 'material', name: 'Септик (станция очистки) на 4–6 человек', unit: 'шт', base: 145000 },
   { code: 'pump', kind: 'material', name: 'Скважинный насос с автоматикой и кессоном', unit: 'компл.', base: 65000 },
+  { code: 'lintel', kind: 'material', name: 'Перемычка железобетонная брусковая 120×140 мм', unit: 'м.п.', base: 480, t: 0.04 },
+  { code: 'stair', kind: 'material', name: 'Лестница деревянная на второй этаж с перилами, комплект', unit: 'шт', base: 130000, t: 0.3 },
+  { code: 'wood_oil', kind: 'material', name: 'Масло для дерева внутри дома, 2 слоя (материал на м²)', unit: 'м²', base: 250 },
+  { code: 'chimney', kind: 'material', name: 'Дымоход коаксиальный 60/100 для газового котла, комплект', unit: 'компл.', base: 6000 },
+  { code: 'vent_duct', kind: 'material', name: 'Вытяжной вентканал с вентилятором и выходом наружу, комплект', unit: 'компл.', base: 9000 },
   // стены: ещё популярные варианты
   { code: 'foamblock', kind: 'material', name: 'Пеноблок D600 стеновой', unit: 'м³', base: 5600, t: 0.6 },
   { code: 'keramzit_block', kind: 'material', name: 'Керамзитобетонный блок стеновой 390×190×188 мм', unit: 'м³', base: 6200, t: 1.1 },
@@ -176,6 +181,16 @@ export const CATALOG = [
   { code: 'w_sound_partitions', kind: 'work', name: 'Шумоизоляция перегородок: каркас, акустическая вата, гипсокартон (работа)', unit: 'м²', base: 900 },
   { code: 'w_sound_floor', kind: 'work', name: 'Шумоизоляция перекрытий — «плавающий пол» под стяжку (работа)', unit: 'м²', base: 280 },
   { code: 'w_roof_insulation', kind: 'work', name: 'Утепление кровли (мансарды) по стропилам с пароизоляцией (работа)', unit: 'м²', base: 650 },
+  { code: 'w_dig_shift', kind: 'work', name: 'Разработка грунта экскаватором, смена', unit: 'смена', base: 22000 },
+  { code: 'w_blind_area', kind: 'work', name: 'Устройство бетонной отмостки с сеткой (работа)', unit: 'м²', base: 1200 },
+  { code: 'w_lintel', kind: 'work', name: 'Устройство перемычек над окнами и дверями (работа)', unit: 'м.п.', base: 900 },
+  { code: 'w_stair_mono', kind: 'work', name: 'Лестница монолитная бетонная: опалубка, армирование, заливка (работа)', unit: 'шт', base: 60000 },
+  { code: 'w_stair_wood', kind: 'work', name: 'Лестница черновая деревянная (работа)', unit: 'шт', base: 25000 },
+  { code: 'w_stair', kind: 'work', name: 'Монтаж деревянной лестницы с перилами (работа)', unit: 'шт', base: 45000 },
+  { code: 'w_gkl', kind: 'work', name: 'Обшивка стен гипсокартоном по каркасу (работа)', unit: 'м²', base: 600 },
+  { code: 'w_wood_finish', kind: 'work', name: 'Шлифовка и покрытие маслом деревянных стен (работа)', unit: 'м²', base: 1400 },
+  { code: 'w_chimney', kind: 'work', name: 'Монтаж дымохода газового котла (работа)', unit: 'компл.', base: 7000 },
+  { code: 'w_vent', kind: 'work', name: 'Монтаж вытяжной вентиляции санузла или кухни (работа)', unit: 'шт', base: 6500 },
 
   // ---- machines and delivery (hire as it is really sold: shift / trip) ----
   { code: 'm_excavator', kind: 'machine', name: 'Аренда экскаватора‑погрузчика с оператором', unit: 'смена', base: 22000 },
@@ -186,9 +201,18 @@ export const CATALOG = [
   { code: 'd_long', kind: 'delivery', name: 'Доставка длинномером (металл, пиломатериал)', unit: 'рейс', base: 10000, cap: 10 },
   { code: 'd_manip', kind: 'delivery', name: 'Доставка манипулятором с разгрузкой (поддоны)', unit: 'рейс', base: 9500, cap: 10 },
   { code: 'd_van', kind: 'delivery', name: 'Доставка «газелью» (отделка, мелочь)', unit: 'рейс', base: 3500, cap: 1.5 },
+  { code: 'd_soil', kind: 'delivery', name: 'Вывоз грунта самосвалом 20 т с приёмом', unit: 'рейс', base: 12000, cap: 20 },
+  { code: 'd_trash', kind: 'delivery', name: 'Вывоз строительного мусора контейнером 8 м³', unit: 'рейс', base: 11000 },
 ];
 
 export const BY_CODE = new Map(CATALOG.map((item) => [item.code, item]));
+
+/** Процент от работ, материалов, техники и доставки: договорной, на рынке его не ищут, поэтому он не в каталоге цен. */
+export const OVERHEAD = {
+  pct: 20, section: 'Организация стройки', name: 'Организация стройки: прораб, накладные и прибыль подрядчика',
+  basis: 'Процент от всех строк выше. Обычно 15–20 %. Если нанимаете бригады сами — уберите строку',
+  note: 'Договорной процент: 1 % от работ, материалов, техники и доставки',
+};
 
 // ---- regional coefficients (guide, January 2026) ----
 // Used only where a city has no collected prices yet: the base guide above is a Moscow level, labour in other cities is

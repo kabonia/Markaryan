@@ -51,6 +51,8 @@ test('metal: canopy, frame building and fence — steel by the metre of every pr
   assert.ok(hangar.sections.find((s) => s.title === 'Техника и доставка').items.some((i) => i.name.includes('автокрана')));
   const fence = metal.estimate({ type: 'fence', length: 50, height: 2, filling: 'profwall', gates: 1, wickets: 1, city: 'Сочи' });
   assert.equal(fence.sections.find((s) => s.title === 'Забор').items[0].quantity, 50);
+  assert.equal(metal.cleanParams({ type: 'fence', length: 260 }).length, 260);
+  assert.equal(metal.cleanParams({ type: 'hangar', length: 260 }).length, 200);
   for (const r of [canopy, hangar, fence]) {
     const sum = r.sections.reduce((t, s) => t + s.works.typical + s.materials.typical + s.machines.typical, 0);
     const t = r.totals.typical;
@@ -225,7 +227,7 @@ test('metal: the region sets the guide where a city has no prices, exactly as in
   const types = [canopy, { type: 'hangar', length: 24, width: 12, height: 6, gates: 1, floor: true }, { type: 'fence', length: 50, height: 2, gates: 1, wickets: 1 }];
   // Коэффициенты строк: работы, техника и доставка — первый, материалы — второй.
   const factors = (r) => {
-    const items = r.sections.flatMap((s) => s.items);
+    const items = r.sections.filter((s) => s.title !== 'Организация стройки').flatMap((s) => s.items);
     return { labor: [...new Set(items.map((i) => i.price.regional))], materials: [...new Set(items.flatMap((i) => i.materials.map((m) => m.price.regional)))] };
   };
   const khimki = { city: 'Химки', region: 'Московская область' };

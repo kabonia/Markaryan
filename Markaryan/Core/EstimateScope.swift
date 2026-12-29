@@ -118,6 +118,7 @@ struct ScopeAmount: Equatable {
     static func + (a: ScopeAmount, b: ScopeAmount) -> ScopeAmount { ScopeAmount(low: a.low + b.low, typical: a.typical + b.typical, high: a.high + b.high) }
     static func += (a: inout ScopeAmount, b: ScopeAmount) { a = a + b }
     static func - (a: ScopeAmount, b: ScopeAmount) -> ScopeAmount { ScopeAmount(low: a.low - b.low, typical: a.typical - b.typical, high: a.high - b.high) }
+    static func * (a: ScopeAmount, k: Double) -> ScopeAmount { ScopeAmount(low: a.low * k, typical: a.typical * k, high: a.high * k) }
     /// Вычитание без ухода в минус.
     func minus(_ b: ScopeAmount) -> ScopeAmount { ScopeAmount(low: max(low - b.low, 0), typical: max(typical - b.typical, 0), high: max(high - b.high, 0)) }
 }
@@ -138,6 +139,10 @@ struct ScopeItem: Equatable {
     var machines = ScopeAmount()
     /// Позицию добавила проверка аудитора, в документах её не было.
     var added = false
+    /// Строка-процент («Организация стройки», 20 %): идёт вслед за остальными строками сметы.
+    var percent = 0.0
+    /// Своя строка человека: в процент не входит.
+    var own = false
 
     /// Прямая стоимость позиции: работа, материалы и техника.
     var direct: Double { labor.typical + materials.typical + machines.typical }
@@ -289,6 +294,13 @@ enum EstimateScopeMath {
         items.reduce(0) { $0 + ($1.kind == .delivery ? $1.labor[b] : 0) }
     }
 
+    /// На сколько уменьшится строка-процент, когда убраны позиции `out`.
+    static func percentCut(_ line: ScopeItem, _ items: [ScopeItem], _ out: Set<String>) -> ScopeAmount {
+        items.reduce(into: ScopeAmount()) { sum, item in
+            if item.percent == 0, !item.own, out.contains(item.key) { sum += (item.labor + item.materials + item.machines) * (line.percent / 100) }
+        }
+    }
+
     private static func band(_ b: ScopeBand, _ base: ScopeBase, _ items: [ScopeItem], _ out: Set<String>, _ tax: ScopeTax) -> ScopeTotals {
         var removed = ScopeShift()
         for item in items where out.contains(item.key) {
@@ -296,6 +308,7 @@ enum EstimateScopeMath {
             removed.materials += item.materials
             removed.machines += item.machines
         }
+        for item in items where item.percent > 0 && !out.contains(item.key) { removed.works += percentCut(item, items, out) }
         return moved(b, base, removed.negated, trips: trips(items, b), tax)
     }
 
@@ -377,6 +390,10 @@ enum EstimateScopeMath {
             sums.materials += item.materials
             sums.machines += item.machines
             result.removed[item.section] = sums
+        }
+        for item in items where item.percent > 0 && !out.contains(item.key) {
+            let cut = percentCut(item, items, out)
+            if cut != .zero { result.removed[item.section, default: ScopeSectionSums()].works += cut }
         }
         return result
     }

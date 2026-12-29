@@ -9,7 +9,11 @@ import SwiftUI
 /// Один магазин и несколько: сумма, сколько позиций есть, и разница на одних и тех же позициях. Касание — что раскладываем.
 struct ShopAnswerCard: View {
     let advice: ShopAdvice
+    /// Где эти магазины; nil — карта их не нашла: про дорогу молчим.
+    var roads: ShopRoads? = nil
     @Binding var variant: ShopVariant
+    /// Открыть маршрут по выбранному варианту в Картах.
+    var route: (() -> Void)? = nil
 
     private var isChoice: Bool { advice.one != nil && advice.many != nil }
 
@@ -24,7 +28,15 @@ struct ShopAnswerCard: View {
                 ShopOption(caption: advice.lowest ? "По самым низким ценам" : "В нескольких магазинах — дешевле", name: ShopWords.shops(many.parts.count),
                            plan: many, count: advice.count, on: isChoice ? variant == .many : nil) { pick(.many) }
             }
-            if let difference { Text(verbatim: difference).font(.headline.weight(.semibold)).foregroundStyle(Theme.accent) }
+            if let line = lead ?? difference { Text(verbatim: line).font(.headline.weight(.semibold)).foregroundStyle(Theme.accent) }
+            if let road { Text(verbatim: road).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted) }
+            if let route {
+                Button { Haptics.tap(); route() } label: {
+                    Label("Маршрут", systemImage: "arrow.triangle.turn.up.right.diamond").font(.body.weight(.semibold)).foregroundStyle(Theme.onHero)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
             if let warning { Label(warning, systemImage: "exclamationmark.triangle").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning) }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -40,6 +52,21 @@ struct ShopAnswerCard: View {
     private func caption(_ one: ShopAdvice.One) -> String {
         if advice.many == nil { return "Выгоднее всего — в одном магазине" }
         return one.rivals > 0 ? "В одном магазине дешевле всего" : "Больше всего позиций в одном магазине"
+    }
+
+    /// Выбран один магазин: на сколько он дешевле других, если купить в них то же самое.
+    private var lead: String? {
+        guard advice.many == nil || variant == .one, let lead = advice.lead else { return nil }
+        if lead.to - lead.from < 1 { return String(format: "Дешевле, чем %@, на %@".tr, lead.next.title, ShopWords.money(lead.from)) }
+        return String(format: "Дешевле других на %@ — %@".tr, ShopWords.money(lead.from), ShopWords.money(lead.to))
+    }
+
+    /// Дорога выбранного варианта; для нескольких магазинов — что остаётся от выгоды после лишних километров.
+    private var road: String? {
+        guard let roads, let plan = (variant == .one ? advice.one?.plan ?? advice.many : advice.many ?? advice.one?.plan), let way = roads.cost(plan), way.km >= 1 else { return nil }
+        let line = String(format: "Дорога ≈ %lld км, это ≈ %@".tr, Int(way.km.rounded()), ShopWords.money(way.money))
+        guard variant == .many || advice.one == nil, let both = advice.way(roads), both.net >= 1, both.many > both.one else { return line }
+        return line + ". " + String(format: "С её вычетом выгода — %@".tr, ShopWords.money(both.net))
     }
 
     /// Разницу считаем на позициях, которые есть в обоих вариантах: суммы сверху — за разное число позиций.

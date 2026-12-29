@@ -19,6 +19,8 @@ struct ObjectPerson: Codable, Equatable, Identifiable {
     var joinedAt: Date?
     /// Когда его приложение последний раз обращалось к объекту.
     var seenAt: Date?
+    /// До какого дня открыт доступ; nil — без срока.
+    var until: Date? = nil
 
     /// Имя для списка: свой экран зовёт человека «Вы».
     var shownName: String {
@@ -33,6 +35,10 @@ struct OpenLink: Codable, Equatable, Identifiable {
     enum Kind: Equatable {
         /// Подрядчику по договору: работы, задачи и его платежи.
         case contractor
+        /// Дизайнеру: комнаты, планы и материалы.
+        case designer
+        /// Наклейка на щиток: что внутри стен и чем отделано.
+        case passport
         /// Мастеру: только его работы.
         case master(String)
         /// Объём работ по смете, без цен.
@@ -40,8 +46,12 @@ struct OpenLink: Codable, Equatable, Identifiable {
         /// Сводка прежней версии: для кого она, не записано.
         case summary
         case walk
+        /// «Пусть выберет семья»: варианты дизайна и сердечки.
+        case vote
         case model
         case prices
+        /// Предложение заказчику с ценой и подписью.
+        case proposal
         /// «Ссылка мастеру»: свои работы, и он присылает фото и отчёты.
         case crew(String)
         /// Сервер новее приложения: вид ссылки ему известен, нам — ещё нет.
@@ -64,6 +74,8 @@ struct OpenLink: Codable, Equatable, Identifiable {
     var createdAt: Date?
     /// До какого дня открывается; nil — без срока.
     var until: Date?
+    /// Дольше этого дня ссылка не живёт, как ни продлевай; nil — предела нет (или его не назвал прежний сервер).
+    var last: Date? = nil
     /// Сколько раз открывали; nil — у старой ссылки не считали.
     var opens: Int?
     var openedAt: Date?
@@ -76,6 +88,8 @@ struct OpenLink: Codable, Equatable, Identifiable {
     var boundHere = false
     /// Сервер, на котором она живёт (если серверов два).
     var host: String?
+    /// Сервер умеет закрыть её в названный день.
+    var limits: Bool? = nil
 
     var id: String { key }
 
@@ -87,11 +101,15 @@ struct OpenLink: Codable, Equatable, Identifiable {
             case "": return .summary
             case Self.contractor: return .contractor
             case Self.estimate: return .estimate
+            case Self.designer: return .designer
             default: return .master(who)
             }
         case "walk": return .walk
+        case "vote": return .vote
         case "model": return .model
         case "prices": return .prices
+        case "passport": return .passport
+        case "proposal": return .proposal
         case "crew": return .crew(who.isEmpty ? title : who)
         default: return .other
         }
@@ -100,17 +118,22 @@ struct OpenLink: Codable, Equatable, Identifiable {
     /// Значения `to`, которые приложение шлёт при создании ссылки (остальное — имя мастера).
     static let contractor = "contractor"
     static let estimate = "estimate"
+    static let designer = "designer"
 
     /// Строка списка: кому или что.
     var name: String {
         switch kind {
         case .contractor: return "Подрядчику".tr
+        case .designer: return "Дизайнеру".tr
+        case .passport: return "Наклейка на щиток".tr
         case .master(let who), .crew(let who): return who.isEmpty ? "Мастеру".tr : String(format: "Мастеру: %@".tr, who)
         case .estimate: return "Список работ без цен".tr
         case .summary: return "Сводка по объекту".tr
         case .walk: return "Прогулка".tr
+        case .vote: return "Выбор семьи".tr
         case .model: return "Модель в 3D".tr
         case .prices: return "Запрос цен".tr
+        case .proposal: return "Предложение заказчику".tr
         case .other: return title.isEmpty ? "Ссылка".tr : title
         }
     }
@@ -119,13 +142,17 @@ struct OpenLink: Codable, Equatable, Identifiable {
     var sees: String {
         switch kind {
         case .contractor: return "Видит работы, задачи и платежи по договору. Бюджета и трат там нет.".tr
+        case .designer: return "Видит комнаты, планы и материалы. Денег там нет.".tr
+        case .passport: return "Видно, что внутри стен и чем отделано. Адреса, имён и денег там нет.".tr
         case .master: return "Видит только свои работы. Денег там нет.".tr
         case .crew: return "Видит только свои работы, присылает фото и отчёты. Денег там нет.".tr
         case .estimate: return "Видит работы и объёмы. Цен там нет.".tr
         case .summary: return "Видит комнаты и список работ. Что именно — откройте и посмотрите.".tr
         case .walk: return "Видит рендеры комнат. Размеров и денег там нет.".tr
+        case .vote: return "Видит варианты дизайна с примерной ценой и ставит сердечки.".tr
         case .model: return "Видит модель и может её скачать. Денег там нет.".tr
         case .prices: return "Видит список работ и объёмы. Ваших цен там нет.".tr
+        case .proposal: return "Видит цену, сроки, платежи и комнату в 3D. Расчёта и наценки там нет.".tr
         case .other: return "Только смотрит, ничего не меняет.".tr
         }
     }
@@ -160,9 +187,9 @@ struct AccessSnapshot: Codable, Equatable {
     var othersCount: Int { detailed ? others.count : max(0, (count ?? 1) - 1) }
 }
 
-/// Доступ к объекту закончился: хозяин закрыл его мне, всем, или объекта на сервере больше нет.
+/// Доступ к объекту закончился: хозяин закрыл его мне, всем, вышел названный день, или объекта на сервере больше нет.
 struct LostAccess: Codable, Equatable {
-    enum Reason: String, Codable { case removed, closed, gone }
+    enum Reason: String, Codable { case removed, closed, expired, gone }
     var reason: Reason
     var at: Date
     var code: String
@@ -174,11 +201,16 @@ struct LostAccess: Codable, Equatable {
     /// Заголовок и пояснение — в окне и на экране.
     var title: String {
         if owner { return "Код больше не работает".tr }
-        return reason == .gone ? "Общий доступ закончился".tr : "Хозяин закрыл доступ".tr
+        switch reason {
+        case .removed, .closed: return "Хозяин закрыл доступ".tr
+        case .expired: return "Время доступа вышло".tr
+        case .gone: return "Общий доступ закончился".tr
+        }
     }
 
     func text(object name: String) -> String {
         if owner { return String(format: "Объект «%@» у вас, но другие больше не видят изменений. Пригласите их заново.".tr, name) }
+        if reason == .expired { return String(format: "Попросите у хозяина новый код — и объект «%@» снова откроется. Всё, что в нём было, осталось на этом iPhone.".tr, name) }
         return String(format: "Объект «%@» больше не обновляется, и ваших правок хозяин не увидит. Всё, что в нём было, осталось на этом iPhone — эту копию видите только вы.".tr, name)
     }
 }
@@ -223,6 +255,8 @@ struct ClosedAccess: Codable, Equatable, Identifiable {
 enum AccessRefusal: Equatable {
     /// Хозяин закрыл доступ мне; всем; объекта с таким кодом нет.
     case removed, closed, gone
+    /// Доступ был до названного дня, и день прошёл.
+    case expired
     /// Код сменили, а я ещё не участник.
     case codeChanged
     /// Код верный, но этой установки среди участников нет (новый телефон без переноса).
@@ -234,6 +268,8 @@ enum AccessRefusal: Equatable {
     case unknownPerson
     /// Прежний сервер: такого запроса он не знает.
     case notSupported
+    /// Объект перерос предел сервера.
+    case tooBig
     /// Занят или не отвечает — повторить позже.
     case busy
     case other
@@ -241,7 +277,7 @@ enum AccessRefusal: Equatable {
     /// Причину новый сервер называет сам (`code`); прежний отличает только кодом ответа и текстом.
     static func read(status: Int, json: [String: Any]) -> AccessRefusal {
         switch json["code"] as? String {
-        case "removed": return .removed
+        case "removed": return json["why"] as? String == "expired" ? .expired : .removed
         case "closed": return .closed
         case "not_found": return .gone
         case "code_changed": return .codeChanged
@@ -252,6 +288,7 @@ enum AccessRefusal: Equatable {
         default: break
         }
         if status == 429 || status >= 500 || status == 0 { return .busy }
+        if status == 413 { return .tooBig }
         let text = json["error"] as? String ?? ""
         if status == 404 { return text.contains("кодом") || text.contains("код объекта") ? .gone : .notSupported }
         if status == 403, text.contains("по коду") { return .notMember }
@@ -263,6 +300,7 @@ enum AccessRefusal: Equatable {
         switch self {
         case .removed: return .removed
         case .closed: return .closed
+        case .expired: return .expired
         case .gone, .codeChanged, .otherObject: return .gone
         default: return nil
         }
@@ -288,6 +326,8 @@ struct AccessBook: Codable, Equatable {
     var parted: [String: Date] = [:]
     /// Последняя смета объекта: сумма и дата — у кого бы ни лежал её файл (SharedObject.swift).
     var estimates: [String: EstimateNote] = [:]
+    /// Сроки, которые соблюдает этот iPhone: сервер прежней версии сам не закроет.
+    var terms: [LocalTerm] = []
 
     init() {}
 
@@ -300,6 +340,7 @@ struct AccessBook: Codable, Equatable {
         lost = (try? box.decode([String: LostAccess].self, forKey: .lost)) ?? [:]
         parted = (try? box.decode([String: Date].self, forKey: .parted)) ?? [:]
         estimates = (try? box.decode([String: EstimateNote].self, forKey: .estimates)) ?? [:]
+        terms = (try? box.decode([LocalTerm].self, forKey: .terms)) ?? []
     }
 
     /// Поставить в очередь. То же самое второй раз не ставится; «всем» забирает с собой людей и ссылки этого объекта.
@@ -347,6 +388,21 @@ struct AccessBook: Codable, Equatable {
         lists[object.uuidString] = list
     }
 
+    // MARK: Сроки
+
+    /// Срок соблюдает этот iPhone; nil — снят.
+    mutating func keep(_ term: LocalTerm?, target: String) {
+        terms.removeAll { $0.target == target }
+        if let term { terms.append(term) }
+    }
+
+    /// День прошёл: кого закрыть. Второй раз не вернутся.
+    mutating func due(now: Date = Date()) -> [AccessClosing] {
+        let over = terms.filter { $0.until <= now }
+        terms.removeAll { $0.until <= now }
+        return over.map { AccessClosing(kind: $0.kind, object: $0.object, target: $0.target, title: $0.title, host: $0.host) }
+    }
+
     /// Ждёт ли этот человек или ссылка закрытия.
     func waiting(_ target: String, object: UUID) -> AccessClosing? {
         closings.first { $0.object == object && ($0.target == target || $0.kind == .everyone) }
@@ -364,10 +420,10 @@ enum ObjectPeople {
         switch refusal {
         case .busy: return .wait
         // Объекта на сервере уже нет, человек уже вышел, нас самих там нет — закрывать нечего: доступа и так нет.
-        case .removed, .closed, .gone, .codeChanged, .notMember, .unknownPerson, .otherObject: return .done
+        case .removed, .closed, .gone, .expired, .codeChanged, .notMember, .unknownPerson, .otherObject: return .done
         // Прежний сервер закрывает только всем сразу; его «не знаю такого» про ссылки «всем» не мешает.
         case .notSupported: return kind == .everyone || kind == .leave ? .done : .refused
-        case .notOwner, .other: return .refused
+        case .notOwner, .tooBig, .other: return .refused
         }
     }
 
@@ -387,7 +443,7 @@ enum ObjectPeople {
         return list.compactMap { item in
             guard let id = item["id"] as? String, !id.isEmpty else { return nil }
             return ObjectPerson(id: id, name: item["name"] as? String ?? "", owner: item["owner"] as? Bool ?? false,
-                                me: item["me"] as? Bool ?? false, joinedAt: date(item["joinedAt"]), seenAt: date(item["seenAt"]))
+                                me: item["me"] as? Bool ?? false, joinedAt: date(item["joinedAt"]), seenAt: date(item["seenAt"]), until: date(item["until"]))
         }
     }
 
@@ -408,11 +464,13 @@ enum ObjectPeople {
             link.canClose = item["canClose"] as? Bool ?? false
             link.createdAt = date(item["createdAt"])
             link.until = date(item["until"])
+            link.last = date(item["last"])
             link.opens = (item["opens"] as? NSNumber)?.intValue
             link.openedAt = date(item["openedAt"])
             link.bids = (item["bids"] as? NSNumber)?.intValue
             link.chosen = item["chosen"] as? Bool ?? false
             link.url = item["url"] as? String
+            link.limits = item["limits"] as? Bool ?? false
             link.host = host
             return link
         }
@@ -539,12 +597,5 @@ enum ObjectPeople {
         }
         if let bids = link.bids, bids > 0 { parts.append(String(format: "предложений: %lld".tr, bids)) }
         return parts.joined(separator: " · ")
-    }
-
-    /// Приглашение по коду: где взять приложение, куда нажать и код.
-    static func invitation(object: String, code: String, app: String) -> String {
-        [String(format: "Приглашаю вас в объект «%@».".tr, object),
-         String(format: "1. Скачайте %@ в App Store.".tr, app),
-         String(format: "2. Нажмите название объекта вверху → «Открыть по коду» → введите код %@".tr, code)].joined(separator: "\n")
     }
 }

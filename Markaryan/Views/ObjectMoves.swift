@@ -170,7 +170,7 @@ struct PlanSaveWhereSheet: View {
                 ObjectChoiceList { save(to: store.object(for: $0)) }
                 VStack(spacing: 6) {
                     MaketButton(title: "Оставить без объекта", icon: "tray", primary: false, fill: true) { dismiss() }
-                    Text("Найдёте в «Мои объекты» → «Без объекта». Перенести можно в любой момент.")
+                    Text("Найдёте на «Объектах» — карточка «Без объекта». Перенести можно в любой момент.")
                         .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
@@ -208,14 +208,14 @@ struct LooseWorkPage: View {
                 if contents.isEmpty {
                     MaketEmptyState(clip: "archive", title: "Здесь пока пусто", text: "Снимайте и считайте, не заводя объект: сделанное ляжет сюда.")
                 } else {
-                    Text("Сделано, пока объект не был выбран.").captionStyle()
+                    Text(ObjectKeeper.shared.on ? "Сделано, пока объект не был выбран. Хранится только на этом iPhone." : "Сделано, пока объект не был выбран.").captionStyle()
                     list(contents)
                 }
                 MaketActionGroup {
                     MaketActionRow(symbol: "tray", title: "Работать без объекта", detail: "новое тоже будет сохраняться сюда",
                                    value: store.inObject ? nil : "Сейчас", valueKind: .accent) {
                         store.workWithoutObject()
-                        AppNavigator.shared.go(.tab(.home))
+                        AppNavigator.shared.go(.tab(.objects))
                     }
                 }
             }
@@ -368,7 +368,7 @@ private struct LooseMovePartsStep: View {
         guard let moved else { Haptics.warning(); failed = true; return }
         let name = self.name, store = self.store
         Task { @MainActor in
-            await AppNavigator.shared.go(.tab(.home)).value
+            await AppNavigator.shared.go(.tab(.objects)).value
             UndoCenter.shared.offer(String(format: "Перенесли в «%@»".tr, name)) { store.undoLooseMove(moved) }
         }
     }

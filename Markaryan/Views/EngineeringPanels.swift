@@ -205,8 +205,16 @@ enum EngText {
         let room = plan.room(issue.roomID)
         var parts: [String] = []
         if let room { parts.append(room.name.tr) }
-        if !issue.detail.isEmpty && issue.detail != room?.name { parts.append(issue.detail) }
+        if !issue.detail.isEmpty && issue.detail != room?.name { parts.append(detail(issue, plan)) }
         return parts.joined(separator: " · ")
+    }
+
+    /// Подробность собрана по‑русски, для чертежей: линию, УЗО и единицы называем на языке приложения.
+    private static func detail(_ issue: EngIssue, _ plan: EngineeringPlan) -> String {
+        if let target = issue.target, target.hasPrefix("rcd-"), let number = Int(target.dropFirst(4)) { return String(format: "УЗО %ld".tr, number) }
+        guard !AppLanguage.isRussian, let circuit = plan.panel?.circuits.first(where: { issue.detail.hasPrefix("\($0.number). " + $0.title) }) else { return issue.detail }
+        let rest = issue.detail.dropFirst("\(circuit.number). \(circuit.title)".count)
+        return "\(circuit.number). " + Self.circuit(circuit) + rest.replacingOccurrences(of: "мм²", with: "mm²").replacingOccurrences(of: " А)", with: " A)")
     }
 
     /// « · УЗО 1 · 30 мА», « · дифавтомат 30 мА», « · GFCI», « · AFCI» — переведено.
@@ -472,6 +480,9 @@ struct EngineeringPanelPane: View {
     var title = ""
     /// Автомат под пальцем: его комнаты подсвечены на плане.
     @Binding var picked: PanelStrip.Kind?
+    /// «Щиток на фото» и «Не выбьет ли».
+    var onPhoto: (() -> Void)? = nil
+    var onLoad: (() -> Void)? = nil
 
     var body: some View {
         if let panel = plan.panel {
@@ -479,6 +490,12 @@ struct EngineeringPanelPane: View {
                 PanelStripView(panel: panel, picked: $picked)
                 answer(panel)
                 MaketActionGroup {
+                    if let onPhoto {
+                        MaketActionRow(symbol: "camera", title: "Щиток на фото", detail: "пропал свет — покажем, какой поднять", separator: true, action: onPhoto)
+                    }
+                    if let onLoad {
+                        MaketActionRow(symbol: "powerplug", title: "Не выбьет ли?", detail: "что можно включить вместе", separator: true, action: onLoad)
+                    }
                     MaketActionRow(symbol: "printer", title: panel.standard == .us ? "Список линий на дверцу" : "Наклейки на щиток",
                                    detail: panel.standard == .us ? "распечатать и наклеить" : "распечатать подписи в размер автоматов") { print(panel) }
                 }
@@ -727,13 +744,13 @@ struct EngineeringLintPane: View {
                 Label("Замечаний нет: схему можно отдавать мастерам", systemImage: "checkmark.seal.fill")
                     .font(.headline).foregroundStyle(Theme.success)
             }
-            if !review.yours.isEmpty {
-                section("Решить вам", review.yours, note: nil)
-            }
+            let mine = review.yours.filter { $0.severity != .note }, tips = review.yours.filter { $0.severity == .note }
+            if !mine.isEmpty { section("Решить вам", mine, note: nil) }
             if !review.masters.isEmpty {
                 section("Учтёт мастер", review.masters, note: "уже есть в листах мастеру")
                 if !demo { sendButtons }
             }
+            if !tips.isEmpty { section("Имейте в виду", tips, note: nil) }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Схема по строительным нормам").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(plan.standard.title.tr).font(.subheadline).foregroundStyle(Theme.muted)
@@ -844,7 +861,7 @@ struct EngineeringSpecPane: View {
                 let lines = plan.spec.filter { $0.section == section }
                 if !lines.isEmpty { list(section, lines) }
             }
-            Text("Количество — по схеме с запасом: кабель 15 %, трубы 10 %. Точные марки и цены — в списке покупок и у мастера.")
+            Text("Количество — по схеме с запасом: кабель 15 %, трубы 10 %. Точные марки и цены — в закупке и у мастера.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .task(id: demo ? 0 : store.quoteKey) { rest = demo ? nil : store.networksRest(ready.money) }
@@ -936,7 +953,7 @@ struct EngineeringSpecPane: View {
     /// Что ещё сделать с расчётом: у каждой строки — что будет после нажатия.
     private var actions: some View {
         MaketActionGroup {
-            MaketActionRow(symbol: "cart", title: "В список покупок", detail: "материалы схемы с запасом", disabledReason: demo ? "Это пример" : nil, separator: true,
+            MaketActionRow(symbol: "cart", title: "В закупку", detail: "материалы схемы с запасом", disabledReason: demo ? "Это пример" : nil, separator: true,
                            clip: "cart", action: onShopping)
             MaketActionRow(symbol: "doc.on.doc", title: "Чертежи сетей", detail: "листы с проводкой и трубами — посмотреть и распечатать", disabledReason: demo ? "Это пример" : nil,
                            separator: true, clip: "draw", action: onDrawings)

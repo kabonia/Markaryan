@@ -116,6 +116,7 @@ private struct RoomLookBlock: View {
     @ObservedObject private var jobs = RoomRenderJobs.shared
     @State private var shown: RoomRender?
     @State private var files: Files?
+    @State private var sending = false
     @State private var note: Saved?
 
     private struct Files: Identifiable {
@@ -149,7 +150,7 @@ private struct RoomLookBlock: View {
     @ViewBuilder private var progress: some View {
         let job = jobs.job(variant.id)
         let done = job?.photos ?? []
-        let part = job.map { $0.total > 0 ? Double(done.count) / Double($0.total) : 0 } ?? 0
+        let part = job.map { $0.total > 0 ? Double($0.done) / Double($0.total) : 0 } ?? 0
         AIWaitCard(.render, stage: job?.stage, startedAt: job?.startedAt, progress: part > 0 ? part : nil,
                    onCancel: { RoomRenderJobs.shared.stop(variant.id) })
         if !done.isEmpty {
@@ -169,6 +170,8 @@ private struct RoomLookBlock: View {
         let renders = facts.renders
         if let failure = jobs.job(variant.id)?.failure {
             DesignFailureCard(text: renders.isPartial ? made(renders) + ". " + failure : failure)
+        } else if facts.rendering {
+            EmptyView()
         } else if renders.isPartial {
             line(made(renders), "photo.on.rectangle")
         } else if renders.outdated {
@@ -188,7 +191,7 @@ private struct RoomLookBlock: View {
 
     @ViewBuilder private var share: some View {
         MaketButtonRow {
-            MaketButton(title: "Отправить", icon: "paperplane", primary: false, fill: true) { send() }
+            MaketButton(title: "Отправить", icon: "paperplane", primary: false, fill: true) { send() }.disabled(sending)
             MaketButton(title: "В «Фото»", icon: "square.and.arrow.down", primary: false, fill: true) { save() }
         }
         switch note {
@@ -198,17 +201,18 @@ private struct RoomLookBlock: View {
         }
     }
 
-    private var pictures: [(image: UIImage, name: String)] {
-        fresh().compactMap { render in UIImage(contentsOfFile: render.url.path).map { ($0, plan.name.tr + ", " + render.caption) } }
-    }
-
     private func send() {
-        let urls = pictures.compactMap { PictureActions.file($0.image, name: $0.name) }
-        if !urls.isEmpty { files = Files(urls: urls) }
+        let ready = fresh().map { (url: $0.url, name: plan.name.tr + ", " + $0.caption) }
+        sending = true
+        Task {
+            let urls = await PictureActions.files(ready)
+            sending = false
+            if !urls.isEmpty { files = Files(urls: urls) }
+        }
     }
 
     private func save() {
-        let images = pictures.map(\.image)
+        let images = fresh().compactMap { UIImage(contentsOfFile: $0.url.path) }
         Task {
             let ok = await MediaSaver.save(images: images)
             withAnimation(.snappy) { note = ok ? .done : .refused }
@@ -221,11 +225,14 @@ private struct RoomLookBlock: View {
 private struct RoomLookEmpty: View {
     let plan: FloorPlan
     @EnvironmentObject private var store: AppStore
+    /// Новая примерка ложится в тот же файл — картинку перечитываем.
+    @State private var fresh = 0
 
     var body: some View {
         if let url = store.roomPicture(plan) {
             Color.clear.aspectRatio(4 / 3, contentMode: .fit)
-                .overlay { LocalThumbnail(url: url, maxPixel: 1400) }
+                .overlay { LocalThumbnail(url: url, maxPixel: 1400).id(fresh) }
+                .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in fresh += 1 }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .overlay(alignment: .topLeading) { MaketTag("Примерка", kind: .photo, large: true).padding(12) }
                 .accessibilityElement(children: .ignore).accessibilityLabel(Text("Примерка"))
@@ -353,9 +360,10 @@ private struct RoomDesignActions: View {
             if !opens3D { PlaceRow(.studioRoom(plan.id), "cube", "Открыть в 3D", "мебель и отделка — своими руками", clip: "studio") }
             PlaceRow(.walkRoom(plan.id), "figure.walk", "Прогулка", "пройтись по комнате", clip: "tour")
             NavigationLink { PlaceStep { TryFinishPage(planID: plan.id) } } label: {
-                MaketActionRowLabel(symbol: "paintbrush", title: "Примерить отделку", detail: "пол, стены и потолок на фото", separator: variant != nil, clip: "roller")
+                MaketActionRowLabel(symbol: "paintbrush", title: "Примерить отделку", detail: "пол, стены и потолок на фото", separator: true, clip: "roller")
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
+            PlaceRow(.ideas, "heart", "Идеи", "сделать так у себя", clip: "variants", last: variant == nil)
             if variant != nil { presentation }
         }
         .sheet(isPresented: $editing) { if let variant { RoomEditSheet(plan: plan, design: variant.proposal) } }

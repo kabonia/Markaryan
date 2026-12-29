@@ -35,9 +35,16 @@ struct DocResource: Codable, Hashable, Identifiable {
     var sum: Double? = nil
     /// Норма расхода и чья цена — графа «Основание» в файлах; нормы нет — не пишем «норма 0».
     var fileNote: String {
-        let used = (norm ?? 0) > 0 ? "норма \(CalculationEngine.format(norm ?? 0))" + ((waste ?? 0) > 0 ? ", отходы \(CalculationEngine.format(waste ?? 0)) %" : "") : ""
+        let used = (norm ?? 0) > 0 ? "норма \(CalculationEngine.format(norm ?? 0))" + ((waste ?? 0) > 0 ? ", отходы \(CalculationEngine.format(waste ?? 0)) %" : "")
+            : (waste ?? 0) > 0 ? "с запасом \(CalculationEngine.format(waste ?? 0)) %" : ""
         return [used, price?.fileNote ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
+}
+
+/// Лист, где написана строка сметы: документ и номер листа в нём, с единицы.
+struct DocSheetRef: Codable, Hashable {
+    var doc: String
+    var sheet: Int
 }
 
 struct DocWork: Codable, Hashable, Identifiable {
@@ -54,6 +61,8 @@ struct DocWork: Codable, Hashable, Identifiable {
     var machines: [DocResource] = []
     var laborSum: Double? = nil
     var sum: Double? = nil
+    /// На каких листах прочитали объём; прежний сервер и сметы по размерам — nil.
+    var sheets: [DocSheetRef]? = nil
 }
 
 struct DocRange: Codable, Hashable { var low: Double = 0; var typical: Double = 0; var high: Double = 0 }
@@ -299,6 +308,46 @@ struct DocJobStatus: Decodable {
     var result: DocEstimateResult?
     /// Оценка перед запуском (статус «quoted»): позиции, листы и цена.
     var quote: DocEstimateQuote?
+    /// Что сервер увидел в файлах и как понял задание — до оплаты.
+    var brief: DocBrief?
+}
+
+/// «Вижу в файле…», «Сделаю так…» — ответ до расчёта: человек проверяет его и поправляет голосом.
+struct DocBrief: Decodable, Hashable {
+    var seen = ""
+    var plan: [String] = []
+    /// Что из задания этим расчётом не сделать.
+    var cannot: [String] = []
+    /// Не больше двух уточнений.
+    var questions: [String] = []
+    /// Готовые ответы — по порядку вопросов.
+    var answers: [[String]] = []
+
+    private enum CodingKeys: String, CodingKey { case seen, plan, cannot, questions, answers }
+
+    init(seen: String = "", plan: [String] = [], cannot: [String] = [], questions: [String] = [], answers: [[String]] = []) {
+        self.answers = answers
+        self.seen = seen
+        self.plan = plan
+        self.cannot = cannot
+        self.questions = questions
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seen = (try? c.decode(String.self, forKey: .seen)) ?? ""
+        plan = (try? c.decode([String].self, forKey: .plan)) ?? []
+        cannot = (try? c.decode([String].self, forKey: .cannot)) ?? []
+        questions = (try? c.decode([String].self, forKey: .questions)) ?? []
+        answers = (try? c.decode([[String]].self, forKey: .answers)) ?? []
+    }
+
+    /// Одной речью — для Ники: «Вижу смету на кухню и санузел. Посчитаю только материалы. Кухню не считаю.»
+    var spoken: String {
+        let all = [seen] + plan + cannot
+        return all.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            .map { ".!?…".contains($0.last ?? ".") ? $0 : $0 + "." }.joined(separator: " ")
+    }
 }
 
 /// «Считаем позиции…»: что нашлось в документах и сколько стоит смета — до списания. Цена — по числу позиций, а не
@@ -368,6 +417,16 @@ enum DocKind: String, CaseIterable, Identifiable, Codable {
         case .other: "Другое"
         }
     }
+    /// Что это, простыми словами: приложение само разложило файлы.
+    var plain: String {
+        switch self {
+        case .ar: "Чертежи"
+        case .kr: "Конструкции"
+        case .tz: "Задание"
+        case .smeta: "Смета"
+        case .other: "Документ"
+        }
+    }
     /// A guess from the file name: «АР», «КЖ», «ТЗ», «смета»…
     static func guess(_ name: String) -> DocKind {
         let n = name.lowercased()
@@ -377,6 +436,11 @@ enum DocKind: String, CaseIterable, Identifiable, Codable {
         if n.contains("ар") || n.contains("архит") || n.contains("план") || n.contains("фасад") { return .ar }
         return .other
     }
+}
+
+extension DocEstimateResult.Source {
+    /// «Проект (АР, 12 л.)»; у таблицы и текста листов нет.
+    var label: String { "\(name) (\(DocKind(rawValue: kind)?.short ?? kind)\(pages > 0 ? ", \(pages) л." : ""))" }
 }
 
 struct DocPage { var image: Data; var text: String }
@@ -390,22 +454,43 @@ struct DocAttachment: Identifiable {
     /// Excel workbook (.xlsx) as is: the server reads every sheet.
     var xlsx: Data? = nil
     var preview: UIImage? = nil
+    /// Содержимое словами — для Ники и подписи «строк с числами»; на сервер отдельно не уходит, в черновик не пишется.
+    var words = ""
+    /// Строк с числами и длиннее ли файл предела: считаем один раз, подпись файла рисуется на каждую букву задания.
+    var rows = 0
+    var isCut = false
+    /// Сколько листов PDF не взяли.
+    var left = 0
     var summary: String {
-        if let xlsx { return "таблица Excel".tr + " · " + ByteCountFormatter.string(fromByteCount: Int64(xlsx.count), countStyle: .file) }
+        if let xlsx {
+            return "таблица Excel".tr + " · " + (rows > 0 ? String(format: "строк с числами: %lld".tr, rows) : ByteCountFormatter.string(fromByteCount: Int64(xlsx.count), countStyle: .file))
+        }
         if pages.isEmpty { return String(format: "текст · %lld зн.".tr, text.count) }
         guard AppLanguage.isRussian else { return String(format: "Листов: %lld".tr, pages.count) }
         let n = pages.count % 100, last = pages.count % 10
         return "\(pages.count) " + (last == 1 && n != 11 ? "лист" : (2...4).contains(last) && !(12...14).contains(n) ? "листа" : "листов")
     }
 
-    static let maxPages = 40
+    /// Внутри ничего не прочиталось: пустой, повреждён или закрыт паролем.
+    var isBlank: Bool { pages.isEmpty && !words.contains { !$0.isWhitespace } }
+
+    /// Взяли не всё: сколько и что делать; nil — файл прочитан целиком.
+    var notice: String? {
+        if left > 0 { return String(format: "Взяли листов: %lld из %lld, больше за раз не прочитать. Остальные посчитайте отдельной сметой.".tr, pages.count, pages.count + left) }
+        guard isCut else { return nil }
+        return String(format: "Файл длинный, взяли строк: %lld. Разделите его на части и загрузите каждую.".tr, words.split(separator: "\n").count)
+    }
+
+    /// Сколько берёт сервер за одну смету: файлов, листов и байт — запрос до 40 МБ, а картинки в нём на треть тяжелее.
+    static let maxDocs = 100, maxPages = 100, maxBytes = 26 << 20
+    var weight: Int { pages.reduce(0) { $0 + $1.image.count } + (xlsx?.count ?? 0) }
 
     /// PDF: every page as a JPEG (long side ~2000 px — dimensions stay readable) plus the text of the page.
-    static func fromPDF(_ url: URL, kind: DocKind? = nil, pageBudget: Int) -> DocAttachment? {
-        guard let document = PDFDocument(url: url) else { return nil }
+    static func fromPDF(_ url: URL, kind: DocKind? = nil, pageBudget: Int, byteBudget: Int = maxBytes) -> DocAttachment? {
+        guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
         let name = url.deletingPathExtension().lastPathComponent
         var item = DocAttachment(name: name, kind: kind ?? DocKind.guess(name))
-        for index in 0..<min(document.pageCount, max(0, pageBudget)) {
+        for index in 0..<min(document.pageCount, max(0, pageBudget)) where item.weight < byteBudget {
             guard let page = document.page(at: index) else { continue }
             // Лист за листом: картинка страницы освобождается сразу после JPEG, а не копится до конца документа.
             autoreleasepool {
@@ -416,6 +501,7 @@ struct DocAttachment: Identifiable {
                 if let jpeg = image.jpegData(compressionQuality: 0.6) { item.pages.append(DocPage(image: jpeg, text: page.string ?? "")) }
             }
         }
+        item.left = document.pageCount - item.pages.count
         return item.pages.isEmpty ? nil : item
     }
 
@@ -431,6 +517,20 @@ struct DocAttachment: Identifiable {
         return DocAttachment(name: name, kind: kind, pages: [DocPage(image: jpeg, text: "")], preview: resized)
     }
 
+    /// Прочитать содержимое и по нему же решить, что это за документ: человеку не нужно выбирать вид самому. Не на главном потоке.
+    func read(sorts: Bool = true) -> DocAttachment {
+        var doc = self
+        // У фото слова уже есть — их прочитал iPhone.
+        if words.isEmpty { doc.words = xlsx.flatMap { try? SheetText.xlsx($0) } ?? (text.isEmpty ? pages.map(\.text).joined(separator: "\n") : text) }
+        doc.rows = SheetText.rows(doc.words)
+        doc.isCut = pages.isEmpty && SheetText.isCut(doc.words)
+        if doc.preview == nil, !doc.words.isEmpty { doc.preview = SheetPages.render(doc.words, title: name, limit: 1).first }
+        guard sorts else { return doc }
+        let found = DocReading.classify(name: name, text: doc.words)
+        if found.confidence == .high || found.confidence == .medium, let kind = DocKind(rawValue: found.type.serverKind) { doc.kind = kind }
+        return doc
+    }
+
     var payload: [String: Any] {
         var item: [String: Any] = ["name": name, "kind": kind.rawValue, "text": text,
                                    "pages": pages.map { ["image": $0.image.base64EncodedString(), "text": $0.text] }]
@@ -441,7 +541,7 @@ struct DocAttachment: Identifiable {
 
 extension DocAttachment {
     /// Документ для черновика (`DocDraft`); сами листы и таблица — `file(имя)`.
-    var draft: DocDraft.Doc { DocDraft.Doc(id: id, name: name, kind: kind.rawValue, text: text, pages: pages.map(\.text), hasTable: xlsx != nil) }
+    var draft: DocDraft.Doc { DocDraft.Doc(id: id, name: name, kind: kind.rawValue, text: text, pages: pages.map(\.text), hasTable: xlsx != nil, left: left > 0 ? left : nil) }
 
     func file(_ name: String) -> Data? {
         let doc = draft
@@ -459,8 +559,14 @@ extension DocAttachment {
         let table = doc.hasTable ? DocDraftStore.data(doc.table, in: folder) : nil
         guard !doc.hasTable || table != nil else { return nil }
         let preview = pages.isEmpty ? nil : ReelImages.downsample(folder.appendingPathComponent(doc.page(0)), maxPixel: 320).map { UIImage(cgImage: $0) }
-        self.init(id: doc.id, name: doc.name, kind: DocKind(rawValue: doc.kind) ?? .other, pages: pages, text: doc.text, xlsx: table, preview: preview)
+        self.init(id: doc.id, name: doc.name, kind: DocKind(rawValue: doc.kind) ?? .other, pages: pages, text: doc.text, xlsx: table, preview: preview, left: doc.left ?? 0)
     }
+}
+
+extension [DocAttachment] {
+    var weight: Int { reduce(0) { $0 + $1.weight } }
+    /// Больше за одну смету не прочитать.
+    var isFull: Bool { count >= DocAttachment.maxDocs || reduce(0) { $0 + $1.pages.count } >= DocAttachment.maxPages || weight >= DocAttachment.maxBytes }
 }
 
 // MARK: - Jobs: created on the server, followed while the app is open, long-polled in the background
@@ -479,6 +585,8 @@ final class DocEstimateCenter: ObservableObject {
         var error: String? = nil
         /// Налоговый режим, который выбрал человек (`TaxMode.rawValue`): сверяем с ответом сервера.
         var taxMode: String? = nil
+        /// Готова, но на iPhone не поместилась: ждёт на сервере, спросим ещё раз.
+        var isWaiting: Bool? = nil
     }
 
     typealias Saved = SavedEstimate
@@ -531,13 +639,25 @@ final class DocEstimateCenter: ObservableObject {
 
     func resumeAll() {
         // Загруженные документы ждут, пока смета не готова или не убрана (и та, что не посчиталась, — для «Повторить»).
-        let waiting = Set(running.map(\.id) + pendingStarts.map(\.id))
+        // У готовых — листы для «Откуда эта цифра», у последних десяти: дальше место важнее.
+        let shown = saved.filter { $0.own == nil }.prefix(10).map(\.id)
+        let waiting = Set(running.map(\.id) + pendingStarts.map(\.id) + shown)
         DocDraftStore.queue.async { DocDraftStore.prune(base: UserDataPaths.base, jobs: waiting) }
-        for job in running where job.error == nil {
+        for job in running where job.isWaiting == true && !stayed(job.id) { askAgain(job.id) }
+        for job in running where job.error == nil && !stayed(job.id) {
             showTask(job)
             follow(job.id)
         }
         recoverStarts()
+    }
+
+    /// Готовой смете не хватило места: место освободили — забираем её с сервера, второй раз она не считается и не оплачивается.
+    func askAgain(_ id: String) {
+        guard let index = running.firstIndex(where: { $0.id == id }) else { return }
+        running[index].error = nil
+        running[index].isWaiting = nil
+        persist()
+        follow(id)
     }
 
     /// Приложение перезапускали, а смета считается на сервере: снова на плашке задач и в «Что сейчас происходит».
@@ -583,7 +703,11 @@ final class DocEstimateCenter: ObservableObject {
                 do {
                     let (data, response) = try await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(item.id)", timeout: 20))
                     let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    if code == 404 || code == 410 { self?.forgetStart(item.id); continue }
+                    if code == 404 || code == 410 {
+                        // Из аккаунта вышли — номер подождёт до входа: смета могла начаться.
+                        if await LoginCenter.shared.trustsGone(), !LoginCenter.shared.stayed(item.sentAt) { self?.forgetStart(item.id) }
+                        continue
+                    }
                     let status = try Self.decode(data, response)
                     self?.forgetStart(item.id)
                     if status.status != "quote" && status.status != "quoted" {
@@ -724,26 +848,52 @@ final class DocEstimateCenter: ObservableObject {
 
     /// Ответ «Считаем позиции…»: оценка (ничего не списано) или — старый сервер, который оценок не знает, — уже запущенная смета.
     enum QuoteAnswer {
-        case quoted(id: String, quote: DocEstimateQuote)
+        case quoted(id: String, quote: DocEstimateQuote, brief: DocBrief?)
         case started(id: String)
     }
 
     /// «Считаем позиции…»: документы уходят на сервер, он сортирует листы (где объёмы, где титул и общие данные) и
     /// считает позиции — бесплатно; цена — по позициям. Документы ждут «Запустить» на сервере, второй раз их не шлём.
-    func quote(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) async throws -> QuoteAnswer {
+    /// `wish` — задание человека. `from` — прежняя оценка этих же документов: поменяли только слова — файлы второй раз не шлём.
+    func quote(title: String, city: String, text: String, wish: String = "", docs: [DocAttachment], options: DocEstimateResult.Options, from previous: String? = nil) async throws -> QuoteAnswer {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
-        var body = Self.body(title: title, city: city, text: text, docs: docs, options: options)
+        let hears = BillingCenter.shared.me?.smetaHearsWish == true
+        // Прежний сервер отдельного задания не знает: дописываем к списку работ — так он хотя бы прочитает его как пожелание.
+        let told = hears || wish.isEmpty ? text : [text, "Пожелания: " + wish].filter { !$0.isEmpty }.joined(separator: "\n")
+        var body = Self.body(title: title, city: city, text: told, docs: docs, options: options)
         body["quote"] = true
-        var status = try await Self.send(base, "v1/ai/smeta", body: body, timeout: 180)
+        if hears {
+            body["brief"] = true
+            body["wish"] = wish
+        }
+        var status: DocJobStatus
+        if hears, let previous {
+            var short = body
+            short["docs"] = nil
+            short["text"] = nil
+            short["from"] = previous
+            do { status = try await Self.send(base, "v1/ai/smeta", body: short, timeout: 60) } catch let error as DocEstimateError where error.docsGone {
+                status = try await Self.send(base, "v1/ai/smeta", body: body, timeout: 180)
+            }
+        } else {
+            status = try await Self.send(base, "v1/ai/smeta", body: body, timeout: 180)
+        }
         // Старый сервер не знает оценок и сразу запустил смету — дальше как раньше.
         if status.status == "running" { return .started(id: begin(status.id, title: title, options: options)) }
         let deadline = Date().addingTimeInterval(240)
+        var lost: URLError?
         while status.status == "quote", Date() < deadline {
             try await Task.sleep(for: .milliseconds(1500))
-            let (data, response) = try await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(status.id)", timeout: 20))
-            status = try Self.decode(data, response)
+            // Связь пропала на минуту — сервер считает дальше: спрашиваем снова, а не шлём все листы заново.
+            do {
+                let (data, response) = try await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(status.id)", timeout: 20))
+                lost = nil
+                if let code = (response as? HTTPURLResponse)?.statusCode, code >= 500 { continue }
+                status = try Self.decode(data, response)
+            } catch let error as URLError where error.code != .cancelled { lost = error }
         }
-        if status.status == "quoted", let quote = status.quote { return .quoted(id: status.id, quote: quote) }
+        if let lost { throw lost }
+        if status.status == "quoted", let quote = status.quote { return .quoted(id: status.id, quote: quote, brief: status.brief) }
         if status.status == "running" { return .started(id: begin(status.id, title: title, options: options)) }
         throw DocEstimateError.server(AIErrorText.localized(status.error ?? "Не удалось посчитать позиции. Попробуйте ещё раз.", status: 500))
     }
@@ -796,7 +946,14 @@ final class DocEstimateCenter: ObservableObject {
         return try Self.decode(data, response)
     }
 
-    /// Смета готова или её убрали: загруженные документы больше не нужны.
+    /// Листы этой сметы, пока они есть на iPhone: имя документа и картинки по порядку. Читать не на главном потоке.
+    nonisolated static func sheets(_ id: String) -> [(doc: String, files: [URL])] {
+        let folder = DocDraftStore.folder(id, base: UserDataPaths.base)
+        guard let draft = DocDraftStore.load(folder) else { return [] }
+        return draft.docs.map { doc in (doc.name, doc.pages.indices.map { folder.appendingPathComponent(doc.page($0)) }) }.filter { !$0.files.isEmpty }
+    }
+
+    /// Смету убрали: загруженные документы больше не нужны.
     private static func dropDraft(_ id: String) {
         DocDraftStore.queue.async { DocDraftStore.clear(DocDraftStore.folder(id, base: UserDataPaths.base)) }
     }
@@ -863,7 +1020,8 @@ final class DocEstimateCenter: ObservableObject {
                     // Сервер не знает эту смету (удалена, устарела) — дальше ждать нечего.
                     let code = WaitAnswer.status(data, http: response.statusCode)
                     if code == 404 || code == 410 {
-                        await self?.fail(id, AIErrorText.server(data, status: code)); break
+                        if await LoginCenter.shared.trustsGone(), await self?.stayed(id) != true { await self?.fail(id, AIErrorText.server(data, status: code)) }
+                        break
                     }
                     let status = try Self.decode(data, response)
                     failingSince = nil; pause = 5
@@ -883,13 +1041,19 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     private func apply(_ status: DocJobStatus) {
-        guard let index = running.firstIndex(where: { $0.id == status.id }) else { return }
+        guard let index = running.firstIndex(where: { $0.id == status.id }), running[index].isWaiting != true else { return }
         if status.status == "done", var result = status.result {
             result.options = TaxMode.reconciled(result.options, chosen: running[index].taxMode)
-            if let data = try? JSONEncoder().encode(result) { try? data.write(to: Self.folder.appendingPathComponent("\(status.id).json"), options: .atomic) }
+            do { try JSONEncoder().encode(result).write(to: Self.folder.appendingPathComponent("\(status.id).json"), options: .atomic) } catch {
+                // Смета оплачена и лежит на сервере: строку не убираем, пока она не записалась.
+                running[index].error = "Смета готова, но на iPhone нет места. Освободите место и откройте её ещё раз."
+                running[index].isWaiting = true
+                tellFailed(status.id, running[index].error?.tr ?? "")
+                persist()
+                return
+            }
             let job = running.remove(at: index)
             saved = Saved.adding(Saved(id: status.id, title: job.title, city: result.city, total: result.totals.typical.total, date: Date()), to: saved)
-            Self.dropDraft(status.id)
             // Сразу в объекте, для которого её запускали: плитка «Смета» покажет её, даже если саму смету ещё не открывали.
             if let object = DataLedger.project(of: .docEstimate, key: status.id), object != AppStore.looseWorkID, ObjectLinks.shared.object(of: .docEstimate, id: status.id) == nil {
                 ObjectLinks.shared.link(.docEstimate, id: status.id, to: object, title: job.title, subtitle: CalculationEngine.money(result.totals.typical.total))
@@ -921,7 +1085,8 @@ final class DocEstimateCenter: ObservableObject {
         "queued": "В очереди", "resume": "Продолжаем расчёт", "triage": "Считаем позиции в документах", "read": "Чтение листов с объёмами",
         "merge": "Сводная ведомость объёмов", "norms": "Нормы расхода и техника", "logistics": "Аренда техники и доставка",
         "prices": "Рыночные цены", "audit": "Проверка аудитором", "additions": "Техника, доставка и работы аудитора",
-        "verify": "Ценовой аудитор: крупные и сомнительные цены", "done": "Готово"
+        "verify": "Ценовой аудитор: крупные и сомнительные цены", "done": "Готово",
+        "account": "Смета — в аккаунте. Войдите, и она придёт сюда"
     ]
 
     /// Шаги сметы в Dynamic Island.
@@ -941,6 +1106,17 @@ final class DocEstimateCenter: ObservableObject {
     private func tellFailed(_ id: String, _ message: String) {
         HelperCenter.shared.failed(DocEstimateError.server(message), action: "Смета по документам", task: "smeta-\(id)")
         LiveProgress.shared.finish("smeta-\(id)", stage: message, failed: true)
+    }
+
+    /// Из аккаунта вышли, а смета в нём: не ошибка — придёт, когда войдут снова (`resumeAll`).
+    private func stayed(_ id: String) -> Bool {
+        guard let index = running.firstIndex(where: { $0.id == id }), LoginCenter.shared.stayed(running[index].startedAt) else { return false }
+        guard running[index].stage != "account" else { return true }
+        running[index].stage = "account"
+        running[index].stageTitle = "Смета — в аккаунте. Войдите, и она придёт сюда"
+        persist()
+        LiveProgress.shared.cancel("smeta-\(id)")
+        return true
     }
 
     private func fail(_ id: String, _ message: String) {
@@ -971,7 +1147,7 @@ final class DocEstimateCenter: ObservableObject {
         let code = WaitAnswer.status(data, http: (response as? HTTPURLResponse)?.statusCode ?? 0)
         guard (200...299).contains(code) else {
             let text = AIErrorText.server(data, status: code)
-            throw code == 402 ? DocEstimateError.credits(text) : DocEstimateError.server(text)
+            throw code == 402 ? DocEstimateError.credits(text) : code == 410 ? DocEstimateError.gone(text) : DocEstimateError.server(text)
         }
         return try JSONDecoder().decode(DocJobStatus.self, from: data)
     }
@@ -982,14 +1158,17 @@ enum DocEstimateError: LocalizedError {
     case server(String)
     /// 402 — не хватает кредитов: ничего не списано, рядом с ошибкой — «Пополнить».
     case credits(String)
+    /// 410 — оценка или её документы на сервере уже удалены: отправить их ещё раз.
+    case gone(String)
     var errorDescription: String? {
         switch self {
         case .noServer: "Смета по документам считается на сервере приложения — он не подключён в этой сборке."
-        case .server(let message), .credits(let message): message
+        case .server(let message), .credits(let message), .gone(let message): message
         }
     }
 
     var needsTopUp: Bool { if case .credits = self { return true } else { return false } }
+    var docsGone: Bool { if case .gone = self { return true } else { return false } }
 }
 
 // MARK: - Таблица для Excel: один писатель на всё приложение
@@ -1085,13 +1264,14 @@ enum DocEstimateExport {
     }
 
     /// Объём работ текстом, без цен: разделы → работы → объём. Мастер называет свою цену, не подстраиваясь под рынок.
-    static func scopeText(_ r: DocEstimateResult) -> String {
+    static func scopeText(_ whole: DocEstimateResult) -> String {
+        let r = whole.forMasters
         var head: [String] = []
         if !r.city.trimmingCharacters(in: .whitespaces).isEmpty { head.append("г. \(r.city)") }
         if let area = r.object?.area, area > 0 { head.append("\(CalculationEngine.format(area)) м²") }
         var out = ["ОБЪЁМ РАБОТ — «\(r.title)»"]
         if !head.isEmpty { out.append(head.joined(separator: ", ")) }
-        for (index, section) in r.sections.enumerated() where !section.items.isEmpty {
+        for (index, section) in r.sections.enumerated() {
             out += ["", "\(index + 1). \(section.title)"]
             for w in section.items {
                 out.append("• \(w.name) — \(CalculationEngine.format(w.quantity)) \(w.unit)")
@@ -1102,8 +1282,9 @@ enum DocEstimateExport {
     }
 
     /// A4 альбом. `showPrices: false` — «Объём работ без цен»: те же строки и объёмы, пустые графы для цены мастера,
-    /// без итогов и без замечаний аудитора о ценах.
-    static func pdf(_ r: DocEstimateResult, showPrices: Bool = true) -> URL? {
+    /// без итогов, без замечаний аудитора о ценах и без работ, которые человек делает сам.
+    static func pdf(_ whole: DocEstimateResult, showPrices: Bool = true) -> URL? {
+        let r = showPrices ? whole : whole.forMasters
         let page = CGRect(x: 0, y: 0, width: 842, height: 595) // A4 landscape
         let margin: CGFloat = 32
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(showPrices ? "Смета" : "Объём работ")-\(safe(r.title)).pdf")
@@ -1118,6 +1299,7 @@ enum DocEstimateExport {
             return [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: p]
         }
         func money(_ x: Double) -> String { showPrices ? CalculationEngine.format(x.rounded()) : "" }
+        func each(_ price: DocPrice?) -> String { showPrices ? CalculationEngine.unitPrice(price?.typical ?? 0) : "" }
         let date = String(r.createdAt.prefix(10))
         // Быстрый расчёт без выбранного города: цены средние по Москве — так и пишем.
         let city = r.city.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1160,8 +1342,8 @@ enum DocEstimateExport {
                 let place = city.isEmpty ? (showPrices ? "Город не выбран, цены по Москве · " : "") : "Город: \(city) · "
                 var meta = place + "Дата: \(date)"
                 if let area = r.object?.area, area > 0 { meta += " · Площадь: \(CalculationEngine.format(area)) м²" }
-                if let s = r.sources, !s.isEmpty { meta += " · Документы: " + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
-                (meta as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: 30), withAttributes: attrs(8, .regular, muted)); y += 22
+                if let s = r.sources, !s.isEmpty { meta += " · Документы: " + s.map(\.label).joined(separator: ", ") }
+                paragraph(meta, color: muted); y += 8
                 let t = r.totals.typical
                 if showPrices {
                     let range = abs(r.totals.high.total - r.totals.low.total) > 1
@@ -1179,10 +1361,10 @@ enum DocEstimateExport {
                         // В ведомости без цен — без обоснования, где названа сумма.
                         let basis = showPrices || (w.basis ?? "").range(of: "₽|руб", options: [.regularExpression, .caseInsensitive]) == nil ? (w.basis ?? "") : ""
                         let note = [basis, showPrices ? w.price?.fileNote ?? "" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                        let price = showPrices ? (w.price?.hasPrice == true ? money(w.price?.typical ?? 0) : "—") : ""
+                        let price = showPrices ? (w.price?.hasPrice == true ? each(w.price) : "—") : ""
                         row([w.id, (w.added == true ? "[доб. проверкой] " : "") + w.name, w.unit, CalculationEngine.format(w.quantity), price, money(w.laborSum ?? 0), note], weight: .semibold)
-                        for m in w.materials { row(["", "   " + m.name, m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0), m.fileNote], size: 7, color: muted) }
-                        for m in w.machines { row(["", "   ⚙ " + m.name, m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0), ""], size: 7, color: muted) }
+                        for m in w.materials { row(["", "   " + m.name, m.unit, CalculationEngine.format(m.quantity), each(m.price), money(m.sum ?? 0), m.fileNote], size: 7, color: muted) }
+                        for m in w.machines { row(["", "   ⚙ " + m.name, m.unit, CalculationEngine.format(m.quantity), each(m.price), money(m.sum ?? 0), ""], size: 7, color: muted) }
                     }
                 }
                 if showPrices {

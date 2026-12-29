@@ -1,4 +1,4 @@
-compare=claude/qa-speed-base
+compare=qa/speed-base
 target=launch-speed-ab
 config=Debug
 # Wed Dec 16 02:22:44 UTC 2026

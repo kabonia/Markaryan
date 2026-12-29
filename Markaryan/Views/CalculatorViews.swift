@@ -6,11 +6,12 @@ import SwiftUI
 struct CalculatorsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var width
     @State private var search = ""
 
-    /// На телефоне три в ряд, с крупным шрифтом — две: названия целиком.
+    /// На телефоне три в ряд, с крупным шрифтом — две, на iPad — до пяти: названия целиком.
     private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 150 : 104), spacing: 8)]
+        [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 150 : width == .regular ? 148 : 104), spacing: 8)]
     }
 
     private var filtered: [CalculationKind] {
@@ -26,10 +27,37 @@ struct CalculatorsView: View {
         return [.finishing] + CalculationCategory.allCases.filter { $0 != .finishing }
     }
 
+    /// Комната → что в неё войдёт: «плитка, стены, пол».
+    @State private var buying: [UUID: String] = [:]
+
+    /// Комната измерена — считать по одному материалу незачем: одно касание, и посчитано всё.
+    private var rooms: some View {
+        let list = store.floorPlans
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("По комнате — сразу всё")
+            MaketActionGroup {
+                ForEach(list) { plan in
+                    PlaceRow(.materialsRoom(plan.id), "square.split.bottomrightquarter", plan.name.tr,
+                             [Units.area(plan.area), buying[plan.id] ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), clip: "bag", last: plan.id == list.last?.id)
+                }
+            }
+        }
+        .task(id: list.map(\.editedAt)) {
+            for plan in list {
+                let kind = RoomKind.fromScan(plan) ?? RoomKind.keyword(plan.name) ?? .living
+                let works = store.roomWorks(for: plan.id) ?? RoomWorks.suggested(for: kind, design: plan.chosenProposal)
+                let titles = RoomMaterials.calculate(plan, works: works).map { $0.title.tr.lowercased() }
+                buying[plan.id] = titles.prefix(4).joined(separator: ", ")
+                await Task.yield()
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if search.isEmpty {
+                    if !store.floorPlans.isEmpty { rooms }
                     MaketActionGroup {
                         PlaceRow(.myCalculations, "clock.arrow.circlepath", "Мои расчёты",
                                  store.calculations.isEmpty ? "сохранённые появятся здесь" : String(format: "Сохранено: %lld".tr, store.calculations.count))
@@ -45,7 +73,7 @@ struct CalculatorsView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .screenBackground()
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Бетон, плитка, забор…"))
+        .modifier(CalculatorSearch(text: $search))
         .pageTitle("Калькуляторы")
         .helperScreen("Калькуляторы").featureIntro(.calculators)
     }
@@ -62,6 +90,23 @@ struct CalculatorsView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Поиск калькулятора: на телефоне — под заголовком, на широком экране — в колонке плиток, а не шире её.
+private struct CalculatorSearch: ViewModifier {
+    @Binding var text: String
+    @Environment(\.horizontalSizeClass) private var width
+
+    func body(content: Content) -> some View {
+        if width == .regular {
+            content.safeAreaInset(edge: .top, spacing: 0) {
+                FunctionSearchField(text: $text, prompt: "Бетон, плитка, забор…").padding(.horizontal, 20).padding(.vertical, 8).readableWidth()
+                    .background { Theme.background.ignoresSafeArea(edges: .top) }
+            }
+        } else {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Бетон, плитка, забор…"))
         }
     }
 }
@@ -142,6 +187,8 @@ struct CalculatorTile: View {
 
 /// Размеры — из обмера одной кнопкой или вписать; на виду только они и цена, остальное — под «Уточнить». Итог закреплён внизу.
 struct CalculatorView: View {
+    /// Какой калькулятор сейчас открыт: «а если толщина пятнадцать?» — про него.
+    @MainActor static var open: CalculationKind?
     @EnvironmentObject private var store: AppStore
     let kind: CalculationKind
     let measurementNote: String?
@@ -164,6 +211,7 @@ struct CalculatorView: View {
     @State private var tileShift: Double?
     /// Размеры стены уже меняли: дальше это не пример.
     @State private var touched = false
+    @State private var measured: [Measured] = []
     @ObservedObject private var prices = MaterialPrices.shared
     @FocusState private var focusedField: String?
     init(kind: CalculationKind, initialValues: [String: String] = [:], measurementNote: String? = nil) {
@@ -194,20 +242,21 @@ struct CalculatorView: View {
     private func printableDocument(for result: CalculationResult) -> PrintableEstimate {
         let inputs = kind.fields.compactMap { field -> String? in
             guard let value = values[field.id], !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            return "\(field.title): \(value) \(field.unit)"
+            return "\(field.title.tr): \(value) \(field.unit.tr)"
         }
         var lines = result.lines.map { line in
-            PrintableEstimateLine(section: "Результат", title: line.label, quantity: line.value, unit: line.unit, material: nil, labor: nil, total: nil)
+            PrintableEstimateLine(section: "Результат".tr, title: line.label.tr, quantity: line.value, unit: line.unit.tr, material: nil, labor: nil, total: nil)
         }
         // Работа по введённой цене — отдельной строкой, чтобы в PDF было видно объём и сумму.
         if let labor = result.labor {
-            lines.append(PrintableEstimateLine(section: "Работа", title: kind.title, quantity: result.workQuantity ?? 0, unit: result.workUnit ?? "", material: nil, labor: labor, total: labor))
+            lines.append(PrintableEstimateLine(section: "Работа".tr, title: kind.title.tr, quantity: result.workQuantity ?? 0, unit: (result.workUnit ?? "").tr, material: nil, labor: labor, total: labor))
         }
         let priced = result.labor == nil
             ? "Стоимость указана только при заполненной цене материала; работы и доставка рассчитываются отдельной сметой."
             : "Стоимость — по введённым ценам материала и работы; доставка и сопутствующие материалы считаются отдельно."
-        return PrintableEstimate(title: "Строительный расчёт: \(kind.title)", objectName: objectName, inputs: inputs, lines: lines,
-                                 materialTotal: result.cost, laborTotal: result.labor, total: result.total, note: "Расчёт подготовлен по введённым данным. Формула: \(result.formula). \(priced)")
+        return PrintableEstimate(title: String(format: "Строительный расчёт: %@".tr, kind.title.tr), objectName: objectName, inputs: inputs, lines: lines,
+                                 materialTotal: result.cost, laborTotal: result.labor, total: result.total,
+                                 note: String(format: "Расчёт подготовлен по введённым данным. Формула: %@.".tr, result.formula.tr) + " " + priced.tr)
     }
     /// Цена работы из «Прайса работ» для поля «Цена работы»: ваша цена → рынок города → ориентир 2026 × регион.
     private var laborGuide: WorksPriceBook.Resolved? {
@@ -313,7 +362,9 @@ struct CalculatorView: View {
         .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
         .navigationDestination(isPresented: $shopping) { if let result { ShoppingListView(importing: shoppingLines(result)) } }
         .onChange(of: saved) { _, now in if !now { draftID = UUID() } }
-        .onAppear(perform: load)
+        .onAppear { load(); measured = rooms(); Self.open = kind }
+        .onChange(of: store.activeProjectID) { _, _ in measured = rooms() }
+        .onDisappear { if Self.open == kind { Self.open = nil } }
     }
 
     private var exampleText: String? {
@@ -353,8 +404,9 @@ struct CalculatorView: View {
         var wall: TileWall? = nil
     }
 
-    /// Комнаты объекта, из которых этому калькулятору есть что взять; у плитки — пол, каждая стена и все стены сразу.
-    private var measured: [Measured] {
+    /// Комнаты объекта, из которых этому калькулятору есть что взять; у плитки — пол, каждая стена и все стены сразу. Считаем один
+    /// раз: «Электроточки» ради этого расставляют розетки по всем комнатам.
+    private func rooms() -> [Measured] {
         store.floorPlans.flatMap { plan -> [Measured] in
             if kind == .tiles { return tiled(plan) }
             guard let found = kind.values(from: plan) else { return [] }
@@ -452,12 +504,19 @@ struct CalculatorView: View {
         }
     }
 
+    /// Сколько стоит посчитанное. Цену материала не вписали — есть только работа: так и пишем, иначе её примут за цену всего.
+    static func price(_ result: CalculationResult, about: String = "") -> String? {
+        if result.cost != nil { return result.total.map { about + MoneyText.short($0) } }
+        return result.labor.map { String(format: "работа %@".tr, about + MoneyText.short($0)) }
+    }
+
     /// «≈ 24 500 ₽ · с запасом 10 %».
     private var answerNote: String {
         guard let result else { return "Проверьте размеры".tr }
         var parts: [String] = []
-        if let total = result.total { parts.append("≈ " + MoneyText.short(total)) }
+        if let price = Self.price(result, about: "≈ ") { parts.append(price) }
         if reserve > 0 { parts.append(String(format: "с запасом %@ %%".tr, CalculationEngine.format(reserve))) }
+        if let kilograms = CalculatorVoice.weight(kind, values, result) { parts.append(Units.weight(kilograms / 1000)) }
         if let pile = MaterialPile.make(kind, result), pile.shape == .mixer { parts.append(String(format: "машин по 7 м³: %lld".tr, pile.count)) }
         return parts.joined(separator: " · ")
     }
@@ -512,7 +571,28 @@ struct CalculatorView: View {
     // MARK: Поля
 
     private var rulers: some View {
-        VStack(spacing: 8) { ForEach(kind.sizeFields) { ruler($0) } }
+        VStack(spacing: 8) {
+            ForEach(kind.sizeFields) { field in
+                ruler(field)
+                if field.id == "thickness" { thicknesses }
+            }
+        }
+    }
+
+    /// Обычные толщины одним касанием: мешки на картинке сразу прибавляются или убывают.
+    @ViewBuilder private var thicknesses: some View {
+        let list = CalculatorVoice.thicknesses(kind), now = CalculationEngine.parse(values["thickness"] ?? "") ?? 0
+        if !list.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(list, id: \.self) { size in
+                        GlassChip(CalculationEngine.format(size) + " " + "мм".tr, selected: abs(now - size) < 0.01) { update("thickness", CalculationEngine.inputText(size)) }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(.horizontal, -20)
+        }
     }
 
     private func ruler(_ field: FieldSpec) -> some View {
@@ -529,7 +609,7 @@ struct CalculatorView: View {
                 PriceRow(line.label, text: CalculationEngine.format(line.value) + " " + line.unit.trUnit(line.value), separator: line.id != rest.last?.id || result.total != nil || grout > 0)
             }
             if kind == .tiles, grout > 0 {
-                PriceRow("Затирка", detail: hasGrout ? "уже есть в закупке" : "", text: hasGrout ? "хватит".tr : String(format: "%@ кг".tr, CalculationEngine.format(grout)), separator: result.total != nil)
+                PriceRow("Затирка", detail: hasGrout ? "уже есть в закупке" : "шов 2 мм, плитка 9 мм", text: hasGrout ? "хватит".tr : String(format: "%@ кг".tr, CalculationEngine.format(grout)), separator: result.total != nil)
             }
             if let cost = result.cost { PriceRow("Материалы", text: MoneyText.full(cost), separator: result.labor != nil) }
             if let labor = result.labor { PriceRow("Работа", text: MoneyText.full(labor), separator: false) }
@@ -641,7 +721,7 @@ struct CalculatorView: View {
         if let size = tileSize { update("package", CalculationEngine.inputText(size.pack)) } else { refineOpen = true }
     }
 
-    private var grout: Double { tileSize.map { TileCalc.groutKg(area: CalculationEngine.parse(values["area"] ?? "") ?? 0, size: $0, reserve: reserve) } ?? 0 }
+    private var grout: Double { tileSize.map { TileCalc.groutKg(area: CalculationEngine.parse(values["area"] ?? "") ?? 0, size: $0) } ?? 0 }
     private var hasGrout: Bool { WallMaterialApply.already("Затирка", store: store, except: "calc-" + draftID.uuidString) }
 
     // MARK: Цены города
@@ -680,11 +760,10 @@ struct CalculatorView: View {
     @ViewBuilder private func searchRow(_ result: CalculationResult, owner: UUID, count: Int) -> some View {
         let block = store.priceCity.searchBlock
         PriceCityRow(plain: true)
-        MaketButton(title: "Найти цены в магазинах", icon: "magnifyingglass", primary: false, fill: true) {
+        PaidButton(title: "Найти цены в магазинах", icon: "magnifyingglass", work: .materialPrices, items: min(FoundPrices.batch, count)) {
             prices.search(kind, result, city: store.projectCityOrNil)
         }
         .maketDisabled(block)
-        if block == nil { PaidNote(kind: "priceEstimate25", items: min(FoundPrices.batch, count)) }
     }
 
     /// Расчёт с ценами — текстом для отправки.
@@ -934,7 +1013,7 @@ private struct CalculationHistoryRow: View {
                 Text([item.object, item.date.formatted(date: .abbreviated, time: .omitted)].joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let total = item.result.total { Text(MoneyText.short(total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink) }
+            if let price = CalculatorView.price(item.result) { Text(verbatim: price).font(.body.weight(.semibold)).multilineTextAlignment(.trailing).monospacedDigit().foregroundStyle(Theme.ink) }
         }
         .padding(.vertical, 4)
     }
@@ -1051,6 +1130,8 @@ extension CalculatorView {
             }
             let text = CalculationEngine.inputText(value)
             update(field.id, text)
+            // Спросили голосом — ответ, а не «поле заполнено».
+            if let answer = CalculatorVoice.answer(kind, values: values) { return AssistantScreenText.done(answer, detail: field.title.tr + ": " + text + " " + field.unit.tr) }
             let calculated = try? CalculationEngine.calculate(kind, values: values)
             return AssistantScreenText.done(field.title.tr + ": " + text + " " + field.unit.tr, detail: resultSummary(calculated))
         case "calc.calculate":

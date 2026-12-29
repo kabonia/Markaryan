@@ -160,6 +160,15 @@ do {
     check(stale.table().row("Розетка").best?.price.price == 300, "своей три недели — берём свежую найденную")
     check(stale.table(city: "Омск").row("Розетка").best?.price.price == 360, "найденное в другом городе не считается, своё — остаётся")
     check(stale.table(city: nil).row("Розетка").best?.price.source == .own, "город не выбран — только свои цены")
+
+    // Сканеру, «Вы рядом» и заменам — те же цены, что в таблице: не чужого города, не старые и не за килограмм вместо мешка.
+    var glue = makeList([("Плиточный клей", 250, "кг", "мешок 25 кг")])
+    glue.items[0].plannedPrice = 500
+    glue.price("Плиточный клей", lemana, 480, size: 25)
+    glue.price("Плиточный клей", saturn, 19, size: 25)
+    glue.price("Плиточный клей", petrovich, 300, size: 25, in: "Омск")
+    glue.price("Плиточный клей", Shop(id: "base", title: "База"), 350, size: 25, source: .own, seen: days(40))
+    check(ShopTable.trusted(glue.items[0], in: glue, city: city, now: now).map(\.price) == [480], "верим одной: \(ShopTable.trusted(glue.items[0], in: glue, city: city, now: now))")
 }
 
 // 6. Цена, которая уже стоит у позиции.
@@ -561,6 +570,38 @@ do {
     check(NearRadar(points: []).dots.isEmpty && NearRadar(points: [(east: 90_000, north: 0)]).rings == [10, 20, 40] && NearRadar(points: [(east: 0, north: 0)]).dots[0].x > 0.1, "пусто, очень далеко и прямо у дома")
     let kazan = NearRadar.offset(from: (55.79, 49.12), to: (55.80, 49.12)), east = NearRadar.offset(from: (55.79, 49.12), to: (55.79, 49.13))
     check(abs(kazan.north - 1_113) < 2 && abs(kazan.east) < 0.1 && abs(east.east - 626) < 3, "метры на карте: \(kazan) \(east)")
+}
+
+// Дорога: круг через два магазина, цена километра, и второй магазин — только если он её окупает.
+do {
+    let home = ShopRoads.Point(latitude: 45.04, longitude: 38.97)
+    func at(_ east: Double, _ north: Double) -> ShopRoads.Point { .init(latitude: home.latitude + north / 111.32, longitude: home.longitude + east / (111.32 * cos(home.latitude * .pi / 180))) }
+    var roads = ShopRoads(home: home, shops: ["lemanapro": at(4, 0), "petrovich": at(4, 3)])
+    near(roads.trip(["lemanapro"])?.km, 10.4, "туда и обратно", 0.05)
+    near(roads.trip(["petrovich", "lemanapro"])?.km, 12 * 1.3, "кругом короче, чем два раза", 0.05)
+    check(roads.trip(["нет такого"]) == nil && roads.trip([])?.km == 0, "филиала не нашли — не считаем")
+    roads.none = ["vseinstrumenti"]
+    check(roads.trip(["petrovich", "vseinstrumenti", "lemanapro"])?.order.count == 2 && roads.trip(["vseinstrumenti"])?.km == 0, "интернет‑магазин везёт сам — круг по остальным")
+    var list = makeList([("Плиточный клей", 250, "кг", "мешок 25 кг"), ("Краска для стен", 30, "л", nil)])
+    list.price("Плиточный клей", lemana, 500, size: 25); list.price("Плиточный клей", petrovich, 400, size: 25)
+    list.price("Краска", lemana, 300); list.price("Краска", petrovich, 400)
+    let free = ShopAdvice.make(list.table())
+    check(free.many != nil, "без дороги выгодно ехать в оба: \(free)")
+    let way = free.way(roads)!
+    check(way.manyKm > way.oneKm && abs(way.net - ((free.same?.saving ?? 0) - (way.many - way.one))) < 0.01, "выгода за вычетом дороги: \(way)")
+    roads.shops["lemanapro"] = at(400, 0)
+    check(ShopAdvice.make(list.table(), roads: roads).many == nil, "второй магазин за 400 км дешевле не сделает")
+    let lead = ShopAdvice.make(list.table(), roads: roads).lead
+    check(lead.map { $0.from > 0 && $0.to >= $0.from } ?? true, "на сколько дешевле остальных")
+
+    // «Вы рядом»: что решили купить здесь, а не решили — что нужно сейчас.
+    let near = ShopNearby(id: "1", title: "Петрович на Уральской", latitude: 45, longitude: 39, shop: "petrovich")
+    let words = near.words(list, week: nil, city: city, now: now, tr: { $0 })!
+    check(words.title == "Вы рядом: Петрович на Уральской" && words.body.contains("Плиточный клей"), "\(words)")
+    list.choose([list.named("Краска").id: list.table().row("Краска").offer(in: "petrovich")!])
+    check(near.words(list, week: nil, city: city, now: now, tr: { $0 })!.body.hasPrefix("Краска для стен"), "закреплённое за магазином — первым")
+    for item in list.items { list.setStatus(.bought, of: item.id) }
+    check(near.words(list, week: nil, city: city, now: now, tr: { $0 }) == nil, "всё куплено — молчим")
 }
 
 print("ShopCompare: \(passed) проверок")

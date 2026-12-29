@@ -75,9 +75,11 @@ import UIKit
         let next = AppToast.next(after: current, toast) { String(format: "Удалено: %lld".tr, $0) }
         // Другая плашка вместо прежней: прежнее удаление — насовсем.
         if !next.merged { settle() }
-        if let undo { undos.append(undo) }
-        if let undo, toast.kind == .deleted, entries.isEmpty, gone == nil {
-            later.append(PastDeletion(text: toast.text, at: Date(), object: AppStore.main().activeProjectID, undo: undo))
+        let store = AppStore.main(), object = store.activeProjectID
+        // Пока плашка на экране, могли открыть другой объект: запись возвращается в свой.
+        if let undo { undos.append { store.inside(object, undo) } }
+        if let undo, toast.kind == .deleted, entries.isEmpty, gone == nil, !ExampleHouse.shared.isOn {
+            later.append(PastDeletion(text: toast.text, at: Date(), object: object, undo: undo))
         }
         if let gone { gones.append(gone) }
         files += entries
@@ -137,7 +139,7 @@ import UIKit
     func bringBack(_ id: UUID) {
         guard let index = past.firstIndex(where: { $0.id == id }) else { return }
         let entry = past.remove(at: index)
-        entry.undo()
+        guard AppStore.main().inside(entry.object, entry.undo) else { return }
         Haptics.success()
         saved("Запись снова на месте")
     }

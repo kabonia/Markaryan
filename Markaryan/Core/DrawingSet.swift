@@ -728,7 +728,7 @@ extension DrawingComposer {
             [std.t("Целых плиток"), "\(layout.whole)"],
             [std.t("Подрезанных"), "\(layout.cut)"],
             [std.t("Самая узкая подрезка, мм"), layout.narrowestCut.map { std.length($0 * 1000) } ?? "—"],
-            [std.t("Купить с запасом 10 %"), "\(layout.toBuy)"],
+            [std.t("Купить с запасом 5 %"), "\(layout.toBuy)"],
             [std.t("Площадь, м²"), std.area(layout.area)]]
         return table(std.t("Расход плитки"), columns: cols, rows: rows, at: at).items
     }

@@ -317,10 +317,12 @@ struct StudioFinishPanel: View {
     let close: (() -> Void)?
     /// false — без заголовка «Отделка»: вкладка «Отделка» нижнего листа студии (заголовок — сама вкладка).
     var showsHeader = true
-    /// «Снять материал»: фото плитки, обоев, ламината — ИИ поймёт рисунок и размер (платно); nil — кнопки нет.
-    var ownFinish: ((UserMaterial.Use) -> Void)? = nil
+    /// Полоса внизу после касания пола или стены (`StudioSurfaceStrip`): только цена и образцы в ряд.
+    var strip = false
     @ObservedObject private var materials = UserMaterialStore.shared
-    @State private var adding: UserMaterial.Use?
+    /// Свои цвета стен.
+    @AppStorage(OwnPaints.key) private var ownPaints = ""
+    @State private var adding: AddOwnSheet.Start?
     @State private var allRooms = false
     /// Ширина сетки образцов (меряется): сколько колонок влезает во всю ширину.
     @State private var gridWidth: CGFloat = 0
@@ -347,6 +349,42 @@ struct StudioFinishPanel: View {
     }
 
     var body: some View {
+        Group { if strip { row } else { panel } }
+            .sheet(item: $adding) { start in AddOwnSheet(start: start) { lay($0) } }
+    }
+
+    /// Образцы в ряд: «Добавить своё» первым, дальше — что подходит этой поверхности.
+    private var row: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(priceLine).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).monospacedDigit()
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    Button { Haptics.tap(); adding = ownStart } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: ownStart == .paint ? "paintpalette" : "camera").font(.system(size: 22, weight: .medium)).foregroundStyle(Theme.ink)
+                                .frame(width: Self.stripTile - 8, height: Self.stripTile - 8)
+                                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(4)
+                            Text(ownStart == .paint ? "Свой цвет" : "Снять свой").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary)
+                                .lineLimit(2).multilineTextAlignment(.center).frame(minHeight: 34, alignment: .top)
+                        }
+                        .frame(width: Self.stripTile)
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityLabel(Text(ownTitle.tr))
+                    swatches
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(height: Self.stripTile + 4 + stripText)
+        }
+    }
+
+    private static let stripTile: CGFloat = 88
+    /// Под картинкой в полосе: название до трёх строк и цена.
+    @ScaledMetric(relativeTo: .footnote) private var stripText: CGFloat = 70
+
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             if showsHeader {
                 StudioPanelHeader(title: "Отделка" + (allRooms ? "" : (room.map { " · " + $0.plan.name.tr } ?? "")), close: close)
@@ -362,7 +400,7 @@ struct StudioFinishPanel: View {
                 }
             }
             ScrollView {
-                ownButtons
+                AddOwnButton(title: ownTitle) { adding = ownStart }.padding(.vertical, 2)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 12) { swatches }
                     .padding(.vertical, 4)
                     .background {
@@ -379,57 +417,60 @@ struct StudioFinishPanel: View {
                 Label {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Кисть").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                        Text("Коснитесь пола или стены в 3D, комнаты — на плане").maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                        // Пояснение — только когда кисть в руке: до этого место нужно образцам.
+                        if studio.brush {
+                            Text("Коснитесь пола или стены в 3D, комнаты — на плане").maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                        }
                     }
                 } icon: {
                     Image(systemName: "paintbrush.pointed.fill").foregroundStyle(Theme.accent)
                 }
             }
         }
-        .sheet(item: $adding) { use in UserMaterialEditor(use: use) { material in use == .floor ? layFloor(material) : layWall(material) } }
     }
 
-    // MARK: Свой материал: добавить самому или снять — ИИ узнает рисунок и размер
+    // MARK: «Добавить своё»
 
-    /// Свой материал кладут на пол и на стены; у потолка и плинтуса — только цвета.
-    private var ownUse: UserMaterial.Use? {
+    /// На потолок и плинтус кладут только цвет.
+    private var ownStart: AddOwnSheet.Start {
         switch studio.finishSurface {
         case .floor: return .floor
         case .walls: return .wall
-        default: return nil
+        default: return .paint
         }
     }
 
-    @ViewBuilder private var ownButtons: some View {
-        if let use = ownUse {
-            ChipFlow(spacing: 8) {
-                ownChip("Свой материал", icon: "plus") { adding = use }
-                if let ownFinish {
-                    ownChip(scanTitle, icon: "camera.viewfinder") { ownFinish(use) }
-                }
+    private var ownTitle: String {
+        switch ownStart {
+        case .floor: return "Добавить свой пол"
+        case .wall: return "Свои обои, плитка, краска"
+        default: return "Добавить свой цвет"
+        }
+    }
+
+    /// Добавленное сразу лежит в комнате.
+    private func lay(_ result: OwnResult) {
+        switch result {
+        case .material(let material, _):
+            if material.uses.contains(.floor), studio.finishSurface == .floor { layFloor(material) } else { layWall(material) }
+            studio.toast = String(format: "«%@» — в комнате".tr, material.name)
+        case .paint(let paint):
+            let swatch = Self.swatch(paint)
+            switch studio.finishSurface {
+            case .ceiling: apply { studio.setCeiling(swatch, room: $0) }
+            case .skirting: apply { studio.setSkirting(paint.hex, room: $0) }
+            default: apply { studio.setWallPaint(swatch, room: $0) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 2)
+            studio.toast = String(format: "«%@» — в комнате".tr, paint.name)
+        case .piece(let piece):
+            studio.add(piece)
+            studio.toast = String(format: "«%@» — в комнате".tr, piece.name.tr)
+        case .photo, .file: break
         }
     }
 
-    /// «Снять материал · 1 кредит».
-    private var scanTitle: String {
-        let title = "Снять материал".tr
-        guard let credits = MaketPrice.credits(.ownMaterial) else { return title }
-        return title + " · " + CreditsText.count(credits)
-    }
-
-    private func ownChip(_ title: String, icon: String, _ action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Label { Text(title.tr) } icon: { Image(systemName: icon) }
-                .maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14).frame(minHeight: 44)
-                .quietPlate()
-                .contentShape(MaketPlate())
-        }
-        .buttonStyle(.pressScale)
-    }
+    private static func swatch(_ paint: OwnPaints.Paint) -> FinishSwatch { FinishSwatch(id: "own-" + paint.hex, name: paint.name, hex: paint.hex) }
+    private var ownSwatches: [FinishSwatch] { OwnPaints.read(ownPaints).map(Self.swatch) }
 
     private func layFloor(_ material: UserMaterial) { apply { studio.setFloor(FinishFloor(id: material.key, name: material.name), room: $0) } }
 
@@ -473,50 +514,14 @@ struct StudioFinishPanel: View {
         }
     }
 
-    /// Пол и стены: ₽ за м² с запасом материала и работой.
-    private static func unitCost(_ price: StudioPriceBook.Price) -> Double { price.material * StudioEstimate.waste + price.labor }
+    /// Цены отделки комнат, к которым применится образец, — как у сметы открытого объекта.
+    private var prices: FinishPrices { FinishPrices(targets.map { ($0.plan, $0.proposal) }, options: StudioEstimate.defaultOptions ?? .init()) }
 
     /// «Пол 36,4 м² · ≈ 203 700 ₽ с работой» — по комнате в фокусе или по всем («Все комнаты · …»).
     private var priceLine: String {
-        var amount = 0.0, total = 0.0
-        let title: String
-        let quantity: String
-        switch studio.finishSurface {
-        case .floor:
-            for item in targets {
-                let area = RoomMaterials.surfaces(item.plan).floor
-                amount += area
-                total += area * Self.unitCost(StudioPriceBook.floor(item.proposal?.floor.pattern))
-            }
-            title = "Пол"
-            quantity = StudioNumber.area(amount)
-        case .walls:
-            for item in targets {
-                let area = RoomMaterials.surfaces(item.plan).wallsNet
-                amount += area
-                total += area * Self.unitCost(StudioPriceBook.walls(pattern: item.proposal?.walls.pattern))
-            }
-            title = "Стены"
-            quantity = StudioNumber.area(amount)
-        case .ceiling:
-            for item in targets {
-                let area = RoomMaterials.surfaces(item.plan).ceiling
-                amount += area
-                total += area * StudioPriceBook.ceiling.total
-            }
-            title = "Потолок"
-            quantity = StudioNumber.area(amount)
-        case .skirting:
-            for item in targets {
-                let s = RoomMaterials.surfaces(item.plan)
-                let run = max(0, s.perimeter - s.doorsWidth)
-                amount += run
-                total += run * StudioPriceBook.skirting.total
-            }
-            title = "Плинтус"
-            quantity = StudioNumber.decimal(amount, digits: 1) + " " + "м".tr
-        }
-        let line = title.tr + " " + quantity + " · ≈ " + StudioMoney.full(total) + " " + "с работой".tr
+        let surface = studio.finishSurface, now = prices.now(surface.rawValue)
+        let quantity = surface == .skirting ? StudioNumber.decimal(now.quantity, digits: 1) + " " + "м".tr : StudioNumber.area(now.quantity)
+        let line = studio.surfaceName(surface).tr + " " + quantity + " · ≈ " + StudioMoney.full(now.total) + " " + "с работой".tr
         return allRooms ? "Все комнаты".tr + " · " + line : line
     }
 
@@ -530,27 +535,21 @@ struct StudioFinishPanel: View {
         }
     }
 
-    /// Пол и рисунок стен: что сейчас лежит в комнатах и сколько там м² — для цены под образцом.
-    private struct Current {
-        var area: Double
-        var pattern: String?
-    }
-
     @ViewBuilder private var swatches: some View {
         let p = room?.proposal
         switch studio.finishSurface {
         case .floor:
-            let current = targets.map { Current(area: RoomMaterials.surfaces($0.plan).floor, pattern: $0.proposal?.floor.pattern) }
+            let prices = prices
             ForEach(floors) { item in
                 let on = p?.floor.pattern == item.id
                 swatch(item.name, color: Color(hex: FinishNames.floors[item.id]?.hex ?? "#999999") ?? .gray, image: ProStudioView.floorImage(item),
                        on: on,
-                       price: priceNote(item.id, on: on, current, price: StudioPriceBook.floor(_:))) { apply { studio.setFloor(item, room: $0) } }
+                       price: priceNote(on: on, prices) { $0.floor.pattern = item.id }) { apply { studio.setFloor(item, room: $0) } }
             }
         case .walls:
             // Краска и рисунок — два разных вида отделки, на стене только один: заголовки во всю ширину сетки.
             Section {
-                ForEach(FinishCatalog.walls) { item in
+                ForEach(ownSwatches + FinishCatalog.walls) { item in
                     swatch(item.name, color: item.color, on: p?.walls.color == item.hex && (p?.walls.pattern ?? "").isEmpty, round: true) {
                         apply { studio.setWallPaint(item, room: $0) }
                     }
@@ -559,22 +558,22 @@ struct StudioFinishPanel: View {
                 gridHeader("Краска", detail: "Ровный цвет стен")
             }
             Section {
-                let current = targets.map { Current(area: RoomMaterials.surfaces($0.plan).wallsNet, pattern: $0.proposal?.walls.pattern) }
+                let prices = prices
                 ForEach(patterns) { item in
                     let on = p?.walls.pattern == item.id
                     // Цвет образца — цвет самой отделки, не интерфейс: тема на него не влияет.
-                    swatch(item.name, color: Color(hex: item.hex) ?? .gray, image: ProStudioView.wallTexture(item), on: on,
-                           price: priceNote(item.id, on: on, current, price: StudioPriceBook.walls(pattern:))) { apply { studio.setWallPattern(item, room: $0) } }
+                    swatch(item.name, color: Color(hex: item.hex) ?? .gray, finish: item, on: on,
+                           price: priceNote(on: on, prices) { $0.walls.pattern = item.id }) { apply { studio.setWallPattern(item, room: $0) } }
                 }
             } header: {
                 gridHeader("Обои, плитка, рейки, кирпич", detail: "Вместо краски: выбор рисунка снимает краску, и наоборот")
             }
         case .ceiling:
-            ForEach(FinishCatalog.ceilings) { item in
+            ForEach(FinishCatalog.ceilings + ownSwatches) { item in
                 swatch(item.name, color: item.color, on: p?.ceiling.color == item.hex, round: true) { apply { studio.setCeiling(item, room: $0) } }
             }
         case .skirting:
-            ForEach(ProStudioView.skirtings, id: \.0) { hex, name in
+            ForEach(ProStudioView.skirtings + ownSwatches.map { ($0.hex, $0.name) }, id: \.0) { hex, name in
                 // Цвет образца — цвет самого плинтуса, не интерфейс: тема на него не влияет.
                 swatch(name, color: Color(hex: hex) ?? .white, on: (p?.skirting ?? "#F4F4F2") == hex, round: true) { apply { studio.setSkirting(hex, room: $0) } }
             }
@@ -582,33 +581,37 @@ struct StudioFinishPanel: View {
     }
 
     /// Заголовок группы образцов во всю ширину сетки. Строки — русские ключи.
-    private func gridHeader(_ title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private func gridHeader(_ title: String, detail: String) -> some View {
+        if strip {
+            // В полосе заголовки не нужны: краска — кругом, рисунок — квадратом.
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
     }
 
     /// Третья строка образца: на сколько изменится смета (материал с запасом и работа) — «+12 400 ₽», «−3 100 ₽»;
     /// у положенного — «сейчас», без разницы — «та же цена».
-    private func priceNote(_ id: String, on: Bool, _ current: [Current], price: (String?) -> StudioPriceBook.Price) -> String? {
-        guard !current.isEmpty else { return nil }
+    private func priceNote(on: Bool, _ prices: FinishPrices, _ lay: (inout DesignProposal) -> Void) -> String? {
+        guard !targets.isEmpty else { return nil }
         if on, !allRooms { return "сейчас".tr }
-        let fresh = Self.unitCost(price(id))
-        let delta = current.reduce(0.0) { $0 + $1.area * (fresh - Self.unitCost(price($1.pattern))) }
+        let delta = prices.change(lay)
         return abs(delta) < 1 ? "та же цена".tr : StudioMoney.delta(delta)
     }
 
-    private func swatch(_ name: String, color: Color, image: UIImage? = nil, on: Bool, round: Bool = false,
+    private func swatch(_ name: String, color: Color, image: UIImage? = nil, finish: WallFinish? = nil, on: Bool, round: Bool = false,
                         price: String? = nil, _ action: @escaping () -> Void) -> some View {
         let title = name.tr
         return Button(action: action) {
             VStack(spacing: 4) {
-                StudioSwatchPicture(color: color, image: image, on: on, round: round)
+                StudioSwatchPicture(color: color, image: image, finish: finish, on: on, round: round)
                 Text(title).maketFont(13, on ? .bold : .semibold, relativeTo: .footnote)
                     .foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
                     .lineLimit(3).multilineTextAlignment(.center)
@@ -620,6 +623,7 @@ struct StudioFinishPanel: View {
                         .frame(maxWidth: .infinity)
                 }
             }
+            .frame(width: strip ? Self.stripTile : nil)
         }
         .buttonStyle(.pressScale)
         .accessibilityElement(children: .ignore)
@@ -629,10 +633,66 @@ struct StudioFinishPanel: View {
 
 }
 
+/// Коснулись пола, стены или потолка в 3D: материалы этой поверхности полосой внизу, меняется сразу. Комната видна целиком.
+struct StudioSurfaceStrip: View {
+    @ObservedObject var studio: ProStudioController
+    let pick: ProStudioController.SurfacePick
+    /// Вся «Отделка»: все комнаты разом, плинтус, кисть.
+    let all: () -> Void
+    /// Меню комнаты: название, размеры, удалить.
+    let room: () -> Void
+    let done: () -> Void
+
+    private var title: String {
+        let name = studio.rooms.indices.contains(pick.room) ? " · " + studio.rooms[pick.room].plan.name.tr : ""
+        return studio.surfaceName(pick.surface).tr + name
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(verbatim: title).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                Menu {
+                    Button(action: all) { Label("Вся отделка", systemImage: "paintbrush") }
+                    Button(action: room) { Label("Комната: название и размеры", systemImage: "square.dashed") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink)
+                        .frame(width: 46, height: 46).background(Theme.panelRaised, in: Circle())
+                }
+                .accessibilityLabel(Text("Ещё"))
+                StudioDoneButton(action: done)
+            }
+            .padding(.horizontal, 20)
+            StudioFinishPanel(studio: studio, close: nil, showsHeader: false, strip: true)
+        }
+        .padding(.top, 14).padding(.bottom, 10)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 18, y: -2)
+        .padding(.horizontal, 8).padding(.bottom, 4)
+    }
+}
+
 /// Картинка образца отделки: квадрат во всю ширину колонки (у краски — круг), рамка выбранного.
+/// Рисунок стены в кружке или плитке: пока образец рисуется — цвет отделки.
+struct WallFinishPicture: View {
+    let finish: WallFinish
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color(hex: finish.hex) ?? .gray
+            if let image = image ?? WallFinishCatalog.readySample(finish) { Image(uiImage: image).resizable().scaledToFill() }
+        }
+        .task(id: finish.id) { image = await WallFinishCatalog.sample(finish) }
+    }
+}
+
 private struct StudioSwatchPicture: View {
     let color: Color
     let image: UIImage?
+    var finish: WallFinish? = nil
     let on: Bool
     let round: Bool
 
@@ -648,7 +708,7 @@ private struct StudioSwatchPicture: View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image { Image(uiImage: image).resizable().scaledToFill() } else { color }
+                if let finish { WallFinishPicture(finish: finish) } else if let image { Image(uiImage: image).resizable().scaledToFill() } else { color }
             }
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
@@ -710,10 +770,31 @@ private struct StudioSurfacePicker: View {
     }
 }
 
+extension LayoutIssue {
+    /// Замечание на языке приложения.
+    var text: String { Self.text(phrase, values) }
+
+    /// То же для сохранённого с дизайном готовой фразой.
+    static func text(saved note: String) -> String { split(note).map { text($0.phrase, $0.values) } ?? note.tr }
+
+    private static func text(_ phrase: String, _ values: [String]) -> String {
+        String(format: phrase.tr, arguments: values.map { value in
+            Double(value.replacingOccurrences(of: ",", with: ".")).map { StudioNumber.decimal($0, digits: value.count > 3 ? 2 : 1) } ?? word(value)
+        })
+    }
+
+    /// Имя предмета или комнаты; комната во фразе — с маленькой буквы, а в каталоге — с большой.
+    private static func word(_ value: String) -> String {
+        let title = value.prefix(1).uppercased() + value.dropFirst()
+        return value.tr == value && title.tr != title ? title.tr.lowercased() : value.tr
+    }
+}
+
 // MARK: - Смета: кольцо, разбивка, PDF
 
 struct StudioEstimatePanel: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.horizontalSizeClass) private var width
     @ObservedObject var studio: ProStudioController
     let sendPDF: () -> Void
     /// «Цена этого дизайна» для комнаты в фокусе: цены магазинов города (nil — у комнаты нет дизайна).
@@ -728,13 +809,15 @@ struct StudioEstimatePanel: View {
     @State private var expanded: Set<String> = []
     /// Коммерческое предложение из сметы дизайна: реквизиты, сроки, оплата и PDF.
     @State private var proposalOpen = false
-    /// Смета, пересчитанная после правки настроек цен (уровень, черновые, электрика…); nil — смета студии.
-    @State private var live: StudioEstimate?
+    /// Комнаты на экране сметой объекта — та же сумма, что на «Смете» и на странице комнаты; nil — смета студии (не объект).
+    @State private var live: RepairQuote?
     /// «Добавить» у подсказок про окна и двери: список проёмов.
     @State private var openingsOpen = false
     /// Смета всего объекта, когда в студии открыта только его часть (один этаж, одна комната): план трат — общий, и перенос
     /// одной комнаты стёр бы в нём остальные. nil — в студии и так весь объект.
-    @State private var whole: StudioEstimate?
+    @State private var whole: RepairQuote?
+    /// Смета всего дома, когда на экране один из его этажей: она — в PDF, предложении и сроках. nil — этаж один.
+    @State private var house: RepairQuote?
     /// В плане уже есть суммы — заменить или прибавить.
     @State private var budgetAsk: BudgetQuestion?
     /// «Срок ремонта по смете»: этапы по смете, сроки и .ics для календаря.
@@ -750,7 +833,7 @@ struct StudioEstimatePanel: View {
     var housePrices: (() -> Void)? = nil
 
     /// Смета, которую показывает панель.
-    private var estimate: StudioEstimate { live ?? studio.estimate }
+    private var estimate: StudioEstimate { live?.furnished ?? studio.estimate }
 
     /// Комнаты студии с дизайном — как их считает смета.
     private var roomInputs: [(plan: FloorPlan, proposal: DesignProposal?)] {
@@ -765,25 +848,38 @@ struct StudioEstimatePanel: View {
 
     /// Настройки цен объекта поменялись — смета пересчитывается здесь же (студия пересчитает при следующей правке).
     private func recompute() {
-        live = isObject ? StudioEstimate.make(roomInputs, options: store.studioEstimateOptions()) : nil
+        live = isObject ? RepairQuote.studio(roomInputs, options: store.studioEstimateOptions(), floor: studio.levels.count > 1) : nil
         countWhole()
     }
 
     private func countWhole() {
         let here = Set(studio.rooms.map(\.id))
         let part = isObject && store.floorPlans.contains { !here.contains($0.id) }
-        whole = part ? store.objectQuote()?.estimate : nil
+        whole = part ? store.objectQuote(store.studioRooms(roomInputs)) : nil
+        house = studio.levels.count > 1 ? studio.wholeQuote : nil
     }
 
-    /// Что уходит в план трат: всегда весь объект.
-    private var forBudget: StudioEstimate { whole ?? estimate }
+    /// «Этаж 1»; nil — этаж один.
+    private var floorName: String? {
+        guard studio.levels.count > 1, let at = studio.levels.firstIndex(of: studio.level) else { return nil }
+        return String(format: "Этаж %lld".tr, at + 1)
+    }
+
+    /// «Этаж 1 · Весь дом ≈ 4 200 000 ₽» над итогом этажа.
+    private var floorLine: String? {
+        guard let floorName, let house else { return nil }
+        return floorName + " · " + studio.setting.kind.wholeTitle.tr + " ≈ " + StudioMoney.full(house.estimate.repair)
+    }
+
+    /// Что уходит в план трат: всегда весь объект вместе с мебелью.
+    private var forBudget: StudioEstimate { whole?.furnished ?? estimate }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let close { StudioPanelHeader(title: "Смета дизайна", close: close) }
-                    StudioEstimateTotalCard(estimate: estimate, area: pricedArea)
+                    StudioEstimateTotalCard(estimate: estimate, area: pricedArea, floor: floorLine)
                     missingRow
                     PillSegmented(selection: $split, segments: [PillSegment("Комнаты", value: Split.rooms), PillSegment("Этапы", value: Split.stages),
                                                                  PillSegment("Работы", value: Split.works), PillSegment("Закупка", value: Split.purchase)], style: .neutral)
@@ -797,15 +893,15 @@ struct StudioEstimatePanel: View {
                         TierCompareCard(rooms: roomInputs, expandRequest: compareRequest).id(Self.compareAnchor)
                     }
                     documentsBlock
-                    let crew = StudioCrew.scopes(estimate, title: studio.title, place: crewPlace)
+                    let crew = StudioCrew.scopes(estimate, title: [studio.title, floorName].compactMap { $0 }.joined(separator: " · "), place: crewPlace)
                     WhoToCallCard(scopes: crew, city: "", note: StudioCrew.note(crew))
                 }
                 .padding(.bottom, 24)
             }
         }
-        .sheet(isPresented: $proposalOpen) { ProposalExportSheet(result: proposalResult, key: proposalKey) }
+        .sheet(isPresented: $proposalOpen) { proposalSheet }
         .sheet(isPresented: $scheduleOpen) {
-            NavigationStack { WorkScheduleView(estimate: estimate, title: studio.title, savesSettings: isObject, showsClose: true) }
+            NavigationStack { WorkScheduleView(estimate: house?.estimate ?? live?.estimate ?? estimate, title: studio.title, savesSettings: isObject, showsClose: true) }
         }
         .sheet(isPresented: $openingsOpen) {
             OpeningsListView(plans: studio.rooms.map(\.plan), onSave: { plan in
@@ -824,11 +920,8 @@ struct StudioEstimatePanel: View {
             }
             Button("Оставить как есть", role: .cancel) {}
         }
-        .onAppear { if isObject { recompute() } }
-        .onChange(of: studio.estimate) { _, _ in
-            live = nil
-            countWhole()
-        }
+        .onAppear { recompute() }
+        .onChange(of: studio.estimate) { _, _ in recompute() }
         .onChange(of: store.objectPriceSettings) { _, _ in recompute() }
         .onChange(of: store.objectLaborFactor) { _, _ in recompute() }
         .onChange(of: store.workPriceOverrides) { _, _ in recompute() }
@@ -859,7 +952,8 @@ struct StudioEstimatePanel: View {
                     withAnimation(.snappy) { budgetOpen.toggle() }
                 }
             }
-            if budgetOpen { StudioBudgetCard(studio: studio, isObject: isObject) }
+            // Подбор считается по комнатам открытого этажа: на другом — заново.
+            if budgetOpen { StudioBudgetCard(studio: studio, isObject: isObject).id(studio.level) }
         }
     }
 
@@ -877,9 +971,10 @@ struct StudioEstimatePanel: View {
         }
     }
 
+    @State private var hintsKept = Kept<HintsKey, [EstimateHint]>()
     /// Что проверить: забытые работы и окна с дверями без типа.
     private var checkCount: Int {
-        let hints = isObject && store.activeProjectID != nil ? store.estimateHints(roomInputs, estimate: estimate).count : 0
+        let hints = isObject ? store.keptHints(roomInputs, estimate: estimate, in: hintsKept).count : 0
         return hints + (OpeningTally(studio.rooms.map(\.plan)).untyped > 0 ? 1 : 0)
     }
 
@@ -970,16 +1065,17 @@ struct StudioEstimatePanel: View {
         }
     }
 
-    /// Смета дизайна как документ для КП: разделы по видам работ, строки по комнатам.
-    private var proposalResult: DocEstimateResult {
-        estimate.proposal(title: studio.title, city: store.priceCity.city,
-                          rooms: studio.rooms.map { (plan: $0.plan, proposal: $0.proposal?.placed(in: $0.plan)) })
-    }
-
-    /// Имя черновика предложения: вся квартира — объект, одна комната — комната.
-    private var proposalKey: String {
-        if isObject, let id = store.activeProjectID { return ProposalDraftStore.object(id) }
-        return studio.rooms.first.map { ProposalDraftStore.room($0.plan.id) } ?? studio.title
+    /// «Предложение заказчику»: у объекта — та же смета, что и с экрана «Смета», у одной комнаты из нескольких — её сумма и свой черновик.
+    @ViewBuilder private var proposalSheet: some View {
+        let one = studio.wholeRooms.count == 1 ? studio.wholeRooms.first : nil
+        if isObject, let id = store.activeProjectID, whole == nil || one == nil {
+            let rooms = store.studioRooms(roomInputs), made = store.roomsProposal(store.objectQuote(rooms), rooms: rooms)
+            ProposalExportSheet(result: made.result, furnished: made.furnished, key: ProposalDraftStore.object(id))
+        } else {
+            let quote = (isObject ? live : nil) ?? studio.wholeQuote, rooms = studio.wholeRooms.map { RepairQuote.room($0.plan, design: $0.proposal) }
+            let made = store.roomsProposal(quote, rooms: rooms, title: isObject ? nil : studio.title)
+            ProposalExportSheet(result: made.result, furnished: made.furnished, key: one.map { ProposalDraftStore.room($0.plan.id) } ?? studio.title)
+        }
     }
 
     /// Чистая площадь комнат, что есть в смете, — для «≈ … за м²».
@@ -1007,19 +1103,21 @@ struct StudioEstimatePanel: View {
 
     /// «Не вошло: электрика, вывоз мусора · Добавить» — чтобы сумму не приняли за полную.
     @ViewBuilder private var missingRow: some View {
-        let missing = RepairQuote.missing(in: store.objectPriceSettings)
+        let missing = live?.missingBesideGoods ?? []
         if isObject, !estimate.lines.isEmpty, let text = RepairQuote.missingText(missing) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(text).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Button("Добавить") {
-                    Haptics.tap()
-                    var settings = store.objectPriceSettings
-                    RepairQuote.include(missing, in: &settings)
-                    store.objectPriceSettings = settings
+                if missing.contains(where: { $0.setting != nil }) {
+                    Button("Добавить") {
+                        Haptics.tap()
+                        var settings = store.objectPriceSettings
+                        RepairQuote.include(missing, in: &settings)
+                        store.objectPriceSettings = settings
+                    }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
-                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             }
             .padding(.horizontal, 4)
         }
@@ -1042,29 +1140,32 @@ struct StudioEstimatePanel: View {
         let e = estimate
         switch split {
         case .rooms:
-            return e.byRoom().map { room in
-                let roomLines = e.lines.filter { $0.roomID == room.roomID }
+            // Мебель — своей строкой: сумма комнаты та же, что на её странице.
+            let goods = e.lines.filter { $0.furniture > 0 }
+            let rooms = StudioEstimate(lines: e.lines.filter { $0.furniture <= 0 }).byRoom().map { room in
+                let roomLines = e.lines.filter { $0.roomID == room.roomID && $0.furniture <= 0 }
                 let works = roomLines.reduce(0) { $0 + $1.labor }
                 let materials = roomLines.reduce(0) { $0 + $1.material }
-                let furniture = roomLines.reduce(0) { $0 + $1.furniture }
                 // Строки на весь объект: щит, коллектор, подъём материалов, вывоз мусора, уборка.
                 if room.roomID == StudioEstimate.objectRoomID {
                     return Row(id: room.roomID.uuidString, icon: "building.2.fill", palette: .slate, title: StudioEstimate.objectRoomName.tr,
                                detail: String(format: "%lld поз.".tr, roomLines.count), total: room.total,
-                               materials: materials, works: works, furniture: furniture, lines: roomLines)
+                               materials: materials, works: works, lines: roomLines)
                 }
                 let studioRoom = studio.rooms.first { $0.id == room.roomID }
                 let kind = studioRoom.map { RoomKind.detect(plan: $0.plan, proposal: $0.proposal) } ?? .other
-                let count = roomLines.filter { $0.group == "Мебель" }.count
                 let area = studioRoom.map { StudioArea.text($0.plan) } ?? StudioNumber.area(0)
                 let net = studioRoom?.plan.netFloorArea ?? 0
                 // ₽ работ за м² пола — так сравнивают бригады; иначе — что в смете комнаты.
                 let tail = works > 0 && net >= 1
-                    ? String(format: "работы ≈ %@ за м²".tr, StudioMoney.full((works / net / 10).rounded() * 10))
-                    : StudioItemsText.count(count)
+                    ? MaketMeasureText.price(works / net, width == .regular ? "работы %@/м²" : "работы ≈ %@ за м²")
+                    : String(format: "%lld поз.".tr, roomLines.count)
                 return Row(id: room.roomID.uuidString, icon: StudioPalette.icon(kind), palette: StudioPalette.room(kind), title: room.name.tr,
-                           detail: area + " · " + tail, total: room.total, materials: materials, works: works, furniture: furniture, lines: roomLines)
+                           detail: area + " · " + tail, total: room.total, materials: materials, works: works, lines: roomLines)
             }
+            guard !goods.isEmpty else { return rooms }
+            return rooms + [Row(id: "goods", icon: "sofa.fill", palette: .orange, title: "Мебель".tr, detail: StudioItemsText.count(goods.count), total: e.furniture,
+                                furniture: e.furniture, lines: goods)]
         case .stages:
             return EstimateBreakdown.make(e, plans: studio.rooms.map(\.plan)).stages.map { stage in
                 let style = StudioPalette.group(stage.stage.group)
@@ -1083,11 +1184,11 @@ struct StudioEstimatePanel: View {
         case .purchase:
             return e.lines.filter { $0.material > 0 || $0.furniture > 0 }.map { line in
                 let qty = line.unit == "шт." ? StudioNumber.decimal(max(1, line.quantity), digits: 0) + " " + "шт.".tr
-                    : StudioNumber.decimal(line.quantity * (line.group == "Полы" || line.group == "Стены" ? StudioEstimate.waste : 1), digits: 1) + " " + line.unit.trUnit(line.quantity)
+                    : StudioNumber.decimal(line.quantity * line.spare, digits: 1) + " " + line.unit.trUnit(line.quantity)
                 // Мебель с выбранным товаром — по цене товара.
                 let chosen: String = (line.group == "Мебель" && line.source == .user) ? " · " + "цена товара".tr : ""
                 return Row(id: line.id, icon: line.group == "Мебель" ? "shippingbox.fill" : "cart.fill", palette: line.group == "Мебель" ? .orange : .green,
-                           title: line.title.tr, detail: line.room.tr + " · " + qty + chosen, total: line.material + line.furniture)
+                           title: line.title.trFinish, detail: line.room.tr + " · " + qty + chosen, total: line.material + line.furniture)
             }
         }
     }
@@ -1134,25 +1235,30 @@ struct StudioEstimatePanel: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(expandable ? .isButton : [])
             .accessibilityHint(expandable ? Text((open ? "Свернуть позиции" : "Показать позиции").tr) : Text(""))
-            if open { StudioEstimateLinesList(lines: row.lines, showRoom: split == .works || split == .stages).padding(.leading, 52) }
+            if open { StudioEstimateLinesList(lines: row.lines, showRoom: split == .works || split == .stages || row.id == "goods").padding(.leading, 52) }
         }
         .padding(.vertical, 10).padding(.horizontal, 14)
     }
 }
 
-/// Итог сметы: кольцо (материалы, работы, мебель), суммы и «≈ … за м²».
+/// Итог сметы: кольцо (материалы и работы) — та же сумма, что на «Смете», «≈ … за м²» и мебель отдельной строкой.
 struct StudioEstimateTotalCard: View {
     let estimate: StudioEstimate
     /// Чистая площадь комнат в смете, м² (0 — не показываем цену за м²).
     let area: Double
+    /// Чей это итог, когда в доме несколько этажей (уже переведено).
+    var floor: String? = nil
 
     var body: some View {
         let e = estimate
         let parts: [(String, Double, Color)] = [("Материалы", e.materials, StudioSplitBar.materialsColor),
-                                               ("Работы", e.works, StudioSplitBar.worksColor),
-                                               ("Мебель", e.furniture, StudioSplitBar.furnitureColor)]
-        let total = max(1, e.total)
+                                               ("Работы", e.works, StudioSplitBar.worksColor)]
+        let total = max(1, e.repair)
         return VStack(alignment: .leading, spacing: 12) {
+            if let floor {
+                Text(verbatim: floor).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 18) {
                 ZStack {
                     Circle().stroke(Theme.panelRaised, lineWidth: 17)
@@ -1163,8 +1269,8 @@ struct StudioEstimateTotalCard: View {
                             .rotationEffect(.degrees(-90))
                     }
                     VStack(spacing: 0) {
-                        Text(StudioMoney.shortNumber(e.total)).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
-                            .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText(value: e.total))
+                        Text(StudioMoney.shortNumber(e.repair)).maketFont(20, .semibold, relativeTo: .title3).foregroundStyle(Theme.ink)
+                            .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText(value: e.repair))
                         // Под числом — валюта из настроек денег: «рублей» у рубля, иначе знак («$», «€»).
                         Text(StudioMoney.currencyCaption).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     }
@@ -1173,7 +1279,7 @@ struct StudioEstimateTotalCard: View {
                 .frame(width: 136, height: 136)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("Итого"))
-                .accessibilityValue(Text(StudioMoney.full(e.total)))
+                .accessibilityValue(Text(StudioMoney.full(e.repair)))
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                         VStack(alignment: .leading, spacing: 1) {
@@ -1190,8 +1296,16 @@ struct StudioEstimateTotalCard: View {
             }
             if area >= 1, e.materials + e.works > 0 {
                 // Ремонт без мебели на квадратный метр — так считают и сравнивают бригады.
-                Text(String(format: "≈ %@ за м²".tr, StudioMoney.full(((e.materials + e.works) / area / 10).rounded() * 10)) + " · " + "без мебели".tr)
+                Text(MaketMeasureText.price(e.repair / area, "≈ %@ за м²") + " · " + "без мебели".tr)
                     .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
+            }
+            if e.furniture >= 1 {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Мебель отдельно").maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.inkSecondary)
+                    Spacer(minLength: 8)
+                    Text(StudioMoney.full(e.furniture)).maketFont(16, .semibold).foregroundStyle(Theme.ink).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
             }
         }
         .padding(16)
@@ -1264,7 +1378,7 @@ struct StudioEstimateLinesList: View {
         let editable: WorkRate? = rate(line)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(line.title.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(verbatim: line.title.trFinish).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(detail(line)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(line.source == .user ? Theme.accent : Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -1316,7 +1430,7 @@ enum StudioCrew {
         let works = estimate.lines.filter { $0.labor > 0 && $0.group != "Мебель" }
         guard !works.isEmpty else { return [] }
         let lines = works.map { line in
-            ScopeLine(name: line.group.tr + ": " + line.title.tr + " (" + line.room.tr + ")", quantity: (line.quantity * 10).rounded() / 10, unit: line.unit)
+            ScopeLine(name: line.group.tr + ": " + line.title.trFinish + " (" + line.room.tr + ")", quantity: (line.quantity * 10).rounded() / 10, unit: line.unit)
         }
         // Специальности, где цена работы хоть в одной строке не рынок города (ориентир студии или ваша): в «Вызвать мастера» —
         // «Ориентир 2026», а не «По рынку». Специальность — тем же разбором, что и группы `CrewScopes`.
@@ -1364,10 +1478,11 @@ struct EstimatePriceSettingsCard: View {
     /// «Сравнить три варианта ↓»: раскрыть сравнение уровней ниже на экране (nil — ссылки нет).
     var compare: (() -> Void)? = nil
 
-    private var settings: ObjectPriceSettings { store.objectPriceSettings }
+    /// Чего человек не выключил — включено.
+    private var settings: ObjectPriceSettings { RepairQuote.turnkey(store.objectPriceSettings) }
 
     private func toggle(_ key: WritableKeyPath<ObjectPriceSettings, Bool?>) -> Binding<Bool> {
-        Binding(get: { store.objectPriceSettings[keyPath: key] ?? false },
+        Binding(get: { settings[keyPath: key] ?? false },
                 set: { value in
                     var next = store.objectPriceSettings
                     next[keyPath: key] = value
@@ -1405,7 +1520,7 @@ struct EstimatePriceSettingsCard: View {
         }
         if let compare {
             Button { Haptics.tap(); compare() } label: {
-                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink()
+                Text("Сравнить три уровня ↓").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink()
                     .frame(minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())
                     .tapArea(6, .vertical)
@@ -1469,7 +1584,8 @@ struct EstimatePriceSettingsCard: View {
                 next.debrisTransport = value
                 store.objectPriceSettings = next
             })) {
-                ForEach(DebrisTransport.allCases) { item in Text(item.title.tr).tag(item) }
+                Text("По объёму").tag(DebrisTransport?.none)
+                ForEach(DebrisTransport.allCases) { item in Text(item.title.tr).tag(DebrisTransport?.some(item)) }
             }
             .pickerStyle(.segmented)
             .accessibilityLabel(Text("Чем вывозить мусор"))
@@ -1481,10 +1597,11 @@ struct EstimatePriceSettingsCard: View {
     }
 
     /// Чем отличаются способы вывоза: сколько мешков за раз (уже переведено).
-    static func transportNote(_ transport: DebrisTransport) -> String {
+    static func transportNote(_ transport: DebrisTransport?) -> String {
         switch transport {
-        case .container: return String(format: "Большой контейнер у дома, около %lld мешков за раз".tr, transport.bagsPerTrip)
-        case .gazelle: return String(format: "Машина по рейсам, около %lld мешков за рейс".tr, transport.bagsPerTrip)
+        case nil: return String(format: "До %lld мешков — Газель, больше — контейнер".tr, DebrisTransport.gazelle.bagsPerTrip)
+        case .container: return String(format: "Большой контейнер у дома, около %lld мешков за раз".tr, DebrisTransport.container.bagsPerTrip)
+        case .gazelle: return String(format: "Машина по рейсам, около %lld мешков за рейс".tr, DebrisTransport.gazelle.bagsPerTrip)
         }
     }
 }
@@ -1496,10 +1613,15 @@ struct EstimateHintsCard: View {
     let estimate: StudioEstimate
     /// «Добавить» у окон и дверей: открыть список проёмов (тип, откосы, подоконник, доборы).
     var openings: (() -> Void)? = nil
+    /// На своей странице: всё учтено — так и сказать, а не пустой экран.
+    var page = false
+    @State private var kept = Kept<HintsKey, [EstimateHint]>()
 
     var body: some View {
-        let hints = store.activeProjectID == nil ? [] : store.estimateHints(rooms, estimate: estimate)
-        if !hints.isEmpty {
+        let hints = store.keptHints(rooms, estimate: estimate, in: kept)
+        if hints.isEmpty, page {
+            MaketEmptyState(symbol: "checkmark.seal", title: "Ничего не забыли", text: "Гидроизоляция, грунт, откосы, вывоз мусора — всё нужное уже в смете.")
+        } else if !hints.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Проверка сметы", systemImage: "checklist").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 ForEach(hints) { hint in
@@ -1556,14 +1678,12 @@ struct EstimateHintsCard: View {
     }
 }
 
-/// «Сравнить варианты»: Эконом, Стандарт и Премиум сразу — итог, работы, материалы, ₽/м², срок; «Выбрать этот вариант».
+/// «Сравнить три уровня ремонта»: Эконом, Стандарт и Премиум сразу — итог, работы, материалы, ₽/м², срок; «Выбрать этот вариант».
 struct TierCompareCard: View {
     @EnvironmentObject private var store: AppStore
     let rooms: [(plan: FloorPlan, proposal: DesignProposal?)]
-    /// Растёт, когда «Сравнить три варианта ↓» просит раскрыть карточку.
+    /// Растёт, когда «Сравнить три уровня ↓» просит раскрыть карточку.
     var expandRequest: Int = 0
-    /// На своей странице («Смета» → «Сравнить варианты») — сразу раскрыта.
-    var startsOpen = false
     @State private var open = false
     @State private var tiers: [TierSummary] = []
     /// «Срок ремонта по смете» варианта: этапы, даты и .ics.
@@ -1577,7 +1697,7 @@ struct TierCompareCard: View {
                 withAnimation(.snappy) { open.toggle() }
             } label: {
                 HStack {
-                    Label("Сравнить варианты", systemImage: "rectangle.split.3x1").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    Label("Сравнить три уровня ремонта", systemImage: "rectangle.split.3x1").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))
@@ -1596,7 +1716,6 @@ struct TierCompareCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .softCard(radius: 22)
-        .onAppear { if startsOpen, !open { recompute(); open = true } }
         .onChange(of: store.objectPriceSettings) { _, _ in if open { recompute() } }
         .onChange(of: expandRequest) { _, _ in
             guard !open else { return }
@@ -1641,10 +1760,10 @@ struct TierCompareCard: View {
                 Spacer()
                 Text(StudioMoney.full(item.total)).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit()
             }
-            Text(String(format: "работы %@ · материалы и мебель %@".tr, StudioMoney.full(item.works), StudioMoney.full(item.materials)))
+            Text(String(format: "работы %@ · материалы %@".tr, StudioMoney.full(item.works), StudioMoney.full(item.materials)))
                 .font(.footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
             if item.perM2 > 0 {
-                Text(String(format: "≈ %@ за м²".tr, StudioMoney.full((item.perM2 / 10).rounded() * 10)) + " · " + String(format: "≈ %lld нед.".tr, item.weeks))
+                Text(MaketMeasureText.price(item.perM2, "≈ %@ за м²") + " · " + String(format: "≈ %lld нед.".tr, item.weeks))
                     .font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
             }
             Text(item.tier.summary.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -1885,7 +2004,7 @@ struct StudioInfoPanel: View {
                     row("Потолки", ceilings)
                     row("Источник", sources)
                     if let date = lastEdit { row("Изменён", date.formatted(date: .abbreviated, time: .shortened)) }
-                    row("Смета, ориентир", StudioMoney.full(studio.estimate.total))
+                    row("Смета, ориентир", StudioMoney.full(studio.estimate.repair))
                 }
                 .softCard(radius: 22)
                 VStack(alignment: .leading, spacing: 6) {
@@ -1924,7 +2043,7 @@ struct StudioInfoPanel: View {
         } else {
             MaketActionGroup {
                 ForEach(Array(found.enumerated()), id: \.offset) { index, item in
-                    MaketActionRow(symbol: "exclamationmark.triangle", title: item.issue.message, detail: studio.rooms[item.room].plan.name.tr,
+                    MaketActionRow(symbol: "exclamationmark.triangle", title: item.issue.text, detail: studio.rooms[item.room].plan.name.tr,
                                    separator: index < found.count - 1) { show(item.room, item.issue) }
                 }
             }

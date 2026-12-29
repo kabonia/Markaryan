@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # Долго считают или меряют время: собираем с -O, как в Tests/run.sh, остальное — без него, так сборка быстрее.
-HEAVY = {'Scan', 'RoomModel', 'NikaEar', 'StudioStand', 'SpeechPlayer', 'VoiceSession', 'Search', 'ParcelSun', 'ShopCompare', 'Upgrade'}
+HEAVY = {'Scan', 'EdgeSnap', 'RoomModel', 'NikaEar', 'StudioStand', 'SpeechPlayer', 'VoiceSession', 'Search', 'ParcelSun', 'ShopCompare', 'Upgrade'}
 
 
 def parse():
@@ -42,7 +42,8 @@ def main():
     jobs = int(sys.argv[1]) if len(sys.argv) > 1 else os.cpu_count()
     head, blocks, assign, ready = parse()
     if sys.argv[2:]: blocks = [b for b in blocks if b[0] in sys.argv[2:]]
-    todo, red, lock = queue.Queue(), [], threading.Lock()
+    # Опечатка в имени — красное, а не «всё хорошо».
+    todo, red, lock = queue.Queue(), [f'{n} (нет такого)' for n in sys.argv[2:] if n not in {b[0] for b in blocks}], threading.Lock()
     for b in blocks: todo.put(b)
 
     def work():

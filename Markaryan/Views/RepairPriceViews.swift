@@ -7,17 +7,18 @@ struct RepairPriceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Text("Что считаем?").sectionTitleStyle()
                 PriceChoices()
                 MaketActionGroup {
-                    PlaceRow(.calculators, "function", "Только материал", "плитка, краска, бетон", clip: "calc")
-                    PlaceRow(.quoteCheck, "checkmark.shield", "Проверить готовую", "фото или файл сметы", clip: "quotecheck", price: "quoteCheck", last: true)
+                    PlaceRow(.calculators, "function", "Калькуляторы", "плитка, краска, бетон", clip: "calc")
+                    PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "фото или файл сметы", clip: "quotecheck", price: "quoteCheck", last: true)
                 }
             }
             .padding(20)
             .readableWidth()
         }
         .screenBackground()
-        .pageTitle("Что считаем?")
+        .pageTitle("Сколько стоит ремонт")
         .helperScreen("Сколько стоит ремонт", details: "Выбор: квартира или комната, дом, навес, по документам")
     }
 }
@@ -26,10 +27,17 @@ struct RepairPriceView: View {
 struct PriceChoices: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var width
+
+    /// На широком экране — ровно четыре: плиток четыре.
+    private var columns: [GridItem] {
+        guard width == .regular else { return [GridItem(.adaptive(minimum: typeSize >= .xxxLarge ? 240 : 148), spacing: 10)] }
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize >= .xxxLarge ? 2 : 4)
+    }
 
     var body: some View {
         let house = store.objectKind == .house
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize >= .xxxLarge ? 240 : 148), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: columns, spacing: 10) {
             if house { houseTile(first: true) }
             // Со своей цепочкой: дизайн и готовая смета лягут поверх расчёта, «Назад» вернёт к нему.
             NavigationLink { PlaceStep { RepairQuoteView() } } label: {
@@ -39,13 +47,13 @@ struct PriceChoices: View {
             if !house { houseTile(first: false) }
             PlaceLink(place: .metalEstimate) { PriceChoiceTile(title: "Навес, ангар, забор", detail: "по размерам", clip: "metal") }
                 .buttonStyle(PressScaleStyle(scale: 0.97))
-            PlaceLink(place: .estimateDocs) { PriceChoiceTile(title: "По документам", detail: "чертежи или ТЗ, считает ИИ", clip: "docs", price: "smeta") }
+            PlaceLink(place: .estimateDocs) { PriceChoiceTile(title: "Смета по документам", detail: "чертежи или ТЗ, считает ИИ", clip: "docs", price: "smeta") }
                 .buttonStyle(PressScaleStyle(scale: 0.97))
         }
     }
 
     private func houseTile(first: Bool) -> some View {
-        PlaceLink(place: .houseEstimate) { PriceChoiceTile(title: "Дом", detail: "от фундамента до крыши", clip: "house", first: first) }
+        PlaceLink(place: .houseEstimate) { PriceChoiceTile(title: "Смета дома", detail: "от фундамента до крыши", clip: "house", first: first) }
             .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 }
@@ -113,25 +121,33 @@ struct RepairQuoteView: View {
         return scope ?? .whole
     }
     private var quote: RepairQuote? { quotes.first { $0.tier == tier } }
-    private var problem: String? { current == .area ? input.place.problem(input.area) : nil }
+    private var problem: String? { current == .area ? input.place.problem(input.area, show: Units.imperial ? { Units.area($0) } : nil) : nil }
 
     /// От чего зависит сумма: комнаты и настройки объекта или площадь.
-    private var key: String { "\(store.quoteKey)|\(current)|" + (current == .area ? input.place.rawValue + "\(input.area ?? 0)" : "") }
+    private var key: String { "\(store.quoteKey)|\(current)|" + (current == .area ? input.place.rawValue + "\(input.area ?? 0)" + (input.hands ?? []).joined(separator: ",") : "") }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let quote, !quote.isEmpty, problem == nil { sum(quote) }
                 if !store.floorPlans.isEmpty { scopeStrip }
-                if current == .area { areaCard }
-                if problem == nil { tierCards }
-                PriceCityRow()
                 if let quote, !quote.isEmpty, problem == nil {
+                    TierPicture(quotes: quotes, tier: $tier)
+                    // По площади комнат нет: этажи, сроки и «Выбрать» — только у снятого.
+                    if current != .area { TierCompareCard(rooms: rooms.map { (plan: $0.plan, proposal: $0.design) }).id(current) }
+                }
+                if current == .area { areaCard }
+                if let quote, !quote.isEmpty, problem == nil {
+                    if case .room(let id) = current, let plan = store.floorPlans.first(where: { $0.id == id }) {
+                        RoomPriceTags(plan: plan, tags: RoomPriceTag.list(quote.estimate, room: id)).id(id)
+                    }
+                    OwnHandsCard(offers: OwnHands.offers(quote.estimate), toggle: byHand)
+                    PriceCityRow()
                     QuoteSumCard(quote: quote)
                     refineButton
                     QuoteGroupsCard(quote: quote, scheme: current != .area && store.objectPriceSettings.networks != nil)
                     if current == .whole, quote.roomSums.count > 1 { RoomSumsCard(quote: quote) }
                 }
+                if quote?.isEmpty != false || problem != nil { PriceCityRow() }
                 if store.floorPlans.isEmpty {
                     MaketActionGroup {
                         PlaceRow(.addRoom, "viewfinder", "Добавить комнату", "по обмеру будет точнее", clip: "scan", last: true)
@@ -148,7 +164,12 @@ struct RepairQuoteView: View {
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { typing = false } } }
         .helperScreen("Сколько стоит ремонт", details: helperDetails)
         .onAppear(perform: load)
-        .onChange(of: areaText) { _, text in input.area = CalculationEngine.parse(text) }
+        .onChange(of: store.objectPriceSettings.tier) { _, new in if current != .area, let new { tier = new } }
+        .onChange(of: areaText) { _, text in
+            // Число от линейки: в поле оно округлено, расчёту — как выбрали.
+            guard text != input.area.map(MaketMeasureText.area) else { return }
+            input.area = MaketMeasureText.parseArea(text)
+        }
         .task(id: key) { await count() }
     }
 
@@ -161,7 +182,7 @@ struct RepairQuoteView: View {
         guard !loaded else { return }
         loaded = true
         input = RepairQuote.Input(store.lastInputs[RepairQuote.Input.key])
-        areaText = input.area.map(CalculationEngine.inputText) ?? ""
+        areaText = input.area.map(MaketMeasureText.area) ?? ""
         tier = store.floorPlans.isEmpty ? input.tier : (store.objectPriceSettings.tier ?? .standard)
     }
 
@@ -178,9 +199,18 @@ struct RepairQuoteView: View {
             rooms = store.quoteRooms()
         }
         let whole = current == .whole || (current == .area && input.place == .flat)
-        let next = rooms.isEmpty ? [] : store.repairQuotes(rooms, whole: whole)
-        guard next != quotes else { return }
+        let next = rooms.isEmpty ? [] : await store.repairQuotesLater(rooms, whole: whole, hands: current == .area ? .some(input.hands) : nil)
+        guard !Task.isCancelled, next != quotes else { return }
         withAnimation(.snappy) { quotes = next }
+    }
+
+    /// «Сделаю сам»: у комнат — настройка объекта, у расчёта по площади — ответ этого расчёта.
+    private func byHand(_ job: String) {
+        if current == .area {
+            input.hands = OwnHands.toggled(job, in: input.hands)
+        } else {
+            store.objectPriceSettings.ownHands = OwnHands.toggled(job, in: store.objectPriceSettings.ownHands)
+        }
     }
 
     // MARK: Что считаем
@@ -204,24 +234,11 @@ struct RepairQuoteView: View {
         }
     }
 
-    /// Сумма крупно по центру: меняется, пока ведут линейку.
-    private func sum(_ quote: RepairQuote) -> some View {
-        VStack(spacing: 2) {
-            Text(verbatim: MoneyText.short(quote.total.typical)).maketFont(50, .light, relativeTo: .largeTitle, digits: true).tracking(-2.2).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText(value: quote.total.typical))
-            Text(verbatim: [MoneyText.fromTo(quote.total.low, quote.total.high), quote.perM2 > 0 ? String(format: "≈ %@ за м²".tr, MoneyText.short((quote.perM2 / 100).rounded() * 100)) : ""]
-                .filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-
     /// Линейка площади: пределы — те, при которых расчёт имеет смысл.
     private var areaRuler: some View {
         let limits = input.place.limits, high = min(limits.upperBound, input.place == .flat ? 300 : 80)
         let scale = RulerScale(low: limits.lowerBound, high: high, step: input.place == .flat ? 1 : 0.5, major: 10)
-        return MaketRulerPicker(title: "Площадь", value: Binding(get: { scale.clamped(input.area ?? input.place.sample) }, set: { areaText = CalculationEngine.inputText($0) }),
+        return MaketRulerPicker(title: "Площадь", value: Binding(get: { scale.clamped(input.area ?? input.place.sample) }, set: { input.area = $0; areaText = MaketMeasureText.area($0) }),
                                 scale: scale, text: { Units.area($0, digits: input.place == .flat ? 0 : 1) })
     }
 
@@ -240,12 +257,12 @@ struct RepairQuoteView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Точнее — цифрами, м²").font(.subheadline).foregroundStyle(Theme.muted)
-                TextField("", text: $areaText, prompt: Text(verbatim: CalculationEngine.inputText(input.place.sample)))
+                Text(verbatim: String(format: "Точнее — цифрами, %@".tr, MaketMeasureText.areaUnit)).font(.subheadline).foregroundStyle(Theme.muted)
+                TextField("", text: $areaText, prompt: Text(verbatim: MaketMeasureText.area(input.place.sample)))
                     .keyboardType(.decimalPad).focused($typing)
                     .maketFont(24, .semibold, relativeTo: .title2, digits: true)
                     .padding(.horizontal, 14).frame(minHeight: 56).fieldSurface(14, focused: typing)
-                    .accessibilityLabel(Text("Площадь, м²"))
+                    .accessibilityLabel(Text(verbatim: "Площадь".tr + ", " + MaketMeasureText.areaUnit))
                 // Пустое поле — не ошибка: причину пишет закрытая кнопка внизу.
                 if input.area != nil, let problem {
                     Label(problem, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger)
@@ -253,48 +270,6 @@ struct RepairQuoteView: View {
             }
         }
         .padding(16).softCard()
-    }
-
-    // MARK: Уровень
-
-    /// Одна и та же комната в трёх ремонтах: выбирают глазами.
-    private var tierCards: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 9) {
-                ForEach(quotes, id: \.tier) { item in
-                    Button { Haptics.selection(); withAnimation(.snappy) { tier = item.tier } } label: { tierFace(item) }
-                        .buttonStyle(PressScaleStyle(scale: 0.98))
-                        .accessibilityAddTraits(item.tier == tier ? .isSelected : [])
-                }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            Text(tier.plainDetail.tr).captionStyle().fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func tierFace(_ item: RepairQuote) -> some View {
-        let on = item.tier == tier, shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(spacing: 0) {
-            StylePicture(style: Self.style(item.tier)).frame(height: 112)
-            VStack(spacing: 1) {
-                Text(item.tier.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(verbatim: MoneyText.short(item.total.typical)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .padding(.horizontal, 6).padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
-        }
-        .background(Theme.panel)
-        .clipShape(shape)
-        .overlay { if on { shape.strokeBorder(Theme.fill, lineWidth: 2.5) } }
-        .contentShape(shape)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// Чем показать уровень: простой — минимализм, обычный — тёплый, дорогой — неоклассика.
-    private static func style(_ tier: WorkTier) -> DesignStyle {
-        let id = tier == .economy ? "minimal" : (tier == .premium ? "neoclassic" : "contemporary")
-        return DesignStyle.all.first { $0.id == id } ?? DesignStyle.all[0]
     }
 
     // MARK: Дальше
@@ -368,7 +343,9 @@ struct QuoteSumCard: View {
             }
             WorksMaterialsBars(works: quote.works, materials: quote.materials)
             VStack(alignment: .leading, spacing: 4) {
+                if let hands { line(hands) }
                 if let missing = quote.missingText { line(missing) }
+                line("Цены частных бригад. Компания с прорабом и договором обычно дороже".tr)
                 if quote.isGuessed { line("Комнаты взяты обычные — точнее будет по скану".tr) }
                 if !quote.isGuessed, quote.plainRooms > 0 {
                     line(String(format: "Без дизайна: %lld — посчитана обычная отделка".tr, quote.plainRooms))
@@ -378,6 +355,13 @@ struct QuoteSumCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16).softCard()
         .accessibilityElement(children: .combine)
+    }
+
+    /// «Сами делаете: покраска стен, плинтус» — их работы в сумме нет.
+    private var hands: String? {
+        let mine = OwnHands.offers(quote.estimate).filter(\.mine)
+        guard !mine.isEmpty else { return nil }
+        return String(format: "Сами делаете: %@".tr, mine.map { $0.job.title.tr.lowercased() }.joined(separator: ", "))
     }
 
     private func line(_ text: String) -> some View {
@@ -452,7 +436,7 @@ struct RoomSumsCard: View {
         VStack(alignment: .leading, spacing: 4) {
             SectionHeader("По комнатам", inCard: true)
             ForEach(Array(sums.enumerated()), id: \.element.id) { index, room in
-                let last = index == sums.count - 1
+                let last = index == sums.count - 1 && quote.furniture < 1
                 if room.isShared {
                     PriceRow("Щит, подъём, вывоз мусора", text: "≈ " + MoneyText.short(room.total), separator: !last)
                 } else {
@@ -462,6 +446,7 @@ struct RoomSumsCard: View {
                     .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
+            if quote.furniture >= 1 { PriceRow("Мебель отдельно", text: "≈ " + MoneyText.short(quote.furniture), separator: false) }
         }
         .padding(16).softCard()
     }

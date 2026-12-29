@@ -87,6 +87,12 @@ struct HelpGuideView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 Text(guide.title.tr).screenTitleStyle().fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                // Не читать, а нажимать: на настоящем экране светится кнопка за кнопкой.
+                if let place = AppGuide.destination(item.id), FingerPath.route(to: place, fresh: HelperCenter.shared.store?.isFreshStart == true) != nil {
+                    MaketActionGroup {
+                        MaketActionRow(symbol: "hand.tap", title: "Показать, куда нажать", detail: "на экране засветится нужная кнопка") { Task { await FingerCenter.shared.start(place) } }
+                    }
+                }
                 ForEach(Array(item.steps.enumerated()), id: \.offset) { index, step in stepRow(index + 1, step) }
                 Text(item.why.tr).font(.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }

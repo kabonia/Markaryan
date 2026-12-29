@@ -132,7 +132,7 @@ struct MoneyDonut: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 20))
+        let layout = typeSize.isBig ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 20))
         layout {
             ring.frame(width: 156, height: 156)
             VStack(alignment: .leading, spacing: 10) {

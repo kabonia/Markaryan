@@ -9,18 +9,34 @@ import SwiftUI
     }
 }
 
-/// Перенести и дать «Отменить»: сдвинулось всё, что стоит за работой.
+/// Перенести: сдвинулось всё, что стоит за работой. Новую дату конца и «Предупредить мастеров» показывает ScheduleNotice.
 @MainActor enum ScheduleMove {
     static func apply(_ id: UUID, _ days: Int, store: AppStore) {
         let old = store.objectWorks.schedule
         let result = ScheduleShift.move(old, id: id, days: days)
-        guard result.days != 0 else { Haptics.warning(); return }
-        store.updateWorks { $0.schedule = result.items }
+        guard result.days != 0, let item = old.first(where: { $0.id == id }) else { Haptics.warning(); return }
+        commit(result.items, title: words(item, result), store: store)
+    }
+
+    /// Поправили саму работу: конец позже — остальные едут следом.
+    static func save(_ item: WorkItem, store: AppStore) {
+        let result = ScheduleShift.follow(store.objectWorks.schedule, item)
+        guard result.others > 0 else { store.updateWorks { $0.schedule = result.items }; return }
+        commit(result.items, title: words(item, result), store: store)
+    }
+
+    static func commit(_ items: [WorkItem], title: String, store: AppStore) {
+        let old = store.objectWorks.schedule
+        store.updateWorks { $0.schedule = items }
         Haptics.success()
-        let by = ScheduleWords.days(abs(result.days))
-        var text = String(format: result.days > 0 ? "Позже на %@".tr : "Раньше на %@".tr, by)
-        if result.others > 0 { text += ". " + String(format: "Вместе с ней сдвинулось работ: %lld".tr, result.others) }
-        ScheduleUndo.offer(text, old: old, store: store)
+        ScheduleNews.shared.tell(title, old: old, new: items, object: store.activeProjectID)
+        let now = ScheduleShift.finish(items).map { ". " + String(format: "Закончим %@".tr, WorksWaiting.day($0)) } ?? ""
+        ScheduleUndo.offer(title + now, old: old, store: store)
+    }
+
+    private static func words(_ item: WorkItem, _ result: ScheduleShift.Result) -> String {
+        let text = String(format: (result.days > 0 ? "%1$@: позже на %2$@" : "%1$@: раньше на %2$@").tr, item.title, ScheduleWords.days(abs(result.days)))
+        return result.others > 0 ? text + ". " + String(format: "Вместе с ней сдвинулось работ: %lld".tr, result.others) : text
     }
 }
 
@@ -105,22 +121,22 @@ struct WorkMoveSheet: View {
         MaketFitSheet(guess: 380) {
             VStack(alignment: .leading, spacing: 14) {
                 if let item = items.first(where: { $0.id == itemID }) {
-                    let behind = ScheduleShift.after(items, item).count, free = ScheduleShift.room(items, item)
+                    let behind = ScheduleShift.after(items, item).count, free = ScheduleShift.room(items, item), going = item.status == .inProgress
                     WindowHeader(title: "Перенести работу", note: behind > 0 ? "Остальные подвинутся сами" : "За ней работ нет, сдвинется только она")
                     MaketActionGroup {
-                        row("На день позже", 1, last: false)
-                        row("На три дня позже", 3, last: false)
+                        row(item.status == .inProgress ? "Ещё день" : "На день позже", 1, last: false)
+                        row(item.status == .inProgress ? "Ещё три дня" : "На три дня позже", 3, last: false)
                         MaketActionRow(symbol: "calendar", title: "На день раньше", disabledReason: free > 0 ? nil : blocked(items, item), chevron: false,
                                        separator: true) { go(-1) }
                         MaketActionRow(symbol: "calendar.badge.clock", title: "Выбрать день", value: picking ? "свернуть" : nil) {
-                            date = item.start
+                            date = max(base(item), earliest(item, free))
                             withAnimation(.snappy) { picking.toggle() }
                         }
                     }
                     if picking {
-                        DatePicker("Начать", selection: $date, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden().tint(Theme.accent)
+                        DatePicker("Выбрать день", selection: $date, in: earliest(item, free)..., displayedComponents: .date).datePickerStyle(.graphical).labelsHidden().tint(Theme.accent)
                             .padding(10).softCard()
-                        PrimaryButton(title: String(format: "Начать %@".tr, WorksWaiting.day(date)), icon: "checkmark") { go(shift(item)) }.disabled(shift(item) == 0)
+                        PrimaryButton(title: String(format: (going ? "Закончить %@" : "Начать %@").tr, WorksWaiting.day(date)), icon: "checkmark") { go(shift(item)) }.disabled(shift(item) == 0)
                     }
                 }
             }
@@ -132,9 +148,18 @@ struct WorkMoveSheet: View {
         MaketActionRow(symbol: "calendar", title: title, chevron: false, separator: !last) { go(days) }
     }
 
+    /// Начатую не переносят, а продлевают: у неё выбирают день конца.
+    private func base(_ item: WorkItem) -> Date { Calendar.current.startOfDay(for: item.status == .inProgress ? item.end : item.start) }
+
+    /// Раньше этого дня не встанет: мешает работа перед ней или день уже прошёл.
+    private func earliest(_ item: WorkItem, _ free: Int) -> Date {
+        let calendar = Calendar.current
+        return max(calendar.date(byAdding: .day, value: -free, to: base(item)) ?? base(item), calendar.startOfDay(for: Date()))
+    }
+
     private func shift(_ item: WorkItem) -> Int {
         let calendar = Calendar.current
-        return calendar.dateComponents([.day], from: calendar.startOfDay(for: item.start), to: calendar.startOfDay(for: date)).day ?? 0
+        return calendar.dateComponents([.day], from: base(item), to: calendar.startOfDay(for: date)).day ?? 0
     }
 
     private func blocked(_ items: [WorkItem], _ item: WorkItem) -> String {

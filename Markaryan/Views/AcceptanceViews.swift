@@ -50,11 +50,18 @@ struct FlatnessResult {
     var image: UIImage          // кадр с цветной картой
     var okFlat: Bool
     var okSlope: Bool
+    /// Одна цветная карта, без кадра: ложится поверх живой камеры.
+    var map: UIImage?
+    /// Самый заметный бугор и яма: место — доли прямого кадра.
+    var bumps: [BumpFinder.Bump] = []
+    /// Чем вывести эту стену; nil — не стена.
+    var plaster: WallPlaster?
 }
 
 enum FlatnessMeter {
     /// Несколько кадров глубины подряд (телефон неподвижен) → средняя глубина → плоскость → отклонения и карта.
-    static func measure(frames: [ARFrame], surface: SurfaceKind, orientation: UIImage.Orientation = .right) -> FlatnessResult? {
+    /// `live` — для живой карты: снимок с кадром не рисуем, хватает самих цветов.
+    static func measure(frames: [ARFrame], surface: SurfaceKind, orientation: UIImage.Orientation = .right, live: Bool = false) -> FlatnessResult? {
         guard let last = frames.last, let depth0 = last.sceneDepth?.depthMap ?? last.smoothedSceneDepth?.depthMap else { return nil }
         let w = CVPixelBufferGetWidth(depth0), h = CVPixelBufferGetHeight(depth0)
         var sum = [Float](repeating: 0, count: w * h), count = [Float](repeating: 0, count: w * h)
@@ -123,18 +130,27 @@ enum FlatnessMeter {
         let meanZ = Double(-sz / n)
         let widthM = Double(x1 - x0) * meanZ / Double(fx), heightM = Double(y1 - y0) * meanZ / Double(fy)
         let tol = Float(surface.flatnessMM / 2)
-        let image = heatmap(frame: last, residual: residual, w: w, h: h, tolerance: tol, orientation: orientation)
+        let colours = overlay(residual, w: w, h: h, tolerance: tol)
+        let image = live ? UIImage() : heatmap(frame: last, overlay: colours, orientation: orientation)
+        let bumps = BumpFinder.find(residual, width: w, height: h, over: surface.flatnessMM).map { upright($0, orientation) }
         return FlatnessResult(spanMM: span, bumpMM: p95, dipMM: -p5, slopeMMPerM: slope, areaM2: widthM * heightM, distance: meanZ,
-                              image: image, okFlat: span <= surface.flatnessMM + 1, okSlope: slope <= surface.slopeMMPerM * 1.5)
+                              image: image, okFlat: span <= surface.flatnessMM + 1, okSlope: slope <= surface.slopeMMPerM * 1.5,
+                              map: colours.map { UIImage(cgImage: $0, scale: 1, orientation: orientation) }, bumps: bumps,
+                              plaster: surface.isWall ? WallPlaster(area: widthM * heightM, offs: values.map(Double.init)) : nil)
+    }
+
+    /// Место на карте камеры → на кадре, который держат прямо.
+    private static func upright(_ bump: BumpFinder.Bump, _ orientation: UIImage.Orientation) -> BumpFinder.Bump {
+        switch orientation {
+        case .right: return .init(x: 1 - bump.y, y: bump.x, mm: bump.mm)
+        case .left: return .init(x: bump.y, y: 1 - bump.x, mm: bump.mm)
+        case .down: return .init(x: 1 - bump.x, y: 1 - bump.y, mm: bump.mm)
+        default: return bump
+        }
     }
 
     /// Кадр камеры + полупрозрачная карта: зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма.
-    private static func heatmap(frame: ARFrame, residual: [Float], w: Int, h: Int, tolerance: Float, orientation: UIImage.Orientation) -> UIImage {
-        let ci = CIImage(cvPixelBuffer: frame.capturedImage)
-        let context = CIContext()
-        let size = CGSize(width: 1280, height: 960)
-        let scaled = ci.transformed(by: CGAffineTransform(scaleX: size.width / ci.extent.width, y: size.height / ci.extent.height))
-        let camera = context.createCGImage(scaled, from: CGRect(origin: .zero, size: size))
+    private static func overlay(_ residual: [Float], w: Int, h: Int, tolerance: Float) -> CGImage? {
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
         for i in 0..<(w * h) {
             let r = residual[i]
@@ -143,10 +159,18 @@ enum FlatnessMeter {
             let color: (UInt8, UInt8, UInt8) = a <= tolerance ? (40, 190, 90) : a <= tolerance * 2 ? (240, 200, 40) : (r > 0 ? (230, 60, 50) : (60, 110, 230))
             pixels[i * 4] = color.0; pixels[i * 4 + 1] = color.1; pixels[i * 4 + 2] = color.2; pixels[i * 4 + 3] = 120
         }
-        let overlay: CGImage? = pixels.withUnsafeMutableBytes { raw in
+        return pixels.withUnsafeMutableBytes { raw in
             CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
         }
+    }
+
+    private static func heatmap(frame: ARFrame, overlay: CGImage?, orientation: UIImage.Orientation) -> UIImage {
+        let ci = CIImage(cvPixelBuffer: frame.capturedImage)
+        let context = CIContext()
+        let size = CGSize(width: 1280, height: 960)
+        let scaled = ci.transformed(by: CGAffineTransform(scaleX: size.width / ci.extent.width, y: size.height / ci.extent.height))
+        let camera = context.createCGImage(scaled, from: CGRect(origin: .zero, size: size))
         let renderer = UIGraphicsImageRenderer(size: size)
         let landscape = renderer.image { ctx in
             let cg = ctx.cgContext
@@ -166,9 +190,45 @@ final class FlatnessCamera: NSObject, ARSessionDelegate, ObservableObject {
     private var attempt = 0
     private var done: (([ARFrame]) -> Void)?
     weak var session: ARSession?
+    /// Живая карта: стена красится сразу, дважды в секунду, ещё до «Измерить».
+    @Published private(set) var glance: FlatnessResult?
+    private var surface: SurfaceKind?
+    private var recent: [ARFrame] = []
+    private var looking = false
+    private var lastLook = 0.0
+    private var orientation = UIImage.Orientation.right
+
+    /// nil — живая карта не нужна (результат уже на экране).
+    @MainActor func look(at surface: SurfaceKind?) {
+        self.surface = surface
+        orientation = CameraOrientation.image(CameraOrientation.interface)
+        recent = []
+        if surface == nil { glance = nil }
+    }
+
+    private func glance(_ frame: ARFrame) {
+        guard let surface, !looking else { return }
+        // Три соседних кадра: дрожь глубины гасится, а ждать нечего.
+        guard frame.timestamp - lastLook > 0.45 || !recent.isEmpty else { return }
+        recent.append(frame)
+        guard recent.count >= 3 else { return }
+        let frames = HouseBuildBox(value: recent)
+        recent = []
+        lastLook = frame.timestamp
+        looking = true
+        let orientation = orientation
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let made = HouseBuildBox(value: FlatnessMeter.measure(frames: frames.value, surface: surface, orientation: orientation, live: true))
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.looking = false
+                if self.surface == surface { self.glance = made.value }
+            }
+        }
+    }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard collecting else { return }
+        guard collecting else { glance(frame); return }
         buffer.append(frame)
         if buffer.count >= 15 {
             collecting = false
@@ -212,6 +272,37 @@ struct FlatnessARView: UIViewRepresentable {
     static func dismantleUIView(_ view: ARView, coordinator: ()) { view.session.pause() }
 }
 
+enum FlatnessWords {
+    /// «Штукатурка: ≈ 3 мешка по 30 кг».
+    static func bags(_ plaster: WallPlaster) -> String {
+        String(format: "Штукатурка: ≈ %1$lld × %2$@".tr, plaster.bags, Units.weight(WallPlaster.bag / 1000))
+    }
+}
+
+/// Цвета прямо на стене и подпись самого заметного места. Карта отстаёт от камеры на долю секунды — телефон держат ровно.
+private struct FlatnessGlance: View {
+    let result: FlatnessResult
+
+    var body: some View {
+        GeometryReader { box in
+            let size = box.size, picture = result.map?.size ?? CGSize(width: 3, height: 4)
+            let scale = max(size.width / max(1, picture.width), size.height / max(1, picture.height)), wide = picture.width * scale, tall = picture.height * scale
+            ZStack {
+                if let map = result.map { Image(uiImage: map).resizable().interpolation(.medium).frame(width: wide, height: tall).position(x: size.width / 2, y: size.height / 2) }
+                ForEach(Array(result.bumps.enumerated()), id: \.offset) { _, bump in
+                    let at = CGPoint(x: size.width / 2 + (bump.x - 0.5) * wide, y: size.height / 2 + (bump.y - 0.5) * tall)
+                    if at.x > 40, at.x < size.width - 40, at.y > 80, at.y < size.height - 80 {
+                        Text(verbatim: (bump.mm > 0 ? "горб" : "яма").tr + " " + AcceptanceUnits.text(abs(bump.mm).rounded())).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.photoTag, in: Capsule()).position(at)
+                    }
+                }
+            }
+            .animation(.easeOut(duration: 0.25), value: result.spanMM)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct FlatnessScanView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var camera = FlatnessCamera()
@@ -227,6 +318,7 @@ struct FlatnessScanView: View {
     var body: some View {
         ZStack {
             FlatnessARView(camera: camera).ignoresSafeArea().hidesAssistantOrb()
+            if result == nil, !measuring, let glance = camera.glance { FlatnessGlance(result: glance).ignoresSafeArea().allowsHitTesting(false) }
             // Прицел: какую часть кадра меряем.
             if result == nil {
                 RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
@@ -253,12 +345,36 @@ struct FlatnessScanView: View {
             }
             .padding(.horizontal, 20).padding(.top, 6)
         }
+        .onAppear { camera.look(at: surface) }
+        .onDisappear { camera.look(at: nil) }
+        .onChange(of: surface) { _, now in camera.look(at: now) }
+        .onChange(of: result == nil) { _, open in camera.look(at: open ? surface : nil) }
+    }
+
+    /// «Сейчас: горб 9 мм — ≈ 2 мешка»: ещё до замера.
+    @ViewBuilder private var live: some View {
+        if let glance = camera.glance {
+            // «Ровно» — только в пределах нормы, как и в итоге замера; чуть больше — «На грани».
+            let even = AcceptanceMeasure.ok(deviationMm: glance.spanMM, toleranceMm: surface.flatnessMM), edge = !even && glance.okFlat
+            HStack(spacing: 10) {
+                Image(systemName: even ? "checkmark" : "exclamationmark").font(.subheadline.weight(.semibold)).foregroundStyle(even ? Theme.onAccent : edge ? Theme.warning : Theme.danger)
+                    .frame(width: 32, height: 32).background(even ? Theme.fill : edge ? Theme.warningTint : Theme.dangerTint, in: Circle()).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: even ? "Ровно".tr : edge ? "На грани".tr + " " + AcceptanceUnits.text(glance.spanMM) : "Перепад".tr + " " + AcceptanceUnits.text(glance.spanMM.rounded()))
+                        .font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    if !even, let plaster = glance.plaster { Text(verbatim: FlatnessWords.bags(plaster)).font(.subheadline).foregroundStyle(Theme.muted) }
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private var cameraDenied: Bool { [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) }
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 12) {
+            live
             Picker("Поверхность", selection: $surface) { ForEach(SurfaceKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu).tint(Theme.accent)
             Text((surface.isFloor ? "Держите телефон в 1–1,5 м прямо над полом, неподвижно одну секунду."
                   : surface == .ceiling ? "Направьте телефон прямо на потолок и держите неподвижно одну секунду."
@@ -269,7 +385,7 @@ struct FlatnessScanView: View {
                                   : "Не получилось измерить: подойдите ближе, включите свет и не двигайте телефон.")
                     .font(.subheadline).foregroundStyle(Theme.danger)
             }
-            if failed, cameraDenied { MaketLink("Открыть настройки") { PhoneSettings.app() } }
+            if failed, cameraDenied { MaketLink("Открыть настройки") { MaketCamera.openSettings(from: .level) } }
             PrimaryButton(title: measuring ? "Меряем… не двигайте" : "Измерить", icon: "ruler") {
                 if cameraDenied { failed = true; Haptics.warning(); return }
                 measuring = true; failed = false
@@ -302,6 +418,7 @@ struct FlatnessScanView: View {
             ForEach(measures(r, flat: flat, slope: slope)) { check in
                 Text(verbatim: (check.measureKind?.title.tr ?? "") + ": " + (check.measureText ?? "")).font(.subheadline)
             }
+            if !ok, let plaster = r.plaster { plasterRow(plaster) }
             Text("Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность измерений ±2 мм: спорные места проверьте 2‑метровым правилом.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
             PrimaryButton(title: ok ? "Записать в приёмку" : "Записать замечанием", icon: "checkmark") {
@@ -314,6 +431,21 @@ struct FlatnessScanView: View {
         .padding(16).background(Theme.panel.opacity(0.97), in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
         .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
         .padding(12)
+    }
+
+    /// Чем выровнять: мешки на измеренный кусок и дорога в калькулятор, а из него — в закупку.
+    private func plasterRow(_ plaster: WallPlaster) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: FlatnessWords.bags(plaster)).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: String(format: "слой в среднем %1$@, на измеренные %2$@".tr, AcceptanceUnits.text(plaster.layer.rounded()), Units.area(plaster.area))).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            MaketButton(title: "Посчитать на всю стену", icon: "function", primary: false, fill: true) {
+                AssistantBus.shared.presentCalculator(.plaster, values: ["area": CalculationEngine.inputText((plaster.area * 10).rounded() / 10), "openings": "0", "thickness": CalculationEngine.inputText(plaster.layer.rounded())])
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     /// Замеры этого снимка: ровность и вертикаль (горизонталь).
@@ -329,13 +461,17 @@ struct FlatnessScanView: View {
 // MARK: Дефекты по фото
 
 enum DefectFinder {
-    static func find(_ image: UIImage, room: String) async throws -> DefectReading {
+    static func find(_ image: UIImage, room: String) async throws -> DefectReading { try await find([image], room: room) }
+
+    /// До четырёх снимков одной стены — один запрос по цене одного фото.
+    static func find(_ images: [UIImage], room: String) async throws -> DefectReading {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Проверка по фото работает через сервер приложения.") }
         let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
         {"type":"object","properties":{"summary":{"type":"string"},
           "defects":{"type":"array","items":{"type":"object","properties":{
             "title":{"type":"string"},"severity":{"type":"string","enum":["критично","существенно","косметика"]},
-            "norm":{"type":"string"},"fix":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"}},"required":["title","severity"]}}},
+            "norm":{"type":"string"},"fix":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},
+            "photo":{"type":"integer"}},"required":["title","severity"]}}},
           "required":["defects"]}
         """#.utf8))) as? [String: Any] ?? [:]
         let system = """
@@ -343,11 +479,20 @@ enum DefectFinder {
         неровные и разной ширины швы плитки, перепад между плитками, сколы, трещины, отслоения, пузыри, пятна, подтёки краски,
         щели у плинтуса и наличников, царапины и сколы на окнах и дверях, перекос дверей, следы протечек, плесень.
         Для каждого: короткое название, серьёзность, норма (СП 71.13330.2017, ГОСТ 30674 окна, ГОСТ 475 двери — пункт, если уверен),
-        как исправить, и точка на фото x,y от 0 до 1000. Не выдумывай: нет дефектов — пустой список. summary — одним предложением.
+        как исправить, номер фото photo с 0, центр дефекта на этом фото x,y от 0 до 1000 и размер рамки вокруг него w,h в тех же единицах.
+        Один дефект на соседних фото — один раз. Пустоту под плиткой на фото не видно — о ней не пиши. Не выдумывай: нет дефектов — пустой список. summary — одним предложением.
         """
-        let data = try await ServerAIClient(base: base).structured(system: system, turns: [ClaudeTurn(role: .user, text: "Помещение: \(room). Найди дефекты.", image: image)],
+        let data = try await ServerAIClient(base: base).structured(system: system, turns: Self.turns(images, room),
                                                                    toolName: "defects", toolDescription: "Дефекты на фото", schema: schema, maxTokens: 4000)
         return try JSONDecoder().decode(DefectReading.self, from: data)
+    }
+
+    private static func turns(_ images: [UIImage], _ room: String) -> [ClaudeTurn] {
+        guard images.count > 1 else { return [ClaudeTurn(role: .user, text: "Помещение: \(room). Найди дефекты.", image: images.first)] }
+        let sent = Array(images.prefix(4))
+        return sent.enumerated().map { index, image in
+            ClaudeTurn(role: .user, text: index == sent.count - 1 ? "Помещение: \(room). Фото \(index). Найди дефекты на всех фото." : "Фото \(index).", image: image)
+        }
     }
 
     /// Фото с номерами дефектов.
@@ -360,10 +505,20 @@ enum DefectFinder {
             let r = max(18, image.size.width / 40)
             for (i, d) in defects.enumerated() {
                 guard let x = d.x, let y = d.y else { continue }
-                let p = CGPoint(x: x / 1000 * image.size.width, y: y / 1000 * image.size.height)
+                var p = CGPoint(x: x / 1000 * image.size.width, y: y / 1000 * image.size.height)
                 // Цифра читается на любом фото: критично — белая на красном, существенно — чёрная на жёлтом, мелочь — белая на графите.
                 let major = d.severity == "существенно"
                 let color: UIColor = d.severity == "критично" ? UIColor(Theme.Day.danger) : major ? Brand.markFill : Brand.markInk
+                // Рамка вокруг места, чтобы сразу видеть, о чём речь; номер — в её углу.
+                if let w = d.w, let h = d.h, w > 0, h > 0 {
+                    let box = CGRect(x: (x - w / 2) / 1000 * image.size.width, y: (y - h / 2) / 1000 * image.size.height, width: w / 1000 * image.size.width, height: h / 1000 * image.size.height)
+                        .insetBy(dx: -r * 0.4, dy: -r * 0.4).intersection(CGRect(origin: .zero, size: image.size))
+                    let frame = UIBezierPath(roundedRect: box, cornerRadius: r / 2)
+                    frame.lineWidth = r / 4
+                    (d.severity == "существенно" ? Brand.markFill : UIColor(Theme.Day.danger)).setStroke()
+                    frame.stroke()
+                    p = CGPoint(x: min(max(box.minX, r), image.size.width - r), y: min(max(box.minY, r), image.size.height - r))
+                }
                 color.setStroke(); color.withAlphaComponent(0.85).setFill()
                 let circle = UIBezierPath(ovalIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
                 circle.lineWidth = r / 5; circle.fill()

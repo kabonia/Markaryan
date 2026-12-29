@@ -65,6 +65,11 @@ extension View {
     func captionStyle() -> some View { font(.subheadline).foregroundStyle(Theme.muted) }
 }
 
+extension DynamicTypeSize {
+    /// Самый крупный шрифт приложения: крупнее корень не пускает (`MarkaryanApp`), поэтому `isAccessibilitySize` тут не бывает.
+    var isBig: Bool { self >= .xxxLarge }
+}
+
 /// Название листа — см. `windowTitleStyle()`.
 private struct MaketWindowTitle: ViewModifier {
     let lines: Int
@@ -73,8 +78,8 @@ private struct MaketWindowTitle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .maketFont(21, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
-            .lineLimit(typeSize.isAccessibilitySize ? max(lines, 2) : lines)
-            .minimumScaleFactor(typeSize >= .xxxLarge ? 0.7 : 0.8)
+            .lineLimit(typeSize.isBig ? max(lines, 2) : lines)
+            .minimumScaleFactor(typeSize.isBig ? 0.7 : 0.8)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -449,7 +454,8 @@ private struct MaketRulerTicks: Shape {
 // MARK: - Метки и цена
 
 /// Метка на картинке и в карточке. `.dark` — «бесплатно» (днём чёрная, вечером светлая), `.photo` — на картинке («Смета»,
-/// «В 3D»: графит в обеих темах), `.action` — цена и «ИИ» (жёлтая с чёрным), `.quiet` — тихая, `.danger` — красная.
+/// «В 3D»: графит в обеих темах), `.action` — «Выбран» и «новый» (жёлтая с чёрным), `.quiet` — тихая, `.danger` — красная.
+/// Цена в кредитах («4 кредита») — самоцвет с числом: слова превращает в него сама метка.
 struct MaketTag: View {
     enum Kind { case dark, photo, action, quiet, danger }
 
@@ -471,8 +477,13 @@ struct MaketTag: View {
     }
 
     var body: some View {
+        Group { if let amount = CreditAmount(title.tr, size: large ? 17 : 15) { amount } else { words } }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var words: some View {
         let font: Font = large || price ? .subheadline : .footnote
-        HStack(spacing: 5) {
+        return HStack(spacing: 5) {
             if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
             Text(title.tr).font(font.weight(.semibold)).lineLimit(1)
         }
@@ -481,7 +492,6 @@ struct MaketTag: View {
         .frame(minHeight: large ? 34 : (price ? 28 : 26))
         .background(fill, in: MaketPlate(limit: large ? 10 : Theme.Radius.tag))
         .fixedSize()
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var ink: Color {
@@ -505,7 +515,7 @@ struct MaketTag: View {
     }
 }
 
-/// Цена словами: чёрная метка «бесплатно» или жёлтая «4 кредита». `credits` — nil или 0 — бесплатно.
+/// Цена: чёрная метка «бесплатно» или самоцвет с числом. `credits` — nil или 0 — бесплатно.
 struct MaketPriceTag: View {
     let credits: Int?
     var large = false
@@ -618,77 +628,6 @@ struct GradientIconTile: View {
     }
 }
 
-/// Плитка‑кнопка сетки: карточка, значок‑ролик 52 и подпись до двух строк.
-/// `lead` + `caption` — короткая польза под названием (`TileCaption`): «2 мин · точный план».
-struct IconTileButton: View {
-    let title: String
-    let symbol: String
-    var palette: IconPalette = .green
-    var lead: String? = nil
-    var caption: String? = nil
-    /// Выделенная плитка (рекомендованный шаг).
-    var featured = false
-    /// Метка в углу: «НОВОЕ», «ИИ».
-    var badge: String? = nil
-    let action: () -> Void
-
-    init(_ title: String, symbol: String, palette: IconPalette = .green, lead: String? = nil, caption: String? = nil,
-         featured: Bool = false, badge: String? = nil, action: @escaping () -> Void) {
-        self.title = title
-        self.symbol = symbol
-        self.palette = palette
-        self.lead = lead
-        self.caption = caption
-        self.featured = featured
-        self.badge = badge
-        self.action = action
-    }
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            IconTileLabel(title: title, symbol: symbol, palette: palette, lead: lead, caption: caption,
-                          featured: featured, badge: badge)
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-}
-
-/// Содержимое плитки `IconTileButton` — и для переходов `NavigationLink`, чтобы все плитки сетки были одинаковыми.
-struct IconTileLabel: View {
-    let title: String
-    let symbol: String
-    var palette: IconPalette = .green
-    var lead: String? = nil
-    var caption: String? = nil
-    var featured = false
-    var badge: String? = nil
-
-    private var hasCaption: Bool { !(caption ?? "").isEmpty || !(lead ?? "").isEmpty }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            GradientIconTile(symbol, palette: palette)
-            Text(title.tr)
-                .font(.footnote.weight(.semibold)).tracking(-0.2)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity)
-            if hasCaption {
-                TileCaption(caption ?? "", lead: lead, style: .tile)
-            }
-        }
-        .padding(.top, 12).padding(.bottom, 12).padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, minHeight: hasCaption ? 146 : nil, alignment: .top)
-        .overlay(alignment: .topTrailing) {
-            if let badge { TileBadge(badge).padding(6).allowsHitTesting(false) }
-        }
-        .softCard()
-        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// Плитка способа или функции: ролик сверху, под ним название и пояснение, в углу — цена словами.
 /// `credits`: nil — без метки, 0 — «бесплатно», больше — «4 кредита». Ролик — `DemoRenders/<clip>.mp4`.
 struct MaketTile: View {
@@ -704,11 +643,15 @@ struct MaketTile: View {
     /// Ростом с соседку в ряду (`TilePairs`): у одной имя в строку, у другой в две — низ всё равно ровный.
     var fills = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button { Haptics.tap(); action() } label: { face }
             .buttonStyle(PressScaleStyle())
     }
+
+    /// На крупном шрифте слова целиком: плитка растёт вместе с ними.
+    private func lines(_ text: String) -> Int? { typeSize.isBig && text.wordLines > 1 ? nil : text.wordLines }
 
     private var face: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -719,9 +662,9 @@ struct MaketTile: View {
                 .overlay(alignment: .topLeading) { label.padding(8) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
+                    .lineLimit(lines(title.tr)).minimumScaleFactor(0.85)
                 Text(note.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
-                    .lineLimit(note.tr.wordLines).minimumScaleFactor(0.85)
+                    .lineLimit(lines(note.tr)).minimumScaleFactor(0.85)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
@@ -799,55 +742,6 @@ struct MaketClipPicture: View {
 extension Theme {
     /// Текст подписей под плашками.
     static let captionInk = Theme.muted
-}
-
-/// Описание под плашкой: жирное «ведущее» слово (сколько, как быстро, что получите) и коротко польза.
-/// «**2 мин** · точный план». Не длиннее двух строк, растёт с «Крупным шрифтом».
-/// `style`: `.tile` — по центру (сетки плиток); `.card` и `.row` — слева (карточки и строки).
-struct TileCaption: View {
-    enum Style { case tile, card, row }
-
-    let text: String
-    var lead: String? = nil
-    var tint: Color = Theme.ink
-    var style: Style = .card
-    var lines: Int = 2
-
-    init(_ text: String, lead: String? = nil, tint: Color = Theme.ink, style: Style = .card, lines: Int = 2) {
-        self.text = text
-        self.lead = lead
-        self.tint = tint
-        self.style = style
-        self.lines = lines
-    }
-
-    var body: some View {
-        Text(styled)
-            .font(font)
-            .multilineTextAlignment(style == .tile ? .center : .leading)
-            .lineLimit(style == .tile ? max(lines, 3) : lines)
-            .minimumScaleFactor(style == .tile ? 0.9 : 1)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: style == .tile ? .center : .leading)
-    }
-
-    private var font: Font { style == .tile ? .footnote.weight(.medium) : .subheadline }
-
-    /// «Ведущее» слово — жирное; разделитель — тихая точка; остальное — `Theme.captionInk`.
-    private var styled: AttributedString {
-        let bodyColor: Color = Theme.captionInk
-        var rest = AttributedString(text.tr)
-        rest.foregroundColor = bodyColor
-        guard let lead, !lead.isEmpty else { return rest }
-        var head = AttributedString(lead.tr)
-        head.foregroundColor = tint
-        head.inlinePresentationIntent = .stronglyEmphasized
-        guard !text.isEmpty else { return head }
-        var separator = AttributedString(style == .tile ? "\n" : " · ")
-        let faint: Color = Theme.faint
-        separator.foregroundColor = faint
-        return head + separator + rest
-    }
 }
 
 // MARK: - Переключатели и чипы
@@ -1087,6 +981,9 @@ struct MaketButtonFace: View {
     /// Внутри `MaketButtonRow` все кнопки одной высоты, а надпись 17.
     @Environment(\.maketButtonRow) private var inRow
 
+    /// «Сделать · 4 кредита»: цена стоит самоцветом с числом, словами её скажет VoiceOver.
+    private var priced: (title: String, price: String, words: String)? { CreditsText.priced(title.tr) }
+
     private var fills: Bool { wide || inRow }
     private var size: CGFloat { wide && !inRow ? 18 : 17 }
 
@@ -1095,6 +992,7 @@ struct MaketButtonFace: View {
             .padding(.horizontal, fills ? 12 : 18)
             .maketButtonPlate(kind, wide: fills)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .fingerSpot(title)
     }
 
     @ViewBuilder private var label: some View {
@@ -1117,15 +1015,25 @@ struct MaketButtonFace: View {
                 Image(systemName: icon).maketFont(size * scale, .semibold).accessibilityHidden(true)
             }
             words(scale).lineLimit(1)
+            cost(scale)
         }
     }
 
     private var wrapped: some View {
-        words(0.85).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
+        HStack(spacing: 7) {
+            words(0.85).lineLimit((priced?.title ?? title.tr).wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
+            cost(0.85)
+        }
     }
 
     private func words(_ scale: CGFloat) -> some View {
-        Text(title.tr).maketFont(size * scale, .semibold).tracking(-0.2)
+        Text(verbatim: priced?.title ?? title.tr).maketFont(size * scale, .semibold).tracking(-0.2)
+    }
+
+    @ViewBuilder private func cost(_ scale: CGFloat) -> some View {
+        if let priced {
+            CreditAmount(short: priced.price, words: priced.words, size: size * scale * 0.94, look: kind == .primary ? .plate : .plain).padding(.leading, 3)
+        }
     }
 }
 
@@ -1297,6 +1205,7 @@ struct MaketFitSheet<Content: View>: View {
     var body: some View {
         ScrollView {
             content()
+                .readableWidth(600)
                 .frame(maxWidth: .infinity)
                 .background { ruler }
         }
@@ -1573,7 +1482,7 @@ struct MaketNumbers: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 14).padding(.horizontal, 6)
         .softCard()
     }
 }
@@ -1690,99 +1599,6 @@ struct MaketEmptyState: View {
 }
 
 // MARK: - Карточка с большим фото
-
-/// Карточка с большим фото: скругление 18, затемнение снизу, белые заголовок и подпись, метка слева сверху (`tag`),
-/// свой элемент справа сверху (например, `ProgressRing(progress:onPhoto: true)`) и ряд кнопок `HeroButton` внизу.
-/// Нажатие на всю карточку — оберните в Button.
-struct HeroImageCard<Accessory: View, Actions: View>: View {
-    let image: Image
-    let title: String
-    var subtitle: String? = nil
-    var tag: String? = nil
-    var height: CGFloat = 322
-    let accessory: Accessory
-    let actions: Actions
-
-    init(image: Image, title: String, subtitle: String? = nil, tag: String? = nil, height: CGFloat = 322,
-         @ViewBuilder accessory: () -> Accessory, @ViewBuilder actions: () -> Actions) {
-        self.image = image
-        self.title = title
-        self.subtitle = subtitle
-        self.tag = tag
-        self.height = height
-        self.accessory = accessory()
-        self.actions = actions()
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .background { photo }
-            .overlay { shade }
-            .overlay(alignment: .topLeading) {
-                if let tag { HeroTag(title: tag).padding(12) }
-            }
-            .overlay(alignment: .topTrailing) { accessory.padding(.top, 12).padding(.trailing, 12) }
-            .overlay(alignment: .bottomLeading) { texts }
-            .clipShape(shape)
-            // Фото «заливкой» шире карточки: касания — только внутри скругления, не по соседям.
-            .contentShape(shape)
-            .accessibilityElement(children: .contain)
-    }
-
-    private var photo: some View {
-        image.resizable().scaledToFill()
-            .accessibilityHidden(true)
-    }
-
-    private var shade: some View {
-        LinearGradient(
-            stops: [
-                Gradient.Stop(color: Theme.heroShade.opacity(0), location: 0.34),
-                Gradient.Stop(color: Theme.heroShade, location: 0.96)
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-        .allowsHitTesting(false)
-    }
-
-    private var texts: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title.tr)
-                    .font(.title2.weight(.semibold)).tracking(-0.7)
-                    .foregroundStyle(Color.white)
-                    .lineLimit(2)
-                if let subtitle {
-                    Text(subtitle.tr)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.onHeroMuted)
-                        .lineLimit(2)
-                }
-            }
-            HStack(spacing: 8) { actions }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-extension HeroImageCard where Accessory == EmptyView {
-    /// Карточка без элемента справа сверху.
-    init(image: Image, title: String, subtitle: String? = nil, tag: String? = nil, height: CGFloat = 322,
-         @ViewBuilder actions: () -> Actions) {
-        self.init(image: image, title: title, subtitle: subtitle, tag: tag, height: height, accessory: { EmptyView() }, actions: actions)
-    }
-}
-
-extension HeroImageCard where Accessory == EmptyView, Actions == EmptyView {
-    /// Карточка только с фото, заголовком, подписью и меткой.
-    init(image: Image, title: String, subtitle: String? = nil, tag: String? = nil, height: CGFloat = 322) {
-        self.init(image: image, title: title, subtitle: subtitle, tag: tag, height: height, accessory: { EmptyView() }, actions: { EmptyView() })
-    }
-}
 
 /// Метка на фото: чёрная плашка с белым текстом; `dot` — жёлтая «живая» точка.
 struct HeroTag: View {

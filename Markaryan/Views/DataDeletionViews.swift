@@ -48,7 +48,7 @@ struct DeleteProjectSheet: View {
     private var picture: some View {
         Color.clear.frame(height: 172)
             .overlay { if let object { ObjectCover(object: object) } else { Image("room-before").resizable().scaledToFill() } }
-            .overlay { LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.75)], startPoint: .center, endPoint: .bottom) }
+            .overlay { LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.75)], startPoint: UnitPoint(x: 0.5, y: typeSize.isBig ? 0.1 : 0.5), endPoint: UnitPoint(x: 0.5, y: typeSize.isBig ? 0.7 : 1)) }
             .overlay(alignment: .bottomLeading) {
                 Text(verbatim: summary.name).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).foregroundStyle(Theme.onScene)
                     .lineLimit(2).minimumScaleFactor(0.7).padding(18)
@@ -59,7 +59,7 @@ struct DeleteProjectSheet: View {
 
     /// Три самых заметных: чего в объекте больше всего.
     private var numbers: [(value: String, label: String)] {
-        summary.rows.prefix(typeSize.isAccessibilitySize ? 2 : 3).map { ("\($0.count)", $0.group.short.tr) }
+        summary.rows.prefix(typeSize.isBig ? 2 : 3).map { ("\($0.count)", $0.group.short.tr) }
     }
 
     private var rows: some View {
@@ -99,7 +99,8 @@ private struct DeleteProjectSheetModifier: ViewModifier {
                 if preview == nil { workspace = nil }
             }
             .sheet(item: $preview, onDismiss: { workspace = nil }) { item in
-                DeleteProjectSheet(summary: item.summary, object: store.workspaceSnapshot(item.id), shared: ObjectSync.code(item.id) != nil,
+                let object = store.projectWorkspaces.first { $0.id == item.id }
+                DeleteProjectSheet(summary: item.summary, object: object, shared: ObjectSync.code(item.id) != nil || object?.works?.links.contains(where: \.isOpen) == true,
                                    onArchive: MaketObjectArchive.shared.contains(item.id) ? nil : { archive(item.id) }) { trash(item) }
             }
     }
@@ -111,8 +112,9 @@ private struct DeleteProjectSheetModifier: ViewModifier {
 
     /// Из списка — сразу, насовсем — через месяц.
     private func trash(_ item: ProjectDeletionPreview) {
+        let store = store
         withAnimation(reduceMotion ? nil : .snappy) { store.trashObject(item.id) }
-        UndoCenter.shared.offer("Объект удалён") { MaketObjectArchive.shared.restore(item.id) }
+        UndoCenter.shared.deleted("Объект удалён".tr, gone: { store.closeTrashed(item.id) }) { MaketObjectArchive.shared.restore(item.id) }
     }
 }
 

@@ -13,15 +13,18 @@ enum ObjectAccess: String, CaseIterable, Identifiable {
     case contractor
     /// Ссылка мастеру: только его работы, без денег.
     case master
+    /// Ссылка дизайнеру: комнаты, планы и материалы, без денег.
+    case designer
 
     var id: String { rawValue }
 
     /// Русские ключи: кнопка.
     var title: String {
         switch self {
-        case .family: return "Пригласить супруга"
-        case .contractor: return "Ссылка подрядчику"
-        case .master: return "Мастеру — ссылка без денег"
+        case .family: return "Семья"
+        case .contractor: return "Подрядчик"
+        case .master: return "Мастер"
+        case .designer: return "Дизайнер"
         }
     }
 
@@ -31,10 +34,21 @@ enum ObjectAccess: String, CaseIterable, Identifiable {
         case .family: return "Увидит и сможет менять всё, даже бюджет и траты. Фото, рендеры и файлы смет останутся у вас."
         case .contractor: return "Увидит все работы, задачи и платежи по договору. Бюджета и трат там нет."
         case .master: return "Увидит размеры и только свои работы и замечания. Денег там нет."
+        case .designer: return "Увидит комнаты, планы, рендеры и материалы. Денег там нет, менять ничего не сможет."
         }
     }
 
     var seesMoney: Bool { self == .family }
+
+    /// Три коротких ответа до отправки: что видит, видит ли деньги, может ли менять.
+    var facts: [(title: String, answer: String, yes: Bool)] {
+        switch self {
+        case .family: return [("Комнаты и дизайн", "видит", true), ("Деньги", "видит", true), ("Может менять", "всё", true)]
+        case .contractor: return [("Все работы и задачи", "видит", true), ("Деньги", "только свои платежи", false), ("Может менять", "нет", false)]
+        case .master: return [("Свои работы и размеры", "видит", true), ("Деньги", "не видит", false), ("Может менять", "только отчитаться о своём", false)]
+        case .designer: return [("Комнаты и материалы", "видит", true), ("Деньги", "не видит", false), ("Может менять", "нет", false)]
+        }
+    }
 
     /// Что внутри, по пунктам: для «Подробнее».
     var sees: [String] {
@@ -47,6 +61,8 @@ enum ObjectAccess: String, CaseIterable, Identifiable {
             return ["Адрес, размеры комнат, планы и рендеры", "Материалы", "Этапы, график и все задачи", "Замечания", "Платежи по договору"]
         case .master:
             return ["Адрес, размеры комнат, планы и рендеры", "Материалы и этапы", "Свои работы в графике и свои задачи", "Свои замечания"]
+        case .designer:
+            return ["Адрес, размеры комнат, планы и рендеры", "Материалы", "Этапы и график без имён мастеров"]
         }
     }
 
@@ -54,6 +70,7 @@ enum ObjectAccess: String, CaseIterable, Identifiable {
         switch self {
         case .family: return ["Фото: у каждого остаются свои", "Заметки о людях и телефоны тех, кого вы не показали"]
         case .contractor: return ["Бюджет, сметы и траты", "Чеки и акты"]
+        case .designer: return ["Смета, бюджет, траты и платежи", "Задачи и замечания", "Чеки, договоры и акты"]
         case .master: return ["Смета, бюджет, траты и платежи", "Чужие задачи и замечания", "Чеки и акты"]
         }
     }

@@ -76,6 +76,8 @@ struct RoomWorks: Codable, Hashable {
             w.plaster = true; w.screed = true; w.selfLeveling = true; w.paintWalls = true; w.paintCeiling = true
             w.laminate = true; w.skirting = true
         }
+        // Стены штукатурят — откосы окон тоже: у окна с выбранным типом их считает каталог окон.
+        if w.plaster { w.slopes = .plaster }
         return w
     }
 }
@@ -207,7 +209,7 @@ extension RoomWorks {
     enum LaborScope { case all, rough }
 
     /// Объёмы работ комнаты по точной геометрии (`RoomMaterials.surfaces`): пол и потолок по контуру, стены без проёмов,
-    /// гидроизоляция — пол + заход 20 см + душевая зона 2 × 1,2 м на 1,8 м, откосы — (2 × высота + ширина) окна,
+    /// гидроизоляция — `RoomMaterials.wetArea`, откосы — (2 × высота + ширина) окна,
     /// плинтус — периметр без дверей и окон в пол, штукатурка — до 20 мм и шаг +10 мм сверх.
     func workQuantities(_ plan: FloorPlan, scope: LaborScope = .all) -> [WorkQuantity] {
         let s = RoomMaterials.surfaces(plan)
@@ -235,7 +237,7 @@ extension RoomWorks {
 
         // Черновые
         let putty = resolvedPutty
-        let wallCoats = primerCoats ?? ((plaster ? 1 : 0) + (putty != .off ? 1 : 0) + (paintWalls || wallpaper == true ? 1 : 0))
+        let wallCoats = primerCoats ?? ((plaster ? 1 : 0) + (putty != .off ? 1 : 0) + (paintWalls || wallpaper == true ? 1 : 0) + (wallTiles ? 1 : 0))
         let floorCoats = (screed ? 1 : 0) + (selfLeveling ? 1 : 0) + (floorTiles || waterproofing ? 1 : 0)
         let ceilingCoats = paintCeiling && resolvedCeiling == .paint ? 2 : 0
         let primer = s.wallsNet * Double(max(0, wallCoats)) + s.floor * Double(floorCoats) + s.ceiling * Double(ceilingCoats)
@@ -249,8 +251,7 @@ extension RoomWorks {
         if screed { add(screedWet == true ? "rough.screed.wet" : "rough.screed.semidry", s.floor) }
         if selfLeveling { add("rough.selfLeveling", s.floor) }
         if waterproofing {
-            let area = s.floor + s.perimeter * 0.2 + (showerZone ? 2 * 1.2 * 1.8 : 0)
-            add("rough.waterproofing", area, "пол + заход 20 см\(showerZone ? " + душевая зона" : "")")
+            add("rough.waterproofing", RoomMaterials.wetArea(floor: s.floor, perimeter: s.perimeter, shower: showerZone), "пол + заход 20 см\(showerZone ? " + душевая зона" : "")")
         }
         if resolvedCeiling == .gypsum { add("rough.ceiling.gkl", s.ceiling) }
         switch putty {
@@ -434,10 +435,16 @@ enum RoomMaterials {
     }
 
     private static func packs(_ quantity: Double, per pack: Double) -> Int { max(1, Int((quantity / pack - 1e-9).rounded(.up))) }
+    private static let formatters = NSCache<NSString, NumberFormatter>()
     private static func fmt(_ v: Double, _ digits: Int = 1) -> String {
-        let f = NumberFormatter()
-        f.locale = locale
-        f.minimumFractionDigits = digits; f.maximumFractionDigits = digits
+        let key = "\(locale.identifier) \(digits)" as NSString
+        let f = formatters.object(forKey: key) ?? {
+            let made = NumberFormatter()
+            made.locale = locale
+            made.minimumFractionDigits = digits; made.maximumFractionDigits = digits
+            formatters.setObject(made, forKey: key)
+            return made
+        }()
         return f.string(from: NSNumber(value: v)) ?? "\(v)"
     }
 
@@ -459,11 +466,36 @@ enum RoomMaterials {
         return layouts
     }
 
+    /// Обмазочная гидроизоляция — одна на работы, материалы и калькулятор: пол, заход на стены 20 см и душевая зона 2 × 1,2 м на высоту 2 м.
+    static let wetUpturn = 0.2, showerWalls = 2 * 1.2 * 2.0
+    /// Мастики на слой, кг/м²; слоёв два, запас 10 %.
+    static let wetRate = 1.2
+    static func wetArea(floor: Double, perimeter: Double, shower: Bool) -> Double { floor + perimeter * wetUpturn + (shower ? showerWalls : 0) }
+
+    /// Раскладка плитки пола или стен комнаты; размеры — из её работ.
+    static func tiling(_ plan: FloorPlan, _ w: RoomWorks, wall: Bool) -> (layouts: [TileLayout], tile: TileSize) {
+        let joint = w.jointMM / 1000
+        guard wall else {
+            let tile = TileSize(width: w.floorTileWidthMM / 1000, length: w.floorTileLengthMM / 1000)
+            return ([TileLayout.floor(plan, tile: tile, joint: joint)], tile)
+        }
+        let tile = TileSize(width: w.wallTileWidthMM / 1000, length: w.wallTileLengthMM / 1000)
+        let height = w.wallTileHeight > 0.3 ? min(w.wallTileHeight, plan.ceilingHeight) : plan.ceilingHeight
+        return (wallTiles(plan, tile: tile, joint: joint, height: height), tile)
+    }
+
+    /// Сколько плитки купить на 1 м² поверхности; nil — раскладки нет.
+    static func tileShare(_ plan: FloorPlan, _ w: RoomWorks, wall: Bool) -> Double? {
+        let (layouts, tile) = tiling(plan, w, wall: wall)
+        let area = layouts.reduce(0) { $0 + $1.area }, pieces = layouts.reduce(0) { $0 + $1.pieces.count }
+        guard area > 0.01, pieces > 0 else { return nil }
+        return Double(TileLayout.toBuy(pieces)) * tile.width * tile.length / area
+    }
+
     static func calculate(_ plan: FloorPlan, works w: RoomWorks) -> [MaterialGroup] {
         let s = surfaces(plan)
         let details = plan.features.isEmpty ? PlanFeatures.Extras() : plan.featureExtras
         var groups: [MaterialGroup] = []
-        let joint = w.jointMM / 1000
 
         // ---------- Плитка ----------
         var tiled: [MaterialLine] = []
@@ -473,13 +505,13 @@ enum RoomMaterials {
             let pieces = layouts.reduce(0) { $0 + $1.pieces.count }
             let area = layouts.reduce(0) { $0 + $1.area }
             guard pieces > 0 else { return }
-            let buy = Int((Double(pieces) * 1.1 - 1e-9).rounded(.up))
+            let buy = TileLayout.toBuy(pieces)
             let cut = layouts.reduce(0) { $0 + $1.cut }
             let perBox = boxArea(tile)
             let buyArea = Double(buy) * tile.width * tile.length
             tiled.append(MaterialLine(name: "Плитка \(tile.title) — \(surface)", quantity: buyArea, unit: "м²",
                                       packs: packs(buyArea, per: perBox), pack: "коробка ≈ \(fmt(perBox, 2)) м²",
-                                      norm: "\(buy) шт по раскладке (\(pieces) + 10 % запас; подрезок \(cut))", wastePct: 10))
+                                      norm: "\(buy) шт по раскладке (\(pieces) + 5 % запас; подрезок \(cut))", wastePct: 5))
             tiledArea += area
             if max(tile.width, tile.length) >= 0.3 { tilesForClips += buy }
             let adhesive = adhesiveRate(longSide: max(tile.width, tile.length))
@@ -491,13 +523,13 @@ enum RoomMaterials {
                                       norm: "шов \(fmt(w.jointMM, w.jointMM == w.jointMM.rounded() ? 0 : 1)) мм, плитка \(fmt(w.tileThicknessMM, 0)) мм"))
         }
         if w.floorTiles {
-            let tile = TileSize(width: w.floorTileWidthMM / 1000, length: w.floorTileLengthMM / 1000)
-            tileLines([TileLayout.floor(plan, tile: tile, joint: joint)], tile, surface: "пол")
+            let (layouts, tile) = tiling(plan, w, wall: false)
+            tileLines(layouts, tile, surface: "пол")
         }
         if w.wallTiles {
-            let tile = TileSize(width: w.wallTileWidthMM / 1000, length: w.wallTileLengthMM / 1000)
             let height = w.wallTileHeight > 0.3 ? min(w.wallTileHeight, s.height) : s.height
-            tileLines(wallTiles(plan, tile: tile, joint: joint, height: height), tile, surface: "стены до \(fmt(height, 2)) м")
+            let (layouts, tile) = tiling(plan, w, wall: true)
+            tileLines(layouts, tile, surface: "стены до \(fmt(height, 2)) м")
         }
         if tilesForClips > 0 {
             tiled.append(MaterialLine(name: "СВП: клипсы", quantity: Double(tilesForClips * 3), unit: "шт", packs: packs(Double(tilesForClips * 3), per: 100),
@@ -513,13 +545,12 @@ enum RoomMaterials {
 
         // ---------- Гидроизоляция ----------
         if w.waterproofing {
-            let walls = s.perimeter * 0.3 + (w.showerZone ? 2 * 1.2 * 2.0 : 0)
-            let area = s.floor + walls
-            let kg = area * 1.5
+            let area = wetArea(floor: s.floor, perimeter: s.perimeter, shower: w.showerZone), walls = area - s.floor
+            let kg = area * wetRate * 2 * 1.1
             let tape = s.perimeter * 1.1 + 4 * 0.3 + (w.showerZone ? 2 * 2.0 : 0)
             groups.append(MaterialGroup(title: "Гидроизоляция", lines: [
                 MaterialLine(name: "Обмазочная гидроизоляция", quantity: kg, unit: "кг", packs: packs(kg, per: 15), pack: "ведро 15 кг",
-                             norm: "1,5 кг/м² в 2 слоя: пол \(fmt(s.floor)) м² + стены \(fmt(walls)) м² (заход 30 см\(w.showerZone ? ", душевая зона 2 м" : ""))"),
+                             norm: "1,2 кг/м² на слой, 2 слоя + 10 %: пол \(fmt(s.floor)) м² + стены \(fmt(walls)) м² (заход 20 см\(w.showerZone ? ", душевая зона 2 м" : ""))", wastePct: 10),
                 MaterialLine(name: "Гидроизоляционная лента", quantity: tape, unit: "м", packs: packs(tape, per: 10), pack: "рулон 10 м",
                              norm: "стык пола и стен, углы\(w.showerZone ? ", углы душевой" : "")"),
                 MaterialLine(name: "Манжеты для труб и трапа", quantity: 3, unit: "шт", packs: nil, pack: nil, norm: "по числу выводов — уточните"),
@@ -552,7 +583,7 @@ enum RoomMaterials {
             groups.append(MaterialGroup(title: "Штукатурка стен по маякам", lines: [
                 MaterialLine(name: w.plasterCement ? "Цементная штукатурка" : "Гипсовая штукатурка", quantity: kg, unit: "кг",
                              packs: packs(kg, per: w.plasterCement ? 25 : 30), pack: w.plasterCement ? "мешок 25 кг" : "мешок 30 кг",
-                             norm: "\(fmt(rate * 10, 1)) кг/м² на 10 мм × \(fmt(w.plasterThicknessMM, 0)) мм + 5 %, стены \(fmt(s.wallsNet)) м² без проёмов", wastePct: 5),
+                             norm: "\(fmt(w.plasterCement ? 17 : 8.5, 1)) кг/м² на 10 мм × \(fmt(w.plasterThicknessMM, 0)) мм + 5 %, стены \(fmt(s.wallsNet)) м² без проёмов", wastePct: 5),
                 MaterialLine(name: "Маяки штукатурные \(beaconSize) мм, 3 м", quantity: Double(beacons), unit: "шт", packs: nil, pack: nil,
                              norm: "шаг ≤ 1,3 м по каждой стене, \(rows) ряд(а) по высоте"),
                 MaterialLine(name: "Грунт перед штукатуркой", quantity: s.wallsNet * 0.15, unit: "л", packs: packs(s.wallsNet * 0.15, per: 10), pack: "канистра 10 л", norm: "0,15 л/м²"),
@@ -676,15 +707,10 @@ enum RoomMaterials {
         return groups
     }
 
-    /// Обои полосами: полос = ⌈стены без дверей и окон / ширина рулона⌉, из рулона — ⌊длина рулона / (высота + раппорт)⌋,
-    /// рулонов = ⌈полос / полос из рулона⌉. Над и под окнами идут обрезки — отдельно их не считаем.
-    static func wallpaperRoll(_ plan: FloorPlan, rapportCm: Double, rollWidth: Double = 1.06, rollLength: Double = 10.05)
-        -> (strips: Int, perRoll: Int, rolls: Int, stripLength: Double) {
-        let run = max(0, plan.perimeter + plan.columnsPerimeter - (plan.doors + plan.windows + plan.partitionOpenings).reduce(0) { $0 + $1.length })
-        let strip = max(0.5, plan.ceilingHeight) + max(0, rapportCm) / 100
-        let strips = Int((run / rollWidth - 1e-9).rounded(.up))
-        let perRoll = max(1, Int((rollLength / strip + 1e-9).rounded(.down)))
-        return (strips, perRoll, Int((Double(strips) / Double(perRoll) - 1e-9).rounded(.up)), strip)
+    /// Обои полосами — тем же счётом, что в калькуляторе (`WallpaperCount`).
+    static func wallpaperRoll(_ plan: FloorPlan, rapportCm: Double) -> WallpaperCount {
+        let openings = (plan.doors + plan.windows + plan.partitionOpenings).reduce(0) { $0 + $1.length }
+        return WallpaperCount(walls: plan.perimeter + plan.columnsPerimeter - openings, openings: openings, height: max(0.5, plan.ceilingHeight), rapportCm: rapportCm)
     }
 
     /// Масса материалов к подъёму, кг: смеси в кг, плитка ≈ 20 кг/м², ламинат ≈ 8,5 кг/м², краска ≈ 1,3 кг/л, грунт ≈ 1,1 кг/л.

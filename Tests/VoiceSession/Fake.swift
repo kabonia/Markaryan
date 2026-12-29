@@ -20,15 +20,16 @@ final class AVAudioSession: @unchecked Sendable {
     private static let one = AVAudioSession()
     static func sharedInstance() -> AVAudioSession { one }
     private(set) var category = Category.none, mode = Mode.default
-    /// Сколько длится выключение, с; занят ли звук телефонным разговором.
+    /// Сколько длится включение и выключение, с; занят ли звук телефонным разговором.
     var slow = 0.0, busy = false
     func setCategory(_ category: Category, mode: Mode, options: CategoryOptions) throws {
         self.category = category; self.mode = mode
         journal.add("\(category.rawValue)/\(mode.rawValue)")
     }
+    func setAllowHapticsAndSystemSoundsDuringRecording(_ on: Bool) throws {}
     func setActive(_ on: Bool, options: SetActiveOptions = []) throws {
         if on, busy { throw URLError(.cannotConnectToHost) }
-        if !on { Thread.sleep(forTimeInterval: slow) }
+        Thread.sleep(forTimeInterval: slow)
         journal.add(on ? "on" : "off")
     }
 }

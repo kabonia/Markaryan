@@ -84,7 +84,12 @@ struct NearbyPlace: Identifiable {
     @Published private(set) var mode: NearbyOriginMode?
     @Published private(set) var objectAddress = ""
     @Published private(set) var cityName = ""
-    @Published private(set) var locationFailed = false
+    /// Карта не ответила: это нет связи, а не «магазинов нет».
+    @Published private(set) var failed = false
+    @Published private(set) var locating = false
+    /// «От меня» не вышло: закрыт доступ или место не определилось.
+    @Published private(set) var noPlace: NoPlace?
+    enum NoPlace { case denied, unknown }
     private var objectPoint: CLLocationCoordinate2D?
     private var cityPoint: CLLocationCoordinate2D?
     private var mePoint: CLLocationCoordinate2D?
@@ -107,6 +112,7 @@ struct NearbyPlace: Identifiable {
     /// Точка объекта (паспорт или геокодер по адресу) и центр города цен.
     func resolve(store: AppStore) async {
         resolving = true
+        failed = false
         defer { resolving = false }
         #if DEBUG
         if ScreenshotRoute.current == "maket-a2-near" { return demo() }
@@ -117,7 +123,7 @@ struct NearbyPlace: Identifiable {
             if let lat = store.passport.latitude, let lon = store.passport.longitude {
                 objectPoint = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             } else if !address.isEmpty {
-                objectPoint = await Self.geocode(address)
+                objectPoint = await geocode(address)
             }
         }
         if let region = store.userRegion {
@@ -127,25 +133,31 @@ struct NearbyPlace: Identifiable {
             } else if let known = UserRegion.cities.first(where: { $0.city == region.city }), let lat = known.latitude, let lon = known.longitude {
                 cityPoint = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             } else {
-                cityPoint = await Self.geocode(region.city)
+                cityPoint = await geocode(region.city)
             }
         }
         if mode == nil { mode = objectPoint != nil ? .object : (cityPoint != nil ? .city : nil) }
     }
 
-    /// «От меня»: обычный запрос геопозиции «при использовании».
+    /// «От меня»: обычный запрос геопозиции «при использовании». false — места не узнали или уже спрашиваем.
     func useMyLocation() async -> Bool {
-        if let location = await locationService.currentLocation() {
-            mePoint = location.coordinate
-            mode = .me
-            locationFailed = false
-            return true
+        guard !locating else { return false }
+        locating = true
+        noPlace = nil
+        defer { locating = false }
+        guard let location = await locationService.currentLocation() else {
+            noPlace = locationService.isDenied ? .denied : .unknown
+            return false
         }
-        locationFailed = true
-        return false
+        mePoint = location.coordinate
+        mode = .me
+        return true
     }
 
-    func select(_ newMode: NearbyOriginMode) { mode = newMode }
+    func select(_ newMode: NearbyOriginMode) {
+        mode = newMode
+        noPlace = nil
+    }
 
     /// Поиск с задержкой (быстрые переключения не тратят запросы карты): не больше двух запросов за раз.
     func search(_ category: NearbyCategory) {
@@ -155,6 +167,7 @@ struct NearbyPlace: Identifiable {
         searchTask?.cancel()
         guard let center = origin else {
             places = []
+            loading = false
             return
         }
         let run = UUID()
@@ -172,21 +185,26 @@ struct NearbyPlace: Identifiable {
         let isStore = !category.id.hasPrefix("trade.") && category.id != "building"
         async let first = Self.find(category.query, around: center)
         async let second = Self.find(isStore ? "строительный магазин" : "", around: center)
-        let items = await first + second
+        let answers = await [first, second]
         guard token == run else { return }
-        places = Self.merge(items, around: center)
+        places = Self.merge(answers.flatMap { $0 ?? [] }, around: center)
+        failed = places.isEmpty && answers.contains { $0 == nil }
         loading = false
         searched = true
     }
 
-    private static func find(_ query: String, around center: CLLocationCoordinate2D) async -> [MKMapItem] {
+    /// nil — карта не ответила.
+    private static func find(_ query: String, around center: CLLocationCoordinate2D) async -> [MKMapItem]? {
         guard !query.isEmpty else { return [] }
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = query
         request.region = MKCoordinateRegion(center: center, latitudinalMeters: 50_000, longitudinalMeters: 50_000)
         request.resultTypes = .pointOfInterest
-        guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
-        return response.mapItems
+        do {
+            return try await MKLocalSearch(request: request).start().mapItems
+        } catch {
+            return (error as? MKError)?.code == .placemarkNotFound ? [] : nil
+        }
     }
 
     /// Без дублей (то же имя в пределах 60 м), по расстоянию от точки, не дальше 40 км, первые 25.
@@ -229,9 +247,13 @@ struct NearbyPlace: Identifiable {
     }
     #endif
 
-    private static func geocode(_ text: String) async -> CLLocationCoordinate2D? {
-        let placemarks = try? await CLGeocoder().geocodeAddressString(text, in: nil, preferredLocale: Locale(identifier: "ru_RU"))
-        return placemarks?.first?.location?.coordinate
+    private func geocode(_ text: String) async -> CLLocationCoordinate2D? {
+        do {
+            return try await CLGeocoder().geocodeAddressString(text, in: nil, preferredLocale: Locale(identifier: "ru_RU")).first?.location?.coordinate
+        } catch {
+            if (error as? CLError)?.code != .geocodeFoundNoResult { failed = true }
+            return nil
+        }
     }
 }
 
@@ -268,12 +290,14 @@ struct NearbyStoresView: View {
         ScrollViewReader { page($0) }
             .screenBackground(mesh: false)
             .pageTitle((isCompanies ? "Компании рядом" : "Магазины рядом").tr)
-            .task {
-                await model.resolve(store: store)
-                model.search(category)
-            }
+            .task { await find() }
             .onChange(of: category) { _, newValue in model.search(newValue) }
             .onChange(of: model.mode) { _, _ in model.search(category) }
+    }
+
+    private func find() async {
+        await model.resolve(store: store)
+        model.search(category)
     }
 
     private func page(_ scroll: ScrollViewProxy) -> some View {
@@ -284,6 +308,7 @@ struct NearbyStoresView: View {
                 if let notice {
                     Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                 }
+                location
                 results(scroll)
                 fallbackLinks
                 Text(String(format: "Данные Apple Карт. %@ не проверяет организации.".tr, Brand.name))
@@ -310,12 +335,21 @@ struct NearbyStoresView: View {
                     }
                 }
                 GlassChip("От меня", icon: "location.fill", selected: model.mode == .me) {
-                    Task {
-                        if !(await model.useMyLocation()) { flash("Нет доступа к геопозиции — разрешите его в Настройках или ищите от объекта") }
-                    }
+                    Task { if await model.useMyLocation() { model.search(category) } }
                 }
             }
             .padding(.vertical, 2)
+        }
+    }
+
+    /// iPhone ищет, где вы, — до двадцати секунд; не вышло — почему и что сделать.
+    @ViewBuilder private var location: some View {
+        if model.locating {
+            statusCard("Ищем место по GPS…", progress: true)
+        } else if model.noPlace == .denied {
+            statusCard("Нет доступа к геопозиции — разрешите его в Настройках или ищите от объекта", symbol: "location.slash", button: "Открыть Настройки") { openPhoneSettings() }
+        } else if model.noPlace == .unknown {
+            statusCard("Место не определилось. Выйдите на открытое место и попробуйте ещё раз.", symbol: "location.slash")
         }
     }
 
@@ -333,23 +367,23 @@ struct NearbyStoresView: View {
     private static let top = "near.top"
 
     @ViewBuilder private func results(_ scroll: ScrollViewProxy) -> some View {
-        if model.resolving {
-            statusCard(progress: true, text: "Ищем рядом…")
+        if model.resolving || model.loading {
+            statusCard("Ищем рядом…", progress: true)
+        } else if model.failed, model.places.isEmpty {
+            statusCard("Нет связи. Проверьте интернет и нажмите «Повторить».", symbol: "wifi.slash", button: "Повторить") { Task { await find() } }
         } else if model.mode == nil {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Укажите адрес объекта в паспорте — найдём магазины рядом с ним").font(.subheadline).foregroundStyle(Theme.ink)
+                Text(model.objectAddress.isEmpty ? "Укажите адрес объекта в паспорте — найдём магазины рядом с ним" : "Адрес не найден — проверьте написание").font(.subheadline).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Или ищите от вашего места: нажмите «От меня».").font(.footnote).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .softCard(radius: 20)
-        } else if model.loading {
-            statusCard(progress: true, text: "Ищем рядом…")
-        } else if model.places.isEmpty, model.searched {
-            statusCard(progress: false, text: "Карта не нашла магазины рядом — попробуйте Яндекс Карты или 2ГИС")
-        } else {
-            let chosen = model.places.first { $0.id == picked } ?? model.places[0]
+        } else if model.places.isEmpty {
+            // Откуда искать, выбрали только что: поиск начнётся следующим кадром.
+            if model.searched { statusCard("Карта не нашла магазины рядом — попробуйте Яндекс Карты или 2ГИС") } else { statusCard("Ищем рядом…", progress: true) }
+        } else if let chosen = model.places.first(where: { $0.id == picked }) ?? model.places.first {
             if let center = model.origin {
                 NearRadarView(places: Array(model.places.prefix(NearRadarView.limit)), center: center, mode: model.mode ?? .object,
                               selected: Binding(get: { chosen.id }, set: { picked = $0 }))
@@ -371,10 +405,13 @@ struct NearbyStoresView: View {
         }
     }
 
-    private func statusCard(progress: Bool, text: String) -> some View {
+    private func statusCard(_ text: String, symbol: String = "map", progress: Bool = false, button: String? = nil, action: @escaping () -> Void = {}) -> some View {
         HStack(spacing: 10) {
-            if progress { ProgressView().tint(Theme.accent) } else { Image(systemName: "map").foregroundStyle(Theme.muted) }
-            Text(text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            if progress { ProgressView().tint(Theme.accent) } else { Image(systemName: symbol).foregroundStyle(Theme.muted) }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                if let button { Button(button.tr, action: action).font(.subheadline.weight(.semibold)).buttonStyle(.quiet) }
+            }
             Spacer(minLength: 0)
         }
         .padding(16)

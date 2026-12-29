@@ -20,6 +20,14 @@ enum ScreenText {
         #endif
     }
 
+    /// Небольшой размер: «20 см», а у кого футы — «8″».
+    static func centimetres(_ meters: Double, digits: Int = 0) -> String {
+        #if canImport(SwiftUI) && !os(macOS)
+        if Units.imperial { return Units.length(meters) }
+        #endif
+        return fill("%@ см", number(meters * 100, digits: digits))
+    }
+
     /// Десятичная запятая — русский и испанский, иначе точка.
     static var decimalComma: () -> Bool = {
         let code = Bundle.main.preferredLocalizations.first ?? "ru"

@@ -363,6 +363,105 @@
    "appliesTo": [
     "metal"
    ]
+  },
+  {
+   "code": "rough.plaster.gypsum",
+   "section": "Черновые работы",
+   "title": "Гипсовая штукатурка стен по маякам до 20 мм",
+   "unit": "м²",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "rough.screed.semidry",
+   "section": "Черновые работы",
+   "title": "Полусухая стяжка пола до 60 мм",
+   "unit": "м²",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "finish.putty.paint",
+   "section": "Отделка",
+   "title": "Шпаклёвка стен под покраску, 3 слоя со шлифовкой",
+   "unit": "м²",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "finish.paint",
+   "section": "Отделка",
+   "title": "Покраска стен в 2 слоя",
+   "unit": "м²",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "finish.tile.floor",
+   "section": "Отделка",
+   "title": "Укладка плитки на пол до 60×60",
+   "unit": "м²",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "finish.tile.wall",
+   "section": "Отделка",
+   "title": "Укладка плитки на стены",
+   "unit": "м²",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "finish.laminate",
+   "section": "Отделка",
+   "title": "Укладка ламината",
+   "unit": "м²",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "el.point",
+   "section": "Электрика",
+   "title": "Электроточка под ключ: штроба, кабель, подрозетник, установка",
+   "unit": "точка",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
+  },
+  {
+   "code": "pl.point",
+   "section": "Сантехника",
+   "title": "Вывод воды или канализации, одна точка",
+   "unit": "точка",
+   "quantityPerSquareMeter": 0.0,
+   "basis": "fixed",
+   "appliesTo": [
+    "flat"
+   ]
   }
  ]
 }

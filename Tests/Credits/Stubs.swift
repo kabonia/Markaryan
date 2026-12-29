@@ -9,13 +9,20 @@ enum AppLanguage {
 
 nonisolated(unsafe) var badStrings: Set<String> = []
 
+/// Перевод строки; у слов об устройстве — «iPhone» или «iPad» — берём телефонный.
+func unit(_ language: Any?) -> String? {
+    let entry = language as? [String: Any]
+    let phone = ((entry?["variations"] as? [String: Any])?["device"] as? [String: Any])?["other"] as? [String: Any]
+    return ((entry?["stringUnit"] ?? phone?["stringUnit"]) as? [String: Any])?["value"] as? String
+}
+
 let catalog: [String: [String: String]] = {
     let url = URL(fileURLWithPath: "Markaryan/Localizable.xcstrings")
     let json = (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
     let strings = json?["strings"] as? [String: Any] ?? [:]
     return strings.mapValues { value in
         let languages = (value as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
-        return languages.compactMapValues { (($0 as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String }
+        return languages.compactMapValues { unit($0) }
     }
 }()
 

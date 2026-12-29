@@ -19,7 +19,7 @@ let estimate = StudioEstimate.make([(plan: room, proposal: proposal)])
 let s = RoomMaterials.surfaces(room)
 let floorLine = estimate.lines.first { $0.group == "Полы" }
 check(abs((floorLine?.material ?? 0) - s.floor * 1.1 * 3_600) < 0.5, "пол, материал \(floorLine?.material ?? 0)")
-check(abs((floorLine?.labor ?? 0) - s.floor * 900) < 0.5, "пол, работа")
+check(abs((floorLine?.labor ?? 0) - s.floor * 600) < 0.5, "пол, работа")
 let walls = estimate.lines.first { $0.group == "Стены" }
 check(abs((walls?.material ?? 0) - s.wallsNet * 1.1 * 350) < 0.5 && abs((walls?.labor ?? 0) - s.wallsNet * 450) < 0.5, "стены — покраска")
 check(abs(estimate.furniture - 54_900) < 0.5, "мебель в смете")
@@ -74,15 +74,34 @@ check(abs(voronezhEstimate.materials - moscowEstimate.materials) < 0.01, "мат
 // Уровни: работы ×0,8 / ×1,35, материалы и мебель ×0,75 / ×1,6.
 let economy = StudioEstimate.make(rooms, options: StudioEstimate.Options(tier: .economy))
 let premium = StudioEstimate.make(rooms, options: StudioEstimate.Options(tier: .premium))
-check(abs(economy.works - moscowEstimate.works * 0.8) < 0.5 && abs(premium.works - moscowEstimate.works * 1.35) < 0.5, "уровни: работы")
+check(abs(economy.works - moscowEstimate.works * 0.8) < 0.5 && abs(premium.works - moscowEstimate.works * 1.35) < s.wallsNet + s.floor, "уровни: работы, ставка — до рубля")
 check(abs(economy.furniture - moscowEstimate.furniture * 0.75) < 0.5, "уровни: мебель")
-let tiers = StudioEstimate.compareTiers(rooms, options: StudioEstimate.Options())
-check(tiers.map(\.tier) == [.economy, .standard, .premium] && tiers[0].total < tiers[1].total && tiers[1].total < tiers[2].total, "сравнение уровней")
-check(tiers[1].perM2 > 0 && tiers.allSatisfy { $0.weeks >= 1 }, "₽/м² и срок")
+check(StudioPriceBook.furniture(proposal.furniture[0], tier: .premium) == 54_900 * 1.6 && StudioPriceBook.furniture(proposal.furniture[0], tier: nil) == 54_900,
+      "предмет на плитке — как в смете")
+// Цена под образцом — ровно та, на которую меняется смета: уровень, регион, «сделаю сам» и черновые работы под новый материал.
+for rough in [false, true] {
+    var options = StudioEstimate.Options(tier: .premium, laborFactor: voronezh)
+    options.rough = rough
+    options.ownHands = ["finish.paint"]
+    let prices = FinishPrices([(plan: room, proposal: proposal)], options: options)
+    func total(_ lay: (inout DesignProposal) -> Void) -> Double {
+        var other = proposal
+        lay(&other)
+        return StudioEstimate.make([(plan: room, proposal: other)], options: options).total
+    }
+    for lay in [{ $0.floor.pattern = "marble" }, { $0.walls.pattern = "tile-metro" }, { $0.floor.pattern = "oak" }] as [(inout DesignProposal) -> Void] {
+        check(abs(prices.change(lay) - (total(lay) - total { _ in })) < 0.01, "образец: \(prices.change(lay)), смета: \(total(lay) - total { _ in })")
+    }
+    let line = StudioEstimate.make([(plan: room, proposal: proposal)], options: options).lines.first { $0.id == "\(room.id)-floor" }
+    check(prices.now("floor").quantity == line?.quantity && prices.now("floor").total == line?.total && line?.spare == 1.1, "«Пол … с работой» — строка сметы")
+}
+check(FinishPrices([(plan: room, proposal: nil)], options: StudioEstimate.Options()).now("walls").total > 0, "комната без дизайна — обычные цены")
+let summary = TierSummary(tier: .standard, estimate: moscowEstimate, area: room.netFloorArea, weeks: 1)
+check(economy.total < moscowEstimate.total && moscowEstimate.total < premium.total && summary.perM2 > 0, "сравнение уровней")
 
 // Цена работы: ваша → рынок города → ориентир × регион × уровень.
 let guide = WorksPriceBook.price("finish.paint", factor: 0.8)
-check(guide.source == .guide && guide.value == (380 * 0.8).rounded(), "ориентир × регион \(guide.value)")
+check(guide.source == .guide && guide.value == (450 * 0.8).rounded(), "ориентир × регион \(guide.value)")
 WorksPriceBook.market = { code in code == "finish.paint" ? 500 : nil }
 check(WorksPriceBook.price("finish.paint", factor: 0.8).value == 500 && WorksPriceBook.price("finish.paint").source == .market, "рынок города")
 let own = WorkPriceOverride(code: "finish.paint", title: "Покраска", unit: "м²", labor: 420, material: nil)
@@ -164,6 +183,12 @@ let logistics = LogisticsSettings(floor: 5, lift: false, transport: .gazelle, cl
 let carry = LogisticsEstimate.make(materialsKg: 2_000, debrisKg: 4_500, area: 50, settings: logistics)
 check(carry.debrisBags == 100 && carry.trips == 3, "мешки и рейсы \(carry.debrisBags)/\(carry.trips)")
 let carryWork = carry.quantities(settings: logistics)
+// Транспорт не выбран: до 35 мешков — Газель, больше — контейнер; выбрал человек — как сказал.
+let auto = LogisticsSettings(floor: 1), few = LogisticsEstimate.make(materialsKg: 0, debrisKg: 275, area: 55, settings: auto)
+check(few.debrisBags == 7 && few.quantities(settings: auto).contains { $0.code == "log.gazelle" && $0.quantity == 1 }, "7 мешков — Газель")
+let edge = LogisticsEstimate.make(materialsKg: 0, debrisKg: 35 * 45, area: 55, settings: auto), more = LogisticsEstimate.make(materialsKg: 0, debrisKg: 36 * 45, area: 55, settings: auto)
+check(edge.transport == .gazelle && more.transport == .container && more.trips == 1, "35 мешков — ещё Газель, 36 — контейнер")
+check(LogisticsEstimate.make(materialsKg: 0, debrisKg: 275, area: 55, settings: LogisticsSettings(transport: .container)).transport == .container, "выбрали контейнер — контейнер")
 check(carryWork.first { $0.code == "log.stairs" }?.quantity == 8 && carryWork.first { $0.code == "log.gazelle" }?.quantity == 3, "подъём без лифта и вывоз")
 check(ObjectPriceSettings().logisticsSettings(floor: 7).lift && !ObjectPriceSettings().logisticsSettings(floor: 2).lift, "лифт выше второго этажа")
 
@@ -177,7 +202,7 @@ check(imported.added.count == 1 && imported.added[0].custom == true && imported.
 let byTitle = WorksPriceCSV.importRows(WorksPriceCSV.parse("Покраска стен в 2 слоя;1 200,5"))
 check(byTitle.overrides.first?.code == "finish.paint" && byTitle.overrides.first?.labor == 1_200.5, "цена по названию")
 let exported = WorksPriceCSV.export(rates: [WorksPriceBook.rate("finish.paint")!], overrides: [:], factor: 1)
-check(exported.hasPrefix("\u{FEFF}код;работа") && exported.contains("finish.paint;Покраска стен в 2 слоя;м²;380"), "выгрузка CSV")
+check(exported.hasPrefix("\u{FEFF}код;работа") && exported.contains("finish.paint;Покраска стен в 2 слоя;м²;450"), "выгрузка CSV")
 // Архив «Выгрузить всё»: только своё. Вернули файл — вернулись свои цены, а ориентир остался ориентиром.
 let archiveRates = [WorksPriceBook.rate("finish.paint")!, WorksPriceBook.rate("log.cleaning")!]
 let archivedPrices = WorksPriceCSV.own(rates: archiveRates + imported.added, overrides: ["finish.paint": WorkPriceOverride(code: "finish.paint", title: "", unit: "м²", labor: 512)])

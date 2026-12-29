@@ -119,6 +119,22 @@ extension FloorPlan {
         } + proposals.filter { !known.contains($0.id) }
         return out
     }
+
+    /// Стены или пол, перекрашенные на прогулке. Там комната стоит в осях квартиры, а другую поверхность мог примерить гость,
+    /// поэтому берём только перекрашенное. Такого варианта у комнаты нет — появляется, с мебелью скана на её местах.
+    mutating func repaint(_ surface: WritableKeyPath<DesignProposal, DesignFinish>, as design: DesignProposal) {
+        if !proposals.contains(where: { $0.id == design.id }) {
+            var own = DesignProposal()
+            own.id = design.id
+            own.title = design.title
+            own.furniture = scannedFurniture
+            own.layoutVersion = 2
+            proposals.append(own)
+        }
+        guard let index = proposals.firstIndex(where: { $0.id == design.id }) else { return }
+        proposals[index][keyPath: surface] = design[keyPath: surface]
+        proposals[index].editedAt = design.editedAt
+    }
 }
 
 // MARK: Сравнить
@@ -296,43 +312,5 @@ enum RoomColor {
         let spelled = ["черный": "чёрный", "желтый": "жёлтый", "зеленый": "зелёный", "серо-зеленый": "серо‑зелёный",
                        "светло-серый": "светло‑серый", "дуб": "светлое дерево", "орех": "тёмное дерево"]
         return spelled[name] ?? name
-    }
-}
-
-// MARK: Вкладка «Дизайн»
-
-/// Полоска выбора на вкладке «Дизайн»: комнаты объекта, последней — «Вся квартира».
-enum DesignTab {
-    enum Choice: Hashable {
-        case room(UUID)
-        /// «Вся квартира»: все комнаты объекта, и снятые по одной тоже.
-        case whole
-
-        /// Как запомнить выбор до следующего раза.
-        var key: String {
-            switch self {
-            case .room(let id): return "room:" + id.uuidString
-            case .whole: return "whole"
-            }
-        }
-    }
-
-    /// Комнаты по порядку; «Вся квартира» — если их хотя бы две.
-    static func choices(_ plans: [FloorPlan]) -> [Choice] {
-        plans.map { .room($0.id) } + (plans.count > 1 ? [.whole] : [])
-    }
-
-    /// Что показать крупно: то, что смотрели в прошлый раз, а его уже нет (или открыли другой объект) — комнату, где
-    /// работали последней. nil — комнат нет.
-    static func chosen(saved: String, plans: [FloorPlan]) -> Choice? {
-        if let known = choices(plans).first(where: { $0.key == saved }) { return known }
-        guard let last = plans.map({ touched($0) }).max() else { return nil }
-        // Квартиру сняли или завели разом: последняя комната ничем не лучше других — начинаем с гостиной.
-        let recent = plans.filter { last.timeIntervalSince(touched($0)) < 60 }
-        return (recent.first { RoomKind.keyword($0.name) == .living } ?? (recent.count > 2 ? recent.first : recent.last)).map { .room($0.id) }
-    }
-
-    private static func touched(_ plan: FloorPlan) -> Date {
-        ([plan.createdAt, plan.editedAt] + plan.proposals.flatMap { [$0.createdAt, $0.editedAt] }).compactMap { $0 }.max() ?? plan.createdAt
     }
 }

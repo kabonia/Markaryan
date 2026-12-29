@@ -7,8 +7,10 @@ struct PileView: View {
     @State private var pile = PileCount.start(.round)
     /// Размеры каждой формы помним, пока экран открыт.
     @State private var drafts: [PileCount.Shape: PileCount] = [:]
-    @State private var checking: Bool
-    @State private var ordered = 10.0
+    @State private var bill: PileBill
+    @State private var live = false
+    /// До съёмки камерой — чтобы вернуть одним касанием.
+    @State private var typed: PileCount?
     @State private var guide: ShootKind?
     @State private var shooting = false
     @State private var shot: PhotoScanItem?
@@ -17,13 +19,20 @@ struct PileView: View {
 
     init(shape: PileCount.Shape = .round, checking: Bool = false) {
         _pile = State(initialValue: .start(shape))
-        _checking = State(initialValue: checking)
+        _bill = State(initialValue: PileBill(isOn: checking))
+    }
+
+    /// Куча, снятая камерой, и накладная рядом: пример «Дом в соснах».
+    init(shot: PileCount, bill: PileBill) {
+        _pile = State(initialValue: shot)
+        _bill = State(initialValue: bill)
     }
 
     private var material: PileMaterial { PileMaterial.at(materialIndex) }
     private var shape: Binding<PileCount.Shape> {
         Binding(get: { pile.shape }, set: { next in
             drafts[pile.shape] = pile
+            typed = nil
             withAnimation(.snappy) { pile = drafts[next] ?? .start(next) }
         })
     }
@@ -34,22 +43,33 @@ struct PileView: View {
                 PillSegmented(selection: shape, segments: PileCount.Shape.allCases.map { PillSegment($0.title, value: $0, icon: $0.symbol) }, style: .neutral, tall: true)
                 PilePicture(pile: pile, material: material).frame(height: 236)
                 answer
-                how
-                sizes
+                if pile.isShot { shotCard } else {
+                    camera
+                    how
+                    sizes
+                }
                 materials
+                if pile.shape == .pit { PitCard(pile: pile, material: material) }
                 PileHaul(volume: pile.hauled(material), loosened: pile.shape == .pit)
-                if pile.shape != .pit { delivery }
-                camera
+                if pile.shape != .pit { PileBillCard(bill: $bill, counted: pile.volume(material), tolerance: pile.tolerance, material: material) }
+                model
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             .readableWidth()
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .maketPinned { ShareLink(item: letter) { MaketButtonFace(title: "Отправить расчёт", icon: "paperplane", kind: .primary) }.buttonStyle(PressScaleStyle(scale: 0.98)) }
+        .maketPinned { send }
         .pageTitle("Сколько кубов в куче")
         .hidesFloatingTabBar()
         .helperScreen("Сколько кубов в куче")
+        .onChange(of: material) { old, new in bill.retake(old, new) }
+        .fullScreenCover(isPresented: $live) {
+            PileLiveView(material: material, pit: pile.shape == .pit) { made in
+                if typed == nil { typed = pile }
+                withAnimation(.snappy) { pile = made }
+            }
+        }
         .shootGuide($guide) { _ in shooting = true }
         .fullScreenCover(isPresented: $shooting) { PhotoCaptureView(area: false, heap: true) { shot = $0 } }
         .navigationDestination(item: $shot) { PhotoModelView(item: $0, initialTool: .volume) }
@@ -61,7 +81,7 @@ struct PileView: View {
         VStack(spacing: 4) {
             Text(verbatim: "≈ " + Units.volume(pile.volume(material))).maketFont(38, .semibold, relativeTo: .largeTitle).tracking(-1.2)
                 .monospacedDigit().contentTransition(.numericText()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-            Text(verbatim: Units.weight(pile.tons(material)) + " · " + String(format: "точность ±%lld %%".tr, Int(pile.shape.tolerance * 100))).font(.body).foregroundStyle(Theme.muted)
+            Text(verbatim: Units.weight(pile.tons(material)) + " · " + String(format: "точность ±%lld %%".tr, Int(pile.tolerance * 100))).font(.body).foregroundStyle(Theme.muted)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -145,84 +165,131 @@ struct PileView: View {
         .padding(.horizontal, -20)
     }
 
-    // MARK: Сверка с накладной
-
-    private var delivery: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Toggle(isOn: $checking.animation(.snappy)) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Сверить с накладной").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("привезли столько, сколько оплатили?").font(.subheadline).foregroundStyle(Theme.muted)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(16)
-            if checking {
-                MaketRulerPicker(title: "В накладной", value: $ordered, scale: RulerScale(low: 1, high: 100, step: 0.5), text: { Units.volume($0) })
-                verdict.padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 10)
-            }
-        }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-
-    private var verdict: some View {
-        let result = PileDelivery(ordered: ordered, counted: pile.volume(material), tolerance: pile.shape.tolerance)
-        let title: String, text: String, good: Bool
-        switch result {
-        case .matches: (title, text, good) = ("Сходится".tr, "Разница меньше точности замера.".tr, true)
-        case .extra(let more): (title, text, good) = (String(format: "Больше на %@".tr, Units.volume(more)), "Проверьте размеры и форму кучи.".tr, true)
-        case .short(let gap):
-            (title, text, good) = (String(format: "Не хватает %@".tr, Units.volume(gap)), "Попросите водителя замерить кузов при вас или пересчитать цену.".tr, false)
-        }
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: good ? "checkmark" : "exclamationmark").font(.subheadline.weight(.semibold))
-                .foregroundStyle(good ? Theme.onAccent : Theme.danger)
-                .frame(width: 32, height: 32).background(good ? Theme.fill : Theme.dangerTint, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title.held).font(.headline.weight(.semibold)).foregroundStyle(good ? Theme.ink : Theme.danger)
-                Text(verbatim: text).font(.subheadline).foregroundStyle(Theme.muted)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
     // MARK: Камерой точнее
 
     @ViewBuilder private var camera: some View {
+        if pile.shape != .truck, CameraStage.isSupported {
+            MaketActionGroup {
+                MaketActionRow(symbol: "camera.viewfinder", title: "Посчитать камерой", detail: (CameraStage.hasMesh ? "обойдите с iPhone — кубы растут прямо на экране" : "поставьте точки по низу — кубы сразу на экране").tr, value: "бесплатно", clip: "pile") { live = true }
+            }
+        }
+    }
+
+    /// Сняли камерой: размеры уже не вписывают, но к ним можно вернуться.
+    private var shotCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "camera.viewfinder").font(.headline).foregroundStyle(Theme.onAccent).frame(width: 40, height: 40)
+                    .background(Theme.fill, in: Circle()).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Снято камерой").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: shotFacts).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 10) {
+                MaketButton(title: "Снять ещё раз", icon: "arrow.clockwise", primary: false, fill: true) { live = true }
+                MaketButton(title: "Вписать размеры", icon: "ruler", primary: false, fill: true) { withAnimation(.snappy) { pile = typed ?? .start(pile.shape) }; typed = nil }
+            }
+        }
+        .padding(16).softCard()
+    }
+
+    private var shotFacts: String {
+        let size = (pile.shape == .long || pile.shape == .pit ? [pile.length, pile.width] : [pile.span, pile.span]).map { Units.length($0, digits: 1) }.joined(separator: " × ")
+        return size + ", " + (pile.shape == .pit ? "глубина" : "высота").tr + " " + Units.length(pile.rise(material), digits: 1)
+    }
+
+    /// Модель кучи — когда нужен не только счёт: покрутить, измерить, отправить.
+    @ViewBuilder private var model: some View {
         if pile.shape != .truck {
             if PhotoScanStore.captureSupported {
                 MaketActionGroup {
-                    MaketActionRow(symbol: "camera.viewfinder", title: "Посчитать камерой", detail: "точнее: обойдите кучу с iPhone, минут пять", value: "бесплатно", clip: "pile") {
+                    MaketActionRow(symbol: "rotate.3d", title: "Снять 3D‑модель", detail: "минут пять: модель можно покрутить и отправить", value: "бесплатно") {
                         if ShootKind.heap.explained { shooting = true } else { guide = .heap }
                     }
                 }
             }
-            Text(verbatim: (PhotoScanStore.captureSupported ? "По размерам — плюс‑минус 15 %. Съёмка камерой точнее: границу и уклон земли она видит сама."
-                            : "По размерам — плюс‑минус 15 %. На iPhone Pro кучу можно снять камерой — выйдет точнее.").tr.held)
-                .captionStyle().fixedSize(horizontal: false, vertical: true)
+            if !pile.isShot {
+                Text(verbatim: (PhotoScanStore.captureSupported ? "По размерам — плюс‑минус 15 %. Съёмка камерой точнее: границу и уклон земли она видит сама."
+                                : "По размерам — плюс‑минус 15 %. На iPhone Pro кучу можно снять камерой — выйдет точнее.").tr.held)
+                    .captionStyle().fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
     // MARK: Отправить
 
+    /// Не довезли — главное теперь это, а не расчёт.
+    @ViewBuilder private var send: some View {
+        let counted = pile.volume(material)
+        if pile.shape != .pit, let gap = bill.shortage(counted: counted, tolerance: pile.tolerance) {
+            HStack(spacing: 10) {
+                ShareLink(item: bill.letter(gap, material: material, counted: counted, byCamera: pile.scanned != nil, inTruck: pile.shape == .truck)) {
+                    MaketButtonFace(title: "Написать продавцу", icon: "paperplane", kind: .primary)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                ShareLink(item: letter) { MaketButtonFace(title: "Расчёт", icon: nil, kind: .second) }.buttonStyle(PressScaleStyle(scale: 0.98)).fixedSize()
+            }
+        } else {
+            ShareLink(item: letter) { MaketButtonFace(title: "Отправить расчёт", icon: "paperplane", kind: .primary) }.buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+    }
+
     private var letter: String {
         let volume = pile.volume(material), hauled = pile.hauled(material)
         var lines = [material.title.tr + ": ≈ " + Units.volume(volume) + " · " + Units.weight(pile.tons(material))]
-        switch pile.shape {
-        case .round: lines.append("Обойти вокруг".tr + ": " + Units.length(pile.around) + ", " + "высота".tr + " " + Units.length(pile.rise(material)))
-        case .long, .truck: lines.append([pile.length, pile.width, pile.rise(material)].map { Units.length($0) }.joined(separator: " × "))
-        case .pit: lines.append("Яма".tr + ": " + [pile.length, pile.width, pile.rise(material)].map { Units.length($0) }.joined(separator: " × "))
+        if pile.isShot {
+            lines.append("Снято камерой".tr + ": " + shotFacts)
+        } else {
+            switch pile.shape {
+            case .round: lines.append("Обойти вокруг".tr + ": " + Units.length(pile.around) + ", " + "высота".tr + " " + Units.length(pile.rise(material)))
+            case .long, .truck: lines.append([pile.length, pile.width, pile.rise(material)].map { Units.length($0) }.joined(separator: " × "))
+            case .pit: lines.append("Яма".tr + ": " + [pile.length, pile.width, pile.rise(material)].map { Units.length($0) }.joined(separator: " × "))
+            }
         }
         lines.append(PileHaul.words(hauled, price: tripPrice))
-        if checking, pile.shape != .pit {
-            lines.append("В накладной".tr + ": " + Units.volume(ordered))
-            if case .short(let gap) = PileDelivery(ordered: ordered, counted: volume, tolerance: pile.shape.tolerance) { lines.append(String(format: "Не хватает %@".tr, Units.volume(gap))) }
+        if pile.shape == .pit { lines.append("Засыпать".tr + ": ≈ " + Units.volume(pile.fill(material))) }
+        if bill.isOn, pile.shape != .pit {
+            lines.append("В накладной".tr + ": " + Units.volume(bill.ordered))
+            if let gap = bill.shortage(counted: volume, tolerance: pile.tolerance) {
+                lines.append(String(format: "Не хватает %@".tr, Units.volume(gap.cubes)) + (gap.money.map { " · " + CalculationEngine.money($0) } ?? ""))
+            }
         }
         lines.append("Посчитано в".tr + " " + Brand.name)
         return lines.joined(separator: "\n")
+    }
+}
+
+/// Яма: сколько вынули и сколько привезти, чтобы засыпать.
+private struct PitCard: View {
+    let pile: PileCount
+    let material: PileMaterial
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                side("Вынули", pile.volume(material), "земля ещё в яме")
+                side("Засыпать", pile.fill(material), "с утрамбовкой")
+            }
+            Text(verbatim: String(format: "Для засыпки: %1$@, ≈ %2$@ — %3$@.".tr, material.title.tr.lowercased(), Units.weight(pile.fill(material) * material.density),
+                                  "\(MeshMeasure.trucks(pile.fill(material), body: PileHaul.truckSmall)) × " + PileHaul.truckLabel(small: true)).held)
+                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    private func side(_ title: String, _ cubes: Double, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            Text(verbatim: "≈ " + Units.volume(cubes)).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).contentTransition(.numericText())
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

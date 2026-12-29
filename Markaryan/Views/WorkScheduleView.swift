@@ -17,6 +17,8 @@ struct WorkScheduleView: View {
     var savesSettings = true
     /// Открыт листом: «Готово» в углу.
     var showsClose = false
+    /// «Не вошло: электрика» — каких работ в сроке нет (уже переведено).
+    var missing: String? = nil
 
     @State private var crew = 2
     @State private var start = Date()
@@ -61,6 +63,9 @@ struct WorkScheduleView: View {
             Text(title).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text(subtitle.map { String(format: "Вариант «%@»".tr, $0) } ?? "Этапы ремонта по смете: что за чем и сколько ждать".tr)
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if let missing {
+                Text(verbatim: missing).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .accessibilityElement(children: .combine)
     }

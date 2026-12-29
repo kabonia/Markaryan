@@ -2,7 +2,7 @@ import SwiftUI
 import ARKit
 
 // MARK: - «Добавить комнату»: одно окно на всё приложение
-// Там же — рулетка, площадь, уровень, «Пронесём?», предмет в 3D и кубы в куче. Окно только выбирает способ и закрывается: рисунок, размеры и план открываются страницей, скан и рулетка — камерой.
+// Там же — рулетка, площадь, уровень, предмет в 3D и кубы в куче. Окно только выбирает способ и закрывается: рисунок, размеры и план открываются страницей, скан и рулетка — камерой.
 // Рисовать прямо в окне нельзя: палец по плану спорил бы с «потянуть вниз, чтобы закрыть».
 
 struct AddRoomSheet: View {
@@ -10,25 +10,25 @@ struct AddRoomSheet: View {
     @Environment(\.openPlace) private var open
     @State private var more = false
 
-    /// Сверху скан большой карточкой, под ним инструменты без новой комнаты, ниже — остальные способы.
+    /// Сверху скан большой карточкой, под ним остальные способы, ниже — инструменты без новой комнаты.
     var body: some View {
         MaketFitSheet(guess: 720) {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Добавить комнату")
                 scan
+                SectionHeader("Комната без скана").padding(.top, 4)
+                MaketActionGroup { rows(RoomWay.main.filter { $0 != .scanRoom }) }
+                if more { MaketActionGroup { rows(RoomWay.more) } } else { moreRow }
+                SectionHeader("Измерить").padding(.top, 4)
                 MaketIconTiles {
                     tool(.ruler, "ruler", "Рулетка")
                     tool(.area, "square.dashed", "Площадь")
                     tool(.bubbleLevel, "level", "Уровень")
-                    tool(.carry, "sofa", "Пронесём?")
                 }
                 MaketActionGroup {
                     PlaceRow(.item3D, "rotate.3d", "Предмет в 3D", "снять мебель, деталь или двор и измерить", clip: "photo3d")
                     PlaceRow(.pile, "mountain.2", "Сколько кубов в куче", "песок, щебень, грунт: кубы, тонны, машины", clip: "pile", last: true)
                 }
-                SectionHeader("Комната без скана").padding(.top, 4)
-                MaketActionGroup { rows(RoomWay.main.filter { $0 != .scanRoom }) }
-                if more { MaketActionGroup { rows(RoomWay.more) } } else { moreRow }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)

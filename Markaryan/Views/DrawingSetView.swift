@@ -34,6 +34,8 @@ struct DrawingSetView: View {
     /// Из чего выбирать: квартира целиком и комнаты; nil — открыли ради одного.
     var choices: DrawingChoices? = nil
     var onPick: ((DrawingChoice.Target) -> Void)? = nil
+    /// Кому раздают листы этого объекта; nil — чертежи открыли сами по себе.
+    var crew: DrawingCrew? = nil
     private let embedded: Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -54,22 +56,27 @@ struct DrawingSetView: View {
     @State private var note: String?
     @State private var sheet: Sheet?
     @State private var fullScreen = false
+    /// Напечатанный лист через камеру.
+    @State private var alive: DrawingStage?
+    /// Что мастерам уже ушло.
+    @State private var handout = DrawingHandout()
 
     private enum Sheet: String, Identifiable {
-        case choices, list, options
+        case choices, list, options, handout
         var id: String { rawValue }
     }
 
     /// `recipient` — чей набор открыть; `sections` — только эти разделы («Чертежи сетей» — `DrawingSection.networks`).
     /// `embedded` — страницей (PlaceScreen): стек и «Назад» уже есть.
     init(source: DrawingSource, objectName: String, address: String = "", engineering: DrawingEngineeringInput? = nil, recipient: SendRecipient = .me,
-         sections: Set<String>? = nil, version: UUID? = nil, choices: DrawingChoices? = nil, embedded: Bool = false, onPick: ((DrawingChoice.Target) -> Void)? = nil) {
+         sections: Set<String>? = nil, version: UUID? = nil, choices: DrawingChoices? = nil, crew: DrawingCrew? = nil, embedded: Bool = false, onPick: ((DrawingChoice.Target) -> Void)? = nil) {
         self.source = source
         self.objectName = objectName
         self.address = address
         self.engineering = engineering
         self.version = version
         self.choices = choices
+        self.crew = crew
         self.onPick = onPick
         self.embedded = embedded
         _recipient = State(initialValue: recipient)
@@ -102,6 +109,7 @@ struct DrawingSetView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         card(min(box.size.width, 700) - 32)
+                        stale
                         people
                         extras
                     }
@@ -121,6 +129,9 @@ struct DrawingSetView: View {
             .onDisappear { sending?.cancel() }
             .sheet(item: $sheet) { item in window(item) }
             .fullScreenCover(isPresented: $fullScreen) { big }
+            .fullScreenCover(item: $alive) { stage in table(stage) }
+            .onAppear { reload() }
+            .onChange(of: crew?.target) { _, _ in reload() }
         }
     }
 
@@ -204,10 +215,36 @@ struct DrawingSetView: View {
         }
     }
 
+    // MARK: Ушло мастерам
+
+    private func reload() { if let crew { handout = DrawingHandout.load(crew.object, crew.target) } }
+
+    /// Листы, которые поменялись после отправки, у всех мастеров вместе.
+    private var changed: [DrawingSheetEntry] {
+        guard let files, !files.prints.isEmpty else { return [] }
+        return handout.changed(DrawingCrew.trades.map { ($0.rawValue, $0.drawings) }, files.prints)
+    }
+
+    /// «Поменялись 2 листа — отправить новые»: старые у мастеров уже неверны.
+    @ViewBuilder private var stale: some View {
+        let list = changed
+        if !list.isEmpty {
+            MaketActionGroup {
+                MaketActionRow(symbol: "arrow.triangle.2.circlepath", title: DrawingCrew.changed(list.count), detail: "У мастеров прежние — отправьте новые") { sheet = .handout }
+            }
+        }
+    }
+
     // MARK: Ещё
+
+    private var isHouse: Bool { if case .apartment(_, house: true) = source { true } else { false } }
 
     private var extras: some View {
         MaketActionGroup {
+            if crew != nil { MaketActionRow(symbol: "person.2", title: "Раздать мастерам", detail: "каждому только его листы", separator: true) { sheet = .handout } }
+            if let stage = files?.live.stage(page) {
+                MaketActionRow(symbol: "cube.transparent", title: "Оживить лист", detail: isHouse ? "наведите телефон на распечатку — над ней встанет дом" : "наведите телефон на распечатку — над ней встанет квартира", separator: true) { alive = stage }
+            }
             MaketActionRow(symbol: "slider.horizontal.3", title: "Оформление", detail: "рамка, размеры, мебель и разделы", separator: true) { sheet = .options }
             MaketActionRow(symbol: "printer", title: "Печать", detail: files?.index.printNote ?? "", separator: embedded) { printSheets() }.disabled(files == nil)
             if embedded { MaketActionRow(symbol: "cube.transparent", title: "Для программ", detail: "DXF, IFC, STEP и 3D‑модель", clip: "docs") { open(.cad) } }
@@ -279,12 +316,24 @@ struct DrawingSetView: View {
             }
         case .options:
             DrawingOptionsSheet(options: $options, audience: audience)
+        case .handout:
+            if let crew {
+                DrawingHandoutView(crew: crew, object: objectName, project: { [source, info = DrawingExport.info(object: objectName, address: address, settings: options.settings), engineering] in
+                    source.project(info: info, engineering: engineering)
+                }, std: options.settings.resolvedStandard(), rooms: choices?.current.rooms ?? 1, handout: $handout)
+            }
         }
     }
 
     @ViewBuilder private var big: some View {
         if let files {
-            DrawingFullScreen(url: files.pdf, index: files.index, page: $page) { entry in try await sheetFile(entry, of: files.pdf) }
+            DrawingFullScreen(url: files.pdf, index: files.index, page: $page, live: files.live) { entry in try await sheetFile(entry, of: files.pdf) }
+        }
+    }
+
+    @ViewBuilder private func table(_ stage: DrawingStage) -> some View {
+        if let files, files.live.floors.indices.contains(stage.level) {
+            SheetARView(stage: stage, title: files.index.entry(stage.page)?.title ?? "", floor: files.live.floors[stage.level], pdf: files.pdf)
         }
     }
 
@@ -301,6 +350,8 @@ struct DrawingSetView: View {
         let sections: [String]
         let hidden: Set<DLayer>
         let old: DrawingSheetEntry?
+        /// Полный комплект как есть: все разделы, ничего не спрятано.
+        let whole: Bool
     }
 
     /// Первый раздел собран: лист, за которым пришли, уже можно показать.
@@ -321,7 +372,7 @@ struct DrawingSetView: View {
         let token = progress.start()
         let recipe = Recipe(source: source, info: DrawingExport.info(object: objectName, address: address, settings: options.settings), engineering: engineering,
                             std: options.settings.resolvedStandard(), audience: audience, sections: options.order(audience, first: current?.section),
-                            hidden: options.hiddenLayers, old: current)
+                            hidden: options.hiddenLayers, old: current, whole: audience == .full && options.sections == nil && options.hidden.isEmpty)
         let box = HouseBuildBox(value: recipe)
         do {
             let start = try await SendRunner.background { HouseBuildBox(value: try Self.start(box.value)) }
@@ -370,7 +421,11 @@ struct DrawingSetView: View {
         // В файле разделы всегда в своём порядке, что бы ни собиралось первым.
         let sheets = DrawingSection.allCases.flatMap { made[$0.rawValue] ?? [] }
         let url = try DrawingExport.pdf(sheets, project: start.project, std: recipe.std, audience: recipe.audience)
-        return DrawingExport.Files(pdf: url, dxf: nil, ifc: nil, sheets: sheets.count, index: DrawingIndex(sheets, levels: start.project.levels.count))
+        var files = DrawingExport.Files(pdf: url, dxf: nil, ifc: nil, sheets: sheets.count, index: DrawingIndex(sheets, levels: start.project.levels.count))
+        files.live = DrawingLive(sheets, floors: start.project.levels)
+        // Сравнивать с отправленным можно только полный комплект без спрятанных слоёв.
+        if recipe.whole { files.prints = DrawingExport.prints(sheets, levels: start.project.levels.count) }
+        return files
     }
 
     // MARK: Действия
@@ -480,6 +535,9 @@ struct DrawingPDFView: UIViewRepresentable {
     var sideways = false
     /// Полоска миниатюр снизу.
     var strip = true
+    /// Линейка по открытому листу; nil — выключена.
+    var ruler: DrawingRuler? = nil
+    var measured: ((DrawingRuler.Size?) -> Void)? = nil
 
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
@@ -506,6 +564,14 @@ struct DrawingPDFView: UIViewRepresentable {
         ])
         thumbs.isHidden = !strip
         context.coordinator.pdf = pdf
+        let layer = SheetRulerLayer(pdf)
+        layer.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(layer)
+        NSLayoutConstraint.activate([
+            layer.topAnchor.constraint(equalTo: pdf.topAnchor), layer.bottomAnchor.constraint(equalTo: pdf.bottomAnchor),
+            layer.leadingAnchor.constraint(equalTo: pdf.leadingAnchor), layer.trailingAnchor.constraint(equalTo: pdf.trailingAnchor)
+        ])
+        context.coordinator.ruler = layer
         context.coordinator.thumbs = thumbs
         context.coordinator.watch(pdf)
         update(context.coordinator)
@@ -519,6 +585,7 @@ struct DrawingPDFView: UIViewRepresentable {
         coordinator.pdf?.sideways = sideways
         coordinator.load(url, generation: generation, sideways: sideways, want: page?.wrappedValue)
         coordinator.show(page?.wrappedValue)
+        coordinator.ruler?.use(ruler, sideways: sideways, measured: measured)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -526,6 +593,7 @@ struct DrawingPDFView: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject {
         weak var pdf: SheetPDFView?
         weak var thumbs: PDFThumbnailView?
+        weak var ruler: SheetRulerLayer?
         var page: Binding<Int>?
         private var loadedSideways = false
         private var loaded: URL?
@@ -593,6 +661,7 @@ final class SheetPDFView: PDFView {
     private var didFocus = false
     /// Двойное касание и смахивание работают вместе с жестами PDFKit.
     private let gestureDelegate = SheetGestureDelegate()
+    private var swipes: [UISwipeGestureRecognizer] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -612,6 +681,7 @@ final class SheetPDFView: PDFView {
             swipe.direction = direction
             swipe.delegate = gestureDelegate
             addGestureRecognizer(swipe)
+            swipes.append(swipe)
         }
         // Листы разного формата (план на А2, остальные на А3): новый лист вписывается заново, если человек не увеличивал.
         NotificationCenter.default.addObserver(self, selector: #selector(sheetPageChanged(_:)), name: .PDFViewPageChanged, object: self)
@@ -641,6 +711,13 @@ final class SheetPDFView: PDFView {
                 go(to: focusRect, on: first)
             }
         }
+    }
+
+    /// Включена линейка: один палец меряет, лист двигают двумя.
+    func dragsWithTwo(_ on: Bool) {
+        swipes.forEach { $0.isEnabled = !on }
+        func scrolls(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+        for scroll in scrolls(self) { scroll.panGestureRecognizer.minimumNumberOfTouches = on ? 2 : 1 }
     }
 
     /// Весь лист в экран.
@@ -708,7 +785,8 @@ extension DrawingRequest {
         case .apartment(let id):
             guard let home = Apartment.group(store.floorPlans).first(where: { $0.id == id }) else { return nil }
             // Несколько этажей — листы по этажам, а не все комнаты друг на друге.
-            let source: DrawingSource = home.levels.count > 1 ? .apartment(home, house: store.objectKind == .house) : .layout(home.layout, home.name.tr)
+            let house = store.objectKind == .house
+            let source: DrawingSource = home.levels.count > 1 || house ? .apartment(home, house: house) : .layout(home.layout, home.name.tr)
             return DrawingRequest(source: source, name: home.name.tr, address: address, engineering: engineering)
         case .room(let id):
             guard let plan = store.floorPlans.first(where: { $0.id == id }) else { return nil }

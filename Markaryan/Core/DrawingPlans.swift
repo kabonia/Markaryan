@@ -401,9 +401,9 @@ extension DrawingComposer {
             }
             let (c, row) = choice ?? (mid, 1)
             rows[row].append((c - w / 2 - gap, c + w / 2 + gap))
-            // Второй ряд — над первым вплотную (зазор 0,4 мм): он помещается до соседней цепочки
-            // (между цепочками 8 мм, ГОСТ 2.307 — 7–10 мм).
-            let lift = (d.textGap + Double(row) * (d.textHeight + 0.4)) * k
+            // Второй ряд — над первым с зазором 0,9 мм: он помещается до засечек соседней цепочки
+            // (между цепочками 10 мм, ГОСТ 2.307 — 7–10 мм).
+            let lift = (d.textGap + Double(row) * (d.textHeight + 0.9)) * k
             if horizontal {
                 let textAt = DPoint(c, line + lift)
                 it.dim(DPoint(lo, at), DPoint(hi, at), line: DPoint(lo, line), angle: 0, text: label, textAt: textAt)

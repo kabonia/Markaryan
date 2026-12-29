@@ -25,7 +25,7 @@ struct MaketSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 MaketActionGroup {
-                    PlaceRow(.city, "mappin.and.ellipse", "Город и цены", store.priceCity.title)
+                    PlaceRow(.city, "mappin.and.ellipse", "Город", store.priceCity.title)
                     unitsRow
                     MaketActionRow(symbol: "globe", title: "Язык", detail: String(format: "%@ · меняется в настройках iPhone".tr, language)) { openPhoneSettings() }
                 }
@@ -55,7 +55,7 @@ struct MaketSettingsView: View {
             VStack(alignment: .leading, spacing: 10) { unitsLabel; unitsPick }
         }
         .padding(.vertical, 10)
-        .frame(minHeight: 68)
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
@@ -99,7 +99,7 @@ private struct TextSizeHint: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 .softCard()
-                PrimaryButton(title: "Открыть Настройки", icon: "gearshape") { openPhoneSettings(); dismiss() }
+                PrimaryButton(title: "Понятно", icon: "checkmark") { dismiss() }
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }

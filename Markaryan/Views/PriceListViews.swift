@@ -104,7 +104,7 @@ struct PriceSourcesView: View {
         VStack(alignment: .leading, spacing: 8) {
             MaketRulerPicker(title: "Поправка на работы", value: percent, scale: RulerScale(low: -50, high: 50, step: 1, major: 10), text: { PriceListText.percent($0) }, mark: { PriceListText.percent($0) })
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: (own ? "ваша".tr : "по вашему городу".tr) + ": " + RegionPriceFactor.comparison(own ? value : table)).font(.subheadline).foregroundStyle(Theme.muted)
+                Text(verbatim: (own ? "ваша".tr : (store.projectCityOrNil == nil ? "город не выбран" : "по вашему городу").tr) + ": " + RegionPriceFactor.comparison(own ? value : table)).font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if own { MaketLink("Как в городе") { withAnimation(.snappy) { own = false; value = table } } }
@@ -207,7 +207,7 @@ struct WorksPriceListView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
-        .searchable(text: $search, prompt: Text("Штукатурка, плитка, розетка…"))
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Найти работу"))
         .pageTitle("Прайс работ")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -226,7 +226,7 @@ struct WorksPriceListView: View {
         .sheet(isPresented: $adding, onDismiss: reload) { NewPriceWorkSheet() }
         .sheet(item: $toEstimate) { AddOwnWorkSheet(rate: $0) }
         .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in importCSV(result) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in importCSV(result) }
         .confirmationDialog("Сбросить все ваши цены?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Сбросить все", role: .destructive) {
                 let mine = WorkPriceOverrides.all, before = store.objectPriceSettings
@@ -307,9 +307,9 @@ struct WorksPriceListView: View {
         guard let url = try? result.get() else { return }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) else {
-            message = "Не удалось прочитать файл".tr
+        NikaEyes.shared.saw(url)
+        guard let data = try? Data(contentsOf: url), data.count < 25_000_000, let text = FileWords.words(data, ext: url.pathExtension.lowercased()) else {
+            message = "Не удалось прочитать файл. Подойдут Excel (.xlsx), CSV или текст.".tr
             return
         }
         let applied = store.importWorkPrices(text)
@@ -501,8 +501,9 @@ struct WorkRateEditor: View {
 
     /// Своя работа уходит вместе с ценой — и возвращается с ней по «Отменить».
     private func removeOwn() {
-        let store = self.store, changed = self.changed
-        let rates = WorksPriceBook.customRates, prices = WorkPriceOverrides.all, objectPrices = store.objectPriceSettings.overrides
+        let store = self.store, changed = self.changed, rate = self.rate, rates = WorksPriceBook.customRates
+        let place = rates.firstIndex { $0.id == rate.id } ?? rates.count
+        let price = WorkPriceOverrides.all[rate.id], objectPrice = store.objectPriceSettings.overrideMap[rate.id]
         let empty = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil)
         WorksPriceBook.customRates = rates.filter { $0.id != rate.id }
         store.setWorkPrice(empty, objectOnly: true)
@@ -510,11 +511,12 @@ struct WorkRateEditor: View {
         changed()
         dismiss()
         UndoCenter.shared.deleted("Работа удалена".tr) {
+            // Только она: новые цены и работы, вписанные с тех пор, остаются.
+            var rates = WorksPriceBook.customRates
+            if !rates.contains(where: { $0.id == rate.id }) { rates.insert(rate, at: min(place, rates.count)) }
             WorksPriceBook.customRates = rates
-            WorkPriceOverrides.all = prices
-            var settings = store.objectPriceSettings
-            settings.overrides = objectPrices
-            store.objectPriceSettings = settings
+            if let price { store.setWorkPrice(price) }
+            if let objectPrice { store.setWorkPrice(objectPrice, objectOnly: true) }
             store.objectWillChange.send()
             changed()
         }

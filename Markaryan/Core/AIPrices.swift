@@ -56,7 +56,7 @@ enum AIPrice: Equatable, Sendable {
 // MARK: - Цена работы
 
 extension BillingMe {
-    /// Цена работы по прайсу сервера. `items` — сколько позиций уйдёт на поиск цен (у счёта штук — сколько снимков), `frames` — картинок в задаче (места 360°,
+    /// Цена работы по прайсу сервера. `items` — сколько позиций уйдёт на поиск цен (у счёта штук — снимков, у дизайна по фото — картинок), `frames` — картинок в задаче (места 360°,
     /// кадры ролика): без них — обычная задача.
     func price(_ work: AIWork, items: Int? = nil, frames: Int? = nil) -> AIPrice {
         guard enabled else { return .free }
@@ -71,8 +71,18 @@ extension BillingMe {
             // Одно место 360° — наименьшая задача: мест может быть больше.
             return framePrice(frames ?? usual, least: frames == nil && usual > 1)
         case .kinds(let kinds):
-            return kindsPrice(kinds, items: items, shots: work == .photoCount ? max(1, items ?? 1) : 1)
+            return kindsPrice(kinds, items: items, shots: [.photoCount, .planPhoto, .photoDesign].contains(work) ? max(1, items ?? 1) : 1, tool: work.tool, photos: work.photos)
         }
+    }
+
+    /// Цена одной картинки из запуска в `count`: каждая — свой запрос. Пакета хватает на все — кредиты не нужны; не хватает — у каждой
+    /// свой потолок в кредитах: какие уйдут из пакета, решает сервер.
+    func price(_ work: AIWork, each count: Int) -> AIPrice {
+        let whole = price(work, items: count, frames: count)
+        guard case .credits = whole else { return whole }
+        var bare = self
+        bare.packs = nil
+        return bare.price(work, items: 1, frames: 1)
     }
 
     /// `least` — «от N»: сколько обычно выходит за самую маленькую задачу.
@@ -89,8 +99,8 @@ extension BillingMe {
     /// Сколько обычно выходит за столько картинок сверх пакета — для «≈ N, не больше M»; nil — отдельной оценки нет.
     func framesApprox(_ frames: Int) -> Int? { framesCredits(max(0, frames - packLeft("imageEdit")))?.approx }
 
-    /// `shots` — сколько одинаковых запросов: снимки счёта штук оплачиваются поштучно.
-    private func kindsPrice(_ kinds: [String], items: Int?, shots: Int = 1) -> AIPrice {
+    /// `shots` — сколько одинаковых запросов: снимки счёта штук, листы плана и картинки дизайна по фото оплачиваются поштучно.
+    private func kindsPrice(_ kinds: [String], items: Int?, shots: Int = 1, tool: String? = nil, photos: Int = 1) -> AIPrice {
         var total = 0
         var precision = AIPrice.Precision.exact
         var after: [Int] = []
@@ -101,7 +111,7 @@ extension BillingMe {
             let need = prices ? min(max(items ?? (kinds.count > 1 ? 1 : 25), 1), Self.priceItemsLimit) : shots
             let left = packLeft(kind)
             if left >= need { after.append(left - need); continue }
-            guard let credits = prices ? priceEstimateCredits(items: need) : credits(for: kind).map({ $0 * shots }) else { continue }
+            guard let credits = prices ? priceEstimateCredits(items: need) : (tool.flatMap { toolCredits($0, photos: photos) } ?? credits(for: kind)).map({ $0 * shots }) else { continue }
             // Готовые цены бесплатны: больше показанного не спишется, меньше — может.
             total += left > 0 ? Int((Double(credits * (need - left)) / Double(need)).rounded(.up)) : credits
             if prices { precision = kinds.count > 1 && items == nil ? .from : .upTo }

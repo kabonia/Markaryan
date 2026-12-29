@@ -10,15 +10,18 @@ struct ContributionsView: View {
     @State private var mode: Mode = .real
 
     var body: some View {
-        let people = Contributions.list(store.objectMoney.spends)
+        let people = Contributions.list(store.objectMoney.spends, me: store.payerName(""))
         MoneyPage("Кто сколько внёс", subtitle: store.projectDisplayName) {
-            if people.count < 2 {
+            if people.isEmpty || people.map(\.name) == [""] {
                 MaketEmptyState(clip: "crew", title: "Пока платите вы одни", text: "Записываете трату — отметьте, кто заплатил. Здесь будет видно, кто сколько внёс.",
                                 button: "На что ушло", icon: "list.bullet") { open(.spending) }
             } else {
                 shares(people)
-                MaketSegments(selection: $mode.animation(.snappy), items: [(.real, "Как есть", nil), (.even, "Поровну", nil)])
-                if mode == .real { real(people) } else { even(people) }
+                if people.count > 1 {
+                    MaketSegments(selection: $mode.animation(.snappy), items: [(.real, "Как есть", nil), (.even, "Поровну", nil)])
+                    if mode == .real { real(people) } else { even(people) }
+                }
+                let percents = Contributions.percents(people)
                 VStack(spacing: 0) {
                     ForEach(people) { person in
                         HStack(spacing: 12) {
@@ -27,7 +30,7 @@ struct ContributionsView: View {
                             Spacer(minLength: 8)
                             VStack(alignment: .trailing, spacing: 1) {
                                 Text(verbatim: CalculationEngine.money(person.sum)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
-                                Text(verbatim: "\(Int((person.share * 100).rounded())) %").font(.subheadline).foregroundStyle(Theme.muted)
+                                Text(verbatim: "\(percents[person.name] ?? 0) %").font(.subheadline).foregroundStyle(Theme.muted)
                             }
                         }
                         .padding(.vertical, 10)
@@ -137,8 +140,9 @@ struct PayerRow: View {
     }
 
     private var names: [String] {
+        let known = store.activeProjectID.flatMap { ObjectAccessCenter.shared.list($0)?.others.map(\.name) } ?? [], me = store.payerName("")
         var out: [String] = []
-        for one in store.objectMoney.spends.map(\.payer) + [payer] where !one.isEmpty && !out.contains(one) { out.append(one) }
+        for one in store.objectMoney.spends.map(\.payer) + [payer] + known + store.projectTeam.map(\.name) where !one.isEmpty && one != me && !out.contains(one) { out.append(one) }
         return out
     }
 }

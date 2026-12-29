@@ -162,7 +162,6 @@ check(before.count == 3 && first.objects.map(\.id) == before.map(\.id), "объ�
 check(first.active == before[1].id && first.objects[1].passport.name == "Дом у озера", "открыт тот же объект, что и в прошлый раз")
 check(!FirstRun.shows(done: settings.bool(forKey: FirstRun.doneKey), used: true) && !FirstRun.shows(done: settings.bool(forKey: FirstRun.doneKey), used: false), "знакомство тому, кто его прошёл, не показываем")
 check(!FirstRun.shows(done: false, used: !before.allSatisfy(\.isBlank)), "отметки нет, а объекты есть — тоже не показываем")
-check(FirstRun.showsMovedHint(done: true, used: true, seen: false), "подсказка «Ваши объекты теперь здесь» — один раз")
 check(text("Support/Backups/before-297/Store/projectWorkspaces.json") == beforeFile, "копия данных прежней сборки сделана до переносов")
 check(has("Support/Backups/before-297/Contacts/book.json") && has("Support/Backups/before-297/Documents/doc-estimates/index.json"), "и книг рядом")
 
@@ -470,6 +469,34 @@ for sent in [unmarked, oldPhone(unmarked)] {
 let fresh298 = oldPhone(stamped, "remark:" + stamped.works!.remarks[0].id.uuidString) { $0.works?.remarks[0].title = "Правка" }
 let renamed = ProjectWorkspace.merged(local: stamped, remote: fresh298, now: now)
 check(renamed.works?.remarks[0].title == "Правка" && renamed.works?.remarks[0].wall == stamped.works?.remarks[0].wall, "сборка 298 поправила замечание — стена осталась")
+
+// Фото места, дни сушки и удержание убрали — тоже не возвращаются; работу и договор поправили на прежней — новый срок, неустойка и день окончания на месте.
+var freed = stamped
+freed.tasks[0].photo = nil
+freed.works?.schedule[0].dryDays = nil
+freed.works?.acts[0].hold = nil
+freed.works?.contracts[0].held = nil
+freed.recordChanges(from: stamped, plansChanged: false, at: later)
+check(stamped.tasks[0].photo != nil && stamped.works?.schedule[0].dryDays != nil && stamped.works?.acts[0].hold != nil && stamped.works?.contracts[0].held != nil, "в образце есть фото места, сушка и удержания")
+for sent in [freed, oldPhone(freed)] {
+    let got = ProjectWorkspace.merged(local: stamped, remote: sent, now: now)
+    check(got.tasks[0].photo == nil && got.works?.schedule[0].dryDays == nil && got.works?.acts[0].hold == nil, "убранные фото места, сушка и удержание не возвращаются")
+    check(got.tasks[1].photo == stamped.tasks[1].photo && got.works?.acts[1].hold == stamped.works?.acts[1].hold, "у остальных на месте")
+}
+check(ProjectWorkspace.merged(local: stamped, remote: freed, now: now).works?.contracts[0].held == nil, "неустойку убрали — не возвращается")
+// Сборка 304: у каждой записи своя отметка, а новых полей она не знает.
+var sent304 = stamped
+sent304.works?.schedule[0].title = "Правка"
+sent304.works?.contracts[0].city = "Правка"
+sent304.recordChanges(from: stamped, plansChanged: false, at: later)
+sent304.tasks[0].photo = nil
+sent304.works?.schedule[0].doneAt = nil
+sent304.works?.schedule[0].dryDays = nil
+sent304.works?.contracts[0].extended = nil
+sent304.works?.contracts[0].held = nil
+let got304 = ProjectWorkspace.merged(local: stamped, remote: sent304, now: now), same304 = ProjectWorkspace.merged(local: stamped, remote: stamped, now: now)
+check(got304.works?.schedule[0].title == "Правка" && got304.works?.contracts[0].city == "Правка", "правки со сборки 304 дошли")
+check(missing(same304, got304).allSatisfy { $0.contains("Правка") }, "и ничего нового не стёрли: \(missing(same304, got304).prefix(6))")
 
 // Третий вошёл по коду, когда последней отправляла прежняя: нового у него нет, у первого оно остаётся.
 let given3 = oldPhone(stamped)

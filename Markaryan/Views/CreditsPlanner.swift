@@ -11,14 +11,21 @@ struct CreditsPlanner: View {
     @State private var plan = CreditPlan { _ in nil }
 
     private var have: Int { billing.shownCredits ?? 0 }
+    private var total: String { plan.least ? CreditsText.short(CreditsText.from(plan.total)) ?? "\(plan.total)" : "\(plan.total)" }
 
     var body: some View {
         let missing = plan.missing(have)
         ScrollView {
             VStack(spacing: 16) {
                 VStack(spacing: 4) {
-                    Text(verbatim: CreditsText.count(plan.total)).maketFont(36, .regular, relativeTo: .largeTitle, digits: true).tracking(-1.2)
-                        .foregroundStyle(Theme.ink).contentTransition(.numericText()).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 10) {
+                        CreditGem(size: 40)
+                        Text(verbatim: total).maketFont(44, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).contentTransition(.numericText())
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: plan.least ? CreditsText.from(plan.total) : CreditsText.count(plan.total)))
+                    .accessibilityAddTraits(.isHeader)
                     Text(verbatim: note(missing)).font(.subheadline).foregroundStyle(missing > 0 ? Theme.danger : Theme.muted)
                 }
                 .frame(maxWidth: .infinity)
@@ -42,17 +49,19 @@ struct CreditsPlanner: View {
             if missing > 0 {
                 PrimaryButton(title: "Пополнить", icon: "plus") { short(missing); dismiss() }
             } else {
-                MaketButton(title: plan.total == 0 ? "Отметьте, что хотите сделать" : "Хватает, покупать не нужно", icon: plan.total == 0 ? nil : "checkmark", primary: false, fill: true) { dismiss() }
-                    .disabled(plan.total == 0)
+                MaketButton(title: plan.isEmpty ? "Отметьте, что хотите сделать" : plan.least ? "Скорее всего, хватит" : "Хватает, покупать не нужно", icon: plan.isEmpty ? nil : "checkmark",
+                            primary: false, fill: true) { dismiss() }
+                    .disabled(plan.isEmpty)
             }
         }
         .pageTitle(Text("Сколько мне нужно"))
         .helperScreen("Сколько мне нужно")
-        .onAppear { if plan.lines.isEmpty { plan = CreditPlan { billing.me?.listCredits($0) } } }
+        .onAppear { if plan.lines.isEmpty, let me = billing.me { plan = CreditPlan(me) } }
     }
 
     private func note(_ missing: Int) -> String {
         if missing > 0 { return CreditsText.missing(missing) }
+        if plan.least { return String(format: "У вас %@. Точную цену покажем до запуска".tr, CreditsText.count(have)) }
         return String(format: "у вас %1$lld, останется %2$lld".tr, have, have - plan.total)
     }
 
@@ -60,7 +69,10 @@ struct CreditsPlanner: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(line.work.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(verbatim: CreditsText.count(line.price)).font(.subheadline).foregroundStyle(Theme.muted)
+                HStack(spacing: 8) {
+                    CreditAmount(short: line.least ? CreditsText.short(price(line)) ?? "\(line.price)" : "\(line.price)", words: price(line), look: .plain, ink: Theme.muted)
+                    if plan.left(line.work) > 0 { PackTag(count: plan.left(line.work)) }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             step("minus", line, by: -1, off: line.count == 0)
@@ -70,10 +82,12 @@ struct CreditsPlanner: View {
         .padding(.vertical, 9)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(line.work.title.tr))
+        .accessibilityLabel(Text(verbatim: line.work.title.tr + ", " + price(line)))
         .accessibilityValue(Text(verbatim: "\(line.count)"))
         .accessibilityAdjustableAction { direction in change(line.work, by: direction == .increment ? 1 : -1) }
     }
+
+    private func price(_ line: CreditPlan.Line) -> String { line.least ? CreditsText.from(line.price) : CreditsText.count(line.price) }
 
     private func step(_ symbol: String, _ line: CreditPlan.Line, by: Int, off: Bool) -> some View {
         Button { change(line.work, by: by) } label: {

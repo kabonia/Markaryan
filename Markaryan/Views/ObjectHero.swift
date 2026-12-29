@@ -6,7 +6,7 @@ import ImageIO
 // Пример «Дом в соснах» для своего объекта не показывается никогда.
 
 /// Уменьшенные копии рендеров для героя: ImageIO читает JPEG сразу в нужном размере (без полного декода),
-/// NSCache держит готовые по «путь + время изменения» — пересохранённый рендер подхватится сам.
+/// NSCache держит готовые по «путь + время изменения + размер» — пересохранённый рендер подхватится сам.
 enum RenderThumbnails {
     /// Длинная сторона: хватает на героя во всю ширину экрана при 3×.
     static let maxPixel = 1400
@@ -25,10 +25,10 @@ enum RenderThumbnails {
         return nil
     }
 
-    static func thumbnail(_ url: URL) -> UIImage? {
+    static func thumbnail(_ url: URL, maxPixel: Int = RenderThumbnails.maxPixel) -> UIImage? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
         let stamp = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        let key = "\(url.path)|\(stamp)" as NSString
+        let key = "\(url.path)|\(stamp)|\(maxPixel)" as NSString
         if let image = cache.object(forKey: key) { return image }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let options: [CFString: Any] = [
