@@ -39,6 +39,8 @@ struct AsBuiltCheckView: View {
     @State private var showTolerances = false
     @State private var showPicker = false
     @State private var scanning = false
+    /// План поверх комнаты через камеру.
+    @State private var overlaying = false
     @State private var knownPlans: Set<FloorPlan.ID> = []
     @State private var awaitingScan = false
     /// Скан, уже взятый как факт: его «открыть план» от RoomScanView гасим здесь.
@@ -96,6 +98,7 @@ struct AsBuiltCheckView: View {
         .fullScreenCover(isPresented: $scanning, onDismiss: scanClosed) {
             RoomScanView().environmentObject(store)
         }
+        .fullScreenCover(isPresented: $overlaying) { PlanOverlayView(design: design, report: report).environmentObject(store) }
         .onChange(of: store.planToOpen) { _, id in
             // Скан приёмки сам сохраняет план и просит открыть его — здесь он нужен как факт, а не как новый экран.
             guard let id else { return }
@@ -170,6 +173,7 @@ struct AsBuiltCheckView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            if !isSample, CameraStage.isSupported { overlayRow }
             if !scans.isEmpty || !others.isEmpty || example != nil {
                 MaketActionGroup {
                     ForEach(scans) { scan in scanRow(scan) }
@@ -180,6 +184,13 @@ struct AsBuiltCheckView: View {
                     if let example { MaketActionRow(symbol: "sparkles", title: "Посмотреть пример", detail: "как выглядит сравнение", action: example) }
                 }
             }
+        }
+    }
+
+    /// Скан не нужен: план ложится на комнату прямо в камере любого iPhone.
+    private var overlayRow: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "camera.viewfinder", title: "План поверх комнаты", detail: "через камеру: зелёное сошлось, красное — нет", value: "бесплатно") { overlaying = true }
         }
     }
 
@@ -197,11 +208,19 @@ struct AsBuiltCheckView: View {
 
     @ViewBuilder
     private func result(_ report: AsBuiltReport, proxy: ScrollViewProxy) -> some View {
-        AsBuiltSummaryCard(names: WallNames(design), report: report, isSample: isSample)
+        // Проём в допуске, а окно всё равно другого размера: это тоже главное.
+        let changed = Set(BuiltImpact.list(design: design, report: report).filter { $0.verdict != .fits }.map(\.id)).subtracting(report.worst.map(\.id))
+        AsBuiltSummaryCard(names: WallNames(design), report: report, orders: report.findings.filter { changed.contains($0.id) }, isSample: isSample)
         if !isSample, recorded != asBuilt?.id {
             Text(report.issues.isEmpty ? "Всё по плану: запишем это в приёмку комнаты.".tr : String(format: "Не по плану: %lld. Запишем одним замечанием с картой.".tr, report.issues.count))
                 .captionStyle()
         }
+
+        if !report.issues.isEmpty {
+            let furniture = design.chosenProposal?.furniture ?? []
+            BuiltImpactCard(list: BuiltImpact.list(design: design, report: report, furniture: furniture), hasDesign: !furniture.isEmpty)
+        }
+        if !isSample, CameraStage.isSupported { overlayRow }
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -323,6 +342,8 @@ struct AsBuiltCheckView: View {
 private struct AsBuiltSummaryCard: View {
     let names: WallNames
     let report: AsBuiltReport
+    /// Проёмы в допуске, но окно или дверь заказывать другого размера.
+    let orders: [AsBuiltFinding]
     let isSample: Bool
 
     var body: some View {
@@ -360,16 +381,17 @@ private struct AsBuiltSummaryCard: View {
                 Label("Скан плохо совпал с проектом — возможно, это другая комната или скан неполный.", systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(Theme.danger)
             }
-            if !report.worst.isEmpty {
+            if !report.worst.isEmpty || !orders.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Главное").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                    ForEach(report.worst) { finding in
+                    ForEach(report.worst + orders) { finding in
+                        let color = finding.status == .ok ? AsBuiltPalette.warn : AsBuiltPalette.status(finding.status)
                         HStack(spacing: 8) {
-                            Circle().fill(AsBuiltPalette.status(finding.status)).frame(width: 8, height: 8)
+                            Circle().fill(color).frame(width: 8, height: 8)
                             Text(verbatim: AsBuiltText.title(finding, names)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             Spacer()
                             Text(verbatim: AsBuiltText.value(finding)).font(.subheadline.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(AsBuiltPalette.status(finding.status))
+                                .foregroundStyle(color)
                         }
                     }
                 }
@@ -730,7 +752,7 @@ private struct AsBuiltPlanRow: View {
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: plan.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(verbatim: AsBuiltText.number(plan.area, 1) + " " + "м²".tr + " · " + (plan.editedAt ?? plan.createdAt).formatted(date: .abbreviated, time: .omitted))
+                Text(verbatim: Units.area(plan.area) + " · " + (plan.editedAt ?? plan.createdAt).formatted(date: .abbreviated, time: .omitted))
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
@@ -769,11 +791,7 @@ enum AsBuiltPalette {
 /// Названия, значения и пояснения пунктов — для экрана, акта и текста «Поделиться».
 enum AsBuiltText {
     static func number(_ value: Double, _ digits: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale.current
-        formatter.minimumFractionDigits = digits
-        formatter.maximumFractionDigits = digits
-        return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.\(digits)f", value)
+        NumberText.string(value, min: digits, max: digits, locale: .current)
     }
 
     static func signed(_ value: Double, _ digits: Int = 0) -> String {
@@ -781,6 +799,12 @@ enum AsBuiltText {
         let text = number(abs(rounded), digits)
         if abs(rounded) < pow(10, Double(-digits)) / 2 { return number(0, digits) }
         return (rounded > 0 ? "+" : "−") + text
+    }
+
+    /// Отклонение со знаком: «+12 мм» или «+0.472″».
+    static func mm(_ value: Double) -> String {
+        let size = value.rounded()
+        return (size == 0 ? "" : size > 0 ? "+" : "−") + AcceptanceUnits.text(abs(size))
     }
 
     /// `names` — стены зовём буквами, как на чертеже этой комнаты.
@@ -817,7 +841,7 @@ enum AsBuiltText {
         if f.isExtra { return "лишнее".tr }
         if f.kind == .openingKind { return "тип".tr }
         switch f.unit {
-        case .mm: return signed(f.value) + " " + "мм".tr
+        case .mm: return mm(f.value)
         case .degrees: return signed(f.value, 1) + "°"
         case .percent: return signed(f.value, 1) + " %"
         }
@@ -825,10 +849,9 @@ enum AsBuiltText {
 
     static func detail(_ f: AsBuiltFinding) -> String {
         var parts: [String] = []
-        func mm(_ v: Double) -> String { signed(v) + " " + "мм".tr }
         switch f.kind {
         case .wall:
-            if let d = f.design, let a = f.actual { parts.append(String(format: "длина %@ → %@ м".tr, number(d, 2), number(a, 2))) }
+            if let d = f.design, let a = f.actual { parts.append(String(format: "длина %@ → %@".tr, Units.length(d), Units.length(a))) }
             if f.offsets.count == 2 { parts.append(String(format: "у начала %@, у конца %@".tr, mm(f.offsets[0]), mm(f.offsets[1]))) }
         case .corner:
             if let d = f.design, let a = f.actual { parts.append(String(format: "проект %@°, факт %@°".tr, number(d, 1), number(a, 1))) }
@@ -838,12 +861,12 @@ enum AsBuiltText {
             if let s = f.heightDelta, abs(s) >= 0.5 { parts.append(String(format: "высота %@".tr, mm(s))) }
             if let s = f.sillDelta, abs(s) >= 0.5 { parts.append(String(format: "низ %@".tr, mm(s))) }
         case .column:
-            if let s = f.shift { parts.append(String(format: "сдвиг %@ мм".tr, number(s, 0))) }
+            if let s = f.shift { parts.append(String(format: "сдвиг %@".tr, AcceptanceUnits.text(s.rounded()))) }
             if let s = f.widthDelta, abs(s) >= 0.5 { parts.append(String(format: "размер %@".tr, mm(s))) }
         case .ceiling:
-            if let d = f.design, let a = f.actual { parts.append(String(format: "проект %@ м, факт %@ м".tr, number(d, 2), number(a, 3))) }
+            if let d = f.design, let a = f.actual { parts.append(String(format: "проект %@, факт %@".tr, Units.length(d), Units.length(a, digits: 3))) }
         case .area:
-            if let d = f.design, let a = f.actual { parts.append(String(format: "проект %@ м², факт %@ м²".tr, number(d, 2), number(a, 2))) }
+            if let d = f.design, let a = f.actual { parts.append(String(format: "проект %@, факт %@".tr, Units.area(d, digits: 2), Units.area(a, digits: 2))) }
         case .wallMissing, .openingMissing, .columnMissing:
             parts.append("в скане не найдено".tr)
         case .wallExtra, .openingExtra, .columnExtra:
@@ -852,21 +875,21 @@ enum AsBuiltText {
             parts.append("в скане другой тип проёма".tr)
         }
         if !f.isMissing, !f.isExtra, f.kind != .openingKind {
-            let unit = f.unit == .mm ? " " + "мм".tr : (f.unit == .degrees ? "°" : " %")
-            parts.append(String(format: "допуск ±%@".tr, number(f.tolerance, f.unit == .mm ? 0 : 1) + unit))
+            let size = f.unit == .mm ? AcceptanceUnits.text(f.tolerance) : number(f.tolerance, 1) + (f.unit == .degrees ? "°" : " %")
+            parts.append(String(format: "допуск ±%@".tr, size))
         }
         return parts.joined(separator: " · ")
     }
 
     static func toleranceLine(_ t: AsBuiltTolerances) -> String {
-        String(format: "Допуски: стены ±%@ мм на 2 м (не больше ±%@ мм), проёмы ±%@ мм, колонны ±%@ мм, углы ±%@°, высота ±%@ мм, площадь ±%@ %%.".tr,
-               number(t.wallPer2m, 0), number(t.wallMax, 0), number(t.opening, 0), number(t.column, 0),
-               number(t.angle, 1), number(t.height, 0), number(t.area, 1))
+        String(format: "Допуски: стены ±%@ на 2 м (не больше ±%@), проёмы ±%@, колонны ±%@, углы ±%@°, высота ±%@, площадь ±%@ %%.".tr,
+               AcceptanceUnits.text(t.wallPer2m), AcceptanceUnits.text(t.wallMax), AcceptanceUnits.text(t.opening), AcceptanceUnits.text(t.column),
+               number(t.angle, 1), AcceptanceUnits.text(t.height), number(t.area, 1))
     }
 
     static func alignmentNote(_ alignment: AsBuiltAlignment) -> String {
-        String(format: "Скан совмещён с проектом по %d%% стен, точность совмещения %@ мм".tr,
-               Int((alignment.matchedWalls * 100).rounded()), number(alignment.rms * 1000, 0))
+        String(format: "Скан совмещён с проектом по %d%% стен, точность совмещения %@".tr,
+               Int((alignment.matchedWalls * 100).rounded()), AcceptanceUnits.text((alignment.rms * 1000).rounded()))
     }
 
     static func summary(_ report: AsBuiltReport, design: FloorPlan) -> String {

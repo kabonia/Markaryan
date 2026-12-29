@@ -24,6 +24,14 @@ extension String {
         guard key.tr != key, pieces.count == found.count + 1 else { return exact }
         return zip(pieces, found).map { $0 + $1 }.joined() + (pieces.last ?? "")
     }
+
+    /// Отделка своим цветом: в «Краска: My color» переводится слово, а своё название остаётся.
+    var trFinish: String {
+        let whole = tr
+        guard whole == self, let mark = range(of: ": ") else { return whole }
+        let kind = String(self[..<mark.lowerBound])
+        return ["Краска", "Потолок"].contains(kind) ? kind.tr + ": " + String(self[mark.upperBound...]).tr : whole
+    }
 }
 
 extension Substring {
@@ -42,6 +50,30 @@ enum AppLanguage {
     /// Язык интерфейса, который выбрала система для приложения (ru, en, es, zh-Hans…).
     static var code: String { Bundle.main.preferredLocalizations.first ?? "ru" }
     static var isRussian: Bool { code.hasPrefix("ru") }
+    /// Язык чисел на экране.
+    static var numbers: Locale { isRussian ? Locale(identifier: "ru_RU") : .current }
+}
+
+/// Числа на экране. Форматтер дорог в создании, а подписи рисунков пересчитываются на каждом кадре: на каждый вид числа он один.
+enum NumberText {
+    private static let kept = NSCache<NSString, NumberFormatter>()
+
+    static func string(_ value: Double, min: Int, max: Int, grouping: Bool? = nil, locale: Locale) -> String {
+        let key = "\(locale.identifier) \(min) \(max) \(grouping.map(String.init) ?? "")" as NSString
+        let formatter = kept.object(forKey: key) ?? {
+            let made = NumberFormatter()
+            made.locale = locale
+            if let grouping {
+                made.numberStyle = .decimal
+                made.usesGroupingSeparator = grouping
+            }
+            made.minimumFractionDigits = min
+            made.maximumFractionDigits = max
+            kept.setObject(made, forKey: key)
+            return made
+        }()
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+    }
 }
 
 /// Единицы измерения: метрические или американские (футы, дюймы, кв. футы). По умолчанию — как в стране iPhone,
@@ -57,11 +89,7 @@ enum Units {
     }
 
     private static func number(_ value: Double, digits: Int) -> String {
-        let f = NumberFormatter()
-        f.locale = AppLanguage.isRussian ? Locale(identifier: "ru_RU") : .current
-        f.minimumFractionDigits = digits
-        f.maximumFractionDigits = digits
-        return f.string(from: NSNumber(value: value)) ?? String(value)
+        NumberText.string(value, min: digits, max: digits, locale: AppLanguage.numbers)
     }
 
     // MARK: Крупное число, единица — в подписи: «18,4», ниже «площадь, м²»

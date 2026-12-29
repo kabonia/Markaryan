@@ -11,6 +11,7 @@ struct NikaSettingsView: View {
     private let close: (() -> Void)?
 
     @ObservedObject private var memory = AssistantMemory.shared
+    @ObservedObject private var journal = AIActionLog.shared
     @ObservedObject private var voice = HumanVoice.shared
     @ObservedObject private var consent = AIConsent.shared
     @AppStorage(HumanVoice.voiceKey) private var gender = "female"
@@ -41,7 +42,7 @@ struct NikaSettingsView: View {
                     Haptics.success()
                 }
             } message: {
-                Text("Разговоры сотрутся тоже. Имя, голос и обращение останутся.")
+                Text("Сотрутся и разговоры, и журнал «Что сделала Ника». Имя, голос и обращение останутся.")
             }
             .onDisappear { trial.stop() }
     }
@@ -197,6 +198,8 @@ struct NikaSettingsView: View {
             .padding(.leading, 16)
             .padding(.trailing, 6)
             .softCard()
+        }
+        if !items.isEmpty || !journal.entries.isEmpty || !VoiceAssistantModel.shared.conversations.isEmpty {
             Button(role: .destructive) { confirmForget = true } label: {
                 Text(verbatim: String(format: "Стереть всё, что помнит %@".tr, memory.name))
                     .font(.cardTitle)
@@ -263,7 +266,7 @@ struct NikaSettingsView: View {
                 Text(verbatim: NikaPayText.rule(BillingCenter.shared.me?.questions)).captionStyle()
                 Text(verbatim: NikaPayText.voiceIncluded).captionStyle()
                 Text("Голос всегда один и тот же. Нет связи или он не успел — ответ придёт текстом.").captionStyle()
-                Text("Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты, последние расчёты, подписи к фото, последняя запись дневника и роли в команде — без адреса объекта и контактов; лишнее выключается в «Что видит») и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.")
+                Text("Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана и надписи на нём, загруженные вами файлы и фото, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты, последние расчёты, подписи к фото, последняя запись дневника и роли в команде — без адреса объекта и контактов; лишнее выключается в «Что видит») и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.")
                     .captionStyle()
             }
             .fixedSize(horizontal: false, vertical: true)

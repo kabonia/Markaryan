@@ -375,6 +375,7 @@ extension ProStudioController {
         let ky = Float(value.estimatedHeight / max(0.001, start.estimatedHeight))
         node.scale = SCNVector3(grip.scale.x * kx, grip.scale.y * ky, grip.scale.z * kz)
         node.position = SCNVector3(Float(value.x), node.position.y, Float(value.y))
+        node.parent.map { StudioRealism.follow($0, item: grip.item, like: node) }
     }
 
     private func furnitureNode(_ s: Selection) -> SCNNode? {

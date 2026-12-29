@@ -108,7 +108,10 @@ enum AIErrorText {
         if let kind = json?["disabled"] as? String { Task { @MainActor in AIFeatures.shared.markOff(kind) } }
         // Не хватает кредитов: сколько нужно и сколько есть — на языке приложения.
         if status == 402, let shortage = AIPaymentRefusal(data)?.shortage { return shortage }
-        return make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
+        let text = make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
+        // ИИ сегодня не справлялся уже несколько раз — сервер возвращает не всё: сказать сколько.
+        guard let back = json?["refundedCredits"] as? Int, let paid = json?["paidCredits"] as? Int, back < paid else { return text }
+        return text + " " + String(format: "Вернули кредитов: %lld из %lld.".tr, back, paid)
     }
 
     /// ИИ ответил, а читать на фото нечего (`code: empty`): вернул ли сервер кредиты. nil — ошибка другая.
@@ -258,12 +261,7 @@ struct ClaudeClient {
 
     /// Claude works best with images up to ~1568 px on the long side.
     static func jpeg(_ image: UIImage) -> Data? {
-        let maxSide: CGFloat = 1568
-        let scale = min(1, maxSide / max(image.size.width, image.size.height))
-        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
-        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
-        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        return resized.jpegData(compressionQuality: 0.8)
+        ServerAIClient.jpeg(image, maxSide: 1568, quality: 0.8)
     }
 
     private static func messages(_ turns: [ClaudeTurn]) -> [[String: Any]] {

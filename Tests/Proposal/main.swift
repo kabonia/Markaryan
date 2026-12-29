@@ -35,10 +35,62 @@ let tile = work("1.1", "Отделка", "Укладка плитки", "м²", 
 let paint = work("1.2", "Отделка", "Покраска стен", "м²", 60, 300, 90)
 let socket = work("2.1", "Электрика", "Установка розетки", "шт", 12, 450)
 let first = estimate([("Отделка", [tile, paint]), ("Электрика", [socket])])
+// Прораб, накладные и прибыль — процент, а не работа бригады: в график не идут.
+let managed = estimate([("Отделка", [tile, paint]), ("Организация стройки", [work("11.1", "Организация стройки", "Организация стройки: прораб, накладные и прибыль подрядчика", "%", 20, 9_000)])])
+check(ProposalSchedule.suggested(for: managed).stages.map(\.title) == ["Отделка"], "организация стройки — не этап графика")
 let nextNumber = "КП-2026-0007"
 let clean = ProposalDraft(details: ProposalDetails(number: "", client: "Иванов", paymentStages: [PaymentStage(title: "Аванс", percent: 30), PaymentStage(title: "Остальное", percent: 70)]))
 func open(_ r: DocEstimateResult, _ key: String = "job-1", next: String = nextNumber, taken: @escaping (String) -> Bool = { _ in false }) -> ProposalForm {
     ProposalForm(r, key: key, clean: clean, saved: ProposalDraftStore.load(key), next: next, taken: taken)
+}
+
+// MARK: Другой налог — те же итоги, что на экране сметы
+
+do {
+    var base = estimate([("Отделка", [tile, paint]), ("Электрика", [socket])])
+    let t = base.totals.typical
+    for percent in [true, false] {
+        // Доставка 4 % от материалов или рейсами, резерв 5 %.
+        let delivery = percent ? t.materials * 0.04 : 3_000, contingency = (t.works + t.materials + delivery) * 0.05, sum = t.works + t.materials + delivery + contingency
+        let totals = DocTotals(works: t.works, materials: t.materials, machines: 0, delivery: delivery, contingency: contingency, subtotal: sum, vat: 0, total: sum)
+        base.totals = .init(typical: totals, low: totals, high: totals)
+        base.options = .init(vat: false, vatPct: 22, deliveryPct: percent ? 4 : 0, contingencyPct: 5, deliveryMode: percent ? "percent" : "lines")
+        for from in TaxMode.allCases {
+            var scope = EstimateScope()
+            scope.taxMode = from.rawValue
+            let start = base.scoped(scope).result
+            for to in TaxMode.allCases {
+                scope.taxMode = to.rawValue
+                let screen = start.scoped(scope).result.totals.typical, sent = ProposalEdits(taxMode: to).applied(to: start).totals.typical
+                check(abs(screen.total - sent.total) < 0.05 && abs(screen.delivery - sent.delivery) < 0.05, "\(from.rawValue) → \(to.rawValue), \(percent ? "процентом" : "рейсами"): смета \(screen.total), предложение \(sent.total)")
+            }
+        }
+    }
+}
+
+// MARK: Этапы целыми рублями и мебель по выбору
+
+do {
+    let stages = [30.0, 25, 25, 20].map { PaymentStage(title: "", percent: $0) }
+    for price in [1_000_001.0, 999_999, 1_216_239.79] {
+        check(PaymentStage.amounts(stages, total: price, rubles: true).reduce(0, +) == price.rounded(), "\(price): этапы в тексте сходятся с ценой")
+        check(abs(PaymentStage.amounts(stages, total: price).reduce(0, +) - price) < 0.001, "\(price): до копейки")
+    }
+    let sofa = work("3.1", "Мебель", "Диван", "шт", 1, 0, 54_900)
+    let full = estimate([("Отделка", [tile, paint]), ("Электрика", [socket]), ("Мебель", [sofa])])
+    var form = ProposalForm(first, furnished: full, key: "job-goods", clean: clean, next: nextNumber)
+    form.edits.update(ProposalEdits.key(section: 0, item: 1)) { $0.price = 350 }
+    let plain = form.current.totals.typical.total
+    form.setFurniture(true)
+    check(form.result.sections.count == 3 && abs(form.current.totals.typical.total - plain - 54_900) < 0.01 && form.edits.items.count == 1, "мебель прибавилась отдельным разделом, правки на месте")
+    form.edits.update(ProposalEdits.key(section: 2, item: 0)) { $0.quantity = 2 }
+    form.setFurniture(false)
+    check(abs(form.current.totals.typical.total - plain) < 0.01 && form.waiting.count == 1, "убрали мебель — прежняя сумма")
+    form.setFurniture(true)
+    form.save()
+    let again = ProposalForm(first, furnished: full, key: "job-goods", clean: clean, saved: ProposalDraftStore.load("job-goods"), next: nextNumber)
+    check(again.details.furniture && again.current == form.current && again.edits.items.count == 2, "открыли снова — мебель и её правка на месте")
+    ProposalDraftStore.clear("job-goods")
 }
 
 // MARK: Правка → закрыли → открыли — на месте
@@ -173,6 +225,32 @@ do {
     check(records.count == 2 && records[0].id != id && text(record.pdfURL) == "исправленное" && record.tableURL == nil && files().count == before - 1, "тот же номер — вместо прежнего: \(files())")
     check(!files("Drafts").contains { $0.hasPrefix("copy-") || $0.hasPrefix("issued-") }, "рабочие черновики ушедшей записи — тоже")
 
+    // Ссылка: ничего не поменяли — та же страница; поменяли — новая вместо прежней; подписали — прежнее не трогаем.
+    let later = Date(timeIntervalSinceNow: 86_400), free = "КП-2026-0009"
+    func page(_ mark: String) -> ProposalRecord.Page { ProposalRecord.page(record.number, mark: mark, in: records, next: free) }
+    func number() -> String { ProposalRecord.number(for: form, in: records, next: free) }
+    check(page("а") == .new(number: nextNumber, instead: nil) && number() == nextNumber, "страницы ещё нет")
+    records[0].link = ProposalLink(id: "x", url: "https://example.ru/p/x", until: later, key: "p:x", mark: "а")
+    let sent = records[0].link!
+    check(page("а") == .same(sent) && page("б") == .new(number: nextNumber, instead: sent), "та же цена — та же ссылка, другая — прежняя закроется")
+    records[0].link?.validTo = Date(timeIntervalSinceNow: -60)
+    check(page("а") == .new(number: nextNumber, instead: records[0].link), "срок цены вышел — такую страницу не подписать, нужна новая")
+    records[0].link = sent
+    check(number() == nextNumber && ProposalRecord.same(form, in: records)?.link == sent, "PDF без правок — к той же записи")
+    form.edits.markup = 5
+    check(number() == free, "PDF с правками, пока ссылка жива, — под следующим номером")
+    form.details.number = number()
+    let after = issue(&form, pdf: "со скидкой")
+    check(after.number == free && records.contains { $0.number == nextNumber && $0.link == sent && text($0.pdfURL) == "исправленное" }, "запись со ссылкой на месте")
+    form.details.number = nextNumber
+    let index = records.firstIndex { $0.number == nextNumber }!
+    records[index].link?.state.signed = .init(name: "Петров", at: Date(), option: 0, total: 1)
+    check(records[index].isSigned && page("б") == .new(number: free, instead: nil), "подписано — новая страница под следующим номером")
+    records[index].link = nil
+    check(number() == nextNumber, "не подписано и ссылки нет — заменяем, как и раньше")
+    records[index].signs = ProposalSigns(client: .init(file: "нет.png", name: "Петров", at: Date()))
+    check(number() == free, "подписали на этом iPhone — тоже остаётся")
+
     // Удалили из «Выданных» — на диске пусто.
     ProposalRecord.sweep(records, kept: [])
     check(files().isEmpty, "на диске ничего не осталось: \(files())")
@@ -212,6 +290,52 @@ do {
     check(open(first).edits == ProposalEdits(), "испорченный файл — чистый лист, а не падение")
     check(ProposalDraftStore.save(clean, "../../x/y") && files("Drafts").contains("------x-y.json"), "имя сметы — не путь: \(files("Drafts"))")
     check(ProposalDraftStore.save(clean, "Гостиная") && ProposalDraftStore.load("Квартира") == nil, "у сметы без номера вместо имени — название: разные не путаются")
+}
+
+// Три цены на выбор: те же работы, материалы по нижней и верхней цене из самой сметы.
+do {
+    func work(_ low: Double, _ typical: Double, _ high: Double, own: Bool = false) -> DocWork {
+        DocWork(id: "1", section: "Полы", name: "Пол", unit: "м²", quantity: 10, price: DocPrice(low: 1_000, typical: 1_000, high: 1_000),
+                materials: [DocResource(name: "Ламинат", unit: "м²", quantity: 10, price: DocPrice(low: low, typical: typical, high: high, own: own ? true : nil), sum: typical * 10)],
+                laborSum: 10_000, sum: 10_000 + typical * 10)
+    }
+    func estimate(_ item: DocWork, delivery: Double = 0, vat: Double = 0) -> DocEstimateResult {
+        let goods = item.materials[0].sum ?? 0, sub = 10_000 + goods + delivery
+        let t = DocTotals(works: 10_000, materials: goods, machines: 0, delivery: delivery, contingency: 0, subtotal: sub, vat: vat, total: sub + vat)
+        return DocEstimateResult(title: "Ремонт", city: "Казань", createdAt: "2026-12-01", sections: [DocSection(title: "Полы", works: DocRange(low: 10_000, typical: 10_000, high: 10_000),
+                                 materials: DocRange(low: goods, typical: goods, high: goods), machines: DocRange(), items: [item])], totals: .init(typical: t, low: t, high: t), options: .init())
+    }
+    let base = estimate(work(500, 1_000, 2_000), delivery: 400)
+    let all = ProposalTiers.options(base)
+    check(all.map(\.tier) == [.simple, .good, .rich], "три варианта")
+    check(all[1].result == base, "средний — сама смета")
+    let low = all[0].result.totals.typical, high = all[2].result.totals.typical
+    check(low.materials == 5_000 && low.works == 10_000 && low.delivery == 200 && low.total == 15_200, "просто: \(low)")
+    check(high.materials == 20_000 && high.delivery == 800 && high.total == 30_800, "дорого: \(high)")
+    check(all[0].result.sections[0].items[0].materials[0].sum == 5_000 && all[0].result.sections[0].total == 15_000, "строки и разделы сходятся")
+    check(ProposalTiers.options(estimate(work(1_000, 1_000, 1_000))).map(\.tier) == [.good], "разброса нет — вариантов не придумываем")
+    check(ProposalTiers.options(estimate(work(500, 1_000, 2_000, own: true))).map(\.tier) == [.good], "свою цену не трогаем")
+
+    var details = ProposalDetails(number: "КП-2026-0001", client: "Анна")
+    details.paymentStages = [PaymentStage(title: "Аванс", condition: "до начала", percent: 30), PaymentStage(title: "Остаток", percent: 70)]
+    let body = ProposalPageBody.make(all.map { ($0.tier, $0.result) }, details: details, maker: ("ИП Иванов", "+7 900", ""), warranty: "2 года", payText: "по договорённости", validityDays: 14, best: 1,
+                                     now: Date(timeIntervalSince1970: 1_800_000_000), tr: { $0 }, day: { _ in "12 января" })
+    let options = body["options"] as? [[String: Any]] ?? []
+    check(options.count == 3 && options[1]["title"] as? String == "Хорошо" && (options[1]["pays"] as? [[String: Any]])?.first?["sum"] as? Double == 6_120, "варианты с платежами: \(options)")
+    check((options[0]["sections"] as? [[String: Any]])?.last?["sum"] as? Double == 200, "доставка — своей строкой")
+    check(body["terms"] as? [String] == ["2 года"] && (body["until"] as? String)?.count == 10 && JSONSerialization.isValidJSONObject(body), "условия и срок цены")
+    let state = ProposalState(json: ["id": "x", "opens": 2, "openedAt": "2026-12-28T10:00:00.123Z", "seconds": 190, "place": "price", "signed": ["name": "Анна", "at": "2026-12-28T11:00:00Z", "option": 1, "total": 690_000]])
+    check(state?.opens == 2 && state?.openedAt != nil && state?.signed?.option == 1 && state?.place == "price", "ответ сервера: \(String(describing: state))")
+    check(ProposalState(json: [:]) == nil, "не о предложении")
+    var link = ProposalLink(id: "x", url: "https://example.ru/p/x", until: Date(timeIntervalSince1970: 100), tiers: [.simple, .good])
+    check(!link.waitsForMaker && link.signedTier == nil && link.isOver() && !link.isOver(Date(timeIntervalSince1970: 50)), "ссылка без подписи")
+    link.state.signed = .init(name: "Анна", at: Date(), option: 1, total: 100)
+    check(link.waitsForMaker && link.signedTier == .good, "подписала второй вариант — ждёт нашей подписи")
+    var record = ProposalRecord(number: "7", estimateTitle: "Ванная", customer: ProposalCustomer(name: "Анна"), total: 100)
+    record.link = link
+    record.signs = ProposalSigns(client: .init(file: "sign.png", name: "Анна", at: Date(timeIntervalSince1970: 10)))
+    let copy = (try? JSONEncoder().encode(record)).flatMap { try? JSONDecoder().decode(ProposalRecord.self, from: $0) }
+    check(copy?.link?.tiers == [.simple, .good] && copy?.signs?.client?.name == "Анна" && record.fileNames.contains("sign.png"), "ссылка и подпись — в записи")
 }
 
 print(failed == 0 ? "Proposal tests passed: \(passed)" : "Proposal: не прошло \(failed) из \(passed + failed)")

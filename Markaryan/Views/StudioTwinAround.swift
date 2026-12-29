@@ -78,12 +78,3 @@ import SwiftUI
         return HouseAssembly.houseResult(outline, roof: .flat)
     }
 }
-
-@MainActor
-extension TwinSceneController {
-    /// Дом в студии: бетон днём, графит вечером и лёгкая дымка к горизонту — края земли не видно.
-    func setStudioEvening(_ on: Bool) {
-        setEvening(on)
-        haze = ProStudioController.stage(dark: on)
-    }
-}

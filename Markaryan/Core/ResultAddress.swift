@@ -14,7 +14,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case estimate
         /// Картинка или видео в «Моих файлах»: id — «раздел/файл».
         case file
-        /// Сохранённый разбор — проверка сметы, счёт, размеры, цены: id — номер вещи в «Моих файлах» (`FileEntry.id`).
+        /// Сохранённое — проверка сметы, счёт, размеры, цены, 3D‑модель: id — номер вещи в «Моих файлах» (`FileEntry.id`).
         case saved
         /// Последний рендер варианта дизайна: id — вариант.
         case render
@@ -22,6 +22,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case roomLook
         /// Картинки и PDF варианта дизайна: id — вариант.
         case presentation
+        /// «Дизайн по фото» со всеми вариантами: id — запись.
+        case photoDesign
         /// Вариант дизайна в комнате: id — комната, part — вариант.
         case design
         /// Видеоролик прогулки: id — ключ прогулки.
@@ -85,7 +87,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
     var title: String {
         switch place {
         case .estimate: return "Открыть смету"
-        case .file, .render, .roomLook, .presentation, .house: return "Смотреть"
+        case .file, .render, .roomLook, .presentation, .photoDesign, .house: return "Смотреть"
         case .design: return "Открыть дизайн"
         case .film: return "Смотреть ролик"
         case .walk: return "Гулять"
@@ -124,6 +126,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
         if id.hasPrefix("render-studio") { return nil }
         if let key = rest("render-") { return uuid(key).map { ResultAddress(.render, id: $0) } }
         if let key = rest("design-pres-") { return uuid(key).map { ResultAddress(.presentation, id: $0) } }
+        if let key = rest("photodesign-") { return uuid(key).map { ResultAddress(.photoDesign, id: $0) } }
         if let key = rest("walk-") { return ResultAddress(.film, id: key) }
         if let key = rest("live360-") ?? rest("street360-") { return ResultAddress(.walk, id: key) }
         if let key = rest("house360-") { return ResultAddress(.house, id: key, part: "360") }

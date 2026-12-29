@@ -56,6 +56,19 @@ enum RoomKind: String, CaseIterable {
         return nil
     }
 
+    /// С какой комнаты показывать квартиру: гостиная, потом самая большая; коридор, санузел, кладовка, гараж и терраса — если
+    /// других нет. Этаж — первой комнаты списка.
+    static func leading(_ plans: [FloorPlan]) -> FloorPlan? {
+        let aside: Set<RoomKind> = [.bathroom, .hall, .warehouse, .garage]
+        let open = ["террас", "веранд", "балкон", "лоджи", "terrace", "balcony", "loggia", "terraza", "balcón", "露台", "阳台"]
+        func weight(_ plan: FloorPlan) -> (Int, Double) {
+            let kind = fromScan(plan), name = plan.name.lowercased()
+            if open.contains(where: { name.contains($0) }) { return (0, plan.area) }
+            return (kind == .living ? 2 : plan.area < 6 || kind.map(aside.contains) == true ? 0 : 1, plan.area)
+        }
+        return plans.filter { ($0.level ?? 0) == (plans[0].level ?? 0) }.max { weight($0) < weight($1) }
+    }
+
     /// Why the scan suggests this type (shown to the user).
     static func scanReason(_ plan: FloorPlan) -> String? {
         let found = plan.objects.map(\.name).filter { ["Унитаз", "Ванна", "Раковина", "Плита", "Духовка", "Холодильник", "Посудомойка", "Кровать", "Диван", "Телевизор"].contains($0) }

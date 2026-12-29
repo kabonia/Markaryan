@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 struct MaterialChoice: Codable, Hashable { var ru: String; var en: String }
 
 struct MaterialReference: Identifiable {
-    let id = UUID()
+    var id = UUID()
     var image: UIImage
     var fileName: String = ""
     var fileText: String = ""
@@ -24,8 +24,12 @@ struct MaterialReference: Identifiable {
     var note = ""
     /// The note translated for the image model (filled right before the render).
     var noteEnglish = ""
+    /// Запуск, ответ на который не дошёл: «Повторить» забирает его без второй оплаты.
+    var launch: AILaunch? = nil
 
     var ready: Bool { !recognizing && failure == nil && placement != nil }
+    /// Что и куда: поменяли место, укладку или уточнение — картинка нужна другая.
+    var mark: String { "\(id.uuidString)/\(placement?.en ?? "")/\(method?.en ?? "")/\(note)" }
 
     /// JPEG for the server: long side 1024 px is enough to keep pattern and colour.
     var jpeg: Data? {
@@ -48,6 +52,47 @@ struct MaterialReference: Identifiable {
         return "\n\nCLIENT'S OWN MATERIALS — mandatory. The first image is the scene to edit; the next images are only samples of materials and products, never copy their background or framing. "
             + lines.joined(separator: " ")
             + " Reproduce each sample's exact colour, pattern, texture, finish, format and design at a realistic scale for the room; keep the room geometry, walls, windows and camera exactly as in the first image."
+    }
+}
+
+/// Узнанные образцы на диске: за узнавание заплатили, и уход с экрана их не стирает.
+enum MaterialShelf {
+    private struct Saved: Codable {
+        var id: UUID
+        var fileName, fileText, title, english, question, note: String
+        var placements, methods: [MaterialChoice]
+        var placement, method: MaterialChoice?
+    }
+    private static let list = "samples.json"
+
+    /// Образцы комнаты лежат у её картинок и удаляются вместе с ними.
+    static func room(_ id: UUID) -> URL { UserDataPaths.base.appendingPathComponent("RoomLooks/\(id.uuidString)-samples", isDirectory: true) }
+
+    static func load(_ folder: URL) -> [MaterialReference] {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(list)), let saved = try? JSONDecoder().decode([Saved].self, from: data) else { return [] }
+        return saved.compactMap { item in
+            UIImage(contentsOfFile: folder.appendingPathComponent(item.id.uuidString + ".jpg").path).map {
+                MaterialReference(id: item.id, image: $0, fileName: item.fileName, fileText: item.fileText, recognizing: false, title: item.title, english: item.english,
+                                  question: item.question, placements: item.placements, methods: item.methods, placement: item.placement, method: item.method, note: item.note)
+            }
+        }
+    }
+
+    static func save(_ items: [MaterialReference], to folder: URL) {
+        let known = items.filter { !$0.recognizing && $0.failure == nil }, fm = FileManager.default
+        guard !known.isEmpty else { try? fm.removeItem(at: folder); return }
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = Set([list] + known.map { $0.id.uuidString + ".jpg" })
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where !names.contains(name) { try? fm.removeItem(at: folder.appendingPathComponent(name)) }
+        for item in known {
+            let url = folder.appendingPathComponent(item.id.uuidString + ".jpg")
+            if !fm.fileExists(atPath: url.path) { try? item.jpeg?.write(to: url, options: .atomic) }
+        }
+        let saved = known.map {
+            Saved(id: $0.id, fileName: $0.fileName, fileText: $0.fileText, title: $0.title, english: $0.english, question: $0.question, note: $0.note,
+                  placements: $0.placements, methods: $0.methods, placement: $0.placement, method: $0.method)
+        }
+        if let data = try? JSONEncoder().encode(saved) { try? data.write(to: folder.appendingPathComponent(list), options: .atomic) }
     }
 }
 
@@ -256,10 +301,10 @@ struct MaterialReferencesSection: View {
                 }
                 .buttonStyle(PremiumPressStyle())
                 // ИИ узнаёт материал сразу после добавления — цена видна до того, как фото выбрано.
-                if BillingCenter.shared.credits(for: "vision") != nil {
+                if BillingCenter.shared.credits(for: "material") != nil {
                     HStack(spacing: 6) {
                         Text("Распознать одно фото:").font(.footnote).foregroundStyle(Theme.muted)
-                        PaidNote(kind: "vision")
+                        PaidNote(kind: "material")
                     }
                 }
             }
@@ -300,7 +345,7 @@ struct MaterialReferencesSection: View {
     }
 
     private func add(_ image: UIImage, name: String, text: String = "") {
-        guard items.count < Self.limit else { return }
+        guard items.count < Self.limit, !ExampleHouse.shared.stops(.ownMaterial) else { return }
         let item = MaterialReference(image: image, fileName: name, fileText: text)
         items.append(item)
         recognize(item.id)
@@ -308,16 +353,24 @@ struct MaterialReferencesSection: View {
 
     private func recognize(_ id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        // Цена — та, что написана под кнопками: дороже сервер не спишет, а спросит.
+        let launch = items[index].launch ?? AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial))
         items[index].recognizing = true
         items[index].failure = nil
+        items[index].launch = launch
         let item = items[index]
         Task {
             do {
-                let result = try await MaterialRecognizer.identify(item, screen: screen, room: room)
+                var result = try await launch.run { try await MaterialRecognizer.identify(item, screen: screen, room: room) }
+                result.launch = nil
                 if let i = items.firstIndex(where: { $0.id == id }) { withAnimation(.snappy) { items[i] = result } }
                 Haptics.success()
             } catch {
-                if let i = items.firstIndex(where: { $0.id == id }) { items[i].recognizing = false; items[i].failure = error.localizedDescription }
+                if let i = items.firstIndex(where: { $0.id == id }) {
+                    items[i].recognizing = false
+                    items[i].failure = error.localizedDescription
+                    items[i].launch = launch.next(after: error)
+                }
                 HelperCenter.shared.failed(error, action: "Распознать свой материал")
             }
         }
@@ -388,11 +441,14 @@ extension Array where Element == MaterialReference {
     /// Translates the clients' notes before the render (the image models work best in English).
     @MainActor
     func preparedForRender(_ store: AppStore) async -> [MaterialReference] {
-        var result: [MaterialReference] = []
-        for var item in self where item.ready {
-            let note = item.note.trimmingCharacters(in: .whitespacesAndNewlines)
-            item.noteEnglish = note.isEmpty ? "" : await store.englishPrompt(note)
-            result.append(item)
+        var result = filter { $0.ready }
+        await withTaskGroup(of: (Int, String).self) { group in
+            for (index, item) in result.enumerated() {
+                let note = item.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                if note.isEmpty { result[index].noteEnglish = ""; continue }
+                group.addTask { @MainActor in (index, await store.englishPrompt(note)) }
+            }
+            for await (index, text) in group { result[index].noteEnglish = text }
         }
         return result
     }

@@ -41,18 +41,22 @@ enum ObjectModelFile {
             guard !input.value.isEmpty else { throw Failure.empty }
             let model = scene(input.value)
             try Task.checkCancellation()
-            let ext = format == .model ? "usdz" : format.rawValue
-            let url = ExportFiles.url(DrawingFileName.clean(name) + "." + ext)
-            switch format {
-            case .model:
-                guard model.write(to: url, options: nil, delegate: nil, progressHandler: nil) else { throw Failure.empty }
-            case .glb:
-                try GLBExport.data(scene: model).write(to: url, options: .atomic)
-            default:
-                guard MDLAsset.canExportFileExtension(ext) else { throw Failure.format(ext.uppercased()) }
-                try MDLAsset(scnScene: model).export(to: url)
-            }
-            return url
+            return try file(model, name: name, format: format)
         }
+    }
+
+    static func file(_ model: SCNScene, name: String, format: SendFormat) throws -> URL {
+        let ext = format == .model ? "usdz" : format.rawValue
+        let url = ExportFiles.url(DrawingFileName.clean(name) + "." + ext)
+        switch format {
+        case .model:
+            guard model.write(to: url, options: nil, delegate: nil, progressHandler: nil) else { throw Failure.empty }
+        case .glb:
+            try GLBExport.data(scene: model).write(to: url, options: .atomic)
+        default:
+            guard MDLAsset.canExportFileExtension(ext) else { throw Failure.format(ext.uppercased()) }
+            try MDLAsset(scnScene: model).export(to: url)
+        }
+        return url
     }
 }

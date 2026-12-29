@@ -155,6 +155,8 @@ struct HouseSendSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var file: SharedFile?
     @State private var problem: String?
+    /// Какой файл сейчас собирается (название строки).
+    @State private var making: String?
 
     var body: some View {
         NavigationStack {
@@ -167,10 +169,10 @@ struct HouseSendSheet: View {
                         ShareLink(item: HouseTexts.materials(lines, prices: nil, object: store.projectDisplayName)) { label("shippingbox", "Материалы", "список с количеством", clip: "mats") }
                             .buttonStyle(PressScaleStyle(scale: 0.98))
                         row("doc.richtext", "Чертежи", "план, фасады и крыша, PDF", clip: "docs") {
-                            HouseDrawings.pdf(scene.twin, title: store.inObject ? store.projectDisplayName : "Дом", address: store.passport.address)
+                            await HouseDrawings.pdf(scene.twin, title: store.inObject ? store.projectDisplayName : "Дом", address: store.passport.address)
                         }
-                        row("arkit", "3D‑модель для iPhone и Mac", "файл USDZ", clip: "house") { scene.usdz(scale: 1) }
-                        row("cube", "3D‑модель для программ и сайтов", "файл GLB", clip: "box", last: true) { scene.glb() }
+                        row("arkit", "3D‑модель для iPhone и Mac", "файл USDZ", clip: "house") { await scene.usdz(scale: 1) }
+                        row("cube", "3D‑модель для программ и сайтов", "файл GLB", clip: "box", last: true) { await scene.glb() }
                     }
                     if let problem { MaketDisabledReason(problem, symbol: "exclamationmark.triangle") }
                 }
@@ -188,12 +190,23 @@ struct HouseSendSheet: View {
         MaketActionRowLabel(symbol: symbol, title: title, detail: detail, separator: !last, clip: clip)
     }
 
-    private func row(_ symbol: String, _ title: String, _ detail: String, clip: String, last: Bool = false, _ make: @escaping @MainActor () -> URL?) -> some View {
+    private func row(_ symbol: String, _ title: String, _ detail: String, clip: String, last: Bool = false, _ make: @escaping @MainActor () async -> URL?) -> some View {
         Button {
+            guard making == nil else { return }
             Haptics.tap()
-            if let url = make() { problem = nil; file = SharedFile(url: url) } else { problem = "Файл не собрался. Проверьте свободное место и попробуйте ещё раз." }
-        } label: { label(symbol, title, detail, clip: clip, last: last) }
+            making = title
+            problem = nil
+            Task {
+                let url = await make()
+                making = nil
+                if let url { file = SharedFile(url: url) } else { problem = "Файл не собрался. Проверьте свободное место и попробуйте ещё раз." }
+            }
+        } label: {
+            label(symbol, title, making == title ? "Готовим файл…" : detail, clip: clip, last: last)
+                .overlay(alignment: .trailing) { if making == title { ProgressView().padding(.trailing, 16) } }
+        }
         .buttonStyle(PressScaleStyle(scale: 0.98))
+        .disabled(making != nil && making != title)
     }
 }
 
@@ -210,7 +223,8 @@ struct HouseWindows: ViewModifier {
     let page: HouseScanBook.Page?
     let scene: TwinSceneController
     let result: HouseResult?
-    let lines: [TakeoffLine]
+    /// Ведомость считается, когда её открыли, а не на каждую перерисовку страницы.
+    let lines: () -> [TakeoffLine]
     let onDelete: () -> Void
     @EnvironmentObject private var store: AppStore
 
@@ -218,7 +232,7 @@ struct HouseWindows: ViewModifier {
         content
             .sheet(item: $shareFile) { ActivityShareSheet(items: [$0.url]) }
             .quickLookPreview($arURL)
-            .sheet(isPresented: $sending) { HouseSendSheet(scene: scene, result: result, lines: lines) }
+            .sheet(isPresented: $sending) { HouseSendSheet(scene: scene, result: result, lines: lines()) }
             .sheet(isPresented: $asScanned) { if let page { HouseAsScanned(id: page.scan.id) } }
             .sheet(isPresented: $helping) { FeatureIntroSheet(intro: .houseTwin) }
             .sheet(isPresented: $picking) { if let page { picker(page.scan) } }
@@ -256,6 +270,8 @@ struct HouseVisualCard: View {
     @State private var pictureTime: String?
     @State private var openedPicture = false
     @State private var before: UIImage?
+    /// Рисунок по словам: связь оборвалась — следующее касание заберёт готовый, а не заплатит за новый.
+    @State private var attempt = UUID()
 
     var body: some View {
         visualCard
@@ -332,11 +348,13 @@ struct HouseVisualCard: View {
                 before = result.fallback ? nil : sketch.beauty
                 if result.fallback { pictureError = result.fallbackMessage(" ") }
             } else {
-                let size = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. "
-                picture = try await store.pictureByDescription(size + look.prompt(params))
+                let words = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. " + look.prompt(params)
+                picture = try await store.pictureByDescription(words, requestKey: "house-words:\(attempt.uuidString.prefix(8)):" + AILaunch.mark([words]))
+                attempt = UUID()
             }
             Haptics.success()
         } catch {
+            if !(error is URLError) { attempt = UUID() }
             pictureError = error.localizedDescription
             HelperCenter.shared.noted(error, action: "Рендер")
         }

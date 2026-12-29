@@ -11,7 +11,12 @@ struct FilesView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlace) private var open
+    @Environment(\.horizontalSizeClass) private var width
     @StateObject private var files = FilesCenter()
+    /// Что телефон увидел на снимках и ответ Ники, если искала она.
+    @ObservedObject private var sight = PhotoSight.shared
+    @ObservedObject private var desk = PhotoSearchDesk.shared
+    @StateObject private var asked = PhotoAsk()
 
     private let door: Door
     /// Вещь, которую просили открыть; берётся один раз.
@@ -62,7 +67,12 @@ struct FilesView: View {
 
     var body: some View {
         page
-            .task { files.load(store) }
+            .task {
+                files.load(store)
+                if let asked = desk.shelf { (shelf, desk.shelf) = (asked, nil) }
+            }
+            .task(id: store.projectPhotos.count) { if door == .object { sight.look(store) } }
+            .onChange(of: desk.wanted, initial: true) { _, query in take(query) }
             .onChange(of: files.entries, initial: true) { _, entries in openWanted(entries) }
             .onChange(of: files.loaded) { _, _ in openWanted(files.entries) }
             .onChange(of: store.activeProjectID) { _, _ in room = nil; stopSelecting() }
@@ -73,7 +83,7 @@ struct FilesView: View {
 
     private var page: some View {
         let counts = FilesLibrary.counts(files.entries, scope: scope, room: room)
-        let list = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room, search: search)
+        let list = shown
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if files.loaded { chips(counts) }
@@ -93,14 +103,40 @@ struct FilesView: View {
         .modifier(PinnedBar(shown: selecting || mainAction != nil) { if selecting { selectBar(list) } else { mainBar } })
     }
 
+    /// Список; ищут — сначала снимки, на которых это видно, потом то, что нашлось по словам.
+    private var shown: [FileEntry] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plain = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room, search: search)
+        guard !query.isEmpty, inObject else { return plain }
+        let ids = asked.answer.flatMap { $0.query == query ? $0.photos : nil } ?? sight.find(query, store: store)
+        let order = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        let photos = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room).filter { $0.photo.map { order[$0] != nil } ?? false }
+            .sorted { a, b in (a.photo.flatMap { order[$0] } ?? 0) < (b.photo.flatMap { order[$0] } ?? 0) }
+        let found = Set(photos.map(\.id))
+        return photos + plain.filter { !found.contains($0.id) }
+    }
+
+    /// Ника нашла фото по просьбе: вся полка объекта и её слова в поле.
+    private func take(_ query: String?) {
+        guard door == .object, let query, !query.isEmpty else { return }
+        desk.wanted = nil
+        shelf = nil
+        room = nil
+        all = false
+        search = query
+        sight.look(store)
+    }
+
     // MARK: Верх
 
-    @ViewBuilder private func header(_ list: [FileEntry]) -> some View {
-        MaketTopBar(title: title.tr, subtitle: inObject ? store.projectDisplayName : "", trailingCaption: selecting ? "Отмена" : "Выбрать",
-                    trailingAction: toggleSelecting, back: { dismiss() }) { EmptyView() }
-        if object != nil, files.loaded {
-            PillSegmented(selection: $all.animation(.snappy), segments: [PillSegment("Этот объект", value: false), PillSegment("Все", value: true)], style: .neutral)
-                .onChange(of: all) { _, _ in room = nil; stopSelecting() }
+    private func header(_ list: [FileEntry]) -> some View {
+        VStack(spacing: 8) {
+            MaketTopBar(title: title.tr, subtitle: inObject ? store.projectDisplayName : "", trailingCaption: selecting ? "Отмена" : "Выбрать",
+                        trailingAction: toggleSelecting, back: { dismiss() }) { EmptyView() }
+            if object != nil, files.loaded {
+                PillSegmented(selection: $all.animation(.snappy), segments: [PillSegment("Этот объект", value: false), PillSegment("Все объекты", value: true)], style: .neutral)
+                    .onChange(of: all) { _, _ in room = nil; stopSelecting() }
+            }
         }
     }
 
@@ -109,17 +145,20 @@ struct FilesView: View {
         return VStack(alignment: .leading, spacing: 12) {
             // Файлов ещё нет — выбирать не из чего: одинокое «Все» только занимало место.
             if !shown.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        chip("Все", counts.values.reduce(0, +), nil)
-                        ForEach(shown) { item in chip(item.title, counts[item] ?? 0, item) }
+                ScrollViewReader { strip in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            chip("Все", counts.values.reduce(0, +), nil)
+                            ForEach(shown) { item in chip(item.title, counts[item] ?? 0, item).id(item) }
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
+                    .scrollClipDisabled()
+                    .onChange(of: shelf, initial: true) { _, now in if let now { withAnimation(.snappy) { strip.scrollTo(now, anchor: .center) } } }
                 }
-                .scrollClipDisabled()
             }
             if inObject, !store.floorPlans.isEmpty { roomMenu }
-            if !search.isEmpty || FilesLibrary.list(files.entries, scope: scope).count > 12 { searchField }
+            if inObject, !store.projectPhotos.isEmpty { PhotoSearchField(search: $search) } else if !search.isEmpty || FilesLibrary.list(files.entries, scope: scope).count > 12 { searchField }
         }
     }
 
@@ -180,7 +219,9 @@ struct FilesView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 180)
         } else if !search.isEmpty, list.isEmpty {
-            MaketEmptyState.nothingFound(search)
+            nothing
+        } else if !search.isEmpty, inObject {
+            section(String(format: "Нашлось: %lld".tr, list.count), list, in: list)
         } else if shelf == .hidden, inObject, search.isEmpty, !store.floorPlans.isEmpty {
             HiddenWorkRooms(plans: store.floorPlans.filter { room == nil || $0.id == room }, entries: list, showLoose: room == nil,
                             shoot: { shoot(PhotoSpot(room: $0, wall: $1, hidden: true)) }) { show($0, in: list) }
@@ -194,6 +235,19 @@ struct FilesView: View {
                 section(dayTitle(group.day), group.entries, in: list)
             }
             minors(list)
+        }
+    }
+
+    /// По словам и узнанному — ничего: Ника может посмотреть последние снимки сама, с ценой на кнопке.
+    @ViewBuilder private var nothing: some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let photos = store.projectPhotos.filter { room == nil || $0.roomID == room }.sorted { $0.date > $1.date }
+        MaketEmptyState.nothingFound(search)
+        if inObject, sight.left > 0 {
+            Text(String(format: "Телефон ещё смотрит снимки: осталось %lld".tr, sight.left)).captionStyle()
+        } else if inObject, !photos.isEmpty, asked.answer?.query != query {
+            AIGateBox(.photoQuestion, verb: "Пусть посмотрит Ника", busyVerb: "Ника смотрит…", asks: false) { _ in try await asked.ask(query, photos: photos, store: store) }
+            if photos.count > PhotoSight.sheetLimit { Text(String(format: "Посмотрит последние снимки: %lld. Нужны старые — выберите комнату.".tr, PhotoSight.sheetLimit)).captionStyle() }
         }
     }
 
@@ -250,6 +304,12 @@ struct FilesView: View {
                 ForEach(bare) { plan in
                     MaketActionRow(symbol: "wand.and.stars", title: plan.name.tr, detail: Units.area(plan.area, digits: 1),
                                    separator: plan.id != bare.last?.id, clip: "render") { open(.room(plan.id, .design)) }
+                        .overlay(alignment: .leading) {
+                            if width == .regular {
+                                MaketRoomPicture(planID: plan.id, maxPixel: 300).frame(width: 48, height: 48).background(Theme.panelRaised)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).allowsHitTesting(false)
+                            }
+                        }
                 }
             }
         }
@@ -266,13 +326,19 @@ struct FilesView: View {
             MaketEmptyState(clip: "tour", title: "Прогулок пока нет", text: "Пройдите по своей квартире в 3D и снимите ролик.",
                             button: "Сделать прогулку", icon: "figure.walk") { open(.walk) }
         case .panoramas:
-            MaketEmptyState(symbol: "pano.fill", title: "Панорам пока нет", text: "Снимите комнату вокруг себя — потом её можно осмотреть с этого места.",
-                            button: "Снять панораму", icon: "pano") { open(.panorama) }
+            MaketEmptyState(clip: "tour", title: "Фото 360° пока нет", text: "Откройте прогулку и выберите «Фото 360°» — комнаты станут как на фотографии.",
+                            button: "Сделать прогулку", icon: "figure.walk") { open(.walk) }
         case .models:
             MaketEmptyState(symbol: "rotate.3d", title: "3D‑моделей пока нет", text: "Снимите предмет камерой или загрузите модель из файла.")
         case .checks:
             MaketEmptyState(clip: "quotecheck", title: "Проверок пока нет", text: "Снимите смету мастера — скажем, где дорого и что забыли.",
                             button: "Проверить смету мастера", icon: "checklist.checked") { open(.quoteCheck) }
+        case nil where mainAction == nil && object != nil:
+            MaketEmptyState(symbol: "camera", title: "Пока нет фото", text: "Фото снимают в объекте — они лягут по дням и комнатам.", button: "Открыть этот объект", icon: "folder") {
+                withAnimation(.snappy) { all = false }
+            }
+        case nil where mainAction == nil:
+            MaketEmptyState(symbol: "camera", title: "Пока нет фото", text: "Фото снимают в объекте — они лягут по дням и комнатам.", button: "Мои объекты", icon: "folder") { open(.objects) }
         case .photos, nil:
             MaketEmptyState(symbol: "camera", title: "Пока нет фото", text: "Снимайте ход работ кнопкой внизу — фото лягут по дням и комнатам.")
         }
@@ -282,7 +348,7 @@ struct FilesView: View {
 
     private enum MainAction { case photo, design, model }
 
-    /// Главная кнопка полки; на пустых «Прогулках», «Панорамах» и «Проверках» она внутри пустого места.
+    /// Главная кнопка полки; на пустых «Прогулках», «Фото 360°» и «Проверках» она внутри пустого места.
     private var mainAction: MainAction? {
         switch shelf {
         case .photos, .hidden: return .photo

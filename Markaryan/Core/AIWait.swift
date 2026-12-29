@@ -11,13 +11,13 @@ import Foundation
 
 enum AIWait: String, CaseIterable, Sendable {
     // Дизайн
-    case photoDesign, facade, roomDesign, render, photo360, house360, walkVideo
+    case photoDesign, facade, roomDesign, render, photo360, house360, walkVideo, yardBuild
     // Обмер
     case planPhoto, roomSize, houseOutside, scanDetails, parcel
     // Деньги
     case smeta, quoteCheck, materialPrices, shopPrices, receipt, photoCount
     // Работы и материалы
-    case defects, ownMaterial, picture
+    case defects, fixCheck, photoQuestion, ownMaterial, similar, picture
     // Свои у ожидания: в ценах это тоже «Рендер»
     case renderEdit, roomLook, presentation, housePhotos, stylePreview
 
@@ -45,6 +45,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .housePhotos: return "Картинки дома"
         case .stylePreview: return "Ваша комната в этом стиле"
         case .walkVideo: return "Видеоролик прогулки"
+        case .yardBuild: return "Постройка по словам"
         case .planPhoto: return "План по фото"
         case .roomSize: return "Размеры по фото"
         case .houseOutside: return "Макет дома"
@@ -58,6 +59,9 @@ enum AIWait: String, CaseIterable, Sendable {
         case .photoCount: return "Счёт по фото"
         case .defects: return "Замечания по фото"
         case .ownMaterial: return "Свой материал"
+        case .fixCheck: return "Проверка исправления"
+        case .photoQuestion: return "Вопрос с фото"
+        case .similar: return "Похожие вещи"
         case .picture: return "Картинка по описанию"
         }
     }
@@ -65,8 +69,8 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Сколько обычно длится, русский ключ. У прогулки и 360° время зависит от числа комнат — его считает экран (`expected`).
     private var usual: String {
         switch self {
-        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .parcel, .photoDesign, .facade, .picture, .stylePreview: return "Обычно до минуты."
-        case .planPhoto, .materialPrices: return "Обычно до минуты, иногда две."
+        case .roomSize, .receipt, .photoCount, .defects, .fixCheck, .photoQuestion, .ownMaterial, .scanDetails, .parcel, .photoDesign, .facade, .picture, .stylePreview: return "Обычно до минуты."
+        case .planPhoto, .materialPrices, .similar, .yardBuild: return "Обычно до минуты, иногда две."
         case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return "Обычно 1–2 минуты."
         case .houseOutside, .shopPrices: return "Обычно 1–3 минуты."
         case .photo360, .house360, .walkVideo: return "Обычно несколько минут."
@@ -82,9 +86,9 @@ enum AIWait: String, CaseIterable, Sendable {
         case .smeta: return .money
         case .shopPrices: return .shopping
         case .walkVideo, .photo360: return .walk
-        case .house360, .housePhotos, .houseOutside: return .house
-        case .planPhoto, .defects: return .kept
-        case .receipt, .ownMaterial: return .here
+        case .house360, .housePhotos, .houseOutside, .yardBuild: return .house
+        case .planPhoto, .defects, .fixCheck, .photoQuestion: return .kept
+        case .receipt, .ownMaterial, .similar: return .here
         case .parcel: return .parcel
         }
     }
@@ -92,7 +96,7 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Считает сервер, а ответ заберёт сам iPhone: приложение можно свернуть. Картинки рисуются кадр за кадром — им оно нужно.
     var worksInBackground: Bool {
         switch self {
-        case .roomDesign, .planPhoto, .roomSize, .quoteCheck, .materialPrices, .shopPrices, .receipt, .photoCount, .defects, .smeta, .houseOutside, .parcel: return true
+        case .roomDesign, .planPhoto, .roomSize, .quoteCheck, .materialPrices, .shopPrices, .receipt, .photoCount, .defects, .fixCheck, .photoQuestion, .smeta, .houseOutside, .parcel, .yardBuild: return true
         default: return false
         }
     }
@@ -163,8 +167,13 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Сколько секунд обычно длится: по ним идёт линейка на карточке ожидания, пока сервер молчит.
     var typical: TimeInterval {
         switch self {
-        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .parcel, .photoDesign, .facade, .picture, .stylePreview: return 40
-        case .planPhoto, .materialPrices: return 60
+        case .fixCheck: return 10
+        case .receipt: return 15
+        case .defects, .planPhoto: return 25
+        case .photoDesign, .facade, .picture, .stylePreview: return 30
+        case .roomSize, .photoQuestion, .ownMaterial, .scanDetails, .parcel: return 40
+        case .photoCount: return 45
+        case .materialPrices, .similar, .yardBuild: return 60
         case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return 100
         case .houseOutside, .shopPrices: return 120
         case .photo360, .house360, .walkVideo: return 300
@@ -196,6 +205,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .walkVideo: return "reel"
         case .house360, .housePhotos: return "house"
         case .houseOutside: return "housescan"
+        case .yardBuild: return "blank"
         case .planPhoto: return "planfoto"
         case .roomSize: return "photomeasure"
         case .scanDetails: return "scan"
@@ -203,10 +213,12 @@ enum AIWait: String, CaseIterable, Sendable {
         case .smeta: return "smeta"
         case .quoteCheck: return "quotecheck"
         case .materialPrices, .ownMaterial: return "mats"
+        case .similar: return "cart"
         case .shopPrices: return "cart"
         case .receipt: return "receipt"
         case .photoCount: return "count"
-        case .defects: return "remarks"
+        case .defects, .fixCheck: return "remarks"
+        case .photoQuestion: return "nika"
         case .picture: return "ai"
         case .stylePreview: return "variants"
         }
@@ -226,6 +238,10 @@ enum AIWait: String, CaseIterable, Sendable {
         case "defects": self = .defects
         case "land_plot": self = .parcel
         case "shop_prices": self = .shopPrices
+        case "similar_goods": self = .similar
+        case "remark_fix": self = .fixCheck
+        case "trouble": self = .photoQuestion
+        case "yard_model": self = .yardBuild
         default:
             guard path.hasSuffix("/price-estimate") else { return nil }
             self = .materialPrices
@@ -235,7 +251,7 @@ enum AIWait: String, CaseIterable, Sendable {
     /// По номеру задачи на плашке (`LiveProgress.start`).
     init?(task id: String) {
         let kinds: [(prefix: String, work: AIWait)] = [
-            ("smeta-", .smeta), ("roomdesign-", .roomDesign), ("render-materials-", .roomLook), ("render-", .render), ("design-pres-", .presentation), ("walk-", .walkVideo),
+            ("smeta-", .smeta), ("roomdesign-", .roomDesign), ("render-materials-", .roomLook), ("render-", .render), ("design-pres-", .presentation), ("photodesign-", .photoDesign), ("walk-", .walkVideo),
             ("live360-", .photo360), ("street360-", .photo360), ("house360-", .house360), ("housephotos-", .housePhotos),
             ("housepicture-", .housePhotos), ("housescan-", .houseOutside), ("shops-", .shopPrices),
         ]

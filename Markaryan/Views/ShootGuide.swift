@@ -67,7 +67,8 @@ struct ShootGuide: View {
         MaketFitSheet(guess: 720) {
             VStack(alignment: .leading, spacing: 16) {
                 WindowHeader(title: kind.title)
-                MaketClipPicture(clip: kind.clip).frame(height: 176).frame(maxWidth: .infinity)
+                // Высота — по картинке: на широком iPad низкая полоса срезала подписи на ней.
+                Color.clear.aspectRatio(2, contentMode: .fit).overlay { MaketClipPicture(clip: kind.clip) }
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 Text(kind.gives.tr.held).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {

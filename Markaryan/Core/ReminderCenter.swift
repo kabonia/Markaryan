@@ -66,9 +66,10 @@ import UserNotifications
         }
 
         // Пришедшее, о чём напоминать больше незачем: оплатили, приняли, прочитали — здесь или на другом телефоне.
-        let shown = await center.deliveredNotifications().map(\.request.identifier)
+        let delivered = await center.deliveredNotifications().map(\.request), shown = delivered.map(\.identifier)
         guard !shown.isEmpty else { return }
-        let over = shown.filter { ReminderPlan.isOver($0, objects) } + NewsLedger.over(shown, current: NewsCenter.works(store))
+        let over = delivered.filter { ReminderPlan.isOver($0.identifier, info: $0.content.userInfo as? [String: String] ?? [:], objects) }.map(\.identifier)
+            + NewsLedger.over(shown, current: NewsCenter.works(store))
         if !over.isEmpty { center.removeDeliveredNotifications(withIdentifiers: over) }
     }
 
@@ -83,8 +84,50 @@ import UserNotifications
         }
         let places = canPlace && NotifyPrefs.isOn(.nika) ? tipPlaces(objects, store: store) : []
         out += news.ledger.tips.plan(places, opened: news.ledger.opened ?? now, now: now)
-        if canPlace, NotifyPrefs.isOn(.morning) { out += MorningCall.plan(now: now) }
+        if canPlace, NotifyPrefs.isOn(.dayReport) { out += DayReport.evening(objects, now: now, money: { CalculationEngine.money($0) }) }
+        if canPlace, NotifyPrefs.isOn(.morning) {
+            out += MorningCall.plan(now: now, money: { CalculationEngine.money($0) }) { morning($0, objects: objects, store: store) }
+        }
+        if canPlace, NotifyPrefs.isOn(.payments) {
+            out += objects.filter { !$0.isSilent && !$0.isLoose }.compactMap { object in
+                let cap = MoneyGauge.cap(limit: store.budgetLimit(for: object.workspace.id), planned: object.workspace.budgetPlanned)
+                let short = ReminderPlan.short(object.workspace, cap: cap, now: now)
+                return news.ledger.tellsShort(object.workspace.id, at: short?.date, now: now) ? short : nil
+            }
+        }
+        if canPlace {
+            out += WeatherWatch.shared.calls.filter { call in call.at > now && call.isActual(objects) }.map { $0.reminder { WeatherWatch.day($0) } }
+        }
         return out
+    }
+
+    /// Что скажет Ника утром этого дня — по всем живым объектам, открытый первым: и уведомление, и экран «Утро за 30 секунд».
+    /// Что решить, знаем только на сегодня и завтра.
+    static func morning(_ day: Date, objects: [ReminderObject], store: AppStore) -> MorningBrief? {
+        let live = objects.filter { !$0.isSilent }
+        guard !live.isEmpty else { return nil }
+        let calendar = Calendar.current, many = live.filter { !$0.isLoose }.count > 1
+        var brief = MorningBrief(now: day)
+        for object in live.sorted(by: { a, b in a.workspace.id == store.activeProjectID && b.workspace.id != store.activeProjectID }) {
+            let workspace = object.workspace, name = many && !object.isLoose ? workspace.displayName : nil
+            func with(_ text: String) -> String { [text, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
+            brief.works += (workspace.works?.schedule ?? []).map {
+                MorningBrief.Work(title: $0.title, place: with($0.place), start: $0.start, end: $0.end, done: $0.status == .done, object: workspace.id)
+            }
+            let due = workspace.tasks.filter { task in task.status != .done && task.dueDate.map { calendar.isDate($0, inSameDayAs: day) } ?? false }
+            brief.tasks += due.map { task in task.clock.map { $0.formatted(date: .omitted, time: .shortened) + " " + task.title } ?? task.title }
+            if day.timeIntervalSinceNow < 36 * 3600 {
+                let waits = store.waiting(in: workspace, now: day)
+                if brief.waiting.isEmpty, !waits.isEmpty { brief.waitingObject = workspace.id }
+                brief.waiting += waits.map { with($0.title) }
+            }
+            guard !object.isLoose else { continue }
+            // Удержанное до исправления замечаний утром не называем: платят без него.
+            for line in workspace.ledger.payments(workspace.paymentStages ?? [], contract: workspace.paymentContractSum ?? 0) where !line.isPaid && line.isOpen {
+                brief.payments.append(.init(title: with(line.stage.title), amount: line.now, due: line.stage.due, object: workspace.id))
+            }
+        }
+        return brief
     }
 
     // MARK: Из чего собираем
@@ -128,7 +171,7 @@ import UserNotifications
 
     private static func signature(_ reminder: Reminder) -> String {
         let parts = ["\(reminder.date.timeIntervalSince1970)", reminder.title, reminder.body, reminder.link?.url.absoluteString ?? "", reminder.phone ?? "",
-                     "\(NotifyPrefs.quiet)", "\(NotifyPrefs.discreet)", TimeZone.current.identifier]
+                     "\(NotifyPrefs.quiet)", "\(NotifyPrefs.discreet)", TimeZone.current.identifier, reminder.category ?? "", "\(reminder.info.sorted { $0.key < $1.key })"]
         return parts.joined(separator: "|")
     }
 
@@ -136,7 +179,8 @@ import UserNotifications
         let content = UNMutableNotificationContent()
         content.title = reminder.title
         content.body = reminder.body
-        var info: [String: String] = [:]
+        var info = reminder.info
+        if let category = reminder.category { content.categoryIdentifier = category }
         if let link = reminder.link { info[ResultAddress.notificationKey] = link.url.absoluteString }
         // Позвонить можно прямо из уведомления — номер есть у «Перезвонить» и «Приедет».
         if let phone = reminder.phone, PhoneRU.telURL(phone) != nil {
@@ -145,6 +189,8 @@ import UserNotifications
         }
         content.userInfo = info
         guard NotifyPrefs.configure(content, reminder.kind, at: reminder.date) else { return nil }
+        // Прогноз — не платёж: «Не беспокоить» он не обходит.
+        if reminder.id.hasPrefix(ReminderPlan.shortPrefix), content.interruptionLevel == .timeSensitive { content.interruptionLevel = .active }
         let trigger = UNCalendarNotificationTrigger(dateMatching: ReminderPlan.components(reminder), repeats: false)
         return UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger)
     }
@@ -155,6 +201,7 @@ extension AppStore {
     /// отдельно звать нужно, только если поменялось то, что лежит не в объекте. `asks` — человек сам поставил дату или
     /// включил напоминание: можно спросить разрешение iPhone.
     func rebuildReminders(asks: Bool = false) {
+        guard !isExample else { return }
         guard asks else { ReminderCenter.rebuild(self); return }
         Task { [weak self] in
             await NotifyPermission.ask()

@@ -2,12 +2,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export class ApiError extends Error {
   /** @param {number} status HTTP status for the app  @param {string} message Russian text shown to the user */
-  constructor(status, message, { retryable = false, code } = {}) {
+  constructor(status, message, { retryable = false, code, why } = {}) {
     super(message);
     this.status = status;
     this.retryable = retryable;
     // Машиночитаемая причина для приложения (например, 'reupload' — отправить части скана заново).
     if (code) this.code = code;
+    // Уточнение к `code`: прежние версии приложения его не читают.
+    if (why) this.why = why;
   }
 }
 
@@ -84,7 +86,7 @@ export function parseLooseJSON(text) {
   if (stack.length > 0) {
     candidate = candidate.replace(/,\s*$/, '');
     if (inString) candidate += '"';
-    candidate = candidate.replace(/,\s*"[^"]*"\s*:?\s*"?$/, '').replace(/,\s*$/, '');
+    candidate = candidate.replace(/,\s*"[^"]*"\s*:?\s*"?$/, '').replace(/\{\s*"[^"]*"\s*:?\s*$/, '{').replace(/,\s*$/, '');
     candidate += stack.reverse().join('');
   }
   try { return JSON.parse(candidate); } catch {
@@ -195,9 +197,9 @@ export function publicMessage(error) {
   return 'ИИ временно недоступен. Попробуйте через несколько минут.';
 }
 
-/** Тело ответа с ошибкой: текст для человека и `refunded`, если кредиты за этот вызов вернулись целиком. */
+/** Тело ответа с ошибкой: текст для человека, `refunded`, если кредиты за этот вызов вернулись целиком, и сколько вернулось из скольких. */
 export function errorBody(error) {
-  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(Number.isFinite(error?.refundedCredits) ? { refundedCredits: error.refundedCredits } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}), ...(error instanceof ApiError && error.disabled ? { disabled: error.disabled } : {}),
+  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(Number.isFinite(error?.refundedCredits) ? { refundedCredits: error.refundedCredits, paidCredits: error.paidCredits } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}), ...(error instanceof ApiError && error.why ? { why: error.why } : {}), ...(error instanceof ApiError && error.disabled ? { disabled: error.disabled } : {}),
     ...(error instanceof ApiError && error.retryable ? { retryable: true } : {}),
     // Не хватает кредитов или нужно согласие на списание: сколько стоит и сколько на балансе (billing.js).
     ...(error instanceof ApiError && Number.isFinite(error.price) ? { price: error.price, balance: error.balance } : {}) };
@@ -217,4 +219,12 @@ export function languageNote(lang) {
   const name = LANGUAGE_NAMES[lang] || lang;
   return `\n\nIMPORTANT: the user's app language is ${name}. Write ALL user-facing text of the answer in ${name}, `
     + 'using the construction terms and units customary in that country. Keep JSON keys and enum values exactly as specified.';
+}
+
+/** Доступ на время: не дальше года вперёд и не в прошлом; пусто — без своего срока. */
+export function dayOf(value, now = Date.now()) {
+  if (value === null || value === undefined || value === '') return null;
+  const at = Date.parse(value);
+  if (!(at > now) || at > now + 366 * 86_400_000) throw new ApiError(400, 'Выберите день в пределах года.', { code: 'bad_day' });
+  return new Date(at).toISOString();
 }

@@ -18,10 +18,12 @@ final class CineVideoModel: ObservableObject {
     private var looper: AVPlayerLooper?
     private var observer: Any?
 
-    init(url: URL, loop: Bool = true) {
+    /// `tracksTime` — нужны время и длина: полоса, подписи, мини‑карта. Без них экран не пересчитывается на каждый кадр.
+    init(url: URL, loop: Bool = true, tracksTime: Bool = true) {
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = true
         load(url, loop: loop)
+        guard tracksTime else { return }
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in
             guard let self else { return }
             time = t.seconds.isFinite ? t.seconds : 0
@@ -373,8 +375,8 @@ struct CineWalkScreen: View {
         guard busy == nil else { return }
         note = nil
         busy = "Собираем вертикальное видео…".tr
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { busy = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        ScreenAwake.hold("walk-video")
+        defer { busy = nil; ScreenAwake.release("walk-video") }
         do {
             let url = try await PhotoTourVideo.render(frames: shownFrames, map: map, vertical: true, title: title) { value in
                 busy = "Собираем вертикальное видео…".tr + " \(Int(value * 100)) %"
@@ -469,7 +471,7 @@ struct CineWalkScreen: View {
         let lookKey = Live360Store.key(rooms: map.rooms.map(\.plan))
         busy = "Рисуем кадры видеоролика…".tr
         note = nil
-        UIApplication.shared.isIdleTimerDisabled = true
+        ScreenAwake.hold("walk-video")
         // Та же задача, что у первой съёмки (ключ «walk-…»): ход кадров — на плашке задач, в Dynamic Island и Live Activity.
         let liveID = "walk-\(key)"
         let total = max(1, CineWalkPipeline.keyframes(for: map).count)
@@ -485,7 +487,7 @@ struct CineWalkScreen: View {
             defer {
                 busy = nil
                 redrawTask = nil
-                UIApplication.shared.isIdleTimerDisabled = false
+                ScreenAwake.release("walk-video")
                 refreshRedraw()
             }
             let started = Date()
@@ -612,8 +614,8 @@ struct CineWalkScreen: View {
             return
         }
         busy = "Снимаем видео 4K…".tr
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { busy = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        ScreenAwake.hold("walk-video")
+        defer { busy = nil; ScreenAwake.release("walk-video") }
         let target = CineWalkStore.folder(key).appendingPathComponent("walk-4k.mp4")
         do {
             _ = try await CineWalkPipeline.film(stage: live, key: key, frames: shownFrames, title: title, size: CGSize(width: 3840, height: 2160),
@@ -631,11 +633,11 @@ struct CineWalkScreen: View {
     }
 
     private func shareFrames() {
-        let safe = title.replacingOccurrences(of: "/", with: "-")
-        shareImages = shownFrames.enumerated().compactMap { index, frame -> URL? in
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \(index + 1).jpg")
-            guard let data = frame.image.jpegData(compressionQuality: 0.92), (try? data.write(to: url)) != nil else { return nil }
-            return url
+        guard busy == nil else { return }
+        busy = "Готовим кадры…".tr
+        Task {
+            shareImages = await PhotoTourStore.files(shownFrames, title: title)
+            busy = nil
         }
     }
 }
@@ -673,8 +675,8 @@ final class CineWalkMaker: ObservableObject {
         running = true
         cancelled = false
         progress = 0
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { progress = nil; running = false; UIApplication.shared.isIdleTimerDisabled = false }
+        ScreenAwake.hold("walk-video")
+        defer { progress = nil; running = false; ScreenAwake.release("walk-video") }
         let folder = CineWalkStore.folder(key)
         let video = folder.appendingPathComponent("walk.mp4")
         let trackFile = folder.appendingPathComponent("track.json")
@@ -1174,7 +1176,7 @@ struct CineWalkProgressOverlay: View {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("walk-4k.mp4"))
         prepare.cancel()
         progress(Status(done: 0, total: 100, title: "Камера проходит по комнатам".tr, filming: true))
-        let projector = CineProjector(stage: stage, device: device)
+        let projector = stage.flat { CineProjector(stage: stage, device: device) }
         let path = CineProjector.Path(map: map, shots: shots, keys: keys, frameOf: frameOf,
                                       source: source(stage: stage, rig: rig, key: key, keys: keys, records: records))
         do {
@@ -1207,7 +1209,7 @@ struct CineWalkProgressOverlay: View {
         for (i, frame) in frames.enumerated() {
             if let room = frame.room, frameOf[room] == nil { frameOf[room] = i }
         }
-        let projector = CineProjector(stage: stage, device: device)
+        let projector = stage.flat { CineProjector(stage: stage, device: device) }
         let path = CineProjector.Path(map: map, shots: shots, keys: keys, frameOf: frameOf,
                                       source: source(stage: stage, rig: rig, key: key, keys: keys, records: records))
         return try await projector.film(path, size: size, overlays: overlays, title: title, to: url, progress: progress)

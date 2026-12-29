@@ -42,6 +42,13 @@ struct MoneyRange: Equatable, Hashable {
         default: return 100_000
         }
     }
+
+    /// Для экрана: края — понятным шагом, а обычная сумма — с той точностью, с какой её пишет `MoneyText.short`, чтобы расчёт и
+    /// сохранённая смета показали одно число. `sum` — итог, по которому берут шаг.
+    func shown(as sum: Double) -> MoneyRange {
+        let step = Self.step(for: sum), ends = rounded(to: step), middle = rounded(to: abs(sum) < 1_000_000 ? 1_000 : step).typical
+        return MoneyRange(low: min(ends.low, middle), typical: middle, high: max(ends.high, middle))
+    }
 }
 
 enum MoneyText {

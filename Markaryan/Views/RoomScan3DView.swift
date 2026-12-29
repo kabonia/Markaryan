@@ -660,6 +660,6 @@ struct RoomScan3DItemsSheet: View {
     /// Ширина × глубина × высота, м.
     static func size(_ item: RoomModelItem) -> String {
         let d = item.max - item.min
-        return String(format: "%.2f × %.2f × %.2f м".tr, Double(d.x), Double(d.z), Double(d.y))
+        return [d.x, d.z, d.y].map { Units.length(Double($0)) }.joined(separator: " × ")
     }
 }

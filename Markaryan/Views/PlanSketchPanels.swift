@@ -108,6 +108,7 @@ struct SketchPointsPanel: View {
     @Binding var points: [PlanPoint]
     let imperial: Bool
     let onClose: () -> Void
+    let onReset: () -> Void
     let onError: (String) -> Void
     @State private var length = ""
 
@@ -134,7 +135,7 @@ struct SketchPointsPanel: View {
             }
             HStack(spacing: 8) {
                 SketchAction(title: "Убрать точку", icon: "arrow.uturn.backward") { _ = points.popLast() }
-                SketchAction(title: "Сбросить", icon: "xmark", role: .destructive) { points = [] }
+                SketchAction(title: "Сбросить", icon: "xmark", role: .destructive) { onReset() }
                 if points.count >= 3 {
                     SketchAction(title: "Замкнуть", icon: "checkmark.circle") { onClose() }
                 }
@@ -692,7 +693,7 @@ struct SketchSettingsSheet: View {
 
     private func load(_ item: PhotosPickerItem) {
         Task { @MainActor in
-            guard let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else { return }
+            guard let data = await item.seenByNika(), let picked = UIImage(data: data) else { return }
             guard let underlay = SketchUnderlayPhoto.save(picked, object: object) else { return }
             _ = edit(nil) { s in s.underlay = underlay }
             Haptics.success()

@@ -445,7 +445,7 @@ struct NikaFloatingOrb: View {
                 .sensoryFeedback(.impact(flexibility: .soft), trigger: snapTick)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: label))
-                .accessibilityHint(Text(verbatim: "Откроется «Чем помочь?»: подсказки, поле и микрофон".tr))
+                .accessibilityHint(Text(verbatim: "Начнётся разговор, микрофон включится сам".tr))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { action() }
                 .accessibilityAction(named: Text(verbatim: "Переставить к другому краю".tr)) { onLeft.toggle() }

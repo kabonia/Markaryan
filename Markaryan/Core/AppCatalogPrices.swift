@@ -31,20 +31,6 @@ extension AppFunction {
 }
 
 extension AppPlace {
-    /// Способ начать («С чего начнём?») — его место: имена одни и те же.
-    init(_ way: FirstRun.Way) {
-        switch way {
-        case .scanRoom: self = .scanRoom
-        case .planPhoto: self = .planPhoto
-        case .drawRoom: self = .drawRoom
-        case .designPhoto: self = .designPhoto
-        case .houseOutside: self = .houseOutside
-        case .facade: self = .facade
-        case .roomBySize: self = .roomBySize
-        case .scanReceipt: self = .scanReceipt
-        case .schedule: self = .schedule
-        case .acceptance: self = .acceptance
-        case .newRemark: self = .newRemark()
-        }
-    }
+    /// Способ снять первую комнату — его место.
+    init(_ way: FirstRun.Way) { self = way == .scanRoom ? .scanRoom : .roomBySize }
 }

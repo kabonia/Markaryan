@@ -30,8 +30,8 @@ import Combine
         if studioIsDemo { studioIsDemo = false }
     }
 
-    func openStudio(planID: UUID? = nil, apartmentID: UUID? = nil, demo: Bool = false, mode: AssistantStudioMode? = nil) {
-        studioRequest = StudioRequest(planID: planID, apartmentID: apartmentID, demo: demo, mode: mode)
+    func openStudio(planID: UUID? = nil, apartmentID: UUID? = nil, demo: Bool = false, mode: AssistantStudioMode? = nil, panel: StudioPanel? = nil, live: String? = nil) {
+        studioRequest = StudioRequest(planID: planID, apartmentID: apartmentID, demo: demo, mode: mode, panel: panel, live: live)
     }
 
     // MARK: Ника: размер, место, громкость
@@ -106,6 +106,10 @@ struct StudioRequest: Identifiable, Equatable {
     /// Демо‑проект «Дом в соснах».
     var demo: Bool
     var mode: AssistantStudioMode?
+    /// Какой лист открыть сразу: каталог мебели, отделка.
+    var panel: StudioPanel? = nil
+    /// Сразу дом на участке: "" — просто дом, "xray", "scan" или слова («зима», «баня из бревна»).
+    var live: String? = nil
 }
 
 // MARK: - Связь голосом: «позвони прорабу», «найди магазин плитки рядом»
@@ -142,13 +146,13 @@ extension AssistantBus {
         }
     }
 
-    /// «Взяли из ваших слов: длина 5 м, ширина 4 м» — видно, что подставлено, а что пример.
+    /// «Подставили: длина 5 м, ширина 4 м» — видно, что подставлено, а что пример.
     private static func taken(_ kind: CalculationKind, _ values: [String: String]) -> String {
         let named = kind.fields.compactMap { field in
             values[field.id].map { VoiceAssistantModel.lowerFirst(field.title.tr) + " " + $0 + " " + field.unit.tr }
         }
         guard !named.isEmpty else { return "Это пример — впишите свои размеры.".tr }
-        return String(format: "Взяли из ваших слов: %@.".tr, named.joined(separator: ", "))
+        return String(format: "Подставили: %@.".tr, named.joined(separator: ", "))
     }
 
     /// Убрать листы, которые показал помощник (связь, магазины, калькулятор). true — что‑то закрыли.

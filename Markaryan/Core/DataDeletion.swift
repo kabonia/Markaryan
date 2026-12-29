@@ -94,7 +94,9 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
             case "photos": return .photos      // «Фото 4K» — снимки, а не прогулки
             default: return .walks
             }
-        case .studioRender, .presentation, .roomLook, .objectPicture, .photoDesign: return .renders
+        // Образцы для рендеров — снимки человека.
+        case .roomLook: return key.hasSuffix("-samples") ? .photos : .renders
+        case .studioRender, .presentation, .objectPicture, .photoDesign: return .renders
         case .roomScan: return .rooms
         case .projectPhoto: return .photos
         case .photoScan, .houseScan, .importedModel: return .scans
@@ -232,10 +234,10 @@ enum UserDataPaths {
         case .studioRender: return [b.appendingPathComponent("StudioRenders/\(key)", isDirectory: !key.contains("/"))]
         case .presentation: return [b.appendingPathComponent("MarkaryanPresentations/\(key)", isDirectory: true)]
         case .roomLook:
-            // Вместе с ней — пробы стилей этой комнаты: «<комната>-style-<стиль>.jpg».
+            // Вместе с ней — пробы стилей этой комнаты: «<комната>-style-<стиль>.jpg»; образцы для рендера — папка «<комната>-samples».
             let folder = b.appendingPathComponent("RoomLooks", isDirectory: true)
-            let styles = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix(key + "-style-") }.sorted()
-            return [folder.appendingPathComponent("\(key).jpg"), folder.appendingPathComponent("\(key).base.jpg")] + styles.map { folder.appendingPathComponent($0) }
+            let more = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0 == key || $0.hasPrefix(key + "-style-") }.sorted()
+            return [folder.appendingPathComponent("\(key).jpg"), folder.appendingPathComponent("\(key).base.jpg")] + more.map { folder.appendingPathComponent($0) }
         case .roomScan: return [b.appendingPathComponent("MarkaryanRoomScans/\(key)")]
         case .projectPhoto: return [b.appendingPathComponent("MarkaryanProjectPhotos/\(key)")]
         case .objectPicture: return [b.appendingPathComponent("ObjectPictures/\(key).jpg")]
@@ -269,7 +271,8 @@ enum UserDataPaths {
 
     /// Что из имён в папке — оплаченный результат, по порядку. Черновик без ответа ИИ — просто снимки: в архиве ему не место.
     static func kept(_ kind: UserDataKind, names: [String]) -> [String] {
-        if kind == .savedResult, !names.contains(SavedResultKind.resultFile) { return [] }
+        // Папка у комнаты одна — образцы для рендера: снимки человека, а не картинки ИИ.
+        if kind == .roomLook || kind == .savedResult && !names.contains(SavedResultKind.resultFile) { return [] }
         return names.filter { keepsFile(kind, name: $0) }.sorted(by: natural)
     }
 
@@ -285,6 +288,15 @@ enum UserDataPaths {
         case .photoScan: return name == "model.usdz"
         default: return true
         }
+    }
+
+    /// Что лежит у комнаты: её вид, рендер отделки и образцы для рендеров — удаляются каждый сам по себе, а с комнатой — все.
+    static func roomLooks(_ room: UUID) -> [String] { ["", "-finish", "-samples"].map { room.uuidString + $0 } }
+
+    /// Картинка комнаты: её вид, а нет его — рендер отделки; `finish` — сначала рендер.
+    static func roomPicture(_ room: UUID, finish: Bool = false) -> URL? {
+        let keys = roomLooks(room).prefix(2)
+        return (finish ? keys.reversed() : Array(keys)).map { base.appendingPathComponent("RoomLooks/\($0).jpg") }.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// Есть ли что удалять.
@@ -544,7 +556,7 @@ enum DataDeletion {
         }
         let name = f.name
         for id in f.planIDs {
-            add(.roomLook, id.uuidString, "Отделка · " + name)
+            for key in UserDataPaths.roomLooks(id) { add(.roomLook, key, "Отделка · " + name) }
             let prices = SavedResultKind.prices.key(id)
             add(.savedResult, prices, title(.savedResult, key: prices, name: name))
         }
@@ -633,7 +645,7 @@ enum DataDeletion {
     /// 3D‑модель скана, прогулки и 360°.
     static func roomTargets(_ id: UUID, name: String, proposals: [UUID], modelFile: String?, scanFolder: String?,
                             walks: [String], live360: [String]) -> [DeletionTarget] {
-        var targets = [DeletionTarget(kind: .roomLook, key: id.uuidString, title: "Отделка · " + name)]
+        var targets = UserDataPaths.roomLooks(id).map { DeletionTarget(kind: .roomLook, key: $0, title: "Отделка · " + name) }
         for proposal in proposals {
             targets.append(DeletionTarget(kind: .studioRender, key: proposal.uuidString, title: "Рендеры · " + name))
             targets.append(DeletionTarget(kind: .presentation, key: proposal.uuidString, title: "Презентация · " + name))
@@ -655,11 +667,11 @@ enum DataDeletion {
     }
 
     /// Ключи UserDefaults объекта (лимит бюджета, купленное, приёмка, код совместного доступа и время его синхронизации,
-    /// правки электрики и труб).
+    /// правки электрики и труб, подписи щитка на фото, какие чертежи ушли мастерам).
     static func defaultsKeys(project: UUID) -> [String] {
         let id = project.uuidString
-        return ["objectBudgetLimit.\(id)", "purchaseBought.\(id)", "acceptance.\(id)", "objectShareCode.\(id)", "objectShareVersion.\(id)",
-                "objectShareSynced.\(id)", "engineering.\(id)"]
+        return ["objectBudgetLimit.\(id)", "purchaseBought.\(id)", "acceptance.\(id)", "objectShareCode.\(id)", "objectShareClosed.\(id)", "objectShareVersion.\(id)",
+                "objectShareSynced.\(id)", "engineering.\(id)", "panelShot.\(id)", "drawings.sent.\(id)"]
     }
 
     /// Ключи UserDefaults комнаты (расчёт материалов).

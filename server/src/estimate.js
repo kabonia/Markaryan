@@ -9,6 +9,7 @@ import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFu
 import { PRICE_SEARCH_USD } from './pricing.js';
 import { normalizePlace } from './market.js';
 import { shopEstimate, unknownItems, preferredSites } from './shop-prices.js';
+import { similarGoods, similarKey } from './similar.js';
 
 const CACHE_DAYS = 7;
 const BATCH = 5;
@@ -263,6 +264,7 @@ export function missingCount(body, opts = {}) {
   const cache = readCache();
   const fresh = (entry) => entry && Date.now() - entry.at < CACHE_DAYS * 86_400_000;
   if (body?.shops === true) return unknownItems(city, items, cache, fresh).length;
+  if (body?.similar === true) return items.length && (body.again === true || !fresh(cache[similarKey(city, items[0])])) ? 1 : 0;
   return items.filter((it) => it.hint || !fresh(cache[`${opts.cacheTag || ''}${key(city, it)}`])).length;
 }
 
@@ -283,6 +285,13 @@ export async function priceEstimate(body, opts = {}) {
     const rows = await shopEstimate({ city, items, prefer: preferredSites(body.prefer), cache, fresh, save: writeCache,
       ask: (batch, options) => ask(city, batch, { ...opts, ...options, webOnly: true, maxResults: 10, maxTokens: 14_000 }) });
     return { city, updatedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), items: rows };
+  }
+  // «Найти такую же»: одна вещь, карточки похожих товаров с размерами.
+  if (body?.similar === true) {
+    const rows = await similarGoods({ city, item: items[0], again: body.again === true, cache, fresh, save: writeCache,
+      ask: (batch, options) => ask(city, batch, { ...opts, ...options, webOnly: true, maxResults: 10, maxTokens: 8_000 }) });
+    // Из памяти — с датой того поиска: «Цены от …» не обещают сегодняшних.
+    return { city, updatedAt: new Date(cache[similarKey(city, items[0])].at).toISOString().replace(/\.\d+Z$/, 'Z'), items: rows };
   }
   const missing = items.filter((it) => it.hint || !fresh(cache[keyOf(it)]));
   if (missing.length) {

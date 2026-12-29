@@ -67,6 +67,14 @@ enum Engineering {
                 }
             }
         }
+        // Перенесённая общая розетка стоит на стене на самом деле: мебель закрыла норму — розетка остаётся.
+        for room in rooms {
+            for (id, purpose) in EngElectric.kept(input.edits, in: room) where !built.devices.contains(where: { $0.id == id }) {
+                guard let point = input.edits.target(id, in: room) else { continue }
+                built.devices.append(EngDevice(id: id, kind: .socket, roomID: room.id, level: room.level, position: point, height: ElectricPlanner.socketHeight, purpose: purpose, movable: true))
+                built.duties[id] = room.kind == .kitchen ? .kitchen : .sockets
+            }
+        }
         for fan in vent.devices where fan.kind == .fan {
             built.devices.append(fan)
             built.duties[fan.id] = .lighting
@@ -165,7 +173,7 @@ enum Engineering {
     static func apply(_ edits: EngineeringEdits, to devices: inout [EngDevice], rooms: [EngRoom]) {
         guard !edits.moved.isEmpty || !edits.local.isEmpty else { return }
         for k in devices.indices where devices[k].movable {
-            guard let room = rooms.first(where: { $0.id == devices[k].roomID }), let target = edits.target(devices[k].id, in: room) else { continue }
+            guard let room = rooms.first(where: { $0.id == devices[k].roomID }), let target = edits.target(devices[k].id, in: room) ?? devices[k].was.flatMap({ edits.target($0, in: room) }) else { continue }
             if devices[k].onCeiling {
                 guard room.contains(target) else { continue }
                 devices[k].position = target

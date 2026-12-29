@@ -241,7 +241,8 @@ test('сервер: путь целиком — код, имя, ссылка, о
   assert.match(shut.headers.get('content-type'), /text\/html/);
   assert.match(await shut.text(), /Ссылка закрыта/);
   assert.match(await (await fetch(walk.url, { headers: { 'Accept-Language': 'en-US' } })).text(), /This link is closed/);
-  assert.match(await (await fetch(walk.url, { headers: { 'Accept-Language': 'zh-Hans-CN,zh;q=0.9' } })).text(), /链接已关闭/);
+  assert.match(await (await fetch(walk.url, { headers: { 'Accept-Language': 'zh-Hans-CN,zh;q=0.9' } })).text(), /链接已关闭[\s\S]*建筑规划 3D/);
+  assert.match(await (await fetch(walk.url, { headers: { 'Accept-Language': 'es-ES' } })).text(), /PlanObra 3D/);
   assert.equal((await fetch(`${walk.url}/0.jpg`)).status, 404);
   const none = await fetch(`${base}/s/AAAAAAAAAAAA`);
   assert.equal(none.status, 404);

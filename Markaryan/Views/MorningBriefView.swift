@@ -16,6 +16,8 @@ struct MorningBriefView: View {
     @State private var progress = 0.0
     @State private var paused = false
     @State private var daily = NotifyPrefs.isOn(.morning)
+    /// Погоду спросили: с ней или без неё первую страницу можно читать вслух.
+    @State private var ready = false
 
     /// Сколько стоит страница, если вслух не говорим, с.
     private static let still = 6.0
@@ -44,7 +46,7 @@ struct MorningBriefView: View {
         .hidesFloatingTabBar()
         .helperScreen("Утро за 30 секунд")
         .task { await load() }
-        .task(id: "\(page)-\(slides.count)-\(paused)") { await play() }
+        .task(id: "\(page)-\(ready)-\(paused)") { await play() }
         .onDisappear { voice.stop() }
     }
 
@@ -93,7 +95,7 @@ struct MorningBriefView: View {
                 Color.clear.contentShape(Rectangle()).frame(width: box.size.width * 0.33).onTapGesture { turn(-1) }
                 Color.clear.contentShape(Rectangle()).onTapGesture { turn(1) }
             }
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in Haptics.tap(); paused = true })
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in pause() })
         }
         .padding(.bottom, 160)
         .accessibilityHidden(true)
@@ -101,7 +103,7 @@ struct MorningBriefView: View {
 
     private var bottom: some View {
         VStack(spacing: 10) {
-            if let place { MaketButton(title: place.title, icon: "arrow.right", fill: true) { voice.stop(); open(place.place) } }
+            if let place { MaketButton(title: place.title, icon: "arrow.right", fill: true) { go(place.place) } }
             Button { toggle() } label: {
                 Label(daily ? "Каждое утро в 8:00 — включено" : "Каждое утро в 8:00", systemImage: daily ? "bell.fill" : "bell")
                     .font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(1).minimumScaleFactor(0.8)
@@ -119,8 +121,22 @@ struct MorningBriefView: View {
         case .day: return nil
         case .works: return ("Открыть график", .schedule)
         case .money: return ("Открыть платежи", .payments)
-        case .waiting: return store.waiting().isEmpty ? nil : ("Решить сейчас", .inbox)
+        case .waiting: return slides[page].object == nil ? nil : ("Решить сейчас", .inbox)
         }
+    }
+
+    /// Речь о другом объекте — сначала открыть его.
+    private func go(_ place: AppPlace) {
+        voice.stop()
+        if let object = slides[page].object, object != store.activeProjectID { store.selectProject(object) }
+        open(place)
+    }
+
+    private func pause() {
+        Haptics.tap()
+        paused = true
+        voice.stop()
+        withAnimation(.linear(duration: 0.1)) { progress = 0 }
     }
 
     private func toggle() {
@@ -139,8 +155,9 @@ struct MorningBriefView: View {
     }
 
     private func play() async {
-        guard !paused, slides.indices.contains(page) else { return }
+        guard ready, !paused, slides.indices.contains(page) else { return }
         let slide = slides[page], started = Date()
+        progress = 0
         withAnimation(.linear(duration: Self.still)) { progress = 1 }
         // Вслух читает VoiceOver сам.
         if !voiceOver { await voice.say(slide.spoken) }
@@ -151,32 +168,25 @@ struct MorningBriefView: View {
         withAnimation(.easeInOut(duration: 0.25)) { page += 1 }
     }
 
-    /// Погоду ждём недолго: без неё утро тоже полное.
+    /// Слова — сразу, погоду ждём недолго и дописываем: без неё утро тоже полное.
     private func load() async {
+        slides = pages(nil)
         if let place = store.weatherPlace {
             let ask = Task { await weather.load(place) }
-            let deadline = Task { try? await Task.sleep(for: .seconds(2.5)); ask.cancel() }
+            let deadline = Task { try? await Task.sleep(for: .seconds(1.5)); ask.cancel() }
             await ask.value
             deadline.cancel()
+            if page == 0, let day = weather.days.first(where: { Calendar.current.isDateInToday($0.date) }), let first = pages(day).first { slides[0] = first }
         }
-        slides = MorningBrief(store: store, day: weather.days.first { Calendar.current.isDateInToday($0.date) })
-            .slides(tr: { $0.tr }, money: { CalculationEngine.money($0) }, date: { $0.formatted(.dateTime.weekday(.wide).day().month(.wide)) },
-                    day: { NextStep.day($0) })
+        ready = true
     }
-}
 
-extension MorningBrief {
-    /// Из записанного в открытом объекте.
-    @MainActor init(store: AppStore, day: SiteWeatherDay?) {
-        weather = day.map { Weather(low: Int($0.minTemp.rounded()), high: Int($0.maxTemp.rounded()), advice: $0.verdict == .good ? nil : $0.advice) }
-        works = store.objectWorks.schedule.map { Work(title: $0.title, place: $0.place, start: $0.start, end: $0.end, done: $0.status == .done) }
-        let stages = store.paymentStages
-        for (stage, amount) in zip(stages, PaymentStage.amounts(stages, total: store.paymentContractSum)) where store.paymentPaid(stage) == nil {
-            payments.append(Payment(title: stage.title, amount: amount, due: stage.due))
-        }
+    private func pages(_ day: SiteWeatherDay?) -> [MorningBrief.Slide] {
+        var brief = ReminderCenter.morning(Date(), objects: ReminderCenter.objects(store, shopping: false), store: store) ?? MorningBrief()
+        brief.weather = day.map { .init(low: Int($0.minTemp.rounded()), high: Int($0.maxTemp.rounded()), advice: $0.verdict == .good ? nil : $0.advice) }
         let budget = store.budgetLimit(for: store.activeProjectID)
-        left = budget > 0 ? budget - store.budgetActual : nil
-        waiting = store.waiting().map(\.title)
+        brief.left = budget > 0 ? budget - store.budgetActual : nil
+        return brief.slides(tr: { $0.tr }, money: { CalculationEngine.money($0) }, date: { $0.formatted(.dateTime.weekday(.wide).day().month(.wide)) }, day: { NextStep.day($0) })
     }
 }
 

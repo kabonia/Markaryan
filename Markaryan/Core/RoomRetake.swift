@@ -59,6 +59,12 @@ struct RoomRetake {
         // Точность — новой съёмки: прежние стены сверяли рулеткой, а эти — только если сверили сразу после неё. Буквы стен
         // остались прежними — у сверок они тоже.
         plan.measure = fresh.measure
+        // Записанное рулеткой («Ниша под шкаф») — про вещи в комнате, а не про стены: переснятая комната его не теряет.
+        if let notes = old.measure?.notes, !notes.isEmpty {
+            var measure = plan.measure ?? RoomMeasure()
+            measure.notes = notes + measure.notes
+            plan.measure = measure
+        }
         let names = RoomWalls.renumbering(from: fresh, to: plan)
         plan.measure?.checks = (fresh.measure?.checks ?? []).compactMap { check in
             names[check.wall].map { RoomMeasure.Check(wall: $0, length: check.length, date: check.date) }
@@ -78,16 +84,7 @@ struct RoomRetake {
     /// Камера дописала съёмку: `late` — она же с найденными деталями, неровностями или готовой 3D‑моделью. Новое ложится в
     /// комнату; что в комнате уже поправили сами, не трогаем.
     mutating func absorb(_ late: FloorPlan, into room: FloorPlan) -> FloorPlan {
-        var out = PlanEditor.carryingLateScan(room, original: placed(scan), stored: placed(late))
-        if late.ceilingHeight != scan.ceilingHeight, room.ceilingHeight == scan.ceilingHeight { out = out.withScannedCeiling(late.ceilingHeight) }
-        if let folder = scan.scan3D?.folder, out.scan3D?.folder == folder {
-            if let model = late.scan3D {
-                out.scan3D?.seen = model.seen
-                out.scan3D?.items = model.items
-            } else {
-                out.scan3D = nil
-            }
-        }
+        let out = PlanEditor.carryingLateScan(room, original: placed(scan), stored: placed(late))
         scan = late
         return out
     }

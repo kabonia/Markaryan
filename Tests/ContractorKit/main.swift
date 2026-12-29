@@ -3,6 +3,9 @@ import Foundation
 // Комплект объекта и ссылка: подрядчику — без бюджета, смет и итогов; исполнителю — только его задачи.
 // Запуск: sh Tests/run.sh. Данные вымышленные.
 var passed = 0
+/// Перевод: в тесте слова по‑русски, а для проверки перевода — «[слово]».
+var foreign = false
+extension String { var tr: String { foreign ? "[" + self + "]" : self } }
 func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition() { fatalError("FAIL: \(name)") }; passed += 1 }
 
 var input = ContractorKit.Input(name: "Квартира на Лесной", address: "ул. Лесная, 1")
@@ -37,7 +40,7 @@ for secret in ["БЮДЖЕТ", "Итого", "план", "факт", "1234567", 
 }
 check(contractor.contains("КОМНАТЫ") && contractor.contains("МАТЕРИАЛЫ") && contractor.contains("Скан 1"), "размеры, материалы, сканы — есть")
 check(contractor.contains("✓ Демонтаж") && contractor.contains("• Отделка"), "этапы")
-check(contractor.contains("Положить плитку — В работе, Иван, до 20 дек.") && contractor.contains("Развести электрику"), "все задачи")
+check(contractor.contains("Положить плитку — В работе, Иван, срок 20 дек.") && contractor.contains("Развести электрику"), "все задачи")
 check(contractor.contains("• Аванс: 30000 ₽ — при подписании (оплачено)") && contractor.contains("• Финал: 70000 ₽"), "платежи по договору")
 
 // Исполнитель: только свои задачи, без платежей по договору и бюджета.
@@ -58,6 +61,14 @@ check(master.contains("КОМНАТЫ") && master.contains("МАТЕРИАЛЫ")
 
 check(master.contains("ГРАФИК") && master.contains("• Плитка — санузел, 17–20 дек., Иван") && master.contains("Замечание 2"), "…и весь график с замечаниями")
 
+// Дизайнер: комнаты, материалы, этапы и график; кто из мастеров что делает и что исправляет — не ему.
+let designer = ContractorKit.text(input, audience: .designer, money: money)
+for secret in ["Иван", "Пётр", "ЗАДАЧИ", "ЗАМЕЧАНИЯ", "затирки", "ПЛАТЕЖИ", "БЮДЖЕТ", "₽", "987 654"] {
+    check(!designer.contains(secret), "дизайнеру без «\(secret)»")
+}
+check(designer.contains("Кухня: пол") && designer.contains("Плитка: 14 м²") && designer.contains("✓ Демонтаж") && designer.contains("• Плитка — санузел, 17–20 дек.\n"),
+      "дизайнеру — комнаты, материалы, этапы и график")
+
 // Заказчик: его платежи и ход работ; бюджета мастера, смет, задач, графика и замечаний с именами мастеров нет.
 let client = ContractorKit.text(input, audience: .client, money: money)
 for secret in ["БЮДЖЕТ", "Итого план", "факт", "1234567", "456789", "987 654", "ЗАДАЧИ", "ГРАФИК", "ЗАМЕЧАНИЯ", "затирки", "Иван", "Пётр"] {
@@ -74,7 +85,16 @@ check(ContractorKit.recipients(["Иван", " иван", "", "Анна", "Пёт
 check(ObjectAccess.allCases.filter(\.seesMoney) == [.family], "весь бюджет — только по коду объекта")
 check(ObjectAccess.master.line.contains("Денег там нет") && ObjectAccess.family.line.contains("бюджет и траты"), "сказано до создания")
 check([contractor, ivan].allSatisfy { $0.contains("ул. Лесная, 1") && $0.contains("ЭТАПЫ") } && [ObjectAccess.contractor, .master].allSatisfy { $0.sees[0].hasPrefix("Адрес") }, "адрес уходит — и это написано")
+check(ObjectAccess.designer.hides.contains("Задачи и замечания") && !ObjectAccess.designer.sees.joined().contains("задачи"), "чего нет у дизайнера — тоже написано")
 check(!ivan.contains("₽") && ObjectAccess.master.hides.contains { $0.contains("платежи") }, "мастеру — ни одной суммы")
 check(contractor.contains("ПЛАТЕЖИ ПО ДОГОВОРУ") && ObjectAccess.contractor.sees.contains("Платежи по договору"), "подрядчик видит свои платежи — и это написано")
 check(ObjectAccess.allCases.allSatisfy { !$0.title.isEmpty && $0.sees.count >= 3 && !$0.hides.isEmpty }, "у каждого способа — что увидит и чего нет")
+// На другом языке слова переводятся, а разделы остаются ключами: страница по ссылке переведёт их сама, бумага — при рисовании.
+foreign = true
+let abroad = ContractorKit.text(input, audience: .owner, money: money) + "\n" + ContractorKit.text(input, audience: .contractor, money: money)
+check(abroad.contains("[план 1234567 ₽]") && abroad.contains("[факт 456789 ₽]") && abroad.contains("[Итого план: 1456900 ₽]") && abroad.contains("[срок 20 дек.]"), "слова — на языке приложения")
+check(abroad.contains("([оплачено])") && abroad.contains("[Подготовил: Студия Пример]"), "и оплата, и подпись")
+check(abroad.contains("\nКОМНАТЫ\n") && abroad.contains("\nПЛАТЕЖИ ПО ДОГОВОРУ\n"), "разделы — ключи для страницы по ссылке")
+check(ContractorKit.heading("ПЛАТЕЖИ ПО ДОГОВОРУ") == "[ПЛАТЕЖИ ПО ДОГОВОРУ]" && ContractorKit.heading("• Финал") == nil, "на бумаге раздел переведён")
+foreign = false
 print("ContractorKit tests passed: \(passed)")

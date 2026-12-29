@@ -12,7 +12,7 @@ struct StudioBudgetCard: View {
     @State private var chosen: RoomBudget.Choice = .now
     /// Каким был уровень до подбора и какая правка студии — наша: её заменяем, а не копим.
     @State private var start: (tier: WorkTier?, rooms: [StudioRoom])?
-    @State private var mine: Int?
+    @State private var mine: (revision: Int, rooms: [StudioRoom])?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -66,7 +66,7 @@ struct StudioBudgetCard: View {
             fact("Пол", floor ?? "как сейчас".tr)
             fact("Стены", walls ?? "как сейчас".tr)
             if isObject { fact("Уровень ремонта", tier.tr) }
-            fact("Мебель", "ваша, та же".tr)
+            if studio.estimate.furniture >= 1 { fact("Мебель отдельно", StudioMoney.full(studio.estimate.furniture)) }
         }
     }
 
@@ -93,7 +93,8 @@ struct StudioBudgetCard: View {
             let designs = rooms.map { room -> (plan: FloorPlan, proposal: DesignProposal?) in
                 (room.plan, room.proposal.map { RoomBudget.design($0, step: choice.step).placed(in: room.plan) })
             }
-            let total = StudioEstimate.make(designs, options: isObject ? store.studioEstimateOptions(settings) : nil).total
+            let options = isObject ? store.studioEstimateOptions(settings) : StudioEstimate.defaultOptions ?? .init()
+            let total = RepairQuote.studio(designs, options: options, floor: studio.levels.count > 1).estimate.repair
             out.append(RoomBudget.Option(choice: choice, total: total))
             await Task.yield()
             if Task.isCancelled { start = nil; return }
@@ -123,10 +124,11 @@ struct StudioBudgetCard: View {
         withAnimation(.snappy) { sum = (now / 1_000).rounded(.up) * 1_000 }
     }
 
-    /// Прошлый подбор убираем целиком, но только если после него в студии ничего не меняли.
+    /// Прошлый подбор убираем целиком; после него меняли что‑то ещё — возвращаем пол и стены, которые он положил.
     private func undoMine() {
-        if let mine, mine == studio.revision { studio.undo() }
-        mine = nil
+        guard let mine else { return }
+        self.mine = nil
+        if mine.revision == studio.revision { studio.undo() } else if let start { studio.restoreFinishes(start.rooms, laid: mine.rooms) }
     }
 
     private func put(_ choice: RoomBudget.Choice) {
@@ -147,6 +149,6 @@ struct StudioBudgetCard: View {
                 }
             }
         }
-        if studio.revision != before { mine = studio.revision }
+        if studio.revision != before { mine = (studio.revision, studio.rooms) }
     }
 }

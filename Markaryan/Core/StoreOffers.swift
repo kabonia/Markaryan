@@ -25,6 +25,8 @@ enum RestoreResult: Equatable {
     case appStoreFailed
     case serverUnavailable
     case otherAccount
+    /// Сервер ответил, но покупку не принял.
+    case refused
 }
 
 enum StoreOffers {
@@ -78,7 +80,7 @@ enum StoreOffers {
     }
 
     /// Итог «Восстановить покупки». `found` — сколько покупок нашлось у Apple (подписки, пакеты, недоставленные).
-    static func restoreResult(sync: StoreSyncOutcome, found: Int, notDelivered: Bool, otherAccount: Bool) -> RestoreResult {
+    static func restoreResult(sync: StoreSyncOutcome, found: Int, notDelivered: Bool, otherAccount: Bool, refused: Bool = false) -> RestoreResult {
         if found == 0 {
             switch sync {
             case .ok: return .nothingToRestore
@@ -88,6 +90,7 @@ enum StoreOffers {
         }
         if notDelivered { return .serverUnavailable }
         if otherAccount { return .otherAccount }
+        if refused { return .refused }
         return .restored
     }
 }

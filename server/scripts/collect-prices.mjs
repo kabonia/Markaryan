@@ -114,7 +114,7 @@ function validRows(output, existing) {
 }
 
 const only = process.argv[2];
-const groups = [['house'], ['gazebo'], ['metal']];
+const groups = [['house'], ['gazebo'], ['metal'], ['flat']];
 let failures = 0;
 for (const file of citiesToCollect(only)) {
   const meta = readMeta(file);

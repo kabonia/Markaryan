@@ -52,7 +52,7 @@ struct ConnectionWatch: Equatable {
     }
 
     /// Что сделать, когда связь вернётся. Под каждым `key` — одно дело: новая запись заменяет прежнюю.
-    /// Уже занятые имена: "prices", "ai", "credits", "estimates" (AppStore).
+    /// Уже занятые имена: "prices", "ai", "credits", "estimates", "objects", "account" (AppStore).
     func whenBack(_ key: String, _ work: @escaping @MainActor () async -> Void) { works[key] = work }
 
     private func changed(_ up: Bool) {

@@ -5,6 +5,11 @@ import AVKit
 // Картинки листаются, видео играет, смета открывается сметой, проверка сметы, счёт, размеры и цены — строками, дизайн —
 // картинкой и списком отделки. Архив — Core/PaidArchive.swift, дизайн в нём — Core/DesignArchive.swift.
 
+extension PaidArchiveItem {
+    /// Название на языке приложения: «Рендеры · Кухня» переводится по частям.
+    var shownTitle: String { title.components(separatedBy: " · ").map(\.tr).joined(separator: " · ") }
+}
+
 struct PaidArchiveViewer: View {
     let item: PaidArchiveItem
     /// Дизайн: вернуть комнату в объект (экран закрываем сами).
@@ -17,7 +22,7 @@ struct PaidArchiveViewer: View {
     var body: some View {
         NavigationStack {
             content
-                .pageTitle(item.title.tr)
+                .pageTitle(item.shownTitle)
                 .windowBar { dismiss() }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
@@ -45,7 +50,7 @@ struct PaidArchiveViewer: View {
                 .onDisappear { player?.pause() }
                 .modifier(VideoSound(url: video))
         } else if !images.isEmpty {
-            TabView { ForEach(images, id: \.self) { ArchiveImage(url: $0) } }
+            TabView { ForEach(images, id: \.self) { ArchiveImage(url: $0, page: true) } }
                 .tabViewStyle(.page)
                 .background(Color.black)
         } else {
@@ -59,14 +64,27 @@ struct PaidArchiveViewer: View {
     }
 }
 
+/// Файл читается в стороне от экрана и не крупнее, чем нужно. `page` — листается во весь экран: ушла — память свободна.
 private struct ArchiveImage: View {
     let url: URL
+    var page = false
+    @State private var image: UIImage?
+    @State private var failed = false
+
     var body: some View {
-        if let image = UIImage(contentsOfFile: url.path) {
-            Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            Color.black
+        ZStack {
+            if let image { Image(uiImage: image).resizable().scaledToFit() } else {
+                Group { if failed { Image(systemName: "photo").font(.title3) } else { ProgressView().tint(Theme.muted) } }
+                    .foregroundStyle(Theme.muted).frame(height: 200)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: page ? .infinity : nil)
+        .task(id: url) {
+            let file = url, side = page ? 2048 : 1200
+            image = await Task.detached(priority: .userInitiated) { (try? Data(contentsOf: file)).flatMap { PhotoQuality.downsample($0, maxPixel: side) } }.value
+            failed = image == nil
+        }
+        .onDisappear { if page { image = nil } }
     }
 }
 
@@ -96,9 +114,9 @@ private struct ArchivedDesign: View {
 
     private func finishes(_ design: DesignProposal) -> [ArchiveLine] {
         var lines: [ArchiveLine] = []
-        lines.append(ArchiveLine(name: "Пол".tr, value: design.floor.material))
-        lines.append(ArchiveLine(name: "Стены".tr, value: design.walls.material))
-        lines.append(ArchiveLine(name: "Потолок".tr, value: design.ceiling.material))
+        lines.append(ArchiveLine(name: "Пол".tr, value: design.floor.material.tr))
+        lines.append(ArchiveLine(name: "Стены".tr, value: design.walls.material.trFinish))
+        lines.append(ArchiveLine(name: "Потолок".tr, value: design.ceiling.material.trFinish))
         return lines.filter { !$0.value.isEmpty }
     }
 }
@@ -191,10 +209,9 @@ private struct ArchivePictures: View {
     let images: [URL]
 
     var body: some View {
-        ForEach(images, id: \.self) { url in
-            if let image = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        if !images.isEmpty {
+            LazyVStack(spacing: 14) {
+                ForEach(images, id: \.self) { ArchiveImage(url: $0).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)) }
             }
         }
     }

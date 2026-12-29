@@ -126,9 +126,9 @@ struct MaketJoinByCodeSheet: View {
         do {
             try await ObjectSync.join(code, store: store)
             Haptics.success()
-            // Открытый объект — сразу на «Доме», окна закрываются сами.
+            // Открытый объект — сразу в «Объектах», окна закрываются сами.
             busy = false
-            AppNavigator.shared.go(.tab(.home))
+            AppNavigator.shared.go(.tab(.objects))
         } catch {
             Haptics.warning()
             self.error = error is URLError ? "Нет связи с сервером. Проверьте интернет и повторите.".tr : error.localizedDescription

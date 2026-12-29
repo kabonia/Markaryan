@@ -53,8 +53,6 @@ struct StudioSheetTabContent: View {
     var dragStarted: (() -> Void)? = nil
     /// «Окна и двери списком» комнаты этажа (номер комнаты); nil — кнопки нет.
     var openList: ((Int) -> Void)? = nil
-    /// «Свой материал» с фото в «Отделке» (оболочка снимает и показывает карточку находки); nil — кнопки нет.
-    var ownFinish: ((UserMaterial.Use) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -63,7 +61,7 @@ struct StudioSheetTabContent: View {
             case .walls: StudioWallsTab(studio: studio, collapse: collapse, openList: openList)
             case .furniture:
                 StudioFurnitureTab(studio: studio, collapse: collapse, fromPhoto: fromPhoto, fromFile: fromFile, dragStarted: dragStarted)
-            case .finish: StudioFinishPanel(studio: studio, close: nil, showsHeader: false, ownFinish: ownFinish).padding(.horizontal, 16)
+            case .finish: StudioFinishPanel(studio: studio, close: nil, showsHeader: false).padding(.horizontal, 16)
             // «Смету» рисует оболочка: ей нужны листы оплаты и файлов.
             case .estimate: EmptyView()
             }
@@ -307,10 +305,13 @@ struct StudioCatalogCommand: Identifiable {
         let allPaints = starts(["краска", "покраска", "стены", "paint", "wall"], query)
         let allPatterns = starts(["стены", "плитка", "обои", "wall", "tile"], query)
         let allCeilings = starts(["потолок", "потолки", "ceiling"], query)
+        let own = UserMaterialStore.shared
+        let floors = own.items(for: .floor).map { FinishFloor(id: $0.key, name: $0.name) } + FinishCatalog.floors
+        let patterns = own.items(for: .wall).compactMap { WallFinishCatalog.finish($0.key) } + WallFinishCatalog.all
         var list: [StudioFinishHit] = []
-        list += FinishCatalog.floors.filter { allFloors || matches($0.name, query) }.map { StudioFinishHit.floor($0) }
+        list += floors.filter { allFloors || matches($0.name, query) }.map { StudioFinishHit.floor($0) }
         list += FinishCatalog.walls.filter { allPaints || matches($0.name, query) }.map { StudioFinishHit.paint($0) }
-        list += WallFinishCatalog.all.filter { allPatterns || matches($0.name, query) }.map { StudioFinishHit.pattern($0) }
+        list += patterns.filter { allPatterns || matches($0.name, query) }.map { StudioFinishHit.pattern($0) }
         list += FinishCatalog.ceilings.filter { allCeilings || matches($0.name, query) }.map { StudioFinishHit.ceiling($0) }
         return list
     }
@@ -325,7 +326,7 @@ struct StudioCatalogCommand: Identifiable {
     static func available(_ studio: ProStudioController) -> [StudioCatalogCommand] {
         StudioCatalogCommand.all.filter { command in
             switch command.id {
-            case "mode-outside": return studio.twin != nil
+            case "mode-outside": return studio.hasOutside
             case "undo": return studio.canUndo
             default: return true
             }
@@ -535,7 +536,11 @@ struct StudioCatalogCommand: Identifiable {
             studio.planTool = .openings
         }
         StudioCatalogMemory.shared.noteUsed(StudioCatalogPick.opening(tile))
-        studio.toast = tile.spec.kind == .window ? "Коснитесь стены — поставим окно".tr : "Коснитесь стены — поставим дверь".tr
+        switch tile.spec.kind {
+        case .window: studio.toast = "Коснитесь стены — поставим окно".tr
+        case .door: studio.toast = "Коснитесь стены — поставим дверь".tr
+        default: studio.toast = "Коснитесь стены — поставим проём".tr
+        }
     }
 
     /// Инструмент плана. `toggles` — повторное касание на плане возвращает к выбору предметов.
@@ -651,10 +656,10 @@ struct StudioCatalogCommand: Identifiable {
         }
     }
 
-    /// Ориентир цены, ₽: предмет — по справочнику студии, окно или дверь с типом — как пойдёт в смету; 0 — цены нет.
+    /// Ориентир цены, ₽, — сколько прибавится в смете: предмет, окно или дверь с типом; 0 — цены нет.
     static func price(_ pick: StudioCatalogPick) -> Double {
         switch pick {
-        case .entry(let entry): return StudioPriceBook.furniture(entry.item)
+        case .entry(let entry): return StudioPriceBook.furniture(entry.item, tier: StudioOpeningPrice.options.tier)
         case .opening(let tile): return StudioOpeningPrice.total(tile)
         case .model: return 0
         }
@@ -688,15 +693,27 @@ struct StudioCatalogCommand: Identifiable {
 /// Цена шаблона окна или двери с типом — по тем же строкам, что смета (регион и ваши цены объекта); без типа — 0.
 @MainActor enum StudioOpeningPrice {
     private static var cache: [String: Double] = [:]
+    private static var taken: StudioEstimate.Options?
+
+    /// По каким ценам считает смета объекта: уровень ремонта, регион, ваши цены.
+    static var options: StudioEstimate.Options {
+        if let taken { return taken }
+        let fresh = StudioEstimate.defaultOptions ?? StudioEstimate.Options()
+        taken = fresh
+        return fresh
+    }
 
     /// Пересчитать при следующем показе (сменился регион или цены объекта).
-    static func reset() { cache = [:] }
+    static func reset() {
+        cache = [:]
+        taken = nil
+    }
 
     static func total(_ tile: StudioCatalogPanel.OpeningTile) -> Double {
         let spec = tile.spec
         guard spec.window != nil || spec.door != nil else { return 0 }
         if let hit = cache[tile.title] { return hit }
-        let options = StudioEstimate.defaultOptionsProvider?() ?? StudioEstimate.Options()
+        let options = options
         var segment = PlanSegment(kind: spec.kind, start: PlanPoint(x: 0, y: 0), end: PlanPoint(x: spec.width, y: 0),
                                   height: spec.height, elevation: spec.kind == .window ? spec.sill : 0)
         segment.window = spec.kind == .window ? spec.window : nil
@@ -832,6 +849,7 @@ private struct StudioCatalogTile: View {
     let title: String
     let symbol: String
     var image: UIImage? = nil
+    var finish: WallFinish? = nil
     var swatch: Color? = nil
     var subtitle: String? = nil
     var selected = false
@@ -862,7 +880,9 @@ private struct StudioCatalogTile: View {
     }
 
     @ViewBuilder private var art: some View {
-        if let image {
+        if let finish {
+            WallFinishPicture(finish: finish)
+        } else if let image {
             Image(uiImage: image).resizable().scaledToFill()
         } else if let swatch {
             swatch
@@ -1088,6 +1108,38 @@ private struct StudioActionTile: View {
     }
 }
 
+/// Свой предмет: фото или вид из каталога, имя и размер; касание ставит его в комнату.
+private struct StudioOwnTile: View {
+    let item: UserFurniture
+    let place: () -> Void
+    let delete: () -> Void
+    @State private var photo: UIImage?
+
+    private var size: String {
+        let units = StudioPrefs.shared.units
+        return [item.width, item.depth, item.height].map(units.number).joined(separator: " × ") + " " + units.title.tr
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Button { place() } label: {
+                StudioCatalogTile(title: item.name, symbol: ProStudioView.icon(item.kind, name: item.name), image: photo, subtitle: size).contentShape(Rectangle())
+            }
+            .buttonStyle(StudioTileButtonStyle())
+            Button { Haptics.tap(); delete() } label: {
+                Label("Удалить", systemImage: "trash").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "Удалить".tr + ": " + item.name.tr))
+        }
+        .task(id: item.photo) {
+            guard let name = item.photo else { photo = nil; return }
+            photo = await Task.detached { ThumbnailCache.shared.image(for: FurniturePhotos.folder.appendingPathComponent(name + ".jpg"), maxPixel: 300) }.value
+        }
+    }
+}
+
 /// Плитка отделки: образец, название и поверхность («Пол», «Стены», «Потолок»).
 private struct StudioFinishTile: View {
     let hit: StudioFinishHit
@@ -1106,7 +1158,7 @@ private struct StudioFinishTile: View {
         case .paint(let item):
             StudioCatalogTile(title: item.name, symbol: "paintbrush.fill", swatch: item.color, subtitle: hit.surface)
         case .pattern(let item):
-            StudioCatalogTile(title: item.name, symbol: "square.split.2x2", image: ProStudioView.wallTexture(item), subtitle: hit.surface)
+            StudioCatalogTile(title: item.name, symbol: "square.split.2x2", finish: item, subtitle: hit.surface)
         case .ceiling(let item):
             StudioCatalogTile(title: item.name, symbol: "light.panel", swatch: item.color, subtitle: hit.surface)
         }
@@ -1234,10 +1286,10 @@ private struct StudioRoomsTab: View {
         }
     }
 
-    /// Итог сметы по комнатам этажа, ₽.
+    /// Ремонт комнат этажа, ₽: та же сумма, что на странице комнаты, — без мебели.
     private var roomTotals: [UUID: Double] {
         var totals: [UUID: Double] = [:]
-        for part in studio.estimate.byRoom() { totals[part.roomID, default: 0] += part.total }
+        for line in studio.estimate.lines { totals[line.roomID, default: 0] += line.material + line.labor }
         return totals
     }
 
@@ -1782,6 +1834,9 @@ private struct StudioFurnitureTab: View {
     @State private var category: StudioCatalogCategory = .furniture
     @State private var scrollTarget: String?
     @State private var deleting: ImportedModels.Meta?
+    /// «Добавить свою мебель».
+    @State private var adding = false
+    @ObservedObject private var own = UserFurnitureStore.shared
     @FocusState private var searchFocused: Bool
 
     /// Быстрые запросы, пока поле пустое (русские ключи).
@@ -1821,6 +1876,14 @@ private struct StudioFurnitureTab: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: browsing)
         .onAppear { appear() }
         .onDisappear { if studio.landing != nil { studio.landing = nil } }
+        .sheet(isPresented: $adding) { AddOwnSheet(start: .furniture) { added($0) } }
+        .confirmationDialog("Удалить 3D‑модель?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { meta in
+            Button("Удалить", role: .destructive) { deleteModel(meta) }
+            Button("Отмена", role: .cancel) {}
+        } message: { meta in
+            Text(stands(meta) ? "Она стоит в комнатах — там вместо неё останется простой предмет того же размера." : "Файл модели сотрётся с iPhone. Вернуть её можно будет, только открыв файл ещё раз.")
+        }
         .onChange(of: query) { _, text in memory.query = text }
         .onChange(of: memory.pendingQuery) { _, _ in takePending() }
         .onChange(of: studio.revision) { _, _ in refreshLanding() }
@@ -1848,6 +1911,22 @@ private struct StudioFurnitureTab: View {
     private func takePending() {
         guard let text = memory.takePendingQuery() else { return }
         query = text
+    }
+
+    /// Своё: описанный предмет — сразу в комнату; фото для ИИ и файл открывает оболочка студии.
+    private func added(_ result: OwnResult) {
+        switch result {
+        case .piece(let piece): place(piece)
+        case .photo: fromPhoto?(); collapse()
+        case .file: fromFile?(); collapse()
+        case .material, .paint: break
+        }
+    }
+
+    private func place(_ piece: DesignFurniture) {
+        Haptics.success()
+        studio.addItemAtCenter(piece)
+        collapse()
     }
 
     /// «Сюда встанет»: пока вкладка видна — место для предмета, который держат пальцем (или место вообще).
@@ -1879,6 +1958,7 @@ private struct StudioFurnitureTab: View {
     // MARK: Каталог
 
     @ViewBuilder private var catalog: some View {
+        AddOwnButton(title: "Добавить свою мебель", note: "по фото или по размерам") { adding = true }
         let recent = memory.recentPicks
         if !recent.isEmpty { recentsRow(recent) }
         favouritesRow(memory.favouritePicks)
@@ -1994,37 +2074,44 @@ private struct StudioFurnitureTab: View {
                         collapse()
                     }
                 }
-                ForEach(memory.library) { meta in
-                    VStack(spacing: 4) {
-                        pickView(StudioCatalogPick.model(meta), style: .grid)
-                        Button { deleting = meta } label: {
-                            Label("Удалить", systemImage: "trash").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(String(format: "Удалить модель «%@»".tr, meta.name)))
-                    }
-                }
-            }
-            .confirmationDialog("Удалить 3D‑модель?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                                titleVisibility: .visible, presenting: deleting) { meta in
-                Button("Удалить", role: .destructive) { deleteModel(meta) }
-                Button("Отмена", role: .cancel) {}
-            } message: { meta in
-                Text(uses(meta) > 0 ? "Она стоит в комнатах — там вместо неё останется простой предмет того же размера." : "Файл модели сотрётся с iPhone. Вернуть её можно будет, только открыв файл ещё раз.")
+                ownTiles(own.items, memory.library)
             }
         }
         if fromPhoto != nil || fromFile != nil {
-            StudioTabNote(text: "«По фото» — ИИ узнает предмет на снимке и поставит похожий. «Из файла» — готовая 3D‑модель от магазина или производителя: USDZ, GLB, OBJ, STL и другие, до 300 МБ".tr)
+            StudioTabNote(text: "По фото — ИИ поставит похожее. Из файла — своя 3D‑модель: USDZ, GLB, OBJ, STL, до 300 МБ.".tr)
         } else if memory.library.isEmpty {
             StudioTabNote(text: "Своих 3D‑моделей пока нет".tr)
         }
     }
 
-    /// Сколько раз модель стоит в комнатах этой студии.
-    private func uses(_ meta: ImportedModels.Meta) -> Int {
-        studio.rooms.reduce(0) { sum, room in sum + room.furniture.filter { $0.asset == meta.key }.count }
+    /// Свои предметы и 3D‑модели, под каждой плиткой — «Удалить».
+    @ViewBuilder private func ownTiles(_ items: [UserFurniture], _ models: [ImportedModels.Meta]) -> some View {
+        ForEach(items) { item in
+            StudioOwnTile(item: item, place: { place(item.piece) }) {
+                guard let index = own.remove(item.id) else { return }
+                UndoCenter.shared.deleted(String(format: "«%@» удалён".tr, item.name.tr)) { own.restore(item, at: index) }
+            }
+        }
+        ForEach(models) { meta in
+            VStack(spacing: 4) {
+                pickView(StudioCatalogPick.model(meta), style: .grid)
+                Button { deleting = meta } label: {
+                    Label("Удалить", systemImage: "trash").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(String(format: "Удалить модель «%@»".tr, meta.name)))
+            }
+        }
+    }
+
+    /// Модель стоит в комнатах — этой студии или другого объекта: библиотека у них общая.
+    private func stands(_ meta: ImportedModels.Meta) -> Bool {
+        let here = studio.wholeRooms, open = Set(here.map(\.plan.id))
+        let others = HelperCenter.shared.store.map { store in store.projectWorkspaces.flatMap { store.plans(in: $0.id) } } ?? []
+        let designs = here.map(\.proposal) + others.filter { !open.contains($0.id) }.map(\.chosenProposal)
+        return designs.contains { $0?.furniture.contains { $0.asset == meta.key } == true }
     }
 
     private func deleteModel(_ meta: ImportedModels.Meta) {
@@ -2055,11 +2142,17 @@ private struct StudioFurnitureTab: View {
             let commands = StudioCatalogSearch.commands(q, studio: studio)
             let rooms = StudioCatalogSearch.rooms(q, in: studio.rooms)
             let tools = StudioCatalogSearch.tools(q)
+            let mine = own.items.filter { StudioCatalogSearch.matches($0.name, q) }
+            let models = memory.library.filter { StudioCatalogSearch.matches($0.name, q) }
             let found = StudioCatalogSearch.entries(q)
             let openings = StudioCatalogSearch.openings(q)
             let finishes = StudioCatalogSearch.finishes(q)
-            if commands.isEmpty && rooms.isEmpty && tools.isEmpty && found.isEmpty && openings.isEmpty && finishes.isEmpty {
+            if commands.isEmpty && rooms.isEmpty && tools.isEmpty && mine.isEmpty && models.isEmpty && found.isEmpty && openings.isEmpty && finishes.isEmpty {
                 StudioTabNote(text: "Ничего не нашли — попробуйте «стол» или «окно»".tr).padding(.top, 12)
+            }
+            if !mine.isEmpty || !models.isEmpty {
+                StudioTabSection(title: "Свои предметы".tr)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) { ownTiles(mine, models) }
             }
             if !found.isEmpty {
                 StudioTabSection(title: "Мебель и предметы".tr)

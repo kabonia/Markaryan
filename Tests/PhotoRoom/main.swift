@@ -106,8 +106,85 @@ let tried = record(read(#"{"room":"спальня","length":4,"width":3,"height"
 let painted = tried.plan().flatMap(tried.proposal)
 check(painted?.walls.color == "#AEB9A0" && painted?.walls.material.contains("шалфей") == true && painted?.floor.material == "Дуб светлый", "paint and floor from the try‑on")
 check(painted?.materials.contains { $0.where == "Стены" && $0.name.contains("шалфей") } == true && painted?.materials.contains { $0.where == "Пол" && $0.name == "Дуб светлый" } == true, "and they are in the shopping list")
+let tiled = record(read(#"{"room":"ванная","length":2,"width":1.7,"height":2.5}"#), wish: RoomWish(wall: "Кабанчик белый 10×20", floor: "Мрамор", wallPattern: "tile-metro", floorPattern: "marble"))
+let clad = tiled.plan().flatMap(tiled.proposal)
+check(clad?.walls.pattern == "tile-metro" && clad?.walls.material == "Кабанчик белый 10×20" && clad?.floor.pattern == "marble", "tile and floor keep their pattern — the price comes from it")
+if var room = living, let made {
+    let finish = RoomWish(wall: "Шалфей", wallColor: "#AEB9A0", floor: "Мрамор", ceiling: "Графит", ceilingColor: "#4A4C4F", floorPattern: "marble")
+    check(finish.wear(room)?.chosenProposal?.floor.pattern == "marble", "no variant yet — a free one in this look")
+    room.proposals = [made]
+    let worn = finish.wear(room), now = worn?.chosenProposal
+    check(worn?.proposals.count == 1 && now?.id == made.id && now?.furniture == made.furniture && now?.floor.pattern == "marble" && now?.walls.color == "#AEB9A0" && now?.ceiling.color == "#4A4C4F",
+          "a finish goes into the chosen variant, the furniture stays")
+    check(worn.flatMap(finish.wear) == nil && RoomWish(wishes: "светлее").wear(room) == nil, "the same look twice changes nothing")
+    let loft = RoomWish(style: "Лофт", floorPattern: "loft"), dressed = loft.wear(room)
+    check(dressed?.proposals.count == 2 && dressed?.proposals.first?.id == made.id && dressed?.chosenProposal?.floor.pattern == "loft" && dressed.flatMap(loft.wear) == nil, "a style comes as a new variant")
+}
 let wished = record(read(#"{"length":4,"width":3,"height":2.7}"#), wish: RoomWish(wishes: "светлее"))
 check(kitchen.plan().flatMap(kitchen.proposal) == nil && wished.plan().flatMap(wished.proposal) == nil, "no look chosen — no variant")
+
+// MARK: Размеры на снимке, мерка и честная точность
+
+check(kitchen.marks(photo: 0).isEmpty && kitchen.reading?.yard == nil && kitchen.weakest != nil && !kitchen.isSure(.height), "a plain answer is a rough estimate")
+let shot = record(read(#"""
+{"room":"спальня","length":4.1,"width":3.2,"height":2.7,"confidence":"средняя","spread":[0.05,0.25,0.1],
+ "openings":[{"kind":"window","wall":"opposite","width":1.5,"height":1.4,"offset":0.8,"sill":0.9}],
+ "marks":[{"photo":0,"what":"length","from":[0.1,0.3],"to":[0.9,0.3],"metres":4.1},{"photo":0,"what":"window","from":[0.2,0.6],"to":[0.6,0.6],"metres":1.5},
+  {"photo":1,"what":"height","from":[0.5,0.1],"to":[0.5,0.9],"metres":2.7},{"photo":0,"what":"width","from":[0.5],"to":[0.5,0.9],"metres":2.7},{"photo":0,"what":"length","from":[0.5,0.5],"to":[0.5,0.5],"metres":4}],
+ "yard":{"what":"door","metres":2.0,"photo":0,"box":[0.7,0.3,0.1,0.5]}}
+"""#))
+check(shot.marks(photo: 0).count == 2 && shot.marks(photo: 1).count == 1 && shot.marks(photo: 2).isEmpty, "lines on their photos: \(shot.reading?.marks?.count ?? 0)")
+check(shot.isSure(.length) && !shot.isSure(.width) && shot.weakest == .width && !shot.isSure(shot.marks(photo: 0)[1]), "green and yellow: \(String(describing: shot.weakest))")
+// Измерили ширину: она точная, остальное подтянулось тем же масштабом, окно тоже.
+var taped = shot
+taped.measured(.width, 3.36)
+check(near(taped.metres(.width), 3.36) && near(taped.metres(.length), 4.31, 0.011) && near(taped.metres(.height), 2.84, 0.011) && taped.spread(.width) == 0, "one wall fixes the scale: \(taped.length) \(taped.height)")
+check(near(taped.value(taped.marks(photo: 0)[1]), 1.575, 0.001) && near(taped.reading?.openings?.first?.width ?? 0, 1.575, 0.001), "the window grew with it")
+check(taped.spread(.length) < shot.spread(.length) && taped.isChecked(.width) && taped.weakest == nil, "the rest became more exact: \(String(describing: taped.weakest)) \(taped.spread(.height))")
+// Вторая измеренная сторона меняет только себя.
+taped.measured(.height, 2.65)
+check(near(taped.metres(.height), 2.65) && near(taped.metres(.length), 4.31, 0.011) && near(taped.metres(.width), 3.36), "the second one changes only itself")
+// Дверь у человека 2,10.
+var door = shot
+door.measuredYard(2.1)
+check(near(door.metres(.length), 4.31, 0.011) && door.yardSize == 2.1 && door.spread(.length) < shot.spread(.length), "own door: \(door.length)")
+door.measuredYard(2.0)
+check(near(door.metres(.length), 4.1, 0.02), "back to the usual door: \(door.length)")
+// Ошиблись вдвое — это не масштаб.
+var wrong = shot
+wrong.measured(.length, 8)
+check(near(wrong.metres(.length), 8) && near(wrong.metres(.width), 3.2), "a mistake does not spoil the rest")
+check(wrong.tape == nil && near(wrong.spread(.width), shot.spread(.width)), "and the rest did not become more exact")
+check(!wrong.measured(.length, 0) && near(wrong.metres(.length), 8), "zero is not a size")
+wrong.measured(.width, 3.36)
+check(wrong.tape != nil && near(wrong.metres(.height), 2.84, 0.011) && near(wrong.metres(.length), 8), "the next measured side fixes the scale: \(wrong.height)")
+check(!wrong.measured(.height, 0.5) && near(wrong.metres(.height), 2.84, 0.011), "no ceiling is half a metre high")
+// Опечатка в первой измеренной стороне: исправили — и остальные вернулись вместе с ней, окно тоже.
+var typo = shot
+typo.measured(.length, 3.2)
+check(near(typo.metres(.width), 2.5, 0.011), "the typo pulls the rest: \(typo.width)")
+typo.measured(.length, 4.1)
+check(near(typo.metres(.width), 3.2, 0.011) && near(typo.metres(.height), 2.7, 0.011) && near(typo.reading?.openings?.first?.width ?? 0, 1.5, 0.001) && near(typo.scale, 1, 0.001), "the corrected one brings it back: \(typo.width) \(typo.height)")
+typo.measured(.length, 8)
+check(typo.tape == nil && near(typo.metres(.width), 3.2, 0.011) && near(typo.scale, 1, 0.001), "a new mistake lets the rest go: \(typo.width)")
+typo.measured(.width, 3.36)
+typo.measured(.length, 4.31)
+check(near(typo.metres(.height), 2.84, 0.011) && near(typo.metres(.width), 3.36), "two sides measured: each keeps its own size: \(typo.height)")
+// Плитка оказалась вдвое больше — всё, что мерили по ней, тоже.
+var tile = shot
+tile.reading?.yard?.metres = 0.3
+check(tile.measuredYard(0.6) && near(tile.metres(.length), 8.2, 0.011) && near(tile.metres(.width), 6.4, 0.011), "a tile twice as big: \(tile.length)")
+check(!tile.measuredYard(9) && tile.yardSize == 0.6, "nine metres is not a tile")
+// Масштаб уже поправила рулетка: мерка его второй раз не сдвинет.
+var both = taped
+check(both.measuredYard(2.1) && near(both.metres(.length), taped.metres(.length)) && both.yardSize == 2.1, "the tape wins over the door: \(both.length)")
+// Запись с новыми полями открывается, старая — тоже.
+if let data = try? JSONEncoder().encode(taped), let again = try? JSONDecoder().decode(RoomSizesRecord.self, from: data) {
+    check(again == taped, "the record survives")
+} else { check(false, "the record is not saved") }
+let before = try? JSONDecoder().decode(RoomSizesRecord.self, from: Data(#"{"id":"11111111-1111-1111-1111-111111111111","length":"4","width":"3","height":"2,7"}"#.utf8))
+check(before?.checked == [] && before?.scale == 1 && before?.yardSize == nil, "an old record opens")
+check(PhotoRoomReading.schema["properties"] != nil && (PhotoRoomReading.schema["properties"] as? [String: Any])?["marks"] != nil, "the schema is valid")
 
 print(failures == 0 ? "Photo room tests: all passed" : "Photo room tests: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

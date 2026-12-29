@@ -101,6 +101,12 @@ enum StoreFiles {
         return true
     }
 
+    /// Ключ больше не нужен.
+    static func remove(_ key: String) {
+        defaults.removeObject(forKey: key)
+        if let file = file(key) { try? FileManager.default.removeItem(at: file) }
+    }
+
     static func write<T: Encodable>(value: T, key: String) -> Bool { encode(value).map { write($0, key: key) } ?? false }
 
     /// JSON записи. Число, которого не бывает (деление на ноль в одном размере), JSON не принимает и останавливает сохранение всего
@@ -285,5 +291,24 @@ extension StoreFiles {
         }
         let mine = all.filter { $0.lastPathComponent.hasPrefix(snapshotPrefix) }.sorted { made($0) > made($1) }
         for (index, url) in mine.enumerated() where index >= 2 || now.timeIntervalSince(made(url)) > snapshotLife { try? fm.removeItem(at: url) }
+    }
+}
+
+/// Разобранный JSON-файл: пока файл тот же, второй раз с диска не читается — страницы спрашивают его при каждой перерисовке.
+final class FileMemo<Value: Decodable>: @unchecked Sendable {
+    private struct Kept { let date: Date, size: Int, value: Value }
+    private var kept: [String: Kept] = [:]
+    private let lock = NSLock()
+
+    func value(_ url: URL) -> Value? {
+        guard let about = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            lock.withLock { kept[url.path] = nil }
+            return nil
+        }
+        let date = about[.modificationDate] as? Date ?? .distantPast, size = (about[.size] as? NSNumber)?.intValue ?? -1
+        if let old = lock.withLock({ kept[url.path] }), old.date == date, old.size == size { return old.value }
+        guard let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(Value.self, from: data) else { return nil }
+        lock.withLock { kept[url.path] = Kept(date: date, size: size, value: value) }
+        return value
     }
 }

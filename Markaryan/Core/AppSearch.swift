@@ -422,7 +422,7 @@ final class AppSearch {
     static let examples = ["сколько стоит ремонт", "плитка", "скан комнаты", "подписать акт", "чертежи"]
 
     /// Ничего не нашлось — самые частые дела вместо пустого экрана.
-    static let popular: [AppSpot] = [.addRoom, .price, .quoteCheck, .designPhoto, .drawings, .acceptance]
+    static let popular: [AppSpot] = [.scanRoom, .price, .quoteCheck, .designPhoto, .drawings, .acceptance]
 
     /// Как ещё называют калькуляторы.
     private static let calculatorWords: [CalculationKind: String] = [

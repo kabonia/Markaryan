@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
@@ -11,7 +12,33 @@ struct SharedFile: Identifiable {
     let url: URL
 }
 
-struct CameraCaptureView: UIViewControllerRepresentable {
+/// Снимок камерой iPhone. Доступ ещё не спрашивали — сначала вопрос; камера закрыта — словами, а не чёрным видоискателем.
+struct CameraCaptureView: View {
+    @Binding var image: UIImage?
+    @Environment(\.dismiss) private var dismiss
+    @State private var access = AVCaptureDevice.authorizationStatus(for: .video)
+
+    var body: some View {
+        Group {
+            if access == .notDetermined {
+                Color.black.task { access = await AVCaptureDevice.requestAccess(for: .video) ? .authorized : .denied }
+            } else if access == .authorized, UIImagePickerController.isSourceTypeAvailable(.camera) {
+                CameraPicker(image: $image)
+            } else {
+                NavigationStack {
+                    MaketEmptyState(symbol: "camera", title: "Камера выключена", text: "Разрешите камеру в Настройках iPhone или возьмите снимок из галереи.",
+                                    button: "Открыть Настройки", icon: "gearshape", page: true) { openPhoneSettings() }
+                        .windowBar { dismiss() }
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            access = AVCaptureDevice.authorizationStatus(for: .video)
+        }
+    }
+}
+
+private struct CameraPicker: UIViewControllerRepresentable {
     @Binding var image: UIImage?
     @Environment(\.dismiss) private var dismiss
 
@@ -29,11 +56,13 @@ struct CameraCaptureView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
 
     final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        let parent: CameraCaptureView
-        init(_ parent: CameraCaptureView) { self.parent = parent }
+        let parent: CameraPicker
+        init(_ parent: CameraPicker) { self.parent = parent }
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
-            parent.image = info[.originalImage] as? UIImage
+            let shot = info[.originalImage] as? UIImage
+            if let shot { NikaEyes.shared.saw(photo: shot) }
+            parent.image = shot
             parent.dismiss()
         }
     }
@@ -57,6 +86,8 @@ struct PrintableEstimate {
     let materialTotal: Double?
     let laborTotal: Double?
     let total: Double?
+    /// Мебель дизайна: в «Итого» не входит, под ним — своей строкой.
+    var furniture: Double? = nil
     let note: String
 }
 
@@ -73,7 +104,7 @@ enum EstimatePDFRenderer {
     static func render(_ estimate: PrintableEstimate) throws -> URL {
         let stamp = Date().formatted(.iso8601.year().month().day()).replacingOccurrences(of: "-", with: "")
         let safeTitle = estimate.objectName.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-").prefix(40)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Смета-\(Brand.name)-\(safeTitle.isEmpty ? "объект" : String(safeTitle))-\(stamp).pdf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Смета".tr + "-\(Brand.name)-\(safeTitle.isEmpty ? "" : safeTitle + "-")\(stamp).pdf")
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [kCGPDFContextTitle as String: estimate.title, kCGPDFContextAuthor as String: Brand.name, kCGPDFContextCreator as String: "Приложение \(Brand.name)"]
         let renderer = UIGraphicsPDFRenderer(bounds: page, format: format)
@@ -96,7 +127,7 @@ enum EstimatePDFRenderer {
                 let footerY = page.height - 46
                 line(CGPoint(x: left, y: footerY), CGPoint(x: left + width, y: footerY))
                 text("\(Brand.name) · \(Brand.tagline)", CGRect(x: left, y: footerY + 8, width: 440, height: 14), UIFont.systemFont(ofSize: 7), UIColor.darkGray)
-                text("Стр. \(pageNumber)", CGRect(x: left + width - 80, y: footerY + 8, width: 80, height: 14), UIFont.systemFont(ofSize: 7), UIColor.darkGray, .right)
+                text(String(format: "Стр. %lld".tr, pageNumber), CGRect(x: left + width - 80, y: footerY + 8, width: 80, height: 14), UIFont.systemFont(ofSize: 7), UIColor.darkGray, .right)
             }
             func header(_ continuation: Bool) {
                 if pageNumber > 0 { footer() }
@@ -104,13 +135,13 @@ enum EstimatePDFRenderer {
                 text(Brand.name.uppercased(), CGRect(x: left, y: y, width: 300, height: 20), UIFont.systemFont(ofSize: 14, weight: .black), Brand.markInk)
                 text(Brand.tagline.uppercased(), CGRect(x: left, y: y + 20, width: 400, height: 16), UIFont.systemFont(ofSize: 8, weight: .semibold), UIColor.darkGray)
                 y += 52; line(CGPoint(x: left, y: y), CGPoint(x: left + width, y: y), accent, 1); y += 14
-                if continuation { text("Продолжение", CGRect(x: left, y: y, width: width, height: 18), UIFont.boldSystemFont(ofSize: 11)); y += 24 }
+                if continuation { text("Продолжение".tr, CGRect(x: left, y: y, width: width, height: 18), UIFont.boldSystemFont(ofSize: 11)); y += 24 }
             }
             func tableHeader() {
                 // Fill first, then draw the white labels on top (previously the fill covered the labels).
                 rendererContext.cgContext.setFillColor(Brand.markInk.cgColor)
                 rendererContext.cgContext.fill(CGRect(x: left, y: y, width: width, height: 26))
-                let labels = ["№", "Работы и материалы", "Ед.", "Кол-во", "Материалы", "Работы", "Всего"]
+                let labels = ["№", "Работы и материалы", "Ед.", "Кол-во", "Материалы", "Работы", "Всего"].map(\.tr)
                 for index in labels.indices { text(labels[index], CGRect(x: columnsX[index] + 2, y: y + 8, width: columnsWidth[index] - 4, height: 14), UIFont.systemFont(ofSize: 7, weight: .bold), .white, index == 1 ? .left : .center) }
                 y += 26
             }
@@ -118,7 +149,7 @@ enum EstimatePDFRenderer {
 
             header(false)
             y += text(estimate.title.uppercased(), CGRect(x: left, y: y, width: width, height: 48), UIFont.boldSystemFont(ofSize: 18)) + 6
-            y += text("Объект: \(estimate.objectName)\nДата: \(Date().formatted(date: .long, time: .omitted))", CGRect(x: left, y: y, width: 380, height: 32), UIFont.systemFont(ofSize: 9), UIColor.darkGray) + 8
+            y += text(String(format: "Объект: %@".tr, estimate.objectName) + "\n" + String(format: "Дата: %@".tr, Date().formatted(date: .long, time: .omitted)), CGRect(x: left, y: y, width: 380, height: 32), UIFont.systemFont(ofSize: 9), UIColor.darkGray) + 8
             if !estimate.inputs.isEmpty { y += text(estimate.inputs.joined(separator: " · "), CGRect(x: left, y: y, width: width, height: 60), UIFont.systemFont(ofSize: 8.5), UIColor.darkGray) + 12 }
             tableHeader()
             for row in estimate.lines {
@@ -152,6 +183,11 @@ enum EstimatePDFRenderer {
                 text(money(item.1), CGRect(x: 445, y: y - (isTotal ? 1 : 0), width: 118, height: 18), UIFont.systemFont(ofSize: isTotal ? 12 : 8, weight: .bold), .black, .right)
                 y += isTotal ? 24 : 18
             }
+            if let furniture = estimate.furniture, furniture > 0 {
+                text("Мебель отдельно".tr, CGRect(x: 330, y: y - 4, width: 115, height: 18), UIFont.systemFont(ofSize: 8), UIColor.darkGray, .right)
+                text(money(furniture), CGRect(x: 445, y: y - 4, width: 118, height: 18), UIFont.systemFont(ofSize: 8, weight: .bold), .black, .right)
+                y += 18
+            }
             if !company.isEmpty, estimate.total != nil {
                 y += text(company, CGRect(x: 330, y: y - 4, width: 233, height: 28), UIFont.systemFont(ofSize: 8, weight: .semibold), UIColor.darkGray, .right)
             }
@@ -162,11 +198,11 @@ enum EstimatePDFRenderer {
             let box = CGRect(x: left, y: y, width: width, height: boxHeight)
             rendererContext.cgContext.setFillColor(UIColor(white: 0.95, alpha: 1).cgColor)
             rendererContext.cgContext.fill(box)
-            text("Как пользоваться сметой", CGRect(x: box.minX + 14, y: box.minY + 12, width: width - 28, height: 16), UIFont.boldSystemFont(ofSize: 10.5))
-            text("Покажите её 2–3 подрядчикам и сравните их цены с рыночной оценкой построчно. Объёмы перед закупкой перепроверьте по проекту.", CGRect(x: box.minX + 14, y: box.minY + 30, width: width - 28, height: 28), UIFont.systemFont(ofSize: 8), UIColor.darkGray)
+            text("Как пользоваться сметой".tr, CGRect(x: box.minX + 14, y: box.minY + 12, width: width - 28, height: 16), UIFont.boldSystemFont(ofSize: 10.5))
+            text("Покажите её 2–3 подрядчикам и сравните их цены с рыночной оценкой построчно. Объёмы перед закупкой перепроверьте по проекту.".tr, CGRect(x: box.minX + 14, y: box.minY + 30, width: width - 28, height: 28), UIFont.systemFont(ofSize: 8), UIColor.darkGray)
             y += boxHeight + 22
             if y + 20 > contentBottom { header(true) }
-            text("Заказчик ____________________    Исполнитель ____________________", CGRect(x: left, y: y, width: width, height: 20), UIFont.systemFont(ofSize: 8), UIColor.darkGray)
+            text("Заказчик".tr + " ____________________    " + "Исполнитель".tr + " ____________________", CGRect(x: left, y: y, width: width, height: 20), UIFont.systemFont(ofSize: 8), UIColor.darkGray)
             footer()
         }
         return url

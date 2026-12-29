@@ -28,7 +28,10 @@ enum MemberName {
     static var suggested: String {
         answer ?? ObjectPeople.cleanName(UserDefaults.standard.string(forKey: MaketUserName.key) ?? "")
     }
-    static func save(_ text: String) { UserDefaults.standard.set(ObjectPeople.cleanName(text), forKey: key) }
+    static func save(_ text: String) {
+        UserDefaults.standard.set(ObjectPeople.cleanName(text), forKey: key)
+        ShoppingBuyer.name = answer ?? ""
+    }
 }
 
 @MainActor enum ObjectSync {
@@ -70,7 +73,8 @@ enum MemberName {
     }
 
     /// `base` — другой сервер (ссылки могут жить на сервере ИИ), `install` — прежний номер установки удалённого аккаунта.
-    static func request(_ path: String, method: String, body: [String: Any]? = nil, query: [URLQueryItem] = [],
+    /// Не на главном потоке: объект с вариантами дизайна — мегабайты, экран на них замирал бы.
+    nonisolated static func request(_ path: String, method: String, body: [String: Any]? = nil, query: [URLQueryItem] = [],
                                     base: URL? = nil, install: String? = nil) async throws -> [String: Any] {
         guard let base = base ?? AIServerConfig.marketURL else { throw ClaudeError.api("Нет связи с сервером.") }
         var r = AIServerConfig.request(base, path, method: method, timeout: 60)
@@ -104,69 +108,61 @@ enum MemberName {
 
     /// Объект в JSON для сервера: без того, что по таблице SharedObject остаётся в телефоне. Из команды — только те, кого
     /// отметили «Видно участникам объекта», и без личных заметок; в задачах — без контактов исполнителей, которых не показали.
-    static func payload(_ w: ProjectWorkspace) throws -> Any {
+    /// В свой аккаунт (`.account`) команда и исполнители уходят целиком.
+    static func payload(_ w: ProjectWorkspace, _ kind: ObjectCopyKind = .code) async throws -> Any {
+        try await encode(w, kind, estimate: ObjectAccessCenter.shared.estimateToSend(w.id))
+    }
+
+    nonisolated private static func encode(_ w: ProjectWorkspace, _ copyKind: ObjectCopyKind, estimate: EstimateNote?) async throws -> Any {
         var copy = w
         copy.stampSpends()
         // Код домофона и у кого ключи — только на этом iPhone.
         copy.passport.entry = nil
-        if let team = copy.team {
-            // Отметка правки личного участника не уходит, вместо неё — «надгробие»: у соавтора участник, которого
-            // сделали личным, пропадает, а не возвращается общим при следующем слиянии (у себя он остаётся — merged).
-            var stamps = copy.stamps ?? [:]
-            var buried = copy.deletedIDs ?? [:]
-            for member in team where !member.shared {
-                let key = ProjectWorkspace.SyncKey.team + member.id.uuidString
-                if let stamp = stamps.removeValue(forKey: key) { buried[key] = max(buried[key] ?? .distantPast, stamp) }
-            }
-            copy.stamps = stamps.isEmpty ? nil : stamps
-            copy.deletedIDs = buried.isEmpty ? nil : buried
-            copy.team = team.filter(\.shared).map { member in
-                var shared = member
-                shared.note = nil
-                return shared
-            }
-        }
-        // Задачи: имя и контакты исполнителя уходят, только если это общий участник команды (или его нет в команде —
-        // тогда имя, но без телефона и Telegram).
-        let team = w.team ?? []
-        func digits(_ s: String?) -> String { String((s ?? "").filter(\.isNumber).suffix(10)) }
-        func handle(_ s: String?) -> String { (s ?? "").lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" } }
-        let sharedPhones = Set(team.filter(\.shared).map { digits($0.phone) }.filter { !$0.isEmpty })
-        let sharedHandles = Set(team.filter(\.shared).map { handle($0.telegram) }.filter { !$0.isEmpty })
-        let sharedNames = Set(team.filter(\.shared).map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
-        let privateNames = Set(team.filter { !$0.shared }.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
-        copy.tasks = copy.tasks.map { task in
-            var t = task
-            if !sharedPhones.contains(digits(t.assigneePhone)) { t.assigneePhone = nil }
-            if !sharedHandles.contains(handle(t.assigneeTelegram)) { t.assigneeTelegram = nil }
-            let name = t.assignee.trimmingCharacters(in: .whitespaces).lowercased()
-            if privateNames.contains(name) && !sharedNames.contains(name) { t.assignee = "" }
-            return t
-        }
-        guard var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(copy)) as? [String: Any] else { throw ClaudeError.badResponse }
+        // Уверенность в типе объекта каждый iPhone считает сам.
+        copy.passport.kindConfidence = nil
+        if copyKind == .code { copy.hidePrivatePeople() }
+        guard let data = StoreFiles.encode(copy), var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ClaudeError.badResponse }
         for field in SharedObject.kept { json[field] = json[field] is [Any] ? [Any]() : nil }
-        if let note = ObjectAccessCenter.shared.estimateToSend(w.id) { json[EstimateNote.field] = note.json }
+        // Порядок отметок в множестве случайный: без него тот же объект выглядел бы изменённым.
+        json["checklistDone"] = copy.checklistDone.sorted()
+        if let estimate { json[EstimateNote.field] = estimate.json }
+        json[ObjectCopyKind.field] = copyKind.rawValue
         return json
     }
-    static func decode(_ any: Any?) -> ProjectWorkspace? {
+    nonisolated static func decode(_ any: Any?) async -> ProjectWorkspace? {
         guard let any, let data = try? JSONSerialization.data(withJSONObject: any) else { return nil }
         return try? JSONDecoder().decode(ProjectWorkspace.self, from: data)
     }
 
     /// Слить правки: у каждой позиции побеждает более поздняя правка, удаление новее правки убирает позицию
-    /// (`ProjectWorkspace.merged`). Фото и личные участники команды остаются свои.
-    static func merge(local: ProjectWorkspace, remote: ProjectWorkspace) -> ProjectWorkspace {
-        ProjectWorkspace.merged(local: local, remote: remote)
+    /// (`ProjectWorkspace.merged`). Фото и личные участники команды остаются свои, а в копии из своего аккаунта люди все.
+    /// Из аккаунта она или по коду, написано в самом ответе (`json`).
+    static func merge(local: ProjectWorkspace, remote: ProjectWorkspace, json: Any? = nil) -> ProjectWorkspace {
+        ProjectWorkspace.merged(local: local, remote: remote, own: ObjectCopyKind.read(json) == .account)
     }
 
     static func share(_ id: UUID, store: AppStore) async throws -> String {
+        store.signSpends(of: id)
         guard let w = store.workspaceSnapshot(id) else { throw ClaudeError.api("Объект не найден.") }
-        let taken = Date()
-        let json = try await request("v1/objects", method: "POST", body: named(["workspace": try payload(w)]))
+        let json = try await request("v1/objects", method: "POST", body: named(["workspace": try await payload(w)]))
         guard let code = json["code"] as? String else { throw ClaudeError.badResponse }
-        remember(id, code: code, version: json["version"] as? Int ?? 1, sent: taken)
-        ObjectAccessCenter.shared.entered(id, code: code, owner: true, answer: json)
-        return code
+        // Под кодом могла уже лежать копия из аккаунта, со всей командой. Код показываем, когда её сменила обычная.
+        var version = 0
+        for _ in 0..<4 {
+            guard let local = store.workspaceSnapshot(id) else { throw ClaudeError.api("Объект не найден.") }
+            let taken = Date()
+            let answer = try await request("v1/objects/\(code)", method: "PUT", body: named(["baseVersion": version, "workspace": try await payload(local)]))
+            version = answer["version"] as? Int ?? version
+            guard answer["conflict"] as? Bool == true else {
+                remember(id, code: code, version: version, sent: taken)
+                ObjectAccessCenter.shared.entered(id, code: code, owner: true, answer: json)
+                return code
+            }
+            guard let other = await decode(answer["workspace"]) else { throw ObjectRefusal(refusal: .other, message: unreadable) }
+            store.replaceWorkspace(merge(local: store.workspaceSnapshot(id) ?? local, remote: other, json: answer["workspace"]))
+            ObjectAccessCenter.shared.heard(EstimateNote.read(answer["workspace"]), object: id)
+        }
+        throw ObjectRefusal(refusal: .busy, message: AIErrorText.generic(0))
     }
 
     /// Имя едет вместе с кодом и правками, если человек его назвал: прежний сервер лишнее поле просто не заметит.
@@ -179,7 +175,7 @@ enum MemberName {
     static func join(_ code: String, store: AppStore, opens: Bool = true) async throws {
         let entered = code.uppercased().filter { $0.isLetter || $0.isNumber }
         let json = try await request("v1/objects/\(entered)", method: "GET")
-        guard let remote = decode(json["workspace"]) else { throw ClaudeError.badResponse }
+        guard let remote = await decode(json["workspace"]) else { throw ClaudeError.badResponse }
         // Ввели прежний код — сервер называет нынешний.
         let clean = json["code"] as? String ?? entered
         let owner = json["owner"] as? Bool ?? false
@@ -188,10 +184,11 @@ enum MemberName {
             let link = try await connection(remote.id, entered: clean)
             // Пока спрашивали сервер, здесь могли что-то поправить — дальше без ожиданий, с тем, что есть сейчас.
             guard let local = store.workspaceSnapshot(remote.id) else { throw ClaudeError.api("Объект не найден.") }
-            switch ObjectPeople.entrance(exists: true, connected: link.connected, entered: clean, current: link.current, changed: unsent(local, remote)) {
+            // Хозяин вернулся в свой аккаунт: что он поправил, пока был вне его, — такие же его правки.
+            switch ObjectPeople.entrance(exists: true, connected: link.connected ?? (owner ? clean : nil), entered: clean, current: link.current, changed: unsent(local, remote)) {
             case .open, .merge:
                 sent = nil
-                store.replaceWorkspace(merge(local: local, remote: remote))
+                store.replaceWorkspace(merge(local: local, remote: remote, json: json["workspace"]))
             case .adopt(let keepCopy):
                 if keepCopy { try await keepOwnCopy(remote.id, store: store) }
                 store.replaceWorkspace(adopted(remote, keeping: store.workspaceSnapshot(remote.id) ?? local))
@@ -262,6 +259,8 @@ enum MemberName {
         do {
             try await exchange(id, store: store)
         } catch let error as ObjectRefusal {
+            // Из аккаунта вышли на другом телефоне: объект не закрывали, а гостем в него возвращаться незачем.
+            if error.refusal.lost != nil || error.refusal == .notMember, await !LoginCenter.shared.trustsGone() { throw error }
             if error.refusal == .notMember, let code = code(id) {
                 // Код верный, а нас среди участников нет: iPhone новый, номер установки сменился. Входим заново — один раз.
                 do {
@@ -284,15 +283,15 @@ enum MemberName {
             let taken = Date()
             // Эти правки уже уходят — отдельной отправки для них не нужно.
             pending.removeValue(forKey: id)?.cancel()
-            let json = try await request("v1/objects/\(code)", method: "PUT", body: named(["baseVersion": version(id), "workspace": try payload(local)]))
+            let json = try await request("v1/objects/\(code)", method: "PUT", body: named(["baseVersion": version(id), "workspace": try await payload(local)]))
+            let conflict = json["conflict"] as? Bool == true, remote = conflict ? await decode(json["workspace"]) : nil
             // Пока шёл запрос, доступ могли закрыть с этого же iPhone.
             guard self.code(id) != nil else { return }
             let now = json["code"] as? String ?? code
-            if json["conflict"] as? Bool == true, let remote = decode(json["workspace"]) {
+            if conflict {
+                guard let remote else { throw ObjectRefusal(refusal: .other, message: unreadable) }
                 // Пока шёл запрос, здесь могли что-то поправить — сливаем с тем, что есть сейчас, а не с отправленным.
-                let current = store.workspaceSnapshot(id) ?? local
-                store.replaceWorkspace(merge(local: current, remote: remote))
-                ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: id)
+                accept(json, remote, into: store.workspaceSnapshot(id) ?? local, store: store)
                 remember(id, code: now, version: json["version"] as? Int ?? 0)
                 continue
             }
@@ -301,6 +300,17 @@ enum MemberName {
         }
     }
 
+    /// Правки других — в объект, а что поменяли и как было — в ленту «Кто что делал».
+    private static func accept(_ json: [String: Any], _ remote: ProjectWorkspace, into current: ProjectWorkspace, store: AppStore) {
+        let merged = merge(local: current, remote: remote, json: json["workspace"])
+        store.replaceWorkspace(merged)
+        SharedChangesLog.shared.add(SharedChange.find(before: current, after: merged, log: AccessEdit.read(json) ?? []), object: current.id)
+        ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: current.id)
+    }
+
+    /// Чужой объект не прочитался: своим поверх него не пишем.
+    static var unreadable: String { "Объект правили в более новой версии. Обновите приложение в App Store.".tr }
+
     // MARK: Само, без кнопки
 
     private static var busy = Set<UUID>()
@@ -308,7 +318,8 @@ enum MemberName {
     private static var pending: [UUID: Task<Void, Never>] = [:]
 
     /// Обменяться правками общего объекта (nil — открытого). Без `force` — не чаще раза в минуту. Нет связи — молча:
-    /// всё сохранено на iPhone и уйдёт в следующий раз. Заодно — закрыть то, что не закрылось без связи.
+    /// всё сохранено на iPhone и уйдёт само (`sendWaiting`); другую причину скажет «Кто видит объект». Заодно — закрыть то, что не
+    /// закрылось без связи.
     static func refresh(_ store: AppStore, object: UUID? = nil, force: Bool = false) async {
         guard !ScreenshotMode.active else { return }
         ObjectAccessCenter.shared.resume(store)
@@ -316,7 +327,64 @@ enum MemberName {
         if !force, let last = syncedAt(id), Date().timeIntervalSince(last) < 60 { return }
         busy.insert(id)
         defer { busy.remove(id) }
-        try? await sync(id, store: store)
+        do {
+            try await sync(id, store: store)
+            ObjectAccessCenter.shared.stuck[id] = nil
+        } catch {
+            if Task.isCancelled {
+                // Экран закрыли посреди обмена: недосланное отправим сами.
+                if waits(id, store) { sendLater(id, store) }
+                return
+            }
+            let refusal = (error as? ObjectRefusal)?.refusal, told = exchanges(id) && AppNetwork.shared.online
+            ObjectAccessCenter.shared.stuck[id] = told ? (refusal == .tooBig ? "Объект стал слишком большим. Удалите лишние варианты дизайна.".tr : error.localizedDescription) : nil
+            // Связь есть, а сервер занят: событие «связь вернулась» не придёт — повторим сами.
+            if told, refusal == .busy { sendLater(id, store, after: 60) }
+        }
+    }
+
+    /// Правки, которые не дошли до сервера — не было связи или приложение закрыли, — отправить, какой бы объект ни был открыт.
+    static func sendWaiting(_ store: AppStore) async {
+        for id in store.projectWorkspaces.map(\.id) where waits(id, store) { await refresh(store, object: id, force: true) }
+    }
+
+    private static func waits(_ id: UUID, _ store: AppStore) -> Bool {
+        guard exchanges(id), let sent = sentAt(id), let object = store.projectWorkspaces.first(where: { $0.id == id }) else { return false }
+        // Часы второго телефона могут спешить: его отметки из будущего — не наши правки.
+        let now = Date()
+        return [object.stamps, object.deletedIDs].contains { ($0 ?? [:]).values.contains { $0 > sent && $0 <= now } }
+    }
+
+    /// Экран, где ждут правок второго («Закупка» в магазине), спрашивает часто: поменялось ли, сервер отвечает двумя словами, а сам
+    /// объект едет, только когда есть что показать. Своё ещё не ушло — обычный обмен.
+    static func look(_ store: AppStore, object id: UUID) async {
+        guard !ScreenshotMode.active, exchanges(id), !busy.contains(id), let code = code(id) else { return }
+        guard pending[id] == nil else { return await refresh(store, object: id, force: true) }
+        busy.insert(id)
+        do {
+            let known = version(id)
+            let json = try await request("v1/objects/\(code)", method: "GET", query: [URLQueryItem(name: "since", value: String(known))])
+            busy.remove(id)
+            guard self.code(id) != nil, let next = json["version"] as? Int, next != known, let remote = await decode(json["workspace"]), let local = store.workspaceSnapshot(id) else { return }
+            accept(json, remote, into: local, store: store)
+            remember(id, code: json["code"] as? String ?? code, version: next)
+        } catch {
+            busy.remove(id)
+            // Доступ закрыли или сменили код — разберётся обычный обмен; связи нет — спросим в следующий раз.
+            if let error = error as? ObjectRefusal, error.refusal != .busy { await refresh(store, object: id, force: true) }
+        }
+    }
+
+    /// Выходят из аккаунта: досказать закрытия и отправить правки всех общих объектов — потом доступа к ним уже не будет.
+    static func sendAll(_ store: AppStore) async {
+        await ObjectAccessCenter.shared.finish()
+        for id in store.projectWorkspaces.map(\.id) where exchanges(id) { await refresh(store, object: id, force: true) }
+    }
+
+    /// Объект больше не общий: недосланная правка никуда не уйдёт.
+    fileprivate static func forgetCode(_ id: UUID) {
+        pending.removeValue(forKey: id)?.cancel()
+        remember(id, code: nil, version: 0)
     }
 
     /// Общий ли объект и не закрываем ли мы его прямо сейчас: после «Закрыть доступ» новые правки уже не уходят.
@@ -324,16 +392,16 @@ enum MemberName {
         code(id) != nil && ObjectAccessCenter.shared.book.waitingForAll(id) == nil
     }
 
-    /// Здесь что‑то поправили: отправить, когда человек остановится (15 секунд без новых правок).
-    static func changed(_ store: AppStore) {
-        guard !ScreenshotMode.active, let id = store.activeProjectID else { return }
+    /// Объект (nil — открытый) поправили: отправить, когда человек остановится (15 секунд без новых правок).
+    static func changed(_ store: AppStore, object: UUID? = nil) {
+        guard !ScreenshotMode.active, let id = object ?? store.activeProjectID else { return }
         if exchanges(id) { sendLater(id, store) } else { ObjectKeeper.shared.changed(store) }
     }
 
-    private static func sendLater(_ id: UUID, _ store: AppStore) {
+    private static func sendLater(_ id: UUID, _ store: AppStore, after seconds: Double = 15) {
         pending[id]?.cancel()
         pending[id] = Task { @MainActor [weak store] in
-            try? await Task.sleep(for: .seconds(15))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, let store else { return }
             pending[id] = nil
             // Обмен ещё идёт и этой правки мог не захватить — отправим следом.
@@ -343,7 +411,7 @@ enum MemberName {
 
     /// Уходят из приложения: недосланное и недозакрытое — сейчас, пока iOS даёт на это время.
     static func leaving(_ store: AppStore) {
-        let waiting = Array(pending.keys)
+        let waiting = store.projectWorkspaces.map(\.id).filter { pending[$0] != nil || waits($0, store) }
         guard !waiting.isEmpty || ObjectAccessCenter.shared.hasWork || ObjectKeeper.shared.hasWork else { return }
         for id in waiting { pending.removeValue(forKey: id)?.cancel() }
         var task = UIBackgroundTaskIdentifier.invalid
@@ -395,6 +463,14 @@ enum MemberName {
         guard code(id) != nil || ObjectAccessCenter.shared.mayBeOpen(id) else { return }
         closeDeleted(id, name: name)
         remember(id, code: nil, version: 0)
+        UserDefaults.standard.set(true, forKey: "objectShareClosed.\(id.uuidString)")
+    }
+
+    /// Объект вернули из «Удалённого»: был ли он открыт другим. Спрашивают один раз — чтобы сказать об этом.
+    static func takeClosed(_ id: UUID) -> Bool {
+        let key = "objectShareClosed.\(id.uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        return UserDefaults.standard.bool(forKey: key)
     }
 
     /// Аккаунт удаляют: закрыть всё, что открывала эта установка. Номер установки сотрётся при следующем запуске вместе с
@@ -434,10 +510,12 @@ private struct AccessFarewell: Codable {
     @Published private(set) var loading = Set<UUID>()
     /// Почему список не обновился: показанное — прежнее.
     @Published private(set) var trouble: [UUID: String] = [:]
+    /// Почему правки объекта не уходят, хотя связь есть; уже переведено.
+    @Published fileprivate(set) var stuck: [UUID: String] = [:]
     /// Закрывается прямо сейчас.
     @Published private(set) var sending = Set<UUID>()
-    /// Закрыть не вышло: сервер отказал. Текст — человеку.
-    @Published var refused: String?
+    /// Закрыть не вышло: сервер отказал. Каждый объект — о своём; текст — человеку.
+    @Published var refused: [UUID: String] = [:]
 
     private static let key = "objectAccess.book"
     private var readings: [UUID: Task<Void, Never>] = [:]
@@ -465,6 +543,8 @@ private struct AccessFarewell: Codable {
     func lost(_ object: UUID) -> LostAccess? { book.lost[object.uuidString] }
     /// Код объекта (на снимках экрана — из примера).
     func code(_ object: UUID) -> String? { ScreenshotMode.active ? list(object)?.code : ObjectSync.code(object) }
+    /// Объекты, доступ к которым закроется, как только ответит сервер.
+    var closingCodes: Set<String> { Set(book.closings.filter { $0.kind == .everyone || $0.kind == .leave }.compactMap(\.code)) }
     /// Есть что досказать серверу.
     var hasWork: Bool { !book.closings.isEmpty || AccessFarewell.current != nil }
 
@@ -504,6 +584,7 @@ private struct AccessFarewell: Codable {
         loading.insert(object)
         let reading = Task {
             // Сначала недозакрытое: человек открыл список или потянул его вниз как раз за этим.
+            closeDue()
             await work()
             // Доступ закончился, номер установки сменился, список поменялся здесь же — читаем ещё раз, но не бесконечно.
             for _ in 0..<3 {
@@ -611,9 +692,7 @@ private struct AccessFarewell: Codable {
             }
         }
         list.linksKnown = known
-        list.links = ObjectPeople.links(links, of: object) { id in
-            UserDefaults.standard.string(forKey: "tenderObject.\(id)").flatMap(UUID.init(uuidString:))
-        }
+        list.links = ObjectPeople.links(links, of: object) { TenderCenter.shared.object(ofRequest: $0) }
         list.unsignedUntil = unsigned
     }
 
@@ -644,7 +723,7 @@ private struct AccessFarewell: Codable {
     }
 
     /// Запись пришла с объектом. Её нет — объект последним правило приложение прежней версии: помним прежнюю.
-    fileprivate func heard(_ note: EstimateNote?, object: UUID) {
+    func heard(_ note: EstimateNote?, object: UUID) {
         guard let note else { return }
         update { $0.estimates[object.uuidString] = note }
     }
@@ -683,6 +762,58 @@ private struct AccessFarewell: Codable {
         update { $0.lists[object.uuidString] = next }
     }
 
+    // MARK: Доступ на время
+
+    /// «До пятницы»: в названный день сервер закроет доступ сам (`server` — какой день у него записан); прежний сервер так не
+    /// умеет — тогда закроет этот iPhone, когда приложение откроют, и об этом говорит экран.
+    enum TermResult: Equatable { case server(Date?), phone }
+
+    func limit(_ person: ObjectPerson, until: Date?, in object: UUID) async throws -> TermResult {
+        guard let code = ObjectSync.code(object) else { throw ClaudeError.api("Объект не найден.") }
+        let body: [String: Any] = ["person": person.id, "until": AccessTerm.text(until) ?? NSNull()]
+        do {
+            apply(try await ObjectSync.request("v1/objects/\(code)/until", method: "POST", body: body), to: object)
+            update { $0.keep(nil, target: person.id) }
+            return .server(until)
+        } catch let error as ObjectRefusal where error.refusal == .notSupported {
+            keep(until, kind: .person, target: person.id, title: person.shownName, host: nil, object: object)
+            return .phone
+        }
+    }
+
+    func limit(_ link: OpenLink, until: Date?, in object: UUID) async throws -> TermResult {
+        var body: [String: Any] = ["key": link.key, "object": object.uuidString, "until": AccessTerm.text(until) ?? NSNull()]
+        if let code = ObjectSync.code(object) { body["code"] = code }
+        do {
+            let json = try await ObjectSync.request("v1/share/links/until", method: "POST", body: body, base: link.host.flatMap(URL.init(string:)))
+            let real = ObjectPeople.date(json["until"])
+            update { book in
+                book.keep(nil, target: link.key)
+                guard let at = book.lists[object.uuidString]?.links.firstIndex(where: { $0.key == link.key }) else { return }
+                book.lists[object.uuidString]?.links[at].until = real
+            }
+            return .server(real)
+        } catch let error as ObjectRefusal where error.refusal == .notSupported {
+            keep(until, kind: .link, target: link.key, title: link.name, host: link.host, object: object)
+            return .phone
+        }
+    }
+
+    private func keep(_ until: Date?, kind: AccessClosing.Kind, target: String, title: String, host: String?, object: UUID) {
+        update { $0.keep(until.map { LocalTerm(kind: kind, target: target, object: object, title: title, host: host, until: $0) }, target: target) }
+    }
+
+    /// Срок, который соблюдает этот iPhone.
+    func localTerm(_ target: String) -> Date? { book.terms.first { $0.target == target }?.until }
+
+    /// Дни вышли — закрыть: в ту же очередь, что и рукой.
+    private func closeDue() {
+        guard book.terms.contains(where: { $0.until <= Date() }) else { return }
+        var over: [AccessClosing] = []
+        update { over = $0.due() }
+        place(over)
+    }
+
     // MARK: Закрыть
 
     /// Закрыть доступ всем (хозяин) или выйти (участник) — что поставить в очередь. Запрос цен, у которого объект помнит
@@ -711,7 +842,7 @@ private struct AccessFarewell: Codable {
     @discardableResult
     func close(_ closings: [AccessClosing]) async -> ClosingResult {
         guard let asked = place(closings) else { return .done }
-        refused = nil
+        closings.compactMap(\.object).forEach { refused[$0] = nil }
         await work()
         if book.closings.contains(where: { $0.id == asked.id }) { return .wait }
         return declined.remove(asked.id) == nil ? .done : .refused
@@ -785,7 +916,7 @@ private struct AccessFarewell: Codable {
             return .done
         } catch let error as ObjectRefusal {
             let result = ObjectPeople.result(closing.kind, error.refusal)
-            if result == .refused { refused = error.message }
+            if result == .refused, let object = closing.object { refused[object] = error.message }
             return result
         } catch {
             return .wait
@@ -814,6 +945,30 @@ private struct AccessFarewell: Codable {
             book.lost[object.uuidString] = nil
             if let sent { book.parted[object.uuidString] = sent }
         }
+    }
+
+    /// Вышли из аккаунта: в общих объектах был он, а не этот iPhone, и по коду сюда больше ничего не приходит. Объекты остаются своими,
+    /// а с входом аккаунт вернёт их сам (`ObjectKeeper`).
+    func leftAccount(_ store: AppStore) {
+        for id in store.projectWorkspaces.map(\.id) where ObjectSync.code(id) != nil {
+            let sent = ObjectSync.sentAt(id)
+            ObjectSync.forgetCode(id)
+            update { book in
+                book.lists[id.uuidString] = nil
+                if let sent { book.parted[id.uuidString] = sent }
+            }
+        }
+    }
+
+    /// Копии объектов в аккаунте снова нужны (объект вернули, хранение включили): их закрытия, которые ещё не ушли, снять, а то, что уже
+    /// уходит, — дождаться. true — какая‑то копия тем временем закрылась.
+    func spare(_ codes: Set<String>) async -> Bool {
+        let copies = book.closings.filter { $0.object == nil && $0.code.map(codes.contains) == true }
+        guard !copies.isEmpty else { return false }
+        let late = copies.contains { sending.contains($0.id) }
+        copies.forEach(keepOpen)
+        if late { await running?.value }
+        return late
     }
 
     /// Не вышло сейчас — ещё раз через полминуты, пока приложение открыто; дальше — при входе и когда вернётся связь.
@@ -847,6 +1002,7 @@ private struct AccessFarewell: Codable {
 
     /// Досказать серверу: очередь закрытий и просьба удалённого аккаунта.
     func finish(anew: Bool = false) async {
+        closeDue()
         await work(anew: anew)
         await sayFarewell()
     }
@@ -867,7 +1023,9 @@ private struct AccessFarewell: Codable {
             $0.lost[object.uuidString] = nil
             $0.parted[object.uuidString] = nil
             $0.estimates[object.uuidString] = nil
+            $0.terms.removeAll { $0.object == object }
         }
+        SharedChangesLog.shared.forget(object)
     }
 
     func closeDeleted(code: String) async {
@@ -953,10 +1111,9 @@ private struct AccessFarewell: Codable {
 
     #if DEBUG
     /// Снимок экрана: показать готовое состояние, ничего не спрашивая у сервера и не сохраняя.
-    func show(_ sample: AccessBook, trouble: [UUID: String] = [:], refused: String? = nil) {
+    func show(_ sample: AccessBook, trouble: [UUID: String] = [:]) {
         book = sample
         self.trouble = trouble
-        self.refused = refused
     }
     #endif
 }

@@ -10,6 +10,14 @@ struct FinishChoice: Sendable {
     var ceiling: SIMD3<Float>?
     /// Текстура пола из `FinishSwatches` (texture-<id>.jpg).
     var floor: String?
+    /// Плитка, камень или обои на стены: текстура так же, как у пола; метры на повтор и размер одной плитки — для швов.
+    var wallTexture: WallTexture?
+    struct WallTexture: Sendable, Equatable {
+        var id: String
+        var span: Double
+        /// Одна плитка, м; нет — швов не рисуем (обои, штукатурка, рисунок со своими швами).
+        var tile: SIMD2<Double>? = nil
+    }
     /// Угол обзора снимка по длинной стороне кадра, градусы (основная камера телефона ≈ 65–70°).
     var hfov: Float = 68
 
@@ -29,7 +37,7 @@ enum FinishEngine {
             switch self {
             case .photo: return "Не удалось открыть фото.".tr
             case .nothing: return "На фото не нашлось стен, пола или потолка. Снимите комнату с порога, чтобы они были видны.".tr
-            case .floorMaterial: return "Материал пола не найден на iPhone — выберите другой или добавьте его фото заново.".tr
+            case .floorMaterial: return "Материал не найден на iPhone — выберите другой или добавьте его фото заново.".tr
             }
         }
     }
@@ -46,36 +54,49 @@ enum FinishEngine {
     }
 
     /// Что нашлось на фото (для подсказки, если чего‑то нет).
-    struct Found: Sendable { var walls = false, floor = false, ceiling = false }
+    struct Found: Sendable {
+        var walls = false, floor = false, ceiling = false
+        /// Сколько метров стен видно на фото (по плитке в настоящем размере); nil — не мерили.
+        var wallLength: Double?
+    }
 
-    /// Фото → фото с новой отделкой. progress — доля и что сейчас происходит.
-    static func apply(_ photo: UIImage, choice: FinishChoice, maxSide: CGFloat = 1400,
-                      progress: @escaping @MainActor (Double, String) -> Void) async throws -> (image: UIImage, found: Found) {
-        guard let cg = photo.uprightCGImage(maxSide: maxSide) else { throw Failure.photo }
-        await progress(0.12, "Нейросеть находит стены, пол и потолок".tr)
-        let segmentation = try await OnDeviceVision.shared.segment(cg)
+    /// Что нейросети увидели на снимке. Один раз на фото: дальше цвет и плитка меняются сразу.
+    struct Seen: @unchecked Sendable {
+        let segmentation: (width: Int, height: Int, labels: [Int32])
         var depth: VisionGrid?
-        if choice.floor != nil {
-            await progress(0.35, "Определяем перспективу пола".tr)
-            depth = try? await OnDeviceVision.shared.depth(cg)
+    }
+
+    /// Разобрать фото: где стены, пол, потолок и какая у комнаты глубина.
+    static func look(_ photo: UIImage) async throws -> Seen {
+        guard let cg = photo.uprightCGImage(maxSide: 1400) else { throw Failure.photo }
+        let segmentation = try await OnDeviceVision.shared.segment(cg)
+        return Seen(segmentation: segmentation, depth: try? await OnDeviceVision.shared.depth(cg))
+    }
+
+    /// Фото → фото с новой отделкой. `seen` — уже разобранное фото; `maxSide` меньше — быстрый черновик, пока считается чистовой.
+    static func apply(_ photo: UIImage, choice: FinishChoice, seen given: Seen? = nil, maxSide: CGFloat = 1400) async throws -> (image: UIImage, found: Found) {
+        guard let cg = photo.uprightCGImage(maxSide: maxSide) else { throw Failure.photo }
+        let seen: Seen
+        if let given { seen = given } else { seen = try await look(photo) }
+        func texture(_ id: String?) -> CGImage? {
+            id.flatMap { id in UserMaterialFiles.squared(id)?.cgImage ?? Bundle.main.url(forResource: "texture-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path)?.cgImage } }
         }
-        await progress(0.55, "Кладём отделку с вашим светом и тенями".tr)
-        let texture = choice.floor.flatMap { id in
-            UserMaterialFiles.image(id)?.cgImage ?? Bundle.main.url(forResource: "texture-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
+        let floor = texture(choice.floor), wall = texture(choice.wallTexture?.id)
+        // Свой материал удалён — понятная причина, а не «на фото нет пола» и не молча пропущенный пол.
+        if choice.floor != nil && floor == nil || choice.wallTexture != nil && wall == nil { throw Failure.floorMaterial }
+        let work = Task.detached(priority: .userInitiated) {
+            try FinishEngine.render(cg, segmentation: seen.segmentation, depth: seen.depth, choice: choice, floorTexture: floor, wallTexture: wall)
         }
-        // Свой материал пола удалён — понятная причина, а не «на фото нет пола» и не молча пропущенный пол.
-        if choice.floor != nil, texture == nil { throw Failure.floorMaterial }
-        let result = try await Task.detached(priority: .userInitiated) {
-            try FinishEngine.render(cg, segmentation: segmentation, depth: depth, choice: choice, floorTexture: texture)
-        }.value
-        await progress(1, "Готово".tr)
+        // Выбрали другой образец — этот расчёт бросаем, а не доводим до конца.
+        let result = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        try Task.checkCancellation()
         return (UIImage(cgImage: result.image), result.found)
     }
 
     // MARK: Расчёт (фоновый поток)
 
     static func render(_ cg: CGImage, segmentation: (width: Int, height: Int, labels: [Int32]), depth: VisionGrid?,
-                       choice: FinishChoice, floorTexture: CGImage?) throws -> (image: CGImage, found: Found) {
+                       choice: FinishChoice, floorTexture: CGImage?, wallTexture: CGImage? = nil) throws -> (image: CGImage, found: Found) {
         let w = cg.width, h = cg.height, n = w * h
         guard var bytes = rgba(cg) else { throw Failure.photo }
         let lut = linearLUT
@@ -102,10 +123,12 @@ enum FinishEngine {
         found.floor = floorRaw.reduce(0, +) > minimum
         found.ceiling = ceilingRaw.reduce(0, +) > minimum
         let wantsWalls = choice.wall != nil && found.walls
+        let wantsTiles = choice.wallTexture != nil && wallTexture != nil && found.walls
         let wantsFloor = choice.floor != nil && found.floor && floorTexture != nil
         let wantsCeiling = choice.ceiling != nil && found.ceiling
-        guard wantsWalls || wantsFloor || wantsCeiling else { throw Failure.nothing }
+        guard wantsWalls || wantsTiles || wantsFloor || wantsCeiling else { throw Failure.nothing }
 
+        try Task.checkCancellation()
         // Яркость стен — подсказка, сколько света в комнате (для пола).
         var wallRef: Float?
         var wallMask: [Float]?
@@ -119,9 +142,13 @@ enum FinishEngine {
             m = clamp(blur(m, w, h, sigma: 1.2))
             layFloor(&r, &g, &b, lum: lum, mask: m, w: w, h: h, depth: depth, choice: choice, texture: floorTexture, wallRef: wallRef, k: k)
         }
-        if wantsWalls, let target = choice.wall, let m = wallMask {
+        try Task.checkCancellation()
+        if wantsTiles, let tiles = choice.wallTexture, let wallTexture, let m = wallMask {
+            found.wallLength = layWall(&r, &g, &b, lum: lum, mask: m, floor: floorRaw, w: w, h: h, depth: depth, choice: choice, tiles: tiles, texture: wallTexture, k: k)
+        } else if wantsWalls, let target = choice.wall, let m = wallMask {
             paint(&r, &g, &b, lum: lum, mask: m, target: target, guide: guide, w: w, h: h, k: k)
         }
+        try Task.checkCancellation()
         if wantsCeiling, let target = choice.ceiling {
             let m = clamp(guided(guide, ceilingRaw, w, h, r: radius(6), eps: 1e-3))
             paint(&r, &g, &b, lum: lum, mask: m, target: target, guide: guide, w: w, h: h, k: k)
@@ -246,15 +273,8 @@ enum FinishEngine {
         return (labels, merged.count)
     }
 
-    // MARK: Пол в перспективе
-
-    /// Плоскость пола: горизонт — по глубине пола (ближе к низу кадра — ближе к камере), не ниже видимого пола;
-    /// дальше — точное пересечение луча камеры с полом. Доски идут «вглубь» комнаты.
-    static func layFloor(_ r: inout [Float], _ g: inout [Float], _ b: inout [Float], lum: [Float], mask raw: [Float],
-                         w: Int, h: Int, depth: VisionGrid?, choice: FinishChoice, texture: CGImage, wallRef: Float?, k: Float) {
-        guard let id = choice.floor, let span = spans[id] ?? UserMaterialFiles.span(id) else { return }
-        let n = w * h
-        let mask = keepLights(raw, lum: lum)
+    /// Где на снимке уровень глаз (горизонт) и насколько завален телефон: по глубине видимого пола. nil — пола почти нет.
+    static func horizonLine(mask: [Float], w: Int, h: Int, depth: VisionGrid?) -> (horizon: Float, slope: Float)? {
         // Верхний край пола: горизонт обязан быть выше.
         var top = h
         for y in 0..<h {
@@ -262,9 +282,7 @@ enum FinishEngine {
             for x in stride(from: 0, to: w, by: 2) where mask[y * w + x] > 0.6 { count += 1 }
             if count > max(3, w / 80) { top = y; break }
         }
-        guard top < h - 2 else { return }
-        // Угол объектива задан по длинной стороне кадра: у вертикального фото по ширине он уже.
-        let f = Float(max(w, h)) / 2 / tanf(choice.hfov * .pi / 360)
+        guard top < h - 2 else { return nil }
         let cx = Float(w) / 2
         var horizon = Float(h) * 0.5, slope: Float = 0
         if let depth {
@@ -288,6 +306,74 @@ enum FinishEngine {
         }
         horizon = min(max(horizon, Float(h) * 0.28), Float(h) * 0.62)
         horizon = min(horizon, Float(top) - Float(h) * 0.03)
+        return (horizon, slope)
+    }
+
+    // MARK: Стена плиткой в настоящем размере
+
+    /// Плитка, камень или обои на видимых стенах: ряды идут от пола, рисунок уходит вдаль вместе со стеной, свет и тени снимка
+    /// остаются. Возвращает, сколько метров стен видно; nil — пола не видно и размер взять неоткуда (рисунок лежит примерно).
+    static func layWall(_ r: inout [Float], _ g: inout [Float], _ b: inout [Float], lum: [Float], mask raw: [Float], floor: [Float],
+                        w: Int, h: Int, depth: VisionGrid?, choice: FinishChoice, tiles: FinishChoice.WallTexture, texture: CGImage, k: Float) -> Double? {
+        guard let levels = mipmaps(texture), let ref = median(lum, where: raw, above: 0.6).map({ max($0, 1e-4) }) else { return nil }
+        let mask = keepLights(raw, lum: lum)
+        let focal = Double(max(w, h)) / 2 / tan(Double(choice.hfov) * .pi / 360)
+        let level = horizonLine(mask: floor, w: w, h: h, depth: depth)
+        let horizon = Double(level?.horizon ?? Float(h) * 0.5)
+        let planes = depth.flatMap { depth in
+            WallPlanes.find(width: w, height: h, wall: raw, floor: level == nil ? [Float](repeating: 0, count: w * h) : floor,
+                            near: { u, v in Double(depth.sample(Float(u), Float(v))) }, focal: focal, horizon: horizon)
+        }
+        // Размер взять неоткуда — считаем, что стена прямо перед нами в трёх метрах.
+        let flat = WallPlanes(pieces: [.init(from: 0, to: w - 1, slope: 0, base: 1.0 / 3)], focal: focal, centre: Double(w) / 2, horizon: horizon)
+        let used = planes ?? flat
+        // Крупный свет и тени снимка; мелкий рисунок старых обоев не проступает.
+        var s = [Float](repeating: 0, count: w * h), hard = s
+        for i in 0..<(w * h) { s[i] = lum[i] / ref; hard[i] = raw[i] > 0.5 ? 1 : 0 }
+        let soft = blur(zip(s, hard).map { $0 * $1 }, w, h, sigma: 12 * k), weight = blur(hard, w, h, sigma: 12 * k)
+        let light = min(1.5, max(0.45, sqrtf(ref / 0.6)))
+        let size0 = Double(levels[0].size), span = max(0.05, tiles.span)
+        for x in 0..<w {
+            // Вдоль стены всё зависит только от столбца.
+            guard let low = used.place(Double(x), horizon) else { continue }
+            let along = low.along, metre = low.size
+            let lod = Float(min(Double(levels.count - 1), max(0, log2(max(metre / span * size0, 1e-6)) - 0.35)))
+            // Шов 3 мм; вдали тоньше точки кадра — бледнеет, а не рябит.
+            let joint = 0.003, seam = Float(min(1, joint / max(metre, joint)) * 0.55), half = max(joint, metre) / 2
+            var jointAcross = false
+            if let tile = tiles.tile { let part = along / tile.x; jointAcross = abs(part - part.rounded()) * tile.x < half }
+            for y in 0..<h {
+                let i = y * w + x, m = mask[i]
+                guard m > 0.001 else { continue }
+                let up = WallPlanes.eye - (Double(y) - horizon) * metre
+                var colour = sampleTrilinear(levels, u: Float(along / span), v: Float(-up / span), lod: lod)
+                if let tile = tiles.tile {
+                    let part = up / tile.y
+                    if jointAcross || abs(part - part.rounded()) * tile.y < half { colour = colour * (1 - seam) + SIMD3(0.62, 0.61, 0.58) * seam }
+                }
+                let shade = compress(0.9 * soft[i] / max(weight[i], 1e-3) + 0.1 * s[i]) * light
+                r[i] = r[i] * (1 - m) + colour.x * shade * m
+                g[i] = g[i] * (1 - m) + colour.y * shade * m
+                b[i] = b[i] * (1 - m) + colour.z * shade * m
+            }
+        }
+        return planes?.length
+    }
+
+    // MARK: Пол в перспективе
+
+    /// Плоскость пола: горизонт — по глубине пола (ближе к низу кадра — ближе к камере), не ниже видимого пола;
+    /// дальше — точное пересечение луча камеры с полом. Доски идут «вглубь» комнаты.
+    static func layFloor(_ r: inout [Float], _ g: inout [Float], _ b: inout [Float], lum: [Float], mask raw: [Float],
+                         w: Int, h: Int, depth: VisionGrid?, choice: FinishChoice, texture: CGImage, wallRef: Float?, k: Float) {
+        guard let id = choice.floor, let span = spans[id] ?? UserMaterialFiles.span(id) else { return }
+        let n = w * h
+        let mask = keepLights(raw, lum: lum)
+        guard let view = horizonLine(mask: mask, w: w, h: h, depth: depth) else { return }
+        let horizon = view.horizon, slope = view.slope
+        // Угол объектива задан по длинной стороне кадра: у вертикального фото по ширине он уже.
+        let f = Float(max(w, h)) / 2 / tanf(choice.hfov * .pi / 360)
+        let cx = Float(w) / 2
         let cameraHeight: Float = 1.45
         // Текстура: линейный цвет и мип‑уровни, чтобы вдали доски не рябили.
         guard let levels = mipmaps(texture) else { return }

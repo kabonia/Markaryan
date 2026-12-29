@@ -17,6 +17,8 @@ import AVFoundation
         case speech
         /// Звонок: микрофон с эхоподавлением и речь.
         case call
+        /// «Гуляем вместе»: слышно остальных, свой микрофон — по кнопке. Звук такой же, как у звонка.
+        case company
         /// Диктовка в поле.
         case dictation
         /// Видео со звуком.
@@ -49,24 +51,73 @@ import AVFoundation
             queue.async { try? Self.open(.tool, processing: false) }
             return
         }
-        // Идёт звонок: речь звучит в нём, остальные берут звук на время.
+        guard try makeRoom(for: use) else { return }
+        // Ролик звука не ждёт: картинка идёт сразу, звук включается следом.
+        if use == .video {
+            let before = claim(use)
+            queue.async {
+                do { try Self.open(use, processing: false) } catch {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { VoiceSession.shared.refused(use, before) } }
+                }
+            }
+            return
+        }
+        do { try queue.sync { try Self.open(use, processing: processing) } } catch {
+            giveUp(use)
+            throw error
+        }
+        current = use
+    }
+
+    /// То же, что `begin`, но экран не ждёт: диктовка включается, пока кнопка уже отозвалась.
+    func take(_ use: Use) async throws {
+        guard try makeRoom(for: use) else { return }
+        let before = claim(use)
+        do { try await onQueue { try Self.open(use, processing: true) } } catch {
+            refused(use, before)
+            throw error
+        }
+    }
+
+    /// Работа с микрофоном — в той же очереди: движок запускается после того, как звук включён, и не на главном потоке.
+    func onQueue(_ work: @escaping @Sendable () throws -> Void) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            queue.async { done.resume(with: Result { try work() }) }
+        }
+    }
+
+    /// Идёт звонок: речь звучит в нём (false — включать нечего), остальные берут звук на время.
+    private func makeRoom(for use: Use) throws -> Bool {
         if current == .call, use != .call {
-            if use == .speech { return }
+            if use == .speech { return false }
             borrowed = true
             onBorrow?(true)
         }
         if use == .speech, current == .dictation { throw Dictating() }
         if current == .speech, use == .dictation || use == .video { onSpeechTaken?() }
-        do { try queue.sync { try Self.open(use, processing: processing) } } catch {
-            if below == use { below = nil }
-            // Не дали звук (идёт телефонный разговор) — звонок с Никой ждать его не должен.
-            if borrowed, use != .call {
-                borrowed = false
-                onBorrow?(false)
-            }
-            throw error
-        }
+        return true
+    }
+
+    /// Звук наш ещё до включения: закрыли экран раньше — `end` встанет в очередь следом и выключит. Кто держал его прежде.
+    private func claim(_ use: Use) -> Use? {
+        let before = current == .speech ? nil : current
         current = use
+        return before
+    }
+
+    /// Включить не вышло; тем временем закрыли или звук взял другой — возвращать нечего.
+    private func refused(_ use: Use, _ before: Use?) {
+        guard current == use else { return }
+        current = before
+        giveUp(use)
+    }
+
+    /// Не дали звук (идёт телефонный разговор) — звонок с Никой ждать его не должен.
+    private func giveUp(_ use: Use) {
+        if below == use { below = nil }
+        guard borrowed, use != .call else { return }
+        borrowed = false
+        onBorrow?(false)
     }
 
     nonisolated private static func open(_ use: Use, processing: Bool) throws {
@@ -74,7 +125,7 @@ import AVFoundation
         switch use {
         case .speech:
             try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        case .call:
+        case .call, .company:
             let mode: AVAudioSession.Mode = processing ? .voiceChat : .default
             if session.category != .playAndRecord || session.mode != mode {
                 try session.setCategory(.playAndRecord, mode: mode, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
@@ -86,6 +137,8 @@ import AVFoundation
         case .tool:
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         }
+        // Пока слушает микрофон, iPhone сам глушит вибрацию и системные звуки: кнопки не отзывались бы, а таймер не звенел.
+        if session.category != .playback { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
         try session.setActive(true)
     }
 

@@ -15,8 +15,16 @@ enum NikaDeed: Equatable, Sendable {
     /// Замечание к работе; `room` — своя комната или место словами.
     case remark(String, room: String?)
     case buy([NikaPurchase])
+    /// Работа в график: где, с какого дня, на сколько дней и кто.
+    case work(String, place: String?, start: NikaWhen?, days: Int?, who: String?)
+    /// Отделка «как в спальне»: `room` — где сделать (nil — открытая комната), `surfaces` — что повторить (пусто — всё).
+    case like(String, room: String?, surfaces: [AssistantSurface])
     /// Позвонить или написать: по имени, роли или специальности. Набирает и отправляет человек сам.
     case reach(NikaReach)
+    /// Найти снимок словами: «трубы в гостиной до штукатурки».
+    case photo(String)
+    /// Вспомнить записанное: «что решили по затирке».
+    case recall(String)
 
     /// Место карты, где видно сделанное: кнопка «Показать».
     var place: String? {
@@ -25,12 +33,37 @@ enum NikaDeed: Equatable, Sendable {
         case .mark(let mark): return mark.kind.map(\.place)
         case .remark: return "remarks"
         case .buy: return "purchase"
-        case .reach: return nil
+        case .work: return "schedule"
+        case .photo: return "files"
+        case .recall: return "diary"
+        case .reach, .like: return nil
         }
     }
 
-    /// Нужен экран: позвонить и написать можно только из приложения.
-    var needsScreen: Bool { if case .reach = self { return true } else { return false } }
+    /// Нужен экран: позвонить, написать и посмотреть снимок можно только в приложении.
+    var needsScreen: Bool {
+        switch self {
+        case .reach, .photo: return true
+        default: return false
+        }
+    }
+    /// Сами слова дела: ими оно остаётся в дневнике, если записать его некуда.
+    var words: String {
+        switch self {
+        case .task(let text, _, _), .remark(let text, _), .work(let text, _, _, _, _), .photo(let text), .recall(let text): return text
+        case .buy(let list): return list.map(\.name).joined(separator: ", ")
+        case .move(let mark, _), .mark(let mark): return mark.name ?? ""
+        case .like(let from, _, _): return from
+        case .reach(let reach): return reach.text ?? reach.name ?? ""
+        }
+    }
+    /// Записывает в объект (`NikaBook`), а не показывает и не узнаёт.
+    var writes: Bool {
+        switch self {
+        case .reach, .photo, .recall: return false
+        default: return true
+        }
+    }
 }
 
 /// О какой вещи объекта речь: по имени, как сказали, или уже выбранная из похожих.

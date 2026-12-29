@@ -103,6 +103,20 @@ enum SharedObject {
     }
 }
 
+/// Кому предназначена копия объекта на сервере.
+enum ObjectCopyKind: String {
+    /// Себе, на свои телефоны: команда целиком, с личными людьми и заметками.
+    case account
+    /// Тем, у кого есть код.
+    case code
+
+    /// Ключ рядом с полями объекта; прежние версии его не ставят.
+    static let field = "copyKind"
+    static func read(_ workspace: Any?) -> ObjectCopyKind? {
+        ((workspace as? [String: Any])?[field] as? String).flatMap(ObjectCopyKind.init)
+    }
+}
+
 /// Последняя смета объекта на iPhone того, у кого лежит её файл: сумма и дата уходят вместе с объектом, сама смета — нет.
 struct EstimateNote: Codable, Equatable {
     /// Ключ рядом с полями объекта. Прежние версии приложения его не знают и просто пропускают.

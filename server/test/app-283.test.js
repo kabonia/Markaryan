@@ -25,7 +25,7 @@ async function provider(t) {
     if (req.url.endsWith('/audio/speech')) { res.writeHead(200, { 'Content-Type': 'audio/mpeg' }); return res.end(Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0xc4]), Buffer.alloc(4000, 5)])); }
     if (req.url.endsWith('/images')) return send({ data: [{ b64_json: IMAGE }], usage: { cost: 0.05 } });
     const name = body.response_format?.json_schema?.name;
-    if (body.stream) {
+    if (body.stream && !name) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       return res.end('data: {"choices":[{"delta":{"content":"Клади "}}]}\n\ndata: {"choices":[{"delta":{"content":"ровно."}}]}\n\ndata: {"choices":[],"usage":{"cost":0.001}}\n\ndata: [DONE]\n\n');
     }
@@ -125,7 +125,7 @@ test('сборка 283: те же маршруты, коды и поля', async
   const workspace = { id: 'AAAAAAAA-0000-4000-8000-00000000000A', name: 'Дом' };
   const { code } = await app('поделиться объектом', ME, 'POST', '/v1/objects', { workspace }, 200, { code: '', version: 0 });
   await app('открыть по коду', WIFE, 'GET', `/v1/objects/${code}`, undefined, 200, OBJECT);
-  await app('отправить правку', WIFE, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace }, 200, { code: '', version: 0, updatedAt: '' });
+  await app('отправить правку', WIFE, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace: { ...workspace, name: 'Дом у реки' } }, 200, { code: '', version: 0, updatedAt: '' });
   await app('правка разошлась', ME, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace }, 200, { code: '', conflict: true, version: 0, workspace: { id: '' } });
   await app('выйти', WIFE, 'POST', `/v1/objects/${code}/leave`, {}, 200, { ok: true });
   await app('чужой код', WIFE, 'GET', '/v1/objects/ZZZZZZZZ', undefined, 404, ERROR);
