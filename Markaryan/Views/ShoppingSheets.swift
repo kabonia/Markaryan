@@ -230,6 +230,8 @@ struct ShoppingItemEditor: View {
     @State private var item: ShoppingItem
     let reserve: Double
     let origins: [String]
+    /// «Нет в магазине — чем заменить»; nil — уже куплено.
+    let swap: (() -> Void)?
     /// Правленый товар и каким он был, когда карточку открыли.
     let onSave: (ShoppingItem, ShoppingItem) -> Void
     let onDelete: () -> Void
@@ -237,11 +239,12 @@ struct ShoppingItemEditor: View {
     @State private var planned: String
     @State private var actual: String
 
-    init(item: ShoppingItem, reserve: Double, origins: [String], onSave: @escaping (ShoppingItem, ShoppingItem) -> Void, onDelete: @escaping () -> Void) {
+    init(item: ShoppingItem, reserve: Double, origins: [String], swap: (() -> Void)? = nil, onSave: @escaping (ShoppingItem, ShoppingItem) -> Void, onDelete: @escaping () -> Void) {
         opened = item
         _item = State(initialValue: item)
         self.reserve = reserve
         self.origins = origins
+        self.swap = swap
         self.onSave = onSave
         self.onDelete = onDelete
         _count = State(initialValue: item.manualCount.map { ShoppingText.number($0) } ?? "")
@@ -280,6 +283,12 @@ struct ShoppingItemEditor: View {
             }
             Picker("Для каких работ", selection: $item.stage) {
                 ForEach(ShoppingStage.allCases) { Text($0.title.tr).tag($0) }
+            }
+            if let swap { Button { swap() } label: { Label("Нет в магазине — чем заменить", systemImage: "arrow.left.arrow.right").frame(minHeight: 44) } }
+            if opened.isBought {
+                Stepper(value: Binding(get: { Int(item.leftover ?? 0) }, set: { item.leftover = Double($0) }), in: 0...max(0, Int(opened.boughtCount))) {
+                    LabeledContent("Осталось лишних", value: "\(Int(item.leftover ?? 0))")
+                }
             }
         } footer: {
             if !origins.isEmpty { Text(String(format: "Из сметы: %@".tr, origins.joined(separator: ", "))) }

@@ -132,7 +132,7 @@ test('наклейка: сначала описание, потом недост
   fresh();
   const first = passport.publish(OWNER, { title: 'Паспорт квартиры', rooms: [room()] }, { object: HOME, lang: 'ru' });
   assert.deepEqual(first.need, ['aaaaaaaa-1']);
-  assert.ok(first.url.endsWith(`/p/${first.id}`));
+  assert.ok(first.url.endsWith(`/n/${first.id}`));
   const withPhoto = room({ photos: [{ ...room().photos[0], image: jpeg(1) }], price: 100_000 });
   assert.deepEqual(passport.publish(OWNER, { id: first.id, title: 'Паспорт квартиры', rooms: [withPhoto] }, { object: HOME }).need, []);
   const page = passport.page(first.id, 'ru');

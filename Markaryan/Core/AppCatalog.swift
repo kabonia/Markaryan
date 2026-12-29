@@ -298,7 +298,7 @@ enum AppCatalog {
         AppFunction(spot: .compareShops, section: .money, title: "Сравнить магазины", note: "где ваш список выйдет дешевле", clip: "bag", price: "atLaunch",
                     ru: "где дешевле, дешевле, цены в магазинах, сравнить цены в магазинах, сэкономить, экономия, выгоднее",
                     en: "compare shops, where is it cheaper, cheaper, store prices, save money", es: "dónde es más barato, más barato, precios en tiendas, ahorrar", zh: "哪里便宜, 更便宜, 商店价格, 省钱"),
-        AppFunction(spot: .barcode, section: .money, title: "Штрихкод", note: "отметить покупку в магазине", clip: "box",
+        AppFunction(spot: .barcode, section: .money, title: "Штрихкод", note: "ваше ли это и сколько взять", clip: "box",
                     ru: "штрих код, сканер штрихкода, сканировать товар, код товара", en: "barcode, barcode scanner, scan a product", es: "código de barras, escanear producto", zh: "条形码, 扫描商品"),
         AppFunction(spot: .stores, section: .money, title: "Магазины рядом", note: "на карте, с маршрутом", clip: "bag",
                     ru: "магазин, строительный магазин, где купить, леруа, магазин плитки, магазин сантехники, на карте, маршрут",
@@ -338,7 +338,7 @@ enum AppCatalog {
                     ru: "сохранённые расчёты, история расчётов, прошлые расчёты, недавние", en: "saved calculations, calculation history, recent", es: "cálculos guardados, historial de cálculos", zh: "已保存的计算, 计算历史"),
         AppFunction(spot: .priceList, section: .money, title: "Прайс работ", note: "расценки и ваши цены", clip: "roller",
                     ru: "прайс, расценки, цены на работы, свои цены, стоимость работ, сколько берут мастера", en: "price list, labour rates, own prices, work prices", es: "lista de precios, tarifas, precios propios", zh: "价目表, 人工价格, 自定义价格"),
-        AppFunction(spot: .proposal, section: .money, title: "Предложение заказчику", note: "смета с вашими реквизитами, PDF", clip: "send",
+        AppFunction(spot: .proposal, section: .money, title: "Предложение заказчику", note: "ссылка с ценой и подписью или PDF", clip: "send",
                     ru: "кп, коммерческое предложение, предложение клиенту, оферта, смета для заказчика, счёт заказчику", en: "proposal, commercial offer, quote for a client", es: "oferta comercial, propuesta al cliente", zh: "商业报价, 给客户的报价"),
     ]
 

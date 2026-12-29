@@ -11,6 +11,10 @@ struct MoneyUndo {
     let after: MoneyLedger
     var diary: UUID? = nil
     var photo: UUID? = nil
+    /// Закупка до записи и что в ней отметил чек.
+    var list: ShoppingList? = nil
+    var bought: [UUID] = []
+    @MainActor var boughtNames: [String] { bought.compactMap { list?.item($0)?.name.tr } }
 }
 
 @MainActor extension AppStore {
@@ -51,6 +55,14 @@ struct MoneyUndo {
         withAnimation(.snappy) { setLedger(restored) }
         if let entry = undo.diary { diary.removeAll { $0.id == entry } }
         if let photo = undo.photo, let index = projectPhotos.firstIndex(where: { $0.id == photo }) { deleteProjectPhotos(at: IndexSet(integer: index)) }
+        if let old = undo.list, !undo.bought.isEmpty {
+            let io = ShoppingListStore()
+            if var saved = io.load(old.projectKey) {
+                saved.restoreMarks(undo.bought, from: old, bought: true)
+                try? io.save(saved)
+                NotificationCenter.default.post(name: ShoppingListStore.received, object: old.projectKey)
+            }
+        }
         return true
     }
 
@@ -100,6 +112,8 @@ struct MoneyUndo {
             }
             if created, let left = book.item(item.id), left.actual < SpendBook.noise, left.planned == 0, book.lines(item.id).isEmpty { book.removeItem(item.id) }
         }
+        // Это была оплата этапа частью: этап снова не оплачен целиком.
+        if let stage = record?.stageID, let line = paymentLines.first(where: { $0.id == stage }), !line.isPaid, line.stage.hold > 0 { updatePayment(stage) { $0.hold = 0 } }
         return true
     }
 
@@ -325,7 +339,7 @@ struct MoneyUndo {
     /// Сохранить чек с фото и записать его сумму. Возвращает номер покупки (для списка закупки) и как всё вернуть
     /// («Отменить запись» на экране чека — `undoMoney`).
     @discardableResult
-    func saveReceipt(_ receipt: ReceiptRecord, photo: UIImage?, to target: MoneyLedger.ReceiptTarget) -> (purchase: UUID?, undo: MoneyUndo) {
+    func saveReceipt(_ receipt: ReceiptRecord, photo: UIImage?, to target: MoneyLedger.ReceiptTarget, marksList: Bool = false) -> (purchase: UUID?, undo: MoneyUndo) {
         let before = ledger
         var saved = before.numbered(receipt)
         // Тот же чек уже записан: ни суммы, ни второго фото — только товары и подпись, если их не было.
@@ -347,7 +361,51 @@ struct MoneyUndo {
             addDiary(shop + ": " + amount + place)
             if diary.count > count { undo.diary = diary.first?.id }
         }
-        return (purchase, undo)
+        return (purchase, marksList ? marked(by: [saved.id], undo) : undo)
+    }
+
+    /// Пачка чеков с одного снимка — одним действием: фото одно на всех, «Отменить запись» уберёт все сразу. nil — записывать нечего.
+    func saveReceipts(_ all: [(receipt: ReceiptRecord, target: MoneyLedger.ReceiptTarget)], photo: UIImage?) -> MoneyUndo? {
+        guard !all.isEmpty else { return nil }
+        let before = ledger, total = CalculationEngine.money(all.reduce(0) { $0 + $1.receipt.total })
+        let picture = photo.flatMap { try? addProjectPhoto($0, caption: String(format: "Чеков: %lld".tr, all.count) + " · " + total, roomID: nil, wall: nil, hidden: nil) }
+        var ids: [UUID] = []
+        withAnimation(.snappy) {
+            changeMoney { book in
+                for one in all {
+                    var receipt = book.numbered(one.receipt)
+                    receipt.photoID = picture
+                    book.save(receipt, to: one.target, what: Self.purchaseText)
+                    ids.append(receipt.id)
+                }
+            }
+        }
+        var undo = MoneyUndo(object: activeProjectID, before: before, after: ledger)
+        undo.photo = picture
+        let count = diary.count
+        addDiary(String(format: "Чеков: %lld".tr, all.count) + ": " + total)
+        if diary.count > count { undo.diary = diary.first?.id }
+        return marked(by: ids, undo)
+    }
+
+    /// Покупки с чека, которые стояли в закупке, — сразу купленные: отдельной кнопки не нужно, «Отменить запись» вернёт и их.
+    private func marked(by receipts: [UUID], _ undo: MoneyUndo) -> MoneyUndo {
+        let io = ShoppingListStore(), key = (activeProjectID ?? Self.looseWorkID).uuidString
+        guard var list = io.load(key) else { return undo }
+        let old = list
+        var out = undo
+        for id in receipts {
+            guard let receipt = ledger.receipt(id), receipt.total > 0, let purchase = ledger.money.spends.first(where: { $0.receiptID == id })?.purchaseID else { continue }
+            let ids = list.markBought(by: receipt.items)
+            guard !ids.isEmpty else { continue }
+            changeMoney { $0.claim(purchase) }
+            list.markSpendRecorded(ids, purchase: purchase)
+            out.bought += ids
+        }
+        guard !out.bought.isEmpty, (try? io.save(list)) != nil else { return undo }
+        out.list = old
+        NotificationCenter.default.post(name: ShoppingListStore.received, object: key)
+        return MoneyUndo(object: out.object, before: out.before, after: ledger, diary: out.diary, photo: out.photo, list: old, bought: out.bought)
     }
 
     /// Чек лежит незаписанным («не записан в «Потрачено»») — записать его сумму в статью, к покупке или к платежу.
@@ -491,7 +549,11 @@ struct MoneyUndo {
     /// Для Ники, на вопрос «на что ушло»: последние траты по строке — «22 дек., плиточный клей (Леруа): 9 554 ₽, статья
     /// «Отделка»». Имён мастеров здесь нет: из получателей — только магазины.
     func spendDigest(_ count: Int = 10) -> [String] {
-        ledger.rows(withRest: false).prefix(count).map { row in
+        // «Сколько я потратил в декабре»: итоги месяцев, чтобы не складывать на глаз.
+        let months = MoneyForecast.months(ledger).prefix(6).map { month in
+            "За \(month.month.formatted(.dateTime.month(.wide).year())): \(CalculationEngine.money(month.sum)), больше всего — «\(month.most)»"
+        }
+        return months + ledger.rows(withRest: false).prefix(count).map { row in
             let record = row.line.record, name = row.line.title
             let isShop = record.stageID == nil && (record.receiptID != nil || record.source == .shopping)
             let shop = isShop && !record.payee.isEmpty && name != record.payee ? " (" + record.payee + ")" : ""
@@ -631,7 +693,8 @@ extension PaymentLine {
     /// «Платёж в пятницу», «Платёж просрочен», «Платёж 24 янв.».
     var whenText: String {
         switch when() {
-        case .held: return "Остаток — после исправления замечаний".tr
+        // 10 % оставляют до исправления; другая доля — заплатили за сделанное, остальное потом.
+        case .held: return (stage.hold == 10 ? "Остаток — после исправления замечаний" : "Остаток — когда доделает").tr
         case .noDate: return "Следующий платёж".tr
         case .overdue: return "Платёж просрочен".tr
         case .today: return "Платёж сегодня".tr

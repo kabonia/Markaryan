@@ -214,9 +214,15 @@ private struct WarrantyForm: View {
 
 struct LeftoversSheet: View {
     let list: [Leftover]
+    /// «Вернул» и «Оставлю себе»; nil — только посмотреть.
+    var giveBack: ((Leftover) -> Void)? = nil
+    var keep: ((Leftover) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    /// Уже вернули или оставили — из окна уходят сразу.
+    @State private var gone: Set<UUID> = []
 
     var body: some View {
+        let list = self.list.filter { !gone.contains($0.id) }
         let total = Leftover.total(list)
         MaketFitSheet(guess: 460) {
             VStack(alignment: .leading, spacing: 14) {
@@ -239,17 +245,28 @@ struct LeftoversSheet: View {
                             Spacer(minLength: 8)
                             if let money = item.money { Text(verbatim: CalculationEngine.money(money)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.success) }
                         }
-                        .padding(.vertical, 12)
+                        .padding(.top, 12).padding(.bottom, giveBack == nil ? 12 : 6)
                         .accessibilityElement(children: .combine)
+                        if let giveBack, let keep {
+                            MaketButtonRow {
+                                MaketButton(title: "Вернул", icon: "arrow.uturn.backward") { giveBack(item); leave(item, list) }
+                                MaketButton(title: "Оставлю себе", primary: false) { keep(item); leave(item, list) }
+                            }
+                            .padding(.bottom, 12)
+                        }
                         if item.id != list.last?.id { MWDivider() }
                     }
                 }
                 .padding(.horizontal, 14).softCard()
-                MWNote(text: "Купили больше, чем вышло по расчёту. Возвращают целые упаковки с чеком: обычно 14 дней, в крупных магазинах дольше. Правила спросите в магазине.")
+                MWNote(text: "Купили больше, чем вышло по расчёту. Возвращают целые упаковки с чеком: обычно 14 дней, в крупных магазинах дольше. Правила спросите в магазине. Напомним за три дня до срока.")
                 PrimaryButton(title: "Готово", icon: "checkmark") { dismiss() }
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }
+    }
+
+    private func leave(_ item: Leftover, _ list: [Leftover]) {
+        if list.count <= 1 { dismiss() } else { withAnimation(.snappy) { _ = gone.insert(item.id) } }
     }
 
     private func note(_ item: Leftover) -> String {

@@ -47,7 +47,7 @@ enum ReminderPlan {
             all += tasks(object.workspace, name: name, now: now, calendar: calendar)
             if !object.isLoose { all += payments(object.workspace, now: now, calendar: calendar) }
             all += warranties(object.workspace, calendar: calendar)
-            if let list = object.shopping { all += purchase(list, now: now) }
+            if let list = object.shopping { all += purchase(list, now: now) + returns(list, now: now, calendar: calendar) }
         }
         var taken = Set<String>()
         let wanted = all.filter { $0.date > now && isOn($0.kind) && taken.insert($0.id).inserted }
@@ -150,6 +150,36 @@ enum ReminderPlan {
                          link: ResultAddress(.shopping, object: UUID(uuidString: list.projectKey)))]
     }
 
+    /// Лишнее ещё принимают обратно: за три дня до конца срока — что осталось, до какого дня и сколько вернут.
+    static func returns(_ list: ShoppingList, now: Date, calendar: Calendar = .current) -> [Reminder] {
+        Leftover.notices(Leftover.list(list.items, reserve: list.reserve, now: now, calendar: calendar), now: now, calendar: calendar).map { notice in
+            let first = notice.items[0], more = notice.items.count - 1, money = Leftover.total(notice.items)
+            var title = String(format: "Осталось лишнее: %@".tr, first.name.tr + ", " + first.text)
+            if more > 0 { title += " " + String(format: "и ещё %lld".tr, more) }
+            let day = notice.until.formatted(.dateTime.day().month(.wide))
+            let body = money > 0 ? String(format: "Вернуть можно до %@, это %@".tr, day, CalculationEngine.money(money)) : String(format: "Вернуть можно до %@".tr, day)
+            return Reminder(id: returnPrefix + list.projectKey + "-" + first.id.uuidString, kind: .deliveries, date: notice.date, title: title, body: body,
+                            link: ResultAddress(.shopping, object: UUID(uuidString: list.projectKey)))
+        }
+    }
+
+    static let returnPrefix = "return-"
+
+    // MARK: Деньги кончаются раньше ремонта
+
+    static let shortPrefix = "short-"
+
+    /// Одно уведомление на объект: сколько не хватит и к какому времени (`MoneyForecast`). Ставит ReminderCenter: бюджет хозяина
+    /// лежит не в объекте.
+    static func short(_ workspace: ProjectWorkspace, cap: Double, now: Date, calendar: Calendar = .current) -> Reminder? {
+        let forecast = MoneyForecast.make(MoneyLedger(items: workspace.budgetItems, money: workspace.money ?? ObjectMoney()), cap: cap, now: now, calendar: calendar)
+        guard case .short(let sum) = forecast.verdict, let runsOut = forecast.runsOut, let date = forecast.notice(now: now, calendar: calendar) else { return nil }
+        let title = String(format: "Денег может не хватить: %@".tr, CalculationEngine.money((sum / 1000).rounded() * 1000))
+        let body = String(format: "При таком темпе бюджет кончится около %@. Посмотрите, где сберечь.".tr, runsOut.formatted(.dateTime.day().month(.wide)))
+        return Reminder(id: shortPrefix + workspace.id.uuidString, kind: .payments, date: date, title: title, body: body,
+                        link: ResultAddress(.screen, id: "spending", object: workspace.id))
+    }
+
     // MARK: Когда
 
     /// Время для системы. Час на часах — без пояса: уехали в другой город, перевели часы — «в 9:00» остаётся девятью утра.
@@ -164,7 +194,7 @@ enum ReminderPlan {
 
     /// Приставки номеров, которые ставит пересборка: стоящее с ними и не вошедшее в новый список — лишнее. «maket.nikaHint.» ставила
     /// подсказка прежней версии — вторым уведомлением о той же задаче.
-    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, DayReport.prefix, "maket.nikaHint."]
+    static let prefixes = ["task-", "payment-", "shopping-", PhotoDay.prefix, NikaTips.prefix, MorningCall.prefix, DayReport.prefix, "maket.nikaHint.", returnPrefix, shortPrefix]
     static func isOurs(_ id: String) -> Bool { prefixes.contains(where: id.hasPrefix) }
 
     /// Уведомление уже пришло, а дела больше нет: сделали, оплатили, купили — на этом телефоне или на другом. Его убираем.

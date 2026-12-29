@@ -630,6 +630,7 @@ private struct WhoSeesLinkRow: View {
         case .vote: return "variants"
         case .model: return "photo3d"
         case .prices: return "quotecheck"
+        case .proposal: return "smeta"
         case .estimate: return "smeta"
         case .contractor, .designer, .passport, .summary, .other: return "docs"
         }

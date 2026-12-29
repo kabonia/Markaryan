@@ -42,6 +42,7 @@ import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
 import * as voteShares from './vote-shares.js';
 import * as together from './together.js';
+import * as proposals from './proposals.js';
 import * as links from './links.js';
 import * as passport from './passport.js';
 import { closedPage } from './link-kit.js';
@@ -779,7 +780,7 @@ const erasures = guard.limiter({ max: 20, ms: 3_600_000 }), accountLooksFrom = g
 
 const DAY_MS = 86_400_000;
 /** Запросы, от которых на сервере остаётся новое: с одного адреса — столько в сутки на все установки вместе. */
-const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/share/vote', 'POST /v1/share/together', 'POST /v1/share/passport', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
+const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/share/vote', 'POST /v1/share/together', 'POST /v1/share/passport', 'POST /v1/share/proposal', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
 const NEW_PER_ADDRESS = () => Number(process.env.NEW_PER_ADDRESS_PER_DAY || 300);
 /** У мобильного оператора за одним адресом — сотни людей: подтверждённым приложениям предел впятеро больше. */
 const perAddress = (times) => Object.fromEntries([...CREATES].map((route) => [route, guard.limiter({ max: () => NEW_PER_ADDRESS() * times, ms: DAY_MS })]));
@@ -863,9 +864,10 @@ async function handle(req, res) {
   if (req.method === 'GET' && (url.pathname === '/v1/market/resumes' || url.pathname === '/v1/market/owner')) return handleResumeSearch(req, res, url);
   if (url.pathname.startsWith('/v1/auth/avito/') || url.pathname.startsWith('/v1/avito/')) return handleMarket(req, res, url, avito, 'avito', 'Avito');
   // Страницу ссылки открыл человек (шлёт сама страница): хозяин видит «открывали вчера».
-  const openedPath = /^\/([swmtvp])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
+  const openedPath = /^\/([swmtvpn])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
   if (req.method === 'POST' && openedPath) {
     links.opened(openedPath[1], openedPath[2], req.headers['user-agent']);
+    if (openedPath[1] === 'p') proposals.noted(openedPath[2]);
     res.writeHead(204);
     return res.end();
   }
@@ -931,6 +933,30 @@ async function handle(req, res) {
     res.writeHead(200, page.headers);
     return res.end(page.body);
   }
+  // Предложение заказчику: комната в 3D, цена, сроки и подпись пальцем — в браузере, без приложения.
+  const proposalPath = /^\/p\/([A-Za-z0-9_-]{12})(?:\/(room\.jpg|sign\.png|copy\.pdf|look|sign))?$/.exec(url.pathname);
+  if (proposalPath) {
+    const [, id, name] = proposalPath;
+    if (req.method === 'POST' && name === 'look') {
+      proposals.look(id, await readBody(req, 2048), clientIP(req));
+      res.writeHead(204);
+      return res.end();
+    }
+    if (req.method === 'POST' && name === 'sign') return send(res, 200, proposals.sign(id, await readBody(req, 260_000), clientIP(req)));
+    if (req.method === 'GET' && name) {
+      const found = proposals.file(id, name);
+      if (!found) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': found.type, 'Content-Length': found.body.length, 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(found.body);
+    }
+    if (req.method === 'GET') {
+      const { lang, headers } = pageLanguage(req, url, proposals.language(id));
+      const page = proposals.open(id, lang);
+      if (!page) return closedLink(req, res, 'p', id);
+      res.writeHead(200, { ...page.headers, ...headers });
+      return res.end(page.body);
+    }
+  }
   // Сводка объекта для подрядчика: открывается в браузере без приложения.
   const sharePath = /^\/s\/([A-Za-z0-9_-]{12})(?:\/([0-3])\.jpg)?$/.exec(url.pathname);
   if (req.method === 'GET' && sharePath) {
@@ -945,7 +971,7 @@ async function handle(req, res) {
     return page ? html(res, page, 200, headers) : closedLink(req, res, 's', sharePath[1]);
   }
   // «Наклейка на щиток»: что внутри стен и чем отделано — мастер наводит телефон на код.
-  const passportPath = /^\/p\/([A-Za-z0-9_-]{12})(?:\/([0-9a-f-]{8,40})\.jpg)?$/.exec(url.pathname);
+  const passportPath = /^\/n\/([A-Za-z0-9_-]{12})(?:\/([0-9a-f-]{8,40})\.jpg)?$/.exec(url.pathname);
   if (req.method === 'GET' && passportPath) {
     if (passportPath[2]) {
       const picture = passport.image(passportPath[1], passportPath[2]);
@@ -955,7 +981,7 @@ async function handle(req, res) {
     }
     const { lang, headers } = pageLanguage(req, url, passport.languageOf(passportPath[1]));
     const page = passport.page(passportPath[1], lang);
-    return page ? html(res, page, 200, headers) : closedLink(req, res, 'p', passportPath[1]);
+    return page ? html(res, page, 200, headers) : closedLink(req, res, 'n', passportPath[1]);
   }
   // «Ссылка мастеру»: его работы и замечания, фото, «Готово» — в браузере телефона, без приложения.
   if (await crew.route(req, res, url, { ip: clientIP(req), readBody, readRaw })) return;
@@ -1147,6 +1173,15 @@ async function handle(req, res) {
     const found = together.plans(togetherPlans[1]);
     return found ? send(res, 200, found) : send(res, 410, { error: 'Эта прогулка уже закончилась. Попросите новую ссылку.' });
   }
+  // Предложение заказчику ссылкой: отправить, узнать, что с ним, положить копию PDF с двумя подписями.
+  if (req.method === 'POST' && url.pathname === '/v1/share/proposal') {
+    const made = proposals.create(installId, await readBody(req, 2_600_000), about);
+    return send(res, 200, { ...made, key: links.keyOf('proposal', made.id) });
+  }
+  if (req.method === 'GET' && url.pathname === '/v1/share/proposals') return send(res, 200, proposals.all(installId));
+  const offerPath = /^\/v1\/share\/proposal\/([A-Za-z0-9_-]{12})(\/copy)?$/.exec(url.pathname);
+  if (req.method === 'GET' && offerPath && !offerPath[2]) return send(res, 200, proposals.status(installId, offerPath[1]));
+  if (req.method === 'PUT' && offerPath?.[2]) return send(res, 200, proposals.copy(installId, offerPath[1], await readRaw(req, 8 * 1024 * 1024)));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Ссылка мастеру: создать, обновить, забрать ответы и фото, закрыть.
   if (url.pathname === '/v1/crew' || url.pathname.startsWith('/v1/crew/')) return crew.api(req, res, url, { installId, ip, send, readBody, readRaw });
@@ -1921,6 +1956,7 @@ every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
 every(6 * 3600_000, 'vote-shares', () => voteShares.enforceCap());
 every(24 * 3600_000, 'shares', () => shares.cleanup());
+every(24 * 3600_000, 'proposals', () => proposals.cleanup());
 every(3 * 3600_000, 'crew', () => crew.sweep());
 every(24 * 3600_000, 'objects', () => objectSync.cleanup(Date.now(), people.isWallet));
 every(24 * 3600_000, 'tenders', () => tenders.cleanup());

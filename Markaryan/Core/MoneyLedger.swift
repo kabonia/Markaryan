@@ -406,8 +406,16 @@ struct MoneyLedger: Equatable {
         case purchase(UUID)
         /// Квитанция к платежу по договору. `title` — название статьи на случай, если этап ещё не оплачен.
         case payment(PaymentStage, title: String)
+        /// Чек разложен по статьям сам: название статьи, сумма и что в неё вошло.
+        case split([Share])
         /// Только сохранить чек, в «Потрачено» не писать.
         case keep
+
+        struct Share: Equatable {
+            var article: String
+            var amount: Double
+            var names: [String]
+        }
     }
 
     /// Чек с QR получает номер от самого чека: снятый двумя людьми, он остаётся одним. Такой уже лежит — это он и есть.
@@ -453,6 +461,14 @@ struct MoneyLedger: Equatable {
                                    payee: saved.storeName, receiptID: saved.id, source: .receipt, createdAt: saved.createdAt))?.purchaseID
         case .shopping(let draft):
             return record(draft, receipt: saved, date: saved.createdAt, what: what)
+        case .split(let shares):
+            let parts = shares.compactMap { share -> Part? in
+                guard Self.isMoney(share.amount), let id = addItem(share.article) else { return nil }
+                return Part(itemID: id, amount: share.amount, what: share.names.isEmpty ? saved.what : what(share.names))
+            }
+            // Номер покупки — номер чека: двое, снявшие один чек, получат одну запись.
+            return addPurchase(parts, template: SpendRecord(itemID: "", amount: 0, date: saved.date ?? saved.createdAt, payee: saved.storeName, receiptID: saved.id,
+                                                            source: .receipt, createdAt: saved.createdAt), number: saved.id)
         case .purchase(let number):
             attach(saved.id, to: number)
             return purchase(number) == nil ? nil : number

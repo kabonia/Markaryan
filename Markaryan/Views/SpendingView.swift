@@ -22,6 +22,7 @@ struct SpendingView: View {
         MoneyPage("На что ушло", subtitle: store.projectDisplayName) { menu } content: {
             top(book)
             plan
+            rooms(book)
             recent(book)
             articles(book)
             BudgetLiveActivityToggle()
@@ -60,7 +61,22 @@ struct SpendingView: View {
             MoneyGaugeCard(gauge: gauge)
         } else {
             MoneyDonut(spent: gauge.spent, shares: shares)
-            if let text = gauge.verdictText { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(gauge.left < 0 ? Theme.danger : Theme.accent) }
+            if let text = store.moneyForecast.text ?? gauge.verdictText { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(gauge.left < 0 || store.moneyForecast.isShort ? Theme.danger : Theme.accent) }
+        }
+    }
+
+    /// Сколько куплено в каждую комнату: чеки раскладываются сами, и это видно без таблиц.
+    @ViewBuilder private func rooms(_ book: MoneyLedger) -> some View {
+        let sums = ReceiptSort.rooms(book.money.receipts)
+        let known = store.floorPlans.compactMap { plan in sums[plan.id].map { (id: plan.id, name: plan.name, sum: $0) } }.sorted { $0.sum > $1.sum }
+        if !known.isEmpty {
+            SectionHeader("По комнатам").padding(.top, 6)
+            VStack(spacing: 0) {
+                ForEach(known, id: \.id) { room in
+                    PriceRow(room.name, detail: "", text: CalculationEngine.money(room.sum), separator: room.id != known.last?.id)
+                }
+            }
+            .padding(.horizontal, 16).softCard()
         }
     }
 

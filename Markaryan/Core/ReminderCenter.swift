@@ -87,6 +87,11 @@ import UserNotifications
         if canPlace, NotifyPrefs.isOn(.morning) {
             out += MorningCall.plan(now: now, money: { CalculationEngine.money($0) }) { morning($0, objects: objects, store: store) }
         }
+        if canPlace, NotifyPrefs.isOn(.payments) {
+            out += objects.filter { !$0.isSilent && !$0.isLoose }.compactMap { object in
+                ReminderPlan.short(object.workspace, cap: MoneyGauge.cap(limit: store.budgetLimit(for: object.workspace.id), planned: object.workspace.budgetPlanned), now: now)
+            }
+        }
         return out
     }
 

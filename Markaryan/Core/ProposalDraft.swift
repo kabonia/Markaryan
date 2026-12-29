@@ -200,6 +200,7 @@ extension ProposalRecord {
         if let same = records.first(where: { $0.number == number }), let bytes, same.draftURL.flatMap({ try? Data(contentsOf: $0) }) == bytes {
             record.id = same.id
             (record.pdfFile, record.tableFile, record.draftFile) = (same.pdfFile, same.tableFile, same.draftFile)
+            (record.link, record.signs, record.answer) = (same.link, same.signs, same.answer)
         } else if let bytes {
             record.draftFile = keep(bytes, number: number, ext: "json")
         }
@@ -212,6 +213,18 @@ extension ProposalRecord {
     var draft: ProposalDraft? {
         guard let url = draftURL, let data = try? Data(contentsOf: url), let draft = try? JSONDecoder().decode(ProposalDraft.self, from: data) else { return nil }
         return draft.base == nil ? nil : draft
+    }
+
+    /// Смета, которую подписал заказчик: с правками и ценами выбранного варианта.
+    func signedPaper(_ tier: ProposalTier? = nil) -> (result: DocEstimateResult, details: ProposalDetails)? {
+        guard let draft, let base = draft.base else { return nil }
+        var result = draft.edits(on: base).edits.applied(to: base), details = draft.details
+        details.number = number
+        if let tier {
+            result = ProposalTiers.apply(tier, to: result)
+            result.title += " (" + tier.title + ")"
+        }
+        return (result, details)
     }
 
     /// «Изменить и выдать новое» и «Сделать копию» (без заказчика): номер — следующий.

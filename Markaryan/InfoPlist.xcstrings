@@ -96,25 +96,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your location is used to apply local prices to estimates and to place your house scan on the map and relative to the sun."
+            "value": "Your location is used to apply local prices to estimates, remind you about your shopping near a store, and place your house scan on the map and relative to the sun."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu ubicación se usa para aplicar precios locales a los presupuestos y situar el escaneo de tu casa en el mapa y respecto al sol."
+            "value": "Tu ubicación se usa para aplicar precios locales a los presupuestos, recordarte la compra cerca de una tienda y situar el escaneo de tu casa en el mapa y respecto al sol."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Местоположение нужно, чтобы подставить в смету цены вашего региона, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу."
+            "value": "Местоположение нужно, чтобы подставить в смету цены вашего региона, напомнить о закупке рядом с магазином, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "位置信息用于在估价中使用当地价格，并将房屋扫描定位到地图上及相对太阳的方位。"
+            "value": "位置信息用于在估价中使用当地价格、在商店附近提醒您采购，并将房屋扫描定位到地图上及相对太阳的方位。"
           }
         }
       }

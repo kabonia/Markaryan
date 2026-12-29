@@ -43,6 +43,7 @@ import UserNotifications
         guard self.store !== store, !ScreenshotMode.active else { return }
         self.store = store
         NotifyCategories.install()
+        ShopNearbyCenter.shared.install(store)
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.entered() }
@@ -141,6 +142,7 @@ import UserNotifications
         notes += look(store, silently: isOpen)
         for note in notes { Self.tell(note) }
         if items.contains(where: { $0.kind == "support" }) { ledger.asked = false }
+        if items.contains(where: { $0.kind == "proposal" }) { await ProposalLinks.shared.refresh() }
         ledger.learn(items, now: Date())
         ledger.take(answer, now: Date())
         save()
@@ -249,6 +251,7 @@ import UserNotifications
         if !DocEstimateCenter.shared.running.isEmpty || HouseScanCenter.shared.isWaiting { return true }
         if ledger.asked { return true }
         if TenderCenter.shared.tenders.contains(where: { $0.stoppedAt == nil && $0.closed != true && $0.winner == nil }) { return true }
+        if ProposalHistoryStore.shared.records.contains(where: { $0.link.map { !$0.isOver() && $0.state.signed == nil } ?? false }) { return true }
         return store.projectWorkspaces.contains { workspace in
             !MaketObjectArchive.shared.contains(workspace.id) && (workspace.works?.links ?? []).contains(where: \.isOpen)
         }

@@ -38,10 +38,12 @@
 		C1F29D04C40501307C7AED66 /* Markaryan/Core/AppStore+Crew.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F29D04C40501307C7AED66 /* Markaryan/Core/AppStore+Crew.swift */; };
 		FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */; };
 		C5B4244AFB596A845E8B0FA6 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */; };
+		C545CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C245CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift */; };
 		C5B4244AFB596A845E8BB1E5 /* Markaryan/Core/BudgetActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D7B1E5 /* Markaryan/Core/BudgetActivityViews.swift */; };
 		F5BC80A7DB67FE1DC058BF64 /* Markaryan/Core/LiveProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */; };
 		3837476E9169D3BC4D46B0CB /* LiveActivity/ProcessLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */; };
 		C11E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */; };
+		C1C63087B7FFA86F17BF8C78 /* LiveActivity/ShoppingLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C63087B7FFA86F17BF8C78 /* LiveActivity/ShoppingLiveActivity.swift */; };
 		C15FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */; };
 		12A05F92ADC3E959231DBE4C /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 276287B57654CF4725BF7C2F /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0535AC5112474A609C984F58 /* Markaryan/Views/ARMeasureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7A221B5C03AA02418C806D /* Markaryan/Views/ARMeasureView.swift */; };
@@ -562,6 +564,7 @@
 		C18C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift */; };
 		C1CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift */; };
 		C1BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */; };
+		C145CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C245CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift */; };
 		C1BA8B1D2BA0518907D7B1E5 /* Markaryan/Core/BudgetActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D7B1E5 /* Markaryan/Core/BudgetActivityViews.swift */; };
 		C13FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift */; };
 		C10F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift */; };
@@ -671,6 +674,18 @@
 		C1BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift */; };
 		C11E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift */; };
 		C101BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C201BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift */; };
+		C1C69E5224AE505AADD974FE /* Markaryan/Core/ProposalLinks+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C69E5224AE505AADD974FE /* Markaryan/Core/ProposalLinks+App.swift */; };
+		C186BC3D84DA2F854889EE30 /* Markaryan/Core/BarcodeAnswer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C286BC3D84DA2F854889EE30 /* Markaryan/Core/BarcodeAnswer.swift */; };
+		C1EA607DD7EA125A087F2657 /* Markaryan/Views/ShoppingLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EA607DD7EA125A087F2657 /* Markaryan/Views/ShoppingLive.swift */; };
+		C1D59E1E138A61C94EA7FC47 /* Markaryan/Core/ShoppingActivityCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D59E1E138A61C94EA7FC47 /* Markaryan/Core/ShoppingActivityCenter.swift */; };
+		C1EC83FAE7A52A963A2B944E /* Markaryan/Core/ShoppingTrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EC83FAE7A52A963A2B944E /* Markaryan/Core/ShoppingTrip.swift */; };
+		C174722640931FD66448E945 /* Markaryan/Core/MoneyCare+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C274722640931FD66448E945 /* Markaryan/Core/MoneyCare+App.swift */; };
+		C16C846C550CDBCD01D87443 /* Markaryan/Views/ReceiptSorting.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26C846C550CDBCD01D87443 /* Markaryan/Views/ReceiptSorting.swift */; };
+		C1CCBF2EFA949CED1C4FB74D /* Markaryan/Core/ShopRoad.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CCBF2EFA949CED1C4FB74D /* Markaryan/Core/ShopRoad.swift */; };
+		C175276D44B4B082AECAE5CB /* Markaryan/Core/ProposalTiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = C275276D44B4B082AECAE5CB /* Markaryan/Core/ProposalTiers.swift */; };
+		C1B807C59538EE34D58E5AD9 /* Markaryan/Core/MaterialFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B807C59538EE34D58E5AD9 /* Markaryan/Core/MaterialFit.swift */; };
+		C13E2C5BF3D08E9CC1A047DC /* Markaryan/Core/MoneyForecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23E2C5BF3D08E9CC1A047DC /* Markaryan/Core/MoneyForecast.swift */; };
+		C11BE71FDD0A329DE17B5B3F /* Markaryan/Core/ReceiptText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21BE71FDD0A329DE17B5B3F /* Markaryan/Core/ReceiptText.swift */; };
 		C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */; };
 		C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */; };
 		C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */; };
@@ -1001,6 +1016,7 @@
 		CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveProgress.swift; sourceTree = "<group>"; };
 		D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/ProcessLiveActivity.swift; sourceTree = "<group>"; };
 		C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/BudgetLiveActivity.swift; sourceTree = "<group>"; };
+		C2C63087B7FFA86F17BF8C78 /* LiveActivity/ShoppingLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/ShoppingLiveActivity.swift; sourceTree = "<group>"; };
 		C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/QuickActionsWidget.swift; sourceTree = "<group>"; };
 		15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LiveActivity/Info.plist; sourceTree = "<group>"; };
 		276287B57654CF4725BF7C2F /* LiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1375,6 +1391,7 @@
 		C28C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CADWalls.swift; sourceTree = "<group>"; };
 		C2CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CADJobRunner.swift; sourceTree = "<group>"; };
 		C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BudgetActivityAttributes.swift; sourceTree = "<group>"; };
+		C245CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShoppingActivity.swift; sourceTree = "<group>"; };
 		C2BA8B1D2BA0518907D7B1E5 /* Markaryan/Core/BudgetActivityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BudgetActivityViews.swift; sourceTree = "<group>"; };
 		C23FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BudgetActivityCenter.swift; sourceTree = "<group>"; };
 		C20F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WowMath.swift; sourceTree = "<group>"; };
@@ -1484,6 +1501,18 @@
 		C2BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PhotoSight.swift; sourceTree = "<group>"; };
 		C21E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaLook.swift; sourceTree = "<group>"; };
 		C201BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoFinder.swift; sourceTree = "<group>"; };
+		C2C69E5224AE505AADD974FE /* Markaryan/Core/ProposalLinks+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/ProposalLinks+App.swift"; sourceTree = "<group>"; };
+		C286BC3D84DA2F854889EE30 /* Markaryan/Core/BarcodeAnswer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BarcodeAnswer.swift; sourceTree = "<group>"; };
+		C2EA607DD7EA125A087F2657 /* Markaryan/Views/ShoppingLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ShoppingLive.swift; sourceTree = "<group>"; };
+		C2D59E1E138A61C94EA7FC47 /* Markaryan/Core/ShoppingActivityCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShoppingActivityCenter.swift; sourceTree = "<group>"; };
+		C2EC83FAE7A52A963A2B944E /* Markaryan/Core/ShoppingTrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShoppingTrip.swift; sourceTree = "<group>"; };
+		C274722640931FD66448E945 /* Markaryan/Core/MoneyCare+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/MoneyCare+App.swift"; sourceTree = "<group>"; };
+		C26C846C550CDBCD01D87443 /* Markaryan/Views/ReceiptSorting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ReceiptSorting.swift; sourceTree = "<group>"; };
+		C2CCBF2EFA949CED1C4FB74D /* Markaryan/Core/ShopRoad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShopRoad.swift; sourceTree = "<group>"; };
+		C275276D44B4B082AECAE5CB /* Markaryan/Core/ProposalTiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ProposalTiers.swift; sourceTree = "<group>"; };
+		C2B807C59538EE34D58E5AD9 /* Markaryan/Core/MaterialFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MaterialFit.swift; sourceTree = "<group>"; };
+		C23E2C5BF3D08E9CC1A047DC /* Markaryan/Core/MoneyForecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MoneyForecast.swift; sourceTree = "<group>"; };
+		C21BE71FDD0A329DE17B5B3F /* Markaryan/Core/ReceiptText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReceiptText.swift; sourceTree = "<group>"; };
 		C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DocSheetCard.swift; sourceTree = "<group>"; };
 		C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaSight.swift; sourceTree = "<group>"; };
 		C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SheetText.swift; sourceTree = "<group>"; };
@@ -1976,6 +2005,7 @@
 				CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */,
 				D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */,
 				C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */,
+				C2C63087B7FFA86F17BF8C78 /* LiveActivity/ShoppingLiveActivity.swift */,
 				C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */,
 				15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */,
 				5595565A867754DAE901E969 /* LiveActivity/Localizable.xcstrings */,
@@ -2295,6 +2325,7 @@
 				C28C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift */,
 				C2CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift */,
 				C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */,
+				C245CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift */,
 				C2BA8B1D2BA0518907D7B1E5 /* Markaryan/Core/BudgetActivityViews.swift */,
 				C23FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift */,
 				C20F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift */,
@@ -2404,6 +2435,18 @@
 				C2BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift */,
 				C21E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift */,
 				C201BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift */,
+				C2C69E5224AE505AADD974FE /* Markaryan/Core/ProposalLinks+App.swift */,
+				C286BC3D84DA2F854889EE30 /* Markaryan/Core/BarcodeAnswer.swift */,
+				C2EA607DD7EA125A087F2657 /* Markaryan/Views/ShoppingLive.swift */,
+				C2D59E1E138A61C94EA7FC47 /* Markaryan/Core/ShoppingActivityCenter.swift */,
+				C2EC83FAE7A52A963A2B944E /* Markaryan/Core/ShoppingTrip.swift */,
+				C274722640931FD66448E945 /* Markaryan/Core/MoneyCare+App.swift */,
+				C26C846C550CDBCD01D87443 /* Markaryan/Views/ReceiptSorting.swift */,
+				C2CCBF2EFA949CED1C4FB74D /* Markaryan/Core/ShopRoad.swift */,
+				C275276D44B4B082AECAE5CB /* Markaryan/Core/ProposalTiers.swift */,
+				C2B807C59538EE34D58E5AD9 /* Markaryan/Core/MaterialFit.swift */,
+				C23E2C5BF3D08E9CC1A047DC /* Markaryan/Core/MoneyForecast.swift */,
+				C21BE71FDD0A329DE17B5B3F /* Markaryan/Core/ReceiptText.swift */,
 				C23D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift */,
 				C29D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift */,
 				C250FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift */,
@@ -3217,9 +3260,11 @@
 			files = (
 				3837476E9169D3BC4D46B0CB /* LiveActivity/ProcessLiveActivity.swift in Sources */,
 				C11E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift in Sources */,
+				C1C63087B7FFA86F17BF8C78 /* LiveActivity/ShoppingLiveActivity.swift in Sources */,
 				C15FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift in Sources */,
 				FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */,
 				C5B4244AFB596A845E8B0FA6 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */,
+				C545CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift in Sources */,
 				C5B4244AFB596A845E8BB1E5 /* Markaryan/Core/BudgetActivityViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -3622,6 +3667,7 @@
 				C18C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift in Sources */,
 				C1CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift in Sources */,
 				C1BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */,
+				C145CEC222579A66A2821673 /* Markaryan/Core/ShoppingActivity.swift in Sources */,
 				C1BA8B1D2BA0518907D7B1E5 /* Markaryan/Core/BudgetActivityViews.swift in Sources */,
 				C13FD2C351AC65C6E046E13F /* Markaryan/Core/BudgetActivityCenter.swift in Sources */,
 				C10F44A2EC4D5223334342FC /* Markaryan/Core/WowMath.swift in Sources */,
@@ -3731,6 +3777,18 @@
 				C1BA3A4959D479B2D6393A5B /* Markaryan/Views/PhotoSight.swift in Sources */,
 				C11E5BC09ED06E73BAD5E96C /* Markaryan/Core/NikaLook.swift in Sources */,
 				C101BAAF556FE8B033676476 /* Markaryan/Core/PhotoFinder.swift in Sources */,
+				C1C69E5224AE505AADD974FE /* Markaryan/Core/ProposalLinks+App.swift in Sources */,
+				C186BC3D84DA2F854889EE30 /* Markaryan/Core/BarcodeAnswer.swift in Sources */,
+				C1EA607DD7EA125A087F2657 /* Markaryan/Views/ShoppingLive.swift in Sources */,
+				C1D59E1E138A61C94EA7FC47 /* Markaryan/Core/ShoppingActivityCenter.swift in Sources */,
+				C1EC83FAE7A52A963A2B944E /* Markaryan/Core/ShoppingTrip.swift in Sources */,
+				C174722640931FD66448E945 /* Markaryan/Core/MoneyCare+App.swift in Sources */,
+				C16C846C550CDBCD01D87443 /* Markaryan/Views/ReceiptSorting.swift in Sources */,
+				C1CCBF2EFA949CED1C4FB74D /* Markaryan/Core/ShopRoad.swift in Sources */,
+				C175276D44B4B082AECAE5CB /* Markaryan/Core/ProposalTiers.swift in Sources */,
+				C1B807C59538EE34D58E5AD9 /* Markaryan/Core/MaterialFit.swift in Sources */,
+				C13E2C5BF3D08E9CC1A047DC /* Markaryan/Core/MoneyForecast.swift in Sources */,
+				C11BE71FDD0A329DE17B5B3F /* Markaryan/Core/ReceiptText.swift in Sources */,
 				C13D94DB438E0394D89386C6 /* Markaryan/Views/DocSheetCard.swift in Sources */,
 				C19D7587F015E3C8CD26B99D /* Markaryan/Core/NikaSight.swift in Sources */,
 				C150FEFB023085D0F96798DD /* Markaryan/Core/SheetText.swift in Sources */,
@@ -4106,7 +4164,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Камера нужна для AR-замеров расстояний и площади, сканирования штрихкодов в списке покупок, размещения макета на площадке и съёмки фото объекта.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету». В совместной прогулке вас слышат остальные.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Распознавание речи превращает ваши слова в текст, чтобы помощник понял просьбу и выполнил её в приложении.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, напомнить о закупке рядом с магазином, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять рендеры и видео в приложение «Фото».";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -4140,7 +4198,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Камера нужна для AR-замеров расстояний и площади, сканирования штрихкодов в списке покупок, размещения макета на площадке и съёмки фото объекта.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету». В совместной прогулке вас слышат остальные.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Распознавание речи превращает ваши слова в текст, чтобы помощник понял просьбу и выполнил её в приложении.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, напомнить о закупке рядом с магазином, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять рендеры и видео в приложение «Фото».";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

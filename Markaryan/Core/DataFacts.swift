@@ -66,6 +66,8 @@ enum DataFacts {
              home: .server, seen: .members, kept: "пока открыт доступ"),
         Fact(id: "model", symbol: "cube.transparent", title: "Ссылка на 3D‑модель",
              note: "Модель и её снимок.", home: .server, seen: .link, kept: "30 дней", days: 30),
+        Fact(id: "proposal", symbol: "signature", title: "Ссылка на предложение",
+             note: "Цена, сроки, снимок и подпись заказчика; сколько раз открывали и на чём задержались.", home: .server, seen: .link, kept: "60 дней", days: 60),
         Fact(id: "walk", symbol: "figure.walk", title: "Ссылка на прогулку",
              note: "Кадры, название и имена комнат.", home: .server, seen: .link, kept: "60 дней", days: 60),
         Fact(id: "prices", symbol: "tag.fill", title: "Запрос цен мастерам",

@@ -196,6 +196,11 @@ enum ModelShare {
     /// Ссылка одним вызовом — для экранов, где ход отправки уже показан («Отправить файлы»). Задачу отменили — недосланная
     /// ссылка закрывается. Модель для браузера не дошла — ссылка всё равно отдаётся: на iPhone она откроется.
     @MainActor static func upload(_ goods: ModelGoods, progress: @escaping @MainActor (Double) -> Void = { _ in }) async throws -> URL {
+        try await uploadShown(goods, progress: progress).link.url
+    }
+
+    /// То же вместе со снимком модели: страница предложения показывает его, пока 3D загружается.
+    @MainActor static func uploadShown(_ goods: ModelGoods, progress: @escaping @MainActor (Double) -> Void = { _ in }) async throws -> (link: ModelLinkMade, picture: Data?) {
         guard let flow = flow() else { throw ClaudeError.api("Нет связи с сервером приложения.") }
         let ready = try await prepare(goods)
         defer { clean(ready.files, keep: ready.keep) }
@@ -207,7 +212,7 @@ enum ModelShare {
             throw error
         }
         guard let made = flow.made else { throw ModelLinkFailure.offline(made: false) }
-        return made.url
+        return (made, ready.files.poster)
     }
 
     @MainActor static func upload(model file: URL, title: String, poster: UIImage?) async throws -> URL {

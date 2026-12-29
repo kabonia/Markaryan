@@ -1,4 +1,4 @@
-// «Наклейка на щиток»: приложение публикует паспорт объекта — что внутри стен и чем отделано, — и печатает код /p/<ключ>. Мастер
+// «Наклейка на щиток»: приложение публикует паспорт объекта — что внутри стен и чем отделано, — и печатает код /n/<ключ>. Мастер
 // через годы наводит телефон и видит фото труб и проводов по комнатам, краску, плитку и затирку. Хранится 10 лет в
 // DATA_DIR/passports/<ключ>/; хозяин обновляет ту же страницу — наклейку перепечатывать не нужно — и закрывает её в «Кто видит
 // объект». Денег, адреса, имён и телефонов на странице нет: приложение их не присылает, а лишние поля не берём.
@@ -61,7 +61,7 @@ export function publish(installId, body, { object, lang } = {}) {
   fs.writeFileSync(path.join(folder, 'passport.json.tmp'), JSON.stringify(next));
   fs.renameSync(path.join(folder, 'passport.json.tmp'), path.join(folder, 'passport.json'));
   recent.add(installId);
-  return { id, url: `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/p/${id}`, need, updatedAt: now };
+  return { id, url: `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/n/${id}`, need, updatedAt: now };
 }
 
 export function image(id, name) {
@@ -90,12 +90,12 @@ export function page(id, lang = 'ru') {
   const rooms = meta.rooms.map((room, i) => {
     const photos = room.photos.filter((p) => here(p.id)).map((p) => {
       const facts = [p.wall, p.date && `${T.taken} ${day(lang, p.date, true)}`].filter(Boolean).join(' · ');
-      return `<figure><img src="/p/${id}/${p.id}.jpg" alt="${esc(p.caption || room.name)}" loading="lazy"><figcaption>${p.caption ? `<b>${esc(p.caption)}</b>` : ''}${facts ? `<span>${esc(facts)}</span>` : ''}</figcaption></figure>`;
+      return `<figure><img src="/n/${id}/${p.id}.jpg" alt="${esc(p.caption || room.name)}" loading="lazy"><figcaption>${p.caption ? `<b>${esc(p.caption)}</b>` : ''}${facts ? `<span>${esc(facts)}</span>` : ''}</figcaption></figure>`;
     }).join('');
     const lines = room.lines.map((l) => `<div class="row"><div class="name">${esc(l.title)}</div><div>${esc(l.value)}</div></div>`).join('');
     return `<h2 id="r${i}">${esc(room.name)}</h2>${photos ? `<div class="card"><p class="muted">${T.walls}</p>${photos}</div>` : ''}${lines ? `<div class="card"><p class="muted">${T.finish}</p>${lines}</div>` : ''}`;
   }).join('');
   const style = '<style>figure{margin:0 0 16px}figure:last-child{margin:0}figure img{display:block;width:100%;height:auto;border-radius:14px;background:var(--calm)}figcaption{padding-top:8px}figcaption span{display:block;color:var(--muted);font-size:15px}.go{padding:11px 14px;border-radius:12px;background:var(--calm);font-weight:600;text-decoration:none}</style>';
   return shell({ lang, title: meta.title || T.title, over: T.over, heading: meta.title || T.title, under: T.under, head: style,
-    body: `<div class="card note">${T.warn}</div>${jump}${rooms}`, foot: `${esc(T.made.replace('%s', day(lang, meta.updatedAt, true)))} ${APP[lang]}${seenScript(`/p/${id}`)}` });
+    body: `<div class="card note">${T.warn}</div>${jump}${rooms}`, foot: `${esc(T.made.replace('%s', day(lang, meta.updatedAt, true)))} ${APP[lang]}${seenScript(`/n/${id}`)}` });
 }

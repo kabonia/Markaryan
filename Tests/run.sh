@@ -198,7 +198,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/MaterialFit.swift" "$CORE/BarcodeAnswer.swift" "$CORE/ShoppingTrip.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
 # Деньги объекта: список трат внутри статей (правки, «Отменить», старые суммы и файлы), закупка без двойного счёта с чеком,
 # платежи с удержанием и актами, когда придёт напоминание, бюджет и смета, статьи по типу объекта, слияние двух участников.
@@ -207,7 +207,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingL
   awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
   awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanMoneyModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$CORE/PaymentSplit.swift" "$CORE/Contributions.swift" "$CORE/Leftovers.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$CORE/PaymentSplit.swift" "$CORE/Contributions.swift" "$CORE/Leftovers.swift" "$CORE/ReceiptText.swift" "$CORE/MoneyForecast.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
 "$OUT/markaryan-money-tests"
 
 # «Сравнить магазины»: магазин по адресу и имени, фасовки, чеки, один магазин и набор из нескольких, устаревшие цены, «Купить здесь».
@@ -217,7 +217,7 @@ SHOP_MONEY=""; for f in ProjectKind ObjectMoney ObjectPurchase MoneyLedger Budge
   awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
   awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanShopModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" $SHOP_MONEY "$OUT/MarkaryanShopModels.swift" "$CORE/ShopCompare.swift" "$CORE/ShopWords.swift" "$CORE/NearRadar.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" $SHOP_MONEY "$OUT/MarkaryanShopModels.swift" "$CORE/ShopCompare.swift" "$CORE/ShopWords.swift" "$CORE/NearRadar.swift" "$CORE/ShopRoad.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
 "$OUT/markaryan-shop-compare-tests"
 
 # Студия 2D: привязки, размеры, проёмы и колонны на плане.
@@ -497,7 +497,7 @@ else
 fi
 # Предложение заказчику: черновик переживает закрытый лист и пересчитанную смету, выданное меняют и выдают заново. Модели — без PDF и экранов.
 { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^struct ProposalProfile:/{f=1} /^final class ProposalProfileStore/{f=0} /^struct ProposalDetails:/{f=1} /^final class ProposalHistoryStore/{f=0} /^struct PaymentStage:/{f=1} /^enum PaymentPlan/{f=0} /^struct ProposalSchedule:/{f=1} /^enum RussianAmount/{f=0} /^struct ProposalEdits:/{f=1} /^enum ProposalCSV/{f=0} /^private extension String/{f=1} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanProposal.swift"
-swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$CORE/ProposalDraft.swift" "$OUT/MarkaryanProposal.swift" Tests/ScopeDoc/Stubs.swift Tests/Proposal/main.swift -o "$OUT/markaryan-proposal-tests"
+swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$CORE/ProposalDraft.swift" "$CORE/ProposalTiers.swift" "$OUT/MarkaryanProposal.swift" Tests/ScopeDoc/Stubs.swift Tests/Proposal/main.swift -o "$OUT/markaryan-proposal-tests"
 "$OUT/markaryan-proposal-tests"
 # Инженерные сети: трассы кабеля от щита по зонам, вода и канализация от стояка с уклонами, проверки по нормам РФ (MEP).
 # shellcheck disable=SC2086
@@ -578,6 +578,7 @@ swiftc -swift-version 5 -O "$OUT/MarkaryanTender.swift" "$CORE/TenderHonest.swif
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».
 NOTIFY_FILES="$CORE/DayReport.swift $CORE/MorningBrief.swift $CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
+NOTIFY_FILES="$CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/Leftovers.swift $CORE/MoneyForecast.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES $HOME_FILES $NOTIFY_FILES Tests/Reminders/main.swift -o "$OUT/markaryan-reminder-tests"
 "$OUT/markaryan-reminder-tests"

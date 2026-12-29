@@ -346,6 +346,8 @@ enum ScreenshotRoute {
             NavigationStack { TenderDetailView(tenderID: Tender.sample.id) }
         } else if route == "tenders" { NavigationStack { TendersListView() }
         } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview, key: "demo")
+        } else if route == "kp-sent" {
+            Color.clear.sheet(isPresented: .constant(true)) { ProposalSentSheet(sent: ProposalSent(url: "https://example.ru/p/Ab12Cd34Ef56", client: "Анна")) }
         } else if route == "docs-nav" { NavigationStack { DocEstimateNewView() }
         } else if route == "estimate-nav" { NavigationStack { HouseEstimateParamsView() }
         } else if route == "room-materials" { if let plan = DemoContent.apartment().rooms.first { NavigationStack { RoomMaterialsView(plan: plan) } }
@@ -394,6 +396,8 @@ enum ScreenshotRoute {
         } else if route == "shops" || route.hasPrefix("shops-") { NavigationStack { ShopCompareView(demo: .make(route)) }
         } else if route == "barcode" {
             BarcodeScannerView(items: []) { _, _ in } onLink: { _, _, _ in } onNew: { _, _, _ in }
+        } else if route.hasPrefix("barcode-") {
+            BarcodeScannerView(demo: String(route.dropFirst("barcode-".count)))
         } else if route == "studio-apartment" {
             StudioDemoRoute(state: "apartment")
         } else if route == "studio-apartment-whole" {
@@ -1112,6 +1116,14 @@ struct MaketA2Route: View {
             for (days, name, what, sum, answer) in [(6.0, "Тимур", "Кухня", 412_000.0, nil), (12, "Рустем", "Ванная", 286_500, ProposalRecord.Answer.accepted), (0, "Алина", "Гостиная", 325_266, nil)] {
                 history.add(ProposalRecord(number: "КП-2026-00" + String(Int(sum) % 100), date: Date().addingTimeInterval(-days * 86_400), estimateTitle: what, customer: ProposalCustomer(name: name), total: sum))
                 if let id = history.records.first?.id, let answer { history.answered(id, answer) }
+            }
+            // Ссылки: Тимур открывал и задержался на цене, Рустем подписал и ждёт нашей подписи, Алина ещё не открывала.
+            let now = Date(), until = now.addingTimeInterval(50 * 86_400)
+            for record in history.records {
+                var link = ProposalLink(id: record.number, url: "https://example.ru/p/demo", until: until, key: "demo", tiers: [.simple, .good, .rich])
+                if record.customer.name == "Тимур" { link.state = ProposalState(opens: 3, openedAt: now.addingTimeInterval(-3_600), seconds: 260, place: "price") }
+                if record.customer.name == "Рустем" { link.state = ProposalState(opens: 2, openedAt: now, seconds: 180, place: "terms", choice: 1, signed: .init(name: "Рустем Ахметов", at: now, option: 1, total: record.total)) }
+                history.change(record.id) { $0.link = link }
             }
         case "member":
             fillSchedule()

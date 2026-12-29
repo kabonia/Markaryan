@@ -216,6 +216,11 @@ enum NotifyCategories {
     static let support = "support"
     static let call = "task.call"
     static let callAction = "task.call.phone"
+    /// «Вы рядом»: магазин и где он.
+    static let near = "shop.near"
+    static let routeAction = "shop.near.route"
+    static let nearShop = "shop"
+    static let nearPoint = "point"
 
     static func install() {
         var all = Set<UNNotificationCategory>()
@@ -225,6 +230,9 @@ enum NotifyCategories {
         all.insert(UNNotificationCategory(identifier: support, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "Ответ оператора".tr, options: []))
         let phone = UNNotificationAction(identifier: callAction, title: "Позвонить".tr, options: [.foreground])
         all.insert(UNNotificationCategory(identifier: call, actions: [phone], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: NotifyKind.tasks.title.tr, options: []))
+        let show = UNNotificationAction(identifier: "shop.near.list", title: "Показать список".tr, options: [.foreground])
+        let route = UNNotificationAction(identifier: routeAction, title: "Маршрут".tr, options: [.foreground])
+        all.insert(UNNotificationCategory(identifier: near, actions: [show, route], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: NotifyKind.deliveries.title.tr, options: []))
         UNUserNotificationCenter.current().setNotificationCategories(all)
     }
 }
