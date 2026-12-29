@@ -158,9 +158,7 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 "$OUT/markaryan-reel-tests"
 
 # Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
-NIKA="$CORE/AppPlaces.swift $CORE/ParcelAsk.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
-NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaLook.swift $CORE/FingerPath.swift $CORE/NikaPocket.swift $CORE/NikaTongues.swift"
-NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/TaskSplit.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
+NIKA="$CORE/AppPlaces.swift $CORE/ParcelAsk.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift $CORE/NikaLook.swift $CORE/FingerPath.swift $CORE/NikaPocket.swift $CORE/TaskSplit.swift"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
@@ -235,8 +233,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/Furn
 # «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами,
 # сохранённые сметы без документов, куда ведёт «Смета», размеры комнаты для калькуляторов.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnHands.swift" "$CORE/RoomPriceSpots.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" "$CORE/CalculatorPicture.swift" "$CORE/CostTower.swift" "$CORE/RoomWalls.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" "$CORE/CalculatorPicture.swift" "$CORE/CalculatorVoice.swift" "$CORE/ScreenText.swift" "$CORE/CostTower.swift" "$CORE/RoomWalls.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnHands.swift" "$CORE/RoomPriceSpots.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" "$CORE/CalculatorPicture.swift" "$CORE/CostTower.swift" "$CORE/RoomWalls.swift" "$CORE/CalculatorVoice.swift" "$CORE/ScreenText.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
 "$OUT/markaryan-repair-quote-tests"
 # Тот же расчёт, сохранённый сметой: суммы, «от и до», «что надо, что не надо». Модели — без экранной части, как в ScopeDoc.
 { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^extension StudioEstimate \{/{f=1} f' "$CORE/CommercialProposal.swift"; awk '/^extension RepairQuote \{/{f=1} f' "$CORE/RepairQuote+App.swift"; } > "$OUT/MarkaryanQuoteDoc.swift"
@@ -513,12 +510,11 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 # вентиляция, проверка по нормам и спецификация (Engineering*); что уточнить, советы к замечаниям и «где сверлить» (GuideTests);
 # «В смету» — та же сумма, что под схемой (EstimateTests).
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" "$CORE/SocketAdvice.swift" "$CORE/LineLoad.swift" "$CORE/PanelPhoto.swift" Tests/Engineering/HomePowerTests.swift Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
 # Живая студия: дом и двор → живая сцена, слова сцены переведены, ответ ИИ с постройкой проверяется.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/LiveHouse.swift" Tests/LiveHouse/main.swift -o "$OUT/markaryan-livehouse-tests"
 "$OUT/markaryan-livehouse-tests"
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/SocketAdvice.swift" "$CORE/LineLoad.swift" "$CORE/PanelPhoto.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/HomePowerTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
 # «Спроси перед дрелью»: снимок стены на самой стене, обведённые провода, куда отступить — и ни одного «можно».
 # shellcheck disable=SC2086
@@ -588,9 +584,7 @@ swiftc -swift-version 5 -O "$OUT/MarkaryanTender.swift" "$CORE/TenderHonest.swif
 "$OUT/markaryan-home-path-tests"
 # Напоминания: одна пересборка на всё приложение — перенос срока у второго участника, архив, копия, 64 места, перевод часов, фото
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».
-NOTIFY_FILES="$CORE/DayReport.swift $CORE/MorningBrief.swift $CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
-NOTIFY_FILES="$CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/Leftovers.swift $CORE/MoneyForecast.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
-NOTIFY_FILES="$CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/AmountWords.swift $CORE/WorkContractFiles.swift $CORE/WorkContractText.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
+NOTIFY_FILES="$CORE/DayReport.swift $CORE/MorningBrief.swift $CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift $CORE/Leftovers.swift $CORE/MoneyForecast.swift $CORE/AmountWords.swift $CORE/WorkContractFiles.swift $CORE/WorkContractText.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES $HOME_FILES $NOTIFY_FILES Tests/Reminders/main.swift -o "$OUT/markaryan-reminder-tests"
 "$OUT/markaryan-reminder-tests"
