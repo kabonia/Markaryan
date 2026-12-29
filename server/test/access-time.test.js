@@ -154,6 +154,6 @@ test('наклейка: сначала описание, потом недост
   assert.ok(after(5 * 365 * DAY, () => passport.page(first.id)), 'через пять лет открывается');
   links.close(OWNER, { key: mine.key, object: HOME });
   assert.equal(passport.page(first.id), null);
-  assert.ok(links.isClosed('p', first.id));
+  assert.ok(links.isClosed('n', first.id));
   assert.ok(erase);
 });
