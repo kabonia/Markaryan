@@ -265,11 +265,11 @@ check(ResultAddress(.screen, id: "нет такого").screen == .tab(.home), "
 // Утро: неделя вперёд, у каждого дня своя фраза.
 do {
     let work = MorningBrief.Work(title: "Плитка", start: at(21), end: at(22))
-    let week = MorningCall.plan(now: now, calendar: moscow) { day in
+    let week = MorningCall.plan(now: now, calendar: moscow, brief: { day in
         var brief = MorningBrief(now: day, calendar: moscow)
         brief.works = [work]
         return brief
-    }
+    })
     check(week.count == 7 && week[0].title.hasPrefix("Доброе утро! Дел сегодня") && week[0].body == "Плитка." && week[3].title == "Доброе утро! Сегодня свободно", "утро говорит о своём дне: \(week.map(\.body))")
     check(MorningCall.plan(now: now, calendar: moscow)[0].title == "Утро за 30 секунд", "объекта ещё нет — общая фраза")
 }
