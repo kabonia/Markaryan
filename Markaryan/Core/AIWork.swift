@@ -12,9 +12,11 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
     // Деньги
     case smeta, quoteCheck, materialPrices, receipt, photoCount
     // Работы и материалы
-    case defects, ownMaterial
+    case defects, fixCheck, ownMaterial, similar
     // Остальное
     case picture, photoQuestion, question
+    /// «Построить словами» в живой студии.
+    case yardBuild
 
     var id: String { rawValue }
 
@@ -40,9 +42,12 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .photoCount: return "Посчитать штуки"
         case .defects: return "Замечания по фото"
         case .ownMaterial: return "Свой материал"
+        case .fixCheck: return "Проверка исправления"
+        case .similar: return "Найти такую же"
         case .picture: return "Картинка по описанию"
         case .photoQuestion: return "Вопрос с фото"
         case .question: return "Вопросы Нике"
+        case .yardBuild: return "Постройка по словам"
         }
     }
 
@@ -68,9 +73,12 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .photoCount: return "по фото: сколько штук на снимке"
         case .defects: return "что исправить — с местом на снимке"
         case .ownMaterial: return "плитка или обои с вашего фото"
+        case .fixCheck: return "сравнить два фото: было и стало"
+        case .similar: return "похожие вещи в магазинах с ценой и размером"
         case .picture: return "одна картинка по словам"
         case .photoQuestion: return "Ника посмотрит на снимок"
         case .question: return "голосом или текстом, с ответом вслух"
+        case .yardBuild: return "модель и цена любой постройки для участка"
         }
     }
 
@@ -96,8 +104,11 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .photoCount: return "number"
         case .defects: return "exclamationmark.bubble.fill"
         case .ownMaterial: return "square.grid.3x3.fill"
+        case .fixCheck: return "checkmark.seal.fill"
+        case .similar: return "cart.fill"
         case .photoQuestion: return "camera.viewfinder"
         case .question: return "bubble.left.fill"
+        case .yardBuild: return "hammer.fill"
         }
     }
 
@@ -121,13 +132,15 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .render: return .frames(1)
         case .photo360: return .frames(Self.photo360Frames)
         case .house360, .walkVideo: return .atLaunch
-        case .roomDesign, .planPhoto: return .kinds(["json"])
-        case .roomSize, .receipt, .photoCount, .defects, .scanDetails, .parcel, .photoQuestion: return .kinds(["vision"])
+        case .roomDesign, .planPhoto, .yardBuild: return .kinds(["json"])
+        case .roomSize, .receipt, .photoCount, .defects, .fixCheck, .scanDetails, .parcel, .photoQuestion: return .kinds(["vision"])
         case .houseOutside: return .kinds(["houseScan"])
         case .smeta: return .kinds(["smeta"])
         case .quoteCheck: return .kinds(["vision", "priceEstimate25"])
         case .materialPrices: return .kinds(["priceEstimate25"])
         case .ownMaterial: return .kinds(["material"])
+        // Узнать вещь по снимку, потом найти похожие: одна позиция поиска цен.
+        case .similar: return .kinds(["material", "priceEstimate25"])
         case .question: return .question
         }
     }
@@ -138,7 +151,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
     /// Что показывать в списке цен экрана «Кредиты» и в каком порядке: сначала то, с чего начинают. Служебное (детали скана,
     /// картинка по словам, вопрос с фото) — на своих экранах, не в списке.
     static let priceList: [AIWork] = [.photoDesign, .planPhoto, .roomDesign, .render, .photo360, .walkVideo, .facade, .houseOutside, .parcel,
-                                      .smeta, .quoteCheck, .materialPrices, .receipt, .photoCount, .roomSize, .defects, .ownMaterial, .question]
+                                      .smeta, .quoteCheck, .materialPrices, .receipt, .photoCount, .roomSize, .defects, .fixCheck, .ownMaterial, .yardBuild, .similar, .question]
 
     // MARK: Узнать работу по запросу и по истории
 
@@ -152,7 +165,9 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case "quote": self = .quoteCheck
         case "room_size": self = .roomSize
         case "defects": self = .defects
+        case "remark_fix": self = .fixCheck
         case "land_plot": self = .parcel
+        case "yard_model": self = .yardBuild
         default: return nil
         }
     }
@@ -172,6 +187,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case "sizes": self = .roomSize
         case "parcel": self = .parcel
         case "prices": self = .materialPrices
+        case "similar": self = .similar
         default: return nil
         }
     }

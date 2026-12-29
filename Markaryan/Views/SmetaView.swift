@@ -43,12 +43,13 @@ struct SmetaView: View {
 
     /// Как смотреть на сумму: по комнатам, по этапам или кому платим.
     private enum Look: Hashable { case rooms, stages, pay }
-    private enum Step: Hashable { case included, variants, forgotten, compare, schedule, openings }
+    private enum Step: Hashable { case price, included, variants, forgotten, compare, schedule, openings }
 
     var body: some View {
         let entry = store.smetaEntry
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if entry != .ask { PriceWatchCard() }
                 content(entry)
                 if entry != .ask || !center.saved.isEmpty || !center.running.isEmpty { mySmetas }
                 if entry != .ask { moreRows }
@@ -73,6 +74,7 @@ struct SmetaView: View {
         quote = store.objectQuote()
         let bought = store.floorPlans.filter { plan in plan.chosenProposal.map { MarketEstimateCache.load($0.id) != nil } ?? false }
         priced = Set(bought.map(\.id))
+        PriceWatcher.shared.follow(store, quote: quote)
     }
 
     private func helperDetails(_ entry: SmetaEntry) -> String {
@@ -119,7 +121,7 @@ struct SmetaView: View {
 
     /// Одна сумма тремя способами: башня комнат, полосы этапов, работы и материалы.
     @ViewBuilder private func breakdown(_ quote: RepairQuote) -> some View {
-        MaketSegments(selection: $look.animation(.snappy), items: [(.rooms, "Комнаты", nil), (.stages, "Этапы", nil), (.pay, "Кому платим", nil)], fill: true)
+        MaketSegments(selection: $look.animation(.snappy), items: [(.rooms, "Комнаты", nil), (.stages, "Этапы", nil), (.pay, "Платежи", nil)], fill: true)
         switch look {
         case .rooms:
             let sums = quote.roomSums.filter { !$0.isShared }, chosen = sums.first { $0.id == picked } ?? sums.max { $0.total < $1.total }
@@ -134,6 +136,9 @@ struct SmetaView: View {
         case .stages:
             SmetaStageBars(quote: quote, scheme: store.objectPriceSettings.networks != nil)
         case .pay:
+            if let timeline = MoneyTimeline(quote.buildStages(dayRate: store.masterDayRate), start: store.objectPriceSettings.startDate ?? Date()) {
+                MoneyTimelineCard(timeline: timeline) { store.objectPriceSettings.startDate = $0 }
+            }
             VStack(alignment: .leading, spacing: 14) {
                 WorksMaterialsBars(works: quote.works, materials: quote.materials)
                 Text("Работы — мастерам, материалы — магазинам. Мебель и техника сюда не входят.").captionStyle().fixedSize(horizontal: false, vertical: true)
@@ -164,7 +169,7 @@ struct SmetaView: View {
     private var ideas: some View {
         MaketIdeas {
             MaketIdea(symbol: "doc.text.magnifyingglass", title: "Проверить чужую", note: "найдём лишнее и забытое") { open(.quoteCheck) }
-            MaketIdea(symbol: "rublesign", title: "Дешевле и дороже", note: "простой, обычный, дорогой ремонт") { step = .variants }
+            MaketIdea(symbol: "slider.horizontal.3", title: "Просто или дорого", note: "ведите ползунок — меняется комната и цена") { step = .price }
         }
     }
 
@@ -273,7 +278,7 @@ struct SmetaView: View {
         return MaketActionGroup {
             PlaceRow(.price, "plus", "Посчитать ещё", "квартира, дом, навес или по документам")
             if hasRooms {
-                MaketActionRow(symbol: "slider.horizontal.3", title: "Что вошло", detail: "электрика, черновые работы, свои работы", separator: true, clip: "smeta") { step = .included }
+                MaketActionRow(symbol: "slider.horizontal.3", title: "Что вошло", detail: "что считаем, что сделаете сами, свои работы", separator: true, clip: "smeta") { step = .included }
                 MaketActionRow(symbol: "rectangle.split.3x1", title: "Сравнить варианты", detail: "простой, обычный и дорогой ремонт", separator: true, clip: "variants") { step = .variants }
                 MaketActionRow(symbol: "checklist", title: "Забытые работы", detail: "гидроизоляция, откосы, вывоз мусора", separator: true) { step = .forgotten }
                 openingsRow
@@ -348,6 +353,7 @@ struct SmetaView: View {
 
     @ViewBuilder private func stepView(_ step: Step) -> some View {
         switch step {
+        case .price: PlaceStep { RepairQuoteView() }
         case .included: SmetaIncludedView()
         case .variants:
             stepPage("Сравнить варианты") { TierCompareCard(rooms: roomInputs, startsOpen: true) }
@@ -410,6 +416,9 @@ struct SmetaIncludedView: View {
                     logisticsCard
                 }
                 if let quote { groupsCard(quote) }
+                if let quote, inObject {
+                    OwnHandsCard(offers: OwnHands.offers(quote.estimate)) { job in change { $0.ownHands = OwnHands.toggled(job, in: $0.ownHands) } }
+                }
                 ownCard
                 PriceCityRow()
             }
@@ -532,11 +541,12 @@ struct SmetaIncludedView: View {
     }
 
     private func ownRow(_ work: ObjectOwnWork) -> some View {
+        // Та же сумма, что вошла в итог: с уровнем ремонта, городом и своей ценой. Пока считаем — по прайсу.
         let rate = work.code.flatMap { WorksPriceBook.rate($0) }
-        let price = (rate?.typical ?? work.labor ?? 0) + (work.material ?? 0)
+        let sum = quote?.estimate.lines.first { $0.ownWork == work.id }?.total ?? ((rate?.typical ?? work.labor ?? 0) + (work.material ?? 0)) * work.quantity
         let place = work.room.flatMap { id in store.floorPlans.first { $0.id == id }?.name.tr } ?? "Весь объект".tr
         return HStack(spacing: 0) {
-            PriceRow(work.title, detail: place + " · " + CalculationEngine.format(work.quantity) + " " + work.unit.trUnit(work.quantity), sum: price * work.quantity, separator: false)
+            PriceRow(work.title, detail: place + " · " + CalculationEngine.format(work.quantity) + " " + work.unit.trUnit(work.quantity), sum: sum, separator: false)
             Button {
                 withAnimation(.snappy) { store.removeOwnWork(work.id) }
                 UndoCenter.shared.deleted("Работа убрана из сметы".tr) { store.putOwnWork(work) }

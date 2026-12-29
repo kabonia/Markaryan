@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Крупные карточки вкладок «Деньги» и «Работы»
+// MARK: - Крупные карточки вкладок «Деньги» и «Мастера»
 // Здесь только вид: числа и слова считают экраны и ядро.
 
 /// Дело, ради которого вкладку открывают второй раз: значок, имя и польза на тёплой плашке. Ставятся по две в ряд — `MaketIdeas`.
@@ -43,142 +43,77 @@ struct MaketIdeas<Content: View>: View {
 
 // MARK: - Деньги
 
-/// «Осталось»: карточка — бак, жёлтое — сколько денег ещё есть. Волна стоит на уровне остатка.
-struct MoneyTankCard: View {
+/// Одно кольцо: сколько ещё можно потратить и хватит ли до конца. Касание — на что ушло.
+struct MoneyRingCard: View {
     let gauge: MoneyGauge
+    let forecast: MoneyForecast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var filled = false
+    @State private var drawn = false
 
-    private var share: Double { 1 - gauge.share }
+    private var isOver: Bool { gauge.left < 0 }
+    private var isBad: Bool { isOver || forecast.isShort }
+    /// Полное кольцо — деньги ещё не тронуты; почти кончились — край всё равно видно.
+    private var left: Double { isOver ? 1 : min(max(1 - gauge.share, 0.015), 1) }
 
     var body: some View {
-        face(Theme.ink)
-            .overlay {
-                GeometryReader { box in
-                    let level = level(box.size.height)
-                    ZStack(alignment: .topLeading) {
-                        TankWave(level: level - 7, phase: 0.6).fill(Theme.fill.opacity(0.55))
-                        TankWave(level: level, phase: 2.4)
-                            .fill(LinearGradient(colors: [Theme.fill, Theme.rgb(0xF2A614)], startPoint: .top, endPoint: .bottom))
+        VStack(spacing: 14) {
+            ZStack {
+                Circle().stroke(Theme.track, lineWidth: 20)
+                Circle().trim(from: 0, to: drawn ? left : 0)
+                    .stroke(isBad ? Theme.danger : Theme.fill, style: StrokeStyle(lineWidth: 20, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Text((isOver ? "перерасход" : "осталось").tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
+                    Text(verbatim: MoneyText.short(abs(gauge.left)))
+                        .maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.5).foregroundStyle(isOver ? Theme.danger : Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.45).contentTransition(.numericText(value: gauge.left))
+                }
+                .padding(.horizontal, 30)
+            }
+            .frame(width: 212, height: 212)
+            .padding(.top, 6)
+            VStack(spacing: 3) {
+                if let text = forecast.text ?? gauge.verdictText {
+                    Text(verbatim: text).font(.headline.weight(.semibold)).foregroundStyle(isBad ? Theme.danger : Theme.ink)
+                }
+                Text(verbatim: String(format: "Потратили %@ из %@".tr, MoneyText.short(gauge.spent), MoneyText.short(gauge.cap))).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
+                if forecast.isShort, !forecast.why.isEmpty { Text(verbatim: forecast.why).font(.footnote).foregroundStyle(Theme.muted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.center)
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.85)) { drawn = true } }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// «Где сберечь»: не больше трёх строк, у каждой — сколько и куда идти.
+struct SavingsCard: View {
+    let items: [MoneySaving]
+    let open: (AppPlace) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Где сберечь").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    Button { Haptics.tap(); open(item.place) } label: {
+                        PriceRow(item.title, detail: item.note, text: "−" + MoneyText.short(item.sum), chevron: true, separator: item.id != items.last?.id)
                     }
-                }
-                .allowsHitTesting(false).accessibilityHidden(true)
-            }
-            // Те же слова чёрным — видны только под водой.
-            .overlay {
-                face(Theme.onAccent)
-                    .mask { GeometryReader { box in TankWave(level: level(box.size.height), phase: 2.4) } }
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
-            .background(Theme.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.75)) { filled = true } }
-            .accessibilityElement(children: .combine)
-    }
-
-    /// Уровень остатка; почти пусто — дно всё равно видно.
-    private func level(_ height: CGFloat) -> CGFloat { height * (1 - min(max(filled ? share : 1, 0.06), 0.96)) }
-
-    private func face(_ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Осталось").font(.body.weight(.semibold))
-            Text(verbatim: MoneyText.short(max(0, gauge.left)))
-                .maketFont(52, .light, relativeTo: .largeTitle, digits: true).tracking(-2.2).lineLimit(1).minimumScaleFactor(0.45)
-            Text(verbatim: String(format: "потратили %1$@ из %2$@".tr, MoneyText.short(gauge.spent), MoneyText.short(gauge.cap))).font(.body.weight(.medium))
-            Spacer(minLength: 34)
-            if let text = gauge.verdictText { Text(verbatim: text).font(.subheadline.weight(.semibold)) }
-        }
-        .multilineTextAlignment(.leading)
-        .padding(22)
-        .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
-        .foregroundStyle(color)
-    }
-}
-
-/// Поверхность воды: всё, что ниже уровня `level`.
-private struct TankWave: Shape {
-    var level: CGFloat
-    let phase: CGFloat
-
-    var animatableData: CGFloat {
-        get { level }
-        set { level = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let height: CGFloat = 5
-        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        for step in stride(from: CGFloat(0), through: 1, by: 0.05) {
-            path.addLine(to: CGPoint(x: rect.minX + rect.width * step, y: rect.minY + level + sin(step * .pi * 2 + phase) * height))
-        }
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// Дело с картинкой справа: жёлтым — когда и кто, крупно — что, мелко — почему.
-struct MaketPictureDeal: View {
-    let caption: String
-    let title: String
-    let button: String
-    let clip: String
-    var isLate = false
-    let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: caption).font(.subheadline.weight(.semibold)).foregroundStyle(isLate ? Theme.danger : Theme.accent)
-                    Text(verbatim: title).maketFont(20, .semibold, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
-                    Text(button.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 2)
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !typeSize.isAccessibilitySize {
-                    Color.clear.frame(width: 112).overlay { MaketClipPicture(clip: clip) }.clipped().accessibilityHidden(true)
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .frame(minHeight: 132)
-            .background(Theme.panel)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
         }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 6)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
-/// «7 680 ₽ можно вернуть за лишнее, до 28 декабря».
-struct MoneyBackCard: View {
-    let sum: String
-    let note: String
-    let action: () -> Void
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 14) {
-                Text(verbatim: sum).maketFont(22, .semibold, relativeTo: .title3, digits: true).tracking(-0.6).foregroundStyle(Theme.success).lineLimit(1).fixedSize()
-                Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-            .padding(.horizontal, 18).padding(.vertical, 14)
-            .background(Theme.success.opacity(0.16), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
-// MARK: - Работы
+// MARK: - Мастера
 
 /// «3 Ждут вас»: жёлтая плашка с числом, коротко что именно.
 struct WaitingBanner: View {

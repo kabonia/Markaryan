@@ -23,10 +23,33 @@ private func photo(_ file: String, room: UUID? = nil, wall: Int? = nil) -> Proje
     ProjectPhoto(id: UUID(), createdAt: hour(0), caption: file, filename: file, roomID: room, wall: wall)
 }
 
+/// Мастер уехавшей работы записан и в новом объекте: ссылку ему можно дать сразу.
+private func crewMoves(_ from: ProjectWorkspace, _ to: ProjectWorkspace, cook: UUID, tile: UUID) {
+    var flat = from, house = to
+    let ivan = ObjectTeamMember(name: "Иван", phone: "+79001112233", shared: true), petr = ObjectTeamMember(name: "Пётр")
+    flat.team = [ivan, petr]
+    for index in flat.works!.handovers.indices { flat.works!.handovers[index].workerID = flat.works!.handovers[index].id == tile ? ivan.id : petr.id }
+    let start = flat
+    guard let move = RoomMove.perform(cook, from: &flat, to: &house, at: hour(10), copy: { $0 + "-копия" }) else { fatalError("FAIL: перенос с мастером") }
+    same(house.team?.map(\.name), ["Иван"], "Мастер плитки — в команде нового объекта")
+    check(house.team?.first?.shared == false, "…но телефон его людям нового объекта не открыт")
+    same(flat.team?.count, 2, "…и в прежнем остался")
+    guard move.undo(from: &house, to: &flat, at: hour(11), copy: { $0 + "-назад" }) != nil else { fatalError("FAIL: отмена с мастером") }
+    check((house.team ?? []).isEmpty && flat.team == start.team, "Отменили — уехал и мастер")
+    // Тот же человек уже записан там с этим телефоном.
+    var known = to
+    known.team = [ObjectTeamMember(name: "Иван Петров", phone: "+79001112233")]
+    var again = start
+    _ = RoomMove.perform(cook, from: &again, to: &known, at: hour(12), copy: { $0 + "-копия" })
+    same(known.team?.count, 1, "Второго Ивана не заводим")
+}
+
 func moveTests() {
     let cook = room("Кухня"), sleep = room("Спальня")
     let inCook = photo("кухня.jpg", room: cook.id, wall: 1), inSleep = photo("спальня.jpg", room: sleep.id), general = photo("общее.jpg")
-    let reported = photo("в-отчёте.jpg", room: cook.id), next = photo("дверь-в-спальню.jpg", room: sleep.id)
+    var reported = photo("в-отчёте.jpg", room: cook.id)
+    (reported.takenAt, reported.cables) = (hour(-2), [[0.1, 0.2, 0.3, 0.4]])
+    let next = photo("дверь-в-спальню.jpg", room: sleep.id)
 
     var flat = ProjectWorkspace()
     flat.floorPlans = [sleep, cook]
@@ -70,6 +93,7 @@ func moveTests() {
     house.budgetItems = []
 
     let before = (flat: content(flat), house: content(house)), oldFlat = flat
+    crewMoves(flat, house, cook: cook.id, tile: tile)
     var copies: [String] = []
     func copied(_ file: String) -> String? { copies.append("копия-" + file); return copies.last }
 
@@ -107,7 +131,7 @@ func moveTests() {
     same(flat.projectPhotos.map(\.filename), ["спальня.jpg", "копия-в-отчёте.jpg", "дверь-в-спальню.jpg"], "Снимок в отчёте за день остался копией")
     check(Set(flat.projectPhotos.map(\.filename)).isDisjoint(with: house.projectPhotos.map(\.filename)), "Одного файла на два объекта нет")
     check(RoomMove.references(flat.works).subtracting(RoomMove.references(house.works)).contains(reported.id)
-        && flat.projectPhotos.contains { $0.id == reported.id && $0.roomID == nil }, "Отчёт по‑прежнему видит свой снимок")
+        && flat.projectPhotos.contains { $0.id == reported.id && $0.roomID == nil && $0.takenAt == reported.takenAt && $0.cables == reported.cables }, "Отчёт по‑прежнему видит свой снимок, с датой и проводами")
     same(house.projectPhotos.first { $0.id == inCook.id }?.wall, 1, "Стена у фото прежняя")
 
     // Общий объект: удалённая отсюда комната у соавтора не воскресает, а в новом объекте появляется у всех.

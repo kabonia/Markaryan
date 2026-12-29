@@ -16,10 +16,16 @@ struct ObjectPassportView: View {
     /// Объект в совместном доступе: паспорт, проверки и дневник уходят участникам через сервер.
     private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
     /// Площадь по обмеру: предлагаем вписать, пока поле пустое.
-    private var measured: String? {
+    private var measured: Double? {
         let area = store.floorPlans.reduce(0) { $0 + $1.area }
         guard area >= 1, store.passport.area.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return CalculationEngine.format((area * 10).rounded() / 10)
+        return (area * 10).rounded() / 10
+    }
+    /// В паспорте площадь всегда в м²; в футах — только поле ввода.
+    private var area: Binding<String> {
+        guard Units.imperial else { return $store.passport.area }
+        return Binding(get: { CalculationEngine.parse(store.passport.area).map(MaketMeasureText.area) ?? "" },
+                       set: { store.passport.area = MaketMeasureText.parseArea($0).map { CalculationEngine.inputText(($0 * 100).rounded() / 100) } ?? "" })
     }
 
     var body: some View {
@@ -30,13 +36,13 @@ struct ObjectPassportView: View {
             }
             Section {
                 TextField("Название объекта", text: $store.passport.name).font(.headline).focused($typing)
-                LabeledContent("Площадь, м²") {
-                    TextField("впишите", text: $store.passport.area).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($typing)
-                        .accessibilityLabel(Text("Площадь, м²"))
+                LabeledContent("Площадь".tr + ", " + MaketMeasureText.areaUnit) {
+                    TextField("впишите", text: area).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($typing)
+                        .accessibilityLabel(Text(verbatim: "Площадь".tr + ", " + MaketMeasureText.areaUnit))
                 }
                 if let measured {
-                    Button { Haptics.selection(); store.passport.area = measured } label: {
-                        Label(String(format: "Вписать по обмеру: %@ м²".tr, measured).held, systemImage: "ruler")
+                    Button { Haptics.selection(); store.passport.area = CalculationEngine.format(measured) } label: {
+                        Label(String(format: "Вписать по обмеру: %@".tr, Units.area(measured)).held, systemImage: "ruler")
                     }
                 }
                 Picker("Что сейчас делают", selection: $store.passport.stage) { ForEach(stages, id: \.self) { Text($0.tr).tag($0) } }
@@ -63,6 +69,7 @@ struct ObjectPassportView: View {
             }
             Section {
                 Text((shared ? "Объект открыт другим: паспорт, списки проверок и дневник видят его участники через сервер приложения. Фото остаются на этом iPhone."
+                             : ObjectKeeper.shared.on ? "Паспорт, списки проверок и дневник — на этом iPhone и в вашем аккаунте. Код домофона и фото — только на iPhone."
                              : "Паспорт, списки проверок и дневник хранятся только на этом iPhone.").tr)
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
@@ -81,6 +88,7 @@ struct ObjectPassportView: View {
         let path = MaketPath.active(store)
         PlaceRow(.repairPath, "point.topleft.down.to.point.bottomright.curvepath", "Путь ремонта", path.stepLine, clip: "hammer")
         PlaceRow(.diary, "book.closed", "Дневник", diaryLine, clip: "docs")
+        PlaceRow(.wallSticker, "qrcode", "Наклейка на щиток", "код на дверцу: что внутри стен", clip: "template")
         if store.objectKind == .house {
             PlaceRow(.parcel, "map", "Участок", "границы и можно ли строить", clip: "facadesite")
         }
@@ -127,7 +135,7 @@ private struct PassportEntrySection: View {
         } header: {
             MaketFormHeader("Как попасть")
         } footer: {
-            Text("Код и ключи видны только на этом iPhone. Часы шума в каждом городе и доме свои — спросите управляющую компанию.")
+            Text("Код и ключи видны только на этом iPhone и в файле копии объекта: не отправляйте его чужим. Часы шума в каждом городе и доме свои — спросите управляющую компанию.")
         }
     }
 

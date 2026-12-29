@@ -586,7 +586,7 @@ struct SupplyPanel: View {
                                  palette: line.party == .client ? .blue : .amber, size: 36)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(line.input.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(CalculationEngine.format(line.input.quantity)) \(line.input.unit) × \(item?.price?.hasPrice == true ? CalculationEngine.money(line.input.unitPrice) : "нет цены".tr)\(Self.expert(item?.price))")
+                    Text("\(CalculationEngine.format(line.input.quantity)) \(line.input.unit) × \(item?.price?.hasPrice == true ? CalculationEngine.unitMoney(line.input.unitPrice) : "нет цены".tr)\(Self.expert(item?.price))")
                         .font(.footnote).foregroundStyle(Theme.muted)
                     Text(line.why.tr).font(.footnote).foregroundStyle(Theme.inkSecondary)
                 }
@@ -610,7 +610,7 @@ struct SupplyPanel: View {
                 GradientIconTile("truck.box.fill", palette: .orange, size: 36)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(CalculationEngine.format(item.quantity)) \(item.unit) × \(item.price?.hasPrice == true ? CalculationEngine.money(item.price?.typical ?? 0) : "нет цены".tr) · \("подрядчик".tr)\(Self.expert(item.price))")
+                    Text("\(CalculationEngine.format(item.quantity)) \(item.unit) × \(item.price?.hasPrice == true ? CalculationEngine.unitMoney(item.price?.typical ?? 0) : "нет цены".tr) · \("подрядчик".tr)\(Self.expert(item.price))")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 8)

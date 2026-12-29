@@ -15,6 +15,7 @@ struct RoomDimsTab: View {
     var body: some View {
         numbers
         RoomTapeRow(report: MeasureReport(plan)) { open(.wall(plan.id, $0)) }
+        RoomNotesCard(plan: plan)
         MaketActionGroup {
             MaketActionRow(symbol: "pencil.and.ruler", title: "Подвинуть стены", detail: "пальцем, прямо на плане", separator: true) {
                 AppNavigator.shared.studio(plan.id, mode: .plan)
@@ -95,7 +96,7 @@ struct RoomNumbers: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let perRow = type.isAccessibilitySize ? 2 : 4
+        let perRow = type.isBig ? 2 : 4
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: perRow), spacing: 14) {
             ForEach(items) { cell($0) }
         }
@@ -210,6 +211,7 @@ struct RoomEstimateTab: View {
                 quote = store.roomQuote(plan.id)
                 counted = true
             }
+        if let quote, !quote.isEmpty { RoomPriceTags(plan: plan, tags: RoomPriceTag.list(quote.estimate, room: plan.id)) }
         MaketActionGroup {
             if let quote, !quote.isEmpty {
                 NavigationLink { RoomItemsPage(planID: plan.id) } label: {

@@ -94,6 +94,20 @@ struct ObjectWorks: Codable, Equatable {
 }
 
 extension ObjectWorks {
+    /// Работу отметили готовой — запомнить когда; отметку сняли — забыть. Зовёт `AppStore.updateWorks`, со старой книгой.
+    mutating func stampDone(from old: ObjectWorks?, now: Date = Date()) {
+        let before = Dictionary((old?.schedule ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for index in schedule.indices {
+            let item = schedule[index]
+            if item.status != .done {
+                if item.doneAt != nil { schedule[index].doneAt = nil }
+            } else if let was = before[item.id], was.status != .done, item.doneAt == was.doneAt {
+                // День, оставшийся от прошлого раза, — не сегодняшний.
+                schedule[index].doneAt = now
+            }
+        }
+    }
+
     /// Хранить нечего: ни записей, ни выданного номера. Единственное замечание удалили — номер всё равно помним: он уже мог
     /// уйти мастеру.
     var isBlank: Bool { isEmpty && lastNumber == 0 }
@@ -168,6 +182,10 @@ struct WorkItem: Codable, Identifiable, Equatable {
     var source: String = ""
     /// Что уже готово к началу (`WorkPrep.rawValue`): материал, мастер, место. Новые слова старая версия не теряет.
     var prep: [String] = []
+    /// Когда на самом деле закончили: отсюда сохнет стяжка, клей или краска (Drying.swift). nil — отметили в прежней версии.
+    var doneAt: Date?
+    /// Сколько сохнет, дней, — если человек поправил по мешку; nil — обычный срок по названию работы.
+    var dryDays: Int?
 
     init(id: UUID = UUID(), title: String, place: String = "", start: Date, end: Date, status: Status = .waiting,
          progress: Double = 0, kind: Kind = .work, note: String = "", assigneeID: UUID? = nil, assignee: String = "", source: String = "") {
@@ -191,10 +209,12 @@ struct WorkItem: Codable, Identifiable, Equatable {
         assignee = (try? c.decodeIfPresent(String.self, forKey: .assignee)) ?? ""
         source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? ""
         prep = (try? c.decodeIfPresent([String].self, forKey: .prep)) ?? []
+        doneAt = (try? c.decodeIfPresent(Date.self, forKey: .doneAt)) ?? nil
+        dryDays = (try? c.decodeIfPresent(Int.self, forKey: .dryDays)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, place, start, end, status, progress, kind, note, assigneeID, assignee, source, prep
+        case id, title, place, start, end, status, progress, kind, note, assigneeID, assignee, source, prep, doneAt, dryDays
     }
 
     func has(_ thing: WorkPrep) -> Bool { prep.contains(thing.rawValue) }
@@ -218,6 +238,17 @@ struct WorkItem: Codable, Identifiable, Equatable {
     }
 }
 
+/// Точка на стене: от левого угла, если стоять к ней лицом, и от пола, м.
+struct WallSpot: Codable, Equatable, Hashable, Sendable {
+    var along: Double
+    var up: Double
+
+    init(along: Double, up: Double) {
+        self.along = (along * 100).rounded() / 100
+        self.up = (up * 100).rounded() / 100
+    }
+}
+
 /// Замечание: номер, что не так, где, насколько важно, кто и до какого срока исправляет, фото «было» и «стало».
 /// Путь замечания — новое → у мастера → исправлено → закрыто, с возвратом в работу — в RemarkFlow.swift.
 struct Remark: Codable, Identifiable, Equatable {
@@ -235,6 +266,8 @@ struct Remark: Codable, Identifiable, Equatable {
     var place: String = ""
     /// Стена комнаты (номер из `RoomWalls`): у неё стоит метка на макете.
     var wall: Int?
+    /// Точное место на этой стене — когда снимали камерой, которая узнала комнату: здесь висит метка.
+    var spot: WallSpot?
     /// Подробно для мастера: на сколько больше нормы, как исправить.
     var detail: String = ""
     var severity: Severity = .fix
@@ -258,6 +291,10 @@ struct Remark: Codable, Identifiable, Equatable {
     var editedAt: Date?
     /// Что ответил мастер: «Затёр угол эпоксидной затиркой».
     var fixNote: String = ""
+    /// Что сказало сравнение двух фото («Скола больше нет»): за него заплачено, оно остаётся с этой попыткой.
+    var photoCheck: String = ""
+    /// Для обмена между телефонами: пусто — значит, не знаем.
+    var knownCheck: String? { photoCheck.isEmpty ? nil : photoCheck }
     /// Проверка, которая нашла это замечание (`AcceptanceCheck.id`); nil — записали руками.
     var checkID: UUID?
     /// История: возвраты с их фото не пропадают, даже если мастер переделывал несколько раз.
@@ -281,6 +318,7 @@ struct Remark: Codable, Identifiable, Equatable {
         room = (try? c.decodeIfPresent(String.self, forKey: .room)) ?? ""
         place = (try? c.decodeIfPresent(String.self, forKey: .place)) ?? ""
         wall = (try? c.decodeIfPresent(Int.self, forKey: .wall)) ?? nil
+        spot = (try? c.decodeIfPresent(WallSpot.self, forKey: .spot)) ?? nil
         detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
         severity = (try? c.decodeIfPresent(Severity.self, forKey: .severity)) ?? .fix
         assigneeID = (try? c.decodeIfPresent(UUID.self, forKey: .assigneeID)) ?? nil
@@ -297,13 +335,14 @@ struct Remark: Codable, Identifiable, Equatable {
         returnNote = (try? c.decodeIfPresent(String.self, forKey: .returnNote)) ?? ""
         editedAt = (try? c.decodeIfPresent(Date.self, forKey: .editedAt)) ?? nil
         fixNote = (try? c.decodeIfPresent(String.self, forKey: .fixNote)) ?? ""
+        photoCheck = (try? c.decodeIfPresent(String.self, forKey: .photoCheck)) ?? ""
         checkID = (try? c.decodeIfPresent(UUID.self, forKey: .checkID)) ?? nil
         log = c.kept(.log)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, number, title, roomID, room, place, wall, detail, severity, assigneeID, assignee, due, beforePhoto, afterPhoto, status
-        case createdAt, sentAt, fixedAt, closedAt, returnedAt, returnNote, editedAt, fixNote, checkID, log
+        case id, number, title, roomID, room, place, wall, spot, detail, severity, assigneeID, assignee, due, beforePhoto, afterPhoto, status
+        case createdAt, sentAt, fixedAt, closedAt, returnedAt, returnNote, editedAt, fixNote, photoCheck, checkID, log
     }
 
     var isClosed: Bool { status == .accepted }
@@ -439,6 +478,8 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
     /// Подписали «Не принято»: в день подписи оставалось неисправленное замечание «Не принимать». Комната после такого
     /// акта не принята — исправят, и нужен новый.
     var refused = false
+    /// Сколько удержать из оплаты до исправления замечаний, ₽; nil — не решали: приложение предлагает само (`ActHold`).
+    var hold: Double?
     /// Подписи — PNG штриха пальцем.
     var ownerSignature: Data?
     var ownerSignedAt: Date?
@@ -467,6 +508,7 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
         autoExecutor = (try? c.decodeIfPresent(String.self, forKey: .autoExecutor)) ?? nil
         lines = (try? c.decodeIfPresent([ActLine].self, forKey: .lines)) ?? nil
         refused = (try? c.decodeIfPresent(Bool.self, forKey: .refused)) ?? false
+        hold = (try? c.decodeIfPresent(Double.self, forKey: .hold)) ?? nil
         ownerSignature = try? c.decodeIfPresent(Data.self, forKey: .ownerSignature)
         ownerSignedAt = try? c.decodeIfPresent(Date.self, forKey: .ownerSignedAt)
         executorSignature = try? c.decodeIfPresent(Data.self, forKey: .executorSignature)
@@ -475,7 +517,7 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, roomID, room, date, works, executor, executorID, checked, passed, remarkIDs, verdict
-        case autoVerdict, autoWorks, autoExecutor, lines, refused
+        case autoVerdict, autoWorks, autoExecutor, lines, refused, hold
         case ownerSignature, ownerSignedAt, executorSignature, executorSignedAt
     }
 

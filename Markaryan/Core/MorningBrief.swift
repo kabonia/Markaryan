@@ -5,8 +5,8 @@ import Foundation
 // Проверка — Tests/Room.
 
 struct MorningBrief: Equatable, Sendable {
-    struct Work: Equatable, Sendable { var title: String; var place = ""; var start: Date; var end: Date; var done = false }
-    struct Payment: Equatable, Sendable { var title: String; var amount: Double; var due: Date? }
+    struct Work: Equatable, Sendable { var title: String; var place = ""; var start: Date; var end: Date; var done = false; var object: UUID? }
+    struct Payment: Equatable, Sendable { var title: String; var amount: Double; var due: Date?; var object: UUID? }
     struct Weather: Equatable, Sendable { var low: Int; var high: Int; var advice: String? }
 
     /// Что показать под словами.
@@ -17,6 +17,8 @@ struct MorningBrief: Equatable, Sendable {
         /// Уже переведено.
         var kicker: String
         var text: String
+        /// О каком объекте речь, когда их несколько.
+        var object: UUID?
         var id: String { kind.rawValue }
         var spoken: String { text }
     }
@@ -27,8 +29,11 @@ struct MorningBrief: Equatable, Sendable {
     var payments: [Payment] = []
     /// Осталось в бюджете; nil — бюджет не задан или скрыт.
     var left: Double?
-    /// Что ждёт решения, по важности.
+    /// Что ждёт решения, по важности, и объект первого.
     var waiting: [String] = []
+    var waitingObject: UUID?
+    /// Задачи со сроком сегодня: в 9:00 — с часом.
+    var tasks: [String] = []
     var calendar = Calendar.current
 
     /// За сколько дней вперёд говорим о платежах.
@@ -75,7 +80,8 @@ struct MorningBrief: Equatable, Sendable {
             if going.count > 2 { text += " " + String(format: tr("И ещё работ: %lld."), going.count - 2) }
             if let last = going.first, calendar.isDate(last.end, inSameDayAs: now) { text += " " + String(format: tr("Сегодня заканчиваем: %@."), last.title) }
         }
-        return Slide(kind: .works, kicker: tr("Сегодня на объекте"), text: text)
+        let next = open.filter { calendar.startOfDay(for: $0.start) > today }.min { $0.start < $1.start }
+        return Slide(kind: .works, kicker: tr("Сегодня на объекте"), text: text, object: (going.first ?? next)?.object)
     }
 
     private func moneyPage(_ tr: (String) -> String, _ money: (Double) -> String, _ day: (Date) -> String) -> Slide {
@@ -91,20 +97,36 @@ struct MorningBrief: Equatable, Sendable {
             } else {
                 parts.append(String(format: tr("%@ платить: %@, %@."), Self.capital(day(due)), first.title, money(first.amount)))
             }
-            if near.count > 1 { parts.append(String(format: tr("Всего за три дня — %@."), money(sum))) }
+            if near.count > 1 { parts.append(String(format: tr(calendar.startOfDay(for: due) < today ? "Всего к оплате — %@." : "Всего за три дня — %@."), money(sum))) }
         } else {
             parts.append(tr("Платежей в ближайшие дни нет."))
         }
         if let left {
             parts.append(String(format: tr(left >= 0 ? "Осталось %@." : "Потратили сверх бюджета %@."), money(abs(left))))
         }
-        return Slide(kind: .money, kicker: tr("Деньги"), text: parts.joined(separator: " "))
+        return Slide(kind: .money, kicker: tr("Деньги"), text: parts.joined(separator: " "), object: near.first?.object)
     }
 
     private func waitingPage(_ tr: (String) -> String) -> Slide {
         guard let first = waiting.first else { return Slide(kind: .waiting, kicker: tr("Решить вам"), text: tr("Вас никто не ждёт. Хорошего дня!")) }
         let text = waiting.count == 1 ? first + "." : String(format: tr("Дел: %lld. Первое — %@."), waiting.count, first)
-        return Slide(kind: .waiting, kicker: tr("Решить вам"), text: text)
+        return Slide(kind: .waiting, kicker: tr("Решить вам"), text: text, object: waitingObject)
+    }
+
+    // MARK: Одна фраза на закрытом экране
+
+    /// «Доброе утро! Дел сегодня: 2» · «Плитка — ванная. Платить: Аванс, 40 000 ₽. Решить: цвет затирки». Только записанное в
+    /// объекте; ничего нет — так и говорим.
+    func call(tr: (String) -> String, money: (Double) -> String) -> (title: String, text: String) {
+        func name(_ work: Work) -> String { work.place.isEmpty ? work.title : work.title + " — " + work.place }
+        let going = works.filter { !$0.done && calendar.startOfDay(for: $0.start) <= today && calendar.startOfDay(for: $0.end) >= today }.sorted { $0.start > $1.start }.map(name)
+        let due = payments.filter { payment in payment.due.map { calendar.startOfDay(for: $0) <= today } ?? false }.map { String(format: tr("Платить: %@, %@"), $0.title, money($0.amount)) }
+        let all = tasks + due + going
+        let title = all.isEmpty ? tr("Доброе утро! Сегодня свободно") : String(format: tr("Доброе утро! Дел сегодня: %lld"), all.count)
+        var parts = Array(all.prefix(waiting.isEmpty ? 3 : 2))
+        if let first = waiting.first(where: { item in !all.contains { $0.contains(item) } }) { parts.append(String(format: tr("Решить: %@"), first)) }
+        guard !parts.isEmpty else { return (title, tr("Нажмите: Ника расскажет, что дальше.")) }
+        return (title, parts.joined(separator: ". ") + ".")
     }
 
     static func degrees(_ value: Int) -> String { value > 0 ? "+\(value)°" : value < 0 ? "−\(-value)°" : "0°" }

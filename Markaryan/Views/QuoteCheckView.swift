@@ -76,7 +76,7 @@ struct QuoteCheckView: View {
 
     @ViewBuilder private var bar: some View {
         if let record {
-            if record.letter(.app, soft: false) != nil {
+            if record.letter(.app) != nil {
                 Button { Haptics.tap(); letter = true } label: { MaketButtonFace(title: "Письмо мастеру", icon: "paperplane") }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
             } else {
@@ -117,7 +117,7 @@ struct QuoteCheckView: View {
                     Spacer(minLength: 0)
                     MaketInfoButton("Как проверяем", text: "ИИ читает строки сметы и ищет в вашем городе такие же материалы и работы. Рядом с ценой — ссылка на предложение. Это ориентир: цена мастера зависит от сложности, срока и гарантии.")
                 }
-                SourcePicker(camera: "Снять смету", limit: QuoteReading.maxPages, files: true, pick: add)
+                SourcePicker(camera: "Снять смету", limit: QuoteReading.maxPages, files: true, tables: true, pick: add)
             }
             .padding(16).softCard()
             past
@@ -125,9 +125,13 @@ struct QuoteCheckView: View {
             VStack(alignment: .leading, spacing: 12) {
                 PageStrip(images: pages.map(\.image)) { index in withAnimation(.snappy) { _ = pages.remove(at: index) } }
                 if pages.count < QuoteReading.maxPages {
-                    SourcePicker(camera: "Снять", limit: QuoteReading.maxPages - pages.count, files: true, more: "Добавить страницу", pick: add)
-                } else {
+                    SourcePicker(camera: "Снять", limit: QuoteReading.maxPages - pages.count, files: true, tables: true, more: "Добавить страницу", pick: add)
+                } else if left == 0 {
                     Text("Четыре страницы — больше за раз не берём.").font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                if left > 0 {
+                    Label(String(format: "Взяли страниц: %lld из %lld. Остальные проверьте отдельно.".tr, pages.count, pages.count + left), systemImage: "exclamationmark.triangle")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(16).softCard()
@@ -135,6 +139,9 @@ struct QuoteCheckView: View {
             if let stuck { FailureNote(stuck) }
         }
     }
+
+    /// Сколько страниц выбранных файлов не вошло.
+    private var left: Int { pages.reduce(0) { $0 + $1.left } }
 
     private func add(_ picked: [PickedPhoto]) {
         withAnimation(.snappy) { pages = Array((pages + picked).prefix(QuoteReading.maxPages)) }
@@ -156,12 +163,12 @@ struct QuoteCheckView: View {
     @ViewBuilder private func saved(_ record: QuoteCheckRecord) -> some View {
         if let stage = checks.stages[record.id] {
             AIWaitCard(.quoteCheck, stage: words(stage), startedAt: checks.began[record.id])
-            if !record.isDraft { QuoteResult(record: record) } else { PageStrip(images: images(record)) }
+            if !record.isDraft { QuoteResult(record: record) { letter = true } } else { PageStrip(images: images(record)) }
         } else if record.isDraft {
             unread(record)
         } else {
             if let failure = checks.failures[record.id] { FailureNote(failure) }
-            QuoteResult(record: record)
+            QuoteResult(record: record) { letter = true }
             more(record)
             QuoteCompareSection(record: record, against: against)
         }
@@ -184,7 +191,7 @@ struct QuoteCheckView: View {
             PageStrip(images: images(record))
             if let failure { FailureNote(failure) }
             if failure?.needsNewPhotos == true {
-                SourcePicker(camera: "Снять ещё раз", gallery: "Другие фото", limit: QuoteReading.maxPages, files: true) { picked in
+                SourcePicker(camera: "Снять ещё раз", gallery: "Другие фото", limit: QuoteReading.maxPages, files: true, tables: true) { picked in
                     replacing = record.id
                     withAnimation(.snappy) { pages = Array(picked.prefix(QuoteReading.maxPages)); current = nil }
                 }
@@ -226,19 +233,39 @@ struct QuoteCheckView: View {
 
 // MARK: - Итог проверки
 
-/// Смета листом, как у мастера: завышенные строки красные, обычные с галочкой. Касание строки — почему. Под листом два числа,
-/// забытое и письмо. Тот же вид — в «Удалённых» истории кредитов.
-struct QuoteResult: View {
+/// Смета мастера на его же снимке: завышенные строки красные прямо на бумаге; списком — тоже можно. Касание строки — почему и три
+/// цены рядом. Под листом два числа и забытое с ценами.
+private struct QuoteResult: View {
     let record: QuoteCheckRecord
+    /// Спросить мастера словами: готовое письмо.
+    let ask: () -> Void
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var openPlace
     @State private var opened: Int?
     @State private var all = false
+    @State private var photo = QuotePhoto()
+    @State private var onPaper = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             summary
-            paper
+            if !photo.marks.isEmpty {
+                PillSegmented(selection: $onPaper.animation(.snappy), segments: [PillSegment("Снимок", value: true), PillSegment("Списком", value: false)], style: .neutral)
+            }
+            if onPaper { QuotePhotoPages(record: record, photo: photo, opened: $opened) } else { paper }
             sums
             forgotten
+        }
+        .task(id: "\(record.id)-\(record.count(.over))-\(record.count(.cheap))-\(record.count(.odd))") { await mark() }
+    }
+
+    /// iPhone находит строки на снимке за пару секунд. Человек уже читает список — не перескакиваем.
+    private func mark() async {
+        let next = await QuotePhoto.read(record)
+        guard !Task.isCancelled else { return }
+        withAnimation(.snappy) {
+            photo = next
+            onPaper = !next.marks.isEmpty && opened == nil && !all
         }
     }
 
@@ -257,6 +284,9 @@ struct QuoteResult: View {
                 .accessibilityAddTraits(.isHeader)
             if let progress = record.progress(.app) {
                 Text(verbatim: progress).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if let partial = record.partial {
+                Label(partial.tr, systemImage: "exclamationmark.triangle").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -316,19 +346,32 @@ struct QuoteResult: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Чего в смете нет, а понадобится: сразу с ценой и одной кнопкой в договор — «вдруг» уже не попросят.
     @ViewBuilder private var forgotten: some View {
-        if let missing = record.reading?.possiblyMissing, !missing.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Возможно, забыли").font(.cardTitle).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                ForEach(missing, id: \.self) { item in
-                    Text(verbatim: "• " + item).font(.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                }
-                Text(verbatim: "Спросите сейчас: иначе доплата всплывёт в конце.".tr).wholeWords("Спросите сейчас: иначе доплата всплывёт в конце.".tr)
-                    .font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        let items = missing
+        if !items.isEmpty {
+            let inObject = store.inObject
+            ForgottenWorksPanel(title: "Что забыли вписать", note: "Спросите сейчас: иначе доплата всплывёт в конце.", items: items,
+                                button: inObject ? "Внести в договор" : "Спросить мастера", icon: inObject ? "signature" : "paperplane") { inObject ? write(items) : ask() }
         }
+    }
+
+    private var missing: [ForgottenWorks.Priced] {
+        func volumes(_ lines: [QuoteLine]) -> WorkVolumes { WorkVolumes(lines.map { (($0.what ?? "") + " " + $0.name, $0.unit, $0.quantity) }) }
+        // Материалы — та же площадь второй раз: объёмы берём по работам, а без их площадей — по всем строкам.
+        let works = volumes(record.lines.filter { $0.kind == "work" })
+        let city = record.prices.map(\.city).flatMap { $0.isEmpty ? nil : $0 } ?? store.projectCityOrNil
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: city)
+        return ForgottenWorks.list(record.reading?.possiblyMissing ?? [], works: record.reading?.missingWorks ?? [], volumes: works.area > 0 ? works : volumes(record.lines), factor: factor, overrides: WorkPriceOverrides.all)
+    }
+
+    private func write(_ items: [ForgottenWorks.Priced]) {
+        let lines = record.lines.map { ContractQuote.Line(title: $0.name, isWork: $0.kind == "work", quantity: $0.quantity, unit: $0.unit, sum: $0.total) }
+        let quote = ContractQuote(contractor: record.reading?.contractor ?? "", lines: lines, total: record.quoteTotal, forgotten: items.map { ($0.title, $0.sum) })
+        guard let made = store.writeForgotten(quote) else { return }
+        Haptics.success()
+        UndoCenter.shared.offer("Внесено в договор", undo: made.undo)
+        openPlace(.contract(made.id))
     }
 }
 
@@ -367,51 +410,19 @@ private struct QuotePaperLine: View {
     }
 }
 
-/// Почему строка такая: цена мастера, обычная, переплата и откуда взяли.
-private struct QuoteReason: View {
-    let verdict: QuoteVerdict
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: words).font(.subheadline).foregroundStyle(PaperTone.ink).fixedSize(horizontal: false, vertical: true)
-            if verdict.marketUnit != nil { PriceSourceLinks(sources: verdict.market?.sources ?? [], hasPrice: true) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var words: String {
-        let unit = verdict.line.unit.isEmpty ? "" : "/" + verdict.line.unit
-        let his = String(format: "У мастера %@".tr, CalculationEngine.money(verdict.line.price) + unit)
-        guard let usual = verdict.marketUnit else {
-            switch verdict.level {
-            case .blank: return verdict.label(.app)
-            case .skipped: return his + ". " + "Эту строку ещё не сверяли.".tr
-            default: return his + ". " + "Похожих цен в городе не нашли.".tr
-            }
-        }
-        let city = String(format: "обычно %@".tr, CalculationEngine.money(usual) + unit)
-        switch verdict.level {
-        case .over: return his + ", " + city + ". " + String(format: "Лишнее по строке — %@.".tr, CalculationEngine.money(verdict.overpay))
-        case .cheap: return his + ", " + city + ". " + "Уточните, что входит в цену: материалы, вывоз, гарантия.".tr
-        case .odd: return his + ", " + city + ". " + "Похоже, это другая работа или в цену входит что-то ещё. В переплату не посчитали.".tr
-        default: return his + ", " + city + "."
-        }
-    }
-}
-
 // MARK: - Письмо мастеру
 
-/// Вопросы к смете готовым письмом: по делу или мягче. Текст можно поправить перед отправкой.
+/// Готовые слова мастеру с цифрами: по делу, мягче или короче. Текст можно поправить перед отправкой.
 private struct QuoteLetterSheet: View {
     let record: QuoteCheckRecord
-    @State private var soft = false
+    @State private var tone = QuoteCheckRecord.Tone.plain
     @State private var text = ""
 
     var body: some View {
         MaketFitSheet(guess: 560) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Письмо мастеру").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                PillSegmented(selection: $soft, segments: [PillSegment("По делу", value: false), PillSegment("Мягче", value: true)], style: .neutral)
+                PillSegmented(selection: $tone, segments: [PillSegment("По делу", value: .plain), PillSegment("Мягче", value: .soft), PillSegment("Короче", value: .short)], style: .neutral)
                 TextField("Письмо мастеру", text: $text, axis: .vertical)
                     .font(.body).foregroundStyle(Theme.ink).lineLimit(6...16)
                     .padding(14).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
@@ -427,10 +438,10 @@ private struct QuoteLetterSheet: View {
         }
         .presentationDragIndicator(.visible)
         .onAppear { write() }
-        .onChange(of: soft) { _, _ in write() }
+        .onChange(of: tone) { _, _ in write() }
     }
 
-    private func write() { text = record.letter(.app, soft: soft) ?? "" }
+    private func write() { text = record.letter(.app, tone: tone) ?? "" }
 }
 
 // MARK: - Против своей сметы

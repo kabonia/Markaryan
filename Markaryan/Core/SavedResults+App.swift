@@ -87,18 +87,22 @@ extension FoundPrices {
 /// «Файл» рядом со «Снять» и «Из галереи»: PDF — страницами по 1 600 px, картинка — как есть. Пусто — не открылось. PDF под
 /// паролем — тоже: его страницы вышли бы белыми, а чтение платное.
 enum PageImages {
-    static func read(_ url: URL, limit: Int) -> [UIImage] {
+    static func read(_ url: URL, limit: Int) -> [UIImage] { pages(url, limit: limit).images }
+
+    /// `total` — сколько страниц в файле всего.
+    static func pages(_ url: URL, limit: Int) -> (images: [UIImage], total: Int) {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         guard let document = PDFDocument(url: url) else {
-            return (try? Data(contentsOf: url)).flatMap { UIImage(data: $0) }.map { [$0] } ?? []
+            return (try? Data(contentsOf: url)).flatMap { UIImage(data: $0) }.map { ([$0], 1) } ?? ([], 0)
         }
-        guard !document.isLocked else { return [] }
-        return (0..<min(limit, document.pageCount)).compactMap { index in
+        guard !document.isLocked else { return ([], 0) }
+        let images = (0..<min(limit, document.pageCount)).compactMap { index -> UIImage? in
             guard let page = document.page(at: index) else { return nil }
             let bounds = page.bounds(for: .mediaBox), scale = 1600 / max(bounds.width, bounds.height, 1)
             return page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox)
         }
+        return (images, document.pageCount)
     }
 }
 
@@ -282,7 +286,7 @@ enum WorkBegan {
         client.requestKey = record.readKey
         do {
             let data = try await client.structured(system: QuoteReading.system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика",
-                                                   schema: QuoteReading.schema, maxTokens: 8000)
+                                                   schema: QuoteReading.schema, maxTokens: 16_000)
             let reading = try JSONDecoder().decode(QuoteReading.self, from: data)
             guard !reading.lines.isEmpty else { throw ClaudeError.unread("", refunded: false) }
             update(id) { $0.reading = reading }
@@ -458,6 +462,7 @@ extension PriceAsk {
     @Published private(set) var starting = false
     /// Не записались на iPhone (кончилось место): пока только в памяти.
     private var unsaved: Set<UUID> = []
+    private var naming: Task<Void, Never>?
     private var watchers: [NSObjectProtocol] = []
 
     private init() {
@@ -533,8 +538,19 @@ extension PriceAsk {
         }
     }
 
-    /// Человек поправил название или цифру.
+    /// Человек поправил цифру.
     func edit(_ id: UUID, _ change: (inout RoomSizesRecord) -> Void) { update(id, change) }
+
+    /// Название печатают по букве: на экране — сразу, на диск — когда остановились.
+    func rename(_ id: UUID, _ name: String) {
+        guard let index = records.firstIndex(where: { $0.id == id }), records[index].name != name else { return }
+        records[index].name = name
+        naming?.cancel()
+        naming = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { update(id) { _ in } }
+        }
+    }
 
     /// Комната создана — запись больше не нужна.
     func finish(_ id: UUID) {

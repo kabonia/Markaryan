@@ -655,11 +655,11 @@ enum DataDeletion {
     }
 
     /// Ключи UserDefaults объекта (лимит бюджета, купленное, приёмка, код совместного доступа и время его синхронизации,
-    /// правки электрики и труб).
+    /// правки электрики и труб, подписи щитка на фото, какие чертежи ушли мастерам).
     static func defaultsKeys(project: UUID) -> [String] {
         let id = project.uuidString
-        return ["objectBudgetLimit.\(id)", "purchaseBought.\(id)", "acceptance.\(id)", "objectShareCode.\(id)", "objectShareVersion.\(id)",
-                "objectShareSynced.\(id)", "engineering.\(id)"]
+        return ["objectBudgetLimit.\(id)", "purchaseBought.\(id)", "acceptance.\(id)", "objectShareCode.\(id)", "objectShareClosed.\(id)", "objectShareVersion.\(id)",
+                "objectShareSynced.\(id)", "engineering.\(id)", "panelShot.\(id)", "drawings.sent.\(id)"]
     }
 
     /// Ключи UserDefaults комнаты (расчёт материалов).

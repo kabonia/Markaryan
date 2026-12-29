@@ -384,7 +384,7 @@ struct ContactCardView: View {
                     }
                     PlaceRow(.team, "person.3", "В команде объекта", store.projectDisplayName, clip: "team", last: true)
                 } else if store.inObject {
-                    MaketActionRow(symbol: "person.badge.plus", title: "В команду объекта", detail: craft ? "тогда — ссылка, договор и его задачи" : "будет под рукой в «Работах»",
+                    MaketActionRow(symbol: "person.badge.plus", title: "В команду объекта", detail: craft ? "тогда — ссылка, договор и его задачи" : "будет под рукой в «Мастерах»",
                                    chevron: false, clip: "team") { join(contact) }
                 }
             }

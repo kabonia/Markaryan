@@ -119,3 +119,19 @@ class BGAppRefreshTaskRequest: BGTaskRequest { init(identifier: String) }
 class BGTask: NSObject { var identifier: String { get }; var expirationHandler: (() -> Void)?; func setTaskCompleted(success: Bool) }
 class BGAppRefreshTask: BGTask { }
 class BGTaskScheduler: NSObject { class var shared: BGTaskScheduler { get }; @discardableResult func register(forTaskWithIdentifier identifier: String, using queue: DispatchQueue?, launchHandler: @escaping (BGTask) -> Void) -> Bool; func submit(_ taskRequest: BGTaskRequest) throws; func cancel(taskRequestWithIdentifier identifier: String) }
+
+// Вход через Apple и страницу Google (AuthenticationServices)
+typealias ASPresentationAnchor = UIWindow
+protocol ASAuthorizationCredential: NSObjectProtocol {}
+class ASAuthorizationRequest: NSObject {}
+class ASAuthorizationOpenIDRequest: ASAuthorizationRequest { var requestedScopes: [ASAuthorization.Scope]?; var state: String?; var nonce: String? }
+class ASAuthorizationAppleIDRequest: ASAuthorizationOpenIDRequest { var user: String? }
+class ASAuthorizationAppleIDProvider: NSObject { init(); func createRequest() -> ASAuthorizationAppleIDRequest }
+class ASAuthorization: NSObject { struct Scope: Hashable { static let fullName: ASAuthorization.Scope; static let email: ASAuthorization.Scope }; var credential: any ASAuthorizationCredential { get } }
+class ASAuthorizationAppleIDCredential: NSObject, ASAuthorizationCredential { var user: String { get }; var state: String? { get }; var authorizationCode: Data? { get }; var identityToken: Data? { get }; var email: String? { get }; var fullName: PersonNameComponents? { get } }
+struct ASAuthorizationError: Error { enum Code: Int { case unknown = 1000, canceled = 1001, invalidResponse = 1002, notHandled = 1003, failed = 1004, notInteractive = 1005 }; var code: ASAuthorizationError.Code { get } }
+@MainActor @preconcurrency class ASAuthorizationController: NSObject { init(authorizationRequests: [ASAuthorizationRequest]); weak var delegate: (any ASAuthorizationControllerDelegate)?; weak var presentationContextProvider: (any ASAuthorizationControllerPresentationContextProviding)?; func performRequests(); func cancel() }
+@MainActor @preconcurrency protocol ASAuthorizationControllerDelegate: NSObjectProtocol { optional func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization: ASAuthorization); optional func authorizationController(controller: ASAuthorizationController, didCompleteWithError: any Error) }
+@MainActor @preconcurrency protocol ASAuthorizationControllerPresentationContextProviding: NSObjectProtocol { func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor }
+@MainActor @preconcurrency class ASWebAuthenticationSession: NSObject { init(url: URL, callbackURLScheme: String?, completionHandler: @escaping (URL?, (any Error)?) -> Void); weak var presentationContextProvider: (any ASWebAuthenticationPresentationContextProviding)?; var prefersEphemeralWebBrowserSession: Bool; func start() -> Bool; func cancel() }
+@MainActor @preconcurrency protocol ASWebAuthenticationPresentationContextProviding: NSObjectProtocol { func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor }

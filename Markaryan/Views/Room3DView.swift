@@ -102,6 +102,31 @@ enum Room3DBuilder {
         return material
     }
 
+    /// Картинки пола, одинаковые комнаты делят одну: 1536 × 1536 точек — это 9 МБ, а правка комнаты рисовала бы её заново.
+    private static let floorPictures: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 60 << 20
+        return cache
+    }()
+
+    private static func floorPicture(_ key: String, _ make: () -> UIImage?) -> UIImage? {
+        if let ready = floorPictures.object(forKey: key as NSString) { return ready }
+        guard let made = make() else { return nil }
+        floorPictures.setObject(made, forKey: key as NSString, cost: Int(made.size.width * made.size.height * made.scale * made.scale) * 4)
+        return made
+    }
+
+    /// Пол комнаты: выбранное в «Отделке» фото (или свой материал), иначе — нарисованные плитка или доска цвета `base`.
+    private static func floorPicture(pattern: String?, tiled: Bool, base: UIColor, scale: CGFloat?) -> (image: UIImage, photo: Bool) {
+        if let pattern, !pattern.isEmpty, let photo = UserMaterialFiles.image(pattern) ?? floorPicture(pattern, { SurfaceArt.photoImage(pattern) }) {
+            return (photo, true)
+        }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        base.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let make = { tiled ? tileTexture(base: base, scale: scale) : woodTexture(base: base, scale: scale) }
+        return (floorPicture("\(tiled)|\(red)|\(green)|\(blue)|\(scale ?? 0)", make) ?? make(), false)
+    }
+
     /// Procedural wooden planks for the floor.
     static func woodTexture(base: UIColor, scale: CGFloat? = nil) -> UIImage {
         let size = CGSize(width: 512, height: 512)
@@ -905,9 +930,10 @@ enum Room3DBuilder {
         let tiledFloor = DrawingsPDF.isTiledFloor(RoomKind.detect(plan: plan, proposal: proposal), proposal?.floor)
         // Прогулка снимается и в 4K: пол — 1536 точек на текстуру на любом iPhone (иначе — как у экрана).
         let textureScale: CGFloat? = walk ? 3 : nil
+        let pattern = proposal?.floor.pattern
         // Картинки пола запоминаем: пороги (`floorStrip`) собирают из них свой материал.
-        var floorPicture: UIImage = tiledFloor ? tileTexture(base: floorBase, scale: textureScale) : woodTexture(base: floorBase, scale: textureScale)
-        var floorRelief: UIImage? = tiledFloor ? groutNormal : plankNormal
+        let (floorPicture, floorPhoto) = Self.floorPicture(pattern: pattern, tiled: tiledFloor, base: floorBase, scale: textureScale)
+        let floorRelief: UIImage? = floorPhoto ? nil : tiledFloor ? groutNormal : plankNormal
         floorMaterial.diffuse.contents = floorPicture
         floorMaterial.diffuse.wrapS = .repeat; floorMaterial.diffuse.wrapT = .repeat
         // SCNShape maps the texture once over the floor's box: repeat it by metres on each axis (no stretched planks):
@@ -921,14 +947,10 @@ enum Room3DBuilder {
         floorMaterial.normal.wrapS = .repeat; floorMaterial.normal.wrapT = .repeat
         floorMaterial.normal.contentsTransform = floorRepeat
         floorMaterial.roughness.contents = tiledFloor ? 0.42 : 0.52
-        // Пол, выбранный в «Отделке» (фото пола или свой материал): картинка образца, повтор — по его размеру.
-        if let pattern = proposal?.floor.pattern, !pattern.isEmpty, let photo = UserMaterialFiles.image(pattern) ?? SurfaceArt.photoImage(pattern) {
+        // Пол, выбранный в «Отделке» (фото пола или свой материал): повтор — по размеру образца.
+        if floorPhoto {
             let span = UserMaterialFiles.material(pattern)?.sizeMeters ?? CGSize(width: 2, height: 2)
-            floorPicture = photo
-            floorRelief = nil
-            floorMaterial.diffuse.contents = photo
             floorMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(Float((b.maxX - b.minX) / span.width), Float((b.maxY - b.minY) / span.height), 1)
-            floorMaterial.normal.contents = nil
         }
         floorShape.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorShape)

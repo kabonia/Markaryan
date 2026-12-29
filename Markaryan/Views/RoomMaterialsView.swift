@@ -598,11 +598,9 @@ struct RoomMaterialsView: View {
                 // Рендер, начатый до того, как экран закрыли и открыли снова, ещё идёт: второй платный запуск не начинаем.
                 Label("Рендер этой комнаты ещё идёт — он появится в «Моих файлах».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
-                Button { draw() } label: { SecondaryActionLabel(title: render == nil ? "Показать с этой отделкой" : "Сделать ещё раз", icon: "wand.and.stars") }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                PaidButton(title: render == nil ? "Показать с этой отделкой" : "Сделать ещё раз", icon: "wand.and.stars", work: .render) { draw() }
                     .maketDisabled(store.photorealAvailable || store.usesAIServer
                                    ? nil : "Картинки ИИ сейчас не подключены — расчёт и список материалов работают и без них.", dims: false)
-                LockedPriceNote(frames: 1)
             }
             if let renderError { FailureNote(SavedFailure(renderError)) }
         }
@@ -626,6 +624,7 @@ struct RoomMaterialsView: View {
 
     /// От имени запуска: дороже цены под кнопкой сервер не спишет, а спросит; комната — в «На что ушли кредиты».
     private func draw() {
+        guard !ExampleHouse.shared.stops(.render) else { return }
         let launch = AILaunch(.render, price: BillingCenter.shared.price(.render), place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID))
         Task { await launch.run { await visualize() } }
     }

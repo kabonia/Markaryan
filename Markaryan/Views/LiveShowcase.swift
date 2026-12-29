@@ -408,7 +408,7 @@ struct ShowcasePage: View {
         case .beforeAfter: BeforeAfterWipe(paused: !active)
         case .pano: ShowcasePanoCard(active: active)
         case .house3D: PinesHeroVisual(paused: !active)
-        case .studio3D: ShowcaseStudio(active: active)
+        case .studio3D: ShowcaseWideClip(name: "clip-studio", active: active)
         case .clip(let name): ShowcaseClip(name: name, active: active)
         }
     }
@@ -426,6 +426,26 @@ private struct ShowcaseClip: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+/// Лежачий ролик из приложения — карточкой во всю ширину; на паузе — его кадр.
+private struct ShowcaseWideClip: View {
+    let name: String
+    let active: Bool
+
+    var body: some View {
+        VStack {
+            Color.clear.aspectRatio(LiveClips.aspect(for: name), contentMode: .fit)
+                .overlay { if active { TileClipView(name) { still } } else { still } }
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .padding(.horizontal, 20).padding(.top, 130)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: 640).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    private var still: some View { CarouselPhoto(name: LiveClips.poster(for: name), maxPixel: 1300) }
 }
 
 /// Ролик Veo на весь экран: превью сразу, видео — когда карточка на экране.
@@ -558,7 +578,6 @@ struct ShowcasePanorama: UIViewRepresentable {
         let view = SCNView()
         view.backgroundColor = .black
         view.antialiasingMode = .multisampling2X
-        view.rendersContinuously = true
         let scene = SCNScene()
         let sphere = SCNSphere(radius: 10)
         sphere.segmentCount = 96
@@ -593,86 +612,11 @@ struct ShowcasePanorama: UIViewRepresentable {
             c.motion.stopDeviceMotionUpdates()
         }
         view.isPlaying = active
+        view.rendersContinuously = active
     }
 
     static func dismantleUIView(_ view: SCNView, coordinator: Coordinator) {
         coordinator.motion.stopDeviceMotionUpdates()
-    }
-}
-
-/// Живая 3D‑студия: пример квартиры целиком — камера облетает её сама.
-struct ShowcaseStudio: View {
-    let active: Bool
-    @StateObject private var studio: ProStudioController
-    @State private var pivot: SCNNode?
-
-    @MainActor init(active: Bool) {
-        self.active = active
-        _studio = StateObject(wrappedValue: Self.makeStudio())
-    }
-
-    @MainActor private static func makeStudio() -> ProStudioController {
-        let apartment = DemoContent.apartment()
-        return ProStudioController(rooms: StudioRoom.rooms(apartment.rooms, focus: nil), title: apartment.name, twin: nil, twinIsSample: true)
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            ShowcaseSceneView(scene: studio.scene, camera: studio.camera, active: active)
-                .onAppear {
-                    guard pivot == nil, geo.size.width > 10 else { return }
-                    studio.frameCamera(top: false, aspect: geo.size.width / geo.size.height)
-                    let b = studio.bounds
-                    pivot = ShowcaseOrbit.start(camera: studio.camera, in: studio.scene,
-                                                around: SIMD3<Float>(Float(b.minX + b.maxX) / 2, 0, Float(b.minY + b.maxY) / 2), period: 60)
-                }
-        }
-        .background(Lux.lightStage)
-    }
-}
-
-/// Облёт: камера вешается на ось через середину модели, ось вращается сама (действие SceneKit).
-enum ShowcaseOrbit {
-    static let key = "orbit"
-
-    @discardableResult static func start(camera: SCNNode, in scene: SCNScene, around center: SIMD3<Float>, period: TimeInterval) -> SCNNode {
-        let pivot = SCNNode()
-        pivot.simdPosition = center
-        scene.rootNode.addChildNode(pivot)
-        let world = camera.simdWorldTransform
-        camera.removeFromParentNode()
-        pivot.addChildNode(camera)
-        camera.simdWorldTransform = world
-        resume(pivot, period: period, after: 0)
-        return pivot
-    }
-
-    static func resume(_ pivot: SCNNode, period: TimeInterval, after delay: TimeInterval) {
-        let spin = SCNAction.repeatForever(.rotateBy(x: 0, y: .pi * 2, z: 0, duration: period))
-        pivot.runAction(delay > 0 ? .sequence([.wait(duration: delay), spin]) : spin, forKey: key)
-    }
-}
-
-/// SceneKit без своих жестов — для витрины (камеру ведёт витрина).
-struct ShowcaseSceneView: UIViewRepresentable {
-    let scene: SCNScene
-    let camera: SCNNode
-    let active: Bool
-
-    func makeUIView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.scene = scene
-        view.pointOfView = camera
-        view.antialiasingMode = .multisampling4X
-        view.backgroundColor = .clear
-        view.allowsCameraControl = false
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: SCNView, context: Context) {
-        view.isPlaying = active
-        view.rendersContinuously = active
     }
 }
 

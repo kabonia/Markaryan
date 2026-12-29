@@ -11,10 +11,10 @@ import UserNotifications
 
 /// Вид уведомления, в порядке списка. `rawValue` — ключ сохранённого переключателя: имена не менять.
 enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
-    case payments, tasks, deliveries, acceptance, photoOfDay, crew, ready, nika, morning
+    case payments, tasks, deliveries, acceptance, photoOfDay, dayReport, crew, prices, ready, nika, morning
 
     /// Что приложение присылает — весь список экрана «Уведомления». Источник пропал — уберите вид отсюда.
-    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .crew, .ready, .nika, .morning]
+    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .acceptance, .photoOfDay, .dayReport, .crew, .prices, .ready, .nika, .morning]
 
     var id: String { rawValue }
 
@@ -26,7 +26,9 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .deliveries: return "Закупка"
         case .acceptance: return "Приёмка"
         case .photoOfDay: return "Фото дня"
+        case .dayReport: return "Отчёт за день"
         case .crew: return "Сообщения мастеров"
+        case .prices: return "Цены материалов"
         case .ready: return "Готово у ИИ"
         case .nika: return "Советы Ники"
         case .morning: return "Утро за 30 секунд"
@@ -40,7 +42,9 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .deliveries: return "в час, который вы выбрали в списке"
         case .acceptance: return "когда мастер сдал работу или исправил замечание"
         case .photoOfDay: return "в 19:00, если за день мастера прислали фото"
+        case .dayReport: return "в 20:00, если за день что‑то сделали: останется отправить"
         case .crew: return "что написали по вашей ссылке и какую цену назвали"
+        case .prices: return "когда материал из вашей сметы подешевел"
         case .ready: return "рендер, смета, макет — когда приложение свёрнуто"
         case .nika: return "одно дело, не чаще раза в день, в 11:00"
         case .morning: return "в 8:00: что сегодня, сколько платить, что решить вам"
@@ -54,7 +58,9 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .deliveries: return "cart"
         case .acceptance: return "checkmark.shield"
         case .photoOfDay: return "photo.on.rectangle"
+        case .dayReport: return "doc.text"
         case .crew: return "bubble.left"
+        case .prices: return "tag"
         case .ready: return "checkmark.circle"
         case .nika: return "sparkles"
         case .morning: return "sun.max"
@@ -62,13 +68,13 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Узнаём из сети: в свёрнутом приложении это бывает, только когда iPhone даст обновиться (`NotifyPrefs.lateNote`).
-    var mayBeLate: Bool { self == .acceptance || self == .photoOfDay || self == .crew }
+    var mayBeLate: Bool { self == .acceptance || self == .photoOfDay || self == .crew || self == .prices }
 
     /// Деньги и доставка не ждут: пробиваются через режим «Не беспокоить» iPhone, если человек это разрешил.
     var urgent: Bool { self == .payments || self == .deliveries }
 
     /// Для сведения: приходит без звука в любое время.
-    var silent: Bool { self == .photoOfDay || self == .nika }
+    var silent: Bool { self == .photoOfDay || self == .dayReport || self == .nika || self == .prices }
 
     /// Переключатель не трогали. Советы и утро — только если человек включил их сам.
     var onAtFirst: Bool { self != .nika && self != .morning }
@@ -141,17 +147,17 @@ enum NotifyPrefs {
 
     #if canImport(UserNotifications) && !os(macOS)
     /// Звук, важность и «без подробностей» — по виду и часу; звать последним, когда заголовок и текст уже стоят. false — этот вид
-    /// выключен, ставить уведомление не нужно. `date` nil — придёт сейчас; `kind` nil — ответ оператора: приходит всегда.
+    /// выключен, ставить уведомление не нужно. `date` nil — придёт сейчас; `kind` nil — ответ оператора или заказчика (`group`): приходит всегда.
     @discardableResult
-    static func configure(_ content: UNMutableNotificationContent, _ kind: NotifyKind?, at date: Date? = nil) -> Bool {
+    static func configure(_ content: UNMutableNotificationContent, _ kind: NotifyKind?, at date: Date? = nil, group: String = NotifyCategories.support) -> Bool {
         let loud = sounds(kind, at: date ?? Date(), quiet: quiet)
-        let name = kind?.rawValue ?? NotifyCategories.support
+        let name = kind?.rawValue ?? group
         content.sound = loud ? .default : nil
         content.interruptionLevel = !loud ? .passive : kind?.urgent == true ? .timeSensitive : .active
         content.threadIdentifier = name
         if content.categoryIdentifier.isEmpty { content.categoryIdentifier = name }
         if discreet {
-            content.title = (kind?.title ?? "Ответ оператора").tr
+            content.title = (kind?.title ?? NotifyCategories.title(group)).tr
             content.body = discreetBody.tr
         }
         return kind.map { isOn($0) } ?? true
@@ -207,18 +213,30 @@ enum NotifyPermission {
 /// Категории: кнопка «Позвонить» и слова для тех, кто в настройках iPhone спрятал текст уведомлений на закрытом экране, —
 /// «Платежи», «Приёмка», а не безликое «Уведомление». Ставятся одним списком: система каждый раз заменяет весь.
 enum NotifyCategories {
-    static let support = "support"
+    static let support = "support", proposal = "proposal"
+    static func title(_ group: String) -> String { group == proposal ? "Предложение заказчику" : "Ответ оператора" }
     static let call = "task.call"
     static let callAction = "task.call.phone"
+    /// «Вы рядом»: магазин и где он.
+    static let near = "shop.near"
+    static let routeAction = "shop.near.route"
+    static let nearShop = "shop"
+    static let nearPoint = "point"
 
     static func install() {
         var all = Set<UNNotificationCategory>()
         for kind in NotifyKind.allCases {
             all.insert(UNNotificationCategory(identifier: kind.rawValue, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: kind.title.tr, options: []))
         }
-        all.insert(UNNotificationCategory(identifier: support, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "Ответ оператора".tr, options: []))
+        for group in [support, proposal] {
+            all.insert(UNNotificationCategory(identifier: group, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: title(group).tr, options: []))
+        }
         let phone = UNNotificationAction(identifier: callAction, title: "Позвонить".tr, options: [.foreground])
         all.insert(UNNotificationCategory(identifier: call, actions: [phone], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: NotifyKind.tasks.title.tr, options: []))
+        let show = UNNotificationAction(identifier: "shop.near.list", title: "Показать список".tr, options: [.foreground])
+        let route = UNNotificationAction(identifier: routeAction, title: "Маршрут".tr, options: [.foreground])
+        all.insert(UNNotificationCategory(identifier: near, actions: [show, route], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: NotifyKind.deliveries.title.tr, options: []))
+        for one in WorkActions.categories() { all.insert(one) }
         UNUserNotificationCenter.current().setNotificationCategories(all)
     }
 }

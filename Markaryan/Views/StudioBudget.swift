@@ -12,7 +12,7 @@ struct StudioBudgetCard: View {
     @State private var chosen: RoomBudget.Choice = .now
     /// Каким был уровень до подбора и какая правка студии — наша: её заменяем, а не копим.
     @State private var start: (tier: WorkTier?, rooms: [StudioRoom])?
-    @State private var mine: Int?
+    @State private var mine: (revision: Int, rooms: [StudioRoom])?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -123,10 +123,11 @@ struct StudioBudgetCard: View {
         withAnimation(.snappy) { sum = (now / 1_000).rounded(.up) * 1_000 }
     }
 
-    /// Прошлый подбор убираем целиком, но только если после него в студии ничего не меняли.
+    /// Прошлый подбор убираем целиком; после него меняли что‑то ещё — возвращаем пол и стены, которые он положил.
     private func undoMine() {
-        if let mine, mine == studio.revision { studio.undo() }
-        mine = nil
+        guard let mine else { return }
+        self.mine = nil
+        if mine.revision == studio.revision { studio.undo() } else if let start { studio.restoreFinishes(start.rooms, laid: mine.rooms) }
     }
 
     private func put(_ choice: RoomBudget.Choice) {
@@ -147,6 +148,6 @@ struct StudioBudgetCard: View {
                 }
             }
         }
-        if studio.revision != before { mine = studio.revision }
+        if studio.revision != before { mine = (studio.revision, studio.rooms) }
     }
 }

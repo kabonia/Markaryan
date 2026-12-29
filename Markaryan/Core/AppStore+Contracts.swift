@@ -96,6 +96,25 @@ extension AppStore {
         }
     }
 
+    /// «Внести в договор» из проверки сметы: черновик с этим мастером дополняем, нет его — заводим с его работами и ценой.
+    /// Возвращает договор и как отменить.
+    func writeForgotten(_ quote: ContractQuote) -> (id: UUID, undo: () -> Void)? {
+        guard inObject else { return nil }
+        if let before = objectWorks.draft(for: quote.contractor) {
+            var next = before
+            next.add(quote.forgotten)
+            keepContract(next)
+            return (next.id, { [weak self] in self?.keepContract(before) })
+        }
+        var contract = WorkContract.draft(number: objectWorks.nextContractNumber, master: nil, from: contractSources([:], person: nil))
+        contract.take(quote)
+        contract.add(quote.forgotten, grows: true)
+        contract.apply(.thirds)
+        keepContract(contract)
+        let id = contract.id
+        return (id, { [weak self] in _ = self?.removeContract(id) })
+    }
+
     /// Папки договоров, которых в объекте уже нет (удалили на другом телефоне), — убрать. Зовём, когда открыли список.
     func sweepContractFiles() { contractFiles.sweep(keeping: Set(objectWorks.contracts.map(\.id)).union(ContractTrash.held)) }
 
@@ -187,7 +206,7 @@ extension AppStore {
     }
 
     func rememberContractOwner(_ contract: WorkContract) {
-        guard !contract.owner.name.isEmpty || !contract.ownerPhone.isEmpty,
+        guard !isExample, !contract.owner.name.isEmpty || !contract.ownerPhone.isEmpty,
               let data = try? JSONEncoder().encode(ContractOwner(party: contract.owner, phone: contract.ownerPhone)) else { return }
         UserDefaults.standard.set(data, forKey: Self.contractOwnerKey)
     }
@@ -232,7 +251,7 @@ extension AppStore {
     private func contractDocumentWorks() -> [ContractOption] {
         guard let object = activeProjectID else { return [] }
         let links = ObjectLinks.shared.items(in: object, kind: .docEstimate).sorted { $0.addedAt > $1.addedAt }
-        guard let result = links.lazy.compactMap({ DocEstimateCenter.shared.chosenResult($0.itemID) }).first else { return [] }
+        guard let result = links.lazy.compactMap({ DocEstimateCenter.shared.chosenResult($0.itemID) }).first?.forMasters else { return [] }
         return result.sections.flatMap { section in
             section.items.map { item in
                 let material = item.materials.reduce(0) { $0 + ($1.sum ?? 0) }, machines = item.machines.reduce(0) { $0 + ($1.sum ?? 0) }
@@ -337,6 +356,53 @@ extension AppStore {
             back.posted = before.2
             self.keepContract(back)
         }
+    }
+
+    // MARK: Срок вышел
+
+    /// Продлили: новый срок — от сегодняшнего дня, удержанное за опоздание снимается. Возвращает, как отменить.
+    @discardableResult
+    func extendContract(_ id: UUID, by days: Int) -> (() -> Void)? {
+        guard var contract = objectWorks.contract(id) else { return nil }
+        let before = contract, line = contract.held == nil ? nil : penaltyLine(contract), hold = line?.stage.hold
+        if contract.held != nil { dropPenalty(contract) }
+        contract.extend(by: days)
+        keepContract(contract)
+        return { [weak self] in
+            self?.keepContract(before)
+            if let line, let hold { self?.updatePayment(line.stage.id) { $0.hold = hold } }
+        }
+    }
+
+    /// Удержать неустойку: записываем в договор и уменьшаем ближайший неоплаченный платёж этого мастера. Возвращает, как отменить.
+    @discardableResult
+    func holdPenalty(_ id: UUID, amount: Double) -> (() -> Void)? {
+        guard var contract = objectWorks.contract(id), amount > 0 else { return nil }
+        let before = contract, line = penaltyLine(contract), hold = line?.stage.hold
+        if let line, let full = penaltyBase(line.stage.id), full > 0 {
+            updatePayment(line.stage.id) { $0.hold = min(100, $0.hold + amount / full * 100) }
+        }
+        contract.held = amount
+        keepContract(contract)
+        return { [weak self] in
+            self?.keepContract(before)
+            if let line, let hold { self?.updatePayment(line.stage.id) { $0.hold = hold } }
+        }
+    }
+
+    /// Ближайший неоплаченный платёж по этому договору или этому мастеру.
+    func penaltyLine(_ contract: WorkContract) -> PaymentLine? {
+        let open = paymentLines.filter(\.isOpen)
+        return open.first { contract.posted.contains($0.stage.id) } ?? open.first { ContractorKit.same($0.stage.payee, contract.master.name) }
+    }
+
+    private func penaltyBase(_ id: UUID) -> Double? {
+        zip(paymentStages, PaymentStage.amounts(paymentStages, total: paymentContractSum)).first { $0.0.id == id }?.1
+    }
+
+    private func dropPenalty(_ contract: WorkContract) {
+        guard let held = contract.held, let line = penaltyLine(contract), let full = penaltyBase(line.stage.id), full > 0 else { return }
+        updatePayment(line.stage.id) { $0.hold = max(0, $0.hold - held / full * 100) }
     }
 
     /// «по договору № 1» — подпись этапа в разделе «Платежи»; nil — этап ни к какому договору не относится.

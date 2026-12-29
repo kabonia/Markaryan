@@ -51,6 +51,8 @@ test('metal: canopy, frame building and fence — steel by the metre of every pr
   assert.ok(hangar.sections.find((s) => s.title === 'Техника и доставка').items.some((i) => i.name.includes('автокрана')));
   const fence = metal.estimate({ type: 'fence', length: 50, height: 2, filling: 'profwall', gates: 1, wickets: 1, city: 'Сочи' });
   assert.equal(fence.sections.find((s) => s.title === 'Забор').items[0].quantity, 50);
+  assert.equal(metal.cleanParams({ type: 'fence', length: 260 }).length, 260);
+  assert.equal(metal.cleanParams({ type: 'hangar', length: 260 }).length, 200);
   for (const r of [canopy, hangar, fence]) {
     const sum = r.sections.reduce((t, s) => t + s.works.typical + s.materials.typical + s.machines.typical, 0);
     const t = r.totals.typical;

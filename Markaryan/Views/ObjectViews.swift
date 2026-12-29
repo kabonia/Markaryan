@@ -43,7 +43,10 @@ enum ObjectPictures {
     }
     static func save(_ image: UIImage) -> String {
         let id = UUID().uuidString
-        if let url = url(id), let data = image.jpegData(compressionQuality: 0.85) { try? data.write(to: url) }
+        let box = HouseBuildBox(value: image)
+        Task.detached(priority: .userInitiated) {
+            if let url = url(id), let data = box.value.jpegData(compressionQuality: 0.85) { try? data.write(to: url, options: .atomic) }
+        }
         return id
     }
     static func load(_ id: String) -> UIImage? { url(id).flatMap { try? Data(contentsOf: $0) }.flatMap(UIImage.init(data:)) }

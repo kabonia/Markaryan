@@ -105,6 +105,12 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         DispatchQueue.main.async { if self.phase == .scanning { self.phase = .paused } }
     }
 
+    /// Есть снятое — камера сначала находит, где остановились: иначе новое ляжет рядом со старым.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { hasCapture }
+    func sessionInterruptionEnded(_ session: ARSession) {
+        DispatchQueue.main.async { if !self.hasCapture, let view = self.view { self.start(view) } }
+    }
+
     func session(_ session: ARSession, didFailWithError error: Error) {
         let message: String
         if let arError = error as? ARError, arError.code == .cameraUnauthorized {
@@ -229,7 +235,7 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         let sx = CGFloat(w) / CGFloat(sw), sy = CGFloat(h) / CGFloat(sh)
         let image = CIImage(cvPixelBuffer: buffer).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
         guard let cg = ci.createCGImage(image, from: CGRect(x: 0, y: 0, width: w, height: h)),
-              let rgba = PanoramaStitcher.rgba(cg, width: w, height: h) else { return }
+              let rgba = PictureBytes.rgba(cg, width: w, height: h) else { return }
         var depth: [Float] = [], dw = 0, dh = 0
         if let map = frame.sceneDepth?.depthMap ?? frame.smoothedSceneDepth?.depthMap {
             CVPixelBufferLockBaseAddress(map, .readOnly)

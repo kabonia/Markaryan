@@ -15,6 +15,7 @@ import { keepCopy, namesIn, readState, renewCopies, writeWhole } from './files.j
 import * as guard from './guard.js';
 import * as pages from './tender-pages.js';
 import { TEXTS, TRADE_KEYS, tradeTitle } from './tender-texts.js';
+import { cleanJpeg } from './crew/jpeg.js';
 import { objectId, openedNow, ownerTag, seenScript, validId } from './link-kit.js';
 
 const dir = () => path.join(config.dataDir, 'tenders');
@@ -70,12 +71,24 @@ function owners() {
   return ownerOf;
 }
 const mineOf = (installId) => [...owners()].filter(([, { owner }]) => owner === installId).map(([id]) => id);
+// План и фото к запросу — рядом с ним и живут столько же; закрытому запросу они не нужны.
+const pictureDir = (id) => path.join(dir(), 'pictures', id);
+const dropPictures = (id) => fs.rmSync(pictureDir(id), { recursive: true, force: true });
 function dropTender(id) {
+  dropPictures(id);
   fs.rmSync(path.join(dir(), `${id}.json`), { force: true });
   owners().delete(id);
 }
 /** Заказчик удалил запрос: предложений и телефонов больше нет, а мастер по старой ссылке увидит, что запрос закрыт. */
-const eraseTender = (id) => writeTender({ id, stoppedAt: new Date().toISOString(), lang: languageOf(id) ?? undefined });
+const eraseTender = (id) => { writeTender({ id, stoppedAt: new Date().toISOString(), lang: languageOf(id) ?? undefined }); dropPictures(id); };
+
+/** Закрыть запрос: полученное остаётся, план и фото мастерам больше не видны. */
+function stopTender(t) {
+  const next = { ...t, stoppedAt: new Date().toISOString(), pictures: undefined };
+  writeTender(next);
+  dropPictures(t.id);
+  return next;
+}
 
 /** Мастера и их приёмки. `change` — собираемся записать: файл не читается — отказ, а не пустой каталог поверх него. */
 function contractors({ change = false } = {}) {
@@ -101,7 +114,7 @@ export const links = {
   },
   close(id) {
     const t = readTender(id);
-    if (!t.stoppedAt) writeTender({ ...t, stoppedAt: new Date().toISOString() });
+    if (!t.stoppedAt) stopTender(t);
   },
 };
 function saveContractors(all) {
@@ -208,6 +221,8 @@ function ownerView(t, lang) {
     chosenAt: t.winner ? (t.chosenAt || t.createdAt) : null,
     reviewFrom: t.winner ? new Date(Date.parse(t.chosenAt || t.createdAt) + reviewDays() * 86_400_000).toISOString() : null,
     lines: t.lines.map((l) => ({ ...l, quantity: Math.min(l.quantity, MAX.quantity) })),
+    // Сколько картинок (план, фото) мастер видит на странице.
+    pictures: picturesOf(t).length,
     bids: t.bids.map((b) => bidView(b, t, all, lang)),
   };
 }
@@ -238,9 +253,33 @@ function ownTender(installId, id) {
 /** Закрыть запрос: мастера новых цен не пришлют, полученные остаются. То же поле закрывает ссылку в «Кто видит объект». */
 export function close(installId, id, lang) {
   const t = ownTender(installId, id);
-  if (!t.stoppedAt) { t.stoppedAt = new Date().toISOString(); writeTender(t); }
-  return ownerView(t, lang);
+  return ownerView(t.stoppedAt ? t : stopTender(t), lang);
 }
+/** План и фото к запросу: не больше стольких и не тяжелее. */
+export const MAX_PICTURES = 6, MAX_PICTURE_BYTES = 1_500_000;
+const picturesOf = (t) => (Array.isArray(t.pictures) ? t.pictures.filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_PICTURES) : []);
+/** Картинка под своим номером: повтор после обрыва заменяет её, а не добавляет вторую. Место съёмки из файла убираем. */
+export function addPicture(installId, id, n, bytes) {
+  const t = ownTender(installId, id);
+  if (!(n >= 1 && n <= MAX_PICTURES)) throw new ApiError(400, `К запросу — не больше ${MAX_PICTURES} картинок.`);
+  if (t.stoppedAt || t.closed) throw new ApiError(409, 'Запрос уже закрыт.');
+  const picture = bytes?.length <= MAX_PICTURE_BYTES ? cleanJpeg(bytes) : null;
+  if (!picture) throw new ApiError(400, 'Картинка не подошла: нужен JPEG до 1,5 МБ.');
+  fs.mkdirSync(pictureDir(id), { recursive: true });
+  const file = path.join(pictureDir(id), `${n}.jpg`);
+  fs.writeFileSync(`${file}.tmp`, picture.data);
+  fs.renameSync(`${file}.tmp`, file);
+  t.pictures = [...new Set([...picturesOf(t), n])].sort((a, b) => a - b);
+  writeTender(t);
+  return { id, pictures: t.pictures.length };
+}
+/** Картинка для страницы мастера; закрытый запрос и чужой номер — «нет такой». */
+export function picture(id, n) {
+  const t = openTender(id);
+  if (!picturesOf(t).includes(n)) throw refuse(404, 'gone');
+  try { return fs.readFileSync(path.join(pictureDir(id), `${n}.jpg`)); } catch { throw refuse(404, 'gone'); }
+}
+
 /** Удалить запрос вместе с предложениями и телефонами мастеров. Приёмки остаются в рейтинге. */
 export function remove(installId, id) {
   ownTender(installId, id);
@@ -344,9 +383,59 @@ export function review(installId, id, body, now = Date.now()) {
   const by = customerMark(installId);
   c.reviews = c.reviews.filter((r) => r.tender !== t.id && r.by !== by);
   // publish — заказчик отметил согласие на показ приёмки на открытой странице подрядчика (/c/…); без него — только в рейтинг.
-  c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects, counted, publish: body?.publish === true, at: new Date(now).toISOString() });
+  const publish = body?.publish === true;
+  c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects, counted, publish, at: new Date(now).toISOString() });
+  // «Его работы»: показывает их заказчик, который эту работу принял, — своим согласием; без него прежние фото убираем.
+  const work = publish ? workFrom(body?.work) : null;
+  dropWork(c, t.id, bid.contractorId, { photos: !work });
+  if (work) (c.works ||= []).push({ ...work, id: t.id, by, city: t.city, checks, ok, at: new Date(now).toISOString() });
   saveContractors(all);
   return { rating: rating(bid.contractorId), contractorUrl: `${base()}/c/${bid.contractorId}` };
+}
+
+// ---------- «Его работы»: было, стало, сколько длилось и сколько стоило ----------
+
+const WORKS = 12;
+const worksDir = (cid) => path.join(config.dataDir, 'contractor-works', cid);
+const workFile = (cid, id, side) => path.join(worksDir(cid), `${id}-${side}.jpg`);
+const SIDES = new Set(['before', 'after']);
+
+/** Что рассказал заказчик: название, дни и — если согласился — цена. Имени и адреса здесь нет. */
+function workFrom(raw) {
+  const title = clean(raw?.title, 80);
+  if (!title) return null;
+  return { title, days: whole(raw?.days, 1_000), price: whole(raw?.price, 1e9) };
+}
+function dropWork(c, id, cid, { photos }) {
+  c.works = (c.works || []).filter((w) => w.id !== id).slice(-(WORKS - 1));
+  if (photos) for (const side of SIDES) fs.rmSync(workFile(cid, id, side), { force: true });
+}
+
+/** Фото «до» или «после» — от заказчика, чья приёмка уже опубликована. Мастер сюда ничего прислать не может. */
+export function addWorkPhoto(installId, id, side, buffer) {
+  const t = readTender(id);
+  if (t.owner !== installId) throw new ApiError(404, 'Тендер не найден.');
+  const bid = t.bids.find((b) => b.id === t.winner), cid = bid?.contractorId;
+  if (!SIDES.has(side) || !contractors()[cid]?.works?.some((w) => w.id === id)) throw new ApiError(409, 'Сначала отправьте приёмку с согласием на показ.');
+  const jpeg = cleanJpeg(buffer);
+  if (!jpeg || jpeg.data.length > 1_500_000) throw new ApiError(400, 'Нужно фото JPEG до 1,5 МБ.');
+  fs.mkdirSync(worksDir(cid), { recursive: true });
+  fs.writeFileSync(workFile(cid, id, side), jpeg.data);
+  return { ok: true };
+}
+
+/** Работы для каталога и страницы мастера: только пока он сам согласен быть в каталоге. */
+function worksOf(cid, c) {
+  if (!c?.listed) return [];
+  const photo = (id, side) => (fs.existsSync(workFile(cid, id, side)) ? `${base()}/c/${cid}/w/${id}-${side}.jpg` : null);
+  return (c.works || []).slice().reverse().map((w) => ({ title: w.title, city: w.city, days: w.days, price: w.price, checks: w.checks, ok: w.ok, at: w.at, before: photo(w.id, 'before'), after: photo(w.id, 'after') }));
+}
+
+/** Фото работы по открытой ссылке; мастер ушёл из каталога — его нет. */
+export function workPhoto(cid, name) {
+  const [, id, side] = /^([A-Za-z0-9_-]{12})-(before|after)\.jpg$/.exec(String(name)) || [];
+  if (!/^[A-Za-z0-9_-]{12}$/.test(String(cid)) || !id || !contractors()[cid]?.listed || !contractors()[cid].works?.some((w) => w.id === id)) return null;
+  try { return fs.readFileSync(workFile(cid, id, side)); } catch { return null; }
 }
 
 // ---------- страница подрядчика (браузер, без приложения) ----------
@@ -408,6 +497,14 @@ function readBid(t, form) {
     comment: cleanLines(form.get('comment'), 1500),
   };
 }
+/** Для каталога, по желанию: когда свободен и цена «от». Прошедший день и пустое — не показываем. */
+function offerOf(form) {
+  const free = String(form.get('free') || ''), from = Math.round(Number(String(form.get('from') || '').replace(/[^\d]/g, '')) || 0);
+  return {
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(free) && !Number.isNaN(Date.parse(free)) ? { free } : {}),
+    ...(from > 0 && from < 10_000_000 ? { from, per: clean(form.get('per'), 12) || 'м²' } : {}),
+  };
+}
 const SAID = ['contractorId', 'name', 'company', 'phone', 'trades', 'prices', 'days', 'warrantyMonths', 'start', 'comment'];
 const sameWords = (a, b) => SAID.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
 
@@ -443,9 +540,9 @@ export async function bid(id, form, ip, { cookie } = {}) {
   const listed = ['1', 'on', 'yes'].includes(String(form.get('listed') || ''));
   let verify = null;
   if (listed) {
-    const wanted = { city: t.city, trades: said.trades, name: said.name, company: said.company, phone: said.phone };
+    const wanted = { city: t.city, trades: said.trades, name: said.name, company: said.company, phone: said.phone, ...offerOf(form) };
     const current = contractors()[cid]?.listed;
-    const same = current?.verified && ['city', 'name', 'company', 'phone'].every((k) => (current[k] || '') === (wanted[k] || ''))
+    const same = current?.verified && ['city', 'name', 'company', 'phone', 'free', 'from', 'per'].every((k) => (current[k] || '') === (wanted[k] || ''))
       && JSON.stringify(current.trades || []) === JSON.stringify(said.trades);
     if (!same) {
       const purpose = { action: 'list', cid, listing: wanted, tender: t.id, mark: markOf(t, key) };
@@ -530,7 +627,7 @@ export async function requestUnlist(cid, form, ip) {
 // ---------- заявки в каталог: менеджер звонит и подтверждает (/support/admin/catalog) ----------
 
 const MAX_APPLICATIONS = 2_000, KEEP_APPLICATION_DAYS = 180;
-const sameListing = (a, b) => ['city', 'name', 'company', 'phone', 'trades'].every((k) => JSON.stringify(a?.[k] ?? '') === JSON.stringify(b?.[k] ?? ''));
+const sameListing = (a, b) => ['city', 'name', 'company', 'phone', 'trades', 'free', 'from', 'per'].every((k) => JSON.stringify(a?.[k] ?? '') === JSON.stringify(b?.[k] ?? ''));
 /** Мастер просит показать его в каталоге. Уже показанная запись до решения менеджера не меняется. */
 function apply(cid, wanted) {
   const all = contractors({ change: true });
@@ -594,6 +691,9 @@ export function directory({ city, trade, installId } = {}) {
     out.push({
       id: cid, name: l.name || c.name, company: l.company || c.company || null, phone: l.phone, trades: l.trades || [],
       rating: r, contractorUrl: `${base()}/c/${cid}`, listedAt: l.at,
+      // Прошедший день не говорим: «свободен» тогда — неправда.
+      freeFrom: l.free && l.free >= new Date().toISOString().slice(0, 10) ? l.free : null, priceFrom: l.from || null, priceUnit: l.from ? l.per : null,
+      works: worksOf(cid, c).slice(0, 8),
     });
   }
   out.sort((a, b) => (b.rating.share ?? 0) - (a.rating.share ?? 0) || b.rating.checks - a.rating.checks);
@@ -647,7 +747,7 @@ export function contractorPage(cid, lang = 'ru') {
   const shown = (c?.reviews || []).filter((x) => x.publish === true);
   const rating = ratingOf({ reviews: shown });
   if (!c || (!rating && !c.listed)) throw refuse(404, 'noRating');
-  return pages.ratingPage(lang, { cid, name: c.name, company: c.company, rating, listed: c.listed, shown, byCall: !phoneVerify.available() });
+  return pages.ratingPage(lang, { cid, name: c.name, company: c.company, rating, listed: c.listed, shown, byCall: !phoneVerify.available(), works: worksOf(cid, c) });
 }
 
 // ---------- удаление и уборка ----------
@@ -657,7 +757,7 @@ export function contractorPage(cid, lang = 'ru') {
 export function moveInstall(from, to) {
   for (const id of mineOf(from)) writeTender({ ...readTender(id), owner: to });
   const was = customerMark(from), by = customerMark(to), all = contractors({ change: true });
-  const mine = Object.values(all).flatMap((c) => c?.reviews || []).filter((r) => r.by === was);
+  const mine = Object.values(all).flatMap((c) => [...(c?.reviews || []), ...(c?.works || [])]).filter((r) => r.by === was);
   for (const r of mine) r.by = by;
   if (mine.length) saveContractors(all);
 }
@@ -667,7 +767,9 @@ export function forgetInstall(installId, { dry = false } = {}) {
   for (const id of mine) eraseTender(id);
   const by = customerMark(installId), all = contractors({ change: true });
   let changed = false;
-  for (const c of Object.values(all)) {
+  for (const [cid, c] of Object.entries(all)) {
+    // Фото своего дома заказчик забирает совсем.
+    for (const w of (c?.works || []).filter((x) => x.by === by || mine.includes(x.id))) { dropWork(c, w.id, cid, { photos: true }); changed = true; }
     for (const r of c?.reviews || []) {
       if (r.by !== by && !mine.includes(r.tender)) continue;
       Object.assign(r, { by: crypto.randomBytes(8).toString('hex'), tender: crypto.randomBytes(9).toString('base64url'), publish: false });

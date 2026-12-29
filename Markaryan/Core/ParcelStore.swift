@@ -330,7 +330,8 @@ enum ParcelStore {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
-            for location in locations where location.horizontalAccuracy >= 0 {
+            // Первой приходит запомненная точка — с прошлого места: ждём свежую.
+            for location in locations where location.horizontalAccuracy >= 0 && abs(location.timestamp.timeIntervalSinceNow) < 15 {
                 if self.best == nil || location.horizontalAccuracy < self.best!.horizontalAccuracy { self.best = location }
             }
             if let best = self.best, best.horizontalAccuracy <= 15 { self.finish(best) }

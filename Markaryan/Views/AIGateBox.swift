@@ -17,11 +17,16 @@ struct AIGateBox: View {
     private let blocked: String?
     private let secondary: Bool
     private let overScene: Bool
+    private let asks: Bool
+    private let refund: String?
     private let action: (AILaunch) async throws -> Void
 
     @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var network = AppNetwork.shared
+    @Environment(\.inExample) private var inExample
     @State private var running = false
+    /// Задание человека: говорит его здесь или Нике — до запуска.
+    @StateObject private var task = AITask()
     /// Цена вышла выше той, что на кнопке: ничего не списано, спрашиваем с новой ценой.
     @State private var need: AIPayNeeded?
     /// Прошлый запуск не дошёл до конца: повтор — с тем же ключом, второй раз не спишется.
@@ -31,9 +36,11 @@ struct AIGateBox: View {
     /// - Parameters:
     ///   - verb: русский ключ кнопки («Сделать», «Посчитать», «Сделать ещё раз»). - busyVerb: пока работает.
     ///   - secondary: белая кнопка — платное повторение, когда жёлтая на экране другая.
+    ///   - asks: сначала выслушать задание (карточка с микрофоном над ценой).
     ///   - overScene: блок стоит поверх камеры или студии — «Пополнить» открывает окно, а не страницу.
+    ///   - refund: русский ключ — что вернём, если возвращается не всё.
     init(_ work: AIWork, items: Int? = nil, frames: Int? = nil, verb: String = "Сделать", busyVerb: String = "ИИ работает…",
-         place: AIPlace? = nil, blocked: String? = nil, secondary: Bool = false, overScene: Bool = false,
+         place: AIPlace? = nil, blocked: String? = nil, secondary: Bool = false, overScene: Bool = false, asks: Bool = true, refund: String? = nil,
          action: @escaping (AILaunch) async throws -> Void) {
         self.work = work
         self.items = items
@@ -44,6 +51,8 @@ struct AIGateBox: View {
         self.blocked = blocked
         self.secondary = secondary
         self.overScene = overScene
+        self.asks = asks && !overScene
+        self.refund = refund
         self.action = action
     }
 
@@ -55,7 +64,9 @@ struct AIGateBox: View {
 
     var body: some View {
         let gate = self.gate
+        let _ = task.now(work.title.tr, price: gate.price, blocked: blocked, running: running) { asked(gate) }
         VStack(alignment: .leading, spacing: 10) {
+            if asks, !running { AITaskCard(task: task) }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     priceText(gate).fixedSize()
@@ -80,6 +91,7 @@ struct AIGateBox: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .aiTask(task)
         .task { if billing.me == nil { await billing.refreshBalance() } }
         .sheet(isPresented: $topUp) { CreditsWindow(missing: gate.missing) }
         .onChange(of: items) { forgetPrice() }
@@ -87,7 +99,10 @@ struct AIGateBox: View {
     }
 
     private func priceText(_ gate: AIGate) -> some View {
-        Text(verbatim: gate.price.text(rate: billing.rate)).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+        HStack(alignment: .center, spacing: 7) {
+            if gate.price.credits != nil { CreditGem(size: 24) }
+            Text(verbatim: gate.price.text(rate: billing.rate)).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+        }
     }
 
     @ViewBuilder private func noteText(_ gate: AIGate) -> some View {
@@ -101,7 +116,7 @@ struct AIGateBox: View {
         switch gate.price {
         case .free: break
         case .pack: parts.append("Не получится — вернём в пакет.".tr)
-        default: parts.append("Не получится — кредиты вернутся.".tr)
+        default: parts.append((refund ?? "Не получится — кредиты вернутся.").tr)
         }
         return parts.joined(separator: " ")
     }
@@ -110,7 +125,7 @@ struct AIGateBox: View {
         let missing = gate.missing
         let title = running ? busyVerb.tr : gate.button(verb)
         let face = MaketButtonFace(title: title, icon: running ? nil : icon(gate), kind: secondary && missing == nil ? .second : .primary)
-        if let missing, !overScene, !running {
+        if let missing, !overScene, !running, !inExample {
             NavigationLink { BillingView(missing: missing).environment(\.windowTop, false) } label: { face }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         } else {
@@ -129,6 +144,7 @@ struct AIGateBox: View {
     }
 
     private func press(_ gate: AIGate) {
+        guard !ExampleHouse.shared.stops(work) else { return }
         Haptics.tap()
         switch gate.action {
         case .run: start(gate.price)
@@ -138,9 +154,24 @@ struct AIGateBox: View {
         }
     }
 
+    /// Начать попросили Нику: цену человек уже услышал и согласился.
+    private func asked(_ gate: AIGate) -> AssistantOutcome {
+        switch gate.action {
+        case .run:
+            start(gate.price)
+            return AssistantScreenText.done(String(format: "Начинаю: %@".tr, work.title.tr), detail: task.words.isEmpty ? nil : task.words)
+        case .topUp:
+            topUp = true
+            return AssistantScreenText.failed("Не хватает кредитов".tr)
+        case .retry, .wait:
+            Task { await billing.refreshBalance() }
+            return AssistantScreenText.failed(gate.note ?? "Баланс ещё загружается — скажите ещё раз через пару секунд".tr)
+        }
+    }
+
     private func start(_ price: AIPrice) {
         guard !running else { return }
-        let launch = AILaunch(work, price: price, place: place, key: unfinished ?? UUID().uuidString)
+        let launch = AILaunch(work, price: price, place: place, key: unfinished ?? UUID().uuidString, wish: task.words)
         running = true
         Task {
             defer { running = false }
@@ -168,7 +199,34 @@ struct AIGateBox: View {
 
 // MARK: - Метка цены на плитке
 
-/// «4 кредита» — жёлтая, «бесплатно» — чёрная, пока грузится — тихая.
+/// Платная кнопка со своей подачей (в строке, под карточкой): «Найти цены · 7 кредитов». Прайс пришёл — цена на ней появится сама.
+struct PaidButton: View {
+    /// Русский ключ.
+    let title: String
+    var icon: String? = nil
+    let work: AIWork
+    var items: Int? = nil
+    var frames: Int? = nil
+    var primary = false
+    /// Пока идёт — без цены: «Ищем цены…».
+    var busy = false
+    let action: () -> Void
+    @ObservedObject private var billing = BillingCenter.shared
+
+    private var words: String {
+        let price = billing.price(work, items: items, frames: frames)
+        switch price {
+        case .credits, .pack: return busy ? title.tr : title.tr + " · " + price.text
+        default: return title.tr
+        }
+    }
+
+    var body: some View {
+        MaketButton(title: words, icon: icon, primary: primary, fill: true, action: action)
+    }
+}
+
+/// Самоцвет с числом, «бесплатно» — чёрная, пока грузится — тихая.
 struct AIPriceTag: View {
     @ObservedObject private var billing = BillingCenter.shared
     private let work: AIWork
@@ -215,9 +273,11 @@ extension AIWork {
         case .materialPrices: return "mats"
         case .receipt: return "receipt"
         case .photoCount: return "count"
-        case .defects: return "remarks"
+        case .defects, .fixCheck: return "remarks"
+        case .similar: return "cart"
         case .ownMaterial: return "finish"
         case .photoQuestion, .question: return "nika"
+        case .yardBuild: return "studio"
         }
     }
 }

@@ -103,7 +103,12 @@ struct ExportSendSheet: View {
     }
 
     private var people: [SendPerson] {
-        let team = store.projectTeam.filter { !["store", "supplier"].contains($0.role) }.map(Self.entry)
+        Self.people(store)
+    }
+
+    /// Все, кому на этом объекте можно отправить поимённо.
+    static func people(_ store: AppStore) -> [SendPerson] {
+        let team = store.projectTeam.filter { !["store", "supplier"].contains($0.role) }.map(entry)
         return SendPerson.list(team: team, assignees: store.projectTasks.map(\.assignee))
     }
 
@@ -161,7 +166,7 @@ struct ExportSendSheet: View {
     /// «Кухня · Вся квартира · 1 этаж» — есть из чего выбирать.
     @ViewBuilder private var scopeRow: some View {
         let kind = store.objectKind, room = plan?.name.tr ?? ""
-        if scopes.count <= 3 && !typeSize.isAccessibilitySize {
+        if scopes.count <= 3 && !typeSize.isBig {
             MaketSegments(selection: $scope, items: scopes.map { ($0, $0.title(kind, room: room), nil) }, fill: true)
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -190,7 +195,7 @@ struct ExportSendSheet: View {
     }
 
     private var recipientColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 3)
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isBig ? 1 : 3)
     }
 
     /// Выбранный из «Ещё» остаётся на виду.

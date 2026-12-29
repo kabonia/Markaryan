@@ -74,6 +74,9 @@ check("Макет дома, досчитанный без приложения",
 
 check("Готовый файл сметы", "DocEstimateCenter.shared.landed(" in waiting, "смета, досчитанная без приложения, не ложится на место")
 
+check("Ответ, который пришёл без приложения", before(body("PaidDelivery.swift", r"static func deliver\(") or "", "AppStore.main().flush()", "vault.close(ticket.id)"),
+      "билет стирается раньше, чем результат записан на диск: закроют приложение — оплаченного нет нигде")
+
 # --- Деньги ----------------------------------------------------------------------------------------------------------
 
 works = "AppStore+Works.swift"
@@ -103,6 +106,9 @@ purge_object = body("DataDeletion+App.swift", r"func purge\(_ \w+: ProjectWorksp
 check("Оплаченные файлы для программ", "CADJobCollector.refresh()" in SOURCES["Markaryan/MarkaryanApp.swift"]
       and "CADJobCollector.forget(object:" in purge_object and "CADJobCollector.forget(room:" in purge_plan,
       "готовые IFC и STEP не забираются сами или пропадут вместе с объектом и комнатой", when=bool(anywhere(r"enum CADJobCollector")))
+
+check("«Отменить» после смены объекта", "store.inside(object" in (body("UndoCenter.swift", r"func show\(_ toast: AppToast") or ""),
+      "вернётся не туда, где удалили, а в объект, который открыт сейчас")
 
 # --- Уведомления и сообщения ------------------------------------------------------------------------------------------
 
@@ -169,6 +175,8 @@ check("«Кто видит объект»: ссылка мастеру", "crew.l
 
 request = body("ServerAIClient.swift", r"static func request\(_ \w+: URL") or ""
 check("Чья это ссылка", "X-Object-ID" in request, "ссылка не помнит свой объект — её нельзя закрыть в «Кто видит объект»")
+check("Правки, сделанные без связи", 'network.whenBack("objects")' in store_text and "ObjectSync.sendWaiting(self)" in (body("AppStore.swift", r"func exchangeSharedObject\(") or ""),
+      "общий объект не уйдёт, когда вернётся связь или снова откроют приложение")
 check("Удалили объект — доступ закрыт", bool(anywhere(r"ObjectSync\.closeDeleted\(")), "код и ссылки удалённого объекта остаются открытыми")
 check("Удалили аккаунт — доступ закрыт", bool(anywhere(r"ObjectSync\.farewell\(")), "общие объекты и ссылки остаются открытыми")
 

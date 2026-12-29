@@ -20,6 +20,45 @@ const form = (fields) => {
   return f;
 };
 
+/** Короткий, но целый JPEG; с `place` — с блоком EXIF, где бывает место съёмки. */
+function jpeg({ place = false } = {}) {
+  const block = (marker, body) => { const head = Buffer.from([0xff, marker, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([head, body]); };
+  const frame = Buffer.from([8, 0x04, 0xb0, 0x06, 0x40, 1, 1, 0x11, 0]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), ...(place ? [block(0xe1, Buffer.from('Exif\0\0место съёмки'))] : []), block(0xc0, frame), block(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(400, 0x5a), Buffer.from([0xff, 0xd9])]);
+}
+
+test('план и фото к запросу: по номерам, без места съёмки, только свои и пока запрос открыт', () => {
+  const { id } = tenders.create(OWNER, { title: 'Ванная', lines: [{ name: 'Плитка', unit: 'м²', quantity: 4 }] });
+  assert.equal(tenders.get(OWNER, id).pictures, 0);
+  assert.doesNotMatch(tenders.page(id), /План и фото/);
+  assert.equal(tenders.addPicture(OWNER, id, 1, jpeg({ place: true })).pictures, 1);
+  assert.equal(tenders.addPicture(OWNER, id, 1, jpeg()).pictures, 1); // повтор после обрыва — та же картинка
+  assert.equal(tenders.addPicture(OWNER, id, 3, jpeg({ place: true })).pictures, 2);
+  assert.equal(tenders.get(OWNER, id).pictures, 2);
+  assert.ok(!tenders.picture(id, 3).includes('Exif'));
+  const page = tenders.page(id);
+  assert.match(page, /План и фото/);
+  assert.match(page, new RegExp(`/t/${id}/p/3`));
+  assert.throws(() => tenders.addPicture('install-stranger-0123456', id, 2, jpeg()), (e) => e.status === 404);
+  assert.throws(() => tenders.addPicture(OWNER, id, 7, jpeg()), (e) => e.status === 400);
+  assert.throws(() => tenders.addPicture(OWNER, id, 2, Buffer.from('не картинка')), (e) => e.status === 400);
+  assert.throws(() => tenders.addPicture(OWNER, id, 2, Buffer.concat([jpeg(), Buffer.alloc(1_500_000)])), (e) => e.status === 400);
+  assert.throws(() => tenders.picture(id, 2), (e) => e.status === 404);
+  const files = path.join(dataDir, 'tenders', 'pictures', id);
+  assert.ok(fs.existsSync(files));
+  tenders.close(OWNER, id);
+  assert.ok(!fs.existsSync(files));
+  assert.equal(tenders.get(OWNER, id).pictures, 0);
+  assert.throws(() => tenders.picture(id, 1), (e) => e.status === 410);
+  assert.throws(() => tenders.addPicture(OWNER, id, 1, jpeg()), (e) => e.status === 409);
+  // Удалили запрос — картинок тоже нет; папка с ними списку запросов не мешает.
+  const other = tenders.create(OWNER, { title: 'Кухня', lines: [{ name: 'Пол', unit: 'м²', quantity: 9 }] }).id;
+  tenders.addPicture(OWNER, other, 1, jpeg());
+  tenders.remove(OWNER, other);
+  assert.ok(!fs.existsSync(path.join(dataDir, 'tenders', 'pictures', other)));
+  assert.ok(tenders.list(OWNER).tenders.every((t) => t.id !== other));
+});
+
 test('строка без объёма отброшена — номера строк и цены совпадают с позицией', async () => {
   const created = tenders.create(OWNER, {
     title: 'Ванная', city: 'Сочи',
@@ -91,7 +130,8 @@ test('каталог «Проверено замерами»: галочка + �
     const page = tenders.page(created.id);
     assert.match(page, /name="listed"/);
     assert.match(page, /value="electrician"/);
-    const first = await tenders.bid(created.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '500', listed: '1', trade: ['electrician', 'plumber', 'hacker'] }), '10.0.0.3');
+    assert.match(page, /name="free"/);
+    const first = await tenders.bid(created.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '500', listed: '1', free: '2099-01-12', from: '1 400 ₽', per: 'точка', trade: ['electrician', 'plumber', 'hacker'] }), '10.0.0.3');
     assert.ok(first.verify?.id, 'галочка — код на номер');
     assert.match(tenders.thanks(created.id, first), /Код из SMS/);
     await tenders.bid(created.id, form({ name: 'Пётр', phone: '+7 900 444-55-66', p0: '450' }), '10.0.0.3');
@@ -108,7 +148,7 @@ test('каталог «Проверено замерами»: галочка + �
     // Приёмка у другого заказчика, но только числами (без списка проверок) — сервер её не пересчитал: не каталог.
     const OTHER = 'tender-owner-second-0001';
     const second = tenders.create(OTHER, { title: 'Щиток', city: 'Сочи', lines: [{ name: 'Щиток', unit: 'шт', quantity: 1 }] });
-    await tenders.bid(second.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '5000', listed: '1', trade: ['electrician', 'plumber'] }), '10.0.0.5');
+    await tenders.bid(second.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '5000', listed: '1', free: '2099-01-12', from: '1400', per: 'точка', trade: ['electrician', 'plumber'] }), '10.0.0.5');
     tenders.choose(OTHER, second.id, tenders.get(OTHER, second.id).bids[0].id);
     tenders.review(OTHER, second.id, { checks: 10, ok: 10, defects: 0 });
     assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors, []);
@@ -118,8 +158,29 @@ test('каталог «Проверено замерами»: галочка + �
     assert.equal(list.length, 1);
     assert.equal(list[0].name, 'Сергей');
     assert.equal(list[0].phone, '+79001112233');
+    assert.deepEqual([list[0].freeFrom, list[0].priceFrom, list[0].priceUnit], ['2099-01-12', 1400, 'точка']);
     assert.equal(list[0].rating.checks, 20);
     assert.ok(Math.abs(list[0].rating.share - 0.85) < 1e-9);
+    // «Его работы»: было и стало показывает заказчик, который работу принял, и только со своего согласия.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0, 67]), Buffer.alloc(65, 1), Buffer.from([0xff, 0xc0, 0, 11, 8, 0, 100, 0, 100, 1, 1, 0x11, 0, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]), Buffer.alloc(300, 0x5a), Buffer.from([0xff, 0xd9])]);
+    assert.deepEqual(list[0].works, []);
+    assert.throws(() => tenders.addWorkPhoto(OTHER, second.id, 'before', jpeg), /согласием/);
+    tenders.review(OTHER, second.id, { items: items(8, 2), work: { title: 'Щиток' } });
+    assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors[0].works, [], 'без согласия на показ — нет');
+    tenders.review(OTHER, second.id, { items: items(8, 2), publish: true, work: { title: 'Щиток и проводка', days: 6, price: 48000 } });
+    assert.throws(() => tenders.addWorkPhoto(OWNER, second.id, 'before', jpeg), /не найден/, 'чужой заказчик фото не добавит');
+    assert.throws(() => tenders.addWorkPhoto(OTHER, second.id, 'before', Buffer.from('не фото')), /JPEG/);
+    assert.deepEqual(tenders.addWorkPhoto(OTHER, second.id, 'before', jpeg), { ok: true });
+    tenders.addWorkPhoto(OTHER, second.id, 'after', jpeg);
+    const [work] = tenders.directory({ city: 'Сочи' }).contractors[0].works;
+    assert.deepEqual([work.title, work.days, work.price, work.checks, work.ok], ['Щиток и проводка', 6, 48000, 10, 8]);
+    const cid = list[0].id;
+    assert.ok(work.before.endsWith(`/c/${cid}/w/${second.id}-before.jpg`) && tenders.workPhoto(cid, `${second.id}-after.jpg`).length > 100);
+    assert.equal(tenders.workPhoto(cid, '../../contractors.json'), null);
+    assert.match(tenders.contractorPage(cid), /Щиток и проводка/);
+    // Заказчик передумал — работы и фото больше нет.
+    tenders.review(OTHER, second.id, { items: items(8, 2) });
+    assert.equal(tenders.workPhoto(cid, `${second.id}-after.jpg`), null);
     // Отзыв не переименовывает подрядчика; предложение с другим именем без кода — тоже.
     const third = tenders.create(OWNER, { title: 'Ещё', city: 'Сочи', lines: [{ name: 'Свет', unit: 'шт', quantity: 2 }] });
     await tenders.bid(third.id, form({ name: 'Мошенник', phone: '89001112233', p0: '600', listed: '1', trade: ['electrician'] }), '10.0.0.9');

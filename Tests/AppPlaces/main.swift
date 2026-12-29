@@ -10,10 +10,11 @@ MainActor.assumeIsolated {
         let page = AppTab.page(raw, last: .works, compact: true)
         check(page != .profile, "узкий экран: страницы профиля нет (\(raw))")
     }
-    check(AppTab.page(5, last: .works, compact: true) == .home, "«Объекты» (5) — «Дом»")
+    check(AppTab.page(5, last: .works, compact: true) == .objects, "«Объекты» (5) — своя вкладка")
+    check(AppTab.page(2, last: .works, compact: true) == .objects, "прежний «Дизайн» (2) — «Объекты»")
     check(AppTab.page(4, last: .money, compact: true) == .money, "профиль на iPhone — прежняя вкладка под окном")
     check(AppTab.page(4, last: .money, compact: false) == .profile, "профиль на iPad — страница")
-    check(AppTab.bar.map(\.rawValue) == [0, 2, 1, 3], "порядок панели")
+    check(AppTab.bar.map(\.rawValue) == [0, 5, 1, 3], "порядок панели")
 
     let a = UUID(), b = UUID()
     // Обычный путь и «Назад».
@@ -55,13 +56,13 @@ MainActor.assumeIsolated {
     let all: [AppPlace] = [
         .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .clips(), .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
         .scanRoom, .planPhoto, .roomBySize, .drawRoom, .outlineFloor, .roomByPhotos, .readyRoom, .importRoom, .houseOutside, .houseFromRooms,
-        .ruler, .area, .bubbleLevel, .carry, .inbox, .level, .parcel, .houseYard, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
-        .studioRoom(a), .walk, .walkRoom(a), .movie, .clientVideo, .panorama, .item3D, .pile, .drawings, .networks, .openings, .cad, .spending,
+        .ruler, .area, .bubbleLevel, .inbox, .level, .parcel, .houseYard, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
+        .studioRoom(a), .liveHouse, .buildWords, .xray, .yardScan, .wallLens, .walk, .walkRoom(a), .movie, .clientVideo, .item3D, .pile, .drawings, .networks, .openings, .cad, .spending,
         .estimate, .estimateNetworks, .savedEstimate("1"), .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest("1"), .quoteCheck, .shopping, .compareShops, .barcode,
         .stores, .receipts, .scanReceipt, .payments, .payment(a), .warranties, .contributions, .calculators, .calculator("tiles"), .myCalculations, .calculation(a),
         .countPhoto, .priceSources, .priceList, .proposal, .schedule, .work(a), .remarks, .remark(a), .newRemark(), .acceptance, .acceptRoom(a), .act(a),
-        .comparePlan, .reports, .report(a), .team, .invite, .crewLink(a), .whoSees, .tasks, .task(a), .findMaster, .contact(a), .diary, .passport, .checklists, .objects, .object(a),
-        .library(a), .objectCard(a), .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .credits, .creditsHistory, .requisites,
+        .comparePlan, .reports, .report(a), .team, .invite, .crewLink(a), .whoSees, .tasks, .task(a), .findMaster, .contact(a), .diary, .passport, .wallSticker, .checklists, .objects, .object(a),
+        .library(a), .objectCard(a), .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .profileFace, .credits, .creditsHistory, .requisites,
         .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket("1"), .myFiles, .siri, .privacy, .aiConsent, .about, .offline, .space, .nikaHome, .nikaLog, .morning, .handsFree, .nika, .process("x")]
     for place in all {
         check(AppTab.bar.contains(place.home), "\(place) — родная вкладка есть в панели")
@@ -92,8 +93,9 @@ MainActor.assumeIsolated {
     check(all.allSatisfy { $0.under == nil || $0.under?.home == $0.home }, "комната снизу — на той же вкладке")
     check(AppPlace.cad.stays(in: .sendFile("smeta")), "«Для программ» — и внутри одного файла")
     check(AppPlace.feature("apartment").resolved(room: a) == .objectMap && AppPlace.wholeFlat.resolved(room: nil) == .objectMap, "вся квартира")
-    // Родные вкладки по адресной книге: паспорт, дневник и предмет в 3D — «Дом», ровность стен — «Работы».
-    check([AppPlace.passport, .diary, .item3D, .pile, .parcel].allSatisfy { $0.home == .home }, "живут на «Доме»")
+    // Родные вкладки по адресной книге: паспорт, дневник и участок — «Объекты», предмет в 3D — «Главная», ровность стен — «Мастера».
+    check([AppPlace.passport, .diary, .parcel, .drawings, .files].allSatisfy { $0.home == .objects }, "живут в «Объектах»")
+    check([AppPlace.item3D, .pile, .designPhoto, .allFunctions].allSatisfy { $0.home == .home }, "живут на «Главной»")
     check(AppPlace.level.home == .works && AppPlace.newRemark().home == .works && AppPlace.contact(a).home == .works, "живут в «Работах»")
     // Стена: соседняя — на той же странице, стена другой комнаты — новая.
     let wall = PlacePage(); wall.open(.wall(a, 0))

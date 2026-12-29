@@ -27,6 +27,11 @@ struct MaketModelView: View {
     var showsSizes = true
     /// Отступы, чтобы макет не прятался под шапку и шторку.
     var insets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
+    /// Стены выросли, 0…1: чертёж на глазах встаёт в 3D (`withAnimation` меняет число плавно).
+    var rise: Double = 1
+    /// Пустые места на плане: мигают, касание — `onGap`.
+    var gaps: [MaketGap] = []
+    var onGap: (String) -> Void = { _ in }
 
     @State private var turn: Double = 0
     @GestureState private var dragTurn: Double = 0
@@ -46,7 +51,12 @@ struct MaketModelView: View {
             let projection = MaketProjection(layout: layout, threeD: threeD, angle: angle, frame: frame, top: top)
             let scene = self.scene
             ZStack {
-                Canvas { context, _ in draw(context, projection, scene, line: CGFloat(fit.line)) }
+                MaketRise(value: rise) { height in
+                    Canvas { context, _ in draw(context, projection, scene, line: CGFloat(fit.line), rise: height) }
+                }
+                ForEach(gaps) { gap in
+                    MaketGapMark(gap: gap, outline: gap.outline.map { projection.point($0, z: 0) }) { onGap(gap.id) }
+                }
                 if showChips {
                     ForEach(visibleChips(projection)) { room in
                         chip(room, at: projection.point(room.label, z: 0))
@@ -109,7 +119,7 @@ struct MaketModelView: View {
     }
 
     /// `thin` — доля обычной толщины линий и тени: в маленькой плитке толстые кромки стен сливались в пятно.
-    private func draw(_ context: GraphicsContext, _ p: MaketProjection, _ scene: MaketScene, line thin: CGFloat) {
+    private func draw(_ context: GraphicsContext, _ p: MaketProjection, _ scene: MaketScene, line thin: CGFloat, rise: Double) {
         guard threeD else {
             for room in layout.rooms {
                 context.fill(p.floorPath(room), with: .color(room.id == selected ? Theme.Model.floorSelected : Theme.Model.floor))
@@ -125,7 +135,7 @@ struct MaketModelView: View {
             for room in layout.rooms { layer.fill(p.floorPath(room), with: .color(Theme.Model.shadow)) }
         }
         for room in scene.faces(turn: angle) {
-            MaketPainter.draw(room.faces, context, selected: room.id == selected, line: thin) { p.point($0.at, z: $0.z) }
+            MaketPainter.draw(room.faces, context, selected: room.id == selected, line: thin) { p.point($0.at, z: $0.z * rise) }
         }
     }
 
@@ -238,6 +248,67 @@ struct MaketModelView: View {
         .accessibilityLabel(Text(verbatim: (info?.name ?? room.name.tr) + (info.map { ", " + $0.statusTitle.tr } ?? "")))
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Число, которое меняется плавно: холст перерисовывается на каждом шаге, а не прыгает в конец.
+private struct MaketRise<Content: View>: View, Animatable {
+    var value: Double
+    let content: (Double) -> Content
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    init(value: Double, @ViewBuilder content: @escaping (Double) -> Content) {
+        self.value = value
+        self.content = content
+    }
+
+    var body: some View { content(max(0, value)) }
+}
+
+/// Пустое место на макете: «Похоже, здесь коридор».
+struct MaketGap: Identifiable, Equatable {
+    let id: String
+    /// В координатах макета.
+    let outline: [PlanPoint]
+    /// Уже переведено: «Здесь коридор?».
+    let title: String
+}
+
+private struct MaketGapMark: View {
+    let gap: MaketGap
+    let outline: [CGPoint]
+    let tap: () -> Void
+    @State private var bright = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private var shape: Path {
+        var path = Path()
+        path.addLines(outline)
+        path.closeSubpath()
+        return path
+    }
+
+    var body: some View {
+        let count = CGFloat(max(1, outline.count))
+        let middle = outline.reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.x / count, y: $0.y + $1.y / count) }
+        ZStack {
+            shape.fill(Theme.fill.opacity(bright ? 0.5 : 0.18))
+            shape.stroke(Theme.fill, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round, dash: [7, 5]))
+            Button { Haptics.tap(); tap() } label: {
+                Text(verbatim: gap.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 12).frame(minHeight: 34).background(Theme.fill, in: Capsule())
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.95))
+            .position(middle)
+        }
+        .onAppear {
+            guard !still else { bright = true; return }
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { bright = true }
+        }
     }
 }
 

@@ -79,6 +79,8 @@ import UIKit
     private var present = Set<String>()
     /// Ссылки объекта, сделанные на другом iPhone.
     private var foreign = Set<String>()
+    /// Память ссылок аккаунта, из которого вышли: вернётся тот же человек — фото, которых не дождались, докачаются.
+    private var parked: [String: CrewMemory] = [:] { didSet { if parked != oldValue { _ = Self.write(parked, Self.parkedFile) } } }
 
     // MARK: Запуск
 
@@ -87,8 +89,9 @@ import UIKit
         guard self.store !== store else { return }
         self.store = store
         guard !ScreenshotMode.active else { return }
-        memory = Self.load()
+        memory = Self.load(Self.file)
         saved = memory
+        parked = Self.load(Self.parkedFile)
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.entered() }
@@ -109,6 +112,22 @@ import UIKit
         // Застали фоновую проверку, а она фото не качает.
         if photosLeft > 0, problem == nil { await fetch() }
         if !memory.isEmpty { await publish() }
+    }
+
+    /// Вошли в аккаунт или вышли из него. Чужую для нового номера ссылку сервер назвал бы закрытой, поэтому прежние не спрашиваем: они
+    /// остаются в объекте открытыми, а свои сервер перечислит сам (`recognize`).
+    func changedPerson() {
+        parked.merge(memory) { $1 }
+        memory = [:]
+        foreign = []
+        present = []
+        save()
+        Task {
+            // Обмен, начатый под прежним номером, — дождаться: его ответ — о других ссылках.
+            _ = await checking?.value
+            foreign = []
+            await fetch()
+        }
     }
 
     private var inBackground: Bool { UIApplication.shared.applicationState == .background }
@@ -134,7 +153,7 @@ import UIKit
             return []
         }
         if store == nil {
-            guard !Self.load().isEmpty else { return [] }
+            guard !Self.load(Self.file).isEmpty else { return [] }
             start(AppStore.main())
         }
         guard let store, !ScreenshotMode.active else { return [] }
@@ -167,6 +186,8 @@ import UIKit
                 let answer = try await call("v1/crew/sync", method: "POST", json: ["links": asks])
                 guard let reply = try? JSONDecoder().decode(CrewReplies.self, from: answer.data) else { throw Problem.message("Сервер не ответил.".tr) }
                 support = .ready
+                // Закрывали не здесь: вдруг это ответ гостю, а из аккаунта вышли на другом телефоне.
+                if reply.links.contains(where: { $0.closed && memory[$0.key]?.closing == false }), await !LoginCenter.shared.trustsGone() { break }
                 var again = recognize(reply.others, unknown, store)
                 for item in reply.links {
                     guard let place = mine.first(where: { $0.link.key == item.key }) else { continue }
@@ -259,7 +280,7 @@ import UIKit
         var found = false
         for item in others where memory[item.key] == nil {
             if let place = places(store).first(where: { $0.link.key == item.key }) {
-                memory[item.key] = CrewMemory(object: place.object, worker: place.link.workerID)
+                memory[item.key] = parked.removeValue(forKey: item.key) ?? CrewMemory(object: place.object, worker: place.link.workerID)
                 // В объекте уже закрыта (на другом телефоне), а на сервере ещё открывается — закрыть и там.
                 if !place.link.isOpen { memory[item.key]?.closing = true }
                 found = true
@@ -483,10 +504,7 @@ import UIKit
 
     /// Сервер ещё не умеет принимать ответы — мастер получит прежнюю страницу: размеры, материалы, свои работы и замечания.
     func readOnlyLink(for name: String, store: AppStore) async throws -> URL {
-        var input = ObjectKit.input(store: store)
-        input.works = store.kitWorks
-        input.remarks = store.kitRemarks
-        let text = ContractorKit.text(input, audience: .assignee(name), money: { CalculationEngine.money($0) })
+        let text = ObjectKit.text(store: store, audience: .assignee(name))
         let plans = HouseBuildBox(value: Array(store.floorPlans.prefix(4)))
         let images = await Task.detached(priority: .userInitiated) {
             plans.value.compactMap { ServerAIClient.jpeg(DrawingsPDF.planPicture(plan: $0, proposal: $0.proposals.last, furniture: true), maxSide: 1600, quality: 0.8)?.base64EncodedString() }
@@ -565,10 +583,18 @@ import UIKit
 
     /// Память о ссылках читается и при запертом экране (после первой разблокировки): ответы забирает и фоновая проверка.
     private static var file: URL { UserDataPaths.base.appendingPathComponent("CrewLinks", isDirectory: true).appendingPathComponent("links.json") }
+    private static var parkedFile: URL { file.deletingLastPathComponent().appendingPathComponent("away.json") }
 
-    private static func load() -> [String: CrewMemory] {
+    private static func load(_ file: URL) -> [String: CrewMemory] {
         guard let data = try? Data(contentsOf: file) else { return [:] }
         return (try? JSONDecoder().decode([String: CrewMemory].self, from: data)) ?? [:]
+    }
+
+    /// false — не записалось.
+    private static func write(_ memory: [String: CrewMemory], _ file: URL) -> Bool {
+        guard !ScreenshotMode.active, let data = try? JSONEncoder().encode(memory) else { return false }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return (try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
     }
 
     private var saved: [String: CrewMemory] = [:]
@@ -576,11 +602,10 @@ import UIKit
     private var photosMoved = false
 
     private func save() {
-        guard memory != saved, !ScreenshotMode.active, let data = try? JSONEncoder().encode(memory) else { return }
+        guard memory != saved, !ScreenshotMode.active else { return }
         // «Фото забрано» — только после того, как сам объект с этим фото на диске.
         if photosMoved { store?.flush(); photosMoved = false }
-        try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if (try? data.write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { saved = memory }
+        if Self.write(memory, Self.file) { saved = memory }
     }
 
     /// Картинка по её имени на странице: план комнаты рисуем, фото уменьшаем. nil — её здесь нет.

@@ -99,7 +99,7 @@ private struct TextSizeHint: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 .softCard()
-                PrimaryButton(title: "Открыть Настройки", icon: "gearshape") { openPhoneSettings(); dismiss() }
+                PrimaryButton(title: "Понятно", icon: "checkmark") { dismiss() }
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }

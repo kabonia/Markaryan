@@ -116,6 +116,7 @@ private struct RoomLookBlock: View {
     @ObservedObject private var jobs = RoomRenderJobs.shared
     @State private var shown: RoomRender?
     @State private var files: Files?
+    @State private var sending = false
     @State private var note: Saved?
 
     private struct Files: Identifiable {
@@ -188,7 +189,7 @@ private struct RoomLookBlock: View {
 
     @ViewBuilder private var share: some View {
         MaketButtonRow {
-            MaketButton(title: "Отправить", icon: "paperplane", primary: false, fill: true) { send() }
+            MaketButton(title: "Отправить", icon: "paperplane", primary: false, fill: true) { send() }.disabled(sending)
             MaketButton(title: "В «Фото»", icon: "square.and.arrow.down", primary: false, fill: true) { save() }
         }
         switch note {
@@ -198,17 +199,18 @@ private struct RoomLookBlock: View {
         }
     }
 
-    private var pictures: [(image: UIImage, name: String)] {
-        fresh().compactMap { render in UIImage(contentsOfFile: render.url.path).map { ($0, plan.name.tr + ", " + render.caption) } }
-    }
-
     private func send() {
-        let urls = pictures.compactMap { PictureActions.file($0.image, name: $0.name) }
-        if !urls.isEmpty { files = Files(urls: urls) }
+        let ready = fresh().map { (url: $0.url, name: plan.name.tr + ", " + $0.caption) }
+        sending = true
+        Task {
+            let urls = await PictureActions.files(ready)
+            sending = false
+            if !urls.isEmpty { files = Files(urls: urls) }
+        }
     }
 
     private func save() {
-        let images = pictures.map(\.image)
+        let images = fresh().compactMap { UIImage(contentsOfFile: $0.url.path) }
         Task {
             let ok = await MediaSaver.save(images: images)
             withAnimation(.snappy) { note = ok ? .done : .refused }

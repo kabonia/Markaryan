@@ -11,10 +11,14 @@ struct Contribution: Identifiable, Equatable {
 }
 
 enum Contributions {
-    /// Кто платил — по записям трат; больше внёс — первым. Возвраты уменьшают вклад того же человека.
-    static func list(_ spends: [SpendRecord]) -> [Contribution] {
+    /// Кто платил — по записям трат; больше внёс — первым. Возвраты уменьшают вклад того же человека. `me` — своё имя в общем
+    /// объекте: записанное им и без имени — это «вы».
+    static func list(_ spends: [SpendRecord], me: String = "") -> [Contribution] {
         var sums: [String: Double] = [:]
-        for spend in spends { sums[spend.payer.trimmingCharacters(in: .whitespacesAndNewlines), default: 0] += spend.amount }
+        for spend in spends {
+            let name = spend.payer.trimmingCharacters(in: .whitespacesAndNewlines)
+            sums[name == me ? "" : name, default: 0] += spend.amount
+        }
         let total = sums.values.reduce(0) { $0 + max(0, $1) }
         guard total > 0 else { return [] }
         return sums.filter { $0.value > 0.5 }.map { Contribution(name: $0.key, sum: $0.value, share: $0.value / total) }

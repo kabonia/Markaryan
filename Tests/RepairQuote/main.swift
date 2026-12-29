@@ -658,5 +658,90 @@ check(TileWall.saved([TileWall.wideKey: "2,4", TileWall.highKey: "2,7", "area": 
 check(!TileWall(width: 30, height: 30).fits(TileCalc.sizes[0]) && bathWall.fits(TileCalc.sizes[0]), "огромную стену мелкой плиткой не рисуем")
 check(TileWall.walls(hallway).count == 4, "у прямоугольной комнаты четыре стены: \(TileWall.walls(hallway).count)")
 
+// «Что сделаю сам»: работа уходит из суммы, материалы и общая площадь остаются, снял галочку — сумма прежняя.
+do {
+    let rooms = RepairQuote.rooms(.flat, area: 54)
+    func quote(_ hands: [String]) -> RepairQuote {
+        var settings = RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard)
+        settings.ownHands = hands
+        return RepairQuote.make(rooms, options: StudioEstimate.Options(settings: settings, regionName: nil, city: "Москва", floor: 1))
+    }
+    let all = quote([]), mine = quote(["finish.paint", "finish.skirting"])
+    let offers = OwnHands.offers(all.estimate), taken = OwnHands.offers(mine.estimate)
+    check(!offers.isEmpty && offers.allSatisfy { !$0.mine && $0.saves > 0 && $0.evenings >= 1 }, "есть что предложить: \(offers.map(\.id))")
+    check(!offers.contains { $0.id.hasPrefix("el.") || $0.id.hasPrefix("pl.") }, "электрику и воду самому не предлагаем")
+    check(taken.filter(\.mine).map(\.id) == ["finish.paint", "finish.skirting"], "отмечены две работы: \(taken.filter(\.mine).map(\.id))")
+    check(offers.map(\.id) == taken.map(\.id) && zip(offers, taken).allSatisfy { near($0.saves, $1.saves, 0.01) && $0.evenings == $1.evenings }, "сколько даёт работа — не зависит от галочки")
+    let sum = OwnHands.sum(taken)
+    check(near(all.estimate.works - mine.estimate.works, sum.saves, 0.01) && near(all.estimate.materials, mine.estimate.materials, 0.01), "ушла только работа: \(sum)")
+    check(mine.total.typical < all.total.typical && mine.works.typical < all.works.typical && near(mine.materials.typical, all.materials.typical, 10_000), "сумма упала: \(mine.total.typical) \(all.total.typical)")
+    let paint = taken.first { $0.id == "finish.paint" }!
+    let area = mine.estimate.lines.filter { $0.code == "finish.paint" }.reduce(0) { $0 + $1.quantity }
+    check(paint.evenings == Int((area / 50 * 8 * 1.8 / 3 - 0.001).rounded(.up)), "вечера — по выработке: \(paint.evenings) на \(area) м²")
+    // Старую отделку снимет сам, а перегородку, окна и сантехнику — мастер: их цена остаётся в сумме.
+    func demolition(_ hands: [String]) -> StudioEstimate {
+        var settings = ObjectPriceSettings()
+        settings.ownHands = hands
+        settings.ownWorks = ["demo.tile", "demo.partition.brick", "demo.window", "demo.fixture"].map { ObjectOwnWork(code: $0, title: $0, unit: "м²", quantity: 10) }
+        return StudioEstimate.make([], options: StudioEstimate.Options(settings: settings, regionName: nil, city: "Москва", floor: 1))
+    }
+    let paid = demolition([]), partly = demolition(["demo."])
+    let brick = paid.lines.first { $0.code == "demo.partition.brick" }?.labor ?? 0
+    check(brick > 0 && partly.lines.filter { $0.ownHands > 0 }.map(\.code) == ["demo.tile"] && partly.lines.first { $0.code == "demo.partition.brick" }?.labor == brick, "сам — только отделка: \(partly.lines.map { ($0.code ?? "", $0.labor) })")
+    check(OwnHands.offers(paid).map(\.id) == ["demo."] && near(OwnHands.offers(paid)[0].saves, paid.works - partly.works, 0.01), "и сбережёт ровно столько")
+    check(OwnHands.toggled("a", in: nil) == ["a"] && OwnHands.toggled("a", in: ["a"]) == nil && OwnHands.toggled("b", in: ["a"]) == ["a", "b"], "галочка туда и обратно")
+    var saved = ObjectPriceSettings(); saved.ownHands = ["finish.paint"]
+    let again = try! JSONDecoder().decode(ObjectPriceSettings.self, from: JSONEncoder().encode(saved))
+    check(again.ownHands == ["finish.paint"] && (try! JSONDecoder().decode(ObjectPriceSettings.self, from: Data("{}".utf8))).ownHands == nil, "объект помнит, старый открывается")
+}
+
+// Ползунок «просто — дорого»: между делениями сумма и картинка перетекают, в покое — посчитанный ремонт.
+do {
+    let tiers = RepairQuote.tiers(RepairQuote.rooms(.flat, area: 54), options: StudioEstimate.Options(settings: RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), regionName: nil, city: "Москва", floor: 1))
+    let sums = tiers.map(\.total.typical)
+    let half = TierScale(sums: sums, position: 0.5), end = TierScale(sums: sums, position: 9), start = TierScale(sums: sums, position: -1)
+    check(half.low == 0 && half.high == 1 && near(half.share, 0.5, 0.001) && near(half.sum, (sums[0] + sums[1]) / 2, 0.01), "посередине")
+    check(end.low == 2 && end.high == 2 && end.sum == sums[2] && start.sum == sums[0] && end.nearest == 2, "за края не уходит")
+    check(TierScale(sums: [], position: 1).sum == 0 && TierScale(sums: sums, position: 1.6).nearest == 2, "пусто и ближайшее деление")
+    let up = tiers[1].gain(over: tiers[0])
+    check(up != nil && up!.more == sums[1] - sums[0] && up!.what.contains("прочный ламинат") && !up!.what.contains("покраска"), "что даёт доплата: \(String(describing: up))")
+    check(tiers[0].gain(over: tiers[1]) == nil, "дешевле — не доплата")
+}
+
+// Ценники на комнате: в сумме — ровно смета комнаты, на своих местах, друг друга не закрывают.
+do {
+    let rooms = RepairQuote.rooms(.flat, area: 54)
+    let quote = RepairQuote.make(rooms, options: StudioEstimate.Options(settings: RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), regionName: nil, city: "Москва", floor: 1))
+    for room in rooms {
+        let tags = RoomPriceTag.list(quote.estimate, room: room.plan.id)
+        let all = quote.estimate.lines.filter { $0.roomID == room.plan.id }.reduce(0) { $0 + $1.labor + $1.material }
+        check(near(tags.reduce(0) { $0 + $1.total }, all, 100), "\(room.plan.name): ценники сходятся со сметой")
+        check([.floor, .walls, .ceiling].allSatisfy { spot in tags.contains { $0.spot == spot } }, "\(room.plan.name): пол, стены и потолок есть")
+    }
+    let floor = RoomPriceTag.list(quote.estimate, room: rooms.last!.plan.id).first { $0.spot == .floor }!
+    check(floor.lines.contains { $0.code == "finish.laminate" } && floor.lines.contains { $0.code == "finish.skirting" }, "на полу — ламинат и плинтус")
+    let boxes = TagLayout.spread([.init(x: 100, y: 50, width: 120, height: 30), .init(x: 110, y: 52, width: 120, height: 30), .init(x: 400, y: 400, width: 120, height: 30)], width: 300, height: 200)
+    check(!boxes[0].touches(boxes[1], gap: 0), "соседние разошлись: \(boxes)")
+    check(boxes.allSatisfy { $0.x >= 60 && $0.x <= 240 && $0.y >= 15 && $0.y <= 185 }, "все внутри картинки")
+}
+
+// Калькулятор голосом: ответ, а не «открыла калькулятор».
+ScreenText.localize = { $0 }
+ScreenText.russian = { true }
+let path = ["length": "10", "width": "1,5", "thickness": "100"]
+check(CalculatorVoice.answer(.slab, named: path) == "1,5 куба при толщине 10 см. С запасом — 1,65 куба.", "дорожка: \(CalculatorVoice.answer(.slab, named: path) ?? "нет")")
+check(CalculatorVoice.answer(.slab, values: ["length": "10", "width": "1,5", "thickness": "150", "reserve": "10"])?.hasPrefix("2,25 куба при толщине 15 см.") == true, "а если толщина пятнадцать")
+check(CalculatorVoice.answer(.slab, named: ["length": "10"]) == nil, "ширины не назвали — не выдумываем")
+check(CalculatorVoice.answer(.plaster, named: ["area": "50"])?.hasPrefix("16 мешков при толщине 10 мм.") == true, "штукатурка без чужих проёмов: \(CalculatorVoice.answer(.plaster, named: ["area": "50"]) ?? "нет")")
+check(CalculatorVoice.answer(.wallpaper, named: ["perimeter": "16"]) == nil, "обоям нужна высота")
+// Цену материала не вписали — сумма только за работу, так и говорим.
+let onlyWork = CalculatorVoice.answer(.plaster, named: ["area": "50", "labor": "700"]) ?? ""
+check(onlyWork.contains("Работа — примерно 35") && !onlyWork.contains("Это примерно"), "только работа: \(onlyWork)")
+check(CalculatorVoice.answer(.plaster, named: ["area": "50", "price": "500"])?.contains("Это примерно 8") == true, "материал: \(CalculatorVoice.answer(.plaster, named: ["area": "50", "price": "500"]) ?? "нет")")
+check([1, 2, 5, 11, 21, 22.5].map { CalculatorVoice.cubes($0) } == ["1 куб", "2 куба", "5 кубов", "11 кубов", "21 куб", "22,5 куба"], "кубы словами")
+if let bags = try? CalculationEngine.calculate(.plaster, values: ["area": "50", "openings": "0", "thickness": "10", "consumption": "0,85", "package": "30", "reserve": "10"]) {
+    check(CalculatorVoice.weight(.plaster, ["package": "30"], bags) == 480, "16 мешков по 30 кг — 480 кг: \(String(describing: CalculatorVoice.weight(.plaster, ["package": "30"], bags)))")
+}
+
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")

@@ -114,7 +114,7 @@ enum FeatureCatalog {
 
 // MARK: - Раздел и строка функции
 
-/// Цена функции меткой: жёлтая «4 кредита», чёрная «бесплатно», тихая «Из пакета».
+/// Цена функции меткой: самоцвет с числом, чёрная «бесплатно», тихая «Из пакета».
 struct CatalogPriceChip: View {
     let label: CatalogPriceLabel
 
@@ -125,7 +125,7 @@ struct CatalogPriceChip: View {
             .accessibilityLabel(label.spoken)
     }
 
-    /// «бесплатно» — чёрная метка, кредиты — жёлтая, «Из пакета» — тихая.
+    /// «бесплатно» — чёрная метка, кредиты — самоцвет, «Из пакета» — тихая.
     private var kind: MaketTag.Kind {
         switch label.style {
         case .free: return .dark

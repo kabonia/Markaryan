@@ -195,7 +195,8 @@ enum AssistantSpeech {
     /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов. `places` —
     /// первой строкой сводки идёт, где что лежит в этой версии приложения (`AppGuide.layout`): описание вкладок у сервера — для
     /// прежних версий.
-    static let capabilities = ["ignore", "results", "app", "places"]
+    /// `sight` — Ника видит загруженное и сам экран (`NikaSight`).
+    static let capabilities = ["ignore", "results", "app", "places", "sight"]
     /// Голосовой режим (звонок): ответ — одно‑два коротких предложения. Шлётся только из звонка.
     static let brief = "brief"
     /// Всё, что приложение может прислать и понять в ответе.
@@ -442,6 +443,13 @@ struct AssistantScreenStack {
         if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
     }
 
+    /// Экран тот же, а на нём другое. true — он текущий: помощнику — новые данные.
+    @discardableResult mutating func update(_ entry: Entry) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return false }
+        entries[index] = entry
+        return index == entries.count - 1
+    }
+
     /// Экран ушёл. true — ушёл текущий: теперь текущий — экран под ним (`current`, nil — экранов не осталось).
     @discardableResult mutating func hide(_ id: UUID) -> Bool {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
@@ -632,6 +640,8 @@ enum AssistantRisk: Equatable, Sendable {
     case resetCalculator
     case render
     case cineTour
+    /// Функция ИИ на экране: начать за названную цену.
+    case task
 
     /// Платное: вопрос называет цену; без загруженного баланса не запускается.
     var isPaid: Bool { self == .render || self == .cineTour }
@@ -647,6 +657,7 @@ enum AssistantRisk: Equatable, Sendable {
         case .removeWall, .removeOpening, .deleteRoom: return "Удалить"
         case .resetCalculator: return "Сбросить"
         case .render, .cineTour: return "Делаем"
+        case .task: return "Начать"
         }
     }
 
@@ -686,6 +697,7 @@ enum AssistantRisk: Equatable, Sendable {
         case "obj.paystage": return .payStage(a.string("stage") ?? "", amount: a.number("amount"))
         case "obj.unpaystage": return .unpayStage(a.string("stage") ?? "")
         case "calc.reset": return .resetCalculator
+        case "task.start": return .task
         default: break
         }
         return AssistantActionMapper.command(action, context: context).flatMap(of)
@@ -820,7 +832,7 @@ enum AssistantToolCatalog {
 
     /// Вкладки и «Мои объекты» — с именами, как на экране.
     private static func tabs(_ names: [String: String]) -> String {
-        let notes: [AssistantTab: String] = [.home: ": мой объект, комнаты", .objects: ": переключить"]
+        let notes: [AssistantTab: String] = [.objects: ": начатое"]
         return "string — " + AssistantTab.allCases.map { tab in
             "\(tab.rawValue) (\(names[AppGuide.tabID(tab)] ?? AppGuide.name(tab).ru)\(notes[tab] ?? ""))"
         }.joined(separator: ", ")
@@ -833,14 +845,16 @@ enum AssistantToolCatalog {
     /// в одном поле он обрезался бы, и обрезанных мест Ника открыть не сможет.
     private static func places(_ context: AssistantContext) -> [AssistantTool] {
         let names = context.features
-        let groups: [(tool: String, tabs: [AssistantTab])] = [("global.openHome", [.home]), ("global.openDesign", [.design]), ("global.openMoney", [.money]),
+        let groups: [(tool: String, tabs: [AssistantTab])] = [("global.openHome", [.home]), ("global.openObjects", [.objects]), ("global.openMoney", [.money]),
                                                               ("global.openWorks", [.works]), ("global.openMore", [.search, .profile])]
         return groups.compactMap { group in
+            // Способы снять комнату лежат в «Объектах», но туда со всем списком не влезут: их называет инструмент «Главной».
             let list = AppGuide.places.filter { place in
-                group.tabs.contains(place.tab) && !ownTools.contains(place.id) && (names.isEmpty || names[place.id] != nil)
+                group.tabs.contains(place.shelf == AppGuide.adding ? .home : place.tab) && !ownTools.contains(place.id) && (names.isEmpty || names[place.id] != nil)
             }.map { names[$0.id] ?? (context.english ? $0.en : $0.ru) }
             guard !list.isEmpty else { return nil }
-            let titles = group.tabs.map { "«\(names[AppGuide.tabID($0)] ?? AppGuide.name($0).ru)»" }.joined(separator: ", ")
+            let shelf = group.tabs == [.home] ? [names["addRoom"] ?? AppGuide.adding] : []
+            let titles = (group.tabs.map { names[AppGuide.tabID($0)] ?? AppGuide.name($0).ru } + shelf).map { "«\($0)»" }.joined(separator: ", ")
             var text = "Открыть в \(titles):"
             var tail: [String] = []
             for name in list {
@@ -856,7 +870,7 @@ enum AssistantToolCatalog {
     static func global(context: AssistantContext) -> [AssistantTool] {
         let calculators = AssistantVocabulary.calculatorKinds.joined(separator: ", ")
         var tools: [AssistantTool] = [
-            AssistantTool("global.openTab", "Открыть вкладку или окно «Мои объекты»", args: ["tab": tabs(context.features)]),
+            AssistantTool("global.openTab", "Открыть вкладку", args: ["tab": tabs(context.features)]),
         ]
         tools += places(context)
         tools += [
@@ -895,6 +909,7 @@ enum AssistantToolCatalog {
             AssistantTool("global.stores", "Строительные магазины рядом с объектом", args: ["query": "string? — что искать: «магазин плитки»"]),
             AssistantTool("global.support", "Поддержка приложения: чат или живой оператор", args: ["operator": "bool? — позвать оператора"]),
             AssistantTool("global.tour", "Экскурсия по приложению"),
+            AssistantTool("global.point", "Показать пальцем, куда нажать, — на «как …» и «где …» о приложении", args: ["name": "string — место, как в «открыть»"]),
             // «Закройся» и «сверни» — о помощнике. Без этих слов здесь ближайшее по смыслу действие — открыть вкладку.
             AssistantTool("global.cancel", "Замолчать или убрать себя с экрана: «стоп», «сверни», «закройся», «не мешай». Вкладку для этого не открывай"),
         ]
@@ -911,6 +926,11 @@ enum AssistantToolCatalog {
                       args: ["name": "string? — что именно", "kind": "string? — task, purchase, payment", "amount": "number? — сколько заплатили, рубли"]),
         AssistantTool("global.remark", "Записать замечание: скол, протекает", args: ["text": "string — что не так", "room": "string? — комната"]),
         AssistantTool("global.buy", "Добавить в закупку", args: ["items": "string — что и сколько: «два мешка клея, затирка»"]),
+        AssistantTool("global.work", "Поставить работу в график", args: ["title": "string — работа", "room": "string? — где", "when": "string? — начало словами", "days": "int? — сколько дней", "who": "string? — кто"]),
+        AssistantTool("global.like", "Повторить отделку другой комнаты («как в спальне»)",
+                      args: ["from": "string — комната‑образец", "room": roomOrCurrent, "what": "string? — walls, floor, ceiling; нет — всё"]),
+        AssistantTool("global.photo", "Показать фото объекта по описанию", args: ["query": "string — что на фото, где и когда: «трубы в гостиной до штукатурки»"]),
+        AssistantTool("global.recall", "Узнать из записей объекта: договорённости, решения", args: ["query": "string — о чём"]),
     ]
 
     /// Инструменты открытой 2D/3D‑студии — все команды `StudioCommand`.
@@ -963,10 +983,10 @@ enum AssistantToolCatalog {
         AssistantTool("studio.listDetails", "Назвать, что нашёл скан: короба, ниши, радиаторы…", args: ["room": room]),
         // Что значат слова — в описании: аргумент длиннее 240 знаков сервер обрежет, и конец списка Ника не увидит. Прогулка,
         // рулетка, поиск мебели и «на уровне глаз» — свои инструменты.
-        AssistantTool("studio.open", "Открыть в студии лист, отправку или снимок: settings — вид и привязки, sheet-furniture — каталог, share-plan — картинка, window — вид из окна, networks — электрика и трубы",
+        AssistantTool("studio.open", "Открыть в студии: settings — вид и привязки, sheet-furniture — каталог, share-plan — картинка, window — вид из окна, networks — электрика и трубы",
                       args: ["what": "string — estimate, settings, sheet-furniture, sheet-rooms, sheet-walls, sheet-finish, sheet-close, share, drawings, dxf, share-plan, fit, ai-design, draft, hd, window, 360, networks, object-size"]),
         AssistantTool("studio.viewPref", "Лист «Вид»: включить или выключить",
-                      args: ["pref": "string — snapWalls, snapObjects, snapGrid (привязки), lockWalls (закрепить стены), hideFurniture, dimsInside, dimsOutside (размеры)",
+                      args: ["pref": "string — snapWalls, snapObjects, snapGrid (привязки), lockWalls (закрепить стены), hideFurniture, dimsInside, dimsOutside (размеры), lightBackground (светлый фон студии; выключить — чёрный)",
                              "on": "bool — включить"]),
         AssistantTool("studio.units", "Единицы размеров в студии", args: ["units": "string — cm, m, mm"]),
         AssistantTool("studio.mirrorItem", "Отразить предмет зеркально", args: ["name": itemNameOptional]),
@@ -1217,6 +1237,17 @@ enum AssistantActionMapper {
             // Количество могли прислать отдельно.
             guard list.count == 1, list[0].count == nil, let count = a.number("quantity", "count"), count > 0 else { return list.isEmpty ? nil : .buy(list) }
             return .buy([NikaPurchase(name: list[0].name, count: count, unit: a.string("unit") ?? list[0].unit)])
+        case "work", "addwork", "schedule":
+            guard let title = a.string("title", "text", "work") else { return nil }
+            return .work(title.prefix(1).uppercased() + title.dropFirst(), place: a.string("room", "place"), start: when(a.string("when", "start", "date"))?.when,
+                         days: a.int("days", "duration").flatMap { (1...365).contains($0) ? $0 : nil }, who: a.string("who", "assignee"))
+        case "like", "sameas":
+            guard let from = a.string("from", "sample") else { return nil }
+            let said = (a.string("what", "surface") ?? "").lowercased()
+            let named = [AssistantSurface.walls, .floor, .ceiling].filter { said.contains($0.rawValue) }
+            return .like(from, room: a.string("room", "to").flatMap { here($0) ? nil : $0 } ?? context.currentRoom, surfaces: named.isEmpty ? NikaLook.surfaces(said) : named)
+        case "photo", "findphoto", "photos": return a.string("query", "text", "what").map { .photo($0) }
+        case "recall", "remember", "find": return a.string("query", "text", "what").map { .recall($0) }
         case "contact", "call", "message", "write":
             let name = a.string("name", "person"), text = a.string("text", "words")
             guard name != nil || text != nil, case .contact(let role, let trade, let message)? = command(action, context: context) ?? .contact(role: nil, trade: nil, message: text != nil) else { return nil }
@@ -1338,14 +1369,15 @@ enum AssistantActionMapper {
     static func global(_ tool: String, _ a: Args, _ ctx: AssistantContext) -> AssistantCommand? {
         switch tool {
         case "opentab", "tab": return tab(a.string("tab", "name", "id")).map { AssistantCommand.openTab($0) }
-        case "openfeature", "feature", "openplace", "openhome", "opendesign", "openmoney", "openworks", "openmore":
+        case "openfeature", "feature", "openplace", "openhome", "openobjects", "opendesign", "openmoney", "openworks", "openmore":
             if let id = feature(a.string("place", "id", "feature", "name"), ctx) {
                 // «Где нельзя сверлить на кухне»: комнату и слой ответ не несёт — берём из самих слов, как без связи.
                 if id == "engineering" { AssistantVocabulary.prepareEngineering(ctx) }
+                if id == "parcel", let kind = ParcelAsk.kind(in: ctx.said) { ParcelAsk.pending = (kind, Date()) }
                 return AppGuide.command(id)
             }
             // Место не узнали, а раздел назван верно — открыть хотя бы его.
-            let tabs: [String: AssistantTab] = ["openhome": .home, "opendesign": .design, "openmoney": .money, "openworks": .works, "openmore": .profile]
+            let tabs: [String: AssistantTab] = ["openhome": .home, "openobjects": .objects, "opendesign": .design, "openmoney": .money, "openworks": .works, "openmore": .profile]
             return tabs[tool].map { AssistantCommand.openTab($0) }
         case "openroom", "room":
             guard let name = a.string("room", "name", "project") else { return nil }
@@ -1389,6 +1421,10 @@ enum AssistantActionMapper {
             return .support(operator: a.bool("operator", "human", "live") ?? (tool == "operator"))
         case "help": return .help(a.string("topic", "query", "text"))
         case "tour", "apptour": return .tour
+        case "point", "showhow", "highlight":
+            guard let id = a.string("place", "id", "name", "feature").flatMap({ AppGuide.id(named: $0) }), let place = AppGuide.destination(id) else { return nil }
+            // Кнопками туда не показать (профиль, комната) — просто открываем.
+            return FingerPath.route(to: place) == nil ? .openFeature(id) : .point(id)
         case "cancel", "stop": return .cancel
         default: return nil
         }
@@ -1725,6 +1761,7 @@ enum AssistantLimits {
     static let toolArgument = 240
     static let toolCharacters = 14000
     static let details = 4000
+    static let sight = 9000
     static let say = 700
     /// Сводка проектов человека (объект, бюджет, задачи, планы) — до 3000 знаков.
     static let app = 3000
@@ -1771,19 +1808,22 @@ enum AssistantLimits {
         return out
     }
 
-    /// Инструменты без повторов имён (первый выигрывает), не больше 90 и ~14000 знаков JSON.
+    /// Уступают место инструментам самого экрана, когда всё не входит: эти просьбы телефон понимает и без сервера.
+    static let spare: Set<String> = ["global.point", "global.tour", "global.photo", "global.recall", "global.like", "global.work"]
+
+    /// Инструменты без повторов имён (первый выигрывает), не больше 90 и ~14000 знаков JSON; порядок прежний.
     static func tools(_ list: [AssistantTool]) -> [AssistantTool] {
-        var out: [AssistantTool] = []
-        var names = Set<String>()
-        var total = 0
-        for tool in list where !tool.name.isEmpty && !names.contains(tool.name) {
-            let size = estimate(tool)
-            guard out.count < toolCount, total + size <= toolCharacters else { continue }
-            names.insert(tool.name)
-            total += size
-            out.append(tool)
+        var names = Set<String>(), kept = Set<String>(), total = 0
+        let unique = list.filter { !$0.name.isEmpty && names.insert($0.name).inserted }
+        for last in [false, true] {
+            for tool in unique where spare.contains(tool.name) == last {
+                let size = estimate(tool)
+                guard kept.count < toolCount, total + size <= toolCharacters else { continue }
+                kept.insert(tool.name)
+                total += size
+            }
         }
-        return out
+        return unique.filter { kept.contains($0.name) }
     }
 
     /// Примерный размер инструмента в JSON (имя, описание, аргументы, кавычки и скобки).

@@ -379,7 +379,15 @@ struct ImportedModelScreen: View {
 
     private func load() async {
         guard scene == nil, let meta else { failed = scene == nil; return }
-        guard let node = ImportedModels.node(key, width: meta.width, depth: meta.depth, height: meta.height) else { failed = true; return }
+        // Файл бывает в сотни мегабайт — читаем не на главном потоке.
+        let ready = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<SCNNode?> in
+            let node = ImportedModels.node(meta.key, width: meta.width, depth: meta.depth, height: meta.height)
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда модель уже рисуется.
+            SCNTransaction.flush()
+            return HouseBuildBox(value: node)
+        }.value
+        guard !Task.isCancelled else { return }
+        guard let node = ready.value else { failed = true; return }
         let made = SCNScene()
         made.background.contents = UIColor.clear
         made.rootNode.addChildNode(node)

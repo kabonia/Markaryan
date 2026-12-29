@@ -1039,7 +1039,7 @@ private struct HouseRoomsAssembleStep: View {
 
     var body: some View {
         // На самом крупном шрифте пояснение занимает пол‑экрана: страница прокручивается, а план не сжимается в полоску.
-        if typeSize.isAccessibilitySize {
+        if typeSize.isBig {
             ScrollView { stack.frame(minHeight: 720) }
         } else {
             stack

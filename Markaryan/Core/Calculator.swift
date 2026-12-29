@@ -290,6 +290,9 @@ enum CalculationEngine {
     static func money(_ value: Double) -> String {
         "\(formatter.string(from: NSNumber(value: value.rounded())) ?? String(Int(value.rounded())))\u{00A0}\(currencySymbol)"
     }
+    /// Цена за единицу числом: дешевле ста — с копейками, если они есть, иначе у саморезов вышло бы «1 200 шт × 0».
+    static func unitPrice(_ value: Double) -> String { format(abs(value) < 100 ? (value * 100).rounded() / 100 : value.rounded()) }
+    static func unitMoney(_ value: Double) -> String { unitPrice(value) + "\u{00A0}" + currencySymbol }
     /// Число из поля ввода: «1 234,5», «1234.5», «1,234.5» (американский разделитель тысяч), «1.234,5».
     static func parse(_ text: String) -> Double? {
         var clean = text.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00a0}", with: "").replacingOccurrences(of: "\u{202f}", with: "")

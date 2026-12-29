@@ -76,6 +76,26 @@ let economy = StudioEstimate.make(rooms, options: StudioEstimate.Options(tier: .
 let premium = StudioEstimate.make(rooms, options: StudioEstimate.Options(tier: .premium))
 check(abs(economy.works - moscowEstimate.works * 0.8) < 0.5 && abs(premium.works - moscowEstimate.works * 1.35) < 0.5, "уровни: работы")
 check(abs(economy.furniture - moscowEstimate.furniture * 0.75) < 0.5, "уровни: мебель")
+check(StudioPriceBook.furniture(proposal.furniture[0], tier: .premium) == 54_900 * 1.6 && StudioPriceBook.furniture(proposal.furniture[0], tier: nil) == 54_900,
+      "предмет на плитке — как в смете")
+// Цена под образцом — ровно та, на которую меняется смета: уровень, регион, «сделаю сам» и черновые работы под новый материал.
+for rough in [false, true] {
+    var options = StudioEstimate.Options(tier: .premium, laborFactor: voronezh)
+    options.rough = rough
+    options.ownHands = ["finish.paint"]
+    let prices = FinishPrices([(plan: room, proposal: proposal)], options: options)
+    func total(_ lay: (inout DesignProposal) -> Void) -> Double {
+        var other = proposal
+        lay(&other)
+        return StudioEstimate.make([(plan: room, proposal: other)], options: options).total
+    }
+    for lay in [{ $0.floor.pattern = "marble" }, { $0.walls.pattern = "tile-metro" }, { $0.floor.pattern = "oak" }] as [(inout DesignProposal) -> Void] {
+        check(abs(prices.change(lay) - (total(lay) - total { _ in })) < 0.01, "образец: \(prices.change(lay)), смета: \(total(lay) - total { _ in })")
+    }
+    let line = StudioEstimate.make([(plan: room, proposal: proposal)], options: options).lines.first { $0.id == "\(room.id)-floor" }
+    check(prices.now("floor").quantity == line?.quantity && prices.now("floor").total == line?.total && line?.spare == 1.1, "«Пол … с работой» — строка сметы")
+}
+check(FinishPrices([(plan: room, proposal: nil)], options: StudioEstimate.Options()).now("walls").total > 0, "комната без дизайна — обычные цены")
 let tiers = StudioEstimate.compareTiers(rooms, options: StudioEstimate.Options())
 check(tiers.map(\.tier) == [.economy, .standard, .premium] && tiers[0].total < tiers[1].total && tiers[1].total < tiers[2].total, "сравнение уровней")
 check(tiers[1].perM2 > 0 && tiers.allSatisfy { $0.weeks >= 1 }, "₽/м² и срок")

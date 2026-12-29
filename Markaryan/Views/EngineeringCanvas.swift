@@ -146,7 +146,9 @@ struct EngineeringCanvas: View {
     let onSelect: (EngSelection?) -> Void
     let onMove: (String, PlanPoint) -> Void
 
-    @GestureState private var pinch: CGFloat = 1
+    @GestureState private var pinch: (scale: CGFloat, at: CGPoint) = (1, .zero)
+    /// Палец на плане. Гаснет и тогда, когда жест перебила система: звонок, шторка уведомлений.
+    @GestureState private var held = false
     @State private var dragPan: CGSize = .zero
     @State private var dragTurn: Double = 0
     @State private var dragging: (id: String, point: CGPoint)?
@@ -154,13 +156,14 @@ struct EngineeringCanvas: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let projection = projection(proxy.size)
+            let projection = projection(proxy.size), frame = inner(proxy.size, insets)
             Canvas { context, _ in draw(context, projection) }
                 .contentShape(Rectangle())
                 .gesture(SpatialTapGesture().onEnded { value in tap(value.location, projection) })
-                .simultaneousGesture(drag(projection))
-                .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
-                    .onEnded { value in viewport.zoom = min(12, max(0.5, viewport.zoom * value.magnification)) })
+                .simultaneousGesture(drag(projection).updating($held) { _, on, _ in on = true })
+                .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = (value.magnification, value.startLocation) }
+                    .onEnded { value in (viewport.zoom, viewport.pan) = zoomed(value.magnification, at: value.startLocation, frame) })
+                .onChange(of: held) { _, on in if !on { letGo() } }
                 .accessibilityLabel(Text(threeD ? "Электрика и трубы в 3D" : "План: электрика и трубы"))
                 .accessibilityChildren { spoken }
         }
@@ -200,9 +203,16 @@ struct EngineeringCanvas: View {
             let b = room.plan.bounds
             bounds = (b.minX - 0.6, b.minY - 0.6, b.maxX + 0.6, b.maxY + 0.6)
         }
-        let height = rooms.map(\.ceiling).max() ?? 2.7
+        let height = rooms.map(\.ceiling).max() ?? 2.7, view = zoomed(pinch.scale, at: pinch.at, frame)
         return EngProjection(bounds: bounds, height: height, threeD: threeD, turn: viewport.turn + dragTurn, frame: frame,
-                             zoom: viewport.zoom * pinch, pan: CGSize(width: viewport.pan.width + dragPan.width, height: viewport.pan.height + dragPan.height))
+                             zoom: view.zoom, pan: CGSize(width: view.pan.width + dragPan.width, height: view.pan.height + dragPan.height))
+    }
+
+    /// Масштаб и сдвиг после щипка: место между пальцами остаётся под ними.
+    private func zoomed(_ scale: CGFloat, at point: CGPoint, _ frame: CGRect) -> (zoom: CGFloat, pan: CGSize) {
+        let zoom = min(12, max(0.5, viewport.zoom * scale)), k = zoom / viewport.zoom
+        let x = point.x - frame.midX, y = point.y - frame.midY
+        return (zoom, CGSize(width: x + (viewport.pan.width - x) * k, height: y + (viewport.pan.height - y) * k))
     }
 
     // MARK: Жесты
@@ -235,11 +245,15 @@ struct EngineeringCanvas: View {
                     viewport.pan.width += value.translation.width
                     viewport.pan.height += value.translation.height
                 }
-                dragTurn = 0
-                dragPan = .zero
-                dragging = nil
-                dragMode = 0
+                letGo()
             }
+    }
+
+    private func letGo() {
+        dragTurn = 0
+        dragPan = .zero
+        dragging = nil
+        dragMode = 0
     }
 
     private var devices: [EngDevice] { plan.devices(level: level).filter { layers.contains($0.layer) } }

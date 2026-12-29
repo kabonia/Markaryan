@@ -10,6 +10,7 @@
 import { ApiError, request } from './util.js';
 import { limiter } from './guard.js';
 import { post } from './outbox.js';
+import { APP } from './page-kit.js';
 import * as dexatel from './dexatel.js';
 
 export const provider = () => {
@@ -23,7 +24,7 @@ export const available = () => provider() !== 'none';
 const daily = limiter({ max: () => Number(process.env.SMS_PER_DAY || 200), ms: 86_400_000 });
 const failed = () => new ApiError(503, 'Код сейчас не отправляется. Попробуйте позже.', { retryable: true });
 /** Телефон узнаёт код в сообщении и подставляет его сам: слово «код» и цифры — рядом. */
-const TEXT = { ru: (code) => `Код СтройПлан 3D: ${code}`, en: (code) => `BuildPlan 3D code: ${code}`, es: (code) => `Código BuildPlan 3D: ${code}`, zh: (code) => `BuildPlan 3D 验证码：${code}` };
+const TEXT = { ru: (code) => `Код ${APP.ru}: ${code}`, en: (code) => `${APP.en} code: ${code}`, es: (code) => `Código ${APP.es}: ${code}`, zh: (code) => `${APP.zh} 验证码：${code}` };
 
 /** Одно сообщение через BulkGate. Не латиница — `unicode`, иначе вместо русских букв придут вопросительные знаки. */
 async function bulkgate(number, text) {

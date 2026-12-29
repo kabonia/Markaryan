@@ -48,6 +48,17 @@ test('GET /v1/house/prices — без токена, на пустой и стр�
   }
 });
 
+test('GET /v1/house/prices/materials — только настоящие цены города, по списку из сметы', async (t) => {
+  const server = await startServer(t, { files: { 'house-prices/sochi.json': book('Сочи', 43.59, 39.72, 14) } });
+  const ask = async (query) => (await server.api(null, 'GET', `/v1/house/prices/materials${query}`)).body;
+  const sochi = encodeURIComponent('Сочи');
+  assert.deepEqual(await ask(`?city=${sochi}&codes=brick,laminate,w_brick,nothing,brick`),
+    { city: 'Сочи', updatedAt: '2026-12-14T03:00:00.000Z', items: [{ code: 'brick', name: 'Кирпич керамический рядовой полнотелый', unit: 'шт', typical: 900, low: 800 }] });
+  assert.deepEqual((await ask(`?city=${encodeURIComponent('Омск')}&codes=brick`)).items, [], 'чужие и средние цены за «подешевело» не выдаём');
+  assert.equal((await ask(`?city=${encodeURIComponent('Адлер')}&lat=43.43&lon=39.92&codes=brick`)).items.length, 1, 'соседний город');
+  assert.deepEqual((await ask('')).items, []);
+});
+
 // ---------- служба: кусок update.sh на подставных systemctl и папках ----------
 const SCRIPT = fs.readFileSync(fileURLToPath(new URL('../deploy/update.sh', import.meta.url)), 'utf8');
 const block = SCRIPT.match(/^HP=artstroy-house-prices;[\s\S]*?^# --- конец цен для сметы дома$/m)?.[0];

@@ -152,4 +152,33 @@ let restored = try! JSONDecoder().decode(NikaUndo.self, from: JSONEncoder().enco
 check(restored == kept.undo && book.revert(restored) && book.list.items == start.list.items, "undo survives a restart")
 
 print("passed \(passed)")
-if failed > 0 { print("failed \(failed)"); exit(1) }
+if failed > 0 { // MARK: Работа в график и «как в спальне»
+
+book = start
+let bath = book.rooms[1].id
+let tiles = make(.work("Плитка", place: "ванная", start: when("в пятницу"), days: 5, who: "Сергею"), on: &book)
+check(tiles?.title == "В графике: Плитка" && tiles?.detail == "Ванная, 25.12 — 29.12, Сергей" && book.works.schedule.count == 1 && book.works.schedule[0].place == "Ванная", "work with a start and a length: \(tiles?.detail ?? "—")")
+let grout = make(.work("Затирка", place: "ванная", start: nil, days: nil, who: nil), on: &book)
+check(book.works.schedule[1].start == calendar.date(from: DateComponents(year: 2026, month: 12, day: 30)) && grout?.detail == "Ванная, 30.12", "no day named — right after the last work in the room: \(grout?.detail ?? "—")")
+check(book.revert(grout!.undo) && book.works.schedule.count == 1, "the new work goes away")
+book.works.schedule[0].status = .inProgress
+check(!book.revert(tiles!.undo), "work that has begun is not removed")
+check(make(.work("Уборка", place: nil, start: nil, days: 2, who: nil), on: &book)?.detail == "23.12 — 24.12", "no room — from tomorrow")
+
+var sage = DesignFinish(); sage.material = "шалфей, матовая"; sage.color = "#A3B18A"
+var oak = DesignFinish(); oak.material = "дуб"
+book = start
+book.rooms[0].look = FinishLook(walls: sage, floor: oak)
+check(book.ready(.like("спальня", room: "кухня", surfaces: []), words) == .no("Нет комнаты «спальня»"), "no such room")
+check(book.ready(.like("ванная", room: "кухня", surfaces: []), words) == .no("В комнате «Ванная» отделка ещё не выбрана"), "nothing to repeat")
+let same = make(.like("кухне", room: nil, surfaces: [.walls]), on: &book)
+check(same?.title == "Как в «Кухня»: Ванная" && same?.detail == "стены — шалфей, матовая" && book.rooms[1].look?.walls == sage && book.rooms[1].look?.floor == DesignFinish(), "only the walls, the only other room: \(same?.title ?? "—")")
+check(make(.like("кухня", room: "ванная", surfaces: [.walls]), on: &book) == nil, "already the same")
+check(book.revert(same!.undo) && book.rooms[1].look == nil, "as it was, without a design")
+book.rooms.append(.init(id: UUID(), name: "Зал"))
+if case .ask(let question, let options) = book.ready(.like("кухня", room: nil, surfaces: []), words) {
+    check(question == "В какой комнате сделать?" && options.map(\.title) == ["Ванная", "Зал"], "which room")
+} else { check(false, "asks which room") }
+_ = bath
+
+print("failed \(failed)"); exit(1) }

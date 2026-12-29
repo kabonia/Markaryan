@@ -73,7 +73,7 @@ struct EngineComparisonView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(verbatim: engines.map(\.title).joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 AIGateBox(.render, frames: max(engines.count, 1), verb: "Сравнить", busyVerb: "Сравниваем…", place: AIPlace(title: room.name, planID: room.id),
-                          blocked: engines.isEmpty ? "Сервер не прислал список движков." : nil) { _ in
+                          blocked: engines.isEmpty ? "Сервер не прислал список движков." : nil, asks: false) { _ in
                     try await compare(room, engines: engines)
                 }
             }

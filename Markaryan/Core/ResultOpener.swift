@@ -16,10 +16,12 @@ import UIKit
     /// Файл не удалён, комната, платёж или задача на месте. Картинки не читает.
     static func exists(_ address: ResultAddress) -> Bool {
         let key = address.id ?? "", id = UUID(uuidString: key)
+        // Объект в «Удалённом»: открыли бы его — человек работал бы в том, что скоро сотрётся.
+        if let object = home(address), MaketObjectArchive.shared.isTrashed(object) { return false }
         switch address.place {
         case .estimate: return UserDataPaths.exists(.docEstimate, key: key)
         case .file: return UserDataPaths.exists(.myFile, key: key)
-        case .saved: return UserDataPaths.exists(.savedResult, key: String(key.drop { $0 != ":" }.dropFirst()))
+        case .saved: return UserDataPaths.exists(UserDataKind(rawValue: String(key.prefix { $0 != ":" })) ?? .savedResult, key: String(key.drop { $0 != ":" }.dropFirst()))
         case .render: return lastRender(key) != nil
         case .roomLook: return UserDataPaths.exists(.roomLook, key: key)
         case .presentation: return id.flatMap(presentation) != nil || presentationPicture(id) != nil
@@ -51,6 +53,11 @@ import UIKit
         var address = wanted
         // График переписали после того, как поставили напоминание: этого платежа нет — открываем все.
         if address.place == .payment, !hasStage(address) { address.id = nil }
+        // В архиве правок не видно ни на одном экране: сначала вернуть его оттуда.
+        if let object = home(address), object != store.activeProjectID, MaketObjectArchive.shared.contains(object) {
+            AppNavigator.shared.go(.archive)
+            return true
+        }
         if let place = place(address) {
             go(place, object: home(address))
         } else if address.place == .answer {
@@ -83,7 +90,7 @@ import UIKit
         case .houseScans: return address.id.map { .house($0) } ?? .houseOutside
         case .process: return .process(key)
         case .screen: return address.screen
-        case .section: return key == "smeta" ? .estimate : .tab(.design)
+        case .section: return key == "smeta" ? .estimate : .pictures
         case .answer: return answerPlace(key)
         case .task: return id.map { .task($0) }
         case .file, .render, .roomLook, .presentation, .film, .walk, .house: return nil
@@ -124,6 +131,7 @@ import UIKit
         case "room_size": return .roomByPhotos
         case "count_result": return .countPhoto
         case "defects": return .acceptance
+        case "trouble": return .findMaster
         case "land_plot": return .parcel
         default: return ticket.owner.plan.map { .room($0, .estimate) }
         }
@@ -187,10 +195,11 @@ import UIKit
         case .photos, .saved: place = .files
         case .priceRequest: place = .comparePrices
         case .ticket: place = .support
-        case .screen: place = .tab(.home)
-        default: place = .tab(.design)
+        case .screen: place = .tab(.objects)
+        default: place = .pictures
         }
-        go(place, object: address.object)
+        let hidden = address.object.map { MaketObjectArchive.shared.contains($0) } ?? false
+        go(place, object: hidden ? nil : address.object)
     }
 
     /// Не получилось — открывать нечего: вести туда, где это запускали и можно повторить (комната, «Сметы»).

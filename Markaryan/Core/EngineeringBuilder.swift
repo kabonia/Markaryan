@@ -325,6 +325,14 @@ enum EngElectric {
         }
     }
 
+    /// Розетки, которые ставятся не ради вещи.
+    static let general = ["общая", "у входа", "у окна"]
+
+    /// Общие розетки этой комнаты, которые человек передвинул: номер и назначение.
+    static func kept(_ edits: EngineeringEdits, in room: EngRoom) -> [(id: String, purpose: String)] {
+        edits.local.keys.sorted().compactMap { id in general.first { id.hasPrefix("\(room.id.uuidString)-socket|\($0)-") }.map { (id, $0) } }
+    }
+
     /// Точки электрики всех комнат (без групп щита): из `ElectricPlanner`, плюс кондиционеры и тёплый пол.
     /// `duties` — назначение каждой точки для групп щита, `wet` — точки санузлов (и выключатель санузла снаружи).
     static func devices(rooms: [EngRoom], options: EngineeringOptions, gas: Bool)
@@ -334,7 +342,7 @@ enum EngElectric {
         var wet = Set<String>()
         for room in rooms {
             let electric = ElectricPlanner.plan(for: room.plan, proposal: room.plan.chosenProposal, room: room.kind)
-            var counters: [String: Int] = [:]
+            var counters: [String: Int] = [:], order: [String: Int] = [:]
             let prefix = room.id.uuidString
             for point in electric.points {
                 // Общий свет ставится ниже: в координатах дома и со своими номерами.
@@ -350,17 +358,19 @@ enum EngElectric {
                     purpose = "розжиг газовой плиты"
                 }
                 if point.kind.isLight || point.kind.isSwitch { role = .lighting }
-                let n = counters[kind.rawValue, default: 0] + 1
-                counters[kind.rawValue] = n
-                var device = EngDevice(id: "\(prefix)-\(kind.rawValue)-\(n)", kind: kind, roomID: room.id, level: room.level,
+                // Одна клавиша или две — выключатель тот же: вид в номер не входит.
+                let stem = (kind.isSwitch ? "switch" : kind.rawValue) + "|" + purpose
+                counters[stem, default: 0] += 1
+                order[kind.rawValue, default: 0] += 1
+                var device = EngDevice(id: "\(prefix)-\(stem)-\(counters[stem] ?? 1)", kind: kind, roomID: room.id, level: room.level,
                                        position: point.position, height: point.height, facing: point.wall == nil ? nil : point.facing,
-                                       purpose: purpose, movable: true, wall: point.wall)
+                                       purpose: purpose, movable: true, wall: point.wall, was: "\(prefix)-\(kind.rawValue)-\(order[kind.rawValue] ?? 1)")
                 if kind == .wetSocket { device.detail = "IP44" }
                 // Выключатель санузла снаружи у двери — на стене соседней комнаты: трасса идёт оттуда.
                 if point.kind.isSwitch, let neighbour = outside(point.position, facing: point.facing, from: room, rooms: rooms) {
                     device = EngDevice(id: device.id, kind: kind, roomID: neighbour.id, level: room.level,
                                        position: MEPGeometry.project(point.position, on: neighbour.outline).point, height: point.height,
-                                       facing: point.facing, purpose: purpose, movable: true, wall: point.wall)
+                                       facing: point.facing, purpose: purpose, movable: true, wall: point.wall, was: device.was)
                 }
                 // Точка на стене не в проёме: у двери рядом может начинаться окно в пол — сдвиг к ближайшему месту стены.
                 if !device.onCeiling, let host = rooms.first(where: { $0.id == device.roomID }) {

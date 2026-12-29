@@ -234,6 +234,10 @@ struct WalkWaysSheet: View {
     var onRooms360: (() -> Void)? = nil
     var onStreet360: (() -> Void)? = nil
     var onVideo: (() -> Void)? = nil
+    /// Взгляд поворачивается вместе с телефоном.
+    var gaze: Binding<Bool>? = nil
+    var onBare: (() -> Void)? = nil
+    var onTogether: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     /// «8 точек обзора».
@@ -247,6 +251,20 @@ struct WalkWaysSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Виды прогулки")
                 walk
+                if let onBare {
+                    card("На месте", active: false) {
+                        priceLine("Бесплатно", "")
+                        Text("Стоите в голом бетоне — дом встаёт на настоящие стены. Ходите по нему ногами.").captionStyle()
+                        action("Поставить дом на место", "arkit", main: false) { onBare() }
+                    }
+                }
+                if let onTogether {
+                    card("Гулять вместе", active: false) {
+                        priceLine("Бесплатно", "")
+                        Text("Близкие, мастер или дизайнер ходят по дому со своих телефонов. Видно и слышно друг друга.").captionStyle()
+                        action("Позвать", "person.2.fill", main: false) { onTogether() }
+                    }
+                }
                 photo360
                 video
             }
@@ -265,6 +283,10 @@ struct WalkWaysSheet: View {
             Text("Идёте куда угодно. Картинка — как в игре.").captionStyle()
             if let evening, !in360 {
                 PillSegmented(selection: evening, segments: [PillSegment("День", value: false, icon: "sun.max.fill"), PillSegment("Вечер", value: true, icon: "moon.stars.fill")], style: .neutral)
+            }
+            if let gaze {
+                Toggle(isOn: gaze) { Text("Поворачиваю телефон — поворачивается взгляд").font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                    .tint(Theme.fill)
             }
             if in360, let onModel { action("Перейти в 3D", "cube", main: false) { onModel() } }
         }

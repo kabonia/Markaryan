@@ -73,9 +73,15 @@ struct SmetaProBackup: Codable {
             budget -= data.count
         }
         let shopping = try? Data(contentsOf: ShoppingListStore().url(for: workspace.id.uuidString))
-        let backup = SmetaProBackup(version: currentVersion, exportedAt: Date(), appVersion: Brand.appVersion, workspace: workspace,
+        var backup = SmetaProBackup(version: currentVersion, exportedAt: Date(), appVersion: Brand.appVersion, workspace: workspace,
                                     photos: photos, scans: scans, shopping: shopping)
-        let data = try JSONEncoder().encode(backup)
+        let data: Data
+        do { data = try JSONEncoder().encode(backup) } catch {
+            // Число, которого не бывает, — только в самом объекте: чистим его, а не файл со всеми фото.
+            guard let clean = StoreFiles.encode(workspace).flatMap({ try? JSONDecoder().decode(ProjectWorkspace.self, from: $0) }) else { throw error }
+            backup.workspace = clean
+            data = try JSONEncoder().encode(backup)
+        }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Backup", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = workspace.displayName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
@@ -143,24 +149,29 @@ extension SmetaProBackup {
     /// Уже открытое хранилище (Siri подняла приложение раньше экрана); nil — данные ещё не читали.
     static var opened: AppStore? { mainInstance }
 
+    /// «Пример»: всё только в памяти и во временной папке. Ни файлов и настроек человека, ни сервера, ни напоминаний такое хранилище
+    /// не касается (Core/ExampleHouse.swift).
+    let isExample: Bool
+
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
     @Published var tab = 0 { didSet { if tab != oldValue { QAPerf.step("tab \(tab)") } } }
     @Published var favorites: Set<String> = [] { didSet { scheduleSave(favorites, key: "favorites") } }
     @Published var calculations: [SavedCalculation] = [] { didSet { scheduleSave(calculations, key: "calculations") } }
     @Published private(set) var projectWorkspaces: [ProjectWorkspace] = []
     @Published private(set) var activeProjectID: UUID?
-    @Published var passport = ObjectPassport() { didSet { scheduleSave(passport, key: "passport"); persistActiveWorkspace(); kindDataChanged() } }
-    @Published var checklistDone: Set<String> = [] { didSet { scheduleSave(checklistDone, key: "checklistDone"); persistActiveWorkspace() } }
-    @Published var diary: [DiaryEntry] = [] { didSet { scheduleSave(diary, key: "diary"); persistActiveWorkspace() } }
-    @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { scheduleSave(milestones, key: "milestones"); persistActiveWorkspace() } }
-    @Published var budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults { didSet { scheduleSave(budgetItems, key: "budgetItems"); persistActiveWorkspace() } }
-    @Published var projectPhotos: [ProjectPhoto] = [] { didSet { scheduleSave(projectPhotos, key: "projectPhotos"); persistActiveWorkspace() } }
+    // Поля открытого объекта: на диск уходят вместе с ним (`persistActiveWorkspace`).
+    @Published var passport = ObjectPassport() { didSet { persistActiveWorkspace(); kindDataChanged() } }
+    @Published var checklistDone: Set<String> = [] { didSet { persistActiveWorkspace() } }
+    @Published var diary: [DiaryEntry] = [] { didSet { persistActiveWorkspace() } }
+    @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { persistActiveWorkspace() } }
+    @Published var budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults { didSet { persistActiveWorkspace() } }
+    @Published var projectPhotos: [ProjectPhoto] = [] { didSet { persistActiveWorkspace() } }
     @Published var projectTasks: [ProjectTask] = [] {
         didSet {
-            scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace()
+            persistActiveWorkspace()
             // Разрешение на уведомления спрашиваем, только когда человек сам поставил или поменял срок задачи,
             // а не при запуске (раньше системный вопрос всплывал поверх «Проекта» через 1,5 с без объяснения).
-            if !isRestoringWorkspace {
+            if !isRestoringWorkspace, !isExample {
                 let before = Dictionary(oldValue.map { ($0.id, [$0.dueDate, $0.remindAt]) }, uniquingKeysWith: { first, _ in first })
                 if projectTasks.contains(where: { ($0.dueDate ?? $0.remindAt) != nil && $0.status != .done && before[$0.id] != [$0.dueDate, $0.remindAt] }) {
                     TaskReminders.askIfNeeded()
@@ -171,7 +182,6 @@ extension SmetaProBackup {
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
     @Published var floorPlans: [FloorPlan] = [] {
         didSet {
-            scheduleSave(floorPlans, key: "floorPlans")
             if !isRestoringWorkspace { plansDirty = true }
             persistActiveWorkspace(); kindDataChanged()
         }
@@ -247,8 +257,17 @@ extension SmetaProBackup {
     }()
 
     init() {
+        isExample = false
         load()
         if StoreFiles.hasClosed { waitForData() } else { begin() }
+    }
+
+    init(example workspace: ProjectWorkspace, region: UserRegion?) {
+        isExample = true
+        projectWorkspaces = [workspace]
+        activeProjectID = workspace.id
+        userRegion = region
+        restoreWorkspace(workspace)
     }
 
     /// Данные есть, но сейчас не читаются: iPhone включили и ещё не разблокировали, а приложение подняла iOS. В памяти пусто —
@@ -291,9 +310,8 @@ extension SmetaProBackup {
         defer { pendingSaves = StoreFiles.hasClosed ? [:] : pendingSaves.filter { UserDefaults.standard.object(forKey: $0.key) != nil } }
         favorites = SavedObjects.value("favorites") ?? []
         calculations = SavedObjects.list("calculations") ?? []
-        // Рабочие места объектов — первыми: если они есть, поля открытого объекта (паспорт, дневник, этапы, бюджет, фото,
-        // задачи, планировки) берутся из них, и отдельные файлы читать незачем — раньше их декодировали при запуске
-        // на главном потоке и тут же затирали (планировки — дважды).
+        // Рабочие места объектов — первыми: поля открытого объекта лежат в них. Отдельными файлами (`SavedObjects.single`) их держали
+        // прежние версии: читаем, только пока рабочих мест ещё нет.
         let savedWorkspaces = SavedObjects.all()
         if savedWorkspaces.isEmpty {
             passport = SavedObjects.value("passport") ?? ObjectPassport()
@@ -334,6 +352,7 @@ extension SmetaProBackup {
             activeProjectID = selected.id
             restoreWorkspace(selected)
             UserDefaults.standard.set(selected.id.uuidString, forKey: "activeProjectID")
+            SavedObjects.single.forEach(StoreFiles.remove)
         } else {
             // One-time migration: keep the user's existing single-object data as their first workspace.
             let first = ProjectWorkspace(
@@ -389,6 +408,7 @@ extension SmetaProBackup {
     }
     /// Запомнить запись: JSON собирается и пишется позже и не на главном потоке (печать в паспорте не подтормаживает).
     private func scheduleSave<T: Encodable>(_ value: T, key: String) {
+        guard !isExample else { return }
         pendingSaves[key] = Self.saveJob(value, key: key)
         saveTask?.cancel()
         saveTask = Task { [weak self] in
@@ -449,13 +469,25 @@ extension SmetaProBackup {
     }
 
     func selectProject(_ id: UUID) {
-        guard id != activeProjectID, let workspace = projectWorkspaces.first(where: { $0.id == id }) else { return }
+        guard !isExample, id != activeProjectID, let workspace = projectWorkspaces.first(where: { $0.id == id }) else { return }
         persistActiveWorkspace()
         flushStamps()
         activeProjectID = id
         UserDefaults.standard.set(id.uuidString, forKey: "activeProjectID")
         restoreWorkspace(workspace)
         Task { await ObjectSync.refresh(self) }
+    }
+
+    /// Сделать дело в его объекте, не уводя человека из открытого: «Отменить» возвращает запись туда, где она была. false — объекта
+    /// больше нет.
+    @discardableResult
+    func inside(_ object: UUID?, _ work: () -> Void) -> Bool {
+        guard let object, let home = activeProjectID, object != home else { work(); return true }
+        guard projectWorkspaces.contains(where: { $0.id == object }) else { return false }
+        selectProject(object)
+        work()
+        selectProject(home)
+        return true
     }
 
     @discardableResult
@@ -504,15 +536,27 @@ extension SmetaProBackup {
 
     /// Список закупки изменили на этом iPhone: отметка правки, чтобы общий объект ушёл соавторам вместе со списком.
     func shoppingChanged(_ projectKey: String) {
-        guard let id = UUID(uuidString: projectKey), ObjectSync.code(id) != nil,
-              let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
-        projectWorkspaces[index].touch(ProjectWorkspace.SyncKey.shopping)
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        if id == activeProjectID { scheduleStamps() }
+        guard let id = UUID(uuidString: projectKey), let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
+        // Объект только мой: отметка ни к чему, а копию в аккаунте обновить нужно.
+        guard ObjectSync.code(id) != nil else { return ObjectSync.changed(self, object: id) }
+        editObject(index) { $0.touch(ProjectWorkspace.SyncKey.shopping) }
     }
 
-    /// Объект пришёл с сервера (правки другого человека): заменить и, если он открыт, показать.
-    func replaceWorkspace(_ workspace: ProjectWorkspace) {
+    /// Правка объекта по его месту в списке, открыт он или нет. Открытому отметки правок ставит `flushStamps`, закрытому они нужны
+    /// сразу — иначе соавтор вернёт прежнее, — и отправить его больше некому.
+    private func editObject(_ index: Int, plans: Bool = false, _ change: (inout ProjectWorkspace) -> Void) {
+        let old = projectWorkspaces[index], isOpen = old.id == activeProjectID
+        var next = old
+        change(&next)
+        if !isOpen { next.recordChanges(from: old, plansChanged: plans) }
+        projectWorkspaces[index] = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        if isOpen { scheduleStamps() } else if !isExample, next.stamps != old.stamps || next.deletedIDs != old.deletedIDs { ObjectSync.changed(self, object: old.id) }
+    }
+
+    /// Объект пришёл с сервера (правки другого человека): заменить и, если он открыт, показать. `own` — его целиком поправили здесь
+    /// (перенос комнаты, новое имя), отметки уже стоят: отправить остальным.
+    func replaceWorkspace(_ workspace: ProjectWorkspace, own: Bool = false) {
         var workspace = workspace
         // Список закупки — в свой файл; открытый экран перечитает его сам (`ShoppingListStore.received`).
         let shopping = workspace.shopping
@@ -532,6 +576,9 @@ extension SmetaProBackup {
             } else {
                 workspace.passport = detectedPassport(workspace)
             }
+        } else if workspace.passport.kindConfidence == nil {
+            // Уверенность в типе не приходит (`ObjectSync.payload`): без неё спросили бы «Это квартира или дом?».
+            workspace.passport.kindConfidence = detectedPassport(workspace).kindConfidence
         }
         if let index = projectWorkspaces.firstIndex(where: { $0.id == workspace.id }) {
             projectWorkspaces[index] = workspace
@@ -544,6 +591,7 @@ extension SmetaProBackup {
         // Работы комнат соавтора — и в копию UserDefaults, которую ещё читают экраны на один выпуск (список покупок).
         mirrorRoomWorks(workspace)
         if workspace.id == activeProjectID { restoreWorkspace(workspace) }
+        if own, !isExample { ObjectSync.changed(self, object: workspace.id) }
     }
 
     // MARK: Объекты по желанию: работа «без объекта», перенос в объект, удаление
@@ -670,7 +718,7 @@ extension SmetaProBackup {
         if next.stamps != current.stamps || next.deletedIDs != current.deletedIDs || next.roomWorks != current.roomWorks {
             projectWorkspaces[index] = next
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-            ObjectSync.changed(self)
+            if !isExample { ObjectSync.changed(self) }
         }
         stampedWorkspace = next
     }
@@ -857,7 +905,7 @@ extension SmetaProBackup {
 
     private func publishObjectSetting() {
         let setting = objectSetting
-        guard setting != publishedSetting else { return }
+        guard !isExample, setting != publishedSetting else { return }
         publishedSetting = setting
         ObjectSetting.publish(setting)
     }
@@ -915,6 +963,7 @@ extension SmetaProBackup {
         lastInputs[kind.rawValue] = copy
     }
     func registerMeaningfulAction() {
+        guard !isExample else { return }
         meaningfulActions += 1
         UserDefaults.standard.set(meaningfulActions, forKey: "meaningfulActions")
     }
@@ -954,14 +1003,15 @@ extension SmetaProBackup {
     }
 
     /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). `takenAt` — когда снято: с камеры — сейчас,
-    /// из галереи — `PhotoDate.of`; nil — неизвестно. Возвращает id фото — оно появится в списке, когда файл запишется.
+    /// из галереи — `PhotoDate.of`; nil — неизвестно. `object` — чьё фото, nil — открытого объекта. Возвращает id фото — оно
+    /// появится в списке, когда файл запишется.
     @discardableResult
-    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?, takenAt: Date? = nil) throws -> UUID {
-        let folder = try Self.projectImageFolder()
+    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?, takenAt: Date? = nil, object: UUID? = nil) throws -> UUID {
+        let folder = try photoFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
         let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
                                  roomID: roomID, wall: wall, hidden: hidden, takenAt: takenAt)
-        let object = activeProjectID
+        let object = object ?? activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
         savingPhotos[id] = Task { [weak self] in
@@ -988,7 +1038,7 @@ extension SmetaProBackup {
         } else if let object, let index = projectWorkspaces.firstIndex(where: { $0.id == object }) {
             projectWorkspaces[index].projectPhotos.insert(photo, at: 0)
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        } else if let folder = try? Self.projectImageFolder() {
+        } else if let folder = try? photoFolder() {
             // Объект успели удалить — файл не нужен.
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.filename))
         }
@@ -1012,7 +1062,7 @@ extension SmetaProBackup {
         return (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil
     }
     func projectPhotoURL(_ photo: ProjectPhoto) -> URL? {
-        guard let folder = try? Self.projectImageFolder() else { return nil }
+        guard let folder = try? photoFolder() else { return nil }
         let url = folder.appendingPathComponent(photo.filename)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
@@ -1043,7 +1093,7 @@ extension SmetaProBackup {
             deleteProjectPhotos(at: IndexSet(integer: index))
         } else if let index = projectWorkspaces.firstIndex(where: { $0.projectPhotos.contains { $0.filename == file } }) {
             projectWorkspaces[index].projectPhotos.removeAll { $0.filename == file }
-            if let folder = try? Self.projectImageFolder() { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+            if let folder = try? photoFolder() { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         }
     }
@@ -1052,6 +1102,7 @@ extension SmetaProBackup {
         for index in offsets { if let url = projectPhotoURL(projectPhotos[index]) { try? FileManager.default.removeItem(at: url) } }
         projectPhotos.remove(atOffsets: offsets)
     }
+    private func photoFolder() throws -> URL { isExample ? ExampleHouse.folder : try Self.projectImageFolder() }
     nonisolated private static func projectImageFolder() throws -> URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkaryanProjectPhotos", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1077,17 +1128,19 @@ extension SmetaProBackup {
     /// вместе с комнатой. Копия в UserDefaults — на один выпуск, для экранов, которые ещё читают старый ключ.
     func setRoomWorks(_ works: RoomWorks?, for planID: UUID) {
         let key = planID.uuidString
-        if let works, let data = try? JSONEncoder().encode(works) {
-            UserDefaults.standard.set(data, forKey: "roomWorks." + key)
-        } else if works == nil {
-            UserDefaults.standard.removeObject(forKey: "roomWorks." + key)
+        if !isExample {
+            if let works, let data = try? JSONEncoder().encode(works) {
+                UserDefaults.standard.set(data, forKey: "roomWorks." + key)
+            } else if works == nil {
+                UserDefaults.standard.removeObject(forKey: "roomWorks." + key)
+            }
         }
         guard let index = workspaceIndex(containingPlan: planID), projectWorkspaces[index].roomWorks?[key] != works else { return }
-        var all = projectWorkspaces[index].roomWorks ?? [:]
-        all[key] = works
-        projectWorkspaces[index].roomWorks = all
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        if projectWorkspaces[index].id == activeProjectID { scheduleStamps() }
+        editObject(index) { object in
+            var all = object.roomWorks ?? [:]
+            all[key] = works
+            object.roomWorks = all
+        }
     }
 
     /// Старое место работ комнаты (до переноса в объект).
@@ -1124,12 +1177,10 @@ extension SmetaProBackup {
     func setBudgetLimit(_ value: Double, for id: UUID?) {
         guard let id, let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
         let clean = max(0, value)
-        ObjectBudget.setLimit(clean, for: id)
+        if !isExample { ObjectBudget.setLimit(clean, for: id) }
         guard projectWorkspaces[index].budgetLimit != clean else { return }
-        projectWorkspaces[index].budgetLimit = clean
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        if id == activeProjectID { scheduleStamps() }
-        BudgetActivityCenter.shared.refresh()
+        editObject(index) { $0.budgetLimit = clean }
+        if !isExample { BudgetActivityCenter.shared.refresh() }
     }
 
     // MARK: «Работы и приёмка» — в объекте (график, замечания, отчёты, акты)
@@ -1145,6 +1196,8 @@ extension SmetaProBackup {
         // Имя — как в плане, без перевода: у второго участника язык может быть другим, и каждая правка меняла бы все записи.
         book.nameRooms(Dictionary(floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
         book.namePeople(Self.names(of: projectTeam))
+        book.stampDone(from: projectWorkspaces[index].works)
+        ScheduleDry.settle(&book, from: projectWorkspaces[index].works, object: activeProjectID)
         book.tidy()
         let next: ObjectWorks? = book.isBlank ? nil : book
         guard projectWorkspaces[index].works != next else { return }
@@ -1208,27 +1261,25 @@ extension SmetaProBackup {
         let team = follow(projectTeam), tasks = follow(projectTasks)
         if team != projectTeam { projectTeam = team }
         if tasks != projectTasks { projectTasks = tasks }
-        var edited = false
         for index in projectWorkspaces.indices where projectWorkspaces[index].id != activeProjectID {
-            let before = projectWorkspaces[index]
-            var next = before
-            next.team = before.team.map { follow($0) }
-            next.tasks = follow(before.tasks)
-            guard next.team != before.team || next.tasks != before.tasks else { continue }
-            next.works?.namePeople(Self.names(of: next.team ?? []))
-            next.recordChanges(from: before, plansChanged: false)
-            projectWorkspaces[index] = next
-            edited = true
+            let before = projectWorkspaces[index], team = before.team.map { follow($0) }, tasks = follow(before.tasks)
+            guard team != before.team || tasks != before.tasks else { continue }
+            editObject(index) { object in
+                (object.team, object.tasks) = (team, tasks)
+                object.works?.namePeople(Self.names(of: team ?? []))
+            }
         }
-        guard edited else { return }
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
     }
 
     /// Общий объект: правки второго человека — при каждом входе в приложение, свои недосланные — при выходе.
     private func exchangeSharedObject() {
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in if let self { await ObjectSync.refresh(self) } }
+            Task { @MainActor in
+                guard let self else { return }
+                await ObjectSync.refresh(self)
+                await ObjectSync.sendWaiting(self)
+            }
         }
         center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in if let self { ObjectSync.leaving(self) } }
@@ -1285,11 +1336,7 @@ extension SmetaProBackup {
         next.works = works.isEmpty ? nil : works
         next.money = money.isEmpty ? nil : money
         guard next.works != old.works || next.money != old.money else { return }
-        // Правки открытого объекта отмечает flushStamps; закрытому отметка нужна сразу — иначе соавтор вернёт прежнее.
-        if id != activeProjectID { next.recordChanges(from: old, plansChanged: false) }
-        projectWorkspaces[index] = next
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        if id == activeProjectID { scheduleStamps() }
+        editObject(index) { $0 = next }
     }
 
     /// То же для задач и комнат: у открытого объекта они в самом хранилище, у остальных — в своём объекте.
@@ -1301,12 +1348,7 @@ extension SmetaProBackup {
                                   plans: Bool = false, _ change: (inout [Item]) -> Void) {
         guard id != activeProjectID else { change(&self[keyPath: open]); return }
         guard let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
-        let old = projectWorkspaces[index]
-        var next = old
-        change(&next[keyPath: stored])
-        next.recordChanges(from: old, plansChanged: plans)
-        projectWorkspaces[index] = next
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        editObject(index, plans: plans) { change(&$0[keyPath: stored]) }
     }
 
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
@@ -1368,6 +1410,7 @@ extension SmetaProBackup {
     func unmarkPaymentPaid(_ stage: PaymentStage) {
         guard paymentPaid(stage) != nil else { return }
         changeMoney { $0.unpay(stage) }
+        updatePayment(stage.id) { $0.forgetRest() }
     }
 
     /// Каждый запуск, пока есть что переносить: «Мой бюджет» и работы комнат из UserDefaults этого iPhone — в объекты.
@@ -1423,12 +1466,16 @@ extension SmetaProBackup {
             list.renameIDs(rooms)
             try? ShoppingListStore().save(list)
         }
+        if !asTemplate {
+            LiveHouseStore.adopt(id, source.floorPlans)
+            LiveHouseStore.copy(from: id, to: copy.id, rooms: rooms)
+        }
         // Паспорта и подписанные договоры лежат отдельно, только на этом iPhone.
         if let old = source.works?.contracts, let new = copy.works?.contracts { ContractFiles(object: id).carry(old, to: ContractFiles(object: copy.id), new) }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         selectProject(copy.id)
         let copyID = copy.id
-        UndoCenter.shared.offer("Объект скопирован".tr) { [weak self] in self?.discardCopy(copyID, returnTo: id) }
+        UndoCenter.shared.offer("Копия открыта") { [weak self] in self?.discardCopy(copyID, returnTo: id) }
         return copyID
     }
 
@@ -1459,6 +1506,7 @@ extension SmetaProBackup {
         }
         for key in DataDeletion.defaultsKeys(project: copyID) { UserDefaults.standard.removeObject(forKey: key) }
         ShoppingListStore().delete(copyID.uuidString)
+        LiveHouseStore.remove(copyID)
         ContractFiles(object: copyID).removeAll()
         projectWorkspaces.removeAll { $0.id == copyID }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
@@ -1500,13 +1548,13 @@ extension SmetaProBackup {
     }
 
     /// Фото объекта — своим файлом (удаление одного объекта не стирает фото другого).
-    private func copiedPhoto(_ photo: ProjectPhoto) -> ProjectPhoto? {
+    private func copiedPhoto(_ photo: ProjectPhoto) -> String? {
         guard let folder = try? Self.projectImageFolder() else { return nil }
-        let id = UUID(), filename = "project-\(id.uuidString).jpg"
+        let filename = "project-\(UUID().uuidString).jpg"
         do {
             try FileManager.default.copyItem(at: folder.appendingPathComponent(photo.filename), to: folder.appendingPathComponent(filename))
         } catch { return nil }
-        return ProjectPhoto(id: id, createdAt: photo.createdAt, caption: photo.caption, filename: filename)
+        return filename
     }
 
     // MARK: Резервная копия объекта (файл .smetapro)
@@ -1553,10 +1601,7 @@ extension SmetaProBackup {
             // Цветная 3D‑модель в копию объекта не входит (сотни мегабайт): её снимают заново.
             copy.scan3D = nil
             return copy
-        }, photo: { photo in
-            guard let filename = unpacked.photos[photo.filename] else { return nil }
-            return ProjectPhoto(id: UUID(), createdAt: photo.createdAt, caption: photo.caption, filename: filename)
-        })
+        }, photo: { unpacked.photos[$0.filename] })
         if restored.passport.kind == nil { restored.passport = detectedPassport(restored) }
         persistActiveWorkspace()
         projectWorkspaces.append(restored)
@@ -1578,7 +1623,7 @@ extension SmetaProBackup {
         do {
             let name = try await importBackup(from: url)
             HelperCenter.shared.worked("backup")
-            AppNavigator.shared.go(.tab(.home))
+            AppNavigator.shared.go(.tab(.objects))
             UndoCenter.shared.saved(String(format: "Объект «%@» восстановлен".tr, name))
             Haptics.success()
         } catch {
@@ -1759,6 +1804,11 @@ extension SmetaProBackup {
             await BillingCenter.shared.refresh()
         }
         network.whenBack("estimates") { DocEstimateCenter.shared.resumeAll() }
+        network.whenBack("objects") { [weak self] in if let self { await ObjectSync.sendWaiting(self) } }
+        network.whenBack("account") { [weak self] in
+            await LoginCenter.shared.refresh()
+            if let self { await ObjectKeeper.shared.refresh(self, force: true) }
+        }
     }
 
     /// Базовый прайс (ориентир) с коэффициентом региона: работы — свой коэффициент или таблица, материалы — таблица.
@@ -1919,16 +1969,12 @@ extension SmetaProBackup {
         if let index = floorPlans.firstIndex(where: { $0.id == plan.id }) { floorPlans[index] = plan; return }
         for index in projectWorkspaces.indices where projectWorkspaces[index].id != activeProjectID {
             guard let at = projectWorkspaces[index].floorPlans.firstIndex(where: { $0.id == plan.id }) else { continue }
-            let before = projectWorkspaces[index].floorPlans[at]
-            projectWorkspaces[index].floorPlans[at] = plan
-            projectWorkspaces[index].recordPlan(from: before, to: plan)
-            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+            editObject(index, plans: true) { $0.floorPlans[at] = plan }
             return
         }
         for index in projectWorkspaces.indices {
             guard let at = projectWorkspaces[index].works?.scans.firstIndex(where: { $0.plan?.id == plan.id }) else { continue }
-            projectWorkspaces[index].works?.scans[at].plan = plan
-            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+            editObject(index) { $0.works?.scans[at].plan = plan }
             return
         }
     }
@@ -2085,11 +2131,12 @@ extension SmetaProBackup {
         Найди КАЖДЫЙ отдельный экземпляр (для пачек — каждый торец: круг арматуры или трубы, прямоугольник доски или бруса) и верни координаты его центра.
         Координаты: x и y от 0 до 1000, (0,0) — левый верхний угол изображения, (1000,1000) — правый нижний.
         Считай только нужные предметы, не считай фон, тени, отражения и посторонние вещи. Не пропускай частично закрытые предметы по краям и в кучах.
-        Если торцов очень много, будь особенно внимателен к плотным рядам. В note коротко напиши, насколько уверен и что мешало.
+        Если торцов очень много, будь особенно внимателен к плотным рядам. Проверь каждый ряд: ничего не пропусти и не отметь дважды.
+        sure — false только там, где правда не видно, предмет это или тень, щель или край соседнего; у остальных true. В note коротко напиши, насколько уверен и что мешало.
         """
         let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
         {"type":"object","properties":{
-          "points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"}},"required":["x","y"]}},
+          "points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"sure":{"type":"boolean"}},"required":["x","y"]}},
           "kind":{"type":"string","enum":["rebar","pipe","board","timber","other"]},
           "objectName":{"type":"string"},
           "note":{"type":"string"}},"required":["kind","objectName","points","note"]}
@@ -2104,7 +2151,7 @@ extension SmetaProBackup {
     // MARK: Analytics (anonymous)
 
     func track(_ name: String) {
-        guard let url = serverURL("/v1/public/events") else { return }
+        guard !isExample, let url = serverURL("/v1/public/events") else { return }
         let payload: [String: Any] = ["name": name, "createdAt": ISO8601DateFormatter().string(from: .now), "appVersion": Brand.appVersion]
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
         Task { _ = try? await postJSON(url, body: body, timeout: 10) }
@@ -2138,8 +2185,7 @@ extension AppStore {
         var settings = projectWorkspaces[index].priceSettings ?? ObjectPriceSettings()
         edit(&settings)
         guard projectWorkspaces[index].priceSettings != settings else { return }
-        projectWorkspaces[index].priceSettings = settings
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        editObject(index) { $0.priceSettings = settings }
     }
 
     // MARK: «В смету» на схеме «Электрика и трубы» (Core/EngineeringMoney.swift)

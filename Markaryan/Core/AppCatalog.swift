@@ -8,7 +8,7 @@ import Foundation
 typealias AppSpot = AppPlace
 
 extension AppPlace {
-    static let tabHome = AppPlace.tab(.home), tabDesign = AppPlace.tab(.design), tabMoney = AppPlace.tab(.money), tabWorks = AppPlace.tab(.works)
+    static let tabHome = AppPlace.tab(.home), tabObjects = AppPlace.tab(.objects), tabMoney = AppPlace.tab(.money), tabWorks = AppPlace.tab(.works)
     var name: String { key }
 }
 
@@ -25,7 +25,7 @@ struct AppFunction: Identifiable {
             case .measure: return "Измерить"
             case .design: return "Дизайн"
             case .money: return "Деньги"
-            case .works: return "Работы"
+            case .works: return "Мастера"
             case .more: return "Ещё"
             }
         }
@@ -99,12 +99,6 @@ enum AppCatalog {
 
     private static let bySpot: [AppSpot: AppFunction] = Dictionary(all.map { ($0.spot, $0) }, uniquingKeysWith: { a, _ in a })
 
-    /// Сюжеты ролика «Как это работает» (`HowToClip.steps`) по порядку: что открывает кнопка «Попробовать: …» под ним.
-    /// Дом снаружи обычный iPhone не снимет — там «Попробовать: Фасад дома»: тоже дом до стройки, по одному фото.
-    static func howItWorks(pro: Bool) -> [AppSpot] {
-        [.scanRoom, .planPhoto, .drawRoom, .designPhoto, .studio, .walk, pro ? .houseOutside : .facade, .drawings]
-    }
-
     /// «Смотреть все ролики»: все примеры подряд, каждый один раз; чего этот iPhone не умеет — последним. Идут — `ClipReel`.
     static func reel(pro: Bool) -> [AppFunction] {
         let list = all.filter { $0.showcase != nil }
@@ -113,11 +107,8 @@ enum AppCatalog {
 
     // MARK: Полки: ровно по четыре функции, имя и ролик — из каталога
 
-    /// «Всё об объекте».
-    static let objectShelf: [AppSpot] = [.files, .documents, .passport, .send]
-
     /// Инструменты «Поиска» — две полки: каждая сразу открывает камеру или счёт. «Площадь» — режим «Рулетки», её находит поиск.
-    static let tools: [AppSpot] = [.ruler, .scanRoom, .barcode, .scanReceipt, .bubbleLevel, .level, .panorama, .countPhoto]
+    static let tools: [AppSpot] = [.ruler, .scanRoom, .barcode, .scanReceipt, .bubbleLevel, .level, .pile, .countPhoto]
 
     /// Полка «Калькуляторы» там же; четвёртая плитка — «Все калькуляторы» (`.calculators`).
     static let calculatorShelf: [(kind: CalculationKind, title: String, clip: String)] =
@@ -185,9 +176,6 @@ enum AppCatalog {
         AppFunction(spot: .bubbleLevel, section: .measure, title: "Уровень", note: "приложите телефон: ровно или нет", clip: "shield",
                     ru: "пузырьковый уровень, строительный уровень, лазерный уровень, нивелир, горизонт, отвес, наклон, уклон, угол, градусы, повесить ровно, ровно ли висит, криво",
                     en: "spirit level, bubble level, plumb, tilt, slope, angle, degrees, hang straight", es: "nivel de burbuja, plomada, inclinación, pendiente, ángulo, grados", zh: "水平尺, 气泡水平仪, 垂直, 倾斜, 坡度, 角度"),
-        AppFunction(spot: .carry, section: .measure, title: "Пронесём?", note: "пройдёт ли диван в двери", clip: "box",
-                    ru: "пронести диван, пройдёт ли в дверь, влезет ли в дверь, занести мебель, дверной проём, поворот в коридоре, холодильник в дверь, габариты",
-                    en: "will it fit through the door, carry a sofa, doorway, moving furniture", es: "pasará por la puerta, meter el sofá, hueco de la puerta, mudanza", zh: "能过门吗, 沙发进门, 门洞, 搬家具"),
         AppFunction(spot: .pile, section: .measure, title: "Сколько кубов в куче", note: "песок, щебень, грунт: кубы, тонны, машины", clip: "pile",
                     ru: "куча, кубы, кубометры, сколько кубов, сколько кубов в куче, объём кучи, объем кучи, куча песка, куча щебня, гора песка, гора материала, сколько песка, сколько щебня, "
                         + "привезли песок, недовоз, кузов, самосвал, камаз, вывоз грунта, вывоз мусора, сколько машин, яма, котлован, сыпучие, чернозём",
@@ -200,6 +188,10 @@ enum AppCatalog {
         AppFunction(spot: .houseYard, section: .measure, title: "Дом и участок", note: "участок в 3D, фасад, дом снаружи", clip: "facadesite",
                     ru: "дача, загородный дом, частный дом, двор, дом снаружи, фасад и участок, всё про дом", en: "house and yard, country house, exterior, yard",
                     es: "casa y parcela, casa de campo, exterior, patio", zh: "房屋和院子, 乡间别墅, 室外"),
+        AppFunction(spot: .yardScan, section: .measure, title: "Снять двор", note: "обойдите забор — двор появится в 3D", clip: "facadesite",
+                    ru: "снять двор, снять участок, скан двора, скан участка, скан улицы, скан террасы, обойти участок, двор в 3d, сад в 3d, терраса",
+                    en: "scan the yard, yard scan, scan the garden, scan the terrace, walk the plot, yard in 3d",
+                    es: "escanear el patio, escanear el jardín, patio en 3d, terraza", zh: "扫描庭院, 扫描花园, 庭院三维, 露台"),
         AppFunction(spot: .parcel, section: .measure, title: "Участок", note: "границы, дом, забор, можно ли строить", clip: "facadesite", showcase: "parcel",
                     ru: "участок по егрн, егрн, кадастр, кадастровый номер, выписка, земля, границы участка, снт, можно ли строить, где поставить дом, где солнце, тень от дома, куда поставить теплицу, отступ, отступы, расстояние до соседа, длина забора, баня, септик, план участка",
                     en: "land plot, parcel, land registry, cadastre, can i build, setback, boundaries, site plan", es: "parcela, catastro, terreno, límites, retranqueo, plano de parcela", zh: "地块, 地籍, 土地边界, 退距"),
@@ -208,8 +200,6 @@ enum AppCatalog {
     // MARK: Дизайн
 
     private static let design: [AppFunction] = [
-        AppFunction(spot: .tabDesign, section: .design, title: "Вкладка «Дизайн»", note: "как будет: комната в 3D, прогулка, материалы", clip: "dphoto", listed: false,
-                    ru: "дизайн, дизайн интерьера, интерьер", en: "design, interior, interior design", es: "diseño, interior", zh: "设计, 室内设计"),
         AppFunction(spot: .roomDesign, section: .design, title: "Сделать дизайн", note: "стиль, мебель и материалы по вашему плану", clip: "variants",
                     showcase: "roomDesign", price: "roomDesign",
                     ru: "дизайн комнаты, дизайн квартиры, дизайн проект, дизайн по скану, подобрать стиль, выбрать стиль, расставить мебель, новый дизайн",
@@ -219,8 +209,8 @@ enum AppCatalog {
                     en: "design options, compare designs, compare options, choose a variant", es: "comparar diseños, opciones de diseño, elegir variante", zh: "比较方案, 设计方案, 选择方案"),
         AppFunction(spot: .designPhoto, section: .design, title: "Дизайн по фото", note: "ваша комната в новом стиле", clip: "dphoto",
                     showcase: "design", price: "design",
-                    ru: "комната в новом стиле, переделать комнату, как будет после ремонта, до и после, дизайн кухни, дизайн ванной, дизайн спальни, редизайн, стиль",
-                    en: "restyle, redesign, new style, before and after, kitchen design, bathroom design", es: "rediseño, nuevo estilo, antes y después, diseño de cocina", zh: "改造, 新风格, 前后对比, 厨房设计"),
+                    ru: "дизайн, дизайн интерьера, интерьер, комната в новом стиле, переделать комнату, как будет после ремонта, до и после, дизайн кухни, дизайн ванной, дизайн спальни, редизайн, стиль",
+                    en: "design, interior, interior design, restyle, redesign, new style, before and after, kitchen design, bathroom design", es: "diseño, interior, rediseño, nuevo estilo, antes y después, diseño de cocina", zh: "设计, 室内设计, 改造, 新风格, 前后对比, 厨房设计"),
         AppFunction(spot: .tryFinish, section: .design, title: "Примерить отделку", note: "стены, пол и потолок на фото", clip: "roller", showcase: "finish",
                     ru: "примерка отделки, примерить обои, примерить плитку, примерить краску, материал на стене, плитка на моей стене, цвет стен, покрасить стены, поменять пол, цвет пола",
                     en: "try paint, try wallpaper, wall colour, wall color, floor colour, change the floor", es: "probar pintura, probar papel, color de paredes, cambiar suelo", zh: "试颜色, 墙面颜色, 换地板, 壁纸"),
@@ -230,8 +220,8 @@ enum AppCatalog {
         AppFunction(spot: .pictures, section: .design, title: "Мои рендеры", note: "все рендеры объекта", clip: "render",
                     ru: "рендер, рендеры, готовые картинки, картинки, картинка, визуализация, визуализации, фотореализм, как будет, как станет, мои картинки",
                     en: "renders, render, pictures, visualisation, visualization, images", es: "renders, imágenes, visualización", zh: "渲染图, 图片, 效果图"),
-        AppFunction(spot: .materials, section: .design, title: "Материалы", note: "ваша плитка, обои и пол — в рендер", clip: "mats", showcase: "materials", price: "materials",
-                    ru: "мои материалы, свои материалы, своя плитка, свои обои, текстура, каталог материалов, добавить материал",
+        AppFunction(spot: .materials, section: .design, title: "Материалы", note: "свои обои, плитка, пол и мебель в 3D", clip: "mats", showcase: "materials", price: "materials",
+                    ru: "мои материалы, свои материалы, своя плитка, свои обои, своя краска, своя отделка, свой пол, своя мебель, добавить обои, добавить плитку, добавить мебель, текстура, каталог материалов, добавить материал",
                     en: "my materials, own materials, texture, catalogue, catalog, own tiles", es: "mis materiales, textura, catálogo, azulejo propio", zh: "我的材料, 纹理, 材料目录"),
         AppFunction(spot: .furniture, section: .design, title: "Мебель", note: "каталог и подбор в магазинах", clip: "finish",
                     ru: "диван, кровать, шкаф, стол, стул, кухонный гарнитур, купить мебель, где купить мебель, подобрать мебель, каталог мебели, встанет ли",
@@ -251,8 +241,6 @@ enum AppCatalog {
         AppFunction(spot: .clientVideo, section: .design, title: "Видео для заказчика", note: "ролик с голосом и субтитрами", clip: "voice", showcase: "reel",
                     ru: "видео для клиента, ролик для клиента, рилс, reels, сторис, ролик для соцсетей, субтитры",
                     en: "client video, reels, stories, social media video, subtitles", es: "vídeo para el cliente, reels, redes sociales", zh: "客户视频, 短视频, 社交媒体"),
-        AppFunction(spot: .panorama, section: .design, title: "Панорама", note: "снять комнату вокруг себя", clip: "photo",
-                    ru: "панорама комнаты, снять вокруг, круговая съёмка, панорама 360, съёмка 360", en: "panorama of the room, shoot around, 360 capture", es: "panorámica de la habitación, foto alrededor", zh: "房间全景, 全景拍摄"),
         AppFunction(spot: .drawings, section: .design, title: "Чертежи", note: "планы, развёртки и размеры для мастеров", clip: "template",
                     ru: "чертёж, рабочие чертежи, чертежи для мастеров, развёртка, развёртки стен, план с размерами, альбом чертежей, листы а3, ар, проект дома, проект квартиры, экспликация",
                     en: "drawing, working drawings, elevations, plan with dimensions, a3 sheets", es: "plano, planos de obra, alzados, plano con medidas", zh: "图纸, 施工图, 立面图, 尺寸图"),
@@ -261,6 +249,16 @@ enum AppCatalog {
                     en: "wiring, electrics, electrical, sockets, outlets, switchboard, pipes, plumbing, water, sewage, heating, ventilation, faucet, where to drill",
                     es: "electricidad, cableado, enchufes, cuadro eléctrico, tuberías, fontanería, agua, calefacción, grifo, dónde taladrar",
                     zh: "水电, 电气, 布线, 插座, 配电箱, 水管, 给排水, 供暖, 通风, 水龙头, 哪里可以钻孔"),
+        AppFunction(spot: .liveHouse, section: .design, title: "Дом вживую", note: "крутите, меняйте фасад и погоду", clip: "facadesite",
+                    ru: "живая студия, дом в 3d, дом снаружи в 3d, дом зимой, дом осенью, времена года, погода, поменять фасад, участок в 3d",
+                    en: "live house, house in 3d, seasons, winter, rain, change the facade", es: "casa en vivo, casa en 3d, estaciones, fachada", zh: "实景房屋, 三维房屋, 四季, 外墙"),
+        AppFunction(spot: .buildWords, section: .design, title: "Построить словами", note: "скажите — и постройка стоит с ценой", clip: "blank", price: "atLaunch",
+                    ru: "построить баню, поставить беседку, бассейн, гараж, детская площадка, теплица, постройка на участке",
+                    en: "build a sauna, gazebo, pool, garage, playground, greenhouse", es: "construir sauna, cenador, piscina, garaje, invernadero", zh: "建桑拿房, 凉亭, 泳池, 车库, 温室"),
+        AppFunction(spot: .xray, section: .design, title: "Рентген дома", note: "провода и трубы сквозь стены", clip: "rebar",
+                    ru: "рентген, рентген дома, прозрачный дом, провода в стенах, трубы в стенах, что внутри стен, где идёт провод, где идёт труба",
+                    en: "x-ray, xray, house x-ray, wires in the walls, pipes in the walls, see through walls",
+                    es: "radiografía, cables en las paredes, tuberías en las paredes", zh: "透视, 墙内电线, 墙内水管"),
         AppFunction(spot: .openings, section: .design, title: "Окна и двери", note: "типы, размеры и цены", clip: "facade",
                     ru: "окно, окна, дверь, двери, межкомнатные двери, входная дверь, пластиковые окна, подоконник, откосы окон, проёмы, замер окон",
                     en: "window, windows, door, doors, window sill, front door", es: "ventana, ventanas, puerta, puertas, alféizar", zh: "窗, 门, 窗台, 入户门"),
@@ -300,7 +298,7 @@ enum AppCatalog {
         AppFunction(spot: .compareShops, section: .money, title: "Сравнить магазины", note: "где ваш список выйдет дешевле", clip: "bag", price: "atLaunch",
                     ru: "где дешевле, дешевле, цены в магазинах, сравнить цены в магазинах, сэкономить, экономия, выгоднее",
                     en: "compare shops, where is it cheaper, cheaper, store prices, save money", es: "dónde es más barato, más barato, precios en tiendas, ahorrar", zh: "哪里便宜, 更便宜, 商店价格, 省钱"),
-        AppFunction(spot: .barcode, section: .money, title: "Штрихкод", note: "отметить покупку в магазине", clip: "box",
+        AppFunction(spot: .barcode, section: .money, title: "Штрихкод", note: "ваше ли это и сколько взять", clip: "box",
                     ru: "штрих код, сканер штрихкода, сканировать товар, код товара", en: "barcode, barcode scanner, scan a product", es: "código de barras, escanear producto", zh: "条形码, 扫描商品"),
         AppFunction(spot: .stores, section: .money, title: "Магазины рядом", note: "на карте, с маршрутом", clip: "bag",
                     ru: "магазин, строительный магазин, где купить, леруа, магазин плитки, магазин сантехники, на карте, маршрут",
@@ -340,15 +338,15 @@ enum AppCatalog {
                     ru: "сохранённые расчёты, история расчётов, прошлые расчёты, недавние", en: "saved calculations, calculation history, recent", es: "cálculos guardados, historial de cálculos", zh: "已保存的计算, 计算历史"),
         AppFunction(spot: .priceList, section: .money, title: "Прайс работ", note: "расценки и ваши цены", clip: "roller",
                     ru: "прайс, расценки, цены на работы, свои цены, стоимость работ, сколько берут мастера", en: "price list, labour rates, own prices, work prices", es: "lista de precios, tarifas, precios propios", zh: "价目表, 人工价格, 自定义价格"),
-        AppFunction(spot: .proposal, section: .money, title: "Предложение заказчику", note: "смета с вашими реквизитами, PDF", clip: "send",
+        AppFunction(spot: .proposal, section: .money, title: "Предложение заказчику", note: "ссылка с ценой и подписью или PDF", clip: "send",
                     ru: "кп, коммерческое предложение, предложение клиенту, оферта, смета для заказчика, счёт заказчику", en: "proposal, commercial offer, quote for a client", es: "oferta comercial, propuesta al cliente", zh: "商业报价, 给客户的报价"),
     ]
 
     // MARK: Работы
 
     private static let works: [AppFunction] = [
-        AppFunction(spot: .tabWorks, section: .works, title: "Вкладка «Работы»", note: "кто и когда", clip: "cal", listed: false,
-                    ru: "работы, работа, ремонт идёт, сегодня на объекте, ждёт вас, кто сегодня работает", en: "work, works, jobs, today on site, waiting for you", es: "trabajos, obra, hoy en obra", zh: "施工, 今天在工地"),
+        AppFunction(spot: .tabWorks, section: .works, title: "Вкладка «Мастера»", note: "кто работает и что ждёт вас", clip: "cal", listed: false,
+                    ru: "мастера, работы, работа, ремонт идёт, сегодня на объекте, ждёт вас, кто сегодня работает", en: "work, works, jobs, today on site, waiting for you", es: "trabajos, obra, hoy en obra", zh: "施工, 今天在工地"),
         AppFunction(spot: .schedule, section: .works, title: "График", note: "сроки и порядок работ", clip: "cal",
                     ru: "график работ, план работ, сроки, сроки ремонта, календарь, расписание, порядок работ, сколько займёт ремонт, когда закончат",
                     en: "work schedule, timeline, deadlines, calendar, how long will it take", es: "calendario de obra, plazos, cuánto durará", zh: "施工进度, 工期, 日历, 要多久"),
@@ -366,6 +364,9 @@ enum AppCatalog {
                     needsPro: true,
                     ru: "сверка, сверить с планом, сравнить с проектом, отклонения от проекта, скан после ремонта, приёмка по скану",
                     en: "compare with the plan, as built, deviations, scan after renovation", es: "comparar con el plano, desviaciones, escaneo tras la reforma", zh: "与平面图对比, 偏差, 装修后扫描"),
+        AppFunction(spot: .wallLens, section: .works, title: "Что внутри стены", note: "лупа по вашему фото до отделки", clip: "photo",
+                    ru: "заглянуть в стену, лупа, что в стене, где провод, где труба, фото до отделки",
+                    en: "inside the wall, look into the wall, where is the pipe, where is the cable", es: "dentro de la pared, dónde está el tubo, cables", zh: "墙内, 管道在哪, 电线在哪"),
         AppFunction(spot: .level, section: .works, title: "Ровность стен", note: "рейкой или камерой", clip: "screed",
                     ru: "ровность, ровность пола, уровень пола, проверить стены, кривые стены, неровный пол, перепад, завал, вертикаль, отклонение",
                     en: "flatness, uneven floor, crooked walls, floor level", es: "planitud, suelo irregular, paredes torcidas, nivel del suelo", zh: "平整度, 地面不平, 墙歪, 地面水平"),
@@ -383,7 +384,7 @@ enum AppCatalog {
                     ru: "мастер, мастера, найти бригаду, вызвать мастера, позвонить мастеру, телефон мастера, мои мастера, рабочие, строители, контакты, электрик, сантехник, плиточник, маляр, штукатур, отделочник, ремонтная бригада, муж на час",
                     en: "find a contractor, find a craftsman, tradesperson, call a master, contacts, electrician, plumber, tiler, painter, plasterer, handyman",
                     es: "buscar profesional, llamar, contactos, electricista, fontanero, alicatador, pintor", zh: "找施工队, 电工, 水管工, 瓦工, 油漆工, 联系人"),
-        AppFunction(spot: .invite, section: .works, title: "Пригласить", note: "близкого, подрядчика или мастера", clip: "team", listed: false,
+        AppFunction(spot: .invite, section: .works, title: "Пригласить", note: "близкого, подрядчика или мастера", clip: "team",
                     ru: "пригласить жену, пригласить мужа, пригласить мастера, позвать мастера, дать доступ, открыть доступ, совместный доступ, код приглашения, поделиться объектом",
                     en: "invite a contractor, invite family, give access, share access, share the project", es: "invitar a un profesional, invitar a la familia, dar acceso, compartir obra", zh: "邀请师傅, 邀请家人, 共享权限, 共享项目"),
         AppFunction(spot: .contracts, section: .works, title: "Договор с мастером", note: "сроки, цена и платежи по этапам", clip: "docs",
@@ -410,6 +411,9 @@ enum AppCatalog {
         AppFunction(spot: .passport, section: .more, title: "Паспорт объекта", note: "адрес, площадь, погода и копия", clip: "passport",
                     ru: "паспорт, данные объекта, адрес объекта, адрес, этаж, гарантия, гарантии, погода, отчёт по объекту, копия объекта, резервная копия объекта",
                     en: "project profile, address, floor, warranty, weather, object report, backup", es: "ficha, dirección, planta, garantía, tiempo, copia de seguridad", zh: "地址, 楼层, 保修, 天气, 项目报告, 备份"),
+        AppFunction(spot: .wallSticker, section: .more, title: "Наклейка на щиток", note: "код: что внутри стен", clip: "template",
+                    ru: "наклейка на щит, код на щиток, qr код, что внутри стен, наклейка для мастера, что в стенах",
+                    en: "panel sticker, qr code, what is inside the walls", es: "pegatina del cuadro, código qr, qué hay en las paredes", zh: "配电箱贴纸, 二维码, 墙内有什么"),
         AppFunction(spot: .diary, section: .more, title: "Дневник", note: "договорённости с датой", clip: "remarks",
                     ru: "журнал, журнал решений, заметка, заметки, договорённости, что решили",
                     en: "journal, decisions, notes, agreements", es: "notas, decisiones, acuerdos", zh: "笔记, 决定, 约定"),
@@ -470,6 +474,9 @@ enum AppCatalog {
                     ru: "сири, виджет, виджеты, быстрые команды, экран блокировки, привет сири", en: "siri, widget, widgets, shortcuts, lock screen", es: "siri, widget, widgets, atajos, pantalla bloqueada", zh: "siri, 小组件, 快捷指令, 锁屏"),
         AppFunction(spot: .profile, section: .more, title: "Профиль", note: "имя, реквизиты и настройки", listed: false,
                     ru: "аккаунт, личный кабинет, учётная запись, мой профиль", en: "account, my account, my profile", es: "cuenta, mi cuenta, mi perfil", zh: "账户, 我的账户, 个人资料"),
+        AppFunction(spot: .profileFace, section: .more, title: "Ваше фото", note: "картинка профиля", listed: false,
+                    ru: "аватар, аватарка, фото профиля, сменить фото, моё фото, поставить фото, картинка профиля", en: "avatar, profile photo, profile picture, change photo, my photo",
+                    es: "avatar, foto de perfil, cambiar foto, mi foto", zh: "头像, 个人照片, 更换头像, 我的照片"),
         AppFunction(spot: .requisites, section: .more, title: "Имя и реквизиты", note: "для смет, актов и предложений", listed: false,
                     ru: "моё имя, реквизиты, компания, логотип, инн, печать, подпись", en: "my name, company details, logo", es: "mi nombre, datos de empresa, logotipo", zh: "我的名字, 公司信息, 标志"),
         AppFunction(spot: .credits, section: .more, title: "Кредиты", note: "остаток, пакеты и все цены", listed: false,
@@ -502,7 +509,9 @@ enum AppCatalog {
                     ru: "версия, о программе, оценить приложение, поставить оценку, отправить другу, пригласить друга, политика, лицензия, условия", en: "about, version, rate the app, tell a friend, terms, licence, license", es: "acerca de, versión, valorar la app, recomendar a un amigo, condiciones, licencia", zh: "关于, 版本, 评分, 推荐给朋友, 条款, 许可"),
         AppFunction(spot: .allFunctions, section: .more, title: "Все функции", note: "с ценами и роликами", listed: false,
                     ru: "что умеет, что умеет приложение, возможности, каталог функций, список функций, что можно", en: "all features, what can it do, features, catalogue", es: "todas las funciones, qué puede hacer", zh: "全部功能, 能做什么"),
-        AppFunction(spot: .tabHome, section: .more, title: "Вкладка «Дом»", note: "ваш объект и что дальше", listed: false,
+        AppFunction(spot: .tabObjects, section: .more, title: "Вкладка «Объекты»", note: "всё начатое: продолжить с того же места", listed: false,
+                    ru: "объекты, продолжить, начатое, где я остановился, мои комнаты, незаконченное, готовое", en: "projects, continue, unfinished, my rooms, resume", es: "proyectos, continuar, sin terminar, mis habitaciones", zh: "项目, 继续, 未完成, 我的房间"),
+        AppFunction(spot: .tabHome, section: .more, title: "Вкладка «Главная»", note: "дом с окнами: за каждым — функция", listed: false,
                     ru: "главная, домой, начало, на главную, стартовый экран", en: "home, main screen, start", es: "inicio, pantalla principal", zh: "主页, 首页"),
     ]
 }

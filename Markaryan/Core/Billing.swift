@@ -55,10 +55,10 @@ final class BillingCenter: ObservableObject {
         if updates == nil {
             updates = Task { [weak self] in
                 for await result in StoreKit.Transaction.updates {
-                    if case .verified(let transaction) = result {
-                        // Покупка закрывается, только когда сервер её засчитал: иначе App Store пришлёт её снова.
-                        if await self?.deliver(result) == true { await transaction.finish() }
-                    }
+                    guard case .verified(let transaction) = result, let delivery = await self?.sendOne(result.jwsRepresentation) else { continue }
+                    // Покупка закрывается, только когда сервер её засчитал: иначе App Store пришлёт её снова.
+                    if delivery.closes { await transaction.finish() }
+                    self?.arrived(delivery, transaction)
                 }
             }
         }
@@ -72,8 +72,8 @@ final class BillingCenter: ObservableObject {
 
     /// Досылаем оплаченное прямо сейчас — кнопка «Проверить» занята.
     @Published private(set) var resending = false
-    /// Оплачено, но сервер ещё не учёл: номер покупки и чем она станет на экране, когда дойдёт.
-    private var awaited: (id: UInt64, title: String, credits: Int?)?
+    /// Ждёт разрешения или оплачено, но сервер ещё не учёл: что купили и чем это станет на экране, когда дойдёт.
+    private var awaited: (product: String, title: String, credits: Int?)?
     private var resendLoop: Task<Void, Never>?
 
     /// Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать: при запуске, при каждом
@@ -93,14 +93,17 @@ final class BillingCenter: ObservableObject {
             guard case .verified(let transaction) = result else { continue }
             let delivery = await sendOne(result.jwsRepresentation)
             if delivery.closes { await transaction.finish() }
-            if delivery == .notDelivered { answered = false; continue }
-            // Ждали эту покупку на экране — «Готово» вместо «дойдёт, как только появится связь».
-            if let waited = awaited, waited.id == transaction.id {
-                awaited = nil
-                if outcome == .onItsWay { show(delivery, title: waited.title, credits: waited.credits) }
-            }
+            if delivery == .notDelivered { answered = false }
+            arrived(delivery, transaction)
         }
         return answered
+    }
+
+    /// Эту покупку ждали на экране: вместо «ждёт подтверждения» и «дойдёт, как только появится связь» — «Готово».
+    private func arrived(_ delivery: Delivery, _ transaction: StoreKit.Transaction) {
+        guard let waited = awaited, waited.product == transaction.productID else { return }
+        if outcome == .waiting || outcome == .onItsWay { show(delivery, title: waited.title, credits: waited.credits) }
+        if delivery == .notDelivered { keepResending() } else { awaited = nil }
     }
 
     private func keepResending() {
@@ -121,7 +124,7 @@ final class BillingCenter: ObservableObject {
     func refresh() async {
         // Предложения ещё не загружены — показываем загрузку, а через StoreOffers.timeout — «Не удалось» и «Повторить».
         if storeProducts.isEmpty { startOffersWatchdog() }
-        await loadBalance(timeout: StoreOffers.serverTimeout)
+        await refreshBalance()
         // Покупки — через App Store во всех странах, в том числе в России: экран предлагает только их.
         // Сервер не ответил или не прислал список — спрашиваем App Store по встроенному списку (StoreOffers.fallbackIDs).
         await loadOffers(ids: StoreOffers.productIDs(fromServer: me?.products.compactMap(\.apple)))
@@ -139,20 +142,29 @@ final class BillingCenter: ObservableObject {
         while balanceLoad != nil, Date() < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
-    /// Человек вошёл или вышел: ответ, который ещё идёт, — о прежнем счёте. Дождаться его и спросить заново.
-    func reloadBalance() async {
-        await balanceLoad?.value
+    /// Который по счёту человек на этом iPhone: ответ, который шёл прежнему, не показываем.
+    private var person = 0
+
+    /// Человек вошёл или вышел: остаток и операции на экране — чужие.
+    func changedPerson() async {
+        person += 1
+        balanceLoad = nil
+        me = nil
+        LastBalance.forget()
+        (history, historyMonth, historyNext, historyLoad, historyMoreFailed) = ([], nil, nil, .idle, false)
         await refreshBalance()
     }
 
     private func loadBalance(timeout: TimeInterval) async {
-        defer { balanceLoad = nil }
+        let person = person
+        defer { if person == self.person { balanceLoad = nil } }
         guard let base = AIServerConfig.marketURL else { serverFailed = true; return }
         var meRequest = AIServerConfig.request(base, "v1/billing/me", timeout: timeout)
         // Сборка TestFlight: подписанная Apple AppTransaction — по ней сервер дарит кредиты тестировщикам.
         if let transaction = AppChannel.testflightTransaction { meRequest.setValue(transaction, forHTTPHeaderField: "X-App-Transaction") }
-        if let answer = try? await URLSession.shared.data(for: meRequest), (answer.1 as? HTTPURLResponse)?.statusCode == 200,
-           let decoded = try? JSONDecoder().decode(BillingMe.self, from: answer.0) {
+        let answer = try? await URLSession.shared.data(for: meRequest)
+        guard person == self.person else { return }
+        if let answer, (answer.1 as? HTTPURLResponse)?.statusCode == 200, let decoded = try? JSONDecoder().decode(BillingMe.self, from: answer.0) {
             show(decoded)
             serverFailed = false
         } else {
@@ -216,7 +228,7 @@ final class BillingCenter: ObservableObject {
         guard !busy else { return } // второе касание во время покупки — не вторая покупка
         busy = true; outcome = nil
         defer { busy = false }
-        let offer = shelf.all.first { $0.id == product.id }
+        let offer = shelf.all.first { $0.id == product.id }, title = offer?.title ?? product.displayName
         do {
             var options: Set<Product.PurchaseOption> = []
             if let token = UUID(uuidString: AIServerConfig.installID) { options.insert(.appAccountToken(token)) }
@@ -228,15 +240,16 @@ final class BillingCenter: ObservableObject {
                 }
                 // Деньги списаны Apple — покупку закрываем только после того, как сервер начислил кредиты. Не дошла
                 // (нет связи) — покупка остаётся открытой и досылается сама (`resendUnfinished`); кредиты не теряются.
-                let delivery = await sendOne(result.jwsRepresentation), title = offer?.title ?? product.displayName
+                let delivery = await sendOne(result.jwsRepresentation)
                 if delivery.closes { await transaction.finish() }
                 show(delivery, title: title, credits: offer?.credits)
                 if delivery == .notDelivered {
-                    awaited = (transaction.id, title, offer?.credits)
+                    awaited = (product.id, title, offer?.credits)
                     keepResending()
                 }
             case .pending:
                 outcome = .waiting
+                awaited = (product.id, title, offer?.credits)
             case .userCancelled: break
             @unknown default: break
             }
@@ -275,18 +288,18 @@ final class BillingCenter: ObservableObject {
         do { try await StoreKit.AppStore.sync() }
         catch StoreKitError.userCancelled { sync = .cancelled }
         catch { sync = .failed }
-        var all: [String] = []
+        var all: [String] = [], outcomes: [Delivery] = []
         for await result in StoreKit.Transaction.currentEntitlements { all.append(result.jwsRepresentation) }
-        var unfinished = 0, unfinishedFailed = false
         for await result in StoreKit.Transaction.unfinished {
             guard case .verified(let transaction) = result else { continue }
-            unfinished += 1
-            if await deliver(result) { await transaction.finish() } else { unfinishedFailed = true }
+            let delivery = await sendOne(result.jwsRepresentation)
+            if delivery.closes { await transaction.finish() }
+            outcomes.append(delivery)
         }
-        let outcomes = await sendAll(all)
-        let result = StoreOffers.restoreResult(sync: sync, found: all.count + unfinished,
-                                               notDelivered: unfinishedFailed || outcomes.contains(.notDelivered) || outcomes.contains(.refused),
-                                               otherAccount: outcomes.contains(.otherAccount))
+        // «Восстановить» нажали здесь — подписка дальше на этом iPhone.
+        outcomes += await sendAll(all, here: true)
+        let result = StoreOffers.restoreResult(sync: sync, found: outcomes.count, notDelivered: outcomes.contains(.notDelivered),
+                                               otherAccount: outcomes.contains(.otherAccount), refused: outcomes.contains(.refused))
         outcome = PurchaseOutcome(result)
         if result == .restored { Haptics.success() }
     }
@@ -312,29 +325,26 @@ final class BillingCenter: ObservableObject {
         var closes: Bool { self == .credited || self == .sandbox }
     }
 
-    /// Отправить одну покупку; true — её можно закрывать.
-    private func deliver(_ result: VerificationResult<StoreKit.Transaction>) async -> Bool {
-        await sendOne(result.jwsRepresentation).closes
-    }
-
     private func sendOne(_ transaction: String) async -> Delivery {
         await sendAll([transaction]).first ?? .notDelivered
     }
 
-    /// Отправляет подписанные покупки; для каждой — что с ней стало. Сеть или сервер не ответили — `.notDelivered`.
+    /// Отправляет подписанные покупки; для каждой — что с ней стало. Сеть или сервер не ответили — `.notDelivered`. `here` — человек сам
+    /// перенёс подписку на этот iPhone.
     @discardableResult
-    private func sendAll(_ transactions: [String]) async -> [Delivery] {
+    private func sendAll(_ transactions: [String], here: Bool = false) async -> [Delivery] {
         guard !transactions.isEmpty else { return [] }
         guard let base = AIServerConfig.marketURL else { return transactions.map { _ in .notDelivered } }
+        let person = person
         var req = request(base, "v1/billing/apple")
         req.httpMethod = "POST"
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["transactions": transactions])
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["transactions": transactions, "here": here])
         guard let answer = try? await URLSession.shared.data(for: req),
               (answer.1 as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: answer.0) as? [String: Any] else {
             return transactions.map { _ in .notDelivered }
         }
-        if let me = json["me"], let meData = try? JSONSerialization.data(withJSONObject: me),
+        if person == self.person, let me = json["me"], let meData = try? JSONSerialization.data(withJSONObject: me),
            let value = try? JSONDecoder().decode(BillingMe.self, from: meData) { show(value) }
         let results = json["results"] as? [[String: Any]] ?? []
         return transactions.indices.map { index in
@@ -365,32 +375,43 @@ final class BillingCenter: ObservableObject {
     @Published private(set) var history: [CreditOperation] = []
     @Published private(set) var historyMonth: CreditHistoryPage.Month?
     @Published private(set) var historyLoad: HistoryLoad = .idle
-    @Published private(set) var historyLoadingMore = false
+    private var historyLoadingMore = false
+    /// Следующая страница не пришла: на её месте «Повторить».
+    @Published private(set) var historyMoreFailed = false
     /// Время последней строки для следующей страницы; nil — всё загружено.
     @Published private(set) var historyNext: String?
     static let historyPageSize = 30
 
     /// Первая страница заново (открытие экрана, «потянуть вниз», «Повторить»). Пока грузится — старые строки остаются.
     func loadHistory() async {
-        if history.isEmpty { historyLoad = .loading }
+        let person = person
+        historyLoad = .loading
         do {
             let page = try await fetchHistory(before: nil)
+            guard person == self.person else { return }
             history = CreditHistory.marked(page.operations, launches: AILaunchLog.entries())
             historyMonth = page.month
             historyNext = page.next
+            historyMoreFailed = false
             if let balance = page.balance, me?.credits != balance { await refresh() }
             historyLoad = .loaded
         } catch {
-            historyLoad = .failed(error.localizedDescription)
+            guard person == self.person else { return }
+            // Экран закрыли на полпути — это не сбой, прежние строки остаются.
+            historyLoad = Task.isCancelled && !history.isEmpty ? .loaded : .failed(error.localizedDescription)
         }
     }
 
     /// Следующая страница (дошли до конца списка).
     func loadMoreHistory() async {
-        guard let next = historyNext, !historyLoadingMore, historyLoad == .loaded else { return }
+        guard let next = historyNext, !historyLoadingMore else { return }
+        let person = person
         historyLoadingMore = true
+        historyMoreFailed = false
         defer { historyLoadingMore = false }
-        guard let page = try? await fetchHistory(before: next) else { return }
+        let page = try? await fetchHistory(before: next)
+        guard person == self.person, historyNext == next else { return }
+        guard let page else { historyMoreFailed = !Task.isCancelled; return }
         history = CreditHistory.merge(history, CreditHistory.marked(page.operations, launches: AILaunchLog.entries()))
         historyNext = page.next
     }

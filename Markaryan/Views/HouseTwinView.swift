@@ -122,6 +122,19 @@ struct HouseOutsideView: View {
     // Материалы: цены живут здесь — кнопка «Узнать цены» закреплена внизу страницы.
     @StateObject private var prices = HousePrices()
     @State private var withFence = false
+    @State private var part = TakeoffPart.roof
+    /// Материалы легли в список покупок.
+    @State private var bought: Set<TakeoffPart> = []
+    /// Окно макета → комната внутри; пусто — комнат нет или они с домом не сошлись.
+    @State private var windows: [Int: UUID] = [:]
+    /// Окно, про которое приложение не знает, что за ним: спрашиваем.
+    @State private var asked: AskedWindow?
+    struct AskedWindow: Identifiable { let id: Int }
+    /// Комната, в окно которой входим: имя поверх макета.
+    @State private var entering: Entering?
+    struct Entering: Equatable { let window: Int; let room: UUID; let name: String }
+    @State private var onSite = false
+    @State private var heroSize = CGSize.zero
     // Файлы и окна.
     @State private var shareFile: SharedFile?
     @State private var arURL: URL?
@@ -191,6 +204,7 @@ struct HouseOutsideView: View {
                                lines: takeoffLines, onDelete: { Task { await delete() } }))
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
         .fullScreenCover(isPresented: $studio, onDismiss: onEdited) { ProStudioScreen(house: result, startOutside: true) }
+        .modifier(HouseInside(asked: $asked, onSite: $onSite, result: result) { window, room in remember(window, room) })
         .navigationDestination(isPresented: $estimating) { HouseEstimateDoor(result: result, finish: scene.look.finish, page: page) }
         .overlay {
             if let p = live360Progress { waiting(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .house360) }
@@ -199,6 +213,7 @@ struct HouseOutsideView: View {
             if let p = houseProgress { waiting(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .housePhotos) }
         }
         .onAppear { appeared() }
+        .task(id: store.floorPlans.count) { await linkRooms() }
         // Смотрят 360° этого дома: напоминать о нём плашкой не нужно.
         .showsResult(scene.live360Current == nil ? nil : ResultAddress(.house, id: live360Key, part: "360"))
         .onChange(of: section) { _, now in
@@ -208,7 +223,9 @@ struct HouseOutsideView: View {
             scene.showNorth(now == .sun)
             updateSun()
         }
-        .onChange(of: pricesKey, initial: true) { _, key in prices.load(key) }
+        // Другие материалы или их цены — в списке покупок их ещё нет.
+        .onChange(of: listKey, initial: true) { _, key in prices.load(pricesKey, old: key); bought = [] }
+        .onChange(of: prices.found?.touched) { _, _ in bought = [] }
         // Рендер, запущенный с прошлого открытия экрана, закончился — готовое сразу у макета, «Перерисовать» только неточное.
         .onChange(of: taskRunning(housePhotosTaskID)) { _, running in if !running { restoreHouseDraft(force: true) } }
         .onChange(of: taskRunning(pictureTaskID)) { _, running in if !running { restorePicture() } }
@@ -232,7 +249,7 @@ struct HouseOutsideView: View {
 
     /// Макету — около трети экрана: и дом видно, и карточки под ним.
     private func heroHeight(_ full: CGFloat) -> CGFloat {
-        let share: CGFloat = typeSize.isAccessibilitySize ? 0.26 : (section == .sizes ? 0.38 : 0.34)
+        let share: CGFloat = typeSize.isBig ? 0.26 : (section == .sizes ? 0.38 : 0.34)
         return min(420, max(170, full * share))
     }
 
@@ -250,8 +267,8 @@ struct HouseOutsideView: View {
         MaketTopBar(title: title, subtitle: subtitle, back: { dismiss() }) {
             Button { sending = true } label: { Label("Отправить", systemImage: "paperplane") }
             if result != nil { Button { studio = true } label: { Label("Открыть в 3D", systemImage: "cube.transparent") } }
+            if result != nil { Button { onSite = true } label: { Label("Дом на участке, в полный рост", systemImage: "camera.viewfinder") } }
             Button { arURL = scene.usdz(scale: 0.02) } label: { Label("Поставить на стол", systemImage: "arkit") }
-            Button { arURL = scene.usdz(scale: 1) } label: { Label("Поставить рядом, в полный размер", systemImage: "arkit") }
             Button { asScanned = true } label: { Label("Как снято, в 3D", systemImage: "cube") }
                 .disabled(page?.scan.hasModel != true)
             Button { imperial.toggle(); Units.imperial = imperial } label: {
@@ -284,7 +301,9 @@ struct HouseOutsideView: View {
 
     @ViewBuilder private var sectionContent: some View {
         switch section {
-        case .sizes: HouseSizesSection(twin: twin, result: result, page: page, onSend: { sending = true })
+        case .sizes:
+            shopRows
+            HouseSizesSection(twin: twin, result: result, page: page, onSend: { sending = true })
         case .finish:
             HouseFinishSection(scene: scene, onEdited: onEdited)
             renderCard
@@ -292,7 +311,7 @@ struct HouseOutsideView: View {
         case .sun: HouseSunSection(scene: scene, day: $day, hour: $hour, latitude: latitude, longitude: longitude, update: updateSun)
         case .around: HouseAroundSection(scene: scene, result: result)
         case .energy: HouseEnergySection(scene: scene, key: result?.key ?? twin.shapeKey, latitude: latitude, longitude: longitude)
-        case .materials: HouseMaterialsSection(scene: scene, prices: prices, lines: takeoffLines, withFence: $withFence, parcelPerimeter: parcelPerimeter) { section = .finish }
+        case .materials: HouseMaterialsSection(scene: scene, prices: prices, lines: takeoffLines, part: $part, withFence: $withFence, parcelPerimeter: parcelPerimeter) { section = .finish }
         case .drawings: HouseDrawingsSection(twin: twin)
         case .count: HouseCountSection(result: result, page: page, look: scene.look) { section = .finish }
         }
@@ -313,17 +332,19 @@ struct HouseOutsideView: View {
         case .finish: renderButton
         case .around: HouseAddObjectMenu(scene: scene)
         case .materials:
-            if store.projectCityOrNil == nil, prices.found == nil {
-                MaketDisabledReason("Цены ищем в вашем городе — выберите его.", symbol: "mappin.and.ellipse")
-                PrimaryButton(title: "Выбрать город", icon: "mappin.and.ellipse") { open(.city) }
-            } else if prices.found == nil {
-                HouseAIButton(work: .materialPrices, items: HousePrices.asked(takeoffLines).count, verb: "Узнать цены", icon: "rublesign.circle",
-                              busy: prices.busy ? "Ищем цены…" : nil) { findPrices($0) }
-            } else {
-                ShareLink(item: HouseTexts.materials(takeoffLines, prices: prices.found, object: store.projectDisplayName)) {
-                    MaketButtonFace(title: "Отправить список", icon: "paperplane")
+            let fit = prices.fit(takeoffLines)
+            PrimaryButton(title: bought.contains(part) ? "Открыть список покупок" : "В список покупок", icon: bought.contains(part) ? "cart" : "cart.badge.plus") {
+                if bought.contains(part) { open(.shopping) } else { addToShopping() }
+            }
+            if let fit, fit.missing.isEmpty {
+                ShareLink(item: HouseTexts.materials(takeoffLines, prices: fit.estimate, object: store.projectDisplayName)) {
+                    SecondaryActionLabel(title: "Отправить список", icon: "paperplane")
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
+            } else if store.projectCityOrNil == nil {
+                MaketLink("Точные цены: выберите город") { open(.city) }
+            } else {
+                exactPrices(rest: fit != nil)
             }
         case .drawings:
             PrimaryButton(title: "Чертежи в PDF", icon: "doc.richtext") {
@@ -354,11 +375,117 @@ struct HouseOutsideView: View {
     private var parcelPerimeter: Double? { ParcelStore.load(store.activeProjectID)?.layout?.perimeter }
 
     private var takeoffLines: [TakeoffLine] {
-        HouseTakeoff.lines(twin, covering: scene.look.covering, facade: scene.look.facade, parcelPerimeter: withFence ? parcelPerimeter : nil)
+        let all = HouseTakeoff.lines(twin, covering: scene.look.covering, facade: scene.look.facade, parcelPerimeter: withFence && part == .all ? parcelPerimeter : nil)
+        // Список с выбором — только в «Материалах»: «Отправить дом» отдаёт всё.
+        return section == .materials ? all.filter(part.includes) : all
     }
 
-    /// Найденные цены — на эти материалы, проёмы и город: другая отделка — другие цены.
-    private var pricesKey: String {
+    /// Точные цены из магазинов — вторая кнопка: ориентир уже на экране, платить за него не нужно.
+    private func exactPrices(rest: Bool) -> some View {
+        let work = AIWork.materialPrices, count = prices.batch(takeoffLines, city: store.projectCity).count
+        let gate = BillingCenter.shared.gate(work, items: count, frames: nil, online: network.online)
+        return Button {
+            guard !ExampleHouse.shared.stops(work) else { return }
+            Haptics.tap()
+            switch gate.action {
+            case .run: findPrices(AILaunch(work, price: gate.price, place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID)))
+            case .topUp: open(.credits)
+            case .retry: Task { await BillingCenter.shared.refresh() }
+            case .wait: break
+            }
+        } label: { SecondaryActionLabel(title: prices.busy ? "Ищем цены…" : gate.button(rest ? "Найти остальные цены" : "Точные цены"), icon: "magnifyingglass") }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .disabled(prices.busy || !gate.enabled)
+    }
+
+    /// Крыша и фасад уже посчитаны: с первого экрана — сразу к списку.
+    private var shopRows: some View {
+        MaketActionGroup {
+            shopRow(.roof, "Крыша", twin.roofArea, clip: "house", separator: true)
+            shopRow(.walls, "Фасад", twin.wallNet, clip: "facade", separator: false)
+        }
+    }
+
+    private func shopRow(_ part: TakeoffPart, _ title: String, _ area: Double, clip: String, separator: Bool) -> some View {
+        let lines = HouseTakeoff.lines(twin, covering: scene.look.covering, facade: scene.look.facade).filter(part.includes)
+        let sum = TakeoffPrice.total(lines, materials: HouseMoney.place(store).materials).sum
+        return MaketActionRow(symbol: "shippingbox", title: title.tr + " " + Units.area(area, digits: 0), detail: "что купить и сколько",
+                              value: HouseMoney.known ? "≈ " + CalculationEngine.money(sum) : nil, separator: separator, clip: clip) {
+            self.part = part
+            section = .materials
+        }
+    }
+
+    private func addToShopping() {
+        guard HouseMoney.toShopping(takeoffLines, prices: prices.found, store: store) else {
+            problem = "Список покупок не сохранился. Попробуйте ещё раз.".tr
+            return
+        }
+        withAnimation(.snappy) { bought.formUnion(part == .all ? TakeoffPart.allCases : [part]) }
+        store.track("house_to_shopping")
+        Haptics.success()
+    }
+
+    // MARK: Что за окном
+
+    /// Окна дома и комнаты объекта: сошлись контуры — у каждого окна своя комната; ответы человека важнее.
+    private func linkRooms() async {
+        guard let result else { return }
+        let plans = store.floorPlans, twin = twin
+        var found: [Int: UUID] = [:]
+        // Дом собран из этих комнат или снят вокруг них: сверяем с каждой квартирой‑домом объекта.
+        let homes = Apartment.group(plans).filter { $0.rooms.count > 1 }.map(\.rooms)
+        if !homes.isEmpty {
+            let box = HouseBuildBox(value: (result, twin, homes))
+            found = await Task.detached(priority: .utility) {
+                box.value.2.map { HouseRooms.links(result: box.value.0, twin: box.value.1, plans: $0) }.max { $0.count < $1.count } ?? [:]
+            }.value
+        }
+        let known = Set(plans.map(\.id))
+        for (window, room) in HouseWindowBook.load(twin.shapeKey) where known.contains(room) { found[window] = room }
+        guard !Task.isCancelled else { return }
+        windows = found
+    }
+
+    /// Палец на окне снаружи — и мы в этой комнате.
+    private func tap(_ point: CGPoint, _ size: CGSize) {
+        guard scene.movingObject == nil, scene.live360Current == nil, entering == nil, !store.floorPlans.isEmpty, size.width > 1, size.height > 1,
+              let camera = scene.cameraNode.camera else { return }
+        let m = scene.cameraNode.presentation.simdWorldTransform
+        func axis(_ v: SIMD4<Float>) -> P3 { P3(x: Double(v.x), y: Double(v.y), z: Double(v.z)) }
+        let aspect = Double(size.width / size.height)
+        let fov = camera.projectionDirection == .horizontal ? 2 * atan(tan(Double(camera.fieldOfView) * .pi / 360) / aspect) * 180 / .pi : Double(camera.fieldOfView)
+        let ray = HouseRooms.ray(right: axis(m.columns.0), up: axis(m.columns.1), back: axis(m.columns.2), fov: fov, aspect: aspect,
+                                 x: Double(point.x / size.width), y: Double(point.y / size.height))
+        guard let window = HouseRooms.opening(from: axis(m.columns.3), along: ray, in: twin) else { return }
+        Haptics.selection()
+        if let room = windows[window.id] { enter(room, window.id) } else { asked = AskedWindow(id: window.id) }
+    }
+
+    /// Имя видно чуть больше секунды: не та комната — касание остановит и спросит снова.
+    private func enter(_ room: UUID, _ window: Int) {
+        guard let plan = store.floorPlans.first(where: { $0.id == room }) else { return }
+        let way = Entering(window: window, room: room, name: plan.name.tr)
+        withAnimation(.snappy) { entering = way }
+        Task {
+            try? await Task.sleep(for: .milliseconds(1_300))
+            guard entering == way else { return }
+            withAnimation { entering = nil }
+            open(.walkRoom(room))
+        }
+    }
+
+    private func remember(_ window: Int, _ room: UUID) {
+        windows[window] = room
+        HouseWindowBook.set(window, room: room, key: twin.shapeKey)
+        enter(room, window)
+    }
+
+    /// Найденные цены — на этот дом и город; сменили отделку — ищем только новые материалы.
+    private var pricesKey: String { ["twinPrices", twin.shapeKey, store.projectCity].joined(separator: ".") }
+
+    /// Из чего список: покрытие, фасад, забор, проёмы, город.
+    private var listKey: String {
         let look = scene.look
         return ["twinPrices", twin.shapeKey + "_\(twin.openings.count)", look.covering.rawValue, look.facade.rawValue,
                 withFence ? "fence" : "house", store.projectCity].joined(separator: ".")
@@ -376,11 +503,20 @@ struct HouseOutsideView: View {
 
     private var hero: some View {
         TwinSceneView(controller: scene)
+            .overlay {
+                GeometryReader { box in
+                    Color.clear.contentShape(Rectangle()).allowsHitTesting(false)
+                        .onAppear { heroSize = box.size }.onChange(of: box.size) { _, now in heroSize = now }
+                }
+            }
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap($0.location, heroSize) })
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Макет дома"))
             .accessibilityHint(Text("Крутите и приближайте пальцами"))
             .overlay(alignment: .top) { movingHint }
             .overlay(alignment: .bottomLeading) { gestureHint }
+            .overlay(alignment: .topTrailing) { if section == .sizes, result != nil, scene.live360Current == nil { siteButton } }
+            .overlay { if let entering { enteringTag(entering) } }
             .overlay(alignment: .bottom) { if section == .finish, scene.live360Ready { live360Chips.padding(.horizontal, 12).padding(.bottom, 12) } }
             .clipped()
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -406,13 +542,39 @@ struct HouseOutsideView: View {
     /// Как смотреть макет — только в начале страницы; в точке 360° подсказка своя.
     @ViewBuilder private var gestureHint: some View {
         if scene.live360Current != nil || (section == .sizes && scene.movingObject == nil) {
-            Label(scene.live360Current != nil ? "Ведите пальцем — осмотритесь вокруг" : "Крутите и приближайте пальцами", systemImage: "hand.draw")
+            Label(scene.live360Current != nil ? "Ведите пальцем — осмотритесь вокруг" : store.floorPlans.isEmpty ? "Крутите и приближайте пальцами" : "Нажмите на окно — войдёте в комнату", systemImage: scene.live360Current == nil && !store.floorPlans.isEmpty ? "hand.tap" : "hand.draw")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: MaketPlate())
                 .padding(12).padding(.bottom, scene.live360Current != nil ? 52 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+
+    /// Дом на своём участке через камеру — в настоящую величину.
+    private var siteButton: some View {
+        Button { Haptics.tap(); onSite = true } label: {
+            Label("В полный рост", systemImage: "camera.viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14).frame(minHeight: 44).glassSurface(in: MaketPlate())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .padding(12)
+        .accessibilityHint(Text("Дом на вашем участке через камеру"))
+    }
+
+    private func enteringTag(_ way: Entering) -> some View {
+        VStack(spacing: 8) {
+            Label(way.name, systemImage: "arrow.right.to.line").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.fill, in: MaketPlate())
+            if store.floorPlans.count > 1 {
+                Button { Haptics.tap(); entering = nil; asked = AskedWindow(id: way.window) } label: {
+                    Text("Не та комната").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 16).frame(minHeight: 44).glassSurface(in: MaketPlate())
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+            }
+        }
+        .transition(.scale(scale: 0.8).combined(with: .opacity))
     }
 
     /// Готовые точки 360° («Ракурс 1…5»): касание показывает точку, «Выйти из 360°» — обратно к макету.

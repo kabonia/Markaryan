@@ -43,6 +43,8 @@ import os
     @Published private(set) var aside: [AssistantTurn] = []
     /// Последний замер «конец фразы → первый звук»; читается при открытии, не при запуске.
     @Published private(set) var latency: VoiceLatency?
+    /// Несколько дел за одну просьбу — списком: у каждого своё «Отменить».
+    @Published private(set) var made: [MadeDeed] = []
     /// Что Ника хочет запомнить — ждёт «да» (не больше трёх фактов).
     @Published private(set) var memoryOffer: [String] = []
 
@@ -191,6 +193,14 @@ import os
     private var undoSteps: [UndoStep] = []
     /// Что вернётся: «20 000 ₽», «Позвонить плиточнику».
     private var undoName = ""
+    /// Строка списка сделанного; как вернуть её одну — в `madeSteps`.
+    struct MadeDeed: Identifiable {
+        let id = UUID()
+        let title: String
+        let detail: String
+        var undone = false
+    }
+    private var madeSteps: [UUID: UndoStep] = [:]
 
     private init() {
         Self.isReady = true
@@ -379,7 +389,7 @@ import os
         case .yes: answerTapped(yes: true)
         case .no: answerTapped(yes: false)
         case .pick(let index, _): pickTapped(index)
-        case .undo: undoLast()
+        case .undo, .undoAll: undoLast()
         case .show: showLast()
         case .topUp: topUp()
         case .turnOnAI: giveConsent()
@@ -525,6 +535,7 @@ import os
         turn += 1
         readsScreen = false
         caution = nil
+        made = []
         transcript = text
         lastActivity = Date()
         retry = { [weak self] in self?.begin(text, typed: typed) }
@@ -551,7 +562,7 @@ import os
             return
         }
         // «Посмотри на фото»: камера, а потом — вопрос с ценой на кнопке.
-        if AssistantSpeech.wantsPhoto(text) {
+        if AssistantSpeech.wantsPhoto(text), !NikaEyes.shared.hasPicture {
             replied(mine)
             send(.chat)
             NikaPhotoPicker.shared.camera()
@@ -569,7 +580,11 @@ import os
         }
         lastAsked = Asked(text: text, typed: typed)
         offline = false
-        let request = makeRequest(text, typed: typed)
+        var request = makeRequest(text, typed: typed)
+        let sight = await NikaEyes.shared.sight(for: text, access: AssistantMemory.shared.access)
+        guard turn == mine else { return }
+        request.sight = sight.words
+        request.picture = sight.picture
         let filler = startFiller(after: Self.fillerDelay, turn: mine)
         do {
             let reply = try await askServer(request, consentRetry: consentRetry, turn: mine)
@@ -910,7 +925,7 @@ import os
 
     private func asks(_ deed: NikaDeed) -> Bool {
         guard let store else { return false }
-        if case .reach = deed { return false }
+        guard deed.writes else { return false }
         let ready = NikaDesk.ready(deed, store: store)
         if case .ask = ready { return true }
         return NikaDesk.risk(ready) != nil
@@ -1132,7 +1147,7 @@ import os
         var out = Done()
         guard !works.isEmpty else { return out }
         working = true
-        var steps: [UndoStep] = []
+        var steps: [UndoStep] = [], list: [MadeDeed] = [], back: [UUID: UndoStep] = [:]
         // Фраза и способ — этой просьбы: пока идут долгие шаги, человек может сказать следующее.
         let said = journalSaid, source = journalSource
         for work in works {
@@ -1146,6 +1161,9 @@ import os
             case .made(let made):
                 if let undo = made.undo {
                     steps.append(undo.with(entry: entry))
+                    let deed = MadeDeed(title: made.outcome.title, detail: made.outcome.detail ?? "")
+                    list.append(deed)
+                    back[deed.id] = undo.with(entry: entry)
                     undoSteps = steps
                     undoName = steps.count == 1 ? made.name : ""
                 }
@@ -1166,11 +1184,21 @@ import os
             if out.failure != nil { break }
         }
         working = false
+        self.made = list.count > 1 ? list : []
+        madeSteps = back
+        if list.count > 1, out.failure == nil, turn == mine {
+            send(.did(.many, String(format: "Сделано дел: %lld".tr, list.count), detail: "каждое можно отменить".tr, undo: true))
+        }
         return out
     }
 
     private func run(_ work: Work) async -> ActionResult {
-        if let deed = work.deed { return perform(deed) }
+        if let deed = work.deed {
+            if case .photo(let query) = deed { return await findPhoto(query) }
+            // Открытая студия держит комнату у себя: отделку меняет она, и отменяет тоже она.
+            if case .like(let from, let room, let surfaces) = deed, bus.studioMode != nil { return await likeInStudio(from, room: room, surfaces: surfaces) }
+            return perform(deed)
+        }
         let risk = risk(work)
         if risk?.isPaid == true {
             if let blocked = paidWithoutProject { return .failed(blocked) }
@@ -1186,10 +1214,12 @@ import os
     /// Действие открытого экрана: студия возвращает своим «назад», остальные — снимком «до».
     private func run(_ action: AssistantAction, on screens: AssistantScreens) async -> ActionResult {
         let studio = screens.top?.id == "studio", tools = screens.top?.tools ?? []
-        let edits = !studio && AssistantJournal.recordsScreenAction(action.name, tools: tools)
+        let edits = !studio && !AITaskDesk.shared.handles(action.name) && AssistantJournal.recordsScreenAction(action.name, tools: tools)
         let before = edits ? AssistantScreenSnapshot.take(screens.top, store: store) : nil
+        let task = AITaskDesk.shared.handles(action.name)
         guard let result = await screens.perform(action) else { return .failed("Это на этом экране не получилось".tr) }
         guard result.ok else { return .failed(result.title) }
+        if task { return .made(Made(outcome: result, did: .shown)) }
         let quiet = AssistantToolCatalog.isQuery(action.name, in: tools)
         if studio { return .made(Made(outcome: result, did: quiet ? nil : .shown, undo: result.undoable ? .studio : nil, name: result.title)) }
         if let before, let undo = before.finish(store: store) {
@@ -1203,17 +1233,46 @@ import os
     private func perform(_ deed: NikaDeed) -> ActionResult {
         guard let store else { return .failed("Не получилось сохранить".tr) }
         if case .reach(let reach) = deed { return self.reach(reach) }
+        if case .recall(let query) = deed {
+            guard let found = NikaDesk.recall(query, store: store) else { return .failed("В записях об этом ничего нет".tr) }
+            return .made(Made(outcome: AssistantOutcome(title: found, detail: nil, ok: true, undoable: false)))
+        }
         switch NikaDesk.ready(deed, store: store) {
         case .no(let why): return .failed(why)
         // Спросить надо было раньше (`stop`): сюда доходит только ясное дело.
         case .ask(let words, _): return .failed(words)
         case .go(let exact, _):
             guard let done = NikaDesk.perform(exact, store: store) else { return .failed("Это уже поменяли".tr) }
-            let place = done.place.flatMap { AppGuide.destination($0) }
+            let place = done.room.map { AppPlace.room($0, .design) } ?? done.place.flatMap { AppGuide.destination($0) }
             let name = NikaCall.split(done.title).detail
             let outcome = AssistantOutcome(title: done.title, detail: done.detail, ok: true, undoable: true)
             return .made(Made(outcome: outcome, did: .saved, undo: .deed(done.undo, entry: nil), place: place, name: name.isEmpty ? done.title : name))
         }
+    }
+
+    /// «Покажи трубы в гостиной до штукатурки»: «Фото и файлы» сразу с найденным.
+    private func findPhoto(_ query: String) async -> ActionResult {
+        PhotoSearchDesk.shared.ask(query)
+        let result = await open(.files, opening: "Ищу фото".tr, opened: "Вот что нашлось".tr)
+        if case .failed = result { PhotoSearchDesk.shared.wanted = nil }
+        return result
+    }
+
+    /// То же «как в спальне» в открытой студии — её же командой отделки: шаг ложится в её «назад».
+    private func likeInStudio(_ from: String, room: String?, surfaces: [AssistantSurface]) async -> ActionResult {
+        guard let store, !bus.studioIsDemo, let index = AssistantNames.best(from, in: store.floorPlans.map { $0.name.tr }).first else { return .failed(String(format: "Нет комнаты «%@»".tr, from)) }
+        let sample = store.floorPlans[index], look = sample.chosenProposal.map { FinishLook($0) }
+        guard let look, !look.isEmpty else { return .failed(String(format: "В комнате «%@» отделка ещё не выбрана".tr, sample.name.tr)) }
+        let all: [(AssistantSurface, DesignFinish)] = [(.walls, look.walls), (.floor, look.floor), (.ceiling, look.ceiling)]
+        var last: AssistantOutcome?
+        for (surface, finish) in all where surfaces.isEmpty || surfaces.contains(surface) {
+            let words = finish.material.isEmpty ? finish.color : finish.material
+            guard !words.isEmpty, let done = await sendStudio(.finish(surface: surface, query: words, room: room)) else { continue }
+            if done.ok || last == nil { last = done }
+        }
+        guard let last else { return .failed("Студия не ответила".tr) }
+        guard last.ok else { return .failed(last.title) }
+        return .made(Made(outcome: last, did: .shown, undo: last.undoable ? .studio : nil, name: last.title))
     }
 
     /// Позвонить и написать: карточка человека. Набирает и отправляет он сам.
@@ -1251,6 +1310,7 @@ import os
         case .support: return .support
         case .stores(let query): return query?.isEmpty ?? true ? .stores : nil
         case .tour: return .tab(.home)
+        case .point(let id): return AppGuide.destination(id)
         default: return nil
         }
     }
@@ -1258,6 +1318,7 @@ import os
     /// Свой лист поверх открытого экрана: калькулятор с числами, человек, магазины по запросу.
     private func opensSheet(_ work: Work) -> Bool {
         if case .reach? = work.deed { return true }
+        if case .photo? = work.deed { return true }
         guard work.deed == nil else { return false }
         switch work.command {
         case .calculator, .contact, .stores: return true
@@ -1331,9 +1392,15 @@ import os
             return .made(Made(outcome: result, did: .shown, undo: result.undoable ? .studio : nil, name: result.title))
         case .calculator(let kind, let values):
             guard let calc = CalculationKind(rawValue: kind) else { return .failed("Такого калькулятора нет".tr) }
+            let named = values.mapValues(Self.number)
+            // Он уже открыт: меняем размер в нём, остальные остаются — и сразу новый ответ.
+            if CalculatorView.open == calc, !values.isEmpty, let outcome = await recount(calc, values) {
+                return .made(Made(outcome: outcome, did: .shown))
+            }
+            let answer = CalculatorVoice.answer(calc, named: named)
             send(.opening(AppGuide.opening("Калькуляторы") { $0.tr }))
-            bus.presentCalculator(calc, values: values.mapValues(Self.number))
-            return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: .shown))
+            bus.presentCalculator(calc, values: CalculatorVoice.inputs(calc, named))
+            return .made(Made(outcome: AssistantOutcome(title: answer ?? done ?? "", detail: nil, ok: true, undoable: false), did: .shown))
         case .contact(let role, let trade, let message):
             return reach(NikaReach(name: nil, role: role, trade: trade, message: message, text: nil))
         case .stores:
@@ -1353,6 +1420,13 @@ import os
         case .tour:
             guard await AppNavigator.shared.closeWindows() else { return .failed("Сначала закончите здесь".tr, card: .busy) }
             HelperCenter.shared.startTour()
+            return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
+        case .point(let id):
+            guard let place = AppGuide.destination(id) else { return .failed("Такой функции пока нет".tr) }
+            guard await FingerCenter.shared.start(place) else {
+                return AppNavigator.shared.busy ? .failed("Сначала закончите здесь".tr, card: .busy) : await open(place, opened: done)
+            }
+            send(.wish(.fold))
             return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
         case .cancel:
             // Сервер понял просьбу свернуться или замолчать: о ней самой, экран не меняем.
@@ -1413,13 +1487,19 @@ import os
     /// Трата, бюджет, запись в дневник, тип объекта.
     private func apply(_ action: VoiceAction) -> ActionResult {
         guard let store else { return .failed("Не получилось сохранить".tr) }
-        let undo = AssistantDataUndo.apply(action, store: store)
+        var undo: AssistantDataUndo?, paid: String?
+        // «Отдал Артёму 20 тысяч»: кому и за что — в самой фразе.
+        if case .spend(let value, let item) = action {
+            (undo, paid) = store.addVoiceSpend(value, article: item, phrase: history.last { $0.role == "user" }?.text ?? "")
+        } else {
+            undo = AssistantDataUndo.apply(action, store: store)
+        }
         var title = action.title.tr, detail: String?, name = NikaCall.split(title).detail, place: AppPlace?
         switch action {
         case .spend(let value, let item):
             name = CalculationEngine.money(value)
             title = String(format: (male ? "Записал %@" : "Записала %@").tr, name)
-            detail = item.tr
+            detail = paid ?? item.tr
             place = .spending
         case .budget: place = .tab(.money)
         case .note: place = .diary
@@ -1438,6 +1518,8 @@ import os
         next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" }
         next.results = AssistantLimits.results(results)
         next.spoken = spoken
+        // Картинку она уже видела в первом круге.
+        next.picture = nil
         // Одна фраза — одно списание: сервер узнаёт второй круг по ключу первого; у него самого свой ключ (для повтора).
         next.parentKey = request.requestKey
         next.requestKey = UUID().uuidString
@@ -1654,17 +1736,23 @@ import os
         let context = context(), memory = AssistantMemory.shared
         let top = AssistantScreens.shared.top
         let screen: AssistantScreenInfo
+        // Вещь на экране — с её ценой и сроком: «сколько это стоит?» — о ней, называть её не нужно.
+        let subject = store.map { AssistantKnowledge.subject(bus.studioMode == nil ? door.here : nil, store: $0) } ?? ""
+        func details(_ id: String?, _ own: String) -> String {
+            let whole = [subject, own].filter { !$0.isEmpty }.joined(separator: "\n")
+            return Self.clip(memory.access.screenDetails(id: id, details: whole), 3900)
+        }
         // Выключенное в «Что видит Ника» (деньги) не уходит и с экраном.
         if let top {
-            screen = AssistantScreenInfo(id: top.id, title: top.title, details: Self.clip(memory.access.screenDetails(id: top.id, details: top.details()), 3900))
+            screen = AssistantScreenInfo(id: top.id, title: top.title, details: details(top.id, top.details()))
         } else {
             let helper = HelperCenter.shared
-            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(memory.access.screenDetails(id: nil, details: helper.screenDetails), 3900))
+            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: details(nil, helper.screenDetails))
         }
         // Инструменты экрана, общие и студии (студию Ника откроет сама), без повторов, не больше 90.
         var tools: [AssistantTool] = []
         var names = Set<String>()
-        for tool in (top?.tools ?? []) + AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
+        for tool in AITaskDesk.shared.tools + (top?.tools ?? []) + AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
             guard tools.count < 90, names.insert(tool.name).inserted else { continue }
             tools.append(tool)
         }
@@ -1678,19 +1766,41 @@ import os
                                 capabilities: capabilities, app: store.map { AssistantKnowledge.snapshot($0) } ?? "")
     }
 
+    /// Открыта страница комнаты: «здесь», «это» и «как в спальне» — о ней.
+    private var pageRoom: String? {
+        guard bus.studioMode == nil, let here = door.here, let store else { return nil }
+        let room: UUID
+        switch here {
+        case .room(let id, _), .wall(let id, _), .materialsRoom(let id), .priceRoom(let id), .drawingsRoom(let id), .networksRoom(let id): room = id
+        default: return nil
+        }
+        return store.floorPlans.first { $0.id == room }?.name.tr
+    }
+
     private static func clip(_ text: String, _ limit: Int) -> String {
         text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+    }
+
+    /// Новые размеры — в открытый калькулятор; ответ — последним.
+    private func recount(_ kind: CalculationKind, _ values: [String: Double]) async -> AssistantOutcome? {
+        var last: AssistantOutcome?
+        for field in kind.fields {
+            guard let value = values[field.id] else { continue }
+            last = await AssistantScreens.shared.perform(AssistantAction("calc.set", args: ["field": .string(field.id), "value": .number(value)]))
+        }
+        return last?.ok == true ? last : nil
     }
 
     private func context() -> AssistantContext {
         let plans = store?.floorPlans.map(\.name) ?? []
         let objects = store?.listedObjects.map(\.displayName) ?? []
         var context = AssistantContext(screen: AssistantScreens.shared.top?.title ?? HelperCenter.shared.screen,
-                                       studioOpen: bus.studioMode != nil, studioMode: bus.studioMode, currentRoom: bus.studioRoom,
+                                       studioOpen: bus.studioMode != nil, studioMode: bus.studioMode, currentRoom: bus.studioRoom ?? pageRoom,
                                        roomNames: bus.studioRooms.isEmpty ? plans : bus.studioRooms, projectNames: plans + objects,
                                        english: !AppLanguage.isRussian,
                                        features: AppGuide.names(whole: store?.objectKind.wholeTitle) { $0.tr })
         context.imperial = Units.imperial
+        context.calculator = CalculatorView.open?.rawValue
         context.deeds = true
         context.said = journalSaid
         context.assistantName = AssistantMemory.shared.name
@@ -1775,6 +1885,13 @@ import os
         switch risk {
         case .render: return renderPrice() != .free
         case .cineTour: return false
+        // Бесплатное начинаем сразу; нельзя начать или уже идёт — скажет сам экран, спрашивать не о чем.
+        case .task:
+            guard let task = AITaskDesk.shared.top, task.blocked == nil, !task.running else { return false }
+            switch task.price {
+            case .credits, .pack: return true
+            default: return false
+            }
         default: return true
         }
     }
@@ -1897,6 +2014,10 @@ import os
             return credits > 0 ? String(format: "сделать рендер за %@".tr, CreditsText.count(credits)) : "сделать рендер из пакета".tr
         case .cineTour:
             return "снять видеоролик прогулки".tr
+        case .task:
+            let task = AITaskDesk.shared.top, title = task?.title ?? ""
+            guard let price = task?.priceText else { return String(format: "начать: %@".tr, title) }
+            return String(format: "начать: %@ — %@".tr, title, price)
         }
     }
 
@@ -1973,6 +2094,35 @@ import os
         held.declined = "Хорошо, не снимаю.".tr
         let state = NikaCall.State.price("Видеоролик".tr + " · " + price, button: "Сделать".tr + " · " + price)
         await ask(Question(spoken: words, state: state, held: held), noted: true, turn: mine)
+    }
+
+    /// Функция на экране прочитала загруженное и ответила, как поняла задание: Ника говорит это вслух и спрашивает, начинать ли.
+    /// Её закрыли — человек читает то же самое на экране сам. `detail` — цена, строкой под вопросом.
+    func askTask(_ words: String, detail: String, start: @escaping () -> Void) {
+        guard stage.size != .orb, !sampleMode, held == nil else { return }
+        Task { await askingTask(words, detail: detail, start: start) }
+    }
+
+    private func askingTask(_ words: String, detail: String, start: @escaping () -> Void) async {
+        _ = await waitUntil(seconds: 6) { self.stage.busy == .no }
+        guard stage.size != .orb, held == nil else { return }
+        let mine = turn
+        var held = Held(act: { [weak self] in
+            start()
+            await self?.begun()
+        })
+        held.declined = "Хорошо, не начинаю. Скажите, что поправить.".tr
+        let state = NikaCall.State.confirm("Начинаем?", detail: detail, yes: "Начать")
+        await ask(Question(spoken: words + " " + "Начинаем?".tr, state: state, held: held), noted: true, turn: mine)
+    }
+
+    private func begun() async {
+        let mine = turn, words = "Начинаю расчёт".tr
+        Haptics.success()
+        appendAssistant(words)
+        send(.did(.shown, words, detail: "", undo: false))
+        await say(words)
+        replied(mine)
     }
 
     /// Съёмку начал её экран; ход виден там и на плашке задач.
@@ -2165,25 +2315,10 @@ import os
     private func revertLast(said: String?) async -> String? {
         let steps = undoSteps, name = undoName
         undoSteps = []
-        guard !steps.isEmpty, let store else { return nil }
+        made = []
+        guard !steps.isEmpty, store != nil else { return nil }
         var reverted = 0
-        for step in steps.reversed() {
-            switch step {
-            case .data(let undo, let entry):
-                if undo.revert(entry: entry, store: store) { reverted += 1 }
-            case .deed(let undo, let entry):
-                let ok = entry.map { AIActionLog.shared.entry($0) == nil ? NikaDesk.revert(undo, store: store) : AIActionLog.shared.undo($0) } ?? NikaDesk.revert(undo, store: store)
-                if ok { reverted += 1 }
-            case .photo(let id):
-                store.deleteProjectPhoto(file: "project-\(id.uuidString).jpg")
-                reverted += 1
-            case .studio:
-                guard bus.studioMode != nil, let studio = await sendStudio(.undo), studio.ok else { continue }
-                AIActionLog.shared.record(source: said == nil ? .text : journalSource, tool: "studio.undo", title: studio.title, said: said ?? "",
-                                          project: store.activeProjectID, undo: nil)
-                reverted += 1
-            }
-        }
+        for step in steps.reversed() { if await revert(step, said: said) { reverted += 1 } }
         if reverted == 0 { return "Это уже поменяли — возвращать нечего".tr }
         guard reverted == steps.count else {
             return String(format: "Вернулось не всё: %lld из %lld — остальное уже поменяли".tr, reverted, steps.count)
@@ -2192,12 +2327,53 @@ import os
         return String(format: (male ? "Вернул: %@" : "Вернула: %@").tr, name)
     }
 
+    private func revert(_ step: UndoStep, said: String?) async -> Bool {
+        guard let store else { return false }
+        switch step {
+        case .data(let undo, let entry): return undo.revert(entry: entry, store: store)
+        case .deed(let undo, let entry):
+            return entry.map { AIActionLog.shared.entry($0) == nil ? NikaDesk.revert(undo, store: store) : AIActionLog.shared.undo($0) } ?? NikaDesk.revert(undo, store: store)
+        case .photo(let id):
+            store.deleteProjectPhoto(file: "project-\(id.uuidString).jpg")
+            return true
+        case .studio:
+            guard bus.studioMode != nil, let studio = await sendStudio(.undo), studio.ok else { return false }
+            AIActionLog.shared.record(source: said == nil ? .text : journalSource, tool: "studio.undo", title: studio.title, said: said ?? "",
+                                      project: store.activeProjectID, undo: nil)
+            return true
+        }
+    }
+
+    /// «Отменить» у одной строки списка: остальное остаётся. Правка студии возвращается только последней — её «назад» идёт по порядку.
+    func undoMade(_ id: UUID) {
+        guard let at = made.firstIndex(where: { $0.id == id }), !made[at].undone, !sampleMode else { return }
+        Haptics.tap()
+        Task {
+            guard let step = madeSteps[id], await revert(step, said: nil) else {
+                send(.message(.failed(Self.lowerFirst("Это уже поменяли — возвращать нечего".tr))))
+                return
+            }
+            guard let now = made.firstIndex(where: { $0.id == id }) else { return }
+            made[now].undone = true
+            undoSteps = made.filter { !$0.undone }.compactMap { madeSteps[$0.id] }
+            undoName = ""
+            Haptics.success()
+            if undoSteps.isEmpty { made = [] }
+        }
+    }
+    /// Студия возвращает только последнее.
+    func canUndo(_ deed: MadeDeed) -> Bool {
+        guard !deed.undone else { return false }
+        if case .studio? = madeSteps[deed.id] { return deed.id == made.last { !$0.undone }?.id }
+        return true
+    }
+
     // MARK: Журнал «Что делал ИИ»
 
     /// Имя действия для журнала; nil — переход, вид, вопрос или платное (`AssistantJournal`).
     private func journalName(_ work: Work) -> String? {
         if let deed = work.deed {
-            if case .reach = deed { return nil }
+            guard deed.writes else { return nil }
             return "nika." + NikaDesk.name(deed)
         }
         let screens = AssistantScreens.shared
@@ -2663,6 +2839,7 @@ extension VoiceAssistantModel {
         history.removeAll()
         aside = []
         undoSteps = []
+        made = []
         lastPlace = nil
         unpaid = nil
         resume = nil

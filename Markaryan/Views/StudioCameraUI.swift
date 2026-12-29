@@ -14,6 +14,8 @@ struct StudioHeightSlider: View {
     @State private var dragValue: Double?
     @State private var pending: Double?
     @State private var lastSent: Double?
+    /// Палец на дорожке. Гаснет и тогда, когда жест перебила система и `onEnded` не пришёл.
+    @GestureState private var held = false
     @ObservedObject private var prefs = StudioPrefs.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -90,12 +92,14 @@ struct StudioHeightSlider: View {
         .animation(dragValue == nil && !reduceMotion ? .easeOut(duration: 0.15) : nil, value: shown)
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($held) { _, on, _ in on = true }
                 .onChanged { drag in
                     let value = 1 - Double((drag.location.y - Self.thumb / 2) / travel)
                     move(to: min(max(value, 0), 1))
                 }
                 .onEnded { _ in finish() }
         )
+        .onChange(of: held) { _, on in if !on { DispatchQueue.main.async { if dragValue != nil { finish() } } } }
     }
 
     private func move(to value: Double) {

@@ -78,7 +78,7 @@ full.works!.record(AcceptanceCheck.pointCheck(AcceptancePoint.point("walls")!, r
 full.works!.schedule = [WorkItem(title: "Плитка", start: t0 - 20 * day, end: t0 - 10 * day, status: .done)]
 let file = try! JSONDecoder().decode(ProjectWorkspace.self, from: JSONEncoder().encode(full))
 check(file.tasks == full.tasks && file.works == full.works && file.diary == full.diary && file.team == full.team, "файл объекта — без потерь")
-func copy(_ mode: ProjectWorkspace.CopyMode) -> ProjectWorkspace { full.copy(mode, name: "Копия", plan: { $0 }, photo: { $0 }) }
+func copy(_ mode: ProjectWorkspace.CopyMode) -> ProjectWorkspace { full.copy(mode, name: "Копия", plan: { $0 }, photo: { $0.filename }) }
 let restored = copy(.restore)
 check(restored.tasks[0].remindAt == t0 && restored.tasks[0].timed == true && restored.tasks[0].dueDate == t0 && restored.works?.remarks.first?.title == "Скол", "из файла — со временем и замечаниями")
 let double = copy(.full), template = copy(.template)
@@ -86,6 +86,37 @@ check(double.tasks[0].dueDate == nil && double.tasks[0].remindAt == nil && doubl
 check(double.works?.remarks.count == 1 && double.works?.remarks.first?.id != remark.id && double.works?.checks.count == 1, "у дубля свои записи")
 check(template.works?.remarks.isEmpty == true && template.works?.checks.isEmpty == true && template.works?.schedule.first?.status == .waiting
       && (template.works?.schedule.first?.start ?? t0) > t0 - 20 * day && template.diary.isEmpty, "шаблон — график с сегодняшнего дня и пустой журнал")
+
+// Задача со снимком места и стеной: у копии фото под новым номером, а стена и обведённые провода с трубами — те же.
+var placed = space([mine, visit])
+let kitchen = FloorPlan(name: "Кухня", source: .contour, segments: [], objects: [], floorPolygon: [PlanPoint(x: 0, y: 0), PlanPoint(x: 3, y: 0), PlanPoint(x: 3, y: 4), PlanPoint(x: 0, y: 4)], ceilingHeight: 2.7, modelFilename: nil)
+let shot = ProjectPhoto(id: id(51), createdAt: t0, caption: "Место", filename: "a.jpg", hidden: true, takenAt: t0 - day, cables: [[0.1, 0.2, 0.3, 0.4]], pipes: [[0.5, 0.5, 0.6, 0.9]])
+placed.floorPlans = [kitchen]
+placed.projectPhotos = [shot]
+placed.tasks[0].photo = shot.id
+placed.tasks[0].roomID = kitchen.id
+placed.tasks[0].wall = 2
+placed.tasks[1].wall = 1
+func moved(_ mode: ProjectWorkspace.CopyMode) -> ProjectWorkspace {
+    placed.copy(mode, name: "Копия", plan: { var twin = $0; twin.id = UUID(); return twin }, photo: { _ in "b.jpg" })
+}
+// Платёж с подписанными актами и чек с покупкой в кухню.
+placed.works = ObjectWorks()
+placed.works!.acts = [RoomAcceptanceAct(roomID: nil, room: "Объект"), RoomAcceptanceAct(roomID: kitchen.id, room: "Кухня")]
+placed.paymentStages = [PaymentStage(title: "Аванс", percent: 30), PaymentStage(title: "Плитка", percent: 70)]
+placed.paymentStages![1].actIDs = [placed.works!.acts[1].id]
+placed.money = ObjectMoney()
+placed.money!.receipts = [ReceiptRecord(photoID: shot.id, total: 500, date: t0, items: [ReceiptItem(name: "Клей", sum: 500, roomID: kitchen.id)])]
+for mode in [ProjectWorkspace.CopyMode.full, .restore] {
+    let copy = moved(mode), task = copy.tasks[0], photo = copy.projectPhotos[0]
+    check(photo.id != shot.id && task.photo == photo.id && task.wall == 2 && task.roomID != nil && task.roomID != kitchen.id, "копия \(mode): у задачи свой снимок места, комната и стена")
+    check(photo.filename == "b.jpg" && photo.caption == shot.caption && photo.hidden == true && photo.takenAt == shot.takenAt && photo.cables == shot.cables && photo.pipes == shot.pipes,
+          "копия \(mode): что записали о снимке — на месте, и провода с трубами")
+    let act = copy.works!.acts[1], bill = copy.money!.receipts[0]
+    check(act.id != placed.works!.acts[1].id && copy.paymentStages![1].actIDs == [act.id] && copy.paymentStages![0].actIDs == nil, "копия \(mode): у платежа его акт")
+    check(bill.photoID == photo.id && bill.items[0].roomID == copy.floorPlans[0].id, "копия \(mode): чек со своим снимком и комнатой")
+}
+check(moved(.full).tasks[1].wall == nil && moved(.template).tasks[0].photo == nil, "без комнаты стены нет; в шаблон снимки не идут")
 
 var utc = Calendar(identifier: .gregorian)
 utc.timeZone = TimeZone(identifier: "UTC")!

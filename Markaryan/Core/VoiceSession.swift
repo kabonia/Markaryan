@@ -17,6 +17,8 @@ import AVFoundation
         case speech
         /// Звонок: микрофон с эхоподавлением и речь.
         case call
+        /// «Гуляем вместе»: слышно остальных, свой микрофон — по кнопке. Звук такой же, как у звонка.
+        case company
         /// Диктовка в поле.
         case dictation
         /// Видео со звуком.
@@ -74,7 +76,7 @@ import AVFoundation
         switch use {
         case .speech:
             try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        case .call:
+        case .call, .company:
             let mode: AVAudioSession.Mode = processing ? .voiceChat : .default
             if session.category != .playAndRecord || session.mode != mode {
                 try session.setCategory(.playAndRecord, mode: mode, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])

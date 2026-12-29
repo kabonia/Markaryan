@@ -29,6 +29,14 @@ same(wish.missing(120), 0, "хватает"); same(wish.missing(10), 15, "не �
 same(wish.share(100), 0.25, "четверть своих"); same(wish.share(10), 1, "больше своих — полоса полная")
 wish.add(100, to: .smeta); same(wish.lines.last?.count, CreditPlan.limit, "не больше двадцати")
 
+var prepaid = CreditPlan(me("billing-me") { $0["packs"] = ["imageEdit": 2, "smeta": 1] })
+check(prepaid.isEmpty && prepaid.left(.photoDesign) == 2 && prepaid.left(.planPhoto) == 0, "купленные пакеты видны у дел, которые ими платят")
+prepaid.add(1, to: .photoDesign); prepaid.add(2, to: .render)
+same(prepaid.total, 4, "две картинки — из пакета, третья — кредитами")
+check(!prepaid.least, "у картинок цена точная")
+prepaid.add(1, to: .smeta)
+check(prepaid.least && prepaid.total == 4, "смета — из пакета, а цена её всё равно «от»")
+
 // MARK: Ответ сервера — нынешний, прежний и самый старый
 
 same(new.question, NikaQuestions(free: 20, used: 0, left: 20, price: 1, voice: true, balance: 10), "вопросы нового сервера")
@@ -185,7 +193,9 @@ check(PurchaseOutcome.onItsWay.paid && PurchaseOutcome.credits(1).paid && !Purch
 same(PurchaseOutcome.failed.detail(russia: true), PaymentNote.russia, "отказ в России — почему")
 check(PurchaseOutcome.failed.detail() != PaymentNote.russia, "отказ в другой стране — без слов о картах")
 check(PurchaseOutcome.refused.paid && PurchaseOutcome.refused.needsOperator && !PurchaseOutcome.onItsWay.needsOperator, "сервер не принял оплату — к оператору, второй раз не платить")
-check(PurchaseOutcome(.cancelled) == nil && PurchaseOutcome(.otherAccount)?.needsOperator == true, "восстановление")
+check(PurchaseOutcome(.cancelled) == nil && PurchaseOutcome(.otherAccount)?.needsOperator == true && PurchaseOutcome(.refused) == .refused, "восстановление")
+check(PurchaseOutcome.refused.stays && PurchaseOutcome.waiting.stays && !PurchaseOutcome.failed.stays && !PurchaseOutcome.credits(1).stays, "кредитов нет, а деньги ушли — итог не пропадает с экраном")
+check(PurchaseOutcome.nothingToRestore.needsOperator && PurchaseOutcome.nothingToRestore.detail() != PurchaseOutcome.nothingToRestore.detail(signedIn: true), "восстанавливать нечего: гостю — войти на обоих телефонах")
 
 // MARK: Согласие на платные вопросы
 
@@ -377,7 +387,7 @@ same([1, 3].map { CreditsText.missing($0) }, ["Не хватает 1 креди�
     for m in [new, me("billing-me") { $0["credits"] = 0; $0["welcomePending"] = true }] { _ = CreditGift.line(m) }
     _ = CreditGift.meaning(rate: shelf.rate)
     let outcomes: [PurchaseOutcome] = [.credits(100), .ready("x"), .onItsWay, .refused, .waiting, .testLimit, .otherAccount, .notVerified, .failed, .restored, .nothingToRestore, .storeUnavailable, .serverUnavailable]
-    for outcome in outcomes { _ = outcome.title; _ = outcome.detail(); _ = outcome.detail(russia: true) }
+    for outcome in outcomes { _ = outcome.title; _ = outcome.detail(); _ = outcome.detail(russia: true); _ = outcome.detail(signedIn: true); _ = outcome.letter }
     for balance in [CreditBalance.loading, .failed, .free, .ready(3)] { _ = balance.text }
     _ = AIPayNeeded(price: 7, balance: 1).errorDescription; _ = AIPaymentRefusal(noMoney)?.shortage
     for value in [q(5), q(0), NikaQuestions(free: 1, used: 0, left: 1), NikaQuestions(free: 20, used: 0, left: 0, price: 0)] { _ = NikaPayText.rule(value); _ = NikaPayText.footer(value) }
@@ -388,10 +398,29 @@ same([1, 3].map { CreditsText.missing($0) }, ["Не хватает 1 креди�
 AppLanguage.code = "ru"
 same(CreditsText.estimate(approx: 30, max: 36), "≈ 30 кредитов, не больше 36", "ожидаемая и наибольшая")
 
+// MARK: Рядом с самоцветом слово лишнее
+
+/// На любом языке: что написали `count`, `from`, `upTo`, то и узнали.
+func shortWords() {
+    for n in [1, 2, 4, 5, 11, 18, 21, 100, 1500] {
+        same(CreditsText.short(CreditsText.count(n)) ?? "", "\(n)", "\(AppLanguage.code): \(CreditsText.count(n))")
+        for words in [CreditsText.from(n), CreditsText.upTo(n)] { check(CreditsText.short(words)?.contains("\(n)") == true && CreditsText.short(words)!.count < words.count, "\(AppLanguage.code): \(words)") }
+        same(CreditsText.short("−" + CreditsText.count(n)) ?? "", "−\(n)", "списали")
+        let button = CreditsText.priced("Сделать".tr + " · " + CreditsText.count(n))
+        check(button?.title == "Сделать".tr && button?.price == "\(n)" && button?.words == CreditsText.count(n), "\(AppLanguage.code): цена на кнопке \(n)")
+    }
+}
+shortWords()
+same(CreditsText.short("от 18 кредитов") ?? "", "от 18", "от")
+same(CreditsText.short("до 7 кредитов") ?? "", "до 7", "до")
+for words in ["бесплатно", "из пакета", "7 кредитов ≈ 83 ₽", "≈ 30 кредитов, не больше 36", "5 кредит", "4 комнаты", "", "кредиты", "99999999999999999999 кредитов"] { check(CreditsText.short(words) == nil, "остаётся словами: \(words)") }
+check(CreditsText.priced("Дом на Лесной · 4 комнаты") == nil && CreditsText.priced("Начать") == nil, "не цена — кнопка как была")
+same(CreditsText.priced("Кухня · Сделать · от 18 кредитов")?.title ?? "", "Кухня · Сделать", "цена — только в конце")
+
 await consentTests()
 await launchTests()
 check(!catalog.isEmpty, "каталог переводов прочитан")
-for language in ["en", "es", "zh-Hans"] { AppLanguage.code = language; words() }
+for language in ["en", "es", "zh-Hans"] { AppLanguage.code = language; words(); shortWords() }
 AppLanguage.code = "en"
 same(plain(new.price(.planPhoto).text), "7 credits", "по‑английски")
 // MARK: «Удалить с сервера»

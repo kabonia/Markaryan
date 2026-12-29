@@ -34,7 +34,7 @@ import SwiftUI
         case .loose: return store.activeProjectID ?? AppStore.looseWorkID
         case .ask: throw parameter.needsValueError(question)
         case .archived(let name):
-            let text: LocalizedStringResource = "Объект «\(name)» в архиве. Верните его в «Моих объектах» или назовите другой."
+            let text: LocalizedStringResource = "Объект «\(name)» в архиве. Верните его: «Объекты», «Ещё», «Архив» — или назовите другой."
             throw parameter.needsValueError(IntentDialog(text))
         }
     }
@@ -178,6 +178,45 @@ struct AddProjectTaskIntent: AppIntent {
         let when = spoken.map { NikaDeed.when($0, now: Date(), calendar: .current, tr: { $0.tr }, date: { $0.formatted(.dateTime.day().month(.wide)) }) }
         let reply = SiriReply.taskAdded(title: title, project: result.name, open: result.open, due: when ?? day, tr: { $0.tr })
         return .result(dialog: "\(reply)")
+    }
+}
+
+/// Кнопка «Действие» и «Привет, Siri, запиши в СтройПлан 3D» → «Что записать?» → «купить ещё два мешка клея» → «Записала. В списке:
+/// Клей — 2 мешка». Работает и на заблокированном iPhone: только добавляет своё, ничего из объекта не читает и денег не тратит.
+struct TellNikaIntent: AppIntent {
+    static let title: LocalizedStringResource = "Записать Нике"
+    static let description = IntentDescription("Скажите — запишет задачу, покупку, замечание или заметку в открытый объект. Работает и на заблокированном iPhone.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+
+    @Parameter(title: "Что записать", requestValueDialog: "Что записать?") var words: String
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let store = SmetaIntentStore.store()
+        let male = HumanVoice.voiceSetting == "male"
+        guard let heard = NikaPocket.read(words, context: SiriAssistant.context(store, said: words)) else { throw $words.needsValueError("Что записать?") }
+        // Объект не спрашиваем: руки заняты. Пишем в открытый, а нет его — в работы без объекта, их видно в «Объектах».
+        let id = store.activeProjectID ?? AppStore.looseWorkID
+        let reply = SmetaIntentStore.within(id, store: store) { Self.write(heard, store: store, male: male) }
+        store.track("siri_tell")
+        return .result(dialog: "\(reply)")
+    }
+
+    @MainActor private static func write(_ heard: NikaPocket, store: AppStore, male: Bool) -> String {
+        let project = store.activeProjectID
+        if case .deed(let deed) = heard, case .go(let exact, _) = NikaDesk.ready(deed, store: store), let done = NikaDesk.perform(exact, store: store) {
+            NikaDesk.installJournalUndo()
+            AIActionLog.shared.record(source: .voice, tool: "nika." + NikaDesk.name(exact), title: done.title, said: "", project: project, undo: NikaDesk.journal(done.undo, project: project))
+            return done.title
+        }
+        let text: String, money: Bool
+        switch heard {
+        case .note(let words, let spent): (text, money) = (words, spent)
+        // Замечание без объекта и подобное: слова всё равно остаются.
+        case .deed(let deed): (text, money) = (deed.words, false)
+        }
+        store.addDiary(text)
+        guard money else { return String(format: (male ? "Записал в дневник: %@" : "Записала в дневник: %@").tr, text) }
+        return (male ? "Записал в дневник. Трату подтвердите в приложении." : "Записала в дневник. Трату подтвердите в приложении.").tr
     }
 }
 
@@ -667,6 +706,11 @@ struct OpenProjectIntent: AppIntent {
 
 struct SmetaProShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        // Первой: её ставят на кнопку «Действие».
+        AppShortcut(intent: TellNikaIntent(), phrases: [
+            "Запиши в \(.applicationName)",
+            "Запомни в \(.applicationName)"
+        ], shortTitle: "Записать Нике", systemImageName: "mic.badge.plus")
         AppShortcut(intent: AskAssistantIntent(), phrases: [
             "Спроси \(.applicationName)",
             "Попроси \(.applicationName)",
@@ -703,10 +747,6 @@ struct SmetaProShortcuts: AppShortcutsProvider {
             "Открой смету в \(.applicationName)",
             "Смета в \(.applicationName)"
         ], shortTitle: "Смета", systemImageName: "doc.text.fill")
-        AppShortcut(intent: OpenDemoHouseIntent(), phrases: [
-            "Покажи дом в соснах в \(.applicationName)",
-            "Дом в соснах в \(.applicationName)"
-        ], shortTitle: "Дом в соснах", systemImageName: "house.lodge.fill")
         AppShortcut(intent: OpenShoppingListIntent(), phrases: [
             "Покажи закупку в \(.applicationName)",
             "Список покупок в \(.applicationName)"
@@ -941,7 +981,7 @@ struct SmetaSiriGuideView: View {
             GradientIconTile("hand.tap.fill", palette: .slate, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Кнопка действия").font(.headline).foregroundStyle(Theme.ink)
-                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Поговорить с Никой». Одно нажатие — и можно говорить.")
+                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Записать Нике». Зажали, сказали — записано, даже если iPhone заблокирован.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -963,6 +1003,8 @@ private struct SmetaSiriPhrase: Identifiable {
     let detail: String
 
     static let all: [SmetaSiriPhrase] = [
+        SmetaSiriPhrase(id: "tell", symbol: "mic.badge.plus", palette: .violet, phrase: "Запиши в %@",
+                        detail: "Задача, покупка или заметка. Работает и на заблокированном iPhone"),
         SmetaSiriPhrase(id: "ask", symbol: "sparkles", palette: .violet, phrase: "Спроси %@",
                         detail: "Siri спросит, что сделать: «посчитай ламинат на 20 метров», «сколько я потратил на отделку»"),
         SmetaSiriPhrase(id: "expense", symbol: "rublesign.circle.fill", palette: .green, phrase: "Добавь трату в %@",
@@ -977,8 +1019,6 @@ private struct SmetaSiriPhrase: Identifiable {
                         detail: "Сразу камера — план комнаты за 2 минуты"),
         SmetaSiriPhrase(id: "estimate", symbol: "doc.text.fill", palette: .orange, phrase: "Открой смету в %@",
                         detail: "Работы и материалы по комнатам"),
-        SmetaSiriPhrase(id: "demo", symbol: "house.lodge.fill", palette: .green, phrase: "Покажи дом в соснах в %@",
-                        detail: "Вилла в 3D: прогулка, мебель, отделка и смета"),
         SmetaSiriPhrase(id: "shopping", symbol: "cart.fill", palette: .pink, phrase: "Покажи закупку в %@",
                         detail: "Все материалы одним списком")
     ]

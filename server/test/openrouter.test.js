@@ -28,6 +28,9 @@ function fakeOpenRouter() {
     if (body.response_format?.type === 'json_schema' && body.response_format.json_schema.name === 'loose_only') {
       res.writeHead(400); res.end(JSON.stringify({ error: { code: 400, message: 'schema not supported' } })); return;
     }
+    if (body.response_format && text === 'LONG') {
+      res.end(JSON.stringify({ model: body.model, choices: [{ finish_reason: 'length', message: { content: '{"lines":[{"name":"Стяжка"},{"name":"Штукатурка"},{"na' } }] })); return;
+    }
     if (body.response_format) {
       res.end(JSON.stringify({ model: body.model, choices: [{ finish_reason: 'stop', message: { content: '```json\n{"title":"Студия","items":[{"name":"Диван"}]}\n```' } }] }));
       return;
@@ -109,6 +112,12 @@ test('OpenRouter through the server', async (t) => {
   assert.equal(call.body.response_format.json_schema.strict, true);
   assert.equal(call.body.response_format.json_schema.schema.properties.items.items.additionalProperties, false);
   assert.equal(call.body.max_tokens, 32000, 'reply budget on top of the reasoning');
+
+  // The answer hit the length limit: what arrived is kept, and the app is told that the tail is lost.
+  assert.equal(r.json.truncated, undefined);
+  r = await (await post('/v1/ai/json', { name: 'quote', schema, messages: [{ role: 'user', text: 'LONG' }] })).json();
+  assert.equal(r.json.truncated, true);
+  assert.deepEqual(r.json.lines.slice(0, 2).map((x) => x.name), ['Стяжка', 'Штукатурка']);
 
   // A route that rejects the schema: plain JSON is asked and repaired.
   r = await (await post('/v1/ai/json', { name: 'loose_only', schema, messages: [{ role: 'user', text: 'план' }] })).json();

@@ -159,7 +159,7 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
     /// В закупке уже есть позиция с таким названием (затирка, клей, грунт) из другого источника.
     static func already(_ name: String, store: AppStore, except key: String) -> Bool {
         let projectKey = (store.activeProjectID ?? AppStore.looseWorkID).uuidString
-        guard let list = ShoppingListStore().load(projectKey) else { return false }
+        guard let list = ShoppingListStore().current(projectKey) else { return false }
         let wanted = name.tr.lowercased()
         return list.items.contains { item in
             item.name.lowercased().contains(wanted) && item.contributions.keys.contains { $0 != key }
@@ -294,7 +294,7 @@ struct WallMaterialView: View {
                 .maketDisabled(selected == nil ? "Выберите материал." : nil, dims: false)
         }
         .onAppear { mine.adoptWallPhotos() }
-        .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) { material in selected = WallMaterial(material) } }
+        .sheet(isPresented: $adding) { AddOwnSheet(start: .wall) { result in if case .material(let material, _) = result { selected = WallMaterial(material) } } }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .sheet(item: $applying) { material in
@@ -547,7 +547,7 @@ struct WallMaterialApplySheet: View {
             Button(ask.button(.add)) { apply(.add) }
             Button(ask.button(.replace)) { apply(.replace) }
         }
-        .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(material.packPrice)) } }
+        .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(min(material.packPrice, 999_999_999))) } }
         .sheet(isPresented: $areaSheet) {
             MaketNumberSheet(title: "Площадь".tr, hint: "сколько закрыть материалом", initial: area, unit: "м²") { value in
                 guard value > 0, value < 500 else { return false }

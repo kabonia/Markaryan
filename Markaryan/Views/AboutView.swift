@@ -1,4 +1,3 @@
-import StoreKit
 import SwiftUI
 
 // MARK: - «О приложении»: версия, отправить другу, оценить, как хранятся данные; в самом низу — скорость и служебное
@@ -7,7 +6,6 @@ import SwiftUI
 
 struct AboutAppView: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.requestReview) private var requestReview
     @AppStorage("developerTools") private var developerTools = false
     @State private var taps = 0
 
@@ -20,7 +18,10 @@ struct AboutAppView: View {
                         MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить другу", detail: AppLink.store == nil ? "короткое сообщение о приложении" : "короткое сообщение со ссылкой", separator: true, clip: "send")
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
-                    MaketActionRow(symbol: "star.fill", title: "Оценить приложение", detail: "в App Store", separator: true) { requestReview() }
+                    // Окно с отзывом: просьбу изнутри приложения iOS показывает три раза в год, а кнопка должна работать всегда.
+                    if let store = AppLink.store, let review = URL(string: store.absoluteString + "?action=write-review") {
+                        MaketActionRow(symbol: "star.fill", title: "Оценить приложение", detail: "в App Store", separator: true) { UIApplication.shared.open(review) }
+                    }
                     NavigationLink { DataFactsView() } label: {
                         MaketActionRowLabel(symbol: "lock.fill", title: "Как хранятся данные", detail: "что на iPhone, что на сервере", separator: true, clip: "shield")
                     }

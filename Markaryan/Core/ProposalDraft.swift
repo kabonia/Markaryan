@@ -189,18 +189,16 @@ extension ProposalRecord {
     /// меняя, — та же запись; поменяли и выдали под тем же номером — новая, `ProposalHistoryStore.add` уберёт прежнюю.
     static func issued(_ form: ProposalForm, pdf: URL? = nil, table: URL? = nil, before records: [ProposalRecord], date: Date = Date()) -> ProposalRecord {
         let number = form.details.number.trimmed
-        var draft = ProposalDraft(form.details, form.edits, of: form.result, next: "")
-        draft.base = form.result
-        let bytes = ProposalDraftStore.data(draft)
         var record = ProposalRecord(number: number, date: date, estimateTitle: form.result.title, customer: form.details.customer,
                                     total: form.current.totals.typical.total)
         // Изменили выданное — смета та же, что была у него.
         let origin = records.first { form.key.hasSuffix($0.id.uuidString) }
         record.source = ProposalDraftStore.isIssued(form.key) ? origin?.source : form.key
-        if let same = records.first(where: { $0.number == number }), let bytes, same.draftURL.flatMap({ try? Data(contentsOf: $0) }) == bytes {
+        if let same = Self.same(form, in: records) {
             record.id = same.id
             (record.pdfFile, record.tableFile, record.draftFile) = (same.pdfFile, same.tableFile, same.draftFile)
-        } else if let bytes {
+            (record.link, record.signs, record.answer) = (same.link, same.signs, same.answer)
+        } else if let bytes = Self.bytes(form) {
             record.draftFile = keep(bytes, number: number, ext: "json")
         }
         if let pdf, let file = keepPDF(pdf, number: number) { record.pdfFile = file }
@@ -208,10 +206,57 @@ extension ProposalRecord {
         return record
     }
 
+    /// Правки вместе со сметой: по ним видно, что предложение не меняли, и из них же его меняют.
+    private static func bytes(_ form: ProposalForm) -> Data? {
+        var draft = ProposalDraft(form.details, form.edits, of: form.result, next: "")
+        draft.base = form.result
+        return ProposalDraftStore.data(draft)
+    }
+
+    /// Запись о том же самом предложении: под этим номером и без единой правки.
+    static func same(_ form: ProposalForm, in records: [ProposalRecord]) -> ProposalRecord? {
+        guard let was = records.first(where: { $0.number == form.details.number.trimmed }), let bytes = bytes(form),
+              was.draftURL.flatMap({ try? Data(contentsOf: $0) }) == bytes else { return nil }
+        return was
+    }
+
+    /// Заказчик подписал: на странице или на этом iPhone.
+    var isSigned: Bool { signs?.client != nil || link?.state.signed != nil }
+
+    /// Под каким номером выдать файл. Подписанное и то, что заказчик ещё открывает по ссылке, изменённое не заменяет: ему — следующий.
+    static func number(for form: ProposalForm, in records: [ProposalRecord], next: String) -> String {
+        let number = form.details.number.trimmed
+        guard let was = records.first(where: { $0.number == number }), was.isSigned || was.link?.isOver() == false else { return number }
+        return same(form, in: records) == nil ? next : number
+    }
+
+    /// Страница под этим номером: та же, если на ней всё то же самое, или новая вместо прежней (`instead` пора закрыть). Подписанное
+    /// остаётся как есть — новая уходит под следующим номером.
+    enum Page: Equatable { case same(ProposalLink), new(number: String, instead: ProposalLink?) }
+
+    static func page(_ number: String, mark: String, in records: [ProposalRecord], next: String) -> Page {
+        guard let was = records.first(where: { $0.number == number }) else { return .new(number: number, instead: nil) }
+        let link = was.link.flatMap { $0.isOver() ? nil : $0 }
+        if let link, link.mark == mark, link.state.signed != nil || link.validTo.map({ $0 > Date() }) ?? true { return .same(link) }
+        return was.isSigned ? .new(number: next, instead: nil) : .new(number: number, instead: link)
+    }
+
     /// Чем изменить: правки и смета, по которой выдали. Старая запись — nil, у неё только PDF.
     var draft: ProposalDraft? {
         guard let url = draftURL, let data = try? Data(contentsOf: url), let draft = try? JSONDecoder().decode(ProposalDraft.self, from: data) else { return nil }
         return draft.base == nil ? nil : draft
+    }
+
+    /// Смета, которую подписал заказчик: с правками и ценами выбранного варианта.
+    func signedPaper(_ tier: ProposalTier? = nil) -> (result: DocEstimateResult, details: ProposalDetails)? {
+        guard let draft, let base = draft.base else { return nil }
+        var result = draft.edits(on: base).edits.applied(to: base), details = draft.details
+        details.number = number
+        if let tier {
+            result = ProposalTiers.apply(tier, to: result)
+            result.title += " (" + tier.title + ")"
+        }
+        return (result, details)
     }
 
     /// «Изменить и выдать новое» и «Сделать копию» (без заказчика): номер — следующий.

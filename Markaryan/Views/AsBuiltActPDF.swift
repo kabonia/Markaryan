@@ -45,8 +45,7 @@ enum AsBuiltActPDF {
             var meta = [String(format: "Помещение: %@".tr, design.name),
                         String(format: "Дата обмера: %@".tr, df.string(from: date))]
             if let asBuiltName, !asBuiltName.isEmpty { meta.append(String(format: "Скан: %@".tr, asBuiltName)) }
-            meta.append(String(format: "Площадь по проекту: %@ м², высота %@ м".tr,
-                               AsBuiltText.number(design.area, 1), AsBuiltText.number(design.ceilingHeight, 2)))
+            meta.append(String(format: "Площадь по проекту: %@, высота %@".tr, Units.area(design.area), Units.length(design.ceilingHeight)))
             for line in meta {
                 y += draw(line, at: CGPoint(x: margin, y: y), width: width, font: .systemFont(ofSize: 10), color: .darkGray) + 2
             }

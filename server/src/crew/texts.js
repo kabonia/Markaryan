@@ -1,8 +1,16 @@
 // Слова страницы мастера (crew-page.js) на четырёх языках приложения. Их читает человек на стройке, для которого язык
 // может быть не родным: коротко, одно действие — одно слово, без «загрузите», «произошла ошибка» и канцелярита.
 // %s — подстановка.
+import { APP } from '../page-kit.js';
 
 const ru = {
+  todayJobs: 'Сегодня',
+  nextJobs: 'Дальше',
+  doneShoot: 'Готово, снять фото',
+  sameSpot: 'Так было. Снимите с того же места.',
+  language: 'Язык',
+  changing: 'Переводим…',
+  noLanguage: 'Сейчас не переводится. Попробуйте позже.',
   you: 'Вы: %s',
   works: 'Ваши работы',
   worksNone: 'Работ пока нет. Хозяин добавит, и они появятся здесь.',
@@ -56,7 +64,7 @@ const ru = {
   rooms: 'Комнаты',
   materials: 'Материалы',
   privacy: 'Фото и сообщения видит только хозяин. Мы удаляем фото с сервера через %s дней после того, как он их получил.',
-  madeWith: 'СтройПлан 3D',
+  madeWith: APP.ru,
   close: 'Закрыть',
   remove: 'Убрать фото',
   openPhoto: 'Открыть фото',
@@ -79,6 +87,13 @@ const ru = {
 };
 
 const en = {
+  todayJobs: 'Today',
+  nextJobs: 'Next',
+  doneShoot: 'Done, take a photo',
+  sameSpot: 'This is how it was. Shoot from the same spot.',
+  language: 'Language',
+  changing: 'Translating…',
+  noLanguage: 'Translation is not working right now. Try later.',
   you: 'You: %s',
   works: 'Your jobs',
   worksNone: 'No jobs yet. When the owner adds them, they show up here.',
@@ -132,7 +147,7 @@ const en = {
   rooms: 'Rooms',
   materials: 'Materials',
   privacy: 'Only the owner sees your photos and messages. We delete the photos from the server %s days after the owner gets them.',
-  madeWith: 'BuildPlan 3D',
+  madeWith: APP.en,
   close: 'Close',
   remove: 'Remove photo',
   openPhoto: 'Open photo',
@@ -155,6 +170,13 @@ const en = {
 };
 
 const es = {
+  todayJobs: 'Hoy',
+  nextJobs: 'Después',
+  doneShoot: 'Listo, hacer foto',
+  sameSpot: 'Así estaba. Haga la foto desde el mismo sitio.',
+  language: 'Idioma',
+  changing: 'Traduciendo…',
+  noLanguage: 'Ahora no se puede traducir. Inténtelo más tarde.',
   you: 'Usted: %s',
   works: 'Sus trabajos',
   worksNone: 'Todavía no hay trabajos. Cuando el propietario los añada, aparecerán aquí.',
@@ -208,7 +230,7 @@ const es = {
   rooms: 'Habitaciones',
   materials: 'Materiales',
   privacy: 'Solo el propietario ve sus fotos y mensajes. Borramos las fotos del servidor %s días después de que él las reciba.',
-  madeWith: 'BuildPlan 3D',
+  madeWith: APP.es,
   close: 'Cerrar',
   remove: 'Quitar foto',
   openPhoto: 'Abrir foto',
@@ -231,6 +253,13 @@ const es = {
 };
 
 const zh = {
+  todayJobs: '今天',
+  nextJobs: '接下来',
+  doneShoot: '完成，拍照',
+  sameSpot: '原来是这样。请在同一位置拍摄。',
+  language: '语言',
+  changing: '正在翻译…',
+  noLanguage: '现在无法翻译，请稍后再试。',
   you: '您：%s',
   works: '您的工作',
   worksNone: '还没有工作。业主添加后会显示在这里。',
@@ -284,7 +313,7 @@ const zh = {
   rooms: '房间',
   materials: '材料',
   privacy: '只有业主能看到照片和消息。业主收到照片 %s 天后，我们会从服务器删除照片。',
-  madeWith: 'BuildPlan 3D',
+  madeWith: APP.zh,
   close: '关闭',
   remove: '删除照片',
   openPhoto: '打开照片',

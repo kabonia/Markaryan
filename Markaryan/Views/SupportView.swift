@@ -86,7 +86,7 @@ private struct HelpScreen: View {
         .modifier(HelpLessonCover(lesson: $lesson))
         .sheet(isPresented: $scanHelp) { ScanGuideHelpSheet(kind: .room, hasLiDAR: RoomScanView.lidarAvailable) }
         .sheet(isPresented: $overview) { FeatureIntroSheet(intro: .home) }
-        .fullScreenCover(isPresented: $greeting) { MaketOnboardingView { greeting = false }.environmentObject(store) }
+        .fullScreenCover(isPresented: $greeting) { MaketOnboardingView(again: true) { greeting = false }.environmentObject(store) }
     }
 
     // MARK: Нике
@@ -103,7 +103,7 @@ private struct HelpScreen: View {
     private func troubles(_ reader: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Что‑то не так?")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isBig ? 1 : 2), spacing: 10) {
                 trouble("refund", "creditcard", "Списались кредиты", reader)
                 trouble("scan", "viewfinder", "Не работает скан", reader)
                 trouble("price", "tag", "Что сколько стоит", reader)
@@ -569,9 +569,12 @@ struct SupportComposeView: View {
         .windowBar("Отмена", shown: sheet) { if hasDraft { confirmDiscard = true } else { dismiss() } }
         .helperScreen("Написать нам")
         .onChange(of: pickerItem) { _, item in
-            Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
+            Task { if let data = await item?.seenByNika() { attach(UIImage(data: data)) } }
         }
-        .onAppear { support.error = nil }
+        .onAppear {
+            support.error = nil
+            if !sheet, photo == nil { photo = SupportDraft.photo() }
+        }
         .onDisappear { keep() }
         .onChange(of: text) { keep() }
         .task { if billing.me == nil { await billing.refreshBalance() } }
@@ -625,7 +628,7 @@ struct SupportComposeView: View {
         HStack {
             Image(uiImage: photo).resizable().scaledToFit().frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             Spacer()
-            Button(role: .destructive) { self.photo = nil; pickerItem = nil } label: { Image(systemName: "trash").tapArea(12) }
+            Button(role: .destructive) { attach(nil); pickerItem = nil } label: { Image(systemName: "trash").tapArea(12) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text("Убрать снимок"))
         }
@@ -664,6 +667,11 @@ struct SupportComposeView: View {
         SupportDraft.keep(typed.isEmpty ? nil : SupportDraft(topic: topic, feature: feature, text: text))
     }
 
+    private func attach(_ image: UIImage?) {
+        photo = image
+        if !sheet { SupportDraft.keep(photo: image) }
+    }
+
     private func send() async {
         guard !sending, ready else { return }
         sending = true
@@ -672,7 +680,7 @@ struct SupportComposeView: View {
                                           contact: contact.trimmingCharacters(in: .whitespacesAndNewlines), photo: photo, screen: screen)
         guard let ticket else { Haptics.warning(); return }
         Haptics.success()
-        if !sheet { SupportDraft.keep(nil) }
+        if !sheet { SupportDraft.keep(nil); SupportDraft.keep(photo: nil) }
         // Из чата — обращение покажет он сам; иначе переписка открывается здесь же.
         if let onSent { onSent(ticket); dismiss() } else { withAnimation(.snappy) { sent = ticket.id } }
     }
@@ -713,13 +721,20 @@ struct SupportTicketView: View {
         .helperScreen("Написать нам")
         .holdsScreen(sending)
         .onChange(of: pickerItem) { _, item in
-            Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
+            Task { if let data = await item?.seenByNika() { attach(UIImage(data: data)) } }
         }
+        // Недописанный ответ ждёт: ушли назад или по уведомлению — текст и снимок на месте.
+        .onChange(of: text) { _, now in SupportDraft.keep(reply: now, ticketID) }
         .onChange(of: ticket) { _, t in
             if let t { support.markSeen(t) }
             rated = UserDefaults.standard.bool(forKey: rateKey)
         }
-        .onAppear { support.error = nil; rated = UserDefaults.standard.bool(forKey: rateKey) }
+        .onAppear {
+            support.error = nil
+            rated = UserDefaults.standard.bool(forKey: rateKey)
+            if text.isEmpty { text = SupportDraft.reply(ticketID) }
+            if photo == nil { photo = SupportDraft.photo(ticketID) }
+        }
         .task(id: phase) {
             guard phase == .active else { return }
             if let ticket { support.markSeen(ticket) } else { await support.refresh(); looked = true }
@@ -788,7 +803,7 @@ struct SupportTicketView: View {
                     Image(uiImage: photo).resizable().scaledToFill().frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Text("Снимок приложен").font(.subheadline).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Убрать") { self.photo = nil; pickerItem = nil }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                    Button("Убрать") { attach(nil); pickerItem = nil }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             HStack(alignment: .bottom, spacing: 8) {
@@ -812,6 +827,11 @@ struct SupportTicketView: View {
         }
         .padding(12).background(Theme.panel)
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    }
+
+    private func attach(_ image: UIImage?) {
+        photo = image
+        SupportDraft.keep(photo: image, ticketID)
     }
 
     private var canSend: Bool { !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -841,7 +861,7 @@ struct SupportTicketView: View {
         sending = true
         defer { sending = false }
         guard await support.reply(ticket, text: message, photo: words == nil ? photo : nil) else { Haptics.warning(); return false }
-        if words == nil { text = ""; photo = nil; pickerItem = nil }
+        if words == nil { text = ""; attach(nil); pickerItem = nil }
         return true
     }
 }

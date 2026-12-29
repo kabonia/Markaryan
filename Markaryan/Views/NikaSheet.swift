@@ -137,7 +137,7 @@ private struct NikaChatHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if !type.isAccessibilitySize { NikaOrb(size: 36, isOff: consent.record?.granted == false) }
+            if !type.isBig { NikaOrb(size: 36, isOff: consent.record?.granted == false) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: memory.name)
                     .maketFont(18, .semibold, relativeTo: .headline)
@@ -325,6 +325,7 @@ private struct NikaTalk: View {
     @ViewBuilder private var status: some View {
         let line = model.line, words = line.text { $0.tr }
         if model.showsPlan { NikaPlanCard() }
+        if model.stage.ask == nil { NikaMadeList(onSheet: true) }
         if !line.buttons.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 if model.stage.ask == nil {
@@ -546,7 +547,8 @@ private struct NikaComposer: View {
             .foregroundStyle(Theme.ink)
             .focused($focused)
             .submitLabel(.send)
-            .onSubmit(send)
+            // Вопрос с фото платный: его отправляет своя кнопка с ценой.
+            .submits($draft.text) { if draft.photo == nil { send() } }
             .padding(.horizontal, 18)
             .padding(.vertical, 13)
             .frame(minHeight: 52)

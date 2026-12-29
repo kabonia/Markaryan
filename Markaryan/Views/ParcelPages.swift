@@ -27,7 +27,7 @@ struct ParcelGapsPage: View {
                 }
                 coverage
                 MaketActionGroup {
-                    MaketActionRow(symbol: "rectangle.split.3x1", title: words.fence(plan), detail: plan.perimeter > 200 ? "посчитать цену — за раз до 200 м" : "посчитать столбы, листы и цену", clip: "metal", action: fence)
+                    MaketActionRow(symbol: "rectangle.split.3x1", title: words.fence(plan), detail: plan.perimeter > MetalParams.longestFence ? "посчитать цену — за раз до 1000 м" : "посчитать столбы, листы и цену", clip: "metal", action: fence)
                 }
                 ParcelLawCard(parcel: parcel, change: facts)
                 VStack(alignment: .leading, spacing: 4) {
@@ -278,8 +278,8 @@ struct ParcelKindsSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                WindowHeader(title: "Что добавить?", note: "Встанет туда, где можно. Потом подвинете пальцем.")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 8) {
+                WindowHeader(title: "Что добавить?", note: "Встанет туда, где лучше, и скажем почему. Потом подвинете пальцем.")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isBig ? 2 : 3), spacing: 8) {
                     ForEach(Self.order, id: \.self) { kind in
                         Button { Haptics.tap(); choose(kind) } label: { tile(kind) }.buttonStyle(PressScaleStyle(scale: 0.96))
                     }

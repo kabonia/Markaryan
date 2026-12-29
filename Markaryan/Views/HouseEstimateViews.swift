@@ -82,6 +82,8 @@ struct HouseEstimateParamsView: View {
     @State private var showQuote = false
     /// На точный расчёт не хватает кредитов: рядом с ошибкой — «Пополнить».
     @State private var needsTopUp = false
+    /// Когда начинаем строить: от этого дня считаются платежи по месяцам.
+    @State private var start = Date()
     @FocusState private var focused: String?
 
     init(prefill: HouseParams? = nil, house: String? = nil, date: Date? = nil, from saveID: String? = nil) {
@@ -96,18 +98,13 @@ struct HouseEstimateParamsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                LiveSum(live: live, area: p.area + p.basementArea, note: String(format: "%@ внутри".tr, Units.area(p.area + p.basementArea, digits: 0)))
-                BuildSketchView(sketch: p.sketch, wall: p.wallTint, roof: p.roofTint, height: 244)
+                HouseGrowth(params: p, live: live, dayRate: store.masterDayRate)
                 if let date { measuredNote(date) }
                 sizeRulers
-                LiveSections(live: live)
+                HouseWallChoice(params: $p, live: live, dayRate: store.masterDayRate) { $0.payload(city: store.priceCity.city, region: store.userRegion) }
+                if let timeline = liveTimeline { MoneyTimelineCard(timeline: timeline) { start = $0 } }
                 PriceCityRow()
                 heightsCard
-                ParamCard("Стены", icon: "square.grid.3x3.fill") {
-                    OptionChips(HouseOptions.walls, selection: Binding(get: { p.walls }, set: { p.walls = $0; p.wallThick = 0 }))
-                    OptionChips((HouseOptions.thickness[p.walls] ?? []).map { (String($0), String(format: "%lld мм".tr, $0)) },
-                                selection: Binding(get: { String(p.thickness) }, set: { p.wallThick = Int($0) ?? 0 }), title: "Толщина стены")
-                }
                 ParamCard("Отделка", icon: "paintbrush.pointed.fill") {
                     OptionChips(HouseOptions.finish, selection: $p.finish)
                     note(HouseOptions.finishNote[p.finish] ?? "")
@@ -139,6 +136,12 @@ struct HouseEstimateParamsView: View {
             Button("Сделать") { Task { await confirmAI() } }
             Button("Отмена", role: .cancel) { aiQuote = nil }
         } message: { Text(quoteMessage) }
+    }
+
+    /// «Сколько нужно сейчас» — по той же сумме, что на экране.
+    private var liveTimeline: MoneyTimeline? {
+        guard let result = live.result, !live.stale else { return nil }
+        return MoneyTimeline(result.buildStages(dayRate: store.masterDayRate), start: start)
     }
 
     // MARK: Анкета
@@ -271,8 +274,8 @@ struct HouseEstimateParamsView: View {
     }
 
     private var areaLine: String {
-        var line = String(format: "Площадь дома %@ м² · на участке займёт %@ м²".tr, CalculationEngine.format(p.area), CalculationEngine.format(p.length * p.width))
-        if p.basement { line += " · " + String(format: "цоколь %@ м²".tr, CalculationEngine.format(p.basementArea)) }
+        var line = String(format: "Площадь дома %@ · на участке займёт %@".tr, Units.area(p.area), Units.area(p.length * p.width))
+        if p.basement { line += " · " + String(format: "цоколь %@".tr, Units.area(p.basementArea)) }
         return line
     }
 
@@ -387,7 +390,7 @@ struct HouseEstimateParamsView: View {
         focused = nil; error = nil; needsTopUp = false
         do {
             switch try await DocEstimateCenter.shared.quote(title: aiTitle, city: store.priceCity.city, text: p.description, docs: [], options: aiOptions) {
-            case .quoted(let id, let quote):
+            case .quoted(let id, let quote, _):
                 aiQuote = (id, quote)
                 showQuote = true
             case .started:

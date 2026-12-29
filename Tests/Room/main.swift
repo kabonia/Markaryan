@@ -246,6 +246,25 @@ made.proposals.append(loft)
 same(made.keepingArrived(in: base.choosing(warm.id), arrived: []).proposals.map(\.id), [light.id, warm.id, loft.id], "Новый вариант студии — последний, он и выбран")
 same(base.keepingArrived(in: base, arrived: []).proposals.map(\.id), base.proposals.map(\.id), "Ничего не пришло — всё как было")
 
+// Перекрасили стену на прогулке: там спальня сдвинута и повёрнута вместе с квартирой, а мебель в самой комнате — на своих местах.
+var walkFlat = Apartment(id: UUID(), name: "Квартира", rooms: [
+    room("Зал", [(0, 0), (6, 0), (6, 4), (0, 4)]),
+    room("Спальня", [(0, 0), (3, 0), (3, 4), (0, 4)], objects: [PlanObject(name: "Кровать", center: p(1, 3), width: 1.6, depth: 2, rotation: 0)])
+])
+walkFlat.rooms[1].placement = PlanPlacement(x: 9.2, y: 0.5, rotation: .pi / 2)
+var painted = design("Мой дизайн", "", made: 9)
+painted.furniture = walkFlat.layout.rooms[1].plan.scannedFurniture
+painted.walls.color = "#AABBCC"; painted.floor.color = "#112233"
+var repainted = walkFlat.rooms[1]
+check(!repainted.contains(p(painted.furniture[0].x, painted.furniture[0].y)), "На прогулке кровать — в осях квартиры")
+repainted.repaint(\.walls, as: painted)
+let ownLook = repainted.proposals[0]
+check(ownLook.id == painted.id && ownLook.furniture.count == 1 && repainted.contains(p(ownLook.furniture[0].x, ownLook.furniture[0].y)), "Кровать осталась в комнате")
+check(ownLook.walls.color == "#AABBCC" && ownLook.floor.color.isEmpty, "Записали стены, а не пол, который примерил гость")
+repainted.proposals.append(loft)
+repainted.repaint(\.floor, as: painted)
+check(repainted.proposals.map(\.id) == [painted.id, loft.id] && repainted.proposals[0].floor.color == "#112233", "Второй раз — тот же вариант, пришедший дизайн выбран")
+
 // Комнату правили на двух телефонах: победила более поздняя правка, но вариант, которого она не знала, остаётся.
 func joined(_ winner: [DesignProposal], _ other: [DesignProposal], mine: [DesignProposal] = [], buried: Set<UUID> = []) -> FloorPlan {
     var a = living, b = living, c = living
@@ -307,6 +326,17 @@ same(RoomStep.next(planned), .photo(before: false), "Начали — дальш
 var bareRoom = RoomFacts()
 bareRoom.skipsDesign = true
 same(RoomStep.next(bareRoom), .estimate, "Дизайн отметили ненужным — не предлагаем")
+same(RoomStep.state(bareRoom), "Комната снята", "…и готовым не называем")
+var skipsAll = bareRoom
+skipsAll.skipsEstimate = true
+same(RoomStep.next(skipsAll), .addWork, "Смета не нужна — дальше работы")
+same(RoomStep.state(skipsAll), "Комната снята", "…а не «Смета посчитана»")
+skipsAll.variants = 1
+same(RoomStep.state(skipsAll), "Дизайн готов", "Дизайн есть, сметы нет")
+let someRoom = UUID()
+same(RoomStep.estimate.place(someRoom), .estimate, "Смета у объекта одна")
+same(RoomStep.design.place(someRoom), .room(someRoom, .design), "Дизайн — в комнате")
+check(!RoomStep.addWork.leads && !RoomStep.accepted.leads && RoomStep.design.leads, "Записать работы — дело объекта")
 bareRoom.hasEstimate = true
 same(RoomStep.next(bareRoom), .addWork, "…и дальше обычным путём")
 bareRoom.designing = true
@@ -775,12 +805,27 @@ plainTape.measure = nil
 same(plainTape.joining(taped, mine: plainTape) { _ in true }.measure, taped.measure, "Прежняя версия приложения сохранила комнату — обмер вернулся")
 check(plainTape.joining(plainTape, mine: plainTape) { _ in true }.measure == nil, "Записи нет ни у кого")
 
+// Записи рулеткой: складываются с двух телефонов, удалённая не возвращается, пересъёмка их не теряет.
+func jot(_ title: String, _ length: Double, _ made: Double) -> RoomMeasure.Note { RoomMeasure.Note(title: title, length: length, date: day(made)) }
+var hisJot = beforeTape, herJot = beforeTape
+let closet = jot("Ниша под шкаф", 1.84, 1), sill = jot("Подоконник", 0.9, 2), pipe = jot("Труба", 0.12, 3)
+hisJot.measure?.notes = [closet, sill]
+herJot.measure?.notes = [closet, pipe]
+hisJot.measure?.drop(closet.id)
+same(hisJot.joining(herJot, mine: hisJot) { _ in true }.measure?.notes.map(\.title), ["Подоконник", "Труба"], "Записи складываются, удалённая не возвращается")
+same(herJot.joining(hisJot, mine: herJot) { _ in true }.measure?.notes.map(\.title), ["Подоконник", "Труба"], "И с другой стороны — так же")
+hisJot.measure?.restore(closet)
+check(hisJot.measure?.gone == nil && hisJot.measure?.notes.map(\.title) == ["Ниша под шкаф", "Подоконник"], "Отменили удаление")
+
 // Пересняли, и камера начала с другой стены: точность новой съёмки, а сверенная после неё стена осталась той же стеной.
 var lidar = room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], source: .lidar)
 lidar.floorPolygon = [p(4, 3), p(0, 3), p(0, 0), p(4, 0)]
 lidar.measure = RoomMeasure(method: "scan", checks: [tape(2, 4, 6)])
 let measuredAgain = retake(lidar, over: taped)
 same(measuredAgain.measure?.method, "scan", "Переснять — способ новый")
+var jotted = taped
+jotted.measure?.notes = [closet]
+same(retake(lidar, over: jotted).measure?.notes, [closet], "Переснять — записанные размеры остались")
 same(measuredAgain.measure?.checks.map(\.wall), [0], "Сверка — у «Стены А», прежних сверок нет")
 check(retake(room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], source: .lidar), over: taped).measure == nil, "У новой съёмки записи нет — прежняя к ней не относится")
 
@@ -791,21 +836,6 @@ let plainRoom = try JSONDecoder().decode(FloorPlan.self, from: JSONSerialization
 check(plainRoom.measure == nil && plainRoom.name == "По фото", "Старая комната читается, способ не записан")
 formerRoom["measure"] = "ой"
 check((try? JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: formerRoom)))?.name == "По фото", "Непонятный обмер не роняет комнату")
-
-// MARK: Вкладка «Дизайн»: какая комната показана
-
-let earlier = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 1), later = inFlat(room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 2)
-same(DesignTab.choices([earlier, later]), [.room(earlier.id), .room(later.id), .whole], "Комнаты, последней — вся квартира")
-var separate = later
-separate.apartmentID = nil
-same(DesignTab.choices([earlier, separate]).last, .whole, "Комнаты сняты по одной — квартира всё равно есть")
-same(DesignTab.choices([earlier]), [.room(earlier.id)], "Одна комната — ещё не квартира")
-for choice in DesignTab.choices([earlier, later]) { same(DesignTab.chosen(saved: choice.key, plans: [earlier, later]), choice, "То, что смотрели в прошлый раз") }
-same(DesignTab.chosen(saved: "room:" + UUID().uuidString, plans: [earlier, later]), .room(later.id), "Её нет — где работали последней")
-var worked = earlier
-worked.proposals = [design("Поздний", "", made: 9)]
-same(DesignTab.chosen(saved: "", plans: [worked, later]), .room(earlier.id), "Новый дизайн — тоже работа")
-check(DesignTab.chosen(saved: "", plans: []) == nil, "Комнат нет")
 
 // MARK: «Как в гостиной» и вкусы
 
@@ -955,6 +985,22 @@ do {
     same(text["works"], "Работ по графику сегодня нет. Следующая — 27 дек.: Обои.", "ближайшая работа")
     same(text["money"], "Срок прошёл: Аванс, 100 ₽. Потратили сверх бюджета 500 ₽.", "просрочено")
     same(text["waiting"], "Подпишите акт.", "одно дело — без счёта")
+    brief.payments.append(.init(title: "Второй этап", amount: 40, due: at(2)))
+    same(pages(brief)["money"], "Срок прошёл: Аванс, 100 ₽. Всего к оплате — 140 ₽. Потратили сверх бюджета 500 ₽.", "с просроченным — не «за три дня»")
+    let flat = UUID()
+    brief.works = [.init(title: "Плитка", start: at(0), end: at(1), object: flat)]
+    check(brief.slides(tr: { $0 }, money: { _ in "" }, date: { _ in "" }, day: { _ in "" })[1].object == flat, "страница знает, о каком объекте речь")
+
+    // Одна фраза на закрытом экране.
+    func call(_ brief: MorningBrief) -> [String] { let words = brief.call(tr: { $0 }, money: { "\(Int($0)) ₽" }); return [words.title, words.text] }
+    var quiet = MorningBrief(now: now, calendar: calendar)
+    same(call(quiet), ["Доброе утро! Сегодня свободно", "Нажмите: Ника расскажет, что дальше."], "ничего не записано — ничего не выдумываем")
+    quiet.waiting = ["Цвет затирки"]
+    same(call(quiet), ["Доброе утро! Сегодня свободно", "Решить: Цвет затирки."], "дел нет, а решить есть что")
+    quiet.works = [.init(title: "Плитка", place: "Ванная", start: at(-1), end: at(2)), .init(title: "Обои", start: at(3), end: at(5))]
+    quiet.tasks = ["9:00 Встретить Артёма"]
+    quiet.payments = [.init(title: "Аванс", amount: 40_000, due: at(0)), .init(title: "Потом", amount: 5, due: at(2))]
+    same(call(quiet), ["Доброе утро! Дел сегодня: 3", "9:00 Встретить Артёма. Платить: Аванс, 40000 ₽. Решить: Цвет затирки."], "сегодняшнее, деньги и решение")
 }
 
 // «Руки заняты».
@@ -989,6 +1035,26 @@ do {
     check(run.isLast && !run.finished, "последний")
     run.apply(.next, now: now)
     check(run.finished, "закончили")
+
+    // Вопросы на ходу.
+    same(HandsFree.question("какой шов делать"), .joint, "шов")
+    same(HandsFree.question("сколько осталось"), .left, "сколько осталось")
+    same(HandsFree.question("а что дальше"), .then, "что дальше — вопрос")
+    check(HandsFree.question("дальше") == nil && HandsFree.question("повтори") == nil, "команда — не вопрос")
+    same(HandsFree.question("How much water"), .water, "по‑английски")
+    same(HandsFree.question("сколько плиток нужно"), .count, "плитки")
+    check(HandsFree.isAsking("какой клей взять") && !HandsFree.isAsking("принеси ведро"), "незнакомый вопрос узнаём")
+    var ask = HandsFreeRun(HandsFree.guide("tiles")!)
+    ask.apply(.timer, now: now)
+    same(HandsFree.answer(.left, ask, now: now.addingTimeInterval(50), tr: { $0 }), "Осталось 2 мин 10 с. После этого шагов: 4.", "время и шаги")
+    same(HandsFree.answer(.then, ask, tr: { $0 }), "Потом: Дать постоять.", "что потом")
+    same(HandsFree.answer(.whichStep, ask, tr: { $0 }), "Шаг 1 из 5: Замесить клей.", "какой шаг")
+    check(HandsFree.answer(.count, ask, tr: { $0 }).hasPrefix("Сколько нужно, не знаю"), "не знаем — не выдумываем")
+    check(HandsFree.answer(.count, ask, facts: .init(room: "Санузел", tile: (30, 60), tiles: 64), tr: { $0 }).contains("64 плиток 30 на 60"), "плитка из комнаты")
+    same(HandsFree.answer(.joint, HandsFreeRun(HandsFree.guide("paint")!), tr: { $0 }), "В этом деле швов нет.", "у краски швов нет")
+    ask.apply(.next, now: now)
+    let kept = try! JSONDecoder().decode(HandsFreeSaved.self, from: JSONEncoder().encode(ask.saved))
+    check(kept.run()?.index == 1 && kept.run(now: Date().addingTimeInterval(7 * 3600)) == nil, "продолжаем с того же шага, но не вчерашнее")
 }
 
 print("Room tests passed: \(passed)")

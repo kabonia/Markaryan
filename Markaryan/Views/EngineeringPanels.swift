@@ -205,8 +205,16 @@ enum EngText {
         let room = plan.room(issue.roomID)
         var parts: [String] = []
         if let room { parts.append(room.name.tr) }
-        if !issue.detail.isEmpty && issue.detail != room?.name { parts.append(issue.detail) }
+        if !issue.detail.isEmpty && issue.detail != room?.name { parts.append(detail(issue, plan)) }
         return parts.joined(separator: " · ")
+    }
+
+    /// Подробность собрана по‑русски, для чертежей: линию, УЗО и единицы называем на языке приложения.
+    private static func detail(_ issue: EngIssue, _ plan: EngineeringPlan) -> String {
+        if let target = issue.target, target.hasPrefix("rcd-"), let number = Int(target.dropFirst(4)) { return String(format: "УЗО %ld".tr, number) }
+        guard !AppLanguage.isRussian, let circuit = plan.panel?.circuits.first(where: { issue.detail.hasPrefix("\($0.number). " + $0.title) }) else { return issue.detail }
+        let rest = issue.detail.dropFirst("\(circuit.number). \(circuit.title)".count)
+        return "\(circuit.number). " + Self.circuit(circuit) + rest.replacingOccurrences(of: "мм²", with: "mm²").replacingOccurrences(of: " А)", with: " A)")
     }
 
     /// « · УЗО 1 · 30 мА», « · дифавтомат 30 мА», « · GFCI», « · AFCI» — переведено.
@@ -472,6 +480,9 @@ struct EngineeringPanelPane: View {
     var title = ""
     /// Автомат под пальцем: его комнаты подсвечены на плане.
     @Binding var picked: PanelStrip.Kind?
+    /// «Щиток на фото» и «Не выбьет ли».
+    var onPhoto: (() -> Void)? = nil
+    var onLoad: (() -> Void)? = nil
 
     var body: some View {
         if let panel = plan.panel {
@@ -479,6 +490,12 @@ struct EngineeringPanelPane: View {
                 PanelStripView(panel: panel, picked: $picked)
                 answer(panel)
                 MaketActionGroup {
+                    if let onPhoto {
+                        MaketActionRow(symbol: "camera", title: "Щиток на фото", detail: "пропал свет — покажем, какой поднять", separator: true, action: onPhoto)
+                    }
+                    if let onLoad {
+                        MaketActionRow(symbol: "powerplug", title: "Не выбьет ли?", detail: "что можно включить вместе", separator: true, action: onLoad)
+                    }
                     MaketActionRow(symbol: "printer", title: panel.standard == .us ? "Список линий на дверцу" : "Наклейки на щиток",
                                    detail: panel.standard == .us ? "распечатать и наклеить" : "распечатать подписи в размер автоматов") { print(panel) }
                 }

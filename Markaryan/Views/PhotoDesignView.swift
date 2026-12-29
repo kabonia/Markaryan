@@ -65,11 +65,13 @@ struct PhotoDesignView: View {
     @State private var showGallery = false
     @State private var captured: UIImage?
     @State private var shareFile: SharedFile?
+    @State private var sending = false
     @State private var viewing: PhotoSheetItem?
     @State private var savedToPhotos = false
     @State private var savedToFiles = false
     @State private var materials: [MaterialReference] = []
     @State private var moreSettings = false
+    @StateObject private var task = AITask()
     /// Картинка только что нарисована: шторка один раз открывается сама.
     @State private var fresh = false
     /// Проверка фото до платного вызова: тёмное, пересвеченное, смазанное, маленькое.
@@ -79,6 +81,21 @@ struct PhotoDesignView: View {
     @State private var qualityNudge = 0
     @AppStorage("photoDesign.mode") private var savedMode = ""
     @AppStorage("photoDesign.style") private var savedStyle = ""
+    /// Лента вариантов: −1 — «Как сейчас», дальше — варианты.
+    @State private var page = 0
+    /// Шторка вместо ленты.
+    @State private var curtain = true
+    /// Цена комнаты в каждом стиле; площадь — из комнаты или обычная, её поправляют.
+    @State private var quotes: [String: StyleQuote] = [:]
+    @State private var area: Double?
+    @State private var askArea = false
+    /// Вещи на показанной картинке — их нажимают.
+    @State private var things: [PhotoThing] = []
+    @State private var thing: PhotoThing?
+    /// Просьбу «стены зелёные» выполняет сам iPhone.
+    @State private var painting = false
+    @State private var voting = false
+    @State private var alive: AlivePicture?
 
     private static let top = "now"
 
@@ -91,7 +108,7 @@ struct PhotoDesignView: View {
     private var run: PhotoDesignCenter.Run? { record.flatMap { center.runs[$0.id] } }
     private var failure: String? { record.flatMap { center.failures[$0.id] } }
     private var step: PhotoDesignStep {
-        .now(hasPhoto: source != nil, drawing: run != nil, results: results.count, made: made, choice: full)
+        .now(hasPhoto: source != nil, drawing: run != nil || painting, results: results.count, made: made, choice: full, kept: keptShown)
     }
     /// Выбор вместе с материалами — их держит свой раздел экрана.
     private var full: PhotoDesignChoice {
@@ -101,6 +118,10 @@ struct PhotoDesignView: View {
     }
 
     var body: some View {
+        let _ = task.now("Дизайн по фото".tr, price: packLeft > 0 ? .pack(after: packLeft - 1) : billing.price(.photoDesign),
+                         blocked: source == nil ? "Сначала сфотографируйте комнату" : missing, running: run != nil) {
+            AITask.started("Дизайн по фото".tr) { if let current, !correction.isEmpty { fix(current) } else { generate() } }
+        }
         ScrollViewReader { proxy in
             ScrollView {
                 if let source { if run == nil { stage(source) } } else { hero }
@@ -121,6 +142,8 @@ struct PhotoDesignView: View {
         .maketPinned { bar }
         // Снимок — во всю ширину под шапкой; название нужно, только пока ИИ рисует.
         .pageTitle(run == nil ? "" : "Дизайн по фото".tr).helperScreen("Дизайн по фото")
+        // Картинка уже есть — сказанное Нике правит её, а не задание для новой.
+        .aiTask(task, words: results.isEmpty ? $choice.wishes : $correction)
         .toolbarBackground(run == nil ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
@@ -134,6 +157,21 @@ struct PhotoDesignView: View {
         .onAppear { center.watching += 1 }
         .onDisappear { center.watching -= 1 }
         .onReceive(center.finished) { id in finished(id) }
+        .onChange(of: center.runs[record?.id ?? UUID()]?.done) { _, _ in refresh() }
+        .onChange(of: page) { _, now in if results.indices.contains(now), shown != now { shown = now; clearSaved() } }
+        .onChange(of: shown) { _, now in if page != now { page = now } }
+        .task(id: quoteKey) { await price() }
+        .task(id: record.map { "\($0.id)/\(shown)/\(results.count)" } ?? "") { await findThings() }
+        .sheet(item: $thing) { thing in if let current { PhotoThingSheet(thing: thing, picture: current, room: choice.room ?? .other) } }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
+        .sheet(isPresented: $voting) { if let record { FamilyVoteSheet(record: record, prices: voteQuotes) { id in self.record = PhotoDesignLibrary.vote(id, record: record.id) ?? self.record } } }
+        .sheet(isPresented: $askArea) {
+            MaketNumberSheet(title: "Площадь комнаты".tr, hint: "по полу, примерно", initial: shownArea ?? 14, unit: "м²") { value in
+                guard value >= 1.5, value <= 200 else { return false }
+                area = value
+                return true
+            }
+        }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { if let item = confirmDelete { remove(item) }; confirmDelete = nil }
         } message: {
@@ -220,10 +258,12 @@ struct PhotoDesignView: View {
 
     /// Ваш снимок, а после рисования — шторка «сейчас и как станет»: во всю ширину, до самого верха.
     @ViewBuilder private func stage(_ source: UIImage) -> some View {
-        if let current {
+        if let current, curtain {
             BeforeAfterSlider(before: source, after: current, opensItself: fresh, tagTop: 112) { viewing = PhotoSheetItem(image: current) }
                 .overlay(alignment: .top) { shade }
                 .id(shown)
+        } else if current != nil {
+            ribbon(source).overlay(alignment: .top) { shade }
         } else {
             Color.clear.frame(height: 430)
                 .overlay { Image(uiImage: source).resizable().scaledToFill() }
@@ -235,6 +275,101 @@ struct PhotoDesignView: View {
         }
     }
 
+    // MARK: Лента: как сейчас и все варианты
+
+    /// Варианты во весь экран листаются пальцем: стиль и цена — на самой картинке, вещи на ней нажимаются.
+    private func ribbon(_ source: UIImage) -> some View {
+        TabView(selection: $page) {
+            slide(source, title: "Как сейчас".tr, price: nil, dots: []).tag(-1)
+            ForEach(Array(results.enumerated()), id: \.offset) { index, image in
+                slide(image, title: styleTitle(index) ?? String(format: "вариант %lld из %lld".tr, index + 1, results.count), price: quote(index),
+                      dots: index == shown ? things : []).tag(index)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(height: 470)
+    }
+
+    private func slide(_ image: UIImage, title: String, price: StyleQuote?, dots: [PhotoThing]) -> some View {
+        GeometryReader { geo in
+            Image(uiImage: image).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
+                .overlay {
+                    LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.55)], startPoint: UnitPoint(x: 0.5, y: 0.62), endPoint: .bottom).allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: title).maketFont(28, .semibold, relativeTo: .title).tracking(-0.6)
+                        if let price { Text(verbatim: "≈ " + CalculationEngine.money(price.total)).font(.headline).monospacedDigit() }
+                    }
+                    .foregroundStyle(Theme.onScene).padding(.horizontal, 20).padding(.bottom, 18).allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { viewing = PhotoSheetItem(image: image) }
+                .overlay { ForEach(dots) { item in dot(item, image.size, geo.size) } }
+        }
+    }
+
+    /// Точка на вещи: нажали — похожие в магазинах и примерная цена.
+    private func dot(_ item: PhotoThing, _ picture: CGSize, _ frame: CGSize) -> some View {
+        let k = max(frame.width / max(1, picture.width), frame.height / max(1, picture.height))
+        let x = frame.width / 2 + (item.spotX - 0.5) * picture.width * k, y = frame.height / 2 + (item.spotY - 0.5) * picture.height * k
+        return Button { Haptics.tap(); thing = item } label: {
+            Circle().fill(Theme.onScene).frame(width: 14, height: 14)
+                .overlay(Circle().strokeBorder(Theme.fill, lineWidth: 4))
+                .padding(5).background(Theme.photoTag.opacity(0.55), in: Circle())
+                .frame(width: 44, height: 44).contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.9))
+        // У края кадра точку не нажать — подвигаем внутрь.
+        .position(x: min(frame.width - 26, max(26, x)), y: min(frame.height - 96, max(120, y)))
+        .accessibilityLabel(Text(item.name.tr))
+        .accessibilityHint(Text("Похожие в магазинах"))
+    }
+
+    // MARK: Цена стиля
+
+    private func styleID(_ index: Int) -> String? { record?.styles.flatMap { $0.indices.contains(index) ? $0[index] : nil }.flatMap { $0.isEmpty ? nil : $0 } ?? record?.style }
+    private func styleTitle(_ index: Int) -> String? { styleID(index).flatMap { id in DesignStyle.all.first { $0.id == id }?.title.tr } }
+    private func quote(_ index: Int) -> StyleQuote? { styleID(index).flatMap { quotes[$0] } }
+    private var shownArea: Double? { plan?.netFloorArea ?? area ?? StyleQuote.usualArea(choice.room ?? .other) }
+    private var quoteKey: String { "\(record?.id.uuidString ?? "")/\(results.count)/\(choice.room?.rawValue ?? "")/\(area ?? 0)/\(plan?.id.uuidString ?? "")" }
+    private var voteQuotes: [Double?] { results.indices.map { quote($0)?.total } }
+
+    private func price() async {
+        guard !results.isEmpty, let shownArea, let room = choice.room else { quotes = [:]; return }
+        let ids = Set(results.indices.compactMap(styleID)), input = HouseBuildBox(value: plan)
+        let made = await Task.detached(priority: .utility) { () -> [String: StyleQuote] in
+            var out: [String: StyleQuote] = [:]
+            for style in DesignStyle.all where ids.contains(style.id) { out[style.id] = StyleQuote.make(style: style, room: room, plan: input.value, area: shownArea) }
+            return out
+        }.value
+        guard !Task.isCancelled else { return }
+        withAnimation(.snappy) { quotes = made }
+    }
+
+    /// Вещи ищет нейросеть на iPhone — бесплатно и без сети.
+    private func findThings() async {
+        things = []
+        guard let current, let cg = current.uprightCGImage(maxSide: 1024), let parts = try? await OnDeviceVision.shared.segment(cg), !Task.isCancelled else { return }
+        things = PhotoThing.find(width: parts.width, height: parts.height, labels: parts.labels)
+    }
+
+    // MARK: Оставить любимый
+
+    private var keptShown: Bool { record.map { item in item.kept != nil && item.versions.indices.contains(shown) && item.kept == item.versions[shown] } ?? false }
+
+    private func keep() {
+        guard var item = record, item.versions.indices.contains(shown), let current else { return }
+        item.kept = item.versions[shown]
+        try? PhotoDesignLibrary.save(item)
+        try? PhotoDesignLibrary.writeThumbnail(current, in: item.id)
+        record = item
+        // Пришли из комнаты — «Как станет» у неё теперь этот.
+        if let plan = item.plan { RoomLookStore.save(current, for: plan); NotificationCenter.default.post(name: MyFiles.changed, object: nil) }
+        store.track("photo_design_kept")
+        Haptics.success()
+    }
+
     /// Часы и «Назад» читаются на любом снимке.
     private var shade: some View {
         LinearGradient(colors: [Color.black.opacity(0.5), Color.black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 130).allowsHitTesting(false)
@@ -243,7 +378,8 @@ struct PhotoDesignView: View {
     @ViewBuilder private func work(_ source: UIImage) -> some View {
         Group {
             if let run {
-                AIWaitCard(.photoDesign, stage: "Рисуем", startedAt: run.startedAt, picture: run.base)
+                AIWaitCard(.photoDesign, stage: run.total > 1 ? String(format: "Готово %lld из %lld".tr, run.done, run.total) : "Рисуем", startedAt: run.startedAt,
+                           progress: run.total > 1 ? Double(run.done) / Double(run.total) : nil, picture: results.last ?? run.base)
             } else if let failure, current == nil {
                 DesignFailureCard(text: failure) { generate() }
             } else if let current {
@@ -256,6 +392,7 @@ struct PhotoDesignView: View {
         if let current, run == nil {
             if let failure { DesignFailureCard(text: failure) { again(current) } }
             variants
+            if let vote = record?.vote { FamilyVoteCard(id: vote, titles: results.indices.map { styleTitle($0) ?? "\($0 + 1)" }) { index in withAnimation(.snappy) { shown = index }; keep() } }
             fixBlock(current)
             next(before: source, after: current)
         }
@@ -277,12 +414,20 @@ struct PhotoDesignView: View {
             Text((choice.mode == .redesign ? "Новая отделка, мебель и свет. Стены и окна — на месте." : "Всё остаётся как есть, меняем только то, что напишете.").tr)
                 .captionStyle().fixedSize(horizontal: false, vertical: true)
         }
-        DesignBlock(title: "Стиль", asks: choice.mode == .redesign && choice.style == nil) {
-            StyleStrip(selection: styleBinding, none: choice.mode == .refine ? "Как сейчас" : nil)
+        DesignBlock(title: "Стиль", asks: choice.mode == .redesign && choice.style == nil && !choice.several) {
+            if choice.mode == .redesign {
+                PillSegmented(selection: $choice.several, segments: [PillSegment("Пять сразу", value: true), PillSegment("Один", value: false)], style: .neutral)
+            }
+            if choice.mode == .redesign, choice.several {
+                Text(verbatim: five.compactMap { id in DesignStyle.all.first { $0.id == id }?.title.tr }.joined(separator: ", ") + ". " + "Листайте и оставьте любимый.".tr)
+                    .captionStyle().fixedSize(horizontal: false, vertical: true)
+            } else {
+                StyleStrip(selection: styleBinding, none: choice.mode == .refine ? "Как сейчас" : nil)
+            }
         }
         if choice.mode == .redesign { keepBlock }
         DesignBlock(title: "Пожелания", value: choice.mode == .refine ? nil : "по желанию") {
-            TextField(wishesExample.tr, text: $choice.wishes, axis: .vertical).lineLimit(2...5).padding(14).fieldSurface()
+            WishField(example: wishesExample.tr, text: $choice.wishes)
         }
         DisclosureGroup(isExpanded: $moreSettings) {
             VStack(alignment: .leading, spacing: 14) {
@@ -336,7 +481,18 @@ struct PhotoDesignView: View {
     private func result(after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: variantTitle).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            if let price = quote(shown) {
+                HStack(spacing: 8) {
+                    Text(verbatim: "≈ " + CalculationEngine.money(price.total)).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(verbatim: String(format: "работа, материалы и мебель, %@".tr, Units.area(price.area))).font(.subheadline).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if plan == nil { Button("Изменить") { Haptics.tap(); askArea = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet).accessibilityLabel(Text("Изменить площадь")) }
+                }
+            }
             HStack(spacing: 10) {
+                Button((curtain ? "Вещи и цены" : "Шторка").tr) { Haptics.selection(); fresh = false; withAnimation(.snappy) { curtain.toggle() } }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 Button("Приблизить") { Haptics.tap(); viewing = PhotoSheetItem(image: after) }
                     .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 Spacer(minLength: 0)
@@ -376,15 +532,16 @@ struct PhotoDesignView: View {
 
     private func fixBlock(_ image: UIImage) -> some View {
         let empty = correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return DesignBlock(title: "Поправить словами") {
-            TextField("Например: стены темнее, убери люстру, добавь растения".tr, text: $correction, axis: .vertical)
-                .lineLimit(1...4).padding(14).fieldSurface()
+        return DesignBlock(title: "Поменять одно") {
+            WishField(example: "Например: стены зелёные, вместо дивана кресло".tr, text: $correction)
             if !empty {
+                let own = PhotoWish.parse(correction, colour: AssistantColors.hex(for:)) != nil
                 Button { Haptics.tap(); fix(image) } label: {
-                    SecondaryActionLabel(title: String(format: "Поправить · %@".tr, price(.photoDesign)), icon: "wand.and.stars")
+                    SecondaryActionLabel(title: own ? "Перекрасить · бесплатно" : String(format: "Поправить · %@".tr, price(.photoDesign)), icon: own ? "paintbrush.pointed" : "wand.and.stars")
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .buttonStyle(PressScaleStyle(scale: 0.98)).disabled(painting)
             }
+            Text("Поменяется только это, остальное не сдвинется.").captionStyle().fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -396,6 +553,14 @@ struct PhotoDesignView: View {
                                         separator: true, clip: "smeta")
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
+                if results.count > 1, record?.vote == nil {
+                    MaketActionRow(symbol: "heart", title: "Пусть выберет семья", detail: "ссылка с вариантами, сердечки без приложения", separator: true) { voting = true }
+                }
+                NavigationLink { ReelMakerView(pair: (before: before, after: after)) } label: {
+                    MaketActionRowLabel(symbol: "film", title: "Ролик «Было и стало»", detail: "10 секунд с музыкой, бесплатно", separator: true, clip: "reel")
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                MaketActionRow(symbol: "livephoto", title: "Оживить", detail: "ролик на 5 секунд, бесплатно", separator: true) { alive = AlivePicture(image: after, title: "Дизайн по фото") }
                 MaketActionRow(symbol: savedToPhotos ? "checkmark" : "square.and.arrow.down", title: savedToPhotos ? "Сохранено в «Фото»" : "Сохранить в «Фото»",
                                detail: "в полном качестве", separator: true) { toPhotos(after) }
                 MaketActionRow(symbol: savedToFiles ? "checkmark" : "folder", title: savedToFiles ? "Сохранено в «Фото и файлы»" : "В «Фото и файлы»",
@@ -420,7 +585,13 @@ struct PhotoDesignView: View {
         case .draw, .redraw:
             PrimaryButton(title: drawTitle, icon: "wand.and.stars") { generate() }
                 .maketDisabled(missing, dims: false)
-            if missing == nil { Text(verbatim: "Около минуты. Не получится — кредиты вернутся.".tr).captionStyle() }
+            if missing == nil {
+                Text(verbatim: (drawsFive ? "Две‑три минуты, картинки появляются по одной. Какая не получится — кредиты за неё вернутся." : "Около минуты. Не получится — кредиты вернутся.").tr)
+                    .captionStyle().multilineTextAlignment(.center)
+            }
+        case .keep:
+            PrimaryButton(title: styleTitle(shown).map { String(format: "Оставить «%@»".tr, $0) } ?? "Оставить этот", icon: "checkmark") { keep() }
+            Button { Haptics.tap(); share() } label: { SecondaryActionLabel(title: "Отправить", icon: "paperplane") }.buttonStyle(PressScaleStyle(scale: 0.98))
         case .send:
             PrimaryButton(title: "Отправить", icon: "paperplane") { share() }
             Button { Haptics.tap(); generate() } label: { SecondaryActionLabel(title: String(format: "Ещё вариант · %@".tr, variantPrice), icon: "arrow.clockwise") }
@@ -437,7 +608,22 @@ struct PhotoDesignView: View {
         return nil
     }
 
+    /// Пять стилей сразу; часть уже есть — рисуем только недостающие.
+    private var drawsFive: Bool { choice.mode == .redesign && choice.several }
+    private var five: [String] { PhotoStyles.five(first: choice.style) }
+    private var wanted: [String] {
+        let left = PhotoStyles.missing(five, made: record?.styles ?? [])
+        // Все пять уже нарисованы, а выбор поменяли — рисуем заново.
+        return left.isEmpty ? five : left
+    }
+    private var fivePrice: String {
+        if packLeft >= wanted.count { return "из пакета".tr }
+        guard let first = MaketPrice.credits(.photoDesign) else { return MaketPrice.label(nil) }
+        return MaketPrice.label(first + (wanted.count - 1) * (MaketPrice.credits(.photoDesignStyle) ?? first))
+    }
+
     private var drawTitle: String {
+        if drawsFive { return (wanted.count == 5 ? "Пять стилей".tr : String(format: "Ещё стилей: %lld".tr, wanted.count)) + " · " + fivePrice }
         guard choice.mode == .redesign, let style else { return String(format: "Сделать · %@".tr, variantPrice) }
         return String(format: "Сделать «%@» · %@".tr, style.title.tr, variantPrice)
     }
@@ -468,6 +654,9 @@ struct PhotoDesignView: View {
         Self.next = Entry()
         choice.style = entry.style?.id ?? DesignStyle.all.first { $0.id == savedStyle }?.id
         choice.mode = entry.style == nil ? PhotoDesignMode(rawValue: savedMode) ?? .redesign : .redesign
+        // Обычно — пять стилей разом; стиль выбрали в «Идеях» или кредитов хватает только на одну картинку — один.
+        let cost = MaketPrice.credits(.photoDesign).map { $0 * 5 }
+        choice.several = entry.style == nil && (cost == nil || packLeft >= 5 || MaketPrice.balance.map { $0 >= cost ?? 0 } ?? true)
         planID = entry.room
         if let id = entry.record, let item = library.first(where: { $0.id == id }) { show(item) }
         else if let active = center.runs.keys.first, entry.start == nil, entry.room == nil, entry.style == nil, let item = PhotoDesignLibrary.record(active) {
@@ -495,6 +684,10 @@ struct PhotoDesignView: View {
         lighter = false
         sentFix = nil
         materials = []
+        curtain = true
+        page = 0
+        area = nil
+        quotes = [:]
         clearSaved()
         choice.newPhoto(room: plan.map { PhotoDesignRoom(RoomKind.detect(plan: $0, proposal: $0.chosenProposal)) })
         quality = nil
@@ -538,11 +731,15 @@ struct PhotoDesignView: View {
         source = photo
         record = item
         results = item.versions.compactMap { PhotoDesignLibrary.image($0, in: item.id) }
-        shown = max(0, results.count - 1)
+        shown = item.kept.flatMap { item.versions.firstIndex(of: $0) } ?? max(0, results.count - 1)
+        page = shown
+        curtain = results.count < 2
+        area = nil
         planID = item.plan ?? planID
         choice.room = PhotoDesignRoom(rawValue: item.room)
         choice.mode = PhotoDesignMode(rawValue: item.mode) ?? .redesign
         choice.style = item.style
+        choice.several = false
         choice.wishes = item.wishes
         materials = []
         made = full
@@ -568,7 +765,10 @@ struct PhotoDesignView: View {
         results = item.versions.compactMap { PhotoDesignLibrary.image($0, in: item.id) }
         guard results.count > before else { return }
         shown = results.count - 1
-        fresh = true
+        page = shown
+        // Первая картинка открывается шторкой, несколько стилей — лентой.
+        curtain = results.count < 2
+        fresh = curtain
         clearSaved()
     }
 
@@ -591,7 +791,7 @@ struct PhotoDesignView: View {
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         pickerItem = nil
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+        guard let data = await item.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }
@@ -608,16 +808,49 @@ struct PhotoDesignView: View {
             return
         }
         sentFix = nil
-        launch(base: source, name: lighter ? "source+" : "source", mode: choice.mode, style: choice.style, wishes: choice.cleanWishes)
+        if drawsFive {
+            launch(base: source, name: lighter ? "source+" : "source", mode: .redesign, styles: wanted, wishes: choice.cleanWishes)
+        } else {
+            launch(base: source, name: lighter ? "source+" : "source", mode: choice.mode, styles: [choice.style], wishes: choice.cleanWishes)
+        }
         made = full
+    }
+
+    /// «Стены зелёные», «пол потемнее»: одна поверхность — красит сам iPhone, сразу и бесплатно; тени и мебель на месте.
+    private func paint(_ wish: PhotoWish, _ image: UIImage) {
+        guard let record, !painting else { return }
+        painting = true
+        problem = nil
+        let words = correction
+        Task {
+            defer { painting = false }
+            var look = FinishChoice()
+            switch wish {
+            case .walls(let hex): look.wall = FinishChoice.linear(hex: hex)
+            case .ceiling(let hex): look.ceiling = FinishChoice.linear(hex: hex)
+            case .floor(let id): look.floor = id
+            }
+            do {
+                let output = try await FinishEngine.apply(image, choice: look, maxSide: 2048)
+                try PhotoDesignLibrary.add(output.image, model: "iPhone", style: styleID(shown), to: record.id)
+                store.track("photo_design_painted")
+                Haptics.success()
+                if correction == words { correction = "" }
+                refresh()
+            } catch {
+                problem = error.localizedDescription
+                Haptics.warning()
+            }
+        }
     }
 
     /// Показанный вариант — меняем только написанное.
     private func fix(_ image: UIImage) {
         let text = correction.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, run == nil else { return }
+        guard !text.isEmpty, run == nil, !painting else { return }
+        if let wish = PhotoWish.parse(text, colour: AssistantColors.hex(for:)) { paint(wish, image); return }
         sentFix = text
-        launch(base: image, name: record?.versions.indices.contains(shown) == true ? record?.versions[shown] ?? "" : "", mode: .refine, style: nil, wishes: text)
+        launch(base: image, name: record?.versions.indices.contains(shown) == true ? record?.versions[shown] ?? "" : "", mode: .refine, styles: [nil], wishes: text)
         correction = ""
     }
 
@@ -627,7 +860,7 @@ struct PhotoDesignView: View {
     }
 
     /// `name` — что рисуем: по нему повтор после обрыва узнаёт уже оплаченный ответ, даже если экран открыли заново.
-    private func launch(base: UIImage, name: String, mode: PhotoDesignMode, style: String?, wishes: String) {
+    private func launch(base: UIImage, name: String, mode: PhotoDesignMode, styles: [String?], wishes: String) {
         guard let source else { return }
         problem = nil
         var item = record ?? PhotoDesignRecord(id: UUID(), date: .now, room: (choice.room ?? .other).rawValue, mode: choice.mode.rawValue,
@@ -639,7 +872,7 @@ struct PhotoDesignView: View {
         }
         record = item
         let kept = PhotoDesignKeep.allCases.filter { choice.keep.contains($0.rawValue) }.map(\.english)
-        center.start(PhotoDesignCenter.Ask(base: base, name: name, room: choice.room ?? .other, mode: mode, style: style, wishes: wishes, keep: kept, materials: materials),
+        center.start(styles.map { PhotoDesignCenter.Ask(base: base, name: name, room: choice.room ?? .other, mode: mode, style: $0, wishes: wishes, keep: kept, materials: materials) },
                      record: item, store: store)
     }
 
@@ -658,9 +891,15 @@ struct PhotoDesignView: View {
     }
 
     private func share() {
-        guard let current, let url = PictureActions.file(current, name: caption) else { return }
-        shareFile = SharedFile(url: url)
-        store.track("photo_design_shared")
+        guard !sending, let current else { return }
+        sending = true
+        Task {
+            let url = await PictureActions.file(current, name: caption)
+            sending = false
+            guard let url else { return }
+            shareFile = SharedFile(url: url)
+            store.track("photo_design_shared")
+        }
     }
 }
 
@@ -687,6 +926,9 @@ struct PhotoDesignView: View {
     struct Run {
         let base: UIImage
         let startedAt: Date
+        /// Сколько картинок просили и сколько уже есть.
+        var total = 1
+        var done = 0
     }
 
     /// По номеру дизайна (`PhotoDesignRecord.id`).
@@ -698,30 +940,70 @@ struct PhotoDesignView: View {
     /// Сколько экранов «Дизайна по фото» открыто: ход, картинку и ошибку они показывают сами, иначе скажет общая плашка.
     var watching = 0
     /// Ключ варианта, ответ на который не дошёл (связь, срок): тот же запрос ещё раз забирает готовую картинку без второй оплаты.
-    private var pending: [UUID: (signature: String, key: String)] = [:]
+    private var pending: [String: String] = [:]
+    /// Рисуем сразу не больше стольких: сервер берёт запросы по порядку, а картинка в памяти большая.
+    private static let lanes = 3
 
-    /// Пока ИИ рисует: картинка рисуется, только пока приложение открыто.
-    func start(_ ask: Ask, record: PhotoDesignRecord, store: AppStore) {
+    /// Пока ИИ рисует: картинка рисуется, только пока приложение открыто. Несколько стилей — по одной картинке, каждая ложится
+    /// в дизайн, как только готова; какие‑то не вышли — остальные на месте.
+    func start(_ asks: [Ask], record: PhotoDesignRecord, store: AppStore) {
         let id = record.id
-        guard runs[id] == nil else { return }
+        guard runs[id] == nil, let first = asks.first else { return }
         failures[id] = nil
-        let started = Date()
-        runs[id] = Run(base: ask.base, startedAt: started)
+        runs[id] = Run(base: first.base, startedAt: Date(), total: asks.count)
         UIApplication.shared.isIdleTimerDisabled = true
+        Task {
+            var errors: [Error] = [], at = 0
+            while at < asks.count {
+                let part = Array(asks[at..<min(at + Self.lanes, asks.count)])
+                at += part.count
+                await withTaskGroup(of: Error?.self) { group in
+                    for ask in part {
+                        let job = HouseBuildBox(value: (ask: ask, record: record, store: store))
+                        group.addTask { @MainActor in await PhotoDesignCenter.shared.draw(job.value.ask, record: job.value.record, store: job.value.store) }
+                    }
+                    for await error in group { if let error { errors.append(error) } }
+                }
+                // Кредиты кончились, нет сети, остановили — следующие стили ждёт то же самое.
+                if !errors.isEmpty { break }
+            }
+            let made = runs[id]?.done ?? 0
+            runs[id] = nil
+            if runs.isEmpty { UIApplication.shared.isIdleTimerDisabled = false }
+            if let error = errors.first {
+                failures[id] = made > 0 ? String(format: "Готово %lld из %lld.".tr, made, asks.count) + " " + error.localizedDescription : error.localizedDescription
+                if watching > 0 { HelperCenter.shared.noted(error, action: "Дизайн по фото") } else {
+                    let left = asks.filter { ask in !(PhotoDesignLibrary.record(id)?.styles ?? []).contains(ask.style ?? "") }
+                    HelperCenter.shared.failed(error, action: "Дизайн по фото") { [weak self] in self?.start(left.isEmpty ? asks : left, record: record, store: store) }
+                }
+                Haptics.warning()
+            }
+            if made > 0 {
+                HelperCenter.shared.worked("Дизайн по фото")
+                Haptics.success()
+                if watching == 0 {
+                    UndoCenter.shared.ready("Дизайн по фото готов") {
+                        PhotoDesignView.next = PhotoDesignView.Entry(record: id)
+                        AppNavigator.shared.go(.designPhoto)
+                    }
+                }
+            }
+            finished.send(id)
+        }
+    }
+
+    /// Одна картинка; nil — вышло.
+    private func draw(_ ask: Ask, record: PhotoDesignRecord, store: AppStore) async -> Error? {
+        let id = record.id, started = Date()
         let samples = ask.materials.map { "\($0.id.uuidString)/\($0.placement?.en ?? "")/\($0.method?.en ?? "")/\($0.note)" }.joined(separator: ";")
-        let signature = ["\(record.versions.count)", ask.mode.rawValue, ask.room.rawValue, ask.style ?? "", ask.wishes, ask.keep.joined(separator: ","), samples,
+        let signature = [id.uuidString, "\(record.versions.count)", ask.mode.rawValue, ask.room.rawValue, ask.style ?? "", ask.wishes, ask.keep.joined(separator: ","), samples,
                          ask.name].joined(separator: "|")
-        let key = pending[id].flatMap { $0.signature == signature ? $0.key : nil } ?? "photodesign:\(id.uuidString.prefix(8)):\(record.versions.count)\(RenderJobKey.nonce())"
-        pending[id] = (signature, key)
+        let key = pending[signature] ?? "photodesign:\(id.uuidString.prefix(8)):\(record.versions.count)\(RenderJobKey.nonce())"
+        pending[signature] = key
         // Цена с кнопки: дороже сервер не спишет, а спросит.
         let launch = AILaunch(.photoDesign, price: BillingCenter.shared.price(.photoDesign),
                               place: record.plan.flatMap { store.planInAnyObject($0) }.map { AIPlace(title: $0.name, planID: $0.id) })
-        Task {
-            defer {
-                runs[id] = nil
-                if runs.isEmpty { UIApplication.shared.isIdleTimerDisabled = false }
-                finished.send(id)
-            }
+        do {
             var english = ask.wishes.isEmpty ? "" : await store.englishPrompt(ask.wishes)
             if !ask.keep.isEmpty { english += (english.isEmpty ? "" : ". ") + "Keep exactly as in the photo: " + ask.keep.joined(separator: ", ") }
             let style = ask.style.flatMap { id in DesignStyle.all.first { $0.id == id } }
@@ -733,36 +1015,32 @@ struct PhotoDesignView: View {
                         try await store.photorealRender(ask.base, prompt: prompt, references: samples, requestKey: key)
                     }
                 }
-                pending[id] = nil
+                pending[signature] = nil
                 let seconds = Date().timeIntervalSince(started)
                 PerfLog.record(kind: .photoDesign, seconds: seconds, firstFrame: seconds, engine: result.title, credits: result.chargedCredits, started: started)
-                try PhotoDesignLibrary.add(result.image, model: result.title + " · " + PerfText.done(seconds), style: ask.style, to: id)
-                // Пришли из комнаты — картинка возвращается в неё: это её «Как станет».
-                if let plan = record.plan {
-                    RoomLookStore.save(result.image, for: plan)
+                // Правка словами: всё, чего просьба не касалась, возвращаем с исходной картинки точка в точку.
+                var picture = result.image
+                if ask.mode == .refine {
+                    let input = HouseBuildBox(value: (base: ask.base, made: picture))
+                    picture = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: PhotoEditLock.keep(input.value.base, edited: input.value.made)) }.value.value
+                }
+                try PhotoDesignLibrary.add(picture, model: result.title + " · " + PerfText.done(seconds), style: ask.style, to: id)
+                runs[id]?.done += 1
+                // Пришли из комнаты — картинка возвращается в неё: это её «Как станет». Из нескольких стилей — первый, дальше выберут сами.
+                if let plan = record.plan, (runs[id]?.total ?? 1) == 1 || runs[id]?.done == 1 {
+                    RoomLookStore.save(picture, for: plan)
                     if let photo = PhotoDesignLibrary.image("source.jpg", in: id) { RoomLookStore.saveBase(photo, for: plan) }
                     NotificationCenter.default.post(name: MyFiles.changed, object: nil)
                 }
                 store.track("photo_design")
                 store.registerMeaningfulAction()
-                HelperCenter.shared.worked("Дизайн по фото")
-                Haptics.success()
-                if watching == 0 {
-                    UndoCenter.shared.ready("Дизайн по фото готов") {
-                        PhotoDesignView.next = PhotoDesignView.Entry(record: id)
-                        AppNavigator.shared.go(.designPhoto)
-                    }
-                }
+                return nil
             } catch {
                 let stopped = error is CancellationError || (error as? RenderStop) == .cancelled
                 PerfLog.record(kind: .photoDesign, seconds: Date().timeIntervalSince(started), outcome: stopped ? .stopped : .failed, started: started)
                 // Сервер ответил отказом — картинки нет, следующий запуск новый; обрыв связи — ключ остаётся.
-                if error is ClaudeError { pending[id] = nil }
-                failures[id] = error.localizedDescription
-                if watching > 0 { HelperCenter.shared.noted(error, action: "Дизайн по фото") } else {
-                    HelperCenter.shared.failed(error, action: "Дизайн по фото") { [weak self] in self?.start(ask, record: record, store: store) }
-                }
-                Haptics.warning()
+                if error is ClaudeError { pending[signature] = nil }
+                return error
             }
         }
     }
@@ -791,9 +1069,20 @@ struct PhotoDesignRecord: Codable, Identifiable, Equatable {
     var plan: UUID? = nil
     /// Стиль каждого варианта; пустая строка — без стиля.
     var styles: [String]? = nil
+    /// Любимый вариант (имя файла) и ссылка, по которой выбирает семья.
+    var kept: String? = nil
+    var vote: String? = nil
 }
 
 enum PhotoDesignLibrary {
+    /// Запомнить ссылку голосования; nil — дизайна уже нет.
+    static func vote(_ vote: String?, record id: UUID) -> PhotoDesignRecord? {
+        guard var item = record(id) else { return nil }
+        item.vote = vote
+        try? save(item)
+        return item
+    }
+
     static var folder: URL {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)) ?? FileManager.default.temporaryDirectory
         let url = base.appendingPathComponent("PhotoDesigns", isDirectory: true)
@@ -1113,13 +1402,17 @@ struct BeforeAfterSlider: View {
     var opensItself = false
     /// Отступ меток сверху: снимок под шапкой — метки ниже неё.
     var tagTop: CGFloat = 10
+    /// Подписи половин — русские ключи: у рендера из студии — «3D» и «Фото».
+    var tags = ("Сейчас", "Как станет")
     /// Касание — во весь экран.
     var onOpen: (() -> Void)? = nil
     @State private var split: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(before: UIImage, after: UIImage, madeByAI: Bool = true, opensItself: Bool = false, tagTop: CGFloat = 10, onOpen: (() -> Void)? = nil) {
+    init(before: UIImage, after: UIImage, madeByAI: Bool = true, opensItself: Bool = false, tagTop: CGFloat = 10, tags: (String, String) = ("Сейчас", "Как станет"),
+         onOpen: (() -> Void)? = nil) {
         self.tagTop = tagTop
+        self.tags = tags
         self.before = before
         self.after = after
         self.madeByAI = madeByAI
@@ -1145,9 +1438,9 @@ struct BeforeAfterSlider: View {
                 Image(systemName: "arrow.left.and.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 44, height: 44).background(Theme.fill, in: MaketPlate())
                     .offset(x: min(width - 44, max(0, width * split - 22)))
-                MaketTag("Сейчас", kind: .photo).opacity(split > 0.18 ? 1 : 0)
+                MaketTag(tags.0, kind: .photo).opacity(split > 0.18 ? 1 : 0)
                     .frame(maxHeight: .infinity, alignment: .top).padding(.horizontal, 10).padding(.top, tagTop)
-                MaketTag("Как станет", kind: .photo).opacity(split < 0.78 ? 1 : 0)
+                MaketTag(tags.1, kind: .photo).opacity(split < 0.78 ? 1 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.horizontal, 10).padding(.top, tagTop)
                 if madeByAI {
                     MadeByAIBadge()
@@ -1167,7 +1460,7 @@ struct BeforeAfterSlider: View {
             if reduceMotion { split = 0.08 } else { withAnimation(.easeInOut(duration: 1.6).delay(0.4)) { split = 0.08 } }
         }
         .accessibilityElement()
-        .accessibilityLabel("Сейчас и как станет")
+        .accessibilityLabel(Text(verbatim: tags.0.tr + ", " + tags.1.tr))
         .accessibilityValue(Text(verbatim: "\(Int((1 - split) * 100)) %"))
         .accessibilityAdjustableAction { direction in
             split = min(1, max(0, split + (direction == .increment ? -0.25 : 0.25)))

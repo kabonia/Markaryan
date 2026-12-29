@@ -238,8 +238,9 @@ check(exists(pictures + "/picture-1.jpg") && exists(pictures + "/дизайн.pd
 check(!PaidArchive.giveBack(kind: "image", ref: place, to: home), "only once")
 
 // Ключи настроек объекта и комнаты.
-check(DataDeletion.defaultsKeys(project: objectA).count == 7 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
+check(DataDeletion.defaultsKeys(project: objectA).count == 10 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
 check(DataDeletion.defaultsKeys(project: objectA).contains("engineering.\(objectA.uuidString)"), "electrics and pipes of the object go with it")
+check(DataDeletion.defaultsKeys(project: objectA).contains("panelShot.\(objectA.uuidString)") && DataDeletion.defaultsKeys(project: objectA).contains("drawings.sent.\(objectA.uuidString)"), "the labelled panel and the handed-out sheets go with it")
 check(DataDeletion.defaultsKeys(plan: plan) == ["roomWorks.\(plan.uuidString)"], "room keys")
 
 // Личное вне объектов: память помощника и кэш его голоса — стираются «Забыть всё» и удалением всех данных.
@@ -275,9 +276,10 @@ do {
     }
     put(own, "photos/a.JPG", 100); put(own, "scans/x/model.usdz", 200); put(own, "projects.json", 30)
     put(cache, "Showcase/clip.mp4", 400); put(cache, "com.apple.nsurlsessiond/x", 50); put(cache, "Snapshots/s.ktx", 7)
-    let sizes = PhoneSpace.measure(own: [own, tmp.appendingPathComponent("space-none")], temporary: [cache])
+    let sizes = PhoneSpace.measure(own: [own, tmp.appendingPathComponent("space-none")], temporary: [cache], now: Date().addingTimeInterval(7200))
     check(sizes[.media] == 100 && sizes[.scans] == 200 && sizes[.records] == 30, "свои данные по видам: \(sizes)")
-    check(sizes[.temporary] == 457, "временное — отдельно, ролики каталога не «Фото»")
+    check(sizes[.temporary] == 400, "временное — отдельно и только то, что уберётся: \(sizes)")
+    check(PhoneSpace.measure(own: [], temporary: [cache])[.temporary] == nil, "свежее ещё в работе — не предлагаем")
     check(PhoneSpace.clean([cache]) == 0 && fm.fileExists(atPath: cache.appendingPathComponent("Showcase/clip.mp4").path), "только что скачанное не трогаем")
     check(PhoneSpace.clean([cache], now: Date().addingTimeInterval(7200)) == 400, "освободили ролик")
     check(!fm.fileExists(atPath: cache.appendingPathComponent("Showcase").path), "ролика больше нет")

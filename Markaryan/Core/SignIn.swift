@@ -1,7 +1,7 @@
 import Foundation
 
-// MARK: - Вход по номеру и почте: что ввёл человек, что ответил сервер и какими словами это сказать
-// Паролей нет: код из сообщения или письма. Способы входа называет сервер (GET /v1/login) — кнопка есть, только если способ работает.
+// MARK: - Вход: что ввёл человек, что ответил сервер и какими словами это сказать
+// Паролей нет: код из сообщения или письма, Apple или Google. Способы называет сервер (GET /v1/login).
 // Только Foundation: проверяется тестами (Tests/SignIn). Запросы — SignIn+App.swift, экраны — Views/SignInView.swift.
 
 /// Страна номера: код и как в ней пишут мобильный номер. Сам список — PhoneCountries.swift.
@@ -21,6 +21,9 @@ struct PhoneCountry: Equatable, Identifiable, Sendable {
     /// Обычная длина — та, которую показывает образец.
     var length: Int { groups.reduce(0, +) }
     var most: Int { max(length, lengths.max() ?? 0) }
+
+    /// Флаг — две буквы региона особыми знаками: «AM» → 🇦🇲.
+    var flag: String { String(String.UnicodeScalarView(id.unicodeScalars.compactMap { Unicode.Scalar(127_397 + $0.value) })) }
 
     /// Название на языке приложения — его знает сам iPhone.
     func name(_ language: String = AppLanguage.code) -> String { Locale(identifier: language).localizedString(forRegionCode: id) ?? id }
@@ -125,7 +128,22 @@ enum LoginCode {
 
 // MARK: Ответы сервера
 
-enum LoginKind: String, Codable, Sendable { case phone, email }
+enum LoginKind: String, Codable, CaseIterable, Identifiable, Sendable {
+    case phone, email, apple, google
+
+    var id: String { rawValue }
+    /// Человека подтверждает код; Apple и Google подтверждают его сами.
+    var byCode: Bool { self == .phone || self == .email }
+    /// Русский ключ.
+    var title: String {
+        switch self {
+        case .phone: "Телефон"
+        case .email: "Почта"
+        case .apple: "Apple"
+        case .google: "Google"
+        }
+    }
+}
 
 /// Куда приходит код на номер: сообщение или мессенджер. Что подключено, говорит сервер.
 enum LoginChannel: String, Sendable {
@@ -168,16 +186,28 @@ struct LoginState: Codable, Equatable, Sendable {
         var countries: [String]?
         /// Способы доставки кода на номер, первый — предложить сразу; нет — только SMS.
         var channels: [String]?
+        var apple: Bool?
+        /// Номер приложения в Google: с ним открывается их страница входа.
+        var google: String?
     }
 
     var ways: Ways?
     var me: LoginPerson?
 
-    var hasPhone: Bool { ways?.phone == true && !PhoneCountry.offered(ways?.countries).isEmpty }
-    var hasMail: Bool { ways?.email == true }
+    /// Способ работает прямо сейчас.
+    func has(_ kind: LoginKind) -> Bool {
+        switch kind {
+        case .phone: return ways?.phone == true && !PhoneCountry.offered(ways?.countries).isEmpty
+        case .email: return ways?.email == true
+        case .apple: return ways?.apple == true
+        case .google: return ways?.google?.isEmpty == false
+        }
+    }
     /// Вход вообще работает: иначе о нём в приложении ни слова.
-    var works: Bool { hasPhone || hasMail }
-    func has(_ kind: LoginKind) -> Bool { kind == .phone ? hasPhone : hasMail }
+    var works: Bool { LoginKind.allCases.contains(where: has) }
+    /// Показывать ли кнопку. Сервер ещё не ответил — всё, кроме Google: его страницу без ответа сервера не открыть. В пробной сборке
+    /// видны и те способы, которые на сервере ещё не подключили.
+    func offers(_ kind: LoginKind, trial: Bool) -> Bool { has(kind) || trial || (ways == nil && kind != .google) }
     /// Способы, которые знает эта сборка; пусто не бывает.
     var channels: [LoginChannel] {
         let known = (ways?.channels ?? []).compactMap(LoginChannel.init(rawValue:))
@@ -219,6 +249,52 @@ struct LoginRefusal: Error, Equatable, Sendable {
             text = "Код не подошёл.".tr + " " + String(format: "Осталось попыток: %lld".tr, left)
         }
         return LoginRefusal(code: body?.code, text: text, left: body?.left)
+    }
+}
+
+/// Вход через Google их же страницей: в ответ приходит код, за него — подписанный токен (OAuth 2.0 с PKCE). Библиотека Google не нужна.
+struct GoogleSignIn {
+    /// «1234-abc.apps.googleusercontent.com».
+    let client: String
+    let verifier: String
+    let nonce: String
+    let state: String
+
+    static let exchange = URL(string: "https://oauth2.googleapis.com/token")!
+
+    /// Адрес, на который Google вернёт человека: имя приложения задом наперёд, как в их настройках.
+    var scheme: String { client.split(separator: ".").reversed().joined(separator: ".") }
+    private var back: String { scheme + ":/oauth2redirect" }
+
+    /// `challenge` — отпечаток `verifier` (SHA‑256, base64url).
+    func page(challenge: String) -> URL? {
+        var parts = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")
+        parts?.queryItems = [("client_id", client), ("redirect_uri", back), ("response_type", "code"), ("scope", "openid email profile"),
+                             ("code_challenge", challenge), ("code_challenge_method", "S256"), ("nonce", nonce), ("state", state)].map(URLQueryItem.init)
+        return parts?.url
+    }
+
+    /// Код из ответа; чужой ответ (другое `state`) и отказ — nil.
+    func code(from answer: URL) -> String? {
+        let items = URLComponents(url: answer, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        return value("state") == state ? value("code") : nil
+    }
+
+    func body(code: String) -> Data {
+        var form = URLComponents()
+        form.queryItems = [("client_id", client), ("code", code), ("code_verifier", verifier), ("grant_type", "authorization_code"), ("redirect_uri", back)].map(URLQueryItem.init)
+        // В теле формы плюс — это пробел: свой плюс пишем кодом.
+        return Data((form.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").utf8)
+    }
+}
+
+/// Случайные байты и отпечатки в адресах и запросах входа.
+enum LoginSecret {
+    static func random(_ count: Int = 32) -> String { text(Data((0..<count).map { _ in UInt8.random(in: .min ... .max) })) }
+    /// Base64 для адресов: без «+», «/» и «=».
+    static func text(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 }
 

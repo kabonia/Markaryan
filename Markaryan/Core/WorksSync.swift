@@ -323,6 +323,7 @@ extension ObjectWorks {
             reset.status = .waiting
             reset.progress = 0
             reset.prep = []
+            reset.doneAt = nil
             return reset
         }
         return clean

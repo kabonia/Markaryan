@@ -4,6 +4,7 @@
 // Engine ids look like "openrouter:google/gemini-3-pro-image", "openai:gpt-image-2.6-sunburst", "bfl:flux-3-image".
 import { config } from '../config.js';
 import { ApiError, request, readJSON, sleep, addCost, addWaste, budgetLeft } from '../util.js';
+import { isRealPhotoPrompt, photoEditPrompt } from '../photo-edit.js';
 import { frameUsd } from '../pricing.js';
 
 const TITLES = {
@@ -65,8 +66,8 @@ const PANORAMA = /equirectangular|360\s*°\s*panorama|360-degree panorama/i;
  * точечная правка «в кружке» — как есть. Новые версии присылают рецепт — тогда правила собирает render-rules.js.
  */
 export function precisePrompt(prompt) {
-  let p = String(prompt || '');
-  if (!p || /red circle|magenta|PRECISION RULES/i.test(p)) return p;
+  let p = photoEditPrompt(prompt) ?? String(prompt || '');
+  if (!p || isRealPhotoPrompt(p) || /red circle|magenta|PRECISION RULES/i.test(p)) return p;
   const exact = /3D (render|scan|model)|this exact house|right after renovation/i.test(p);
   if (exact) p = p.replace(/,?\s*tasteful decor \([^)]*\)/gi, '');
   if (PANORAMA.test(p)) return p + PANORAMA_RULES + ANTI_GLARE_RULE;

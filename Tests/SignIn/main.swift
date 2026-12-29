@@ -73,7 +73,7 @@ check(!off.works && off.me == nil, "вход не подключён — о нё
 check(!LoginState().works, "сервер ещё не ответил")
 let onlyMail = state(#"{"ways":{"phone":false,"email":true},"me":null}"#)
 check(onlyMail.works && !onlyMail.has(.phone) && onlyMail.has(.email), "только почта")
-check(state(#"{"ways":{"phone":true,"email":false}}"#).hasPhone, "страны не названы — все")
+check(state(#"{"ways":{"phone":true,"email":false}}"#).has(.phone), "страны не названы — все")
 check(!state(#"{"ways":{"phone":true,"email":false,"countries":["000"]}}"#).works, "шлёт в страны, которых приложение не знает")
 let me = state(#"{"ways":{"phone":true,"email":true,"countries":["7"]},"me":{"name":"Анна","since":"x","phones":2,"ways":[{"kind":"phone","shown":"+7 900 ••• •• 67","at":"x"},{"kind":"apple","shown":"","at":"x"}]}}"#)
 equal(me.me?.shown(.phone), "+7\u{00A0}900\u{00A0}•••\u{00A0}••\u{00A0}67", "чем вошли")
@@ -83,6 +83,30 @@ equal(me.channels, [.sms], "о способах сервер не сказал �
 equal(state(#"{"ways":{"phone":true,"channels":["telegram","viber","sms"]}}"#).channels, [.telegram, .sms], "незнакомый способ не показываем")
 equal(state(#"{"ways":{"phone":true,"channels":["viber"]}}"#).channels, [.sms], "пустого выбора не бывает")
 equal([LoginChannel.sms.codeTitle, LoginChannel.telegram.codeTitle], ["Код из сообщения", "Код в Telegram"], "где искать код")
+
+let all4 = state(#"{"ways":{"phone":true,"email":true,"apple":true,"google":"12-ab.apps.googleusercontent.com"}}"#)
+check(LoginKind.allCases.allSatisfy { all4.has($0) && all4.offers($0, trial: false) }, "все способы подключены")
+check(onlyMail.offers(.email, trial: false) && !onlyMail.offers(.google, trial: false) && !onlyMail.offers(.phone, trial: false), "неподключённых кнопок в App Store нет")
+check(LoginKind.allCases.allSatisfy { onlyMail.offers($0, trial: true) }, "в пробной сборке видны все")
+check(LoginState().offers(.apple, trial: false) && LoginState().offers(.phone, trial: false) && !LoginState().offers(.google, trial: false), "сервер ещё не ответил")
+check(!state(#"{"ways":{"google":""}}"#).has(.google), "номера приложения нет — и входа нет")
+
+// MARK: Google
+
+let google = GoogleSignIn(client: "12-ab.apps.googleusercontent.com", verifier: "v", nonce: "n", state: "s+1")
+equal(google.scheme, "com.googleusercontent.apps.12-ab", "адрес возврата")
+let page = URLComponents(url: google.page(challenge: "c-_")!, resolvingAgainstBaseURL: false)!
+func asked(_ name: String) -> String? { page.queryItems?.first { $0.name == name }?.value }
+equal([page.host, asked("client_id"), asked("redirect_uri"), asked("code_challenge"), asked("code_challenge_method"), asked("scope")],
+      ["accounts.google.com", google.client, "com.googleusercontent.apps.12-ab:/oauth2redirect", "c-_", "S256", "openid email profile"], "страница входа")
+equal(google.code(from: URL(string: "com.googleusercontent.apps.12-ab:/oauth2redirect?state=s%2B1&code=4/0Ab")!), "4/0Ab", "код из ответа")
+equal(google.code(from: URL(string: "com.googleusercontent.apps.12-ab:/oauth2redirect?state=other&code=1")!), nil, "ответ на чужой запрос")
+equal(google.code(from: URL(string: "com.googleusercontent.apps.12-ab:/oauth2redirect?state=s%2B1&error=access_denied")!), nil, "человек отказался")
+let form = String(decoding: google.body(code: "4/0+b"), as: UTF8.self)
+check(form.contains("grant_type=authorization_code") && form.contains("code_verifier=v") && form.contains("%2Bb") && !form.contains("+b"), "плюс в коде не станет пробелом: \(form)")
+let secrets = (0..<50).map { _ in LoginSecret.random() }
+check(Set(secrets).count == 50 && secrets.allSatisfy { $0.count == 43 && !$0.contains(where: { "+/=".contains($0) }) }, "случайная строка годится в адрес")
+equal(["AM", "RU", "US"].map { country($0).flag }, ["🇦🇲", "🇷🇺", "🇺🇸"], "флаги")
 
 func refusal(_ json: String) -> LoginRefusal { LoginRefusal.read(Data(json.utf8), fallback: "слова сервера") }
 equal(refusal(#"{"error":"x","code":"wrong","left":4}"#).text, "Код не подошёл. Осталось попыток: 4", "сколько попыток")
@@ -111,12 +135,25 @@ equal(steps([remote(0)], [AccountObjects.Local(id: ids[0], print: "b")], mark(0)
 equal(steps([remote(0, version: 2)], [mine], mark(0)), [.exchange(ids[0])], "поправили на другом телефоне")
 equal(steps([], [mine], mark(0)), [.gone(ids[0])], "удалили на другом телефоне")
 equal(steps([], [mine], mark(0, gone: true)), [], "и обратно он не возвращается")
+let again = AccountObjects.Remote(code: "C9", id: ids[0].uuidString, version: 1, owner: true, members: 1)
+equal(steps([again], [mine], mark(0, gone: true)), [.exchange(ids[0])], "на другом телефоне удалили и вернули — копия новая, сохраняем и её")
+equal(steps([again], [mine], mark(0)), [.exchange(ids[0])], "прежнюю копию закрыли, новая уже есть")
 equal(steps([remote(0)], [mine]), [.exchange(ids[0])], "есть и там, и здесь, а отметки нет — слить")
 equal(steps([], [.init(id: ids[1], blank: true), .init(id: ids[2], removed: true), .init(id: ids[3], shared: true)]), [], "пустой, удалённый и общий — не трогаем")
 equal(steps([remote(2)], [.init(id: ids[2], removed: true)]), [], "лежит в «Удалённом» — заново не открываем")
 equal(steps([remote(0, members: 2)], [mine], mark(0)), [.add(remote(0, members: 2))], "на другом телефоне объектом поделились")
 equal(steps([remote(4, owner: false, members: 3), remote(5)], [mine]), [.add(remote(4, owner: false, members: 3)), .add(remote(5)), .exchange(ids[0])], "сначала забрать, потом отправить")
 equal(AccountObjects.missing(remote: [remote(0), remote(1)], local: [mine]), 1, "сколько не открыто")
+equal(AccountObjects.steps(remote: [remote(0), remote(1)], local: [], marks: [:], closing: ["C0"]), [.add(remote(1))], "удалили без связи — из аккаунта не возвращается")
+equal(AccountObjects.missing(remote: [remote(0), remote(1)], local: [], closing: ["C0"]), 1, "и в «не открыто» его нет")
+
+// MARK: Архив в копии аккаунта
+
+let shelf = AccountObjects.Shelf(on: true, at: 1_790_000_000)
+let sentShelf = try! JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject: shelf.json))
+check(AccountObjects.Shelf(json: sentShelf) == shelf && AccountObjects.Shelf(json: nil) == nil && AccountObjects.Shelf(json: ["on": true]) == nil, "отметка доходит через сервер")
+check(shelf.beats(nil), "новый телефон верит копии")
+check(!shelf.beats(shelf) && shelf.beats(.init(on: false, at: 1_789_999_999)) && !shelf.beats(.init(on: false, at: 1_790_000_001)), "побеждает поздняя")
 
 // MARK: Слова
 

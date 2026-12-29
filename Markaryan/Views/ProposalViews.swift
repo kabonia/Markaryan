@@ -4,6 +4,7 @@ import PhotosUI
 /// «Имя и реквизиты»: как к вам обращаться и чьё имя стоит в шапке предложений, договоров и актов.
 struct ProposalProfileView: View {
     @ObservedObject private var store = ProposalProfileStore.shared
+    @ObservedObject private var login = LoginCenter.shared
     @State private var logoItem: PhotosPickerItem?
     /// Имя — одно на приложение: приветствие, плитка в шапке, Ника.
     @AppStorage(MaketUserName.key) private var ownName = ""
@@ -16,7 +17,8 @@ struct ProposalProfileView: View {
             } header: {
                 Text("Как к вам обращаться?")
             } footer: {
-                Text("Видно только на этом iPhone. Ниже — данные для документов, их можно не заполнять.")
+                Text(login.me == nil ? "Видно только на этом iPhone. Ниже — данные для документов, их можно не заполнять."
+                     : "Имя видят ваши мастера и те, с кем вы делите объект. Ниже — данные для документов, их можно не заполнять.")
             }
 
             Section {
@@ -111,7 +113,7 @@ struct ProposalProfileView: View {
         .onChange(of: logoItem) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                if let data = await item.seenByNika(), let image = UIImage(data: data) {
                     await MainActor.run { store.setLogo(image) }
                 }
                 await MainActor.run { logoItem = nil }
@@ -136,6 +138,8 @@ struct ProposalProfileView: View {
 /// Asked right before the PDF: who the proposal is for, the address, the term, prices, taxes, payment stages and schedule —
 /// then the document is made and shared.
 struct ProposalExportSheet: View {
+    @EnvironmentObject private var app: AppStore
+    @ObservedObject private var links = ProposalLinks.shared
     @ObservedObject private var store = ProposalProfileStore.shared
     @ObservedObject private var history = ProposalHistoryStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -146,6 +150,15 @@ struct ProposalExportSheet: View {
     @State private var generating = false
     /// Сбросили правки — поля с числами строятся заново, иначе в них остались бы старые.
     @State private var fieldsID = UUID()
+    /// Комнаты в 3D на странице; nil — не трогали: у сметы по комнатам — есть, у чужой сметы — нет.
+    @State private var roomChoice: Bool?
+    @State private var sent: ProposalSent?
+    @State private var trouble: String?
+    /// Подпись на этом экране: сначала исполнитель, потом заказчик.
+    @State private var signer: ProposalSigner?
+    @State private var makerInk: Data?
+    @State private var clientInk: Data?
+    @State private var askedClient = false
 
     /// `key` — номер сметы; у сметы объекта — `ProposalDraftStore.object`, у цены дизайна — `.room`: под ним лежит черновик.
     init(result: DocEstimateResult, key: String) { self.init(form: ProposalForm.open(result, key: key)) }
@@ -182,6 +195,7 @@ struct ProposalExportSheet: View {
                 } footer: {
                     Text("«Материалы построчно» выключено — в смете-приложении только работы, материалы одной суммой по разделу. «Примечания сметчика» — допущения расчёта в конце документа.")
                 }
+                pageSection
                 pricesSection
                 taxSection
                 paymentsSection
@@ -198,6 +212,12 @@ struct ProposalExportSheet: View {
             .pageTitle("Предложение заказчику")
             .windowBar { dismiss() }
             .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
+            .sheet(item: $sent) { ProposalSentSheet(sent: $0) }
+            .sheet(item: $signer, onDismiss: nextSigner) { signature($0) }
+            .alert("Ссылка не получилась", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) {
+                Button("Сделать PDF") { makePDF() }
+                Button("Понятно", role: .cancel) {}
+            } message: { Text(verbatim: trouble ?? "") }
             .task(id: form) {
                 try? await Task.sleep(for: .milliseconds(500))
                 if !Task.isCancelled { form.save() }
@@ -214,7 +234,7 @@ struct ProposalExportSheet: View {
                 HStack {
                     Label("Правки сохранены", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(Theme.success)
                     Spacer(minLength: 8)
-                    Button("Начать заново") { startOver() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                    Button("Начать заново") { reset { $0.restart() } }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             if !form.waiting.isEmpty {
@@ -226,33 +246,25 @@ struct ProposalExportSheet: View {
         }
     }
 
-    private func resetEdits() {
-        let old = form.edits
-        form.edits = ProposalEdits()
-        fieldsID = UUID()
-        UndoCenter.shared.deleted("Правки предложения сброшены".tr) {
-            form.edits = old
-            fieldsID = UUID()
-            form.save()
-        }
-    }
-
-    private func startOver() {
+    private func reset(_ change: (inout ProposalForm) -> Void) {
         let old = form
-        form.restart()
+        change(&form)
         fieldsID = UUID()
-        UndoCenter.shared.deleted("Правки предложения сброшены".tr) {
+        // «Отменить» успеют нажать и после того, как лист закроют: прежние правки — и на экран, и на диск.
+        UndoCenter.shared.offer("Правки предложения сброшены") {
             form = old
             fieldsID = UUID()
-            form.save()
+            old.save()
         }
     }
 
-    /// Под этим номером предложение уже выдано: человек сам решает, заменить его или выдать новое.
+    /// Под этим номером предложение уже выдано: человек сам решает, заменить его или выдать новое. Подписанное не заменить.
     @ViewBuilder private var numberNote: some View {
         if history.isIssued(details.number) {
+            let isSigned = history.records.first { $0.number == details.number }?.isSigned == true
             VStack(alignment: .leading, spacing: 4) {
-                Text("Такой номер уже выдан — прежнее предложение заменится").font(.subheadline).foregroundStyle(Theme.warning)
+                Text(isSigned ? "Этот номер подписан — с правками предложение уйдёт под следующим" : "Такой номер уже выдан — прежнее предложение заменится")
+                    .font(.subheadline).foregroundStyle(Theme.warning)
                 Button("Взять следующий") { Haptics.selection(); form.details.number = ProposalNumbering.peek() }
                     .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             }
@@ -289,7 +301,7 @@ struct ProposalExportSheet: View {
     private var pricesSection: some View {
         Section {
             NavigationLink {
-                ProposalItemsEditor(result: result, edits: $form.edits)
+                ProposalItemsEditor(result: result, edits: $form.edits, fieldsID: fieldsID) { reset { $0.edits.items = [:] } }
             } label: {
                 LabeledContent("Позиции и цены", value: edits.items.isEmpty ? "Как в смете".tr : String(format: "Исправлено: %lld".tr, edits.editedCount))
             }
@@ -306,7 +318,7 @@ struct ProposalExportSheet: View {
                     .font(.footnote).foregroundStyle(Theme.danger)
             }
             if edits != ProposalEdits() {
-                Button("Сбросить правки", role: .destructive) { resetEdits() }
+                Button("Сбросить правки", role: .destructive) { reset { $0.edits = ProposalEdits() } }
             }
         } header: {
             Text("Цены")
@@ -402,8 +414,111 @@ struct ProposalExportSheet: View {
         }
     }
 
+    // MARK: Страница по ссылке
+
+    private var tiers: [(tier: ProposalTier, result: DocEstimateResult)] { ProposalTiers.options(current) }
+
+    /// Комнаты для 3D: дизайн одной комнаты — она одна, смета объекта — все.
+    private var plans: [FloorPlan] {
+        let all = app.floorPlans
+        return all.first { ProposalDraftStore.room($0.id) == form.key }.map { [$0] } ?? all
+    }
+    private var ofRooms: Bool { form.key.hasPrefix("object-") || form.key.hasPrefix("room-") || form.key == "rooms" }
+    private var showsRoom: Bool { !plans.isEmpty && (roomChoice ?? ofRooms) }
+
+    @ViewBuilder private var pageSection: some View {
+        let options = tiers, canChoose = options.count > 1
+        Section {
+            Toggle(isOn: $form.details.threePrices.animation(.snappy)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Три цены на выбор")
+                    if !canChoose { Text("В смете нет разброса цен материалов — выбирать не из чего.").font(.footnote).foregroundStyle(Theme.muted) }
+                }
+            }
+            .disabled(!canChoose)
+            if canChoose, details.threePrices {
+                ForEach(options, id: \.tier) { option in
+                    LabeledContent {
+                        Text(verbatim: CalculationEngine.money(option.result.totals.typical.total)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    } label: {
+                        Text(option.tier.title.tr)
+                        Text(option.tier.note.tr).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+            if !plans.isEmpty { Toggle("Комната в 3D", isOn: Binding(get: { showsRoom }, set: { roomChoice = $0 })) }
+        } header: {
+            Text("Страница по ссылке")
+        } footer: {
+            Text("Заказчик смотрит в браузере, без приложения: цена, сроки, платежи и подпись пальцем. Вы увидите, что он открыл и где задержался. Ссылка живёт 60 дней.")
+        }
+    }
+
+    private func sendLink() {
+        guard canExport, links.step == nil else { return }
+        let going = form, plans = showsRoom ? plans : [], profile = store.profile
+        Task {
+            do {
+                let made = try await links.send(going, plans: plans, profile: profile)
+                // Пока страница уходила, могли править дальше: это уже следующее предложение.
+                if form == going { form = made.form }
+                Haptics.success()
+                sent = ProposalSent(url: made.url, client: going.details.client, note: plans.isEmpty || made.hasRoom ? nil : "Комната в 3D не собралась — ссылка ушла без неё.")
+            } catch is CancellationError {} catch {
+                Haptics.warning()
+                trouble = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Подписать на этом экране
+
+    private func signature(_ who: ProposalSigner) -> some View {
+        let sum = CalculationEngine.money(current.totals.typical.total)
+        let title = who == .maker ? "Подпись исполнителя".tr : String(format: "Подпись заказчика: %@".tr, sum)
+        return SignatureSheet(title: title) { png in
+            if who == .maker { makerInk = png } else { clientInk = png }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// Закрылся лист исполнителя — передайте iPhone заказчику; обе есть — PDF с датой.
+    private func nextSigner() {
+        guard let maker = makerInk else { return }
+        guard let client = clientInk else {
+            if !askedClient { askedClient = true; signer = .client } else { (makerInk, askedClient) = (nil, false) }
+            return
+        }
+        (makerInk, clientInk, askedClient) = (nil, nil, false)
+        makeSigned(maker, client)
+    }
+
+    private func makeSigned(_ maker: Data, _ client: Data) {
+        guard canExport else { failed = true; return }
+        let going = numbered(), number = going.details.number
+        guard let first = ProposalRecord.keep(maker, number: number, ext: "png"), let second = ProposalRecord.keep(client, number: number, ext: "png") else { failed = true; return }
+        generating = true
+        failed = false
+        let now = Date(), profile = store.profile, name = going.details.client.trimmingCharacters(in: .whitespaces)
+        let signs = ProposalSigns(maker: .init(file: first, name: ProposalLinks.makerName(profile), at: now), client: .init(file: second, name: name, at: now))
+        Task {
+            let url = await ProposalLinks.paper(going.current, going.details, signs, profile: profile, logo: store.logo)
+            generating = false
+            guard let url else { failed = true; return }
+            let record = issue(going, pdf: url)
+            history.change(record.id) { next in
+                next.signs = signs
+                next.answer = .accepted
+            }
+            Haptics.success()
+            shareFile = SharedFile(url: url)
+        }
+    }
+
     private var tableSection: some View {
         Section {
+            Button { signer = .maker } label: { Label("Подписать вдвоём на этом iPhone", systemImage: "signature").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                .disabled(!canExport)
             Button { makeCSV() } label: { Label("Таблица Excel", systemImage: "tablecells").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
                 .disabled(!canExport)
         }
@@ -412,7 +527,10 @@ struct ProposalExportSheet: View {
     private var bar: some View {
         VStack(spacing: 8) {
             if failed { Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.subheadline).foregroundStyle(Theme.danger) }
-            PrimaryButton(title: generating ? "Готовим PDF…" : "Сделать PDF", icon: "doc.richtext") { makePDF() }
+            PrimaryButton(title: links.step ?? "Отправить ссылкой", icon: "link") { sendLink() }
+                .disabled(links.step != nil)
+                .maketDisabled(exportBlockReason, dims: false)
+            MaketButton(title: generating ? "Готовим PDF…" : "Сделать PDF", icon: "doc.richtext", primary: false, fill: true) { makePDF() }
                 .disabled(generating)
                 .maketDisabled(exportBlockReason, dims: false)
         }
@@ -425,23 +543,37 @@ struct ProposalExportSheet: View {
         return nil
     }
 
+    /// Форма под своим номером: подписанное и то, что заказчик ещё открывает по ссылке, файл с правками не заменяет — берёт следующий.
+    private func numbered() -> ProposalForm {
+        form.details.number = ProposalRecord.number(for: form, in: history.records, next: ProposalNumbering.peek())
+        return form
+    }
+
+    /// В «Выданные» — то, что ушло в файл: пока он готовился, могли править дальше.
+    @discardableResult
+    private func issue(_ going: ProposalForm, pdf: URL? = nil, table: URL? = nil) -> ProposalRecord {
+        var done = going
+        let record = history.issue(&done, pdf: pdf, table: table)
+        if form == going { form = done }
+        return record
+    }
+
     /// PDF рисуется в фоне (две проходки — для «стр. N из M»), экран не замирает; результат — на главном потоке.
     private func makePDF() {
         guard canExport else { return }
+        // Подписали и ничего не поменяли — отдаём лист с подписями, а не чистый вместо него.
+        if let done = ProposalRecord.same(form, in: history.records), done.isSigned, let url = done.pdfURL { shareFile = SharedFile(url: url); return }
         generating = true
         failed = false
-        let r = current
-        let profile = store.profile
-        let logo = store.logo
-        let d = details
+        let going = numbered(), profile = store.profile, logo = store.logo
         Task {
             let url = await Task.detached(priority: .userInitiated) {
-                CommercialProposalPDF.make(r, profile: profile, logo: logo, details: d)
+                CommercialProposalPDF.make(going.current, profile: profile, logo: logo, details: going.details)
             }.value
             await MainActor.run {
                 generating = false
                 guard let url else { failed = true; return }
-                history.issue(&form, pdf: url)
+                issue(going, pdf: url)
                 Haptics.success()
                 shareFile = SharedFile(url: url)
             }
@@ -450,9 +582,10 @@ struct ProposalExportSheet: View {
 
     private func makeCSV() {
         guard canExport else { return }
-        if let url = ProposalCSV.make(current, details: details) {
+        let going = numbered()
+        if let url = ProposalCSV.make(going.current, details: going.details) {
             failed = false
-            history.issue(&form, table: url)
+            issue(going, table: url)
             Haptics.success()
             shareFile = SharedFile(url: url)
         } else {
@@ -530,7 +663,8 @@ struct ProposalItemsEditor: View {
     let result: DocEstimateResult
     @Binding var edits: ProposalEdits
     /// «Сбросить» строит поля заново: иначе в них остались бы старые числа.
-    @State private var fieldsID = UUID()
+    let fieldsID: UUID
+    let reset: () -> Void
 
     var body: some View {
         let current = edits.applied(to: result)
@@ -555,14 +689,7 @@ struct ProposalItemsEditor: View {
         .tint(Theme.accent)
         .pageTitle("Позиции и цены")
         .toolbar {
-            if !edits.items.isEmpty {
-                Button("Сбросить") {
-                    let old = edits.items
-                    edits.items = [:]
-                    fieldsID = UUID()
-                    UndoCenter.shared.deleted("Правки предложения сброшены".tr) { edits.items = old; fieldsID = UUID() }
-                }
-            }
+            if !edits.items.isEmpty { Button("Сбросить", action: reset) }
         }
     }
 
@@ -580,6 +707,7 @@ private struct ProposalItemRow: View {
     let key: String
 
     private var edit: ProposalEdits.Item? { edits.items[key] }
+    private var price: Double? { original.price?.hasPrice == true ? original.price?.typical : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -589,14 +717,14 @@ private struct ProposalItemRow: View {
             .font(.subheadline.weight(.semibold)).lineLimit(1...3)
             HStack(spacing: 8) {
                 Text("Кол-во").font(.footnote).foregroundStyle(Theme.muted)
-                ProposalNumberField(placeholder: "0", value: Binding(get: { edit?.quantity ?? original.quantity }, set: { value in
+                ProposalNumberField(placeholder: CalculationEngine.inputText(original.quantity), value: Binding(get: { edit?.quantity ?? original.quantity }, set: { value in
                     edits.update(key) { $0.quantity = value == original.quantity ? nil : value }
                 }))
                 .frame(maxWidth: 90)
                 Text(original.unit).font(.footnote).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 Text("Цена, ₽").font(.footnote).foregroundStyle(Theme.muted)
-                ProposalNumberField(placeholder: "—", value: Binding(get: { edit?.price ?? (original.price?.hasPrice == true ? original.price?.typical : nil) }, set: { value in
+                ProposalNumberField(placeholder: price.map { CalculationEngine.inputText($0) } ?? "—", value: Binding(get: { edit?.price ?? price }, set: { value in
                     edits.update(key) { $0.price = value == nil || value == original.price?.typical ? nil : value }
                 }))
                 .frame(maxWidth: 100)
@@ -645,13 +773,75 @@ private struct ProposalNumberField: View {
     }
 }
 
+// MARK: - Ссылка готова
+
+private enum ProposalSigner: String, Identifiable {
+    case maker, client
+    var id: String { rawValue }
+}
+
+struct ProposalSent: Identifiable {
+    let url: String
+    var client = ""
+    /// Русский ключ: чего на странице не хватает.
+    var note: String?
+    var id: String { url }
+
+    /// Готовые слова вместе со ссылкой.
+    var message: String {
+        let person = client.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hello = person.isEmpty ? "Здравствуйте!".tr : String(format: "Здравствуйте, %@!".tr, person)
+        return hello + " " + "Предложение: цена, сроки и подпись — по ссылке, приложение не нужно.".tr + "\n" + url
+    }
+}
+
+struct ProposalSentSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let sent: ProposalSent
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Ссылка готова").maketFont(24, .semibold, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text((sent.note ?? "Откроет заказчик — придёт уведомление. Подписал — оно тоже придёт.").tr).font(.body).foregroundStyle(Theme.muted)
+            }
+            Text(verbatim: sent.url).font(.callout).foregroundStyle(Theme.ink).lineLimit(2).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(14).softCard()
+            ShareLink(item: sent.message) { MaketButtonFace(title: "Отправить заказчику", icon: "paperplane", kind: .primary) }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+            MaketButtonRow {
+                MaketButton(title: copied ? "Скопировано" : "Скопировать", icon: copied ? "checkmark" : "doc.on.doc", primary: false, fill: true) {
+                    UIPasteboard.general.string = sent.url
+                    Haptics.success()
+                    copied = true
+                }
+                MaketButton(title: "Посмотреть", icon: "safari", primary: false, fill: true) { if let url = URL(string: sent.url) { UIApplication.shared.open(url) } }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(20)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .screenBackground()
+        .presentationDetents([.height(380), .large])
+        .presentationDragIndicator(.visible)
+        // Ссылка ушла — теперь понятно, зачем уведомления: спрашиваем один раз.
+        .onDisappear { if !ScreenshotMode.active { TaskReminders.askIfNeeded() } }
+    }
+}
+
 // MARK: - Выданные
 
-/// «Выданные»: касание — PDF; «Ещё» — отправить, таблица, изменить и выдать новое, копия, удалить. Хранится только на этом iPhone.
+/// «Выданные»: касание — PDF, а у ссылки — страница; «Ещё» — отправить, таблица, изменить и выдать новое, копия, удалить. Хранится только на этом iPhone.
 struct ProposalHistoryView: View {
     @ObservedObject private var history = ProposalHistoryStore.shared
+    @ObservedObject private var links = ProposalLinks.shared
+    @ObservedObject private var profile = ProposalProfileStore.shared
+    @Environment(\.openURL) private var openURL
     @State private var file: SharedFile?
     @State private var editing: Editing?
+    @State private var signing: ProposalRecord?
+    @State private var trouble: String?
 
     private struct Editing: Identifiable {
         let id = UUID()
@@ -661,9 +851,10 @@ struct ProposalHistoryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                if history.records.isEmpty {
-                    MaketEmptyState(symbol: "tray", title: "Пока ничего не выдавали", text: "Сделаете PDF предложения — он появится здесь: отправить ещё раз, изменить или скопировать.")
+                if history.records.isEmpty, links.elsewhere.isEmpty {
+                    MaketEmptyState(symbol: "tray", title: "Пока ничего не выдавали", text: "Отправите предложение — оно появится здесь: видно, открыл ли его заказчик, можно изменить или скопировать.")
                 }
+                if let signed = history.records.first(where: { $0.link?.waitsForMaker == true }) { countersign(signed) }
                 if let late = ProposalRecord.toRemind(history.records) { remind(late.record, days: late.days) }
                 if !history.records.isEmpty {
                     VStack(spacing: 0) {
@@ -674,6 +865,7 @@ struct ProposalHistoryView: View {
                     }
                     .softCard()
                 }
+                if !links.elsewhere.isEmpty { elsewhere }
             }
             .padding(20)
             .readableWidth()
@@ -682,13 +874,77 @@ struct ProposalHistoryView: View {
         .pageTitle("Выданные")
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
         .sheet(item: $editing) { ProposalExportSheet(form: $0.form) }
+        .sheet(item: $signing) { record in
+            SignatureSheet(title: "Подпись исполнителя".tr) { png in sign(record, png) }.presentationDetents([.medium, .large])
+        }
+        .alert("Копия не ушла", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) { Button("Понятно", role: .cancel) {} } message: { Text(verbatim: trouble ?? "") }
+        .task { await links.refresh() }
+        .refreshable { await links.refresh() }
+    }
+
+    /// Страница живёт, а записи о ней здесь нет: видно, чем кончилось, и можно открыть саму страницу.
+    private var elsewhere: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("С другого iPhone").padding(.top, 8)
+            Text("Подписать и отправить копию можно на том iPhone, где делали предложение.").captionStyle().fixedSize(horizontal: false, vertical: true)
+            MaketActionGroup {
+                ForEach(links.elsewhere) { item in
+                    let who = item.state.signed?.name ?? item.client
+                    MaketActionRow(symbol: "doc.text", title: [who, item.title].filter { !$0.isEmpty }.joined(separator: ", "),
+                                   detail: [item.number, outcome(item.state)].filter { !$0.isEmpty }.joined(separator: " · "),
+                                   separator: item.id != links.elsewhere.last?.id) { openURL(item.page) }
+                }
+            }
+        }
+    }
+
+    private func outcome(_ state: ProposalState) -> String {
+        if let signed = state.signed { return "подписано".tr + " · " + CalculationEngine.money(signed.total) }
+        return (state.opens > 0 ? "ждём ответа" : "ссылку ещё не открывали").tr
+    }
+
+    /// Заказчик подписал: остаётся наша подпись — и копия у обоих.
+    private func countersign(_ record: ProposalRecord) -> some View {
+        let signed = record.link?.state.signed, who = signed?.name ?? name(record)
+        let day = (signed?.at ?? record.date).formatted(date: .long, time: .shortened)
+        let what = [record.link?.signedTier.map { "«" + $0.title.tr + "»" }, CalculationEngine.money(record.total), day].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: String(format: "%@: подписано".tr, who)).font(.cardTitle).foregroundStyle(Theme.ink)
+            Text(verbatim: what).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            if record.signs?.maker == nil {
+                PrimaryButton(title: links.step ?? "Подписать и отправить копию", icon: "signature") { signing = record }.disabled(links.step != nil)
+            } else {
+                PrimaryButton(title: links.step ?? "Отправить копию ещё раз", icon: "arrow.clockwise") {
+                    Task { do { try await links.resend(record); Haptics.success() } catch { trouble = error.localizedDescription } }
+                }
+                .disabled(links.step != nil)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    private func sign(_ record: ProposalRecord, _ png: Data) {
+        Task {
+            do {
+                guard let url = try await links.countersign(record, png: png, profile: profile.profile, logo: profile.logo) else { trouble = "Не удалось сохранить файл. Попробуйте ещё раз.".tr; return }
+                Haptics.success()
+                file = SharedFile(url: url)
+            } catch {
+                Haptics.warning()
+                trouble = error.localizedDescription
+            }
+        }
     }
 
     private func row(_ record: ProposalRecord) -> some View {
         HStack(alignment: .center, spacing: 4) {
-            Button { open(record.pdfURL ?? record.tableURL) } label: { face(record) }
+            Button {
+                if let url = record.pdfURL ?? record.tableURL { open(url) } else if let link = record.link, !link.isOver(), let url = URL(string: link.url) { UIApplication.shared.open(url) }
+            } label: { face(record) }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
-                .disabled(record.pdfURL == nil && record.tableURL == nil)
+                .disabled(record.pdfURL == nil && record.tableURL == nil && record.link?.isOver() != false)
             Menu { menu(record) } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -709,6 +965,7 @@ struct ProposalHistoryView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: name(record) + ", " + record.estimateTitle.tr).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(verbatim: MoneyText.short(record.total) + " · " + about(record)).font(.subheadline).foregroundStyle(Theme.muted)
+                if let seen = seen(record) { Text(verbatim: seen).font(.subheadline).foregroundStyle(Theme.muted) }
                 stamp(record)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -717,6 +974,15 @@ struct ProposalHistoryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    /// Что было по ссылке: открывал ли и на чём задержался.
+    private func seen(_ record: ProposalRecord) -> String? {
+        guard let link = record.link, link.state.signed == nil else { return nil }
+        if link.isOver() { return "ссылка больше не открывается".tr }
+        guard link.state.opens > 0 else { return "ссылку ещё не открывали".tr }
+        let opened = link.state.openedAt.map { String(format: "открывали %@".tr, ObjectPeople.when($0)) } ?? String(format: "открывали: %lld".tr, link.state.opens)
+        return [opened, ProposalPlace.title(link.state.place)?.tr].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func about(_ record: ProposalRecord) -> String {
@@ -729,7 +995,7 @@ struct ProposalHistoryView: View {
 
     @ViewBuilder private func stamp(_ record: ProposalRecord) -> some View {
         switch record.stage() {
-        case .accepted: StatusTag("принято", kind: .success)
+        case .accepted: StatusTag(record.link?.state.signed != nil || record.signs?.client != nil ? "подписано" : "принято", kind: .success)
         case .declined: StatusTag("отказ", kind: .neutral)
         case .waiting: StatusTag("ждём ответа", kind: .neutral)
         case .silent: StatusTag("напомнить", kind: .warning)
@@ -771,7 +1037,11 @@ struct ProposalHistoryView: View {
 
     /// Старые записи знают только свой PDF: изменить и скопировать их не из чего.
     @ViewBuilder private func menu(_ record: ProposalRecord) -> some View {
-        if let url = record.pdfURL { Button { open(url) } label: { Label("Отправить", systemImage: "paperplane") } }
+        if let link = record.link, !link.isOver() {
+            ShareLink(item: ProposalSent(url: link.url, client: record.customer.name).message) { Label("Отправить ссылку", systemImage: "link") }
+            if let url = URL(string: link.url) { Link(destination: url) { Label("Открыть страницу", systemImage: "safari") } }
+        }
+        if let url = record.pdfURL { Button { open(url) } label: { Label(record.link == nil ? "Отправить" : "Отправить PDF", systemImage: "paperplane") } }
         if let url = record.tableURL { Button { open(url) } label: { Label("Таблица Excel", systemImage: "tablecells") } }
         if record.draftURL != nil {
             Button { edit(record, copy: false) } label: { Label("Изменить и выдать новое", systemImage: "square.and.pencil") }
@@ -780,7 +1050,13 @@ struct ProposalHistoryView: View {
         Divider()
         answers(record)
         Divider()
+        if record.link?.key != nil, record.link?.isOver() == false {
+            Button(role: .destructive) {
+                Task { if await links.close(record) { Haptics.success() } else { trouble = ProposalLinks.Failure.offline.localizedDescription } }
+            } label: { Label("Закрыть ссылку", systemImage: "link.badge.plus") }
+        }
         Button(role: .destructive) {
+            if let link = record.link { links.hide(link.id) }
             if let index = history.records.firstIndex(where: { $0.id == record.id }) { history.remove(atOffsets: IndexSet(integer: index)) }
         } label: { Label("Удалить", systemImage: "trash") }
     }
@@ -816,7 +1092,7 @@ struct ProposalPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Из какой сметы?").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                    Text("если вы мастер: наценка, сроки, реквизиты и подпись — в PDF").captionStyle()
+                    Text("если вы мастер: наценка, сроки и подпись — ссылкой или в PDF").captionStyle()
                 }
                 if empty {
                     MaketEmptyState(clip: "smeta", title: "Смет пока нет", text: "Посчитайте ремонт, дом или навес — и отправьте заказчику предложение.")

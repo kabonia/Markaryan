@@ -1,6 +1,7 @@
 import Foundation
 import CoreMotion
 import AVFoundation
+import AudioToolbox
 import UIKit
 
 // MARK: - Уровень: датчик, звук, толчок и память телефона — тонкая прослойка вокруг LevelMath
@@ -78,6 +79,9 @@ import UIKit
         bell?.currentTime = 0
         _ = bell?.play()
     }
+
+    /// Стало ровно, а звук выключен: один негромкий щелчок самого телефона — как клавиша, без захвата звука у музыки и Ники.
+    static func click() { AudioServicesPlaySystemSound(1104) }
 
     /// Ушли с экрана: отдать звук приложению и другим программам.
     func stop() {

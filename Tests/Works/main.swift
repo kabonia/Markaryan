@@ -472,7 +472,7 @@ var route: [WorkItem] = [WorkItem(id: id(501), title: "Электрика", star
 func starts(_ items: [WorkItem]) -> [Int] { items.map { Int(($0.start.timeIntervalSince(t0) / day).rounded()) } }
 func shift(_ who: Int, _ days: Int) -> ScheduleShift.Result { ScheduleShift.move(route, id: id(who), days: days, today: t0, calendar: utc) }
 check(starts(shift(504, 3).items) == [-9, -1, 4, 8, 15] && shift(504, 3).others == 1, "плитка на три дня позже — покраска за ней, доставка на месте")
-check(starts(shift(502, 1).items) == [-9, 0, 4, 6, 13] && shift(502, 1).others == 2, "идущую работу продлили — едет всё, что за ней")
+check(starts(shift(502, 1).items) == [-9, -1, 4, 6, 13] && shift(502, 1).others == 2 && shift(502, 1).items[1].end == t0 + 3 * day, "идущую работу продлили — начало на месте, едет всё, что за ней")
 check(shift(502, -1).days == 0 && shift(501, 2).days == 0 && shift(599, 2).days == 0, "начатую назад и сделанную не двигаем")
 check(shift(504, -1).days == -1 && starts(shift(504, -9).items) == [-9, -1, 4, 3, 10], "раньше — не раньше, чем закончат паркет")
 check(starts(shift(505, -30).items).last == 9 && shift(505, 0).items == route, "покраска не налезает на плитку; ноль — ничего")
@@ -507,6 +507,90 @@ var prepared = route[3]
 prepared.set(.material, true); prepared.set(.master, true); prepared.set(.master, false); prepared.set(.material, true)
 let reread = try! JSONDecoder().decode(WorkItem.self, from: JSONEncoder().encode(prepared))
 check(prepared.prep == ["material"] && reread == prepared && !reread.has(.place), "что нужно к началу — хранится")
+// Поправили конец руками, опоздание, кому сказать.
+do {
+    var longer = route[3]; longer.end = longer.end + 2 * day
+    let followed = ScheduleShift.follow(route, longer, calendar: utc)
+    check(followed.days == 2 && followed.others == 1 && Array(starts(followed.items).prefix(5)) == [-9, -1, 4, 5, 14] && followed.items[3].end == longer.end, "плитка дольше на два дня — покраска за ней")
+    var shorter = route[3]; shorter.end = shorter.end - day
+    check(ScheduleShift.follow(route, shorter, calendar: utc).days == 0, "закончили раньше — остальных не торопим")
+    let late = t0 + 5 * day
+    let caught = ScheduleShift.catchUp(route, now: late, calendar: utc)
+    check(caught.days == 3 && caught.items[1].end == t0 + 5 * day && caught.items[1].start == route[1].start && caught.items[3].start == t0 + 8 * day, "паркет опоздал на три дня — плитка и покраска сдвинулись: \(starts(caught.items))")
+    check(ScheduleShift.catchUp(route, now: t0, calendar: utc).days == 0, "никто не опоздал — график прежний")
+    var staffed = route; staffed[3].assignee = "Олег"; staffed[3].assigneeID = id(201); staffed[4].assignee = "Лена"
+    let told = ScheduleShift.notices(from: staffed, to: ScheduleShift.move(staffed, id: id(504), days: 3, today: t0, calendar: utc).items, calendar: utc)
+    check(told.map(\.name) == ["Олег", "Лена"] && told[0].works.map(\.title) == ["Плитка"] && told[0].member == id(201), "сказать тем, у кого поменялись дни")
+}
+// Сохнет, рано.
+do {
+    var screed = WorkItem(id: id(520), title: "Стяжка пола", place: "Гостиная", start: t0 - 3 * day, end: t0, status: .inProgress)
+    let parquet = WorkItem(id: id(521), title: "Паркет", place: "гостиная", start: t0 + 2 * day, end: t0 + 5 * day)
+    let wires = WorkItem(id: id(522), title: "Электрика на кухне", start: t0 + 2 * day, end: t0 + 3 * day)
+    let other = WorkItem(id: id(523), title: "Ламинат", place: "Спальня", start: t0 + 2 * day, end: t0 + 3 * day)
+    check(Drying.ready(screed, calendar: utc) == nil && Drying.early(parquet, in: [screed, parquet], now: t0, calendar: utc) == nil, "ещё делают — не сохнет")
+    var book = ObjectWorks(); book.schedule = [screed, parquet, wires, other]
+    let before = book
+    book.schedule[0].status = .done
+    book.stampDone(from: before, now: t0)
+    screed = book.schedule[0]
+    check(screed.doneAt == t0, "запомнили, когда закончили")
+    let wait = Drying.early(parquet, in: book.schedule, now: t0 + day, calendar: utc)
+    check(wait?.what == "стяжка" && wait?.until == utc.startOfDay(for: t0 + 28 * day) && wait?.left == 27, "паркет рано: \(String(describing: wait))")
+    check(Drying.early(wires, in: book.schedule, now: t0, calendar: utc) == nil && Drying.early(other, in: book.schedule, now: t0, calendar: utc) == nil, "электрике и другой комнате стяжка не мешает")
+    screed.dryDays = 5
+    let settled = Drying.settle([screed, parquet, wires, other], after: id(520), now: t0, calendar: utc)
+    check(settled.days == 3 && settled.items[1].start == t0 + 5 * day, "срок с мешка — паркет сам встал на первый сухой день: \(settled.days)")
+    check(Drying.settle(settled.items, after: id(520), now: t0, calendar: utc).days == 0, "второй раз не двигаем")
+    screed.dryDays = 0
+    check(Drying.rule(screed) == nil && Drying.usual(screed) == 28, "«уже сухо» — не мешает, обычный срок помним")
+    book.schedule[0].status = .inProgress
+    book.stampDone(from: before, now: t0)
+    check(book.schedule[0].doneAt == nil, "отметку сняли — забыли")
+    // Сняли на прежней версии: старый день остался в записи, но отметили заново — день сегодняшний.
+    var undone = book
+    undone.schedule[0].doneAt = t0 - 9 * day
+    var redone = undone
+    redone.schedule[0].status = .done
+    redone.stampDone(from: undone, now: t0 + day)
+    check(redone.schedule[0].doneAt == t0 + day, "закончили второй раз — новый день")
+    func usual(_ title: String) -> Int? { Drying.usual(WorkItem(title: title, start: t0, end: t0)) }
+    check(usual("Демонтаж стяжки") == nil && usual("Наливной пол") == 5 && usual("Покраска стен") == 1 && usual("Полки в кладовой") == nil && usual("Плитка") == 1 && usual("Лампы") == nil, "по названию")
+    check(usual("Tiling") == 1 && usual("Solera") == 28 && usual("刷漆") == 1, "на других языках")
+    let again = try! JSONDecoder().decode(WorkItem.self, from: JSONEncoder().encode(screed))
+    check(again == screed && again.dryDays == 0, "сушка хранится")
+}
+// Погода: фасад и дождь.
+do {
+    func sky(_ n: Int, rain: Double = 0, chance: Double = 10, wind: Double = 5, low: Double = 8) -> WorkWeather.Day { .init(date: utc.startOfDay(for: t0) + Double(n) * day, rain: rain, chance: chance, wind: wind, low: low) }
+    let facade = WorkItem(id: id(530), title: "Покраска фасада", start: t0 + 2 * day, end: t0 + 2 * day), tiles = WorkItem(title: "Плитка", place: "Ванная", start: t0, end: t0 + 5 * day)
+    let week = [sky(0), sky(1), sky(2, rain: 8, chance: 80), sky(3, rain: 2, chance: 60), sky(4), sky(5)]
+    let advice = WorkWeather.advice([tiles, facade], week, now: t0, calendar: utc)
+    check(advice?.work == id(530) && advice?.reason == .rain && advice?.days == 2 && advice?.to == utc.startOfDay(for: t0 + 4 * day), "в четверг дождь — фасад в субботу: \(String(describing: advice))")
+    check(WorkWeather.advice([tiles, facade], week, skip: [advice!.id], now: t0, calendar: utc) == nil, "«Оставить» — больше не спрашиваем")
+    check(WorkWeather.advice([tiles], week, now: t0, calendar: utc) == nil && !WorkWeather.isOutdoor(tiles), "плитке в ванной дождь не мешает")
+    func outdoor(_ title: String, _ place: String = "") -> Bool { WorkWeather.isOutdoor(WorkItem(title: title, place: place, start: t0, end: t0)) }
+    for name in ["Укладка ламината", "Прокладка кабеля", "Навеска дверей", "Монтаж навесных шкафов", "Штробление бетона", "Waterproofing", "Укладка паркета"] { check(!outdoor(name), "«\(name)» — внутри") }
+    check(!outdoor("Бетон", "Гостиная") && outdoor("Кладка стен") && outdoor("Навес для машины") && outdoor("Roof tiles") && outdoor("铺设屋顶"), "а это на улице")
+    check(WorkWeather.advice([facade], [sky(2, wind: 45), sky(3, wind: 50)], now: t0, calendar: utc)?.to == nil, "хорошего дня в прогнозе нет — так и говорим")
+    var going = facade; going.status = .inProgress
+    check(WorkWeather.advice([going], week, now: t0, calendar: utc)?.days == 0, "начатую не переносим — укрываем")
+    check(WorkWeather.advice([facade], [], now: t0, calendar: utc) == nil && WorkWeather.trouble(sky(1, low: -4), for: facade) == .frost, "нет прогноза — нет совета; мороз — тоже помеха")
+}
+// Сегодня и завтра.
+do {
+    var works = ObjectWorks()
+    works.schedule = [WorkItem(id: id(540), title: "Паркет", start: t0 - 3 * day, end: t0 + day, status: .inProgress, assignee: "Олег"),
+                      WorkItem(id: id(541), title: "Привезут плитку", start: t0 + day, end: t0 + day, kind: .event),
+                      WorkItem(id: id(542), title: "Плитка", place: "Санузел", start: t0 + day, end: t0 + 20 * day, assignee: "Лена"),
+                      WorkItem(id: id(543), title: "Стяжка", start: t0 - 6 * day, end: t0 - 2 * day, status: .done)]
+    works.schedule[2].set(.master, true)
+    let plan = SitePlan(works, tasks: [(id(550), "Купить затирку", "", t0 + day, false), (id(551), "Старое", "", t0, true)], now: t0, calendar: utc)
+    check(plan.today.map(\.kind) == [.dry], "сегодня сохнет стяжка: \(plan.today)")
+    check(plan.tomorrow.map(\.kind) == [.work, .prep, .prep, .event, .check, .task] && plan.tomorrow[0].who == "Лена", "к завтра: \(plan.tomorrow.map(\.kind))")
+    check(plan.weeksLeft == 3 && plan.late == 0 && plan.finish == t0 + 20 * day, "до конца три недели")
+    check(SitePlan(ObjectWorks(), now: t0, calendar: utc).tomorrow.isEmpty && SitePlan(ObjectWorks(), now: t0, calendar: utc).finish == nil, "пусто — пусто")
+}
 var mould = ObjectWorks()
 mould.schedule = [prepared]
 check(mould.template.schedule[0].prep.isEmpty, "у нового объекта по шаблону отметок нет")
@@ -1077,5 +1161,77 @@ let asked = CallTopic.list(id: nil, name: "Ильдар", works: askBook, now: t
 check(asked.map(\.kind) == [.late, .remark, .ready, .meet], "вопросы по важности: \(asked.map(\.kind))")
 check(asked.first?.subject == "Паркет, гостиная" && asked.count <= 4 && Set(asked.map(\.id)).count == asked.count, "о чём вопрос")
 check(CallTopic.list(id: nil, name: "Лена", works: askBook, now: t0, calendar: utc).isEmpty, "нет дел — не спрашиваем")
+
+// Метка на стене: место помнится, пока не сменили комнату или стену; прежние записи открываются.
+do {
+    var pinned = RemarkDraft(title: "Скол на плитке", roomID: id(700), room: "Ванная")
+    (pinned.wall, pinned.spot) = (0, WallSpot(along: 0.404, up: 0.8167))
+    var spotBook = ObjectWorks()
+    let chipMark = spotBook.add(pinned, at: t0)
+    check(chipMark.spot == WallSpot(along: 0.4, up: 0.82) && chipMark.wall == 0, "место — до сантиметра: \(String(describing: chipMark.spot))")
+    let reread = try! JSONDecoder().decode(Remark.self, from: JSONEncoder().encode(chipMark))
+    check(reread == chipMark, "место сохраняется")
+    var again = RemarkDraft(chipMark); again.title = "Скол"
+    spotBook.edit(chipMark.id, with: again, at: t0 + 1)
+    check(spotBook.remark(chipMark.id)?.spot != nil, "поправили слова — метка на месте")
+    again.roomID = id(701)
+    spotBook.edit(chipMark.id, with: again, at: t0 + 2)
+    check(spotBook.remark(chipMark.id)?.spot == nil && spotBook.remark(chipMark.id)?.wall == nil, "другая комната — другой метки нет")
+}
+
+// Два фото сравнили: точно исправлено — закрылось само, иначе решает человек.
+do {
+    func verdict(_ text: String) -> FixVerdict { try! JSONDecoder().decode(FixVerdict.self, from: Data(text.utf8)) }
+    var mended = Remark(number: 9, title: "Скол"); mended.send(at: t0); mended.fix(photo: id(702), note: "Заменил", at: t0 + 5)
+    var kept = mended
+    check(mended.judge(verdict(#"{"state":"fixed","samePlace":true,"note":"Скола больше нет"}"#), at: t0 + 6) && mended.isClosed, "закрылось само")
+    check(mended.path.last?.note == "Скола больше нет", "и в истории видно почему")
+    mended.undoAccept()
+    check(mended.awaitsCheck && !mended.photoCheck.isEmpty, "«Отменить» вернёт на проверку")
+    check(!kept.judge(verdict(#"{"state":"fixed","samePlace":false,"note":"Другая стена"}"#)) && kept.awaitsCheck, "другое место — не закрываем")
+    check(!kept.judge(verdict(#"{"state":"unsure","samePlace":true}"#)) && !kept.judge(verdict("{}")) && kept.awaitsCheck, "не уверен — решает человек")
+    kept.giveBack(note: "Ещё видно", at: t0 + 8)
+    check(kept.photoCheck.isEmpty, "вернули — прежняя проверка ушла")
+}
+
+// Кто чем занят.
+do {
+    var works = ObjectWorks()
+    works.schedule = [WorkItem(id: id(560), title: "Паркет", place: "Гостиная", start: t0 - 2 * day, end: t0 + 3 * day, status: .inProgress, progress: 0.6, assigneeID: id(201), assignee: "Артём"),
+                      WorkItem(id: id(561), title: "Плитка", start: t0 + 4 * day, end: t0 + 8 * day, assigneeID: id(202), assignee: "Самвел"),
+                      WorkItem(id: id(562), title: "Электрика", start: t0 - 9 * day, end: t0 - 5 * day, status: .done, assigneeID: id(203), assignee: "Лена")]
+    func pulse(_ n: Int, _ name: String, _ tasks: [(id: UUID, title: String, done: Bool, going: Bool)] = []) -> CrewPulse { CrewPulse.make(id: id(n), name: name, works: works, tasks: tasks, now: t0, calendar: utc) }
+    check(pulse(201, "Артём").state == .working && pulse(201, "Артём").progress == 0.6, "работает")
+    check(pulse(202, "Самвел").state == .waits && pulse(202, "Самвел").date == t0 + 4 * day, "впереди")
+    check(pulse(203, "Лена").state == .done && pulse(204, "Олег").state == .idle, "закончил и без дела")
+    works.schedule[1].start = t0 - day; works.schedule[1].set(.master, true)
+    check(pulse(202, "Самвел").state == .waitsYou && pulse(202, "Самвел").reason == "ждёт материал", "материала нет — дело за вами")
+    works.handovers = [Handover(id: id(560), workerID: id(201), worker: "Артём", at: t0)]
+    check(pulse(201, "Артём").state == .waitsYou && pulse(201, "Артём").target == .work(id(560)), "сдал — ждёт вас")
+    let all = CrewPulse.sorted([pulse(203, "Лена"), pulse(204, "Олег"), pulse(201, "Артём")])
+    check(all.map(\.name) == ["Артём", "Лена", "Олег"], "кто ждёт — первым")
+}
+// Что удержать до исправления и порядок проверок.
+do {
+    func flaw(_ severity: Remark.Severity) -> Remark { var r = Remark(number: 1, title: "Скол"); r.severity = severity; return r }
+    check(ActHold.suggested([flaw(.fix), flaw(.minor)], payment: 60_000) == 3600, "пять и один процент платежа")
+    check(ActHold.suggested([flaw(.reject)], payment: 60_000) == 60_000 && ActHold.suggested([], payment: 60_000) == nil && ActHold.suggested([flaw(.fix)], payment: 0) == nil, "не принимать — весь; нечего — ничего")
+    check(ActHold.suggested(Array(repeating: flaw(.fix), count: 20), payment: 60_000) == 18_000, "не больше трети")
+    var guide = ObjectWorks()
+    let start = guide.acceptance(of: bath)
+    check(start.next(after: nil)?.id == "tile" && start.next(after: "tile")?.id == "floor", "первая и следующая")
+    guide.record(.pointCheck(AcceptancePoint.point("floor")!, room: "Санузел", ok: true), in: bath)
+    let step = guide.acceptance(of: bath)
+    check(step.next(after: "tile")?.id == "ceiling" && step.next(after: "waterproof")?.id == "tile", "отвеченное пропускаем, пропущенное — в конце")
+    check(AcceptancePoint.all.allSatisfy { !$0.ask.isEmpty && $0.ask != $0.title }, "у каждого пункта — одно действие")
+    var reading = DefectReading(defects: [.init(title: "Скол", severity: "существенно", norm: nil, fix: nil, x: 1, y: 1, photo: 1)], summary: nil)
+    check(reading.split(4).map(\.defects.count) == [0, 1, 0, 0], "дефекты — по своим снимкам")
+    reading.defects += [.init(title: "Трещина", severity: "косметика", photo: 4)]
+    check(reading.split(4).map(\.defects.count) == [1, 0, 0, 1], "снимки посчитали с единицы")
+    reading.defects[0].photo = 0
+    check(reading.split(4).map(\.defects.count) == [1, 0, 0, 1], "лишний номер — последний снимок, находка не пропадает")
+    reading = try! JSONDecoder().decode(DefectReading.self, from: Data(#"{"defects":[{"title":"Скол","severity":"косметика","x":10,"y":20}]}"#.utf8))
+    check(reading.split(1)[0].defects.count == 1, "старый ответ без номера снимка и рамки читается")
+}
 
 print("Works tests passed: \(passed)")

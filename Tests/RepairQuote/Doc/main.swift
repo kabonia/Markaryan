@@ -47,6 +47,15 @@ check(near(without.totals.typical.total, doc.totals.typical.total - electric.tot
 check(near(without.totals.low.total, doc.totals.low.total - electric.works.low - electric.materials.low, 1), "без электрики, дешёвый край")
 check(doc.scoped(EstimateScope()).result == doc, "ничего не убрали — та же смета")
 
+// «Сделаю сам»: у себя работа видна с пометкой, мастерам не уходит.
+var hands = options(.standard)
+hands.ownHands = ["finish.paint", "finish.skirting"]
+let byMe = RepairQuote.make(rooms, options: hands).document(title: "", city: "", rooms: rooms)
+let mine = byMe.sections.flatMap(\.items).filter(\.byHand), others = byMe.forMasters.sections
+check(mine.contains { $0.section == "Стены" } && mine.contains { $0.section == "Плинтус" } && mine.allSatisfy { ($0.laborSum ?? 0) == 0 }, "свои работы — без оплаты мастеру: \(mine.map(\.name))")
+check(!others.contains { $0.title == "Плинтус" } && !others.flatMap(\.items).contains(where: \.byHand) && others.flatMap(\.items).count == byMe.sections.flatMap(\.items).count - mine.count, "мастерам — всё остальное")
+check(doc.forMasters == doc, "сам ничего не делает — та же смета")
+
 // Записали на диск — прочитали.
 if let data = try? JSONEncoder().encode(doc), let back = try? JSONDecoder().decode(DocEstimateResult.self, from: data) {
     check(near(back.totals.high.total, doc.totals.high.total) && back.sections.count == doc.sections.count, "смета открывается с диска")

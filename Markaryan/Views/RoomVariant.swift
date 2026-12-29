@@ -72,7 +72,9 @@ struct RoomRenderViewer: View {
     @State private var bare = false
     @State private var note: ViewerNote?
     @State private var file: SharedFile?
+    @State private var sending = false
     @State private var fixing: Fixing?
+    @State private var alive: AlivePicture?
 
     private struct Fixing: Identifiable {
         let id = UUID()
@@ -109,6 +111,7 @@ struct RoomRenderViewer: View {
         .onAppear { if renders.isEmpty { renders = load() } }
         .onChange(of: shown) { _, _ in note = nil }
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
         .fullScreenCover(item: $fixing, onDismiss: refresh) { item in
             RenderResultView(image: item.image, title: item.render.title, editing: .init(planID: plan.id, proposalID: item.render.proposalID))
         }
@@ -133,8 +136,11 @@ struct RoomRenderViewer: View {
                 if render.exact { Text(GeometryLockedRender.fallbackNote.tr).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.85)) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: "Отправить", icon: "paperplane") { send(render) }
+            PrimaryButton(title: "Отправить", icon: "paperplane") { send(render) }.disabled(sending)
             MaketButtonRow {
+                dark("Оживить", "livephoto") {
+                    if let image = UIImage(contentsOfFile: render.url.path) { alive = AlivePicture(image: image, title: plan.name.tr + ", " + render.caption) }
+                }
                 dark("В «Фото»", "square.and.arrow.down") { Task { note = await ViewerNote.toPhotos(render.url, video: false) } }
                 dark("Поправить место", "hand.tap") { if let image = UIImage(contentsOfFile: render.url.path) { fixing = Fixing(image: image, render: render) } }
             }
@@ -155,8 +161,12 @@ struct RoomRenderViewer: View {
     }
 
     private func send(_ render: RoomRender) {
-        guard let image = UIImage(contentsOfFile: render.url.path), let url = PictureActions.file(image, name: plan.name.tr + ", " + render.caption) else { return }
-        file = SharedFile(url: url)
+        sending = true
+        Task {
+            let url = await PictureActions.files([(url: render.url, name: plan.name.tr + ", " + render.caption)]).first
+            sending = false
+            if let url { file = SharedFile(url: url) }
+        }
     }
 
     /// После «Поправить место» новая картинка первой среди рендеров из 3D — её и показываем.
@@ -303,7 +313,7 @@ struct RoomVariantPage: View {
             if design.isSimple { RoomSimpleNote() }
             if !design.summary.isEmpty { Text(design.summary.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
             ForEach(design.layoutNotes, id: \.self) { note in
-                Label(note.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.warning)
+                Label(LayoutIssue.text(saved: note), systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.warning)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

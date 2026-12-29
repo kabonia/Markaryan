@@ -37,6 +37,19 @@ test('Excel: zip‑бомба и колонка ZZZZZZ не кладут сер�
   assert.ok(Date.now() - started < 2000, 'быстро');
 });
 
+test('Excel от других программ: атрибуты в любом порядке, приставка «x:», пустая общая строка, длинный файл', () => {
+  const book = (x, rows) => zip([
+    ['xl/workbook.xml', `<?xml version="1.0"?><${x}workbook><${x}sheets><${x}sheet r:id="rId1" sheetId="1" name="Смета &amp; ВОР"/></${x}sheets></${x}workbook>`],
+    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Type="worksheet" Target="/xl/worksheets/list.xml" Id="rId1"/></Relationships>'],
+    ['xl/sharedStrings.xml', '<sst><si/><si><t>Стяжка</t></si></sst>'],
+    ['xl/worksheets/list.xml', `<${x}worksheet><${x}sheetData>${rows}</${x}sheetData></${x}worksheet>`],
+  ]);
+  const row = (x) => `<${x}row r="1"><${x}c t="s" r="A1"><${x}v>1</${x}v></${x}c><${x}c r="B1"><${x}v>54</${x}v></${x}c></${x}row>`;
+  assert.equal(xlsxToText(book('', row(''))), '## Смета & ВОР\nСтяжка\t54');
+  assert.equal(xlsxToText(book('x:', row('x:'))), '## Смета & ВОР\nСтяжка\t54');
+  assert.equal(xlsxToText(book('', row('').repeat(200)), 100).length, 100, 'длинный файл обрезан ровно по пределу');
+});
+
 // Тестовая покупка App Store, как её присылает приложение: среда Sandbox, привязка к номеру установки.
 const sandboxTx = (id, productId, transactionId, extra = {}) => ({ bundleId: 'com.sochiart.markaryan', environment: 'Sandbox', appAccountToken: id.toLowerCase(), productId, transactionId, ...extra });
 const ledgerRows = () => fs.readFileSync(path.join(config.dataDir, 'billing-ledger.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -705,9 +718,14 @@ test('учёт: смета пакета и сбой с полным возвра
   // Строка сметы в журнале расходов — с хешем установки: отчёт отделяет расход установок только с тестовыми покупками.
   const costRows = fs.readFileSync(path.join(config.dataDir, 'costs.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(costRows.filter((r) => r.kind === 'smeta').at(-1).who, costs.owner(id));
-  // Оплачено кредитами: в счёт аккаунта — не больше бюджета сметы ($0,5 → 45 ₽), остальное — наше.
+  // Оплачено кредитами: вернулись целиком — расход наш. Неудач за день слишком много — в счёт аккаунта, но не больше бюджета
+  // сметы ($0,5 → 45 ₽), остальное — наше.
   const free0 = acc().freeCostRub;
-  await smeta.run({ id: 'acc-credits', installId: id, status: 'running', credits: 18, pack: false, budgetUsd: 0.5, op: 'op-credits' }, input);
+  const fail = (name) => smeta.run({ id: `acc-${name}`, installId: id, status: 'running', credits: 18, pack: false, budgetUsd: 0.5, op: `op-${name}` }, input);
+  await fail('whole');
+  assert.equal(acc().costRub || 0, 0);
+  acc().empty.count = 99;
+  await fail('credits');
   assert.ok(acc().costRub > 0 && acc().costRub <= 45, String(acc().costRub));
   // Кончился наш баланс ИИ — всё вернулось, расход наш.
   smeta.setAgents({ json: async () => { util.addCost({ cost: 1 }); throw util.outOfFunds(); } });

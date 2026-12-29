@@ -21,7 +21,7 @@ extension AppStore {
             for id in RoomTasks.rooms(text: task.title + " " + task.notes, link: task.roomID, in: rooms) { deals[id, default: RoomDeals()].tasks.append(task) }
         }
         for job in objectWorks.schedule where job.kind == .work {
-            for id in RoomTasks.rooms(text: job.place + " " + job.title, link: nil, in: rooms) { deals[id, default: RoomDeals()].jobs.append(job) }
+            for id in RoomTasks.rooms(of: job, in: rooms) { deals[id, default: RoomDeals()].jobs.append(job) }
         }
         return deals
     }
@@ -74,6 +74,8 @@ extension AppStore {
         updateWorks { book in
             for index in book.remarks.indices where book.remarks[index].roomID == room {
                 book.remarks[index].wall = book.remarks[index].wall.flatMap { walls[$0] }
+                // Стены больше нет — и точки на ней тоже.
+                if book.remarks[index].wall == nil { book.remarks[index].spot = nil }
             }
         }
     }
@@ -118,6 +120,7 @@ extension AppStore {
         facts.remarksToSend = remarks.filter(\.needsSending).count
         facts.remarksToCheck = remarks.filter(\.awaitsCheck).count
         facts.skipsDesign = objectWorks.stages.contains { $0.stage == .design }
+        facts.skipsEstimate = objectWorks.stages.contains { $0.stage == .estimate }
         let acceptance = roomAcceptance(plan.id)
         if acceptance.state == .accepted || acceptance.act?.acceptsRoom == true {
             // Хозяин принял: подпись мастера может прийти позже, о ней напомнит «Ждут вас».
@@ -230,12 +233,14 @@ extension AppStore {
         }
         if design.presentation != nil, !back(.presentation) { design.presentation = nil }
         _ = back(.studioRender)
+        // Комната лежит в «Удалённом» — туда не возвращаем: в выбранном объекте она станет новой.
+        if projectWorkspaces.contains(where: { isRemoved($0.id) && $0.floorPlans.contains { $0.id == room.id } }) { room.id = UUID() }
         if !addDesign(design, planID: room.id) {
             let before = workspace
             room.proposals = [design]
             workspace.floorPlans.append(room)
             workspace.recordChanges(from: before, plansChanged: true)
-            replaceWorkspace(workspace)
+            replaceWorkspace(workspace, own: true)
         }
         PaidArchive.delete(item.id)
         DataDeletionCenter.announce()
@@ -441,7 +446,7 @@ enum DesignText {
     /// false — эту комнату уже делают: второго запроса и второй оплаты нет.
     @discardableResult
     func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
-        guard !isRunning(plan.id) else { return false }
+        guard !isRunning(plan.id), !ExampleHouse.shared.stops(.roomDesign) else { return false }
         let before = jobs[plan.id].flatMap { $0.request == request ? $0.launch : nil }
         let place = AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID)
         let launch = before ?? AILaunch(.roomDesign, price: BillingCenter.shared.price(.roomDesign), place: place)

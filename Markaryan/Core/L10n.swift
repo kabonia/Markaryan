@@ -24,6 +24,14 @@ extension String {
         guard key.tr != key, pieces.count == found.count + 1 else { return exact }
         return zip(pieces, found).map { $0 + $1 }.joined() + (pieces.last ?? "")
     }
+
+    /// Отделка своим цветом: в «Краска: My color» переводится слово, а своё название остаётся.
+    var trFinish: String {
+        let whole = tr
+        guard whole == self, let mark = range(of: ": ") else { return whole }
+        let kind = String(self[..<mark.lowerBound])
+        return ["Краска", "Потолок"].contains(kind) ? kind.tr + ": " + String(self[mark.upperBound...]).tr : whole
+    }
 }
 
 extension Substring {

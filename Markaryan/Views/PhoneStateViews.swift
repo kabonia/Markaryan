@@ -126,10 +126,10 @@ struct PhoneSpaceView: View {
         .pageTitle(Text("Место на iPhone"))
         .helperScreen("Место на iPhone")
         .maketPinned {
-            if worth || cleaning {
-                PrimaryButton(title: cleaning ? "Освобождаем…" : String(format: "Освободить %@".tr, Self.words(spare)), icon: "trash") { Task { await clean() } }.disabled(cleaning)
-            } else if let freed {
+            if let freed, !cleaning {
                 Text(verbatim: String(format: "Освободили %@".tr, Self.words(freed))).font(.headline).foregroundStyle(Theme.success).frame(maxWidth: .infinity)
+            } else if worth || cleaning {
+                PrimaryButton(title: cleaning ? "Освобождаем…" : String(format: "Освободить %@".tr, Self.words(spare)), icon: "trash") { Task { await clean() } }.disabled(cleaning)
             } else if sizes != nil {
                 MaketDisabledReason("Убирать пока нечего")
             }

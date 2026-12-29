@@ -19,7 +19,8 @@ const PAINT_M2_PER_KG = 0.05; // outer surface of profile pipe ≈ 0.04–0.07 m
 export function cleanParams(body = {}) {
   return {
     type: pick(body.type, ['canopy', 'hangar', 'fence'], 'canopy'),
-    length: clamp(body.length, 2, 200, 6), width: clamp(body.width, 2, 48, 4), height: clamp(body.height, 1, 12, 2.7),
+    // Забор — вокруг всего участка: 40 соток это уже 250 м.
+    length: clamp(body.length, 2, body.type === 'fence' ? 1000 : 200, 6), width: clamp(body.width, 2, 48, 4), height: clamp(body.height, 1, 12, 2.7),
     roof: pick(body.roof, ['single', 'gable', 'arch'], 'single'),
     cover: pick(body.cover, ['polycarb', 'profroof', 'metaltile'], 'polycarb'),
     walls: pick(body.walls, ['profwall', 'sandwich', 'open'], 'profwall'),

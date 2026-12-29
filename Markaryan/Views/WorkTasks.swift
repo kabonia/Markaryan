@@ -40,6 +40,14 @@ struct ProjectTasksView: View {
     /// Чьи задачи показать; пусто — все.
     @State private var person = ""
     @State private var allDone = false
+    /// Снять место и показать, где делать.
+    @State private var showing = false
+    /// Кому что ушло после «Сказал, разошлось».
+    @State private var letters: [PersonLetter] = []
+    @State private var telling = false
+    /// Диктуем задачу; `typed` — что стояло в поле до этого.
+    @StateObject private var ear = VoiceCommandRecognizer()
+    @State private var before = ""
     @FocusState private var typing: Bool
 
     private var people: [String] {
@@ -74,7 +82,25 @@ struct ProjectTasksView: View {
         .helperScreen("Задачи")
         .onChange(of: people) { _, now in if !person.isEmpty, !now.contains(person) { person = "" } }
         .sheet(item: $creating) { task in
-            ProjectTaskEditor(task: task, shared: store.isSharedObject, objectName: store.projectDisplayName, isNew: true, onSave: { store.saveTask($0) })
+            // Передумали («Отмена») — фраза остаётся в поле.
+            ProjectTaskEditor(task: task, shared: store.isSharedObject, objectName: store.projectDisplayName, isNew: true, onSave: { store.saveTask($0); quick = "" })
+        }
+        .fullScreenCover(isPresented: $showing) { TaskSpotFlow { tell([$0]) } }
+        .sheet(isPresented: $telling) { LettersSheet(title: "Каждому своё", note: "Сообщения готовы: выберите, куда отправить", letters: letters) }
+        .onChange(of: ear.text) { _, text in if ear.listening { quick = [before, text].filter { !$0.isEmpty }.joined(separator: " ") } }
+        .onDisappear { ear.stop() }
+    }
+
+    /// Записали — отдать каждому его часть. Никому не поручено — отдавать нечего.
+    private func tell(_ tasks: [ProjectTask]) {
+        Task { @MainActor in
+            // Снимок места ещё пишется: без него мастеру ушли бы одни слова.
+            await store.photosReady(tasks.compactMap(\.photo))
+            letters = store.taskLetters(tasks)
+            guard !letters.isEmpty else { return }
+            // Экран съёмки ещё закрывается.
+            try? await Task.sleep(for: .milliseconds(500))
+            telling = true
         }
     }
 
@@ -83,24 +109,61 @@ struct ProjectTasksView: View {
     private var clean: String { quick.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var input: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let parts = split
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TextField("Завтра купить затирку", text: $quick).font(.body).focused($typing).submitLabel(.done).onSubmit(add)
+                TextField(ear.listening ? "Говорите: кому, что и когда" : "Завтра купить затирку", text: $quick, axis: .vertical).lineLimit(1...4).font(.body).focused($typing).submitLabel(.done).submits($quick, add)
                     .padding(.horizontal, 14).frame(minHeight: 56).fieldSurface(focused: typing)
-                Button { Haptics.tap(); add() } label: {
-                    Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 56, height: 56).maketActionPlate(!clean.isEmpty)
+                // Пусто — говорим, есть слова — добавляем.
+                Button { Haptics.tap(); if ear.listening { ear.stop() } else if clean.isEmpty { dictate() } else { add() } } label: {
+                    Image(systemName: ear.listening ? "stop.fill" : clean.isEmpty ? "mic.fill" : "plus").font(.title3.weight(.semibold)).frame(width: 56, height: 56).maketActionPlate(true)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
-                .disabled(clean.isEmpty)
-                .accessibilityLabel("Добавить задачу")
+                .accessibilityLabel(ear.listening ? "Остановить запись" : clean.isEmpty ? "Сказать задачу" : "Добавить задачу")
             }
-            HStack(spacing: 12) {
-                Text(verbatim: clean.isEmpty ? "Пишите как говорите: день и кому поймём сами".tr : heard).captionStyle().wholeWords(clean.isEmpty ? "Пишите как говорите: день и кому поймём сами".tr : heard)
-                Spacer(minLength: 0)
-                MaketLink("Кто, срок, время") { create() }
+            DictationProblem(voice: ear)
+            if parts.count > 1 { shares(parts) } else {
+                Text(verbatim: clean.isEmpty ? "Скажите одной фразой: «Артём завтра плитка, а Самвел пусть привезёт клей»".tr : heard).captionStyle().fixedSize(horizontal: false, vertical: true)
+            }
+            MaketButtonRow {
+                MaketButton(title: "Показать место", icon: "camera.viewfinder", primary: false) { typing = false; ear.stop(); showing = true }
+                MaketButton(title: "Кто и когда", icon: "slider.horizontal.3", primary: false) { create() }
             }
         }
         .padding(14).softCard()
+    }
+
+    /// На что разделилась фраза: видно до того, как добавить.
+    private func shares(_ parts: [ProjectTask]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(parts) { task in
+                HStack(spacing: 10) {
+                    MWAvatar(name: task.assignee, size: 34)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: task.assignee + ": " + task.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(verbatim: TaskWords.due(task)).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// Фраза про двоих и больше — задачи каждому; иначе пусто.
+    private var split: [ProjectTask] {
+        let team = store.projectTeam
+        return TaskPhrase.split(clean, people: team.map(\.name)).compactMap { phrase in
+            guard let index = phrase.person, team.indices.contains(index) else { return nil }
+            let task = ProjectTask(title: phrase.title, assignee: team[index].name, dueDate: phrase.due ?? Date(), assigneePhone: team[index].phone, assigneeTelegram: team[index].telegram)
+            return phrase.timed ? task.reminding(at: nil) : task
+        }
+    }
+
+    private func dictate() {
+        typing = false
+        before = clean
+        Task { await ear.start() }
     }
 
     /// Задача из написанного: срок и человек — из слов; срок не назвали — сегодня.
@@ -122,14 +185,17 @@ struct ProjectTasksView: View {
 
     private func add() {
         guard !clean.isEmpty else { return }
-        withAnimation(.snappy) { store.saveTask(typed) }
+        ear.stop()
+        let many = split, one = typed, new = many.count > 1 ? many : [one]
+        withAnimation(.snappy) { for task in new.reversed() { store.saveTask(task) } }
         quick = ""
         Haptics.success()
+        // Назвали людей — сразу отдать каждому его часть.
+        if many.count > 1 { tell(many) }
     }
 
     private func create() {
         creating = clean.isEmpty ? ProjectTask(title: "", dueDate: Date()) : typed
-        quick = ""
         typing = false
     }
 
@@ -247,6 +313,7 @@ struct TaskPage: View {
                     if let room = task.roomID.flatMap({ store.roomNames[$0] }) { fact("mappin.and.ellipse", room) }
                     let reminder = task.status == .done ? "" : TaskWords.reminder(task)
                     if !reminder.isEmpty { fact("bell", reminder) }
+                    if let photo = task.photo { WorksPhotos(ids: [photo], columns: 1, height: 240, about: task.title) }
                     if !task.notes.isEmpty { Text(task.notes.tr).font(.body).foregroundStyle(Theme.inkSecondary).textSelection(.enabled) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -260,7 +327,7 @@ struct TaskPage: View {
         .maketHeader {
             MaketTopBar(title: "Задача".tr, subtitle: task.status.title.tr, back: { dismiss() }) {
                 Button { editing = true } label: { Label("Изменить", systemImage: "pencil") }
-                Button { ContactActions.share([message(task)]) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
+                Button { ContactActions.share([message(task)] + store.photoFiles([task.photo].compactMap { $0 })) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
                 Button(role: .destructive) { dismiss(); store.deleteTask(taskID) } label: { Label("Удалить задачу", systemImage: "trash") }
             }
         }

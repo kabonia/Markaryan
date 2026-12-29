@@ -111,6 +111,8 @@ struct ProposalDetails: Codable, Equatable {
     var paymentStages: [PaymentStage] = []
     /// Раздел «Сроки выполнения»; nil — без графика.
     var schedule: ProposalSchedule? = nil
+    /// На странице по ссылке — три цены на выбор: материалы попроще, обычные и лучшие.
+    var threePrices = false
 
     /// Следующий номер по порядку: «КП-2026-0007» (счётчик на iPhone, свой на каждый год).
     static func defaultNumber(for r: DocEstimateResult, date: Date = Date()) -> String {
@@ -140,7 +142,7 @@ extension ProposalDetails {
         func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
         self.init(number: v(.number, ""), client: v(.client, ""), address: v(.address, ""), term: v(.term, ""), clientPhone: v(.clientPhone, ""),
                   clientEmail: v(.clientEmail, ""), detailed: v(.detailed, true), includeNotes: v(.includeNotes, true), taxMode: v(.taxMode, nil),
-                  paymentStages: v(.paymentStages, []), schedule: v(.schedule, nil))
+                  paymentStages: v(.paymentStages, []), schedule: v(.schedule, nil), threePrices: v(.threePrices, false))
     }
 }
 
@@ -225,6 +227,10 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
     var source: String? = nil
     /// Что ответил заказчик; nil — пока молчит.
     var answer: Answer? = nil
+    /// Страница предложения, если его отправили ссылкой, и что на ней сделал заказчик.
+    var link: ProposalLink? = nil
+    /// Подписи пальцем: чья есть и от какого числа.
+    var signs: ProposalSigns? = nil
 
     enum Answer: String, Codable { case accepted, declined }
 
@@ -272,7 +278,7 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
         return url
     }
 
-    var fileNames: [String] { [pdfFile, tableFile, draftFile].compactMap { $0 } }
+    var fileNames: [String] { [pdfFile, tableFile, draftFile, signs?.maker?.file, signs?.client?.file].compactMap { $0 } }
     /// Всё, что лежит на диске у этого предложения.
     var files: [URL] { fileNames.compactMap(Self.existing) }
     /// PDF этого КП, если копия на месте.
@@ -316,6 +322,8 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
         draftFile = try? c.decodeIfPresent(String.self, forKey: .draftFile)
         source = try? c.decodeIfPresent(String.self, forKey: .source)
         answer = try? c.decodeIfPresent(Answer.self, forKey: .answer)
+        link = try? c.decodeIfPresent(ProposalLink.self, forKey: .link)
+        signs = try? c.decodeIfPresent(ProposalSigns.self, forKey: .signs)
     }
 }
 
@@ -375,6 +383,17 @@ final class ProposalHistoryStore: ObservableObject {
         records[index].answer = answer
     }
 
+    /// Поправить запись: пришло новое по ссылке или поставили подпись.
+    func change(_ id: UUID, _ edit: (inout ProposalRecord) -> Void) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        var next = records[index]
+        edit(&next)
+        guard next != records[index] else { return }
+        let old = records
+        records[index] = next
+        ProposalRecord.sweep(old, kept: records)
+    }
+
     /// Предложение выдано: номер занят, PDF, таблица и то, чем его можно изменить, — в «Выданных».
     @discardableResult
     func issue(_ form: inout ProposalForm, pdf: URL? = nil, table: URL? = nil, date: Date = Date()) -> ProposalRecord {
@@ -425,6 +444,8 @@ struct PaymentStage: Codable, Hashable, Identifiable {
     var remind: Bool = false
     /// Сколько процентов суммы этапа оставить до исправления замечаний (0 — платить целиком).
     var hold: Double = 0
+    /// Сколько оставляли до того, как заплатили часть и остальное ушло на потом; nil — платили целиком.
+    var agreedHold: Double? = nil
     /// Акты приёмки к этому платежу (`RoomAcceptanceAct.id`) — только те, что выбрал человек; nil — ещё не выбирали.
     var actIDs: [UUID]? = nil
     /// За какие статьи расходов платим (`ProjectBudgetItem.id`); nil — ещё не спрашивали, деньги идут своей статьёй.
@@ -447,8 +468,22 @@ struct PaymentStage: Codable, Hashable, Identifiable {
         payeeID = (try? c.decodeIfPresent(UUID.self, forKey: .payeeID)) ?? nil
         remind = (try? c.decodeIfPresent(Bool.self, forKey: .remind)) ?? false
         hold = (try? c.decodeIfPresent(Double.self, forKey: .hold)) ?? 0
+        agreedHold = (try? c.decodeIfPresent(Double.self, forKey: .agreedHold)) ?? nil
         actIDs = (try? c.decodeIfPresent([UUID].self, forKey: .actIDs)) ?? nil
         itemIDs = (try? c.decodeIfPresent([String].self, forKey: .itemIDs)) ?? nil
+    }
+
+    /// Заплатили `amount` из `full`: остальное — вместе с прежним «оставить» — к оплате позже.
+    mutating func keepRest(of full: Double, paying amount: Double) {
+        guard full > 0, amount < full - 0.5 else { return }
+        agreedHold = agreedHold ?? hold
+        hold = (full - max(0, amount)) / full * 100
+    }
+
+    /// Отметку оплаты сняли: «остальное позже» больше нет, оставляем столько, сколько договорились.
+    mutating func forgetRest() {
+        hold = agreedHold ?? hold
+        agreedHold = nil
     }
 
     static func sum(_ stages: [PaymentStage]) -> Double { stages.reduce(0) { $0 + $1.percent } }
@@ -1036,17 +1071,18 @@ enum ProposalCSV {
 // MARK: - PDF: коммерческое предложение + Приложение № 1 (смета)
 
 enum CommercialProposalPDF {
-    static func make(_ r: DocEstimateResult, profile: ProposalProfile, logo: UIImage?, details: ProposalDetails, date: Date = Date()) -> URL? {
+    /// `signs` — подписи пальцем: ложатся на свои строки вместе с датой и именем.
+    static func make(_ r: DocEstimateResult, profile: ProposalProfile, logo: UIImage?, details: ProposalDetails, date: Date = Date(), signs: ProposalPaperSigns? = nil) -> URL? {
         // Two passes: the first counts the pages, so the footer can say «стр. 2 из 5».
-        let first = render(r, profile: profile, logo: logo, details: details, date: date, totalPages: 0)
-        let data = render(r, profile: profile, logo: logo, details: details, date: date, totalPages: first.pages).data
+        let first = render(r, profile: profile, logo: logo, details: details, date: date, signs: signs, totalPages: 0)
+        let data = render(r, profile: profile, logo: logo, details: details, date: date, signs: signs, totalPages: first.pages).data
         let name = "\(details.number) — \(String(r.title.prefix(40)))".replacingOccurrences(of: "/", with: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).pdf")
         guard (try? data.write(to: url, options: .atomic)) != nil else { return nil }
         return url
     }
 
-    private static func render(_ r: DocEstimateResult, profile: ProposalProfile, logo: UIImage?, details: ProposalDetails, date: Date, totalPages: Int) -> (data: Data, pages: Int) {
+    private static func render(_ r: DocEstimateResult, profile: ProposalProfile, logo: UIImage?, details: ProposalDetails, date: Date, signs: ProposalPaperSigns?, totalPages: Int) -> (data: Data, pages: Int) {
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [
             kCGPDFContextTitle as String: "Коммерческое предложение \(details.number)",
@@ -1056,12 +1092,23 @@ enum CommercialProposalPDF {
         let renderer = UIGraphicsPDFRenderer(bounds: ProposalLayout.page, format: format)
         var pages = 0
         let data = renderer.pdfData { context in
-            let layout = ProposalLayout(context: context, result: r, profile: profile, logo: logo, details: details, date: date, totalPages: totalPages)
+            let layout = ProposalLayout(context: context, result: r, profile: profile, logo: logo, details: details, date: date, signs: signs, totalPages: totalPages)
             layout.draw()
             pages = layout.pageNumber
         }
         return (data, pages)
     }
+}
+
+/// Подписи для бумаги: рисунок PNG на прозрачном фоне, кто и когда.
+struct ProposalPaperSigns: Sendable {
+    struct Sign: Sendable {
+        var png: Data
+        var name: String
+        var at: Date
+    }
+    var maker: Sign?
+    var client: Sign?
 }
 
 private final class ProposalLayout {
@@ -1085,6 +1132,7 @@ private final class ProposalLayout {
     private let logo: UIImage?
     private let details: ProposalDetails
     private let date: Date
+    private let signs: ProposalPaperSigns?
     private let totalPages: Int
     /// Налог в этом КП: как посчитан итог или подпись, выбранная при выгрузке (если итог без НДС сверху).
     private let tax: TaxMode
@@ -1094,7 +1142,8 @@ private final class ProposalLayout {
     /// Drawn again at the top of a new page while a table is running.
     private var repeatHeader: (() -> Void)?
 
-    init(context: UIGraphicsPDFRendererContext, result: DocEstimateResult, profile: ProposalProfile, logo: UIImage?, details: ProposalDetails, date: Date, totalPages: Int) {
+    init(context: UIGraphicsPDFRendererContext, result: DocEstimateResult, profile: ProposalProfile, logo: UIImage?, details: ProposalDetails, date: Date, signs: ProposalPaperSigns?, totalPages: Int) {
+        self.signs = signs
         self.context = context; self.r = result; self.profile = profile; self.logo = logo
         self.details = details; self.date = date; self.totalPages = totalPages
         self.tax = TaxMode.printable(details.taxMode, for: result)
@@ -1504,19 +1553,45 @@ private final class ProposalLayout {
     }
 
     private func signatures() {
-        ensure(118)
+        ensure(signs == nil ? 118 : 136)
         let colW = (width - 30) / 2
         let top = y
-        func block(_ x: CGFloat, _ title: String, _ lines: [String]) {
+        @discardableResult func block(_ x: CGFloat, _ title: String, _ lines: [String]) -> CGFloat {
             var yy = top
             yy += text(title.uppercased(), x: x, y: yy, w: colW, attrs(sans(8, .bold), muted, kern: 1.4)) + 6
             for l in lines { yy += text(l, x: x, y: yy, w: colW, attrs(sans(9), ink)) + 8 }
+            return yy
         }
         let signer = profile.signerName.trimmed.isEmpty ? "________________" : profile.signerName.trimmed
         let position = profile.isFilled ? (profile.signerPosition.trimmed.isEmpty ? "Руководитель" : profile.signerPosition.trimmed) : "Исполнитель"
-        block(margin, "Исполнитель", [profile.isFilled ? contractorName : "________________", position, "______________ / \(signer) /", "М.П."])
-        block(margin + colW + 30, "Заказчик", ["С предложением ознакомлен(а)", "", "______________ / ________________ /", "«____» ______________ 20___ г."])
-        y = top + 118
+        let company = profile.isFilled ? contractorName : "________________"
+        if let sign = signs?.maker {
+            let under = block(margin, "Исполнитель", [company, position])
+            signed(sign, x: margin, top: under, w: colW)
+        } else {
+            block(margin, "Исполнитель", [company, position, "______________ / \(signer) /", "М.П."])
+        }
+        if let sign = signs?.client {
+            let under = block(margin + colW + 30, "Заказчик", ["С ценой, сроками и условиями согласен(на)"])
+            signed(sign, x: margin + colW + 30, top: under, w: colW)
+        } else {
+            block(margin + colW + 30, "Заказчик", ["С предложением ознакомлен(а)", "", "______________ / ________________ /", "«____» ______________ 20___ г."])
+        }
+        y = top + (signs == nil ? 118 : 136)
+    }
+
+    /// Подпись пальцем над чертой, ниже — кто и когда.
+    private func signed(_ sign: ProposalPaperSigns.Sign, x: CGFloat, top: CGFloat, w: CGFloat) {
+        let box = CGRect(x: x, y: top, width: min(w, 150), height: 34)
+        if let image = UIImage(data: sign.png), image.size.width > 0, image.size.height > 0 {
+            let k = min(box.width / image.size.width, box.height / image.size.height)
+            let size = CGSize(width: image.size.width * k, height: image.size.height * k)
+            image.draw(in: CGRect(x: box.minX, y: box.maxY - size.height, width: size.width, height: size.height))
+        }
+        ink.withAlphaComponent(0.6).setFill()
+        context.fill(CGRect(x: box.minX, y: box.maxY + 1, width: box.width, height: 0.6))
+        let when = sign.at.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Locale(identifier: "ru_RU")))
+        text([sign.name, when].filter { !$0.isEmpty }.joined(separator: " · "), x: x, y: box.maxY + 5, w: w, attrs(sans(8.5), ink))
     }
 
     // MARK: Приложение № 1
@@ -1528,7 +1603,7 @@ private final class ProposalLayout {
         y += text("к коммерческому предложению № \(details.number) от \(dateText)", x: margin, y: y, w: width, attrs(sans(8.5), muted)) + 8
         y += text("Смета: \(r.title)", x: margin, y: y, w: width, attrs(bold(16), ink)) + 4
         var meta = cityName
-        if let s = r.sources, !s.isEmpty { meta += (meta.isEmpty ? "По документам: " : " · по документам: ") + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
+        if let s = r.sources, !s.isEmpty { meta += (meta.isEmpty ? "По документам: " : " · по документам: ") + s.map(\.label).joined(separator: ", ") }
         y += text(meta, x: margin, y: y, w: width, attrs(sans(8), muted)) + 14
 
         let cols: [(String, CGFloat, NSTextAlignment)] = [("№", 30, .left), ("Наименование работ и материалов", width - 30 - 40 - 54 - 74 - 86, .left), ("Ед.", 40, .center), ("Кол-во", 54, .right), ("Цена, ₽", 74, .right), ("Сумма, ₽", 86, .right)]
@@ -1672,7 +1747,7 @@ extension StudioEstimate {
                     let name = verbs[group].map { "\($0)\(place): \(l.title)" } ?? "\(l.title)\(place)"
                     let goods = l.material + l.furniture
                     let resources = goods > 0.5 ? [DocResource(name: l.title, unit: l.unit, quantity: l.quantity, price: price(stuff(l), l.quantity), sum: goods)] : []
-                    items.append(DocWork(id: "\(sIndex + 1).\(wIndex + 1)", section: group, name: name, unit: l.unit, quantity: l.quantity,
+                    items.append(DocWork(id: "\(sIndex + 1).\(wIndex + 1)", section: group, name: name, unit: l.unit, quantity: l.quantity, basis: l.ownHands > 0 ? StudioEstimate.Line.handsNote : nil,
                                          price: price(labor(l), l.quantity), materials: resources, laborSum: l.labor, sum: l.total))
                 }
             }
@@ -1702,6 +1777,24 @@ extension StudioEstimate {
                                  sections: sections, totals: .init(typical: totals(\.typical), low: totals(\.low), high: totals(\.high)),
                                  options: .init(vat: false, vatPct: 22, deliveryPct: 0, contingencyPct: 0, deliveryMode: "lines"),
                                  assumptions: assumptions, priceSource: "guide")
+    }
+}
+
+extension DocWork {
+    /// Человек делает эту работу сам: в сумме только материалы.
+    var byHand: Bool { basis == StudioEstimate.Line.handsNote }
+}
+
+extension DocEstimateResult {
+    /// Смета для мастеров: без работ, которые человек делает сам.
+    var forMasters: DocEstimateResult {
+        var copy = self
+        copy.sections = sections.compactMap { section in
+            var section = section
+            section.items.removeAll(where: \.byHand)
+            return section.items.isEmpty ? nil : section
+        }
+        return copy
     }
 }
 

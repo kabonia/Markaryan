@@ -130,6 +130,11 @@ enum StudioPriceBook {
         }
         return (price / 100).rounded() * 100
     }
+
+    /// Предмет в смете объекта, ₽: выбранный товар — по своей цене, ориентир — по уровню ремонта.
+    static func furniture(_ item: DesignFurniture, tier: WorkTier?) -> Double {
+        chosenPrice(item) ?? furniture(item) * (tier?.materialFactor ?? 1)
+    }
 }
 
 struct StudioEstimate: Equatable {
@@ -155,7 +160,11 @@ struct StudioEstimate: Equatable {
         var source: WorksPriceBook.Source? = nil
         /// Цену материалов вписал человек: она точная, без «от и до».
         var ownMaterial = false
+        /// Работу человек делает сам: столько он за неё не платит, ₽. В `labor` тогда ноль, материалы — как были.
+        var ownHands: Double = 0
         var total: Double { material + labor + furniture }
+        /// Во сколько раз материала берут больше, чем уложат: запас посчитан у пола и стен по дизайну, у остальных строк его нет.
+        var spare: Double { id == "\(roomID)-floor" || id == "\(roomID)-walls" ? StudioEstimate.waste : 1 }
         /// Этап для итогов и бюджета: свой или по группе.
         var workStage: WorkStage { stage ?? WorkStage.forGroup(group) }
         /// Цену вписал человек — хотя бы работы или материала: рядом «ваша цена».
@@ -170,6 +179,23 @@ struct StudioEstimate: Equatable {
         /// Своя работа объекта (`ObjectOwnWork.id`): касание — правка, «Убрать». nil — другая строка.
         var ownWork: UUID? { id.hasPrefix(Self.ownMark) ? UUID(uuidString: String(id.dropFirst(Self.ownMark.count))) : nil }
         static let ownMark = "own-"
+
+        /// Основание такой строки в сохранённой смете (файлы смет — по‑русски).
+        static let handsNote = "Делаете сами: в сумме только материалы"
+
+        /// «Сделаю сам»: работа этого вида не оплачивается. `codes` — начала кодов («finish.paint», «demo.»).
+        func done(byHand codes: [String]) -> Line {
+            guard labor > 0, let code, codes.contains(where: { Self.covers($0, code) }) else { return self }
+            var copy = self
+            copy.ownHands = labor
+            copy.labor = 0
+            return copy
+        }
+
+        /// «Снять старую отделку» — только отделка: перегородки, окна и сантехнику снимает мастер.
+        private static let oldFinish: Set = ["demo.wallpaper", "demo.laminate", "demo.tile", "demo.plaster", "demo.screed"]
+        /// Входит ли работа прайса в то, за что человек взялся сам.
+        static func covers(_ job: String, _ code: String) -> Bool { job == "demo." ? oldFinish.contains(code) : code.hasPrefix(job) }
     }
 
     var lines: [Line] = []
@@ -217,6 +243,8 @@ struct StudioEstimate: Equatable {
         var logistics: LogisticsSettings? = nil
         /// Свои работы объекта: по комнатам и на весь объект.
         var ownWorks: [ObjectOwnWork] = []
+        /// Что человек сделает сам: начала кодов работ (`OwnHands`). Их работа в сумму не входит, материалы — входят.
+        var ownHands: [String] = []
 
         init(tier: WorkTier? = nil, laborFactor: Double = 1, materialsFactor: Double = 1, overrides: [String: WorkPriceOverride] = [:], networks: NetworksTakeoff? = nil,
              openings: Bool = true, rough: Bool = false, roomWorks: ((FloorPlan) -> RoomWorks?)? = nil,
@@ -247,6 +275,7 @@ struct StudioEstimate: Equatable {
                       electrics: settings.includeElectrics == true ? electrics : nil, plumbing: settings.includePlumbing ?? false,
                       logistics: settings.includeLogistics == true ? settings.logisticsSettings(floor: floor) : nil)
             ownWorks = settings.ownWorks ?? []
+            ownHands = settings.ownHands ?? []
         }
     }
 
@@ -317,10 +346,9 @@ struct StudioEstimate: Equatable {
                                        quantity: run, unit: "м", price: StudioPriceBook.skirting, waste: 1, code: "finish.skirting"))
             for (index, item) in proposal.furniture.enumerated() {
                 // Выбранный товар — по его цене (без уровня отделки), как «ваша цена»; остальное — ориентир × уровень.
-                let chosen = StudioPriceBook.chosenPrice(item)
                 lines.append(Line(id: "\(id)-f\(index)", roomID: id, room: name, group: "Мебель", title: item.name,
-                                  quantity: 1, unit: "шт.", material: 0, labor: 0, furniture: chosen ?? StudioPriceBook.furniture(item) * (o.tier?.materialFactor ?? 1),
-                                  source: chosen != nil ? .user : nil))
+                                  quantity: 1, unit: "шт.", material: 0, labor: 0, furniture: StudioPriceBook.furniture(item, tier: o.tier),
+                                  source: StudioPriceBook.chosenPrice(item) != nil ? .user : nil))
             }
             if o.plumbing {
                 // Точки, вписанные руками, — и без черновых работ в смете.
@@ -348,6 +376,7 @@ struct StudioEstimate: Equatable {
         for work in o.ownWorks where work.room == nil {
             if let line = pricer.line(work, roomID: objectRoomID, room: objectRoomName) { lines.append(line) }
         }
+        if !o.ownHands.isEmpty { lines = lines.map { $0.done(byHand: o.ownHands) } }
         return StudioEstimate(lines: lines)
     }
 
@@ -462,6 +491,46 @@ struct WorkPricer {
         return StudioEstimate.Line(id: id, roomID: roomID, room: room, group: group, title: title, quantity: quantity, unit: unit,
                                    material: quantity * waste * materialRate, labor: quantity * laborRate, furniture: 0, code: code, stage: .finish, source: source,
                                    ownMaterial: ownMaterial != nil || own?.material != nil)
+    }
+}
+
+/// Сколько отделка стоит сейчас и на сколько другой материал изменит смету. Считает сама смета: уровень ремонта, регион, свои цены,
+/// «сделаю сам» и черновые работы, которые материал тянет за собой (под плитку не нужен наливной пол).
+struct FinishPrices {
+    private let rooms: [(plan: FloorPlan, proposal: DesignProposal?)]
+    private let options: StudioEstimate.Options
+    private let now: StudioEstimate
+
+    init(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)], options: StudioEstimate.Options) {
+        // Мебель, проёмы, электрика и сантехника от отделки не зависят.
+        var light = options
+        light.openings = false
+        light.electrics = nil
+        light.plumbing = false
+        self.options = light
+        self.rooms = rooms.map { plan, proposal in
+            var design = proposal ?? DesignProposal()
+            design.roomKind = RoomKind.detect(plan: plan, proposal: proposal).rawValue
+            design.furniture = []
+            return (plan, design)
+        }
+        now = StudioEstimate.make(self.rooms, options: light)
+    }
+
+    /// Поверхность в смете: «floor», «walls», «ceiling», «skirting» — сколько м² (плинтуса — м) и во что она выходит.
+    func now(_ surface: String) -> (quantity: Double, total: Double) {
+        let ids = Set(rooms.map { "\($0.plan.id)-\(surface)" })
+        return now.lines.filter { ids.contains($0.id) }.reduce((0, 0)) { ($0.0 + $1.quantity, $0.1 + $1.total) }
+    }
+
+    /// На сколько изменится смета, если в комнаты положить другое.
+    func change(_ lay: (inout DesignProposal) -> Void) -> Double {
+        let next = rooms.map { plan, proposal -> (plan: FloorPlan, proposal: DesignProposal?) in
+            var design = proposal ?? DesignProposal()
+            lay(&design)
+            return (plan, design)
+        }
+        return StudioEstimate.make(next, options: options).total - now.total
     }
 }
 
@@ -1496,6 +1565,8 @@ struct ObjectPriceSettings: Codable, Hashable {
     var overrides: [WorkPriceOverride]? = nil
     /// Свои работы в смете: из прайса, вписанные руками, материал стены. Менять — `put` и `removeWork`.
     var ownWorks: [ObjectOwnWork]? = nil
+    /// Что человек делает сам (`OwnHands.Job.id`); nil — всё делают мастера.
+    var ownHands: [String]? = nil
 
     init() {}
 
@@ -1503,7 +1574,7 @@ struct ObjectPriceSettings: Codable, Hashable {
         case networks
         case tier, factorOverride, includeRough, includeElectrics, electricItemized, includePlumbing, includeLogistics, freightLift, floor
         case debrisTransport, crewSize, startDate, workSaturdays, dismissedHints, overrides
-        case ownWorks
+        case ownWorks, ownHands
     }
 
     init(from decoder: Decoder) throws {
@@ -1525,6 +1596,7 @@ struct ObjectPriceSettings: Codable, Hashable {
         dismissedHints = (try? c.decodeIfPresent([String].self, forKey: .dismissedHints)) ?? nil
         overrides = (try? c.decodeIfPresent([WorkPriceOverride].self, forKey: .overrides)) ?? nil
         ownWorks = (try? c.decodeIfPresent([ObjectOwnWork.Lossy].self, forKey: .ownWorks))?.compactMap(\.work)
+        ownHands = (try? c.decodeIfPresent([String].self, forKey: .ownHands)) ?? nil
     }
 
     /// Своя работа — новая или правка. Та же вещь второй раз (`source`: та же стена) заменяет прежнюю строку. Без названия, количества

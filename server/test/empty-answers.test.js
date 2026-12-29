@@ -15,11 +15,13 @@ const EMPTY = {
   receipt: [{ total: 0 }, { store: 'Магазин' }, { total: -5 }, { total: 1e13 }, { total: '500' }],
   room_size: [{ length: 0, width: 3, height: 2.7 }, { height: 2.7 }, {}],
   land_plot: [{ found: false, number: '50:20:0010203:45', area: 600, points: [] }, { found: true, number: 'нет', area: 0, category: 'Земли населённых пунктов', use: '', points: [{ x: 1, y: 2 }] }, {}],
+  yard_model: [{ name: 'Баня', parts: [] }, { name: 'Баня', parts: [{ s: 'box', w: 2, h: 0 }, { s: 'box', w: 1, h: 1 }] }, {}],
 };
 const FULL = {
   floor_plan: { rooms: [{ name: 'Пустой', polygon: [] }, { name: 'Кухня', polygon: square }] }, quote: { lines: [{ name: 'Стяжка', price: 500 }] },
   receipt: { total: 1250.5 }, room_size: { length: 4, width: 3, height: 2.7 },
   land_plot: { found: true, number: '50:20:0010203:45', area: 0, category: '', use: '', points: [] },
+  yard_model: { name: 'Баня', parts: [{ s: 'box', w: 2, h: 1 }, { s: 'box', w: 1, h: 1 }, { s: 'gable', w: 3, h: 1 }] },
 };
 
 test('пусто — по каждому виду; полный ответ и чужие инструменты проходят как есть', () => {
@@ -33,13 +35,13 @@ test('пусто — по каждому виду; полный ответ и ч
 
 /** Модель, которая отвечает тем, что велено; каждый ответ стоит `cost` долларов. */
 async function model(t) {
-  const state = { answer: {}, cost: 0.02, calls: 0 };
+  const state = { answer: {}, cost: 0.02, calls: 0, cut: false };
   const fake = http.createServer(async (req, res) => {
     for await (const chunk of req) void chunk;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     if (req.method !== 'POST') return res.end('{"data":[]}');
     state.calls += 1;
-    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(state.answer) }, finish_reason: 'stop' }], usage: { cost: state.cost } }));
+    res.end(JSON.stringify({ choices: [state.cut ? { message: { content: '' }, finish_reason: 'length' } : { message: { content: JSON.stringify(state.answer) }, finish_reason: 'stop' }], usage: { cost: state.cost } }));
   });
   await new Promise((resolve) => fake.listen(0, '127.0.0.1', resolve));
   t.after(() => { fake.closeAllConnections(); fake.close(); });
@@ -95,4 +97,20 @@ test('пустой ответ: кредиты и единицы пакета в�
   await server.stop();
   const saved = JSON.parse(fs.readFileSync(path.join(server.dir, 'billing.json'), 'utf8')).accounts[ME];
   assert.equal(saved.rejectCount, undefined);
+});
+
+test('ИИ оборвал ответ: кредиты возвращаются целиком, хотя он успел потратить; сверх предела дня — сказано, сколько вернули', async (t) => {
+  const ai = await model(t), ME = install(63);
+  const server = await startServer(t, {
+    env: { BILLING_ENABLED: '1', ATTEST_MODE: 'off', AI_PROVIDERS: 'openrouter', OPENROUTER_API_KEY: 'sk', OPENROUTER_BASE: ai.base, EMPTY_REFUNDS_PER_DAY: '1' },
+    files: { 'billing.json': { accounts: { [ME]: { code: 'SP-63', credits: 100, createdAt: new Date().toISOString(), welcomePending: false, netRub: 5000, costRub: 0, freeRub: 0 } }, refs: {}, welcome: {} } },
+  });
+  const ask = (requestKey) => server.api(ME, 'POST', '/v1/ai/json', { name: 'design_proposal', schema: { type: 'object' }, messages: [{ role: 'user', text: 'Комната' }], requestKey }, { 'X-App-Pricing': '2' });
+  const credits = async () => (await server.api(ME, 'GET', '/v1/billing/me')).body.credits;
+  ai.cut = true;
+  const whole = await ask('d1');
+  assert.deepEqual([whole.status, whole.body.refunded, whole.body.refundedCredits === whole.body.paidCredits, await credits()], [502, true, true, 100]);
+  const part = await ask('d2');
+  assert.deepEqual([part.status, part.body.refunded, await credits()], [502, undefined, 100 - part.body.paidCredits + part.body.refundedCredits]);
+  assert.ok(part.body.refundedCredits < part.body.paidCredits);
 });

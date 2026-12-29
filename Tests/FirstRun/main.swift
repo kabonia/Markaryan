@@ -14,31 +14,14 @@ check(FirstRun.shows(done: false, used: false), "новичку — показа
 check(!FirstRun.shows(done: true, used: false), "проходил прежнее знакомство — не показывать")
 check(!FirstRun.shows(done: false, used: true), "данные из копии iCloud, отметки нет — не показывать")
 let pro = FirstRun.Phone(scans: true, tracks: true), usual = FirstRun.Phone(scans: false, tracks: true), bare = FirstRun.Phone(scans: false, tracks: false)
-same(FirstRun.ways(.apartment, phone: pro), [.scanRoom, .planPhoto, .drawRoom, .designPhoto], "квартира, iPhone Pro")
-same(FirstRun.ways(.apartment, phone: usual), [.scanRoom, .planPhoto, .drawRoom, .designPhoto], "квартира, обычный iPhone: скан обводит пол")
-same(FirstRun.ways(.apartment, phone: bare), [.roomBySize, .planPhoto, .drawRoom, .designPhoto], "квартира, камера пола не видит")
-same(FirstRun.ways(.house, phone: pro), [.scanRoom, .planPhoto, .houseOutside, .facade], "дом, iPhone Pro")
-same(FirstRun.ways(.house, phone: usual), [.scanRoom, .planPhoto, .drawRoom, .facade], "дом, обычный iPhone")
-same(FirstRun.ways(.premises, phone: pro), FirstRun.ways(.apartment, phone: pro), "помещение — как квартира")
-same(FirstRun.ways(.house, .going, phone: pro), [.scanRoom, .scanReceipt, .schedule, .planPhoto], "ремонт идёт — чеки и сроки рядом с комнатой")
-same(FirstRun.ways(.apartment, .finishing, phone: bare), [.acceptance, .newRemark, .scanReceipt, .roomBySize], "почти готово — сначала приёмка")
-for home in FirstRun.Home.allCases { for stage in FirstRun.Stage.allCases { for phone in [pro, usual, bare] {
-    let ways = FirstRun.ways(home, stage, phone: phone)
-    check(ways.count == 4 && Set(ways).count == 4 && ways.contains(FirstRun.advised(phone)), "четыре разных способа, среди них — снять комнату: \(home) \(stage) \(phone)")
-    check(stage == .finishing || ways[0] == FirstRun.advised(phone), "до приёмки первым советуем комнату: \(home) \(stage)")
-    check(phone.scans || !ways.contains(.houseOutside), "без датчика дом снаружи не снять")
-    check(phone.tracks || !ways.contains(where: \.needsCamera), "камера пола не видит — съёмку не предлагаем")
-    check(ways[0].work == nil, "советуем бесплатное")
-} } }
-check(FirstRun.Way.scanRoom.note(pro) != FirstRun.Way.scanRoom.note(usual), "на обычном iPhone скан — другая работа руками")
+same([pro, usual, bare].map(FirstRun.advised), [.scanRoom, .scanRoom, .roomBySize], "первую комнату снимаем, а не видит камера пола — вводим")
 for home in FirstRun.Home.allCases { if let goal = home.goal { check(OnboardingGoal(rawValue: goal) != nil, "ответ «\(home)» читает распознавание типа объекта") } }
 check(OnboardingGoal(rawValue: "contractor") != nil && OnboardingGoal(rawValue: "designer") != nil, "ответы прежних сборок читаются")
-check(FirstRun.showsMovedHint(done: true, used: false, seen: false) && FirstRun.showsMovedHint(done: false, used: true, seen: false), "пользовались прежней сборкой — подсказать, где объекты")
-check(!FirstRun.showsMovedHint(done: true, used: true, seen: true) && !FirstRun.showsMovedHint(done: false, used: false, seen: false), "второй раз и новичку — не показывать")
 same(FirstRun.Home.allCases.map(\.kind), ["apartment", "house", "premises"], "тип первого объекта")
 same(FirstRun.Home.allCases.map(\.goal), ["apartment", "house", nil], "цель — прежними словами")
-same(FirstRun.Page.allCases.map(\.progress), [nil, nil, 0.25, 0.5, 0.75, 1], "линейка вверху: четыре вопроса")
-check(FirstRun.stops.count == 7 && FirstRun.stops.map(\.id) == Array(0..<7), "семь остановок ремонта")
+same(FirstRun.stops.map(\.id), [1, 2, 3, 4, 5], "шагов столько же, сколько звеньев у метра")
+check(Double(FirstRun.stops.count) * FirstRun.pace <= 10, "показ — не дольше десяти секунд")
+check(FirstRun.stops.allSatisfy { $0.title.count <= 18 && $0.note.count <= 40 }, "шаг читается с одного взгляда")
 check(FirstRun.reveal(0, 1, 2) == 0 && FirstRun.reveal(3, 1, 2) == 1 && abs(FirstRun.reveal(1.5, 1, 2) - 0.5) < 1e-9 && FirstRun.reveal(1, 1, 1) == 1, "слой комнаты открывается плавно")
 
 // MARK: Код приглашения
@@ -59,9 +42,9 @@ check(AppLink.url(id: "") == nil && AppLink.url(id: nil) == nil && AppLink.url(i
 
 // MARK: Экскурсия
 
-same(AppTour.steps.map(\.tab), [0, 2, 1, 3, nil, nil], "вкладки слева направо, потом верх экрана и лупа")
-check(Set(AppTour.steps.map(\.place)).count == AppTour.steps.count && AppTour.steps.allSatisfy { $0.text.count <= 120 }, "шесть мест, коротко")
-same(AppTour.steps[3].line, "Работы — кто и когда: график, приёмка, отчёты и команда. Здесь же незаконченное и готовое.", "строка памятки")
+same(AppTour.steps.map(\.tab), [0, 5, 1, 3, nil], "вкладки слева направо, потом шар Ники")
+check(Set(AppTour.steps.map(\.place)).count == AppTour.steps.count && AppTour.steps.allSatisfy { $0.text.count <= 120 }, "пять мест, коротко")
+same(AppTour.steps[3].line, "Мастера — кто сегодня работает и что ждёт вас. График, приёмка, отчёты и договор — здесь же.", "строка памятки")
 
 // MARK: Уведомления
 
@@ -72,12 +55,12 @@ check(!NotifyPrefs.isOn(.payments, defaults: defaults) && !NotifyPrefs.isOn(.cre
 same(NotifyKind.allCases.filter { ![.payments, .crew, .photoOfDay].contains($0) && !NotifyPrefs.isOn($0, defaults: defaults) }, [.nika, .morning], "остальное включено, советы и утро — только по желанию")
 NotifyPrefs.set(.ready, false, defaults: defaults)
 check(!NotifyPrefs.isOn(.ready, defaults: defaults), "выключили")
-same(NotifyKind.allCases.map(\.title), ["Платежи", "Сроки задач", "Закупка", "Приёмка", "Фото дня", "Сообщения мастеров", "Готово у ИИ", "Советы Ники", "Утро за 30 секунд"], "имена и порядок списка")
+same(NotifyKind.allCases.map(\.title), ["Платежи", "Сроки задач", "Закупка", "Приёмка", "Фото дня", "Отчёт за день", "Сообщения мастеров", "Цены материалов", "Готово у ИИ", "Советы Ники", "Утро за 30 секунд"], "имена и порядок списка")
 same(NotifyKind.allCases.filter(NotifyKind.shown.contains), NotifyKind.shown, "показываем в том же порядке")
 let night = at("2026-12-22T23:30:00Z"), morning = at("2026-12-22T07:59:00Z"), day = at("2026-12-22T09:00:00Z")
 for kind in NotifyKind.allCases where kind != .deliveries {
     check(!NotifyPrefs.sounds(kind, at: night, quiet: true, calendar: utc) && !NotifyPrefs.sounds(kind, at: morning, quiet: true, calendar: utc), "ночью без звука: \(kind)")
-    let loud = ![.photoOfDay, .nika].contains(kind)
+    let loud = ![.photoOfDay, .dayReport, .nika, .prices].contains(kind)
     check(NotifyPrefs.sounds(kind, at: day, quiet: true, calendar: utc) == loud && NotifyPrefs.sounds(kind, at: night, quiet: false, calendar: utc) == loud, "днём и без тихих часов звучит всё, кроме сведений: \(kind)")
 }
 check(NotifyPrefs.sounds(.deliveries, at: night, quiet: true, calendar: utc), "час закупки человек выбрал сам")
@@ -89,6 +72,39 @@ same(UserName.shown(own: "", signer: "Петров П."), "Петров П.", "�
 check(UserName.shown(own: " ", signer: "") == nil && UserName.letter(own: "", signer: "") == nil, "имени не знаем")
 same(UserName.letter(own: "«ирина»", signer: ""), "И", "буква на плитке")
 same(UserName.clean("  Анна \n Мария "), "Анна Мария", "без лишних пробелов")
+
+// MARK: Картинка профиля
+
+check(ProfileFace(nil) == .ready("helmet") && ProfileFace("чужое") == .start, "ничего не выбрали — каска")
+for face in [ProfileFace.letter, .photo] + ProfileFace.ready.map({ .ready($0) }) { check(ProfileFace(face.stored) == face && !face.title.isEmpty, "выбор переживает запуск: \(face.stored)") }
+same(Set(ProfileFace.ready.map { ProfileFace.ready($0).title }).count, ProfileFace.ready.count, "у каждой картинки своё имя для VoiceOver")
+do {
+    let near = { (a: Double, b: Double) in abs(a - b) < 1e-6 }
+    /// Круг накрыт целиком: пустого края нет.
+    let covers = { (crop: FaceCrop) -> Bool in
+        let box = crop.frame(100)
+        return box.minX <= 1e-6 && box.minY <= 1e-6 && box.maxX >= 100 - 1e-6 && box.maxY >= 100 - 1e-6
+    }
+    var tall = FaceCrop(width: 3000, height: 4000)
+    check(covers(tall) && near(tall.frame(100).width, 100) && tall.frame(100).minY > -100.0 / 6 - 1e-6, "портрет: видна верхняя часть, короткая сторона — ровно круг")
+    tall.move(5, -9)
+    check(covers(tall) && near(tall.frame(100).maxY, 100), "за край снимка не уходим")
+    // Приближаем под пальцем: точка снимка остаётся на месте.
+    var wide = FaceCrop(width: 4000, height: 3000)
+    let before = wide.frame(1), at = (x: 0.2, y: -0.1)
+    let spot = ((0.5 + at.x - before.minX) / before.width, (0.5 + at.y - before.minY) / before.height)
+    wide.zoom(to: 2.5, atX: at.x, atY: at.y)
+    let after = wide.frame(1)
+    check(near((0.5 + at.x - after.minX) / after.width, spot.0) && near((0.5 + at.y - after.minY) / after.height, spot.1), "приближаем там, где пальцы")
+    wide.zoom(to: 99); check(wide.zoom == FaceCrop.closest && covers(wide), "ближе предела — нет")
+    wide.zoom(to: 0.1); check(wide.zoom == 1 && covers(wide), "дальше целого снимка — нет")
+    // Лицо маленькое и сбоку: встаёт на середину и занимает полкруга.
+    let found = FaceCrop(width: 3000, height: 4000, face: CGRect(x: 0.6, y: 0.2, width: 0.12, height: 0.12)), box = found.frame(1)
+    check(covers(found) && near(box.minX + 0.66 * box.width, 0.5) && abs(box.minY + 0.26 * box.height - 0.5) < 0.06 && near(0.12 * box.height, 0.5), "круг сам встал по лицу")
+    let huge = FaceCrop(width: 1000, height: 1000, face: CGRect(x: 0, y: 0, width: 1, height: 1))
+    check(huge.zoom == 1 && covers(huge), "лицо во весь кадр — снимок целиком")
+    check(covers(FaceCrop(width: 3000, height: 4000, face: CGRect(x: 0, y: 0, width: 0.1, height: 0.1))), "лицо в углу — края всё равно нет")
+}
 
 // MARK: Помощь
 
@@ -128,6 +144,7 @@ func server(_ file: String, _ pattern: String) -> Double? {
 let terms: [String: Double?] = [
     "object": server("object-sync.js", #"const KEEP_DAYS = (\d+);"#), "share": server("shares.js", #"const DAYS = (\d+);"#),
     "crew": server("crew.js", #"const IDLE_DAYS = (\d+);"#), "model": server("model-shares.js", #"const DAYS = (\d+);"#), "walk": server("walk-shares.js", #"const DAYS = (\d+);"#),
+    "proposal": server("proposals.js", #"const DAYS = (\d+);"#), "vote": server("vote-shares.js", #"const DAYS = (\d+);"#), "sticker": server("passport.js", #"const DAYS = (\d+);"#),
     "estimate": server("smeta.js", #"\nconst KEEP_DAYS = (\d+);"#), "house": server("house-scans.js", #"'ready' && age > (\d+) \* DAY"#),
     "programs": server("cad.js", #"CAD_KEEP_DAYS \|\| (\d+)"#), "render": server("index.js", #"RENDER_CACHE_MS = (\d+) \* 3_600_000"#).map { $0 / 24 },
 ]
@@ -135,7 +152,7 @@ let dated = DataFacts.all.filter { $0.days != nil }
 same(Set(dated.map(\.id)), Set(terms.keys), "у каждого срока есть проверка")
 for fact in dated {
     same(fact.days, terms[fact.id] ?? nil, "срок на сервере: \(fact.title)")
-    let shown = fact.days! < 1 ? fact.days! * 24 : fact.days!
+    let shown = fact.days! < 1 ? fact.days! * 24 : fact.days! > 365 ? fact.days! / 365 : fact.days!
     check(fact.id == "object" || ((fact.kept ?? "") + " " + fact.note).contains("\(Int(shown.rounded())) "), "срок написан словами: \(fact.title)")
 }
 let photoDays = server("crew.js", #"const PHOTO_DAYS = (\d+);"#).map { Int($0) } ?? 0
@@ -175,10 +192,8 @@ same(Set(PhoneAccess.allCases.compactMap(\.usageKey)), needed, "«Разреше
 for language in ["en", "es", "zh-Hans"] {
     AppLanguage.code = language
     for home in FirstRun.Home.allCases { _ = home.title.tr; _ = home.note.tr }
-    for stage in FirstRun.Stage.allCases { _ = stage.title.tr; _ = stage.note.tr }
-    for stop in FirstRun.stops { _ = stop.mark.tr; _ = stop.title.tr; _ = stop.note.tr }
-    for way in FirstRun.Way.allCases { _ = way.title.tr; _ = way.note(pro).tr; _ = way.note(usual).tr; _ = way.button.tr }
-    _ = FirstRun.movedHint.tr
+    for stop in FirstRun.stops { _ = stop.title.tr; _ = stop.note.tr }
+    for way in FirstRun.Way.allCases { _ = way.button.tr }
     for step in AppTour.steps { _ = step.line }
     for kind in NotifyKind.allCases { _ = kind.title.tr; _ = kind.detail.tr }
     for folder in AccountArchive.Folder.allCases { _ = folder.rawValue.tr }

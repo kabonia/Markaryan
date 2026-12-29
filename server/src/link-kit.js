@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ownerTag } from './guard.js';
+import { APP } from './page-kit.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const validId = (id) => /^[A-Za-z0-9_-]{12}$/.test(String(id));
@@ -67,10 +68,14 @@ export function folderLinks({ dir, file, days }) {
     fs.writeFileSync(`${record(id)}.tmp`, JSON.stringify(meta));
     fs.renameSync(`${record(id)}.tmp`, record(id));
   }
+  /** Общий срок вида: дольше ссылка не живёт. */
+  const last = (meta) => new Date(Date.parse(meta.createdAt) + days * 86_400_000).toISOString();
+  /** До какого дня открывается: общий срок вида или день, который назвал хозяин, — что раньше. */
+  const until = (meta) => (Date.parse(meta.closesAt ?? '') < Date.parse(last(meta)) ? meta.closesAt : last(meta));
   /** Живая ссылка: не закрыта и срок не вышел. */
   function alive(id) {
     const meta = raw(id);
-    return meta && !meta.closedAt && Date.now() - Date.parse(meta.createdAt) <= days * 86_400_000 ? meta : null;
+    return meta && !meta.closedAt && Date.now() <= Date.parse(until(meta)) ? meta : null;
   }
   return {
     ids() { try { return fs.readdirSync(dir()).filter(validId); } catch { return []; } },
@@ -83,7 +88,13 @@ export function folderLinks({ dir, file, days }) {
       return Boolean(meta);
     },
     closed: (id) => Boolean(raw(id)?.closedAt),
-    until: (meta) => new Date(Date.parse(meta.createdAt) + days * 86_400_000).toISOString(),
+    until,
+    last,
+    /** Открыта до названного дня; null — общий срок вида. */
+    limit(id, closesAt) {
+      const { closesAt: _, ...meta } = alive(id) ?? {};
+      if (meta.createdAt) save(id, closesAt ? { ...meta, closesAt } : meta);
+    },
     opened(id, agent) {
       const meta = alive(id);
       const next = meta && openedNow(meta, agent);
@@ -103,13 +114,13 @@ export function folderLinks({ dir, file, days }) {
 
 const CLOSED = {
   ru: { closed: ['Ссылка закрыта', 'Доступ закрыл тот, кто её прислал. Если страница ещё нужна, попросите у него новую ссылку.'],
-    gone: ['Ссылка больше не работает', 'Срок вышел или в адресе ошибка. Попросите новую ссылку у того, кто её прислал.'], app: 'СтройПлан 3D' },
+    gone: ['Ссылка больше не работает', 'Срок вышел или в адресе ошибка. Попросите новую ссылку у того, кто её прислал.'] },
   en: { closed: ['This link is closed', 'The person who sent it has turned access off. If you still need the page, ask them for a new link.'],
-    gone: ['This link no longer works', 'It has expired or the address is wrong. Ask the person who sent it for a new one.'], app: 'BuildPlan 3D' },
+    gone: ['This link no longer works', 'It has expired or the address is wrong. Ask the person who sent it for a new one.'] },
   es: { closed: ['Este enlace está cerrado', 'Quien lo envió ha cerrado el acceso. Si aún necesita la página, pídale un enlace nuevo.'],
-    gone: ['Este enlace ya no funciona', 'Ha caducado o la dirección tiene un error. Pida un enlace nuevo a quien se lo envió.'], app: 'BuildPlan 3D' },
+    gone: ['Este enlace ya no funciona', 'Ha caducado o la dirección tiene un error. Pida un enlace nuevo a quien se lo envió.'] },
   zh: { closed: ['链接已关闭', '发送者已关闭访问权限。如仍需查看，请向对方索取新链接。'],
-    gone: ['链接已失效', '链接已过期或地址有误。请向发送者索取新链接。'], app: 'BuildPlan 3D' },
+    gone: ['链接已失效', '链接已过期或地址有误。请向发送者索取新链接。'] },
 };
 
 /** Язык браузера: ru, en, es, zh; не сказано — русский, незнакомый — английский. */
@@ -136,7 +147,7 @@ h1{margin:18px 0 8px;font-size:27px;line-height:1.12;font-weight:900;letter-spac
 small{color:var(--muted);font-size:15px;font-weight:600}
 </style></head><body><main>
 <div class="mark" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8 10.5V7.4a4 4 0 0 1 8 0v3.1"/></svg></div>
-<h1>${title}</h1><p>${text}</p><div class="rule"></div><small>${t.app}</small></main></body></html>`;
+<h1>${title}</h1><p>${text}</p><div class="rule"></div><small>${APP[lang]}</small></main></body></html>`;
 }
 
 /**

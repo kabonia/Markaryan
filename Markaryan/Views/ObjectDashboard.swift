@@ -89,15 +89,9 @@ enum ObjectDashboard {
                 return AssistantScreenText.failed(String(format: "Нет такого этапа: %@".tr, name),
                                                   detail: store.paymentStages.map { $0.title.tr }.joined(separator: ", "))
             }
-            let object = store.activeProjectID
-            let previous = store.paymentPaid(stage)
             if action.name == "obj.unpayStage" {
-                guard let previous else { return AssistantScreenText.done(String(format: "«%@» и так не оплачен".tr, stage.title.tr)) }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.unmarkPaymentPaid(stage) }
-                UndoCenter.shared.offer("Отметка оплаты снята".tr) {
-                    guard store.activeProjectID == object else { return }
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.markPaymentPaid(stage, amount: previous) }
-                }
+                guard store.paymentPaid(stage) != nil else { return AssistantScreenText.done(String(format: "«%@» и так не оплачен".tr, stage.title.tr)) }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.unpayPayment(stage) }
                 return AssistantScreenText.done(String(format: "Оплата снята: %@".tr, stage.title.tr))
             }
             // «Оставить 10 %» включено — платят без удержанного; у оплаченного — весь этап.
@@ -107,15 +101,12 @@ enum ObjectDashboard {
             guard amount > 0 else {
                 return AssistantScreenText.failed(String(format: "Сколько заплатили за «%@»?".tr, stage.title.tr))
             }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.markPaymentPaid(stage, amount: amount) }
+            // Назвали меньше, чем за этап, — остальное остаётся в графике.
+            if lines[index].isPaid { store.correctPayment(lines[index], total: amount) } else { store.payPayment(lines[index], amount: amount, keepsRest: true) }
             Haptics.success()
-            UndoCenter.shared.offer("Оплата отмечена".tr) {
-                guard store.activeProjectID == object else { return }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                    if let previous { store.markPaymentPaid(stage, amount: previous) } else { store.unmarkPaymentPaid(stage) }
-                }
-            }
-            return AssistantScreenText.done(String(format: "Оплачено: %@".tr, stage.title.tr), detail: CalculationEngine.money(amount) + " — " + "в тратах бюджета".tr)
+            let left = store.paymentLines.first { $0.id == stage.id }?.now ?? 0
+            let detail = left > 0 ? String(format: "%@: осталось отдать %@".tr, stage.title.tr, CalculationEngine.money(left)) : CalculationEngine.money(amount) + " — " + "в тратах бюджета".tr
+            return AssistantScreenText.done(String(format: "Оплачено: %@".tr, stage.title.tr), detail: detail)
         case "obj.taskDone":
             let title = action.string("title") ?? ""
             let done = action.bool("done") ?? true
@@ -140,11 +131,18 @@ enum ObjectDashboard {
     @Published var listening = false
     @Published var text = ""
     @Published var problem: String?
+    /// Не разрешены микрофон или речь: включают их в «Настройках» iPhone.
+    @Published private(set) var needsSettings = false
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     /// Запуск уже идёт (ждём разрешений): второе касание микрофона не ставит второй отвод звука — с ним приложение падало.
     private var starting = false
+
+    /// Микрофон и речь уже разрешены: диктовку можно начать самим, не вызывая системных вопросов.
+    static var allowed: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
+    }
 
     func start() async {
         guard !listening, !starting else { return }
@@ -155,9 +153,11 @@ enum ObjectDashboard {
         starting = true
         defer { starting = false }
         problem = nil
+        needsSettings = true
         let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard speech == .authorized else { problem = String(format: "Разрешите распознавание речи: Настройки → %@.".tr, Brand.name); return }
         guard await AVAudioApplication.requestRecordPermission() else { problem = String(format: "Разрешите микрофон: Настройки → %@.".tr, Brand.name); return }
+        needsSettings = false
         // Пока спрашивали, экран закрыли: микрофон не включаем — выключить его было бы некому.
         guard starting else { return }
         let locale = AppLanguage.isRussian ? Locale(identifier: "ru-RU") : Locale.current
@@ -186,6 +186,8 @@ enum ObjectDashboard {
             Task { @MainActor in
                 guard let self else { return }
                 if let result { self.text = result.bestTranscription.formattedString }
+                // Остановили сами — `listening` уже выключен, это не сбой.
+                if error != nil, self.listening, self.text.isEmpty { self.problem = "Не расслышали. Проверьте интернет и скажите ещё раз.".tr }
                 if error != nil || result?.isFinal == true { self.stop() }
             }
         }

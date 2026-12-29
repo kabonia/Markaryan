@@ -26,6 +26,7 @@ struct StudioMoreSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 WindowHeader(title: "Ещё", note: subtitle)
                 MaketClipShelf(items: tiles, columns: tiles.count)
+                StudioBackdropChoice()
                 if rooms { furnitureRows }
                 fileRows
                 studioRows

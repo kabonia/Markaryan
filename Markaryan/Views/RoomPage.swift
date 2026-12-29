@@ -103,13 +103,13 @@ private struct RoomPageBody: View {
         let facts = store.roomFacts(plan, shots: shots)
         page(facts)
             .screenBackground()
-            .helperScreen(plan.name, details: plan.features.isEmpty ? "" : PlanFeatureText.listing(plan.features))
+            .helperScreen(plan.name, details: plan.features.isEmpty ? "" : PlanFeatureText.listing(plan.features, names: WallNames(plan)))
             .showsResult(ResultAddress(.design, id: plan.id.uuidString, object: store.activeProjectID))
             .onChange(of: plan.lookStamp, initial: true) { _, _ in shots = RoomRenderJobs.shots(plan) }
             // Дизайн и рендеры идут минуту‑две: экран с ходом не гаснет.
             .onChange(of: isWorking, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-            .task { await offerStyle(facts) }
+            .task(id: tab) { await offerStyle(facts) }
             .sheet(item: $window) { sheet($0) }
             .fullScreenCover(isPresented: $time) { RoomTimeView(plan: plan) { later { takePhoto() } } }
             .sheet(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
@@ -183,9 +183,8 @@ private struct RoomPageBody: View {
 
     /// Страницу открыли ради дизайна («Сделать дизайн», «Примерить стиль»), а его нет — сразу выбор стиля.
     private func offerStyle(_ facts: RoomFacts) async {
-        guard !offered else { return }
+        guard !offered, tab == .design, facts.variants == 0, !facts.designing, designs.job(plan.id) == nil else { return }
         offered = true
-        guard tab == .design, facts.variants == 0, !facts.designing, designs.job(plan.id) == nil else { return }
         try? await Task.sleep(for: .milliseconds(450))
         if !Task.isCancelled { window = .style }
     }
@@ -332,7 +331,7 @@ private struct RoomPageBody: View {
 
     private func take(_ item: PhotosPickerItem?) async {
         guard let item else { return }
-        let data = try? await item.loadTransferable(type: Data.self)
+        let data = await item.seenByNika()
         picked = nil
         if let data, let image = UIImage(data: data) { show(.photo(image)) }
     }

@@ -62,6 +62,47 @@ test('triage: a text-layer table is counted for free, a title page is skipped, t
   smeta.setAgents();
 });
 
+test('ни один документ и ни одна страница текста не теряются молча', async () => {
+  // Двадцать фото листов — двадцать документов по одному листу.
+  const docs = Array.from({ length: 20 }, (_, i) => ({ name: `Фото листа ${i + 1}`, kind: 'ar', pages: [{ image: picture(), text: '' }] }));
+  assert.equal(smeta.cleanInput({ city: 'Сочи', docs }).docs.length, 20);
+  assert.throws(() => smeta.cleanInput({ city: 'Сочи', docs: Array.from({ length: 101 }, () => ({ name: 'Лист', text: 'Стяжка 54 м²' })) }), (e) => e.status === 400 && /Не больше 100 файлов/.test(e.message));
+  // Длинное описание читается по частям, а не до 50 000 знаков.
+  const story = `Дом у моря. ${'Стены, полы и потолки привести в порядок. '.repeat(2_600)}В конце — баня из бруса.`;
+  const input = smeta.cleanInput({ city: 'Сочи', docs: [{ name: 'ТЗ', kind: 'tz', text: story }] });
+  const triage = await smeta.triagePages(input);
+  const plan = smeta.readingPlan(input, triage);
+  assert.equal(triage.texts[0].descriptive, true);
+  assert.equal(plan.length, 3);
+  assert.ok(plan.every((chunk) => chunk.text.length < 50_000 && !chunk.table) && plan.at(-1).text.includes('баня из бруса'));
+});
+
+test('ответ ИИ оборвался по длине — кусок дочитывается половинами, строки не теряются и не двоятся', async () => {
+  const list = Array.from({ length: 150 }, (_, i) => `Работа номер ${i + 1}\t${i + 1}\tм²`);
+  const input = smeta.cleanInput({ city: 'Сочи', text: ['Наименование\tКол-во\tЕд.', ...list].join('\n') });
+  const triage = await smeta.triagePages(input);
+  const asked = [];
+  smeta.setAgents({ json: async ({ messages, meta }) => {
+    const items = [...messages[0].text.matchAll(/^(Работа номер \d+)\t(\d+)\t/gm)].map((m) => ({ section: 'Отделка', name: m[1], unit: 'м²', quantity: Number(m[2]), how: 'table', confidence: 'high' }));
+    asked.push(items.length);
+    // Больше ста строк за раз «не помещаются»: хвост пропал.
+    meta.truncated = items.length > 100;
+    return { items: items.slice(0, 100), facts: [] };
+  } });
+  const readings = await smeta.read(input, triage);
+  smeta.setAgents();
+  const names = readings.flatMap((r) => r.items.map((it) => it.name));
+  assert.deepEqual(asked, [120, 30, 60, 60]);
+  assert.equal(names.length, 150);
+  assert.equal(new Set(names).size, 150);
+  assert.equal(smeta.doubt({ mode: 'text', expected: 5, pages: [] }, { items: [{ confidence: 'high', how: 'table' }], truncated: true }), 'all');
+  // Список без шапки: первые строки не повторяются в каждом куске, иначе посчитались бы дважды.
+  const bare = smeta.cleanInput({ city: 'Сочи', text: list.join('\n') });
+  const parts = smeta.readingPlan(bare, await smeta.triagePages(bare)).map((chunk) => chunk.text);
+  assert.equal(parts.length, 2);
+  assert.equal(parts.join('\n').match(/^Работа номер 1\t/gm).length, 1);
+});
+
 test('quote: the price follows positions, not sheets', () => {
   const page = (positions, mode = 'drawing', i = 0) => ({ doc: 0, page: i, kind: mode === 'skip' ? 'title' : 'drawing', useful: mode !== 'skip', positions: mode === 'skip' ? 0 : positions, mode });
   // A sheet with 10 positions and a sheet with 100: by sheets they cost the same (18), by content — not.
@@ -166,6 +207,23 @@ test('lead estimator: A and B side by side, the patch is applied by code (groups
   assert.equal(works[2].basis, 'пересчёт по экспликации');
   assert.equal(works[3].confidence, 'low');
   assert.equal(notes.length, 1); // only the membrane is left open
+});
+
+test('откуда цифра: у работы — лист документа; у сложенной из двух строк — оба, у добавленной ИИ — ничего', () => {
+  const { rows } = smeta.mergeRows([
+    { chunk: 0, agent: 'A', doc: 'АР', items: [
+      { section: 'Стены', name: 'Кладка первый этаж', unit: 'м²', quantity: 60, how: 'dims', confidence: 'high', sheet: 3 },
+      { section: 'Полы', name: 'Стяжка цементная', unit: 'м²', quantity: 80, how: 'table', confidence: 'high' },
+    ] },
+    { chunk: 1, agent: 'A', doc: 'КР', items: [{ section: 'Стены', name: 'Кладка второй этаж', unit: 'м²', quantity: 40, how: 'dims', confidence: 'high', sheet: 7 }] },
+  ]);
+  const alone = smeta.applyPatch(rows, {}).works;
+  assert.deepEqual(alone.find((w) => /первый/.test(w.name)).sheets, [{ doc: 'АР', sheet: 3 }]);
+  assert.equal(alone.find((w) => /Стяжка/.test(w.name)).sheets, undefined); // лист не назван — не выдумываем
+  const walls = rows.filter((r) => /Кладка/.test(r.name)).map((r) => r.id);
+  const { works } = smeta.applyPatch(rows, { groups: [{ ids: walls, name: 'Кладка стен' }], additions: [{ section: 'Стены', name: 'Армирование кладки', unit: 'м.п.', quantity: 30 }] });
+  assert.deepEqual(works.find((w) => w.name === 'Кладка стен').sheets, [{ doc: 'АР', sheet: 3 }, { doc: 'КР', sheet: 7 }]);
+  assert.equal(works.find((w) => /Армирование/.test(w.name)).sheets, undefined);
 });
 
 test('norms: a work normed once is taken from the cache (any spelling of the unit), only new works go to the AI', async () => {

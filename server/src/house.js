@@ -194,6 +194,19 @@ export function priceSource({ city, region, lat, lon } = {}) {
   return { ...source, updatedAt: source.updatedAt ?? (source.cities > 1 ? pricesStatus().updatedAt : null) };
 }
 
+/**
+ * Почём сейчас в городе материалы из этого списка — для «Смета сама следит за ценами». Только настоящие предложения самого города
+ * или соседнего (до 300 км): ориентир не меняется, и «подешевело» по нему сказать нельзя.
+ */
+export function materialPrices({ city, region, lat, lon, codes = [] } = {}) {
+  const prices = resolvePrices(String(city || '').slice(0, 60), lat, lon, String(region || '').slice(0, 80));
+  const items = [...new Set(codes)].slice(0, 60).filter((code) => BY_CODE.get(code)?.kind === 'material').flatMap((code) => {
+    const item = BY_CODE.get(code), price = prices.get(code);
+    return price.estimated ? [] : [{ code, name: item.name, unit: item.unit, typical: price.typical, low: price.low }];
+  });
+  return { city: prices.city, updatedAt: prices.updatedAt, items };
+}
+
 function distanceKm(a, b) {
   const rad = Math.PI / 180;
   const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;

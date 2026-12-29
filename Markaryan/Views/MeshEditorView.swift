@@ -34,8 +34,11 @@ import simd
         }
     }
 
-    let mesh: EditableMesh?
+    private(set) var mesh: EditableMesh?
     let scene = SCNScene()
+    /// Модель читается с диска: точки, текстуры — у большой это секунды.
+    @Published private(set) var opening = true
+    @Published private(set) var saving = false
     @Published private(set) var changed = false
     @Published private(set) var canUndo = false
     @Published var notice: String?
@@ -49,12 +52,20 @@ import simd
     private var lastPatch = Date.distantPast
     private var pendingRefresh = false
 
-    init(url: URL) {
-        mesh = EditableMesh(url: url)
+    func open(_ url: URL) async {
+        guard mesh == nil else { return }
         // Фон — страница приложения: днём бетон, вечером графит (`MeshEditorSceneView`).
         scene.background.contents = UIColor.clear
-        if let mesh {
-            content = mesh.node()
+        let made = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<(EditableMesh, SCNNode)?> in
+            let read = EditableMesh(url: url).map { ($0, $0.node()) }
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда модель уже рисуется.
+            SCNTransaction.flush()
+            return HouseBuildBox(value: read)
+        }.value
+        mesh = made.value?.0
+        opening = false
+        if let (mesh, node) = made.value {
+            content = node
             scene.rootNode.addChildNode(content)
             let span = CGFloat(max(0.05, mesh.size))
             let plane = SCNPlane(width: span * 1.4, height: span * 1.4)
@@ -164,24 +175,33 @@ import simd
 
     func undo() {
         mesh?.undo()
-        changed = true
+        // Отменили всё — модель снова такая, как была.
+        changed = mesh?.canUndo ?? false
         notice = nil
         refresh(force: true)
     }
 
     /// Сохранить вместо исходной модели; исходная остаётся копией (её можно вернуть).
-    func save(to url: URL, original: URL) -> Bool {
-        guard let mesh else { return false }
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("edited-\(UUID().uuidString).usdz")
-        guard mesh.write(to: temp) else { return false }
-        if !FileManager.default.fileExists(atPath: original.path) { try? FileManager.default.copyItem(at: url, to: original) }
-        do {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
-            return true
-        } catch {
-            try? FileManager.default.removeItem(at: temp)
-            return false
-        }
+    func save(to url: URL, original: URL) async -> Bool {
+        guard let mesh, !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let box = HouseBuildBox(value: mesh)
+        return await Task.detached(priority: .userInitiated) { () -> Bool in
+            let files = FileManager.default, temp = files.temporaryDirectory.appendingPathComponent("edited-\(UUID().uuidString).usdz")
+            let first = !files.fileExists(atPath: original.path)
+            guard box.value.write(to: temp) else { return false }
+            do {
+                if first { try files.copyItem(at: url, to: original) }
+                _ = try files.replaceItemAt(url, withItemAt: temp)
+                return true
+            } catch {
+                // Копии исходной нет (кончилось место) — саму модель не трогаем: вернуть её было бы нечем.
+                if first { try? files.removeItem(at: original) }
+                try? files.removeItem(at: temp)
+                return false
+            }
+        }.value
     }
 
     func flushPending() { if pendingRefresh { refresh(force: true) } }
@@ -259,7 +279,7 @@ struct MeshEditorView: View {
     let original: URL
     let title: String
     var onSaved: () -> Void = {}
-    @StateObject private var model: MeshEditorModel
+    @StateObject private var model = MeshEditorModel()
     /// Открывается на «Смотреть»: движение пальцем поворачивает модель, а не стирает её. Ластик человек включает сам.
     @State private var tool: MeshEditorModel.Tool = .look
     @State private var brush = 0.45
@@ -272,7 +292,6 @@ struct MeshEditorView: View {
         self.original = original
         self.title = title
         self.onSaved = onSaved
-        _model = StateObject(wrappedValue: MeshEditorModel(url: url))
     }
 
     private var pixels: CGFloat { CGFloat(14 + brush * 56) }
@@ -280,20 +299,24 @@ struct MeshEditorView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if model.mesh != nil {
+            if model.opening {
+                ProgressView().controlSize(.large)
+            } else if model.mesh != nil {
                 MeshEditorSceneView(model: model, tool: tool, pixels: pixels).ignoresSafeArea()
             } else {
                 MaketEmptyState(symbol: "cube.transparent", title: "Модель не открылась",
                                 text: "Файл повреждён или стёрт. Закройте и снимите предмет ещё раз.", button: "Закрыть", page: true) { dismiss() }
             }
-            if model.mesh != nil {
+            if model.opening || model.mesh != nil {
                 VStack(spacing: 0) {
                     topBar
                     Spacer()
-                    panel
+                    if model.mesh != nil { panel }
                 }
             }
         }
+        .disabled(model.saving)
+        .task { await model.open(url) }
         .statusBarHidden()
         .holdsScreen(model.changed)
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
@@ -320,6 +343,8 @@ struct MeshEditorView: View {
             Spacer()
             Button { save() } label: {
                 Text("Сохранить").font(.headline.weight(.semibold))
+                    .opacity(model.saving ? 0 : 1)
+                    .overlay { if model.saving { ProgressView().tint(Theme.onAccent) } }
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .maketActionPlate(model.changed)
             }
@@ -405,13 +430,16 @@ struct MeshEditorView: View {
     }
 
     private func save() {
-        if model.save(to: url, original: original) {
-            Haptics.success()
-            onSaved()
-            dismiss()
-        } else {
-            failed = "Не получилось сохранить модель — исходная не тронута.".tr
-            Haptics.warning()
+        failed = nil
+        Task {
+            if await model.save(to: url, original: original) {
+                Haptics.success()
+                onSaved()
+                dismiss()
+            } else {
+                failed = "Не получилось сохранить модель — исходная не тронута.".tr
+                Haptics.warning()
+            }
         }
     }
 }

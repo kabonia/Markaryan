@@ -539,10 +539,13 @@ struct ParcelGap: Equatable {
     var ok: Bool { distance + ParcelRules.slack >= need }
 }
 
-/// Две постройки стоят ближе, чем советуют нормы.
+/// Две постройки стоят ближе, чем советуют нормы. Двигают вторую: дом стоит, баня уезжает.
 struct ParcelClash: Equatable {
     var first: SiteBuilding.Kind
     var second: SiteBuilding.Kind
+    /// Какие именно: сараев и деревьев на участке бывает несколько.
+    var firstID: UUID
+    var secondID: UUID
     var distance: Double
     /// 0 — просто налезают друг на друга.
     var need: Double
@@ -626,14 +629,16 @@ enum ParcelRules {
     /// Что стоит слишком близко друг к другу.
     static func clashes(_ plan: ParcelPlan) -> [ParcelClash] {
         var list: [ParcelClash] = []
+        func weight(_ building: ParcelBuilding) -> Double { building.kind == .house ? .infinity : building.area }
         for i in plan.buildings.indices {
             for j in plan.buildings.indices where j > i {
-                let a = plan.buildings[i], b = plan.buildings[j]
+                var a = plan.buildings[i], b = plan.buildings[j]
+                if weight(b) > weight(a) { swap(&a, &b) }
                 let distance = GeoMath.distance(between: body(a.footprint, a.kind), and: body(b.footprint, b.kind))
                 if distance < 0.01 {
-                    list.append(ParcelClash(first: a.kind, second: b.kind, distance: 0, need: 0))
+                    list.append(ParcelClash(first: a.kind, second: b.kind, firstID: a.id, secondID: b.id, distance: 0, need: 0))
                 } else if let need = between(a.kind, b.kind), distance + slack < need {
-                    list.append(ParcelClash(first: a.kind, second: b.kind, distance: distance, need: need))
+                    list.append(ParcelClash(first: a.kind, second: b.kind, firstID: a.id, secondID: b.id, distance: distance, need: need))
                 }
             }
         }

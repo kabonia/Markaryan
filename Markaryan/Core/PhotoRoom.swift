@@ -76,6 +76,129 @@ extension RoomSizesRecord {
         return made
     }
 
+    // MARK: Насколько верить размерам
+
+    enum Side: String, CaseIterable, Identifiable {
+        case length, width, height
+        var id: String { rawValue }
+        /// Русский ключ.
+        var title: String { self == .length ? "Длина" : self == .width ? "Ширина" : "Высота" }
+        /// Какой бывает у комнаты, м.
+        var range: ClosedRange<Double> { self == .height ? 1.8...8 : 0.8...50 }
+    }
+
+    func text(_ side: Side) -> String { side == .length ? length : side == .width ? width : height }
+    func metres(_ side: Side) -> Double { metres(text(side)) }
+
+    private mutating func set(_ side: Side, _ value: Double) {
+        let text = CalculationEngine.inputText((value * 100).rounded() / 100)
+        switch side {
+        case .length: length = text
+        case .width: width = text
+        case .height: height = text
+        }
+    }
+
+    func isChecked(_ side: Side) -> Bool { checked.contains(side.rawValue) }
+
+    /// На сколько мог ошибиться снимок, м: что честно сказал ИИ, а промолчал — по его уверенности. Масштаб поправили по измеренной
+    /// стороне или по мерке — остальные стали вдвое точнее. Измеренное самим человеком не ошибается.
+    func spread(_ side: Side) -> Double {
+        guard !isChecked(side) else { return 0 }
+        let value = metres(side)
+        let index = side == .length ? 0 : side == .width ? 1 : 2
+        let word = (reading?.confidence ?? "").lowercased()
+        let share = word.hasPrefix("выс") ? 0.05 : word.hasPrefix("низ") ? 0.12 : 0.08
+        var out = reading?.spread?[index] ?? value * share
+        // Ноль и доли сантиметра по фото не бывают, что бы ИИ ни ответил.
+        out = max(out, value * 0.015)
+        if tape != nil || yardSize != nil { out /= 2 }
+        return out
+    }
+
+    /// Точнее 3 % — можно строить план; грубее — проверить рулеткой.
+    func isSure(_ side: Side) -> Bool { metres(side) > 0 && spread(side) <= metres(side) * 0.03 + 1e-9 }
+
+    /// Что измерить в первую очередь: самый ненадёжный размер. nil — всё достаточно точно.
+    var weakest: Side? {
+        Side.allCases.filter { metres($0) > 0 && !isSure($0) }.max { spread($0) / metres($0) < spread($1) / metres($1) }
+    }
+
+    /// Измерили рулеткой. Снимок ошибается масштабом — сразу во всём, поэтому первая измеренная сторона поправляет и остальные (пока она
+    /// одна, исправленная опечатка поправит их заново); дальше каждая — только себя. Разошлось больше чем на треть — это ошибка не
+    /// масштаба: меняем одну сторону, масштаб ждёт следующей. false — такого размера у комнаты не бывает.
+    @discardableResult mutating func measured(_ side: Side, _ value: Double) -> Bool {
+        guard side.range.contains(value) else { return false }
+        if tape == nil || checked == [side.rawValue] {
+            // Сторона по снимку — такой она была бы без рулетки.
+            let seen = (side == .length ? reading?.length : side == .width ? reading?.width : reading?.height) ?? 0
+            let shot = (isChecked(side) ? seen * scale : metres(side)) / (tape ?? 1), want = shot > 0 ? value / shot : 0
+            let next = (0.7...1.4).contains(want) ? want : nil
+            if next != nil || tape != nil { rescale((next ?? 1) / (tape ?? 1), except: side) }
+            tape = next
+        }
+        set(side, value)
+        if !isChecked(side) { checked.append(side.rawValue) }
+        return true
+    }
+
+    /// «У меня дверь 2,10»: мерка другого размера — всё, что по ней мерили, меняется вместе с ней. Масштаб уже поправила рулетка —
+    /// второй раз его не трогаем. false — такой мерки не бывает.
+    @discardableResult mutating func measuredYard(_ value: Double) -> Bool {
+        guard let yard = reading?.yard, (0.05...4).contains(value) else { return false }
+        if tape == nil {
+            let factor = value / (yardSize ?? yard.metres)
+            guard (0.2...5).contains(factor) else { return false }
+            rescale(factor, except: nil)
+        }
+        yardSize = value
+        return true
+    }
+
+    private mutating func rescale(_ factor: Double, except own: Side?) {
+        for side in Side.allCases where side != own && !isChecked(side) && metres(side) > 0 { set(side, metres(side) * factor) }
+        if let placed = openings {
+            openings = placed.map { item in
+                var out = item
+                (out.offset, out.width, out.height, out.sill) = (item.offset * factor, item.width * factor, item.height * factor, item.sill * factor)
+                return out
+            }
+        } else {
+            let seen = reading?.openings
+            reading?.openings = seen?.map { item in
+                var out = item
+                (out.offset, out.width, out.height, out.sill) = (item.offset.map { $0 * factor }, item.width.map { $0 * factor }, item.height.map { $0 * factor }, item.sill.map { $0 * factor })
+                return out
+            }
+        }
+        scale *= factor
+    }
+
+    // MARK: Размеры на снимке
+
+    /// Число у линии снимка: стороны — какие сейчас в полях, остальное — с поправкой масштаба.
+    func value(_ mark: SizeMark) -> Double {
+        switch mark.what {
+        case .length: return metres(.length)
+        case .width: return metres(.width)
+        case .height: return metres(.height)
+        case .window, .door, .other: return mark.metres * scale
+        }
+    }
+
+    /// Сторона, которой верить так же, как этой линии; окну и двери — как самой ненадёжной стороне.
+    func isSure(_ mark: SizeMark) -> Bool {
+        switch mark.what {
+        case .length: return isSure(.length)
+        case .width: return isSure(.width)
+        case .height: return isSure(.height)
+        case .window, .door, .other: return weakest == nil
+        }
+    }
+
+    /// Линии этого снимка; длину и ширину без числа не показываем.
+    func marks(photo: Int) -> [SizeMark] { (reading?.marks ?? []).prefix(8).filter { $0.photo == photo && value($0) > 0.05 } }
+
     // MARK: Проёмы, которые увидел ИИ
 
     /// Стена комнаты: вход на короткой стене — это Г, на длинной — В; дальше — как стоят в дверях лицом в комнату.
@@ -166,6 +289,10 @@ extension PhotoSizes {
         }
         // Размеры — оценка по фото: комната ждёт проверки рулеткой.
         plan = plan.measured(.photo)
+        // Длину или ширину человек измерил сам: эти стены уже сверены.
+        for (side, wall) in [(RoomSizesRecord.Side.length, 0), (.width, 1)] where record.isChecked(side) {
+            plan.measure?.checks.append(RoomMeasure.Check(wall: wall, length: record.metres(side), date: Date()))
+        }
         store.floorPlans.append(plan)
         store.track("photo_room_created")
         finish(id)

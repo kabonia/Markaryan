@@ -617,6 +617,15 @@ check(Set(FurnitureCatalog.all.map(\.id)).count == FurnitureCatalog.all.count, "
 
 let overlapping = [DesignFurniture(name: "Шкаф", kind: "storage", x: 2, y: 0.4, width: 1.8, depth: 0.6, rotation: 0), DesignFurniture(name: "Комод", kind: "storage", x: 2.3, y: 0.5, width: 1, depth: 0.45, rotation: 0)]
 check(LayoutCheck.issues(plan: bedroom, furniture: overlapping).contains { $0.kind == .overlap && $0.items == [0, 1] }, "A problem names the items it is about")
+for phrase in LayoutIssue.phrases {
+    let values = zip(["Стол «Дуб»", "0,7"], phrase.components(separatedBy: "%@").dropFirst()).map(\.0)
+    let note = LayoutIssue(kind: .outside, phrase: phrase, values: values).message, split = LayoutIssue.split(note)
+    check(!note.contains("%@") && split?.phrase == phrase && split?.values == values, "A saved note keeps its phrase and values: \(note)")
+}
+let wallNotes = LayoutCheck.issues(plan: bedroom, furniture: overlapping + wall)
+check(!wallNotes.isEmpty && wallNotes.allSatisfy { LayoutIssue.phrases.contains($0.phrase) }, "Every problem is a phrase of the catalogue")
+check((ai.layoutNotes + tooBig.layoutNotes + shrunk.layoutNotes).allSatisfy { LayoutIssue.split($0) != nil }, "Notes of the layout engine are phrases of the catalogue")
+check(LayoutIssue.split("Мебель стоит свободно") == nil, "A note of its own is not split")
 
 let viewport = PlanViewport(plan: bedroom, width: 400, height: 300, margin: 0)
 let corner = viewport.screen(PlanPoint(x: 4, y: 3))

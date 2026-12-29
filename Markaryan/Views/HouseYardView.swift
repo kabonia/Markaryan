@@ -23,6 +23,11 @@ struct HouseYardView: View {
                     }
                     card(.facade, "house-after", "Новый фасад", "на вашем фото")
                 }
+                MaketActionGroup {
+                    PlaceRow(.liveHouse, "house", "Живая студия", "дом на участке: крутите и меняйте", clip: "studio")
+                    PlaceRow(.yardScan, "viewfinder", "Снять двор", "обойдите забор — двор появится в 3D", clip: "facadesite")
+                    PlaceRow(.xray, "bolt", "Рентген дома", "провода и трубы сквозь стены", clip: "rebar", last: true)
+                }
                 MaketIconTiles {
                     PlaceLink(place: .houseFromRooms) { MaketIconTile(symbol: "square.3.layers.3d", title: "Этажи") }
                     PlaceLink(place: .houseEstimate) { MaketIconTile(symbol: "list.bullet.rectangle", title: "Смета") }
@@ -35,7 +40,6 @@ struct HouseYardView: View {
                     PlaceRow(.movie, "play", "Видеоролик", "фильм по дому с новым дизайном", clip: "reel")
                     PlaceRow(.clientVideo, "captions.bubble", "Видео для заказчика", "ролик с голосом и субтитрами", clip: "voice")
                     PlaceRow(.walk, "figure.walk", "Прогулка", "пройтись по дому как вживую", clip: "tour")
-                    PlaceRow(.panorama, "arrow.triangle.2.circlepath.camera", "Панорама", "снять комнату вокруг себя", clip: "photo")
                     PlaceRow(.ideas, "heart", "Идеи", "сделать так у себя", clip: "variants", last: true)
                 }
             }

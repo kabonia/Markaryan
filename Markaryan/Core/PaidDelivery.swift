@@ -39,7 +39,8 @@ struct PaidAnswer {
     typealias Rule = @MainActor (PaidTicket, PaidAnswer) -> Outcome
 
     /// Инструмент запроса («design_proposal») или его адрес — правило.
-    static var rules: [String: Rule] = ["design_proposal": design, "floor_plan": planImage, "shop_prices": shopPrices, "defects": defects]
+    static var rules: [String: Rule] = ["design_proposal": design, "floor_plan": planImage, "shop_prices": shopPrices, "defects": waits, "trouble": waits, "remark_fix": fixCheck,
+                                         "similar_goods": similar, LiveHouse.buildTool: yardBuild]
 
     private static var vault: PaidAnswers { .shared }
 
@@ -59,6 +60,8 @@ struct PaidAnswer {
         }
         switch outcome {
         case .stored(let address):
+            // Билет стираем, только когда результат уже на диске: приложение могут закрыть в ту же секунду.
+            AppStore.main().flush()
             vault.close(ticket.id)
             show(ticket, stage: stage, address: address)
             return address
@@ -129,8 +132,10 @@ struct PaidAnswer {
     static func home(_ ticket: PaidTicket) -> ResultAddress? {
         // «Проверить по фото» запишет найденное само — адрес был бы дизайном комнаты.
         if ticket.tool == "defects" { return nil }
+        if ticket.tool == "remark_fix" { return ResultAddress(.remark, id: ticket.owner.note, object: ticket.owner.object) }
         if let plan = ticket.owner.plan { return ResultAddress(.design, id: plan.uuidString) }
         if ticket.tool == "shop_prices" { return ResultAddress(.shops, object: ticket.owner.object) }
+        if ticket.tool == LiveHouse.buildTool { return LiveHouseStore.address(ticket.owner.object) }
         return ticket.tool == "floor_plan" ? ResultAddress(.planImage, object: ticket.owner.object) : nil
     }
 
@@ -178,7 +183,7 @@ struct PaidAnswer {
         guard let object = ticket.owner.object, let image = answer.images.first.flatMap(UIImage.init(data:)),
               let reading = try? JSONDecoder().decode(PlanReading.self, from: answer.data),
               !PlanFromImage.plans(reading, apartment: "").isEmpty else { return .nowhere }
-        PlanImageDraft.save(answer: answer.data, image: image, object: object)
+        PlanImageDraft.save(answer: answer.data, image: image, object: object, key: ticket.id)
         return .stored(ResultAddress(.planImage, object: object))
     }
 
@@ -187,9 +192,34 @@ struct PaidAnswer {
         .stored(ResultAddress(.shops, object: ShopSearch.shared.receive(answer.data, key: ticket.id) ?? ticket.owner.object))
     }
 
-    /// «Проверить по фото»: ждёт «Приёмку» — она откроется с этой комнатой и запишет найденное (`DefectSearch.collect`).
-    private static func defects(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
+    /// «Найти похожие»: найденное — к модели этой вещи. Модель удалили — класть некуда.
+    private static func similar(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
+        let goods = SimilarGoods.read(answer.data)
+        guard !goods.isEmpty, let id = ticket.owner.note.flatMap(UUID.init(uuidString:)), var note = SimilarNote.load(id) else { return .nowhere }
+        note.goods = goods
+        note.city = vault.body(ticket.id)?["city"] as? String ?? note.city
+        note.date = SimilarGoods.date(answer.data) ?? ticket.sentAt
+        note.save(id)
+        return .stored(ResultAddress(.saved, id: FileEntry.id(.photoScan, id.uuidString), object: ticket.owner.object))
+    }
+
+    /// Постройка по словам — к участку своего дома: живая сцена поставит её при входе.
+    private static func yardBuild(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
+        guard let made = LiveHouse.checkedBuild(answer.data), LiveHouseStore.keep(build: made, for: ticket.owner.object ?? AppStore.looseWorkID) != nil else { return .nowhere }
+        return .stored(LiveHouseStore.address(ticket.owner.object))
+    }
+
+    /// «Проверить по фото» ждёт «Приёмку» — она откроется с этой комнатой и запишет найденное (`DefectSearch.collect`); «Снять
+    /// поломку» — «Найти мастера» (`TroubleEyes.collect`).
+    private static func waits(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
         .waits(ResultAddress(.answer, id: ticket.id, object: ticket.owner.object))
+    }
+
+    /// «Сравнить фото»: ответ — в само замечание, исправленное закрывается.
+    private static func fixCheck(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
+        guard let object = ticket.owner.object, let id = ticket.owner.note.flatMap(UUID.init(uuidString:)),
+              let verdict = try? JSONDecoder().decode(FixVerdict.self, from: answer.data), AppStore.main().judgeRemark(id, verdict, in: object) != nil else { return .nowhere }
+        return .stored(ResultAddress(.remark, id: id.uuidString, object: object))
     }
 
     // MARK: При запуске

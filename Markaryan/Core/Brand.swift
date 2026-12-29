@@ -332,11 +332,6 @@ enum Theme {
     static let mint = fill
     /// Красный на графите: «Удалить» в тёмном меню, ошибка поверх камеры.
     static let sceneDanger = Color(uiColor: hex(0xFF7A6B))
-    /// Машина на рисунке «Одна поездка»: кузов, багажник, шины и колпаки.
-    static let sceneCar = Color(uiColor: hex(0x3A3B40))
-    static let sceneCarHold = Color(uiColor: hex(0x17181A))
-    static let sceneCarTyre = Color(uiColor: hex(0x8C8C90))
-    static let sceneCarHub = Color(uiColor: hex(0x232428))
     /// Тихий светлый текст на тёмных фото и камере (историческое имя).
     static let goldLight = Color(uiColor: hex(0xFFE9A6))
     /// Графитовая плашка поверх камеры и тёмных 3D‑сцен.
@@ -451,6 +446,16 @@ struct FieldSurfaceModifier: ViewModifier {
 
 extension View {
     func fieldSurface(_ radius: CGFloat = 14, focused: Bool = false) -> some View { modifier(FieldSurfaceModifier(radius: radius, focused: focused)) }
+
+    /// Поле в несколько строк (`axis: .vertical`): кнопка клавиатуры — это «Готово», а не новая строка. Вставленный список строк — не нажатие.
+    func submits(_ text: Binding<String>, _ run: @escaping () -> Void) -> some View {
+        onChange(of: text.wrappedValue) { old, now in
+            // Вместе с переносом клавиатура правит последнее слово, поэтому прибавляется не ровно одна буква.
+            guard now.filter(\.isNewline).count == old.filter(\.isNewline).count + 1, now.count - old.count < 12 else { return }
+            text.wrappedValue = now.split(whereSeparator: \.isNewline).joined(separator: old.contains(where: \.isNewline) ? "\n" : " ")
+            run()
+        }
+    }
 
     /// Стандартная карточка: ровная белая, скругление до 18, короткая мягкая тень (для `Theme.panel`).
     func panelCard(_ radius: CGFloat = Theme.Radius.card, fill: Color = Theme.panel) -> some View {

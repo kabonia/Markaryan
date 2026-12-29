@@ -13,12 +13,15 @@ struct QuoteLine: Codable, Hashable {
     var quantity: Double
     /// За единицу; у скидки — с минусом, 0 — в смете цены нет («включено», «по договорённости»).
     var price: Double
+    /// Вид работы по‑русски («плитка», «стяжка»): по нему считаем объёмы, на каком бы языке ни была смета. nil — прежняя проверка.
+    var what: String?
 
     /// Одна и та же работа в двух комнатах — одна цена рынка.
     var key: String { FoundPrices.key(name, unit) }
     var total: Double { quantity * price }
 
-    init(name: String, kind: String, unit: String, quantity: Double, price: Double) {
+    init(name: String, kind: String, unit: String, quantity: Double, price: Double, what: String? = nil) {
+        self.what = what
         self.name = name
         self.kind = kind
         self.unit = unit
@@ -26,7 +29,7 @@ struct QuoteLine: Codable, Hashable {
         self.price = price
     }
 
-    private enum CodingKeys: String, CodingKey { case name, kind, unit, quantity, price }
+    private enum CodingKeys: String, CodingKey { case name, kind, unit, quantity, price, what }
 
     /// Ответ ИИ не всегда строгий: число строкой, пропущенное количество. Прочитанная строка не должна теряться.
     init(from decoder: Decoder) throws {
@@ -40,6 +43,7 @@ struct QuoteLine: Codable, Hashable {
         // Скидку пишут и минусом у количества: «−1 × 10 000» — минус остаётся у цены, иначе она прибавится к итогу.
         quantity = abs(amount)
         price = amount < 0 ? -abs(each) : each
+        what = try? c.decode(String.self, forKey: .what)
     }
 }
 
@@ -49,9 +53,15 @@ struct QuoteReading: Codable, Hashable {
     var total: Double?
     var lines: [QuoteLine]
     var possiblyMissing: [String]?
+    /// Вид каждой забытой работы по‑русски, в том же порядке: по нему цена.
+    var missingWorks: [String]?
     var notes: String?
+    /// Ответ оборвался: конца сметы нет.
+    var truncated: Bool?
 
-    init(contractor: String? = nil, total: Double? = nil, lines: [QuoteLine], possiblyMissing: [String]? = nil, notes: String? = nil) {
+    init(contractor: String? = nil, total: Double? = nil, lines: [QuoteLine], possiblyMissing: [String]? = nil, missingWorks: [String]? = nil, notes: String? = nil, truncated: Bool? = nil) {
+        self.missingWorks = missingWorks
+        self.truncated = truncated
         self.contractor = contractor
         self.total = total
         self.lines = lines
@@ -59,10 +69,22 @@ struct QuoteReading: Codable, Hashable {
         self.notes = notes
     }
 
-    private enum CodingKeys: String, CodingKey { case contractor, total, lines, possiblyMissing, notes }
+    private enum CodingKeys: String, CodingKey { case contractor, total, lines, possiblyMissing, missingWorks, notes, truncated }
     private struct Soft: Decodable {
         let line: QuoteLine?
         init(from decoder: Decoder) throws { line = try? QuoteLine(from: decoder) }
+    }
+    /// Забытая работа: название и вид; в прежних записях — просто строка.
+    private struct Missing: Decodable {
+        var name = "", what = ""
+        private enum Keys: String, CodingKey { case name, what }
+        init(from decoder: Decoder) throws {
+            if let c = try? decoder.container(keyedBy: Keys.self) {
+                name = (try? c.decode(String.self, forKey: .name)) ?? ""
+                what = (try? c.decode(String.self, forKey: .what)) ?? ""
+            } else { name = try decoder.singleValueContainer().decode(String.self) }
+            name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 
     init(from decoder: Decoder) throws {
@@ -73,9 +95,11 @@ struct QuoteReading: Codable, Hashable {
         contractor = text(.contractor).flatMap { $0.isEmpty ? nil : $0 }
         total = LooseNumber.read(c, .total).flatMap { $0 > 0 ? $0 : nil }
         lines = ((try? c.decode([Soft].self, forKey: .lines)) ?? []).compactMap(\.line)
-        possiblyMissing = (try? c.decode([String].self, forKey: .possiblyMissing))?
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let missing = (try? c.decode([Missing].self, forKey: .possiblyMissing))?.filter { !$0.name.isEmpty }
+        possiblyMissing = missing?.map(\.name)
+        missingWorks = (try? c.decode([String].self, forKey: .missingWorks)) ?? missing?.map(\.what)
         notes = text(.notes)
+        truncated = try? c.decode(Bool.self, forKey: .truncated)
     }
 
     // MARK: Запрос
@@ -89,6 +113,7 @@ struct QuoteReading: Codable, Hashable {
     Если указана только сумма — цена = сумма / количество. Скидку пиши отдельной строкой с отрицательной ценой. Цены в строке нет
     («включено», «по договорённости») — ставь 0. Итоги разделов строками не пиши. Итог сметы — в total, название фирмы — в contractor.
     В possiblyMissing перечисли 3–8 обычных для такого объёма работ позиций, которых нет в смете (грунтовка, вывоз мусора, расходники, демонтаж…).
+    what — вид работы из списка схемы, всегда по‑русски; не подходит ни один — «другое».
     Ничего не выдумывай: нечитаемую строку пропусти. Ответ — на языке пользователя.
     """
 
@@ -99,9 +124,13 @@ struct QuoteReading: Codable, Hashable {
           "total":{"type":"number"},
           "lines":{"type":"array","items":{"type":"object","properties":{
             "name":{"type":"string"},"kind":{"type":"string","enum":["work","material"]},
-            "unit":{"type":"string"},"quantity":{"type":"number"},"price":{"type":"number"}},
-            "required":["name","kind","unit","quantity","price"]}},
-          "possiblyMissing":{"type":"array","items":{"type":"string"}},
+            "unit":{"type":"string"},"quantity":{"type":"number"},"price":{"type":"number"},
+            "what":{"type":"string","enum":["плитка","ламинат","стяжка","наливной пол","штукатурка","шпаклёвка","покраска","обои","потолок","затирка","демонтаж","другое"]}},
+            "required":["name","kind","unit","quantity","price","what"]}},
+          "possiblyMissing":{"type":"array","items":{"type":"object","properties":{
+            "name":{"type":"string"},
+            "what":{"type":"string","enum":["вывоз мусора","уборка","гидроизоляция","грунтовка","шпаклёвка","затирка","подложка","демпферная лента","плинтус","электрощит","стяжка","наливной пол","штукатурка","демонтаж","защита пола","доставка и подъём","расходники","другое"]}},
+            "required":["name","what"]}},
           "notes":{"type":"string"}},"required":["lines","possiblyMissing"]}
         """#.utf8))) as? [String: Any] ?? [:]
     }
@@ -152,6 +181,22 @@ struct QuoteVerdict: Identifiable {
 
     /// Сколько переплата по строке против обычной цены рынка.
     var overpay: Double { level == .over ? max(0, (line.price - (marketUnit ?? line.price)) * line.quantity) : 0 }
+
+    /// О какой цене разумно попросить: посередине между обычной и верхней ценой города, круглая. Совсем обычную просить тоже можно, но
+    /// на середину соглашаются чаще. nil — просить не о чем.
+    var offer: Double? {
+        guard level == .over, let typical = marketUnit else { return nil }
+        let middle = (typical + min(market?.high ?? typical * 1.2, line.price)) / 2
+        let step: Double = middle >= 3_000 ? 100 : middle >= 1_000 ? 50 : middle >= 100 ? 10 : 1
+        let round = (middle / step).rounded() * step
+        return round < line.price && round >= typical ? round : typical.rounded()
+    }
+
+    /// Самая низкая цена, которую нашли в городе: рядом с обычной она — «хорошая». nil — не нашли или она почти обычная.
+    var goodUnit: Double? {
+        guard let typical = marketUnit, let low = market?.low, low > 0, low < typical * 0.97 else { return nil }
+        return low
+    }
 
     /// На сколько процентов цена мастера выше (или ниже) обычной.
     var percent: Int {
@@ -256,6 +301,18 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
     var quoteTotal: Double {
         guard let total = reading?.total, total >= linesTotal / 2 else { return linesTotal }
         return total
+    }
+
+    /// Похоже, прочитали не всё (русский ключ): ответ оборвался или строки не дотягивают до «Итого» в самой смете.
+    var partial: String? {
+        guard let reading, linesTotal > 0 else { return nil }
+        // Забытые работы ИИ пишет последними и всегда: нет их — ответ оборвался на строках.
+        if reading.truncated == true || reading.possiblyMissing == nil { return "Прочитали не всё. Проверьте смету по одной странице." }
+        guard let total = reading.total, linesTotal < total * 0.98 else { return nil }
+        // Налог сверху бывает только в «Итого», отдельной строкой его не пишут.
+        let more = total / linesTotal - 1
+        guard ![5, 7, 9, 10, 13, 20, 21, 22].contains(where: { abs(more * 100 - $0) <= 1 }) else { return nil }
+        return "Строк вышло меньше, чем «Итого» в смете. Все ли страницы на снимках?"
     }
 
     /// Переплата по завышенным строкам, до рубля.
@@ -407,23 +464,39 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         return out
     }
 
-    /// Письмо мастеру вопросами: дороже обычного, похоже на повтор, что входит в дешёвую цену, что забыли. nil — спрашивать не о чем.
-    func letter(_ text: ResultText, soft: Bool) -> String? {
-        let tr = text.tr, all = ranked
+    /// Каким тоном писать мастеру.
+    enum Tone: String, CaseIterable { case plain, soft, short }
+
+    /// Письмо мастеру: о какой цене просим, что похоже на повтор, что входит в дешёвую цену, что забыли. Коротко — только главное, без
+    /// списка. nil — спрашивать не о чем.
+    func letter(_ text: ResultText, tone: Tone = .plain) -> String? {
+        let tr = text.tr, all = ranked, brief = tone == .short
         var asks: [String] = []
-        for verdict in all.filter({ $0.level == .over }).prefix(6) {
+        for verdict in all.filter({ $0.level == .over }).prefix(brief ? 3 : 6) {
             let unit = verdict.line.unit.isEmpty ? "" : "/" + verdict.line.unit
             let his = text.money(verdict.line.price) + unit, usual = text.money(verdict.marketUnit ?? 0) + unit
-            asks.append(String(format: tr(soft ? "%@: у вас %@, в городе встречается около %@. Получится ближе к этой цене?" : "%@: у вас %@, по городу около %@. Почему дороже?"),
-                               verdict.line.name, his, usual))
+            let wish = text.money(verdict.offer ?? verdict.marketUnit ?? 0)
+            let words: String
+            switch tone {
+            case .plain: words = "%@: у вас %@, по городу около %@. Сделаем по %@?"
+            case .soft: words = "%@: у вас %@, в городе встречается около %@. Получится по %@?"
+            case .short: words = "%@: у вас %@, по городу %@. Сделаем по %@?"
+            }
+            asks.append(String(format: tr(words), verdict.line.name, his, usual, wish))
         }
-        for pair in doubles.prefix(3) { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
-        for verdict in all.filter({ $0.level == .cheap || $0.level == .odd }).prefix(4) { asks.append(String(format: tr("%@: что входит в эту цену?"), verdict.line.name)) }
+        if !brief {
+            for pair in doubles.prefix(3) { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
+        }
+        let odd = all.filter { $0.level == .cheap || $0.level == .odd }
+        for verdict in odd.prefix(brief ? 1 : 4) { asks.append(String(format: tr("%@: что входит в эту цену?"), verdict.line.name)) }
         if let missing = reading?.possiblyMissing, !missing.isEmpty {
-            let list = missing.prefix(5).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
+            let list = missing.prefix(brief ? 3 : 5).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
             asks.append(String(format: tr("Входит ли это в цену: %@?"), list))
         }
+        if asks.isEmpty, brief, let pair = doubles.first { asks.append(String(format: tr("«%@» и «%@» — это не одно и то же дважды?"), pair.0.name, pair.1.name)) }
         guard !asks.isEmpty else { return nil }
+        if brief { return ([tr("Здравствуйте! По смете:")] + asks + [tr("Спасибо!")]).joined(separator: "\n") }
+        let soft = tone == .soft
         let hello = tr(soft ? "Здравствуйте! Спасибо за подробную смету. Подскажите, пожалуйста:" : "Здравствуйте! По смете есть вопросы.")
         let bye = tr(soft ? "Хочется работать с вами, поэтому уточняем заранее. Спасибо!" : "Ответьте, пожалуйста, и договоримся о начале.")
         return ([hello] + asks.enumerated().map { "\($0.offset + 1). " + $0.element } + [bye]).joined(separator: "\n")

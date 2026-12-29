@@ -273,10 +273,10 @@ extension AppStore {
     var picturesByDescriptionAvailable: Bool { !aiCapabilities.imageEngines.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured }
 
     /// Picture by description, without a source photo: the server's picture engines (or Kandinsky / Alice AI ART);
-    /// FLUX.2 with a key in the owner's debug build.
-    func pictureByDescription(_ prompt: String) async throws -> UIImage {
+    /// FLUX.2 with a key in the owner's debug build. `requestKey` — повтор после обрыва связи заберёт готовое без второй оплаты.
+    func pictureByDescription(_ prompt: String, requestKey: String? = nil) async throws -> UIImage {
         if let base = AIServerConfig.baseURL, aiCapabilities.imageGenerate || !aiCapabilities.imageEngines.isEmpty {
-            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, prefer: nil)
+            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, requestKey: requestKey)
             track("picture_server")
             registerMeaningfulAction()
             let title = "Картинка".tr

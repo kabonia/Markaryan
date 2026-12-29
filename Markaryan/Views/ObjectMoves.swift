@@ -215,7 +215,7 @@ struct LooseWorkPage: View {
                     MaketActionRow(symbol: "tray", title: "Работать без объекта", detail: "новое тоже будет сохраняться сюда",
                                    value: store.inObject ? nil : "Сейчас", valueKind: .accent) {
                         store.workWithoutObject()
-                        AppNavigator.shared.go(.tab(.home))
+                        AppNavigator.shared.go(.tab(.objects))
                     }
                 }
             }
@@ -368,7 +368,7 @@ private struct LooseMovePartsStep: View {
         guard let moved else { Haptics.warning(); failed = true; return }
         let name = self.name, store = self.store
         Task { @MainActor in
-            await AppNavigator.shared.go(.tab(.home)).value
+            await AppNavigator.shared.go(.tab(.objects)).value
             UndoCenter.shared.offer(String(format: "Перенесли в «%@»".tr, name)) { store.undoLooseMove(moved) }
         }
     }

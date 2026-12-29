@@ -252,7 +252,8 @@ check(page.pictures == [id(901).uuidString.lowercased(), "plan-1"], "какие 
 let text = String(decoding: page.body, as: UTF8.self)
 for secret in ["₽", "5 000", "доплатить", "Пётр", "Электрика", "розетка", "люстру"] { check(!text.contains(secret), "мастеру не уходит «\(secret)»") }
 let fields = Set((try! JSONSerialization.jsonObject(with: page.body) as! [String: Any]).keys)
-check(fields == ["object", "master", "title", "name", "lang", "jobs", "fixes", "rooms", "materials", "seen", "looked"], "ни одного лишнего поля: \(fields.sorted())")
+check(fields == ["object", "master", "title", "name", "lang", "jobs", "fixes", "rooms", "materials", "notice", "seen", "looked"], "ни одного лишнего поля: \(fields.sorted())")
+check(page.notice.isEmpty, "срок по договору — только когда договор есть и время близко")
 check(page.body == works.crewContent(link, site: site, rooms: page.rooms, materials: page.materials, now: t0 + hour, zone: utc.timeZone).body, "ничего не поменялось — те же байты")
 var changed = works
 changed.schedule[0].end = t0 + day

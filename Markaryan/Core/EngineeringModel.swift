@@ -353,6 +353,7 @@ struct EngDevice: Identifiable, Hashable {
         var isWallBox: Bool { isSocket || isSwitch || self == .wallLight || self == .rj45 || self == .tvOutlet || self == .intercom }
     }
 
+    /// Номер — по назначению: «у дивана», второй «у окна». Новая вещь в комнате чужих номеров не сдвигает.
     let id: String
     let kind: Kind
     let roomID: UUID?
@@ -379,6 +380,8 @@ struct EngDevice: Identifiable, Hashable {
     var moved = false
     /// На стене: номер стены комнаты по `PlanWalls.numbered`; nil — на потолке, в полу или не у стены.
     var wall: Int? = nil
+    /// Номер прежних версий — вид и порядок в комнате: по нему находится перенос, записанный до обновления.
+    var was: String? = nil
 
     var layer: EngLayer { kind.layer }
     var onCeiling: Bool { wall == nil && (kind == .ceilingLight || kind == .pendant) }
@@ -702,9 +705,9 @@ struct EngineeringEdits: Codable, Hashable {
 
     var isEmpty: Bool { moved.isEmpty && panel == nil && local.isEmpty && panelLocal == nil }
 
-    /// Перенести точку комнаты `room` (`point` — на плане объекта).
-    mutating func move(_ id: String, to point: PlanPoint, in room: EngRoom) {
-        moved[id] = nil
+    /// Перенести точку комнаты `room` (`point` — на плане объекта). `was` — прежний номер точки (`EngDevice.was`).
+    mutating func move(_ id: String, was: String? = nil, to point: PlanPoint, in room: EngRoom) {
+        reset(id, was: was)
         local[id] = room.toLocal(point)
     }
     mutating func movePanel(to point: PlanPoint, in room: EngRoom) {
@@ -714,10 +717,22 @@ struct EngineeringEdits: Codable, Hashable {
     }
     /// «Да, он здесь»: место поставило приложение, человек его подтвердил — дальше оно не сдвинется и не под вопросом.
     mutating func confirm(_ device: EngDevice, in room: EngRoom) {
-        if device.kind == .panel { movePanel(to: device.position, in: room) } else { move(device.id, to: device.position, in: room) }
+        if device.kind == .panel { movePanel(to: device.position, in: room) } else { move(device.id, was: device.was, to: device.position, in: room) }
     }
-    mutating func reset(_ id: String) { moved[id] = nil; local[id] = nil }
+    mutating func reset(_ id: String, was: String? = nil) {
+        for id in [id, was].compactMap({ $0 }) { moved[id] = nil; local[id] = nil }
+    }
     mutating func resetPanel() { panel = nil; panelLocal = nil; panelRoom = nil }
+    /// Переносы прежних версий — под нынешние номера, пока комната такая же: добавят мебель, и прежний порядок сдвинется.
+    mutating func renamed(for devices: [EngDevice]) -> Bool {
+        let before = self
+        for device in devices {
+            guard let was = device.was else { continue }
+            if let point = local.removeValue(forKey: was), local[device.id] == nil { local[device.id] = point }
+            if let point = moved.removeValue(forKey: was), local[device.id] == nil, moved[device.id] == nil { moved[device.id] = point }
+        }
+        return self != before
+    }
     /// Место точки на плане объекта; nil — не переносили.
     func target(_ id: String, in room: EngRoom) -> PlanPoint? { local[id].map(room.toObject) ?? moved[id] }
 

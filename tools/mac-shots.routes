@@ -69,6 +69,9 @@ data-account
 data-facts
 design-request
 docs
+dom-panel@5
+dom-load@5
+dom-handout@12
 drw-eom@8
 drw-facade@8
 drw-ov@8
@@ -128,7 +131,6 @@ manualroom
 market-estimate
 myfiles
 files
-pano-intro
 permissions
 photo-room
 photo-room-result

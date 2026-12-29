@@ -1,7 +1,7 @@
 import SwiftUI
 
-// MARK: - «Профиль»: одно окно из плитки с буквой
-// Кто вы, кредиты точками, четыре частых раздела, «Простой вид» и остальное строками. Настройки, уведомления и разрешения —
+// MARK: - «Профиль»: одно окно из картинки в шапке
+// Кто вы (касание картинки — «Ваше фото», имени — реквизиты), кредиты, четыре частых раздела, «Простой вид» и остальное строками. Настройки, уведомления и разрешения —
 // SettingsViews.swift, данные и удаление — DataAccountView.swift, версия и служебное — AboutView.swift. Имя — одно на приложение
 // (`UserName`), меняют его в «Имя и реквизиты».
 
@@ -37,16 +37,35 @@ struct MaketProfileView: View {
         .task { await login.refresh() }
     }
 
-    /// Буква и имя; имени ещё нет — тем же касанием спрашиваем его.
+    /// Картинка — сменить фото, имя — реквизиты; имени ещё нет — тем же касанием спрашиваем его.
     private var person: some View {
+        HStack(spacing: 16) {
+            PlaceLink(place: .profileFace) {
+                ProfileFaceTile(letter: letter, size: 80)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "camera.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.Day.ink)
+                            .frame(width: 30, height: 30).background(Theme.onScene, in: Circle())
+                            .overlay { Circle().strokeBorder(Theme.background, lineWidth: 2.5) }
+                            .offset(x: 5, y: 3)
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.94))
+            .accessibilityLabel(Text("Сменить фото"))
+            naming
+        }
+    }
+
+    private var naming: some View {
         PlaceLink(place: .requisites) {
-            HStack(spacing: 14) {
-                MaketAvatarTile(letter: letter, size: 72)
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: name ?? "Как к вам обращаться?".tr).maketFont(27, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.7)
-                    Text(verbatim: second).font(.subheadline).foregroundStyle(Theme.muted)
-                        .lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    if let second {
+                        Text(verbatim: second).font(.subheadline).foregroundStyle(Theme.muted)
+                            .lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
@@ -63,17 +82,19 @@ struct MaketProfileView: View {
     /// Гостю — вход, вошедшему — его номер или почта. Сервер вход не включил — строки нет.
     @ViewBuilder private var signIn: some View {
         if let me = login.me {
-            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.checkmark", "Аккаунт", me.shown(.phone) ?? me.shown(.email) ?? "", last: true) }
+            MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.checkmark", "Аккаунт", LoginKind.allCases.lazy.compactMap(me.shown).first ?? "", last: true) }
         } else if login.state.works {
             MaketActionGroup { PlaceRow(.account, "person.crop.circle.badge.plus", "Войти в аккаунт", "объекты и кредиты — на всех ваших телефонах", last: true) }
         }
     }
 
     /// Компания, если она вписана; имени нет — зачем оно; иначе сколько объектов.
-    private var second: String {
+    private var second: String? {
         let firm = company.profile.company.trimmingCharacters(in: .whitespacesAndNewlines)
         if !firm.isEmpty { return firm }
-        return name == nil ? "имя — для приветствия и ваших документов".tr : String(format: "Объектов: %lld".tr, store.objects.count)
+        if name == nil { return "имя — для приветствия и ваших документов".tr }
+        let count = store.ownObjects
+        return count > 0 ? String(format: "Объектов: %lld".tr, count) : nil
     }
 
     private var tiles: some View {
@@ -86,12 +107,12 @@ struct MaketProfileView: View {
         }
     }
 
-    /// «Простой вид»: на «Доме» остаётся одно дело и крупные кнопки.
+    /// «Простой вид»: на «Главной» остаётся одно дело и крупные кнопки.
     private var simpleRow: some View {
         Toggle(isOn: $simple.animation(.snappy)) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Простой вид").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("крупные кнопки на главном").font(.subheadline).foregroundStyle(Theme.muted)
+                Text("крупные кнопки на «Главной»").font(.subheadline).foregroundStyle(Theme.muted)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -106,7 +127,7 @@ struct MaketProfileView: View {
             PlaceRow(.requisites, "person.text.rectangle", "Имя и реквизиты", "для предложений, договоров и актов", clip: "passport")
             PlaceRow(.siri, "mic", "Siri и виджеты", "записать трату, не открывая приложение", clip: "voice")
             PlaceRow(.privacy, "lock", "Данные и аккаунт", "согласие на ИИ, выгрузить, удалить", clip: "shield")
-            PlaceRow(.about, "info.circle", "О приложении", "версия, отправить другу, оценить", last: true)
+            PlaceRow(.about, "info.circle", "О приложении", "версия, отправить другу", last: true)
         }
     }
 
@@ -124,7 +145,7 @@ struct MaketProfileView: View {
     }
 }
 
-/// Остаток точками и словами, на что хватит; касание — «Кредиты». Загрузка — без «0» и прочерка.
+/// Самоцвет, остаток словами, на что хватит и «Пополнить»: вся карточка ведёт в «Кредиты». Загрузка — без «0» и прочерка.
 private struct ProfileCreditsCard: View {
     @ObservedObject private var billing = BillingCenter.shared
 
@@ -132,20 +153,26 @@ private struct ProfileCreditsCard: View {
 
     var body: some View {
         PlaceLink(place: off ? .creditsHistory : .credits) {
-            VStack(alignment: .leading, spacing: 12) {
-                if !off, let credits = billing.shownCredits, credits > 0 { CreditDots(count: credits) }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: billing.balance.text).maketFont(24, .semibold, relativeTo: .title2, digits: true).tracking(-0.7)
-                        .foregroundStyle(Theme.ink).contentTransition(.numericText()).lineLimit(2).minimumScaleFactor(0.7)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+            VStack(spacing: 14) {
+                HStack(spacing: 14) {
+                    if !off { CreditGem(size: 58) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: amount).maketFont(27, .semibold, relativeTo: .title, digits: true).tracking(-0.8)
+                            .foregroundStyle(Theme.ink).contentTransition(.numericText()).lineLimit(2).minimumScaleFactor(0.7)
+                        if let line { Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if off { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
                 }
-                if let line { Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.muted) }
+                if !off { MaketButtonFace(title: "Пополнить", kind: .primary) }
             }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).fill(Theme.accentTint)
+                    .overlay(alignment: .topLeading) { Circle().fill(Theme.fill.opacity(0.26)).frame(width: 190, height: 190).blur(radius: 60).offset(x: -40, y: -60) }
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            }
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
@@ -153,9 +180,15 @@ private struct ProfileCreditsCard: View {
         .task { if billing.me == nil { await billing.refreshBalance() } }
     }
 
+    /// Сервер ещё молчит — последний известный остаток, как в шапке и в «Кредитах».
+    private var amount: String {
+        billing.me == nil ? billing.shownCredits.map(CreditsText.count) ?? billing.balance.text : billing.balance.text
+    }
+
     private var line: String? {
         guard !off else { return "На что ушли".tr }
         guard let credits = billing.shownCredits else { return nil }
+        if billing.me == nil, billing.serverFailed { return "Нет связи — это последний известный остаток.".tr }
         return CreditGift.line(billing.me) ?? CreditBuys.line(credits, me: billing.me)
     }
 }

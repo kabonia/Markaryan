@@ -6,26 +6,6 @@ import Vision
 // Одна дорога на все входы: «Деньги», закупка после «Оплатил», квитанция к платежу, «Приложить чек» к трате. Куда ляжет сумма,
 // решает `MoneyLedger.ReceiptTarget`; одна покупка второй раз не записывается.
 
-// MARK: Чтение QR чека
-
-enum FiscalQRReader {
-    /// Найти QR кассового чека на фото (Vision) и разобрать его.
-    static func read(_ image: UIImage) async -> FiscalQR? {
-        guard let cg = image.cgImage else { return nil }
-        let orientation = CGImagePropertyOrientation(image.imageOrientation)
-        return await Task.detached(priority: .userInitiated) { () -> FiscalQR? in
-            let request = VNDetectBarcodesRequest()
-            request.symbologies = [.qr]
-            let handler = VNImageRequestHandler(cgImage: cg, orientation: orientation, options: [:])
-            try? handler.perform([request])
-            for result in request.results ?? [] {
-                if let text = result.payloadStringValue, let qr = FiscalQR.parse(text) { return qr }
-            }
-            return nil
-        }.value
-    }
-}
-
 extension CGImagePropertyOrientation {
     init(_ orientation: UIImage.Orientation) {
         switch orientation {
@@ -61,11 +41,13 @@ extension CGImagePropertyOrientation {
     private(set) var photo: UIImage?
     private(set) var object: UUID?
     private var launch: AILaunch?
-    /// Экран чека открыт: ответ он покажет сам. Ушли — скажем плашкой и вернём туда, откуда снимали.
-    var isWatched = false
+    /// Экран чека, который сейчас открыт: свой ответ он покажет сам. Ушли — скажем плашкой и вернём туда, откуда снимали.
+    var watched: AppPlace?
     private var place = AppPlace.scanReceipt
 
     var isReading: Bool { if case .reading = phase { return true } else { return false } }
+    /// Этот чек снимали здесь: квитанция одного платежа в другом не нужна.
+    func isFor(_ place: AppPlace, _ object: UUID?) -> Bool { self.place == place && self.object == object }
 
     /// Ответ, который пришёл без экрана.
     func collect(_ object: UUID?) {
@@ -73,11 +55,12 @@ extension CGImagePropertyOrientation {
               let reading = try? JSONDecoder().decode(ReceiptReading.self, from: answer.data), reading.isReadable else { return }
         photo = answer.images.first.flatMap(UIImage.init(data:))
         self.object = object
+        place = .scanReceipt
         phase = .ready(reading)
     }
 
     func start(_ image: UIImage, price: AIPrice, from place: AppPlace, store: AppStore) {
-        guard !isReading else { return }
+        guard !isReading, !ExampleHouse.shared.stops(.receipt) else { return }
         self.place = place
         photo = image
         object = store.activeProjectID
@@ -107,8 +90,8 @@ extension CGImagePropertyOrientation {
                 guard reading.isReadable else { throw ClaudeError.unread("", refunded: false) }
                 phase = .ready(reading)
                 Haptics.success()
-                if !isWatched {
-                    let place = self.place
+                let place = self.place
+                if watched != place {
                     UndoCenter.shared.saved("Чек прочитан", button: "Открыть") { AppNavigator.shared.open(place) }
                 }
             } catch {
@@ -124,13 +107,16 @@ extension CGImagePropertyOrientation {
         {"type":"object","properties":{"store":{"type":"string"},"date":{"type":"string"},"total":{"type":"number"},
           "category":{"type":"string"},
           "items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"sum":{"type":"number"},
-            "count":{"type":"number"},"unit":{"type":"string"}},"required":["name","sum"]}}},
+            "count":{"type":"number"},"unit":{"type":"string"}},"required":["name","sum"]}},
+          "more":{"type":"array","items":{"type":"object","properties":{"store":{"type":"string"},"date":{"type":"string"},"total":{"type":"number"},"category":{"type":"string"},
+            "items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"sum":{"type":"number"},"count":{"type":"number"},"unit":{"type":"string"}},"required":["name","sum"]}}},"required":["total"]}}},
           "required":["total"]}
         """#
         let schema = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
         var system = "На фото — кассовый чек или накладная строительного магазина. Верни магазин, дату (ДД.ММ.ГГГГ), итоговую сумму в рублях, "
         system += "позиции — название, сумма, count — сколько штук, метров или килограммов, unit — «шт», «кг», «м», как напечатано (не видно — не пиши), "
-        system += "и одну статью расходов из списка, к которой относится покупка: " + titles + "."
+        system += "и одну статью расходов из списка, к которой относится покупка: " + titles + ". "
+        system += "Чеков на фото несколько — первый верни как обычно, остальные так же, каждый отдельно, в more; один и тот же чек дважды не повторяй."
         let data = try await ServerAIClient(base: base).structured(system: system, turns: [ClaudeTurn(role: .user, text: "Прочитай чек.", image: photo)],
                                                                    toolName: tool, toolDescription: "Данные чека", schema: schema, maxTokens: 3000)
         return try JSONDecoder().decode(ReceiptReading.self, from: data)
@@ -171,18 +157,34 @@ struct ReceiptScreen: View {
     @State private var day: Date?
     @State private var suggested: String?
     @State private var article: String?
+    /// Квитанция меньше платежа: остальное остаётся в графике.
+    @State private var keepsRest = true
     /// «Это другая покупка».
     @State private var isOther = false
     @State private var isSame = false
     @State private var saved: Saved?
 
-    private enum Step { case start, looking, unread, result }
+    /// Комната и статья каждой покупки: подобраны сами, человек может поменять.
+    @State private var places: [ReceiptPlace] = []
+    /// Пачка чеков на одном снимке.
+    @State private var papers: [ReceiptEyes.Paper] = []
+    @State private var batchSkipped: Set<UUID> = []
+    @State private var repeats = 0
+    @State private var recorded = 0
+    @State private var rest = PurchaseArticle.other
+
+    private enum Step { case start, looking, unread, result, batch }
 
     private struct Saved {
         let receipt: ReceiptRecord
         let undo: MoneyUndo
         /// Список закупки до записи — для «Отменить запись».
         let list: ShoppingList?
+        /// Сколько чеков записали разом и на какую сумму.
+        var count = 1
+        var total: Double
+        /// Что отмечено купленным в закупке.
+        var marked: [String] = []
     }
 
     init(payment: PaymentStage? = nil, purchase: PurchaseDraft? = nil, list: Binding<ShoppingList>? = nil, attach: UUID? = nil, onDone: (() -> Void)? = nil) {
@@ -193,8 +195,7 @@ struct ReceiptScreen: View {
         self.onDone = onDone
     }
 
-    #if DEBUG
-    /// Прочитанный чек для снимка: паркет, перчатки и шоколад, который в ремонт не идёт.
+    /// Прочитанный чек: пример «Дом в соснах».
     init(demo items: [ReceiptItem], shop: String) {
         self.init()
         _opened = State(initialValue: true)
@@ -206,6 +207,16 @@ struct ReceiptScreen: View {
         let left = items.reduce(0) { $0 + $1.sum } - (items.first(where: \.looksPersonal)?.sum ?? 0)
         _sum = State(initialValue: MoneyText.field(left))
     }
+
+    #if DEBUG
+    /// Пачка чеков для снимка.
+    init(demo papers: [ReceiptEyes.Paper], repeats: Int) {
+        self.init()
+        _opened = State(initialValue: true)
+        _step = State(initialValue: .batch)
+        _papers = State(initialValue: papers)
+        _repeats = State(initialValue: repeats)
+    }
     #endif
 
     var body: some View {
@@ -215,9 +226,10 @@ struct ReceiptScreen: View {
             .holdsScreen(photo != nil && saved == nil)
             .featureIntro(.receipt)
             .task { await begin() }
-            .onAppear { job.isWatched = true }
-            .onDisappear { job.isWatched = false }
+            .onAppear { job.watched = place }
+            .onDisappear { if job.watched == place { job.watched = nil } }
             .onChange(of: job.phase) { _, phase in follow(phase) }
+            .onAppear { if step == .result, places.count != items.count { sort() } }
     }
 
     @ViewBuilder private var page: some View {
@@ -232,6 +244,9 @@ struct ReceiptScreen: View {
             case .result:
                 MoneyPage(title) { result }
                     .maketPinned { MoneySaveBar(title: saveTitle, icon: isRefund ? "minus.circle" : "plus.circle", reason: reason) { save() } }
+            case .batch:
+                MoneyPage(title) { batch }
+                    .modifier(PinnedWhen(on: !papers.isEmpty) { MoneySaveBar(title: String(format: "Записать все · %@".tr, CalculationEngine.money(batchTotal)), icon: "plus.circle", reason: chosen.isEmpty ? "Выберите хотя бы один чек" : nil) { saveAll() } })
             }
         }
     }
@@ -245,7 +260,7 @@ struct ReceiptScreen: View {
         guard !opened else { return }
         opened = true
         job.collect(store.activeProjectID)
-        if job.object == store.activeProjectID, let phase = job.phase, let image = job.photo {
+        if job.isFor(place, store.activeProjectID), let phase = job.phase, let image = job.photo {
             photo = image
             step = .unread
             follow(phase)
@@ -259,7 +274,7 @@ struct ReceiptScreen: View {
 
     private var start: some View {
         VStack(alignment: .leading, spacing: 14) {
-            MaketEmptyState(clip: "receipt", title: "Снимите чек целиком", text: "Чтобы были видны сумма и QR‑код. С кодом — бесплатно и сразу.")
+            MaketEmptyState(clip: "receipt", title: "Снимите чек целиком", text: "Покупки сами лягут в свои комнаты. Чеков несколько — разложите на столе и снимите один раз.")
             SourcePicker(camera: "Снять чек") { picked in if let image = picked.first?.image { take(image) } }
             Button { wipe(); withAnimation(.snappy) { step = .result } } label: {
                 Text("Вписать сумму самому").font(.body.weight(.semibold)).maketWordLink().frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
@@ -271,35 +286,88 @@ struct ReceiptScreen: View {
     private var looking: some View {
         VStack(alignment: .leading, spacing: 14) {
             picture
-            HStack(spacing: 10) { ProgressView(); Text("Ищем QR‑код…").font(.body).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, minHeight: 60)
+            HStack(spacing: 10) { ProgressView(); Text("Читаем чек…").font(.body).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, minHeight: 60)
         }
     }
 
     @ViewBuilder private var picture: some View {
         if let photo {
-            Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 240)
+            Image(uiImage: photo).resizable().scaledToFit()
+                .overlay { if step == .batch { ReceiptBoxes(boxes: papers.compactMap(\.box)) } }
+                .frame(maxHeight: 240)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(Text("Фото чека"))
         }
     }
 
+    /// «Чеки» без тех, чью трату удалили: такой чек пачка записывает снова.
+    private var written: ObjectMoney {
+        let book = store.ledger
+        var out = store.objectMoney
+        out.receipts.removeAll { book.recorded($0).amount == 0 }
+        return out
+    }
+
     private func take(_ image: UIImage) {
-        job.clear()
+        if job.isFor(place, store.activeProjectID) { job.clear() }
         wipe()
         photo = image
         withAnimation(.snappy) { step = .looking }
         Task {
-            let qr = await FiscalQRReader.read(image)
+            let codes = await ReceiptEyes.codes(image)
             guard photo === image else { return }
-            if let qr {
+            let found = ReceiptBatch.unique(codes, known: written)
+            // Квитанция, закупка и «Приложить чек» ждут один чек: пачку раскладываем только с чистого «Снять чек».
+            if isPlain, found.fresh.count + found.recorded > 1, !found.fresh.isEmpty {
+                let papers = await ReceiptEyes.papers(image, found.fresh, all: codes)
+                guard photo === image else { return }
+                show(papers, repeats: found.repeats, recorded: found.recorded)
+                return
+            }
+            if let qr = codes.first?.qr {
                 fiscal = qr
                 sum = MoneyText.field(qr.sum)
                 day = qr.date
-                Haptics.success()
+                let rows = await ReceiptEyes.rows(image)
+                guard photo === image else { return }
+                items = ReceiptText.items(rows, total: qr.sum) ?? []
+                if shop.isEmpty { shop = ReceiptEyes.store(rows) }
+            } else if let paper = await ReceiptEyes.paper(image) {
+                guard photo === image else { return }
+                // Кода нет, но строки сошлись с «ИТОГ»: ИИ не нужен.
+                sum = MoneyText.field(paper.total)
+                shop = paper.store
+                items = paper.items
+            } else {
+                guard photo === image else { return }
+                withAnimation(.snappy) { step = .unread }
+                return
             }
-            withAnimation(.snappy) { step = qr == nil ? .unread : .result }
+            sort()
+            Haptics.success()
+            withAnimation(.snappy) { step = .result }
         }
+    }
+
+    /// Просто «Снять чек»: не к платежу, не к закупке и не к готовой трате.
+    private var isPlain: Bool { payment == nil && purchase == nil && attach == nil }
+
+    /// Каждой покупке — комната и статья.
+    private func sort() {
+        let list = ShoppingListStore().current((store.activeProjectID ?? AppStore.looseWorkID).uuidString)
+        places = ReceiptItem.sorted(items, ledger: store.ledger, list: list, rooms: rooms)
+    }
+
+    private var rooms: [UUID: String] { Dictionary(store.floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
+
+    private func show(_ papers: [ReceiptEyes.Paper], repeats: Int, recorded: Int) {
+        self.papers = papers
+        self.repeats = repeats
+        self.recorded = recorded
+        batchSkipped = []
+        Haptics.success()
+        withAnimation(.snappy) { step = .batch }
     }
 
     /// Новый чек — с чистого листа: магазин, покупки и статья прошлого к нему не относятся.
@@ -309,6 +377,8 @@ struct ReceiptScreen: View {
         sum = ""
         shop = ""
         items = []
+        places = []
+        papers = []
         skipped = []
         day = nil
         suggested = nil
@@ -323,8 +393,11 @@ struct ReceiptScreen: View {
     private var gate: AIGate { billing.gate(.receipt, online: network.online) }
     private var canRead: Bool { AIServerConfig.baseURL != nil && features.isEnabled("vision") }
 
+    /// Как читается этот снимок: чужой чек ещё могут читать, но о нём здесь не говорим.
+    private var phase: ReceiptJob.Phase? { job.photo === photo ? job.phase : nil }
+
     @ViewBuilder private var unread: some View {
-        switch job.phase {
+        switch phase {
         case .reading(let since): AIWaitCard(.receipt, startedAt: since)
         case .failed(let failure):
             VStack(alignment: .leading, spacing: 6) {
@@ -335,19 +408,23 @@ struct ReceiptScreen: View {
             SourcePicker(camera: "Снять чек", more: "Другое фото") { picked in if let image = picked.first?.image { take(image) } }
         case .ready, nil:
             VStack(alignment: .leading, spacing: 6) {
-                Text("QR‑кода не видно").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
-                Text("Прочитаем сумму, магазин и покупки по фото — или впишите сумму сами.").captionStyle()
+                Text(fiscal == nil ? "Чек плохо видно" : "Сумма есть, покупки — нет").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text(fiscal == nil ? "Прочитаем сумму, магазин и покупки по фото — или впишите сумму сами." : "Прочитаем покупки по фото и разложим по комнатам и статьям.").captionStyle()
             }
             SourcePicker(camera: "Снять чек", more: "Другое фото") { picked in if let image = picked.first?.image { take(image) } }
         }
     }
 
     @ViewBuilder private var readBar: some View {
-        if job.isReading {
+        if job.isReading, phase != nil {
             Text("Читаем чек…").font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, minHeight: 48)
         } else {
-            if canRead { readButton }
-            Button { withAnimation(.snappy) { step = .result } } label: { SecondaryActionLabel(title: "Вписать сумму самому", icon: "pencil") }
+            if job.isReading {
+                Text("Читаем предыдущий чек — этот прочитаем следом.").font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+            } else if canRead {
+                readButton
+            }
+            Button { withAnimation(.snappy) { step = .result } } label: { SecondaryActionLabel(title: fiscal == nil ? "Вписать сумму самому" : "Оставить одной суммой", icon: "pencil") }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         }
     }
@@ -359,7 +436,7 @@ struct ReceiptScreen: View {
     }
 
     /// Не вышло по дороге — повтор бесплатный, тем же запуском; снимок не прочитался — это уже новый запрос с ценой.
-    private var isFailed: Bool { if case .failed(let failure) = job.phase { return !failure.needsNewPhotos && !failure.needsTopUp } else { return false } }
+    private var isFailed: Bool { if case .failed(let failure) = phase { return !failure.needsNewPhotos && !failure.needsTopUp } else { return false } }
 
     /// Где этот чек ждут: у платежа, в закупке или просто «Снять чек».
     private var place: AppPlace { payment.map { .payment($0.id) } ?? (purchase == nil ? .scanReceipt : .shopping) }
@@ -383,13 +460,24 @@ struct ReceiptScreen: View {
     }
 
     private func follow(_ phase: ReceiptJob.Phase?) {
-        guard case .ready(let reading) = phase, step != .result, job.photo === photo else { return }
-        sum = MoneyText.field(reading.total)
-        shop = reading.store
+        guard case .ready(let reading) = phase, step != .result, step != .batch, job.photo === photo else { return }
+        if isPlain, !reading.more.isEmpty {
+            let all = [reading] + reading.more
+            // Такой чек уже есть — второй раз не предлагаем.
+            let fresh = all.filter { written.similarReceipt(total: $0.total, date: $0.date, storeName: $0.store) == nil }
+            show(fresh.map { ReceiptEyes.Paper(total: $0.total, date: $0.date, store: $0.store, items: $0.items, category: $0.category) }, repeats: 0, recorded: all.count - fresh.count)
+            return
+        }
+        // Из кода сумма точная: ИИ дополняет только покупки и магазин.
+        if fiscal == nil {
+            sum = MoneyText.field(reading.total)
+            day = reading.date
+        }
+        if !reading.store.isEmpty { shop = reading.store }
         items = reading.items
         skipped = []
-        day = reading.date
         suggested = reading.category
+        sort()
         withAnimation(.snappy) { step = .result }
     }
 
@@ -414,7 +502,7 @@ struct ReceiptScreen: View {
     /// Похожая покупка, записанная без чека: приложить, а не прибавить ещё раз.
     private var twin: SpendPurchase? {
         guard payment == nil, purchase == nil, attach == nil, !isRefund, !isDuplicate, let amount else { return nil }
-        return store.recordedPurchase(total: amount, date: day)
+        return store.recordedPurchase(total: amount, date: day, items: kept)
     }
 
     private var similar: ReceiptRecord? {
@@ -422,14 +510,32 @@ struct ReceiptScreen: View {
         return store.objectMoney.similarReceipt(total: isRefund ? -amount : amount, date: day ?? Date(), storeName: shop)
     }
 
-    private var asksArticle: Bool { payment == nil && purchase == nil && attach == nil && !isSame && (twin == nil || isOther) }
+    /// Платёж, к которому прикладываем, и сколько по нему останется, если записать эту сумму; nil — платят целиком или уже заплатили.
+    private var line: PaymentLine? { payment.flatMap { stage in store.paymentLines.first { $0.id == stage.id } } }
+    private var left: Double? {
+        guard let line, !line.isPaid, !isRefund, let amount, amount < line.now - 0.5 else { return nil }
+        return line.now - amount
+    }
+
+    private var asksArticle: Bool { isPlain && !isSame && (twin == nil || isOther) }
+    /// Покупки прочитаны — раскладываем сами, спрашивать статью незачем.
+    private var isSorted: Bool { asksArticle && !isRefund && !items.isEmpty && places.count == items.count }
 
     private var target: MoneyLedger.ReceiptTarget? {
         if let payment { return .payment(payment, title: store.paymentTitle(payment)) }
         if let purchase { return .shopping(purchase) }
         if let attach { return .purchase(attach) }
         if isSame, let twin { return .purchase(twin.id) }
+        if isSorted, let amount { return .split(shares(kept, keptPlaces, total: amount, rest: spare)) }
         return article.map { .item($0) }
+    }
+
+    private var keptPlaces: [ReceiptPlace] { places.indices.filter { !skipped.contains($0) }.map { places[$0] } }
+    /// Непонятые строки — туда же, что сказал ИИ, иначе в «Прочие расходы».
+    private var spare: String { suggested.flatMap { title in store.ledger.items.contains { $0.title == title } ? title : nil } ?? PurchaseArticle.other }
+
+    private func shares(_ items: [ReceiptItem], _ places: [ReceiptPlace], total: Double, rest: String) -> [MoneyLedger.ReceiptTarget.Share] {
+        ReceiptSort.parts(items, places, total: total, rest: rest).map { MoneyLedger.ReceiptTarget.Share(article: $0.article, amount: $0.amount, names: $0.names) }
     }
 
     /// Русский ключ: почему записать нельзя.
@@ -466,10 +572,25 @@ struct ReceiptScreen: View {
             }
         }
         .padding(.horizontal, 16).softCard()
-        ReceiptItemsCard(items: items, skipped: isRefund ? nil : Binding(get: { skipped }, set: skip))
+        if isSorted {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Разложили сами").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                ReceiptPlacesCard(items: items, places: $places, skipped: Binding(get: { skipped }, set: skip), rest: spare)
+            }
+        } else {
+            ReceiptItemsCard(items: items, skipped: isRefund ? nil : Binding(get: { skipped }, set: skip))
+        }
         note
+        if let left { PaymentRestToggle(left: left, keeps: $keepsRest) }
+        if items.isEmpty, fiscal != nil, photo != nil, canRead, asksArticle, !isDuplicate, !isRefund {
+            MaketActionGroup {
+                MaketActionRow(symbol: "text.viewfinder", title: "Разложить покупки по комнатам", detail: "строки чека плохо видно — прочитает ИИ", chevron: false, clip: "receipt") {
+                    withAnimation(.snappy) { step = .unread }
+                }
+            }
+        }
         if let twin, !isOther { ReceiptTwinCard(twin: twin, isSame: $isSame, isOther: $isOther) }
-        if asksArticle, !isDuplicate {
+        if asksArticle, !isSorted, !isDuplicate {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Куда записать").font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 ArticleChips(selected: $article, suggested: hint)
@@ -492,7 +613,7 @@ struct ReceiptScreen: View {
         let typed = (sum: sum, shop: shop, article: article)
         photo = image
         Task {
-            guard let qr = await FiscalQRReader.read(image), photo === image else { return }
+            guard let qr = await ReceiptEyes.codes(image).first?.qr, photo === image else { return }
             fiscal = qr
             sum = MoneyText.field(qr.sum)
             day = qr.date
@@ -541,30 +662,81 @@ struct ReceiptScreen: View {
 
     private func save() {
         guard reason == nil, let amount, let target else { return }
+        var goods = kept
+        if isSorted { for (index, place) in keptPlaces.enumerated() where goods.indices.contains(index) { goods[index].roomID = place.room } }
         let record = ReceiptRecord(photoID: nil, total: isRefund ? -amount : amount, date: day ?? Date(), storeName: shop.trimmingCharacters(in: .whitespacesAndNewlines),
-                                   what: what, fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", items: kept)
-        let before = list?.wrappedValue
-        let written = store.saveReceipt(record, photo: photo, to: target)
+                                   what: what, fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", items: goods)
+        let before = list?.wrappedValue, line = left != nil && keepsRest ? line : nil
+        var written = store.saveReceipt(record, photo: photo, to: target, marksList: isPlain && !isRefund)
+        if let line, written.purchase != nil {
+            store.keepRest(line, paying: amount)
+            written.undo.stage = line.stage
+        }
         if let purchase { list?.wrappedValue.markSpendRecorded(purchase.itemIDs, purchase: written.purchase) }
-        let kept = store.ledger.receipt(store.ledger.numbered(record).id) ?? record
+        let filed = store.ledger.receipt(store.ledger.numbered(record).id) ?? record
+        finish(Saved(receipt: filed, undo: written.undo, list: before, total: isRefund ? written.undo.change : filed.total, marked: written.undo.boughtNames))
+    }
+
+    private func finish(_ result: Saved) {
         job.clear()
         Haptics.success()
-        withAnimation(.snappy) { saved = Saved(receipt: kept, undo: written.undo, list: before) }
+        withAnimation(.snappy) { saved = result }
         Task { await PurchaseFacts.shared.refresh(store) }
     }
 
+    // MARK: Пачка
+
+    private var chosen: [ReceiptEyes.Paper] { papers.filter { !batchSkipped.contains($0.id) } }
+    private var batchTotal: Double { chosen.reduce(0) { $0 + ($1.isRefund ? -$1.total : $1.total) } }
+
+    @ViewBuilder private var batch: some View {
+        picture
+        if papers.isEmpty { MaketEmptyState(symbol: "checkmark", title: "Эти чеки уже записаны", text: "Второй раз их суммы не прибавим.") } else { batchCard }
+        SourcePicker(camera: "Снять чек", more: "Другое фото") { picked in if let image = picked.first?.image { take(image) } }
+    }
+
+    private var batchCard: some View {
+        ReceiptBatchCard(papers: papers, repeats: repeats, recorded: recorded, skipped: $batchSkipped, rest: rest,
+                         restChoices: store.articleChoices().map(\.title) + (store.ledger.items.contains { $0.title == PurchaseArticle.other } ? [] : [PurchaseArticle.other])) { rest = $0 }
+    }
+
+    private func saveAll() {
+        let list = ShoppingListStore().current((store.activeProjectID ?? AppStore.looseWorkID).uuidString)
+        let all = chosen.map { paper -> (receipt: ReceiptRecord, target: MoneyLedger.ReceiptTarget) in
+            let places = ReceiptItem.sorted(paper.items, ledger: store.ledger, list: list, rooms: rooms)
+            var goods = paper.items
+            for index in goods.indices { goods[index].roomID = places[index].room }
+            let total = paper.isRefund ? -paper.total : paper.total
+            let record = ReceiptRecord(photoID: nil, total: total, date: paper.date ?? Date(), storeName: paper.store, what: AppStore.purchaseText(paper.items.map(\.name)),
+                                       fn: paper.qr?.fn ?? "", fd: paper.qr?.fd ?? "", fp: paper.qr?.fp ?? "", items: goods)
+            let known = paper.category.flatMap { title in store.ledger.items.contains { $0.title == title } ? title : nil }
+            return (record, .split(shares(paper.items, places, total: total, rest: known ?? rest)))
+        }
+        guard let first = all.first?.receipt, let undo = store.saveReceipts(all, photo: photo) else { return }
+        finish(Saved(receipt: first, undo: undo, list: nil, count: all.count, total: undo.change, marked: undo.boughtNames))
+    }
+
     @ViewBuilder private func done(_ saved: Saved) -> some View {
-        let places = store.ledger.recorded(saved.receipt).itemIDs.compactMap { store.ledger.item($0)?.displayTitle }.joined(separator: ", ")
+        let places = saved.count > 1 ? "" : store.ledger.recorded(saved.receipt).itemIDs.compactMap { store.ledger.item($0)?.displayTitle }.joined(separator: ", ")
+        let homes = Set(saved.count > 1 ? [] : saved.receipt.items.compactMap(\.roomID)).compactMap { rooms[$0] }.sorted().joined(separator: ", ")
+        // Возврат из статьи, где ещё не тратили: в «Потрачено» ничего не ушло.
+        let isEmpty = isRefund && abs(saved.total) < SpendBook.noise
         VStack(alignment: .leading, spacing: 8) {
-            Label(payment == nil ? "Записано в «Потрачено»" : "Чек приложен к платежу", systemImage: "checkmark.circle.fill")
+            Label(isEmpty ? "Чек сохранён" : payment == nil ? "Записано в «Потрачено»" : "Чек приложен к платежу", systemImage: "checkmark.circle.fill")
                 .font(.headline.weight(.semibold)).foregroundStyle(Theme.success)
-            Text(verbatim: CalculationEngine.money(saved.receipt.total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+            Text(verbatim: CalculationEngine.money(isEmpty ? saved.receipt.total : saved.total)).maketFont(38, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
+            if isEmpty { Text("Вычитать не из чего: покупки в этой статье нет.").captionStyle() }
+            if saved.count > 1 { Text(verbatim: String(format: "Чеков: %lld".tr, saved.count)).captionStyle() }
             if !places.isEmpty { Text(verbatim: places).captionStyle() }
+            if !homes.isEmpty { Text(verbatim: String(format: "Комнаты: %@".tr, homes)).captionStyle() }
+            if !saved.marked.isEmpty {
+                Text(verbatim: String(format: "В закупке отмечено: %@".tr, AppStore.purchaseText(saved.marked))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .accessibilityElement(children: .combine)
-        if list == nil { MarkBoughtRow(receipt: saved.receipt) }
         MaketActionGroup {
             if payment == nil, purchase == nil, attach == nil {
                 MaketActionRow(symbol: "camera", title: "Снять ещё чек", separator: true, clip: "receipt") { more() }
@@ -684,7 +856,7 @@ struct MarkBoughtRow: View {
     private var key: String { (store.activeProjectID ?? AppStore.looseWorkID).uuidString }
 
     var body: some View {
-        let ids = list.isEmpty ? [] : list.matches(receipt.items).map(\.id)
+        let ids = list.isEmpty ? [] : list.matches(receipt.items, unrecorded: store.ledger.recorded(receipt).amount != 0).map(\.id)
         Group {
             if !ids.isEmpty {
                 MaketActionGroup {

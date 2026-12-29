@@ -28,6 +28,7 @@ private struct HouseScanWalkView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var recorder = HouseScanRecorder()
+    @StateObject private var outline = HouseOutlineModel()
     @StateObject private var buzz = ScanBuzz()
     @ObservedObject private var center = HouseScanCenter.shared
     @ObservedObject private var billing = BillingCenter.shared
@@ -126,7 +127,7 @@ private struct HouseScanWalkView: View {
         ZStack {
             if showsCamera {
                 Color.black.ignoresSafeArea()
-                HouseARContainer(recorder: recorder).ignoresSafeArea().hidesAssistantOrb()
+                HouseARContainer(recorder: recorder, outline: outline).ignoresSafeArea().hidesAssistantOrb()
             } else {
                 MeshBackground()
             }
@@ -283,7 +284,7 @@ private struct HouseScanWalkView: View {
 
     private static let steps = [
         "Днём, лучше без яркого солнца: резкие тени мешают.",
-        "Первый круг — в 3–6 м от стен, камера на стены.",
+        "Первый круг — в 3–6 м от стен. Что снято, обводится золотом.",
         "Второй — подальше, камера на крышу.",
         "Третий — телефон к земле: рельеф, деревья, машины."
     ]
@@ -492,6 +493,7 @@ private struct HouseScanWalkView: View {
                 .padding(.horizontal, 14).padding(.top, 6)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if !outline.outline.isEmpty { HouseDraftCard(outline: outline.outline, draft: outline.draft) }
                     scanSummary
                     Text("Измерили стену рулеткой? Впишите — сверим масштаб.").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -503,9 +505,9 @@ private struct HouseScanWalkView: View {
                         Text("Возьмите из техпаспорта — сверим с достроенной стороной.").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     if let error { Label(error.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger) }
-                    PrimaryButton(title: saving ? "Сохраняем…" : (controlText.isEmpty ? "Отправить без размера" : "Отправить"), icon: "icloud.and.arrow.up") { Task { await sendScan() } }
+                    PaidButton(title: saving ? "Сохраняем…" : (controlText.isEmpty ? "Отправить без размера" : "Отправить"), icon: "icloud.and.arrow.up", work: .houseOutside,
+                               primary: true, busy: saving) { Task { await sendScan() } }
                         .disabled(saving)
-                    PaidNote(kind: "houseScan")
                 }
                 .padding(20)
                 .softCard()
@@ -673,9 +675,10 @@ struct CoverageRing: View {
     }
 }
 
-/// Камера ARKit; с лидаром поверх видна растущая сетка — сразу понятно, что уже снято.
+/// Камера ARKit: стены, окна и скаты обводятся золотом (`HouseOutlineModel`) — сразу понятно, что уже снято.
 struct HouseARContainer: UIViewRepresentable {
     let recorder: HouseScanRecorder
+    let outline: HouseOutlineModel
 
     func makeUIView(context: Context) -> ARView {
         let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
@@ -684,10 +687,15 @@ struct HouseARContainer: UIViewRepresentable {
         view.session.delegate = recorder
         recorder.session = view.session
         view.session.run(HouseScanRecorder.configuration(), options: [.resetTracking, .removeExistingAnchors])
+        outline.attach(view, recorder)
         return view
     }
 
     func updateUIView(_ view: ARView, context: Context) {}
+    func makeCoordinator() -> HouseOutlineModel { outline }
 
-    static func dismantleUIView(_ view: ARView, coordinator: ()) { view.session.pause() }
+    static func dismantleUIView(_ view: ARView, coordinator: HouseOutlineModel) {
+        coordinator.detach()
+        view.session.pause()
+    }
 }

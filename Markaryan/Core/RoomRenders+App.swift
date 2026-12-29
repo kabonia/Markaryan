@@ -65,7 +65,7 @@ import UIKit
     @discardableResult
     func start(planID: UUID, proposalID: UUID, shots: [Int] = [], samples: [MaterialReference] = [], store: AppStore,
                open: (@MainActor () -> Void)? = nil) -> Bool {
-        guard !isRunning(proposalID), let plan = store.planInAnyObject(planID),
+        guard !isRunning(proposalID), !ExampleHouse.shared.stops(.render), let plan = store.planInAnyObject(planID),
               let proposal = plan.proposals.first(where: { $0.id == proposalID }) else { return false }
         jobs[proposalID] = Job(planID: planID, startedAt: Date(), total: shots.isEmpty ? Self.limit : shots.count, stage: "Готовим вид комнаты…".tr)
         // Каждая картинка — свой запрос: дороже цены одной, показанной на кнопке, сервер не спишет.
@@ -128,6 +128,8 @@ import UIKit
             await store.refreshAICapabilities(force: !store.photorealAvailable)
             guard store.photorealAvailable else { return "Сервер ИИ недоступен — проверьте интернет.".tr }
             for index in need {
+                // Снимок SceneKit занимает главный поток: между ракурсами отдаём его пальцу.
+                if !shots.isEmpty { try? await Task.sleep(for: .milliseconds(60)) }
                 guard let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: all[index]), RenderQuality.isUsable(sketch.beauty) else { continue }
                 shots.append(Shot(index: index, title: all[index].title, sketch: sketch))
             }

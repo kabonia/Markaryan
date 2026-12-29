@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { ApiError } from './util.js';
+import { ApiError, dayOf } from './util.js';
 import { limiter } from './guard.js';
 import { day, esc, shell } from './page-kit.js';
 import { folderLinks, linkMeta, seenScript } from './link-kit.js';
@@ -18,7 +18,7 @@ const recent = limiter({ max: 20, ms: 86_400_000 });
 
 /**
  * `object` — номер объекта, о котором ссылка; `lang` — язык приложения хозяина: на нём откроется страница;
- * `body.to` — кому: имя мастера или «contractor».
+ * `body.to` — кому: имя мастера или «contractor»; `body.until` — день, когда ссылка закроется сама (раньше общего срока).
  */
 export function create(installId, body, { object, lang } = {}) {
   if (recent.full(installId)) throw new ApiError(429, 'Сегодня уже 20 ссылок — попробуйте завтра.');
@@ -27,14 +27,15 @@ export function create(installId, body, { object, lang } = {}) {
   if (!text) throw new ApiError(400, 'Нечего отправлять.');
   const images = (Array.isArray(body?.images) ? body.images : []).slice(0, 4).map((b64) => Buffer.from(String(b64), 'base64'))
     .filter((b) => b.length > 100 && b.length <= 1_500_000 && b[0] === 0xff && b[1] === 0xd8);
+  const closesAt = dayOf(body?.until);
   const id = crypto.randomBytes(9).toString('base64url');
   const folder = path.join(dir(), id);
   fs.mkdirSync(folder, { recursive: true });
   images.forEach((b, i) => fs.writeFileSync(path.join(folder, `${i}.jpg`), b));
-  fs.writeFileSync(path.join(folder, 'share.json'), JSON.stringify({ title, text, images: images.length, createdAt: new Date().toISOString(), ...linkMeta(installId, { object, to: body?.to }), ...(lang ? { lang } : {}) }));
+  fs.writeFileSync(path.join(folder, 'share.json'), JSON.stringify({ title, text, images: images.length, createdAt: new Date().toISOString(), ...linkMeta(installId, { object, to: body?.to }), ...(closesAt ? { closesAt } : {}), ...(lang ? { lang } : {}) }));
   recent.add(installId);
   const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
-  return { id, url: `${base}/s/${id}`, days: DAYS };
+  return { id, url: `${base}/s/${id}`, days: DAYS, until: links.until(links.raw(id)) };
 }
 
 export function image(id, index) {
@@ -83,7 +84,7 @@ export function page(id, lang = 'ru') {
   close();
   const picture = (i) => `/s/${id}/${i}.jpg`, site = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   const pictures = Array.from({ length: share.images }, (_, i) => `<img src="${picture(i)}" alt="" loading="${i ? 'lazy' : 'eager'}">`).join('');
-  const until = new Date(Date.parse(share.createdAt) + DAYS * 86_400_000).toISOString();
+  const until = links.until(share);
   // Название и картинка в сообщении мессенджера: ему нужен полный адрес.
   const head = `<meta property="og:title" content="${esc(share.title)}">${share.images && site ? `<meta property="og:image" content="${esc(site + picture(0))}">` : ''}`;
   return shell({ lang, title: share.title, over: T.object, heading: share.title, head, body: pictures + body,

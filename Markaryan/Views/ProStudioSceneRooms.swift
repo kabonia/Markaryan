@@ -91,7 +91,7 @@ extension ProStudioController {
         houseEdited(walls: false)
     }
 
-    /// «Тип комнаты»: название и тип (у всех её концепций) — один шаг «Отменить». Тип концепции главнее названия
+    /// «Тип комнаты»: название и тип (её самой и всех её концепций) — один шаг «Отменить». Тип концепции главнее названия
     /// (`RoomKind.detect`), поэтому меняется и он: значок, подбор «Для комнаты» и черновые работы сметы — по новому типу.
     func setRoomKind(at index: Int, kind: RoomKind, name: String) {
         guard rooms.indices.contains(index) else { return }
@@ -99,6 +99,7 @@ extension ProStudioController {
         let old = rooms[index].plan.name
         pushHistory()
         if !clean.isEmpty { rooms[index].plan.name = clean }
+        rooms[index].plan.kind = kind.rawValue
         for i in rooms[index].plan.proposals.indices {
             rooms[index].plan.proposals[i].roomKind = kind.rawValue
             rooms[index].plan.proposals[i].roomPurpose = kind.purposeTitle
@@ -124,6 +125,7 @@ extension ProStudioController {
         pushHistory()
         let shown = rooms
         selection = nil
+        surfacePick = nil
         clearMeasure()
         voiceWall = nil
         if wholeHouse { exitHouse() }
@@ -154,7 +156,7 @@ extension ProStudioController {
         if mode == .plan { roomFocusToken += 1; return }
         guard mode == .inside, !(wholeHouse && housePreset == .outside) else { return }
         cameraRig.stop()
-        if let old = eyeRoom { eyeRoom = nil; rebuildRoom(old) }
+        setEyeRoom(nil)
         cameraPreset = nil
         setLens(StudioLens.overview, over: 0.6)
         let azimuth: Float = 0.42 + Float(corner) * .pi / 2, elevation: Float = 0.95
@@ -197,8 +199,7 @@ extension ProStudioController {
                 rooms[index] = StudioRoom(plan: rooms[index].plan, proposalID: rooms[index].proposalID, turn: next.turn, shift: next.shift,
                                           revision: rooms[index].revision)
             }
-            houseStage.dirty.formUnion(levels)
-            houseStage.wallsDirty = true
+            houseStage.edited(levels, walls: true)
         }
         followFrame(from: shown, to: rooms)
         let wasSingle = shown.count == 1 && shown[0].plan.apartmentID == nil

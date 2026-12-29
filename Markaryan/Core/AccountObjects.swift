@@ -52,15 +52,15 @@ enum AccountObjects {
         case gone(UUID)
     }
 
-    /// Сначала забираем то, чего здесь нет, потом отправляем своё.
-    static func steps(remote: [Remote], local: [Local], marks: [String: Mark]) -> [Step] {
-        let here = Set(local.map(\.id))
-        var steps: [Step] = remote.compactMap { item in item.object.flatMap { here.contains($0) ? nil : .add(item) } }
+    /// Сначала забираем то, чего здесь нет, потом отправляем своё. `closing` — коды копий, которые ждут закрытия.
+    static func steps(remote: [Remote], local: [Local], marks: [String: Mark], closing: Set<String> = []) -> [Step] {
+        var steps: [Step] = away(remote, local, closing).map(Step.add)
         for item in local where !item.shared && !item.blank && !item.removed {
             let copy = remote.first { $0.object == item.id }
             // На сервере объект общий, а этот iPhone о коде не знает: обмен по коду наладит ObjectSync.
             if let copy, copy.isShared { steps.append(.add(copy)); continue }
-            guard let mark = marks[item.id.uuidString] else { steps.append(.exchange(item.id)); continue }
+            // Код другой — прежнюю копию закрыли, а объект вернули: отметка о ней уже ни о чём.
+            guard let mark = marks[item.id.uuidString], copy == nil || copy?.code == mark.code else { steps.append(.exchange(item.id)); continue }
             if mark.gone { continue }
             guard let copy else { steps.append(.gone(item.id)); continue }
             if copy.version > mark.version || item.print != mark.print { steps.append(.exchange(item.id)) }
@@ -69,8 +69,32 @@ enum AccountObjects {
     }
 
     /// Сколько объектов аккаунта здесь ещё не открыто.
-    static func missing(remote: [Remote], local: [Local]) -> Int {
+    static func missing(remote: [Remote], local: [Local], closing: Set<String> = []) -> Int { away(remote, local, closing).count }
+
+    /// Есть в аккаунте, а здесь нет. Объект удалили здесь, а его копию ещё не закрыли (не было связи) — он не вернётся.
+    private static func away(_ remote: [Remote], _ local: [Local], _ closing: Set<String>) -> [Remote] {
         let here = Set(local.map(\.id))
-        return remote.filter { $0.object.map { !here.contains($0) } ?? false }.count
+        return remote.filter { item in !closing.contains(item.code) && item.object.map { !here.contains($0) } ?? false }
+    }
+}
+
+extension AccountObjects {
+    /// «В архиве» или уже нет и с какого времени: уходит только в копию своего аккаунта.
+    struct Shelf: Equatable {
+        static let key = "archive"
+        var on: Bool
+        /// Секунды с 1970 года.
+        var at: Int
+
+        var json: [String: Any] { ["on": on, "at": at] }
+
+        init(on: Bool, at: Int) { self.on = on; self.at = at }
+        init?(json: Any?) {
+            guard let body = json as? [String: Any], let on = body["on"] as? Bool, let at = (body["at"] as? NSNumber)?.intValue else { return nil }
+            self.init(on: on, at: at)
+        }
+
+        /// Отметка поставлена позже своей; своей нет — верим этой.
+        func beats(_ mine: Shelf?) -> Bool { mine.map { at > $0.at } ?? true }
     }
 }

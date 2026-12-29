@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "upload — сразу в App Store Connect; ipa — только файл .ipa (загрузите сами через Transporter)"
+        description: "upload — сразу в App Store Connect; check — только собрать и подписать архив, ничего не отправлять; ipa — файл .ipa (загрузите сами через Transporter)"
         default: upload
       skip_tests:
         description: "yes — не прогонять тесты (они уже прошли на этом же коде)"
@@ -78,6 +78,7 @@ jobs:
           # Можно хранить и в base64.
           if ! grep -q "<plist" "$file"; then printf '%s' "$AI_SERVER_PLIST" | base64 --decode > "$file"; fi
           plutil -lint "$file"
+          /usr/libexec/PlistBuddy -c "Delete :OPENROUTER_API_KEY" "$file" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Print :AI_SERVER_URL" "$file" >/dev/null || { echo "::error::В AIServer.plist нет AI_SERVER_URL."; exit 1; }
 
       - name: Ключ App Store Connect API
@@ -281,6 +282,7 @@ jobs:
           }
 
       - name: Загрузка в TestFlight
+        if: github.event.inputs.mode != 'check'
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<'PLIST'

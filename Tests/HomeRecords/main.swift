@@ -186,6 +186,15 @@ linked.object.tasks.append(ProjectTask(title: "Заказать фартук", r
 let withTask = LooseMove([.rooms], from: linked, to: flat)!
 same(withTask.home.object.tasks.map(\.title), ["Заказать фартук"], "задача кухни — вместе с кухней")
 same(withTask.loose.object.tasks.map(\.title), ["Позвонить Олегу", "Купить клей"], "остальные задачи на месте")
+// Снимок места «здесь» — с задачей: уезжает без галочки «Фото» и остаётся, если осталась она.
+var placed = loose
+let spot = photo("Здесь", made: -1)
+placed.object.projectPhotos.append(spot)
+placed.object.tasks[1].photo = spot.id
+let onlyWorks = LooseMove([.works], from: placed, to: flat)!, onlyPhotos = LooseMove([.photos], from: placed, to: flat)!
+check(onlyWorks.home.object.tasks.contains { $0.photo == spot.id } && onlyWorks.home.object.projectPhotos.contains { $0.id == spot.id }, "снимок места уехал с задачей")
+check(onlyWorks.loose.object.projectPhotos.contains { $0.id == general.id } && !onlyPhotos.home.object.projectPhotos.contains { $0.id == spot.id }, "остальные фото — по своей галочке")
+intact(onlyWorks.undone(loose: onlyWorks.loose, home: onlyWorks.home).loose.object, placed.object, "и вернулся с ней")
 // Всё, кроме комнат: записанное в комнате остаётся с ней, чек уезжает со своим фото.
 let noRooms = LooseMove(all.subtracting([.rooms, .photos]), from: loose, to: flat)!
 same(noRooms.home.object.works?.remarks.map(\.title), ["Дверь в подъезд"], "замечание комнаты не уехало без неё")

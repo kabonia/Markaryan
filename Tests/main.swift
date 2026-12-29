@@ -115,6 +115,8 @@ near(tilesPriced.total ?? 0, 20*1000 + 25*1800, "Materials plus labor")
 let pricedReport = SavedCalculation(id:UUID(),date:Date(),object:"Кв.",kind:.tiles,values:["price":"1000","labor":"1800"],result:tilesPriced).report
 check(pricedReport.contains("Материалы: " + CalculationEngine.money(20000)) && pricedReport.contains("Работа: " + CalculationEngine.money(45000))
       && pricedReport.contains("Итого с работой: " + CalculationEngine.money(65000)), "Report money is whole roubles with labor")
+// Цена за единицу: у мелочей — с копейками, дорогое — целыми.
+check([0.45, 12.5, 7, 99.999, 1234.56].map(CalculationEngine.unitPrice) == ["0,45", "12,5", "7", "100", CalculationEngine.format(1235)], "Unit price keeps kopecks under a hundred")
 let oldResult = try JSONDecoder().decode(CalculationResult.self, from: Data(#"{"lines":[],"formula":"x","cost":null}"#.utf8))
 check(oldResult.labor == nil && oldResult.total == nil, "Old saved result without labor decodes")
 invalid(.paint, ["labor":"bad"], "Invalid optional labor price")

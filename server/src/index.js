@@ -40,7 +40,11 @@ import * as dexatel from './dexatel.js';
 import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
+import * as voteShares from './vote-shares.js';
+import * as together from './together.js';
+import * as proposals from './proposals.js';
 import * as links from './links.js';
+import * as passport from './passport.js';
 import { closedPage } from './link-kit.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
@@ -322,7 +326,7 @@ export function pricingTable(installId, { attested = true } = {}) {
     priceEstimateBy: Array.from({ length: 41 }, (_, n) => (n ? pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(n)) : 0)),
     // Смета по документам — по числу позиций, а не по листам: «от» (короткий перечень на 10 позиций) и оценка перед
     // запуском (POST /v1/ai/smeta {quote: true}) — приложение показывает позиции и цену до списания.
-    smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true,
+    smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true, smetaWish: true,
     gpu: { rubPerMin: pricing.GPU_RUB_PER_MIN, photo3dBaseMin: 3, photo3dMinPerImage: 0.17, walkRubPerFrame: 0.5, walkRubPerTask: 1.5 },
   };
 }
@@ -531,12 +535,15 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   // в журнал расходов (overspend). Согласие человека (maxCredits) держит и доплату.
   const agreed = maxCredits === undefined || maxCredits === null ? Infinity : Math.max(0, Number(maxCredits) || 0);
   const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, Math.min(units.cap, agreed) - paid.credits)) : 0;
-  // Ответ пришёл, но в нём ничего нет (empty-answers.js): возвращается всё, расход ИИ — за счёт сервера.
+  // «Не получится — кредиты вернутся»: ответ пустой, оборванный или не по форме — возвращается всё, расход ИИ за счёт сервера.
+  // Сбой, оплаченный пакетом (или бесплатный), — так же.
   let whole = false;
-  const run = async () => { try { return await fn(); } catch (error) { whole = Boolean(error?.empty) && billing.takeEmpty(installId); throw error; } };
+  const onServer = (ok) => {
+    if (!ok && paid.credits > 0 && track.usd > 0) whole = billing.takeFailure(installId);
+    return paid.free || (!ok && (whole || !(paid.credits > 0)));
+  };
   try {
-    // Сбой, оплаченный пакетом (или бесплатный), возвращается целиком — его расход за счёт сервера.
-    const result = await metered(bk, paid.credits, run, { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && (whole || !(paid.credits > 0))), track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: onServer, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
     // Дробь кредита, уже переплаченная раньше (acc.carry), засчитывается в эту операцию — её тоже учитываем.
     const carryBefore = billing.carryOf(installId);
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
@@ -554,7 +561,7 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
     if (whole) error.costUsd = 0;
     const back = refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
     markRefunded(error, paid);
-    if (error?.empty) error.refundedCredits = back;
+    if (paid.credits > 0) Object.assign(error, { refundedCredits: back, paidCredits: paid.credits });
     throw error;
   }
 }
@@ -776,7 +783,7 @@ const erasures = guard.limiter({ max: 20, ms: 3_600_000 }), accountLooksFrom = g
 
 const DAY_MS = 86_400_000;
 /** Запросы, от которых на сервере остаётся новое: с одного адреса — столько в сутки на все установки вместе. */
-const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
+const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/share/vote', 'POST /v1/share/together', 'POST /v1/share/passport', 'POST /v1/share/proposal', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
 const NEW_PER_ADDRESS = () => Number(process.env.NEW_PER_ADDRESS_PER_DAY || 300);
 /** У мобильного оператора за одним адресом — сотни людей: подтверждённым приложениям предел впятеро больше. */
 const perAddress = (times) => Object.fromEntries([...CREATES].map((route) => [route, guard.limiter({ max: () => NEW_PER_ADDRESS() * times, ms: DAY_MS })]));
@@ -838,6 +845,12 @@ async function handle(req, res) {
     const q = (name) => url.searchParams.get(name);
     return send(res, 200, house.priceSource({ city: q('city'), region: q('region'), lat: Number.parseFloat(q('lat')), lon: Number.parseFloat(q('lon')) }));
   }
+  // «Смета сама следит за ценами»: нынешние цены города на материалы из сметы. Собраны раз в неделю, бесплатно.
+  if (req.method === 'GET' && url.pathname === '/v1/house/prices/materials') {
+    if (!openCalls.take(clientIP(req))) throw tooOften('через минуту');
+    const q = (name) => url.searchParams.get(name);
+    return send(res, 200, house.materialPrices({ city: q('city'), region: q('region'), lat: Number.parseFloat(q('lat')), lon: Number.parseFloat(q('lon')), codes: String(q('codes') || '').split(',') }));
+  }
   // Солнечные панели по скатам дома из 3D‑обмера: PVGIS, бесплатно.
   if (req.method === 'POST' && url.pathname === '/v1/house/solar') return send(res, 200, await solar.solar(await readBody(req, 64 * 1024), clientIP(req)));
   if (req.method === 'POST' && url.pathname === '/v1/metal/estimate') {
@@ -854,9 +867,10 @@ async function handle(req, res) {
   if (req.method === 'GET' && (url.pathname === '/v1/market/resumes' || url.pathname === '/v1/market/owner')) return handleResumeSearch(req, res, url);
   if (url.pathname.startsWith('/v1/auth/avito/') || url.pathname.startsWith('/v1/avito/')) return handleMarket(req, res, url, avito, 'avito', 'Avito');
   // Страницу ссылки открыл человек (шлёт сама страница): хозяин видит «открывали вчера».
-  const openedPath = /^\/([swmt])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
+  const openedPath = /^\/([swmtvpn])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
   if (req.method === 'POST' && openedPath) {
     links.opened(openedPath[1], openedPath[2], req.headers['user-agent']);
+    if (openedPath[1] === 'p') proposals.noted(openedPath[2]);
     res.writeHead(204);
     return res.end();
   }
@@ -895,6 +909,57 @@ async function handle(req, res) {
     res.writeHead(200, page.headers);
     return res.end(page.body);
   }
+  // «Пусть выберет семья»: варианты лентой и сердечки, без приложения.
+  const votePath = /^\/v\/([A-Za-z0-9_-]{12})(?:\/(\d)\.jpg)?$/.exec(url.pathname);
+  if (req.method === 'GET' && votePath) {
+    if (votePath[2] !== undefined) {
+      const picture = voteShares.image(votePath[1], votePath[2]);
+      if (!picture) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
+      return res.end(picture);
+    }
+    const page = voteShares.open(votePath[1]);
+    if (!page) return closedLink(req, res, 'v', votePath[1]);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
+  }
+  const likePath = /^\/v\/([A-Za-z0-9_-]{12})\/like$/.exec(url.pathname);
+  if (req.method === 'POST' && likePath) {
+    if (!openCalls.take(clientIP(req))) throw tooOften('через минуту');
+    return send(res, 200, voteShares.vote(likePath[1], await readBody(req, 4096)));
+  }
+  // «Гуляем вместе»: приглашение открывает приложение.
+  const togetherPath = /^\/g\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && togetherPath) {
+    const page = together.open(togetherPath[1]);
+    if (!page) return html(res, closedPage(req, false), 404);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
+  }
+  // Предложение заказчику: комната в 3D, цена, сроки и подпись пальцем — в браузере, без приложения.
+  const proposalPath = /^\/p\/([A-Za-z0-9_-]{12})(?:\/(room\.jpg|sign\.png|copy\.pdf|look|sign))?$/.exec(url.pathname);
+  if (proposalPath) {
+    const [, id, name] = proposalPath;
+    if (req.method === 'POST' && name === 'look') {
+      proposals.look(id, await readBody(req, 2048), clientIP(req));
+      res.writeHead(204);
+      return res.end();
+    }
+    if (req.method === 'POST' && name === 'sign') return send(res, 200, proposals.sign(id, await readBody(req, 260_000), clientIP(req)));
+    if (req.method === 'GET' && name) {
+      const found = proposals.file(id, name);
+      if (!found) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': found.type, 'Content-Length': found.body.length, 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(found.body);
+    }
+    if (req.method === 'GET') {
+      const { lang, headers } = pageLanguage(req, url, proposals.language(id));
+      const page = proposals.open(id, lang);
+      if (!page) return closedLink(req, res, 'p', id);
+      res.writeHead(200, { ...page.headers, ...headers });
+      return res.end(page.body);
+    }
+  }
   // Сводка объекта для подрядчика: открывается в браузере без приложения.
   const sharePath = /^\/s\/([A-Za-z0-9_-]{12})(?:\/([0-3])\.jpg)?$/.exec(url.pathname);
   if (req.method === 'GET' && sharePath) {
@@ -908,9 +973,30 @@ async function handle(req, res) {
     const page = shares.page(sharePath[1], lang);
     return page ? html(res, page, 200, headers) : closedLink(req, res, 's', sharePath[1]);
   }
+  // «Наклейка на щиток»: что внутри стен и чем отделано — мастер наводит телефон на код.
+  const passportPath = /^\/n\/([A-Za-z0-9_-]{12})(?:\/([0-9a-f-]{8,40})\.jpg)?$/.exec(url.pathname);
+  if (req.method === 'GET' && passportPath) {
+    if (passportPath[2]) {
+      const picture = passport.image(passportPath[1], passportPath[2]);
+      if (!picture) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
+      return res.end(picture);
+    }
+    const { lang, headers } = pageLanguage(req, url, passport.languageOf(passportPath[1]));
+    const page = passport.page(passportPath[1], lang);
+    return page ? html(res, page, 200, headers) : closedLink(req, res, 'n', passportPath[1]);
+  }
   // «Ссылка мастеру»: его работы и замечания, фото, «Готово» — в браузере телефона, без приложения.
   if (await crew.route(req, res, url, { ip: clientIP(req), readBody, readRaw })) return;
   // Тендер по точной смете: страница для подрядчика и его предложение (браузер, без приложения), рейтинг по замерам.
+  const tenderImage = /^\/t\/([A-Za-z0-9_-]{12})\/p\/(\d)$/.exec(url.pathname);
+  if (tenderImage && req.method === 'GET') {
+    let picture;
+    try { picture = tenders.picture(tenderImage[1], Number(tenderImage[2])); } catch (error) { return failedPage(req, res, error, pageLanguage(req, url, tenders.languageOf(tenderImage[1])).lang); }
+    // `no-cache`: запрос закрыли — картинка не остаётся жить в чужом кэше.
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, no-cache', 'X-Robots-Tag': 'noindex, nofollow, noarchive', ...PAGE_HEADERS });
+    return res.end(picture);
+  }
   const tenderPath = /^\/t\/([A-Za-z0-9_-]{12})(\/code)?$/.exec(url.pathname);
   if (tenderPath && (req.method === 'POST' || (req.method === 'GET' && !tenderPath[2]))) return tenderPage(req, res, url, tenderPath[1], Boolean(tenderPath[2]));
   // Код из SMS для каталога «Проверено замерами» (запись или удаление) и запрос кода на удаление со страницы рейтинга.
@@ -926,6 +1012,13 @@ async function handle(req, res) {
       if (verify.asked) support.notice('📋 Мастер просит убрать его из каталога: /support/admin/catalog');
       return html(res, tenders.unlistPage(unlistPath[1], verify, lang));
     } catch (error) { return failedPage(req, res, error, lang); }
+  }
+  const jobPhoto = /^\/c\/([A-Za-z0-9_-]{12})\/w\/([A-Za-z0-9_-]{12}-(?:before|after)\.jpg)$/.exec(url.pathname);
+  if (jobPhoto && (req.method === 'GET' || req.method === 'HEAD')) {
+    const data = tenders.workPhoto(jobPhoto[1], jobPhoto[2]);
+    if (!data) return send(res, 404, { error: 'Не найдено' });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': data.length, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, noarchive' });
+    return res.end(data);
   }
   const contractorPath = /^\/c\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (req.method === 'GET' && contractorPath) {
@@ -1067,6 +1160,8 @@ async function handle(req, res) {
   const about = { object: req.headers['x-object-id'], lang: languageOf(req.headers['x-app-language']) };
   if (req.method === 'GET' && url.pathname === '/v1/share/links') return send(res, 200, links.list(installId, { object: url.searchParams.get('object'), code: url.searchParams.get('code') }));
   if (req.method === 'POST' && url.pathname === '/v1/share/links/close') return send(res, 200, links.close(installId, await readBody(req, 4096)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/links/until') return send(res, 200, links.limit(installId, await readBody(req, 4096)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/passport') return send(res, 200, passport.publish(installId, await readBody(req, 40_000_000), about));
   if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000), about));
   // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом GLB (им модель вертится в любом браузере) и снимок JPEG.
   if (req.method === 'PUT' && url.pathname === '/v1/share/model') {
@@ -1079,21 +1174,40 @@ async function handle(req, res) {
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
   if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
   if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000), about));
+  if (req.method === 'POST' && url.pathname === '/v1/share/vote') return send(res, 200, voteShares.create(installId, await readBody(req, 11_000_000), about));
+  const voteResult = /^\/v1\/share\/vote\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && voteResult) return send(res, 200, voteShares.result(installId, voteResult[1]));
+  if (req.method === 'POST' && url.pathname === '/v1/share/together') return send(res, 200, together.create(installId, await readBody(req, 6_000_000)));
+  const togetherPlans = /^\/v1\/share\/together\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && togetherPlans) {
+    const found = together.plans(togetherPlans[1]);
+    return found ? send(res, 200, found) : send(res, 410, { error: 'Эта прогулка уже закончилась. Попросите новую ссылку.' });
+  }
+  // Предложение заказчику ссылкой: отправить, узнать, что с ним, положить копию PDF с двумя подписями.
+  if (req.method === 'POST' && url.pathname === '/v1/share/proposal') {
+    const made = proposals.create(installId, await readBody(req, 2_600_000), about);
+    return send(res, 200, { ...made, key: links.keyOf('proposal', made.id) });
+  }
+  if (req.method === 'GET' && url.pathname === '/v1/share/proposals') return send(res, 200, proposals.all(installId));
+  const offerPath = /^\/v1\/share\/proposal\/([A-Za-z0-9_-]{12})(\/copy)?$/.exec(url.pathname);
+  if (req.method === 'GET' && offerPath && !offerPath[2]) return send(res, 200, proposals.status(installId, offerPath[1]));
+  if (req.method === 'PUT' && offerPath?.[2]) return send(res, 200, proposals.copy(installId, offerPath[1], await readRaw(req, 8 * 1024 * 1024)));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Ссылка мастеру: создать, обновить, забрать ответы и фото, закрыть.
   if (url.pathname === '/v1/crew' || url.pathname.startsWith('/v1/crew/')) return crew.api(req, res, url, { installId, ip, send, readBody, readRaw });
   // Совместный доступ к объекту по коду.
   if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000), people.isWallet(installId) ? { max: 100 } : {}));
   const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})$/.exec(url.pathname);
-  if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1]));
+  if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1], url.searchParams.get('since')));
   if (objectPath && req.method === 'PUT') return send(res, 200, objectSync.put(installId, objectPath[1], await readBody(req, 6_000_000)));
   // Кто видит объект: список людей, своё имя; хозяин — закрыть доступ одному, сменить код, закрыть всем.
-  const accessPath = /^\/v1\/objects\/([A-Z0-9]{8})\/(people|name|remove|code|leave)$/.exec(url.pathname);
+  const accessPath = /^\/v1\/objects\/([A-Z0-9]{8})\/(people|name|remove|until|code|leave)$/.exec(url.pathname);
   if (accessPath && req.method === 'GET' && accessPath[2] === 'people') return send(res, 200, objectSync.people(installId, accessPath[1]));
   if (accessPath && req.method === 'POST' && accessPath[2] !== 'people') {
     const [, code, action] = accessPath;
     if (action === 'name') return send(res, 200, objectSync.rename(installId, code, await readBody(req, 4096)));
     if (action === 'remove') return send(res, 200, objectSync.remove(installId, code, await readBody(req, 4096)));
+    if (action === 'until') return send(res, 200, objectSync.limit(installId, code, await readBody(req, 4096)));
     if (action === 'code') return send(res, 200, objectSync.renew(installId, code));
     return send(res, 200, objectSync.leave(installId, code));
   }
@@ -1110,6 +1224,9 @@ async function handle(req, res) {
   }
   if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024), about));
   if (req.method === 'GET' && url.pathname === '/v1/tenders') return send(res, 200, tenders.list(installId, appLanguage(req)));
+  // План и фото к запросу: по одной картинке, повтор заменяет.
+  const tenderPicture = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})\/pictures\/(\d)$/.exec(url.pathname);
+  if (tenderPicture && req.method === 'PUT') return send(res, 200, tenders.addPicture(installId, tenderPicture[1], Number(tenderPicture[2]), await readRaw(req, tenders.MAX_PICTURE_BYTES)));
   const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review|close))?$/.exec(url.pathname);
   if (tenderApi && req.method === 'GET' && !tenderApi[2]) return send(res, 200, tenders.get(installId, tenderApi[1], appLanguage(req)));
   if (tenderApi && req.method === 'DELETE' && !tenderApi[2]) return send(res, 200, tenders.remove(installId, tenderApi[1]));
@@ -1120,6 +1237,8 @@ async function handle(req, res) {
     return send(res, 200, tenders.choose(installId, tenderApi[1], String(bidId ?? ''), appLanguage(req)));
   }
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 16 * 1024)));
+  const workPhoto = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})\/work\/(before|after)$/.exec(url.pathname);
+  if (workPhoto && req.method === 'PUT') return send(res, 200, tenders.addWorkPhoto(installId, workPhoto[1], workPhoto[2], await readRaw(req, 1_500_000)));
   if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
   // Каталог «Проверено замерами»: подрядчики города, которые сами согласились, с рейтингом по замерам приёмки.
   if (req.method === 'GET' && url.pathname === '/v1/contractors') {
@@ -1201,7 +1320,7 @@ async function handle(req, res) {
       if (input?.quote === true) {
         // Оценка бесплатна: сортировка листов — за счёт сервера, её держит дневной лимит.
         limitConsume('smetaQuote', installId, ip);
-        try { return send(res, 200, smetaView(smeta.quote(input, installId), installId)); } catch (error) { limitRefund('smetaQuote', installId, ip); throw error; }
+        try { return send(res, 200, smetaView(smeta.quote(input, installId, { lang: appLanguage(req) }), installId)); } catch (error) { limitRefund('smetaQuote', installId, ip); throw error; }
       }
       // Text and Excel are paid by size too: every 6 000 characters count as a sheet.
       const textChars = String(input?.text || '').length + docs.reduce((t, d) => t + String(d?.text || '').length + (typeof d?.xlsx === 'string' ? (() => { try { return xlsxToText(d.xlsx).length; } catch { return 0; } })() : 0), 0);
@@ -1285,7 +1404,7 @@ async function handle(req, res) {
   }
   if (req.method !== 'POST') return send(res, 405, { error: 'Метод не поддерживается.' });
   // Рендер по рецепту везёт до 8 образцов рядом с кадром — ему тело побольше; помощнику и озвучке хватает малого.
-  const BODY_LIMITS = { '/v1/ai/image-edit': Math.max(config.maxBodyBytes, 32 * 1024 * 1024), '/v1/ai/assistant': 512 * 1024, '/v1/ai/tts': 64 * 1024 };
+  const BODY_LIMITS = { '/v1/ai/image-edit': Math.max(config.maxBodyBytes, 32 * 1024 * 1024), '/v1/ai/assistant': 1536 * 1024, '/v1/ai/tts': 64 * 1024 };
   const body = await readBody(req, BODY_LIMITS[url.pathname] ?? config.maxBodyBytes);
   // Язык ответа ИИ — как у приложения (X-App-Language); по умолчанию — русский.
   const lang = appLanguage(req);
@@ -1374,10 +1493,14 @@ async function handle(req, res) {
     const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
     const maxTokens = Math.min(16_000, Number(body.maxTokens) || 8000);
     const units = sized(req, kind, { ...answering(model), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
-    const ask = async () => requireContent(name, await ai.json({
-      system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
-      maxTokens, model, meta, ...(effort ? { effort } : {}),
-    }), lang);
+    const ask = async () => {
+      const answer = requireContent(name, await ai.json({
+        system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
+        maxTokens, model, meta, ...(effort ? { effort } : {}),
+      }), lang);
+      // Ответ упёрся в предел длины: хвост потерян, приложение скажет об этом и попросит разделить снимок.
+      return meta.truncated && answer && typeof answer === 'object' ? Object.assign(answer, { truncated: true }) : answer;
+    };
     const result = (DESIGN_TOOLS.has(name) ? await redo(installId, kind, body.parentKey, body.requestKey, units, ask) : null)
       ?? await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: billing.TOOL_FEATURES[name] }, ask);
     return send(res, 200, { json: result, model: meta.model || meta.provider || null });
@@ -1824,6 +1947,8 @@ server.headersTimeout = 60_000;
 // бы запрос в соединение, которое сервер в ту же секунду закрыл, и человек увидел бы ошибку связи.
 server.keepAliveTimeout = 130_000;
 dexatel.look(); // WhatsApp: утверждён ли текст сообщения
+// Живая связь «Гуляем вместе»: других постоянных соединений у сервера нет.
+server.on('upgrade', (req, socket) => { socket.on('error', () => socket.destroy()); if (!together.upgrade(req, socket)) socket.destroy(); });
 server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
 houseScans.resume();
@@ -1845,7 +1970,9 @@ every(6 * 3600_000, 'photo3d', () => photo3d.sweep());
 every(6 * 3600_000, 'house-scans', () => houseScans.cleanup());
 every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
+every(6 * 3600_000, 'vote-shares', () => voteShares.enforceCap());
 every(24 * 3600_000, 'shares', () => shares.cleanup());
+every(24 * 3600_000, 'proposals', () => proposals.cleanup());
 every(3 * 3600_000, 'crew', () => crew.sweep());
 every(24 * 3600_000, 'objects', () => objectSync.cleanup(Date.now(), people.isWallet));
 every(24 * 3600_000, 'tenders', () => tenders.cleanup());

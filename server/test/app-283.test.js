@@ -125,7 +125,7 @@ test('сборка 283: те же маршруты, коды и поля', async
   const workspace = { id: 'AAAAAAAA-0000-4000-8000-00000000000A', name: 'Дом' };
   const { code } = await app('поделиться объектом', ME, 'POST', '/v1/objects', { workspace }, 200, { code: '', version: 0 });
   await app('открыть по коду', WIFE, 'GET', `/v1/objects/${code}`, undefined, 200, OBJECT);
-  await app('отправить правку', WIFE, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace }, 200, { code: '', version: 0, updatedAt: '' });
+  await app('отправить правку', WIFE, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace: { ...workspace, name: 'Дом у реки' } }, 200, { code: '', version: 0, updatedAt: '' });
   await app('правка разошлась', ME, 'PUT', `/v1/objects/${code}`, { baseVersion: 1, workspace }, 200, { code: '', conflict: true, version: 0, workspace: { id: '' } });
   await app('выйти', WIFE, 'POST', `/v1/objects/${code}/leave`, {}, 200, { ok: true });
   await app('чужой код', WIFE, 'GET', '/v1/objects/ZZZZZZZZ', undefined, 404, ERROR);

@@ -66,6 +66,10 @@ struct AssistantRequest: Encodable, Sendable {
     var capabilities: [String]
     /// Сводка проектов человека (AssistantKnowledge): объект, бюджет, задачи, этапы, планы — до 3000 знаков.
     var app: String
+    /// Что видно на экране: загруженное с содержимым, функция и её задание, надписи — до 9000 знаков (`NikaSight`).
+    var sight: String = ""
+    /// Загруженное фото или сам экран — JPEG; только с просьбой, которой это нужно.
+    var picture: Data?
     /// Второй круг: что вышло с действиями прошлого ответа.
     var results: [AssistantResult]
     /// Второй круг: что помощник уже сказал вслух.
@@ -101,7 +105,7 @@ struct AssistantRequest: Encodable, Sendable {
     static var deviceUnits: String { Units.imperial ? "imperial" : "metric" }
 
     private enum CodingKeys: String, CodingKey {
-        case text, history, memory, screen, tools, persona, language, requestKey, parentKey, capabilities, app, results, spoken, units, appName, maxCredits
+        case text, history, memory, screen, tools, persona, language, requestKey, parentKey, capabilities, app, results, spoken, units, appName, maxCredits, sight, picture
     }
 
     func encode(to encoder: Encoder) throws {
@@ -124,6 +128,10 @@ struct AssistantRequest: Encodable, Sendable {
         guard !known.isEmpty else { return }
         try c.encode(known, forKey: .capabilities)
         if known.contains("app"), !app.isEmpty { try c.encode(AssistantLimits.clip(app, AssistantLimits.app), forKey: .app) }
+        if known.contains("sight") {
+            if !sight.isEmpty { try c.encode(AssistantLimits.clip(sight, AssistantLimits.sight), forKey: .sight) }
+            if let picture { try c.encode(picture.base64EncodedString(), forKey: .picture) }
+        }
         if known.contains("results"), !results.isEmpty {
             try c.encode(AssistantLimits.results(results), forKey: .results)
             try c.encode(AssistantLimits.clip(spoken, AssistantLimits.say), forKey: .spoken)

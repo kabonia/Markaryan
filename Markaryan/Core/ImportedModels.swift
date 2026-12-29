@@ -116,9 +116,9 @@ enum ImportedModels {
             guard total < 300_000_000 else { throw Failure.tooBig }
             let temp = FileManager.default.temporaryDirectory.appendingPathComponent("import-" + UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-            for url in urls { try? FileManager.default.copyItem(at: url, to: temp.appendingPathComponent(url.lastPathComponent)) }
             let copy = temp.appendingPathComponent(main.lastPathComponent)
-            guard FileManager.default.fileExists(atPath: copy.path) else { throw Failure.unreadable }
+            try FileManager.default.copyItem(at: main, to: copy)
+            for url in urls where url != main { try? FileManager.default.copyItem(at: url, to: temp.appendingPathComponent(url.lastPathComponent)) }
             return .model(copy)
         }
         let first = urls[0]
@@ -216,14 +216,20 @@ enum ImportedModels {
     static func store(from main: URL, name: String, unit: Double, tilt: Int, turn: Int, mount: Mount, preview: SCNNode?, size: SIMD3<Float>) throws -> Meta {
         let key = UUID().uuidString
         let target = directory(key)
-        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-        let source = main.deletingLastPathComponent()
-        for item in (try? FileManager.default.contentsOfDirectory(atPath: source.path)) ?? [] {
-            try? FileManager.default.copyItem(at: source.appendingPathComponent(item), to: target.appendingPathComponent(item))
-        }
         let meta = Meta(key: key, name: name, file: main.lastPathComponent, unit: unit, tilt: tilt, turn: turn,
                         width: Double(size.x), height: Double(size.y), depth: Double(size.z), mount: mount)
-        try JSONEncoder().encode(meta).write(to: target.appendingPathComponent("meta.json"))
+        do {
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            let source = main.deletingLastPathComponent()
+            for item in try FileManager.default.contentsOfDirectory(atPath: source.path) {
+                try FileManager.default.copyItem(at: source.appendingPathComponent(item), to: target.appendingPathComponent(item))
+            }
+            try JSONEncoder().encode(meta).write(to: target.appendingPathComponent("meta.json"))
+        } catch {
+            // Место кончилось на полпути: без своего файла модель в комнате была бы пустым местом.
+            try? FileManager.default.removeItem(at: target)
+            throw error
+        }
         if let preview, let picture = snapshot(preview, size: size), let jpeg = picture.jpegData(compressionQuality: 0.8) {
             try? jpeg.write(to: target.appendingPathComponent("thumb.jpg"))
         }
@@ -257,9 +263,14 @@ enum ImportedModels {
 
     private static var cache: [String: (node: SCNNode, size: SIMD3<Float>)] = [:]
     private static let lock = NSLock()
+    private static let memoryWatch = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { _ in trim() }
+
+    /// Отпустить прочитанные модели: в открытых сценах стоят свои копии узлов, а понадобятся снова — прочитаются с диска.
+    static func trim() { lock.lock(); cache.removeAll(); lock.unlock() }
 
     /// Узел предмета: своя модель, растянутая под ширину, глубину и высоту предмета (метры); низ — на y = 0.
     static func node(_ key: String, width: Double, depth: Double, height: Double?) -> SCNNode? {
+        _ = memoryWatch
         lock.lock()
         var entry = cache[key]
         lock.unlock()

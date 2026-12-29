@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // «Стройка без обмана»: тендер по точной смете — предложения подрядчиков, выбор, рейтинг по замерам приёмки.
 
@@ -52,6 +53,8 @@ struct Tender: Codable, Identifiable, Hashable {
     var reviewFrom: String?
     /// Когда хозяин закрыл запрос: новых цен не будет, полученные остались.
     var stoppedAt: String?
+    /// Сколько картинок (план, фото) мастер видит на странице; прежний сервер их не показывает — nil.
+    var pictures: Int?
     var lines: [TenderLine]
     var bids: [TenderBid]
 
@@ -116,6 +119,25 @@ struct VerifiedContractor: Codable, Identifiable, Hashable {
     var rating: TenderRating
     var contractorUrl: String?
     var listedAt: String?
+    /// Когда свободен («2027-01-12») и цена «от» — как написал сам мастер; прежний сервер не присылает.
+    var freeFrom: String?
+    var priceFrom: Double?
+    var priceUnit: String?
+    /// Работы, которые заказчики приняли и согласились показать: сам мастер фото сюда не добавляет.
+    var works: [ContractorWork]?
+}
+
+/// Принятая работа из каталога: было, стало, сколько длилась и сколько стоила.
+struct ContractorWork: Codable, Hashable {
+    var title: String
+    var city: String?
+    var days: Int?
+    var price: Double?
+    var checks: Int?
+    var ok: Int?
+    var at: String?
+    var before: String?
+    var after: String?
 }
 
 /// Новый тендер: сколько строк ушло из скольких (больше 80 сервер не берёт).
@@ -225,6 +247,14 @@ enum TenderLoadResult { case found, missing, failed }
         await refresh()
     }
 
+    /// Вошли в аккаунт или вышли: запросы цен у сервера другие — спросить заново.
+    func changedPerson() {
+        UserDefaults.standard.removeObject(forKey: Self.usedKey)
+        fresh = false
+        loadedSingly = []
+        Task { await refresh() }
+    }
+
     /// Цены мастеров для «Ждёт вас»: запросы этого объекта и, если `loose`, те, что ни к какому объекту не привязаны.
     func offers(for object: UUID?, loose: Bool = true) -> [WaitingSource.Offers] {
         tenders.filter { tender in
@@ -280,9 +310,11 @@ enum TenderLoadResult { case found, missing, failed }
             if let index = list.firstIndex(where: { $0.id == id }) { list[index] = tender } else { list.insert(tender, at: 0) }
             keep(list)
             error = nil
+            isOffline = false
             return .found
         } catch TenderError.notFound(_) {
             keep(tenders.filter { $0.id != id })
+            isOffline = false
             return .missing
         } catch {
             self.error = error.localizedDescription
@@ -319,6 +351,55 @@ enum TenderLoadResult { case found, missing, failed }
         if ready.count > sent.count { UserDefaults.standard.set(ready.count, forKey: "tenderReceived.\(id)") }
         await refresh()
         return TenderCreation(id: id, tender: tenders.first { $0.id == id }, sent: sent.count, total: ready.count)
+    }
+
+    // MARK: План и фото
+
+    /// Больше картинок сервер к запросу не берёт.
+    static let maxPictures = 6
+    /// Картинки, которые ещё не на странице мастера: их приложим к сообщению.
+    private static func pictureFolder(_ id: String) -> URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("tender-pictures/\(id)", isDirectory: true) }
+
+    func waitingPictures(_ id: String) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: Self.pictureFolder(id), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// Положить план и фото на страницу мастера. Не вышло (нет связи, прежний сервер) — они остаются здесь и уйдут вместе с сообщением.
+    func attach(_ pictures: [Data], to id: String) async {
+        let folder = Self.pictureFolder(id)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (index, data) in pictures.prefix(Self.maxPictures).enumerated() { try? data.write(to: folder.appendingPathComponent("\(index + 1).jpg"), options: .atomic) }
+        await sendWaitingPictures(id)
+    }
+
+    /// Повторить то, что в прошлый раз не ушло.
+    func sendWaitingPictures(_ id: String) async {
+        let files = waitingPictures(id)
+        guard !files.isEmpty, let base = AIServerConfig.marketURL else { return }
+        var isPlaced = false
+        for file in files {
+            guard let data = try? Data(contentsOf: file), let number = Int(file.deletingPathExtension().lastPathComponent) else { continue }
+            var request = AIServerConfig.request(base, "v1/tenders/\(id)/pictures/\(number)", method: "PUT", timeout: 60)
+            request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+            request.httpBody = data
+            guard let (_, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { break }
+            try? FileManager.default.removeItem(at: file)
+            isPlaced = true
+        }
+        if isPlaced, !Task.isCancelled { _ = await load(id) }
+    }
+
+    // MARK: Кому отправили
+
+    func ask(_ tender: Tender) -> TenderAsk {
+        UserDefaults.standard.data(forKey: "tenderAsk.\(tender.id)").flatMap { try? JSONDecoder().decode(TenderAsk.self, from: $0) } ?? TenderAsk()
+    }
+
+    func noteSent(_ tender: Tender, phone: String, name: String) {
+        var ask = ask(tender)
+        ask.sent(phone, name: name)
+        if let data = try? JSONEncoder().encode(ask) { UserDefaults.standard.set(data, forKey: "tenderAsk.\(tender.id)") }
+        objectWillChange.send()
     }
 
     /// Сколько строк было в смете, если в тендер ушли не все (nil — ушли все).
@@ -379,6 +460,7 @@ enum TenderLoadResult { case found, missing, failed }
             var alive = false
             if try await isMissing(path, method: "DELETE") { alive = try await !isMissing(path) }
             if alive { hidden.insert(tender.id) } else { Self.keys(tender.id).forEach(UserDefaults.standard.removeObject(forKey:)) }
+            try? FileManager.default.removeItem(at: Self.pictureFolder(tender.id))
             loadedSingly.remove(tender.id)
             keep(tenders.filter { $0.id != tender.id })
             return alive ? .hidden : .deleted
@@ -403,7 +485,7 @@ enum TenderLoadResult { case found, missing, failed }
     }
 
     private static func keys(_ id: String) -> [String] {
-        ["tenderSeen", "tenderObject", "tenderChosen", "tenderReceived", "tenderReviewed"].map { "\($0).\(id)" }
+        ["tenderSeen", "tenderAsk", "tenderObject", "tenderChosen", "tenderReceived", "tenderReviewed"].map { "\($0).\(id)" }
     }
 
     /// Кому уже отправили итог приёмки: выбрать другого мастера после этого можно, но рейтинг останется у прежнего.
@@ -415,18 +497,32 @@ enum TenderLoadResult { case found, missing, failed }
     /// `items` — проверки числами (kind, deviationMm, toleranceMm) или «defect»: по ним сервер сам считает «в норме»,
     /// и только такая приёмка идёт в открытый каталог. Пусто — как раньше, одними итогами.
     /// `publish` — заказчик согласился показать итог на странице подрядчика; без него приёмка идёт только в рейтинг.
-    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int, items: [[String: Any]] = [], publish: Bool = false) async -> TenderRating? {
+    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int, items: [[String: Any]] = [], publish: Bool = false, work: ShownWork? = nil) async -> TenderRating? {
         error = nil
         do {
             var body: [String: Any] = ["checks": checks, "ok": ok, "defects": defects]
             if !items.isEmpty { body["items"] = items }
             if publish { body["publish"] = true }
+            if publish, let work { body["work"] = work.json }
             let data = try await request("v1/tenders/\(tender.id)/review", method: "POST", body: body)
+            if publish, let work { await sendPhotos(of: work, tender: tender.id) }
             struct Answer: Decodable { var rating: TenderRating? }
             if let winner = tender.winner { UserDefaults.standard.set(winner, forKey: "tenderReviewed.\(tender.id)") }
             _ = await load(tender.id)
             return try? JSONDecoder().decode(Answer.self, from: data).rating
         } catch { self.error = error.localizedDescription; return nil }
+    }
+
+    /// «Было» и «стало» принятой работы — в карточку мастера. Не ушли — приёмка всё равно записана.
+    private func sendPhotos(of work: ShownWork, tender id: String) async {
+        for (side, url) in [("before", work.before), ("after", work.after)] {
+            guard let url, let base = AIServerConfig.baseURL else { continue }
+            let data = await Task.detached(priority: .utility) { UIImage(contentsOfFile: url.path).flatMap { ServerAIClient.jpeg($0, maxSide: 1400, quality: 0.75) } }.value
+            guard let data, data.count <= 1_500_000 else { continue }
+            var ask = AIServerConfig.request(base, "v1/tenders/\(id)/work/\(side)", method: "PUT", contentType: "image/jpeg")
+            ask.httpBody = data
+            _ = try? await URLSession.shared.data(for: ask)
+        }
     }
 
     /// Сколько ждёт сервер после выбора подрядчика, если не прислал срок сам (`reviewFrom`): 7 суток.

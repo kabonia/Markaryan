@@ -392,6 +392,7 @@ test('ссылка мастеру: JPEG без лишнего', () => {
 test('ссылка мастеру: страница на четырёх языках, чужой текст не становится кодом', async () => {
   fresh();
   const keys = Object.keys(TEXTS.ru).sort();
+  assert.deepEqual(['es', 'zh'].map((lang) => TEXTS[lang].madeWith), ['PlanObra 3D', '建筑规划 3D']);
   for (const [lang, words] of Object.entries(TEXTS)) {
     assert.deepEqual(Object.keys(words).sort(), keys, lang);
     for (const key of keys) assert.equal((words[key].match(/%s/g) || []).length, (TEXTS.ru[key].match(/%s/g) || []).length, `${lang}: ${key}`);
@@ -422,6 +423,8 @@ test('ссылка мастеру: страница на четырёх язык
   assert.ok(policy.includes(hash(/<script>(.*?)<\/script>/s.exec(shown.text)[1])), 'отпечаток скрипта');
   assert.match(shown.headers['X-Robots-Tag'], /noindex/);
   assert.deepEqual([shown.headers['Referrer-Policy'], shown.headers['X-Content-Type-Options'], shown.headers['X-Frame-Options'], shown.headers['Cache-Control']], ['no-referrer', 'nosniff', 'DENY', 'no-store']);
+  // Хозяин открыл свою ссылку из приложения («…#own») или «Как видит мастер» («?see=1»): это не мастер.
+  assert.ok(shown.text.includes("location.hash === '#own'") && shown.text.includes('see=1'), 'хозяин не засчитывается как мастер');
   // В разметке — ни встроенных стилей, ни обработчиков: политика их всё равно не пустит.
   const body = shown.text.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style>[\s\S]*?<\/style>/, '').replace(/"[^"]*"/g, '""');
   assert.ok(!/<[^>]*\s(?:style|on[a-z]+)=/.test(body), 'без style= и on…=');
@@ -479,4 +482,73 @@ test('ссылка мастеру: через сервер — токен при
   // Прежняя ссылка подрядчику (старые приложения) работает как раньше.
   const old = (await call('POST', '/v1/share', { title: 'Объект', text: 'КОМНАТЫ\nКухня' })).body;
   assert.equal((await fetch(base + old.url)).status, 200);
+});
+
+test('ссылка мастеру: на его языке — задачи переводятся, а хозяин получает ответ на своём', async () => {
+  fresh();
+  const speech = await import('../src/crew/translate.js');
+  speech.reset();
+  const real = { ...speech.engine };
+  let asked = 0;
+  // Подмена модели: «[uz] текст»; строку с подстановкой возвращаем без неё — такая не годится.
+  speech.engine.ready = () => true;
+  speech.engine.json = async ({ messages }) => {
+    asked += 1;
+    const lang = /language: ([A-Za-z]+)/.exec(messages[0].text)?.[1] ?? /language: ([A-Za-z]+)/.exec(messages[0].content ?? '')?.[1];
+    const raw = messages[0].text ?? messages[0].content;
+    return { items: JSON.parse(raw.slice(raw.indexOf('[', raw.indexOf('Items')))).map((x) => `[${lang}] ${x}`) };
+  };
+  try {
+    const job = { id: tile, title: 'Плитка', place: 'Санузел', from: '2026-12-22', to: '2026-12-26', size: '6,4 м²', photo: before };
+    const { link, need } = crew.create(OWNER, content({ jobs: [job], notice: 'Срок по договору — 26 дек.' }));
+    assert.ok(need.includes(before), 'фото места у работы — нужная картинка');
+    assert.equal((await post(link.id, 'lang', { lang: 'xx' })).status, 400);
+    assert.deepEqual((await post(link.id, 'lang', { lang: 'uz' })).json, { ok: true });
+    let { state } = (await post(link.id, 'hello', {})).json;
+    assert.equal(state.lang, 'uz');
+    assert.equal(state.jobs[0].title, '[Uzbek] Плитка');
+    assert.equal(state.jobs[0].size, '[Uzbek] 6,4 м²');
+    assert.equal(state.notice, '[Uzbek] Срок по договору — 26 дек.');
+    const html = (await web('GET', `/b/${link.id}`)).text;
+    assert.match(html, /O&#8216;zbekcha|O‘zbekcha/);
+    assert.match(html, /\[Uzbek\]/);
+    // Второй раз то же самое не переводим.
+    const times = asked;
+    await post(link.id, 'hello', {});
+    assert.equal(asked, times);
+    // Хозяин дописал работу: переводится только новое.
+    crew.update(OWNER, link.id, content({ jobs: [job, { id: paint, title: 'Затирка' }] }));
+    ({ state } = (await post(link.id, 'hello', {})).json);
+    assert.equal(state.jobs[1].title, '[Uzbek] Затирка');
+    assert.equal(asked, times + 1);
+    // Ответ мастера — на языке хозяина, рядом его слова.
+    await post(link.id, 'send', { id: uuid(), kind: 'done', job: tile, text: 'Tayyor' });
+    let sent = null;
+    await crew.api({ method: 'POST', headers: {} }, {}, new URL('http://local/v1/crew/sync'), { installId: OWNER, send: (res, status, body) => { sent = body; }, readBody: async () => ({ links: [{ id: link.id, after: 0 }] }) });
+    assert.equal(sent.links[0].events[0].text, '[Russian] Tayyor');
+    assert.equal(sent.links[0].events[0].said, 'Tayyor');
+    // Модель недоступна — исходные слова, а не пустое место.
+    speech.engine.json = async () => { throw new Error('нет связи'); };
+    crew.update(OWNER, link.id, content({ jobs: [{ id: paint, title: 'Новая работа' }] }));
+    ({ state } = (await post(link.id, 'hello', {})).json);
+    assert.equal(state.jobs[0].title, 'Новая работа');
+    speech.reset();
+    fs.rmSync(path.join(config.dataDir, 'crew-words'), { recursive: true, force: true });
+    assert.equal((await post(link.id, 'lang', { lang: 'hy' })).status, 503, 'слов страницы нет — говорим, а не показываем вперемешку');
+    // Обратно на язык ссылки — без модели.
+    assert.deepEqual((await post(link.id, 'lang', { lang: 'ru' })).json, { ok: true });
+    ({ state } = (await post(link.id, 'hello', {})).json);
+    assert.equal(state.lang, 'ru');
+  } finally { Object.assign(speech.engine, real); speech.reset(); }
+});
+
+test('ссылка мастеру: сначала — что сделать сегодня', async () => {
+  const { crewView } = await import('../src/crew/view.js');
+  const base = { id: 'a', title: 'Пол', place: '', when: '', from: '2026-12-20', to: '2026-12-22', toText: '', state: 'todo', note: '', size: '18 м²', photo: 'pic' };
+  const S = { jobs: [base, { ...base, id: 'b', title: 'Плинтус', from: '2026-12-29', to: '2026-12-30', photo: '' }], fixes: [], rooms: [], materials: [], sent: [], keep: 7, notice: '' };
+  const html = crewView(S, TEXTS.ru, '/b/x', '2026-12-21', {});
+  assert.ok(html.indexOf('Сегодня') < html.indexOf('Пол') && html.indexOf('Пол') < html.indexOf('Дальше') && html.indexOf('Дальше') < html.indexOf('Плинтус'));
+  assert.match(html, /\/b\/x\/i\/pic\.jpg/);
+  assert.match(html, /Готово, снять фото/);
+  assert.match(html, /18 м²/);
 });

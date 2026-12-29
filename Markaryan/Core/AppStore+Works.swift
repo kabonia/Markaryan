@@ -89,12 +89,12 @@ extension AppStore {
         return added.sorted { $0.number < $1.number }
     }
 
-    /// Ответ поиска дефектов по фото. `photo` — снимок с номерами дефектов, `takenAt` — когда снят.
-    @discardableResult
-    func addDefects(_ reading: DefectReading, photo: UIImage?, takenAt: Date? = nil, in place: AcceptancePlace) -> [Remark] {
-        let photoID = keepCheckPhoto(photo, takenAt: takenAt, place: place), worker = self.worker(at: place)
+    /// Ответ поиска дефектов по фото — в тот объект, где снимали. `photo` — снимок с номерами дефектов, `takenAt` — когда снят,
+    /// `worker` — кто работал в этой комнате (`worker(at:)`).
+    func addDefects(_ reading: DefectReading, photo: UIImage?, takenAt: Date?, in place: AcceptancePlace, object: UUID, worker: RemarkWorker?) -> [Remark] {
+        let photoID = keepCheckPhoto(photo, takenAt: takenAt, place: place, object: object)
         var added: [Remark] = []
-        updateWorks { added = $0.record(reading, in: place, photo: photoID, worker: worker) }
+        updateWorks(in: object) { added = $0.record(reading, in: place, photo: photoID, worker: worker) }
         return added
     }
 
@@ -139,8 +139,8 @@ extension AppStore {
     /// «Осмотрел сам, замечаний нет».
     func lookedAround(_ place: AcceptancePlace) { updateWorks { $0.record(.looked(room: place.name), in: place) } }
 
-    private func keepCheckPhoto(_ image: UIImage?, takenAt: Date? = nil, place: AcceptancePlace) -> UUID? {
-        image.flatMap { try? addProjectPhoto($0, caption: String(format: "Приёмка: %@".tr, place.name), roomID: place.roomID, wall: nil, hidden: nil, takenAt: takenAt) }
+    private func keepCheckPhoto(_ image: UIImage?, takenAt: Date? = nil, place: AcceptancePlace, object: UUID? = nil) -> UUID? {
+        image.flatMap { try? addProjectPhoto($0, caption: String(format: "Приёмка: %@".tr, place.name), roomID: place.roomID, wall: nil, hidden: nil, takenAt: takenAt, object: object) }
     }
 
     // MARK: Замечания
@@ -177,6 +177,16 @@ extension AppStore {
 
     func changeRemark(_ id: UUID, _ change: (inout Remark) -> Void) { updateWorks { $0.change(id, change) } }
 
+    /// Два фото сравнили: true — точно исправлено, замечание закрылось само. Объект могли сменить, пока ИИ работал. nil — замечания уже нет
+    /// или у него новое «стало» (`photo` — какое сравнивали).
+    func judgeRemark(_ id: UUID, _ verdict: FixVerdict, photo: UUID? = nil, in object: UUID) -> Bool? {
+        var closed: Bool?
+        updateWorks(in: object) { book in
+            book.change(id) { remark in if photo == nil || remark.afterPhoto == photo { closed = remark.judge(verdict) } }
+        }
+        return closed
+    }
+
     /// Окно отправки сказало «отправлено».
     func remarksSent(_ ids: [UUID], to member: ObjectTeamMember? = nil) {
         updateWorks { $0.markSent(ids, to: member.map { RemarkWorker(id: $0.id, name: $0.name) }) }
@@ -198,7 +208,7 @@ extension AppStore {
     }
 
     /// Файлы снимков объекта, без повторов; удалённый снимок пропускаем.
-    private func photoFiles(_ ids: [UUID]) -> [URL] {
+    func photoFiles(_ ids: [UUID]) -> [URL] {
         var seen = Set<UUID>()
         return ids.filter { seen.insert($0).inserted }.compactMap { id in projectPhotos.first { $0.id == id } }.compactMap { projectPhotoURL($0) }
     }
@@ -239,9 +249,33 @@ extension AppStore {
 
     @discardableResult
     func signAct(_ act: RoomAcceptanceAct, by signer: ActSigner, png: Data) -> RoomAcceptanceAct {
-        var signed = act
-        updateWorks { signed = $0.sign(act, by: signer, png: png) }
+        var next = act
+        // Предложенную сумму не меняли — значит, с ней согласны: в подписанном акте она стоит числом.
+        if !next.isSigned, next.hold == nil { next.hold = suggestedHold(next) }
+        var signed = next
+        updateWorks { signed = $0.sign(next, by: signer, png: png) }
+        // Подписали оба — удержание встаёт в платёж само.
+        if signed.signedByBoth, let hold = signed.hold, hold > 0 { holdPayment(hold, act: signed) }
         return signed
+    }
+
+    /// Ближайший неоплаченный платёж мастера этого акта.
+    func actPayment(_ act: RoomAcceptanceAct) -> PaymentLine? {
+        paymentLines.filter(\.isOpen).first { !act.executor.isEmpty && ContractorKit.same($0.stage.payee, act.executor) }
+    }
+
+    /// Сколько предложить удержать: по открытым замечаниям акта и платежу; платежа нет — не выдумываем.
+    func suggestedHold(_ act: RoomAcceptanceAct) -> Double? {
+        guard let line = actPayment(act), let full = zip(paymentStages, PaymentStage.amounts(paymentStages, total: paymentContractSum)).first(where: { $0.0.id == line.stage.id })?.1 else { return nil }
+        let ids = Set(act.remarkIDs)
+        return ActHold.suggested(objectWorks.remarks.filter { ids.contains($0.id) }, payment: full)
+    }
+
+    private func holdPayment(_ sum: Double, act: RoomAcceptanceAct) {
+        guard let line = actPayment(act), let full = zip(paymentStages, PaymentStage.amounts(paymentStages, total: paymentContractSum)).first(where: { $0.0.id == line.stage.id })?.1, full > 0 else { return }
+        // Уже удержано больше — человек решил сам.
+        updatePayment(line.stage.id) { $0.hold = max($0.hold, min(100, sum / full * 100)) }
+        attachAct(act.id, to: line.stage.id)
     }
 
     /// Обновить неподписанный акт по нынешним проверкам и замечаниям — при любом входе в него.

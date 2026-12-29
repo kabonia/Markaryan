@@ -134,6 +134,8 @@ struct MaketRulerStrip: View {
     /// Что под чертой, пока тянут; отпустили — nil, а число уже в `value`.
     @Binding var live: Double?
     @State private var start: Double?
+    /// Палец на линейке. Гаснет и тогда, когда жест перебили прокрутка или звонок.
+    @GestureState private var held = false
 
     private var shown: Double { live ?? value }
 
@@ -149,7 +151,7 @@ struct MaketRulerStrip: View {
             context.fill(Path(roundedRect: CGRect(x: size.width / 2 - 1.5, y: 2, width: 3, height: size.height - 2), cornerRadius: 1.5), with: .color(Theme.fill))
         }
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 4).onChanged { drag in
+        .gesture(DragGesture(minimumDistance: 4).updating($held) { _, on, _ in on = true }.onChanged { drag in
             guard abs(drag.translation.width) > abs(drag.translation.height) || start != nil else { return }
             let from = start ?? value
             if start == nil { start = value }
@@ -162,6 +164,7 @@ struct MaketRulerStrip: View {
             start = nil
             withAnimation(.snappy(duration: 0.3)) { live = nil; value = end }
         })
+        .onChange(of: held) { _, on in if !on, start != nil { start = nil; live = nil } }
         .frame(height: 44)
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12), .init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
     }

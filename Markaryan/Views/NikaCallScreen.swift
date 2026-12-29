@@ -39,6 +39,7 @@ struct NikaCallScreen: View {
                 VStack(spacing: 0) {
                     orb(words)
                     says(words).padding(.top, 26)
+                    if model.stage.ask == nil { NikaMadeList(onSheet: true).padding(.top, 18) }
                     if !line.buttons.isEmpty { NikaAnswers(buttons: line.buttons, state: model.stage.ask?.state, onSheet: true).padding(.top, 20) }
                 }
                 .frame(maxWidth: .infinity, minHeight: max(0, tall - 1))
@@ -90,7 +91,7 @@ struct NikaCallScreen: View {
     // MARK: Середина
 
     /// Длинному ответу — место: шар поменьше.
-    private var orbSize: CGFloat { answer.map { $0.count > 90 } == true || type.isAccessibilitySize ? 112 : 172 }
+    private var orbSize: CGFloat { answer.map { $0.count > 90 } == true || type.isBig ? 112 : 172 }
 
     private func orb(_ words: (title: String, detail: String)) -> some View {
         Button { model.send(.bigOrb) } label: {

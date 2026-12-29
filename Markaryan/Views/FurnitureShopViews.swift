@@ -58,7 +58,7 @@ private struct FurnitureProductDraft: Equatable {
 }
 
 /// Подписи товара: «Ozon · 54 990 ₽ · 240 × 95 × 85 см».
-private enum FurnitureProductText {
+enum FurnitureProductText {
     static func detail(_ product: FurnitureProduct) -> String? {
         var parts: [String] = []
         if let store = product.store, !store.isEmpty { parts.append(store) }
@@ -347,7 +347,7 @@ struct FurnitureShopSheet: View {
 
     private var fitProblemText: String {
         guard let fit else { return "" }
-        var lines = fit.problems.prefix(3).map { $0.tr }
+        var lines = fit.problems.prefix(3).map(\.text)
         if fit.biggerThanRoom { lines.insert("Товар больше самой комнаты.".tr, at: 0) }
         return lines.joined(separator: "\n")
     }
@@ -374,7 +374,7 @@ struct FurnitureShopSheet: View {
         guard let value else { return }
         pickerItem = nil
         Task {
-            if let data = try? await value.loadTransferable(type: Data.self), let image = UIImage(data: data) { photo = image }
+            if let data = await value.seenByNika(), let image = UIImage(data: data) { photo = image }
         }
     }
 
@@ -537,7 +537,7 @@ private struct FurnitureFitRow: View {
                 Text("Товар больше самой комнаты.").font(.footnote).foregroundStyle(Theme.inkSecondary)
             }
             ForEach(Array(fit.problems.prefix(3)), id: \.self) { problem in
-                Text(problem.tr).font(.footnote).foregroundStyle(Theme.inkSecondary)
+                Text(problem.text).font(.footnote).foregroundStyle(Theme.inkSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -725,7 +725,7 @@ struct FurnitureShoppingListView: View {
         } footer: {
             if persist {
                 if !store.inObject {
-                    Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.")
+                    Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на вкладке «Объекты».")
                 }
             }
         }

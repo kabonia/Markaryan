@@ -206,16 +206,59 @@ var none = NikaTips()
 check(none.plan([tip], opened: now, now: now, calendar: moscow).isEmpty, "полезного нет — молчим")
 check(NikaTips.isDelivery("Приедет плитка") && NikaTips.isDelivery("Llega el azulejo") && NikaTips.isDelivery("瓷砖送货") && !NikaTips.isDelivery("Приёмка"), "доставка на всех языках")
 
-// Гарантия: за месяц до конца, короткая — за неделю; удалили — не напоминаем.
+// О гарантии не напоминаем, а стоящее от прежней версии — снимаем.
 var guarded = space(9, "Дом")
 guarded.works = ObjectWorks()
-guarded.works?.warranties = [Warranty(id: id(71), title: "Смеситель", start: at(10), months: 24), Warranty(id: id(72), title: "Лампа", start: at(10), months: 1)]
-let ends = ReminderPlan.warranties(guarded, calendar: moscow)
-same(ends.map(\.id), ["warranty-" + id(71).uuidString, "warranty-" + id(72).uuidString], "по одному на вещь")
-same(ends[1].date, moscow.date(from: DateComponents(year: moscow.component(.year, from: at(10)) + 1, month: 1, day: 3, hour: 11))!, "короткая — за неделю, в 11:00")
-check(ends[0].title.contains("Смеситель") && ends[0].link?.screen == .warranties && ends[0].kind == .tasks, "что кончается и куда вести")
-guarded.works?.warranties = []
-check(ReminderPlan.warranties(guarded, calendar: moscow).isEmpty, "нет гарантий — не о чем")
+guarded.works?.warranties = [Warranty(id: id(71), title: "Смеситель", start: at(10), months: 24)]
+check(ReminderPlan.build([ReminderObject(workspace: guarded)], now: now, calendar: moscow, isOn: { _ in true }).isEmpty && ReminderPlan.isOurs("warranty-" + id(71).uuidString), "гарантии молчат")
+
+// MARK: 8а. Высохло, срок по договору, погода
+
+do {
+    var site = space(70, "Дача")
+    var book = ObjectWorks()
+    // Залили 19‑го: семь суток сохнет, потом по графику ламинат.
+    var floor = WorkItem(title: "Наливной пол", start: at(18), end: at(19), status: .done, progress: 1)
+    floor.doneAt = at(19, 17)
+    book.schedule = [floor, WorkItem(title: "Ламинат", start: at(30), end: at(31))]
+    site.works = book
+    let dry = ReminderPlan.drying(site, name: nil, now: now, calendar: moscow)
+    same(dry.count, 1, "сохнет одно")
+    check(dry[0].date > now && moscow.component(.hour, from: dry[0].date) == TaskMoments.hour && dry[0].body.contains("Ламинат") && dry[0].body.contains("влажность"), "утром: что теперь можно и что проверить влажность")
+    check(ReminderPlan.drying(site, name: nil, now: at(20, 12, month: 12) + 60 * 86_400, calendar: moscow).isEmpty, "давно высохло — молчим")
+
+    var deal = WorkContract.sample(now: at(1), calendar: moscow)
+    deal.finish = at(21); deal.markSigned(on: at(1), copy: nil, now: at(1))
+    site.works?.contracts = [deal]
+    let terms = ReminderPlan.terms(site, now: now, calendar: moscow)
+    same(terms.map(\.date), [at(21, 10), at(22, 10)], "в день срока и на следующий, в десять")
+    check(terms.allSatisfy { $0.category == ReminderPlan.contractCategory && $0.info[ReminderPlan.contractKey] == deal.id.uuidString && $0.info[ReminderPlan.objectKey] == site.id.uuidString }, "кнопки знают договор и объект")
+    site.works?.contracts[0].held = 1000
+    check(ReminderPlan.terms(site, now: now, calendar: moscow).isEmpty, "удержали — уже решено")
+    let told = terms[0].info, shown = [ReminderObject(workspace: site)]
+    check(ReminderPlan.isOver(terms[0].id, info: told, shown), "удержали — пришедшее снимаем")
+    site.works?.contracts[0].held = nil
+    check(!ReminderPlan.isOver(terms[0].id, info: told, [ReminderObject(workspace: site)]) && ReminderPlan.isTerm(told[ReminderPlan.termKey], site.works?.contracts[0]), "срок прежний — кнопка живая")
+    site.works?.contracts[0].extend(by: 3, now: now, calendar: moscow)
+    check(ReminderPlan.isOver(terms[0].id, info: told, [ReminderObject(workspace: site)]) && !ReminderPlan.isTerm(told[ReminderPlan.termKey], site.works?.contracts[0]), "продлили — второй раз не продлеваем")
+
+    let advice = WorkWeather.Advice(work: id(72), title: "Крыша", bad: at(23), reason: .rain, to: at(25), days: 2)
+    let call = WeatherCall(advice, object: site.id, now: now, calendar: moscow)
+    same(call?.at, at(22, 18), "вечером накануне")
+    let note = call?.reminder { _ in "завтра" }
+    check(note?.title == "Завтра: дождь" && note?.category == WeatherCall.category && note?.info[WeatherCall.daysKey] == "2", "есть куда перенести — есть кнопка")
+    var stay = advice
+    stay.to = nil
+    check(WeatherCall(stay, object: site.id, now: now, calendar: moscow)?.reminder { _ in "завтра" }.category == nil, "хорошего дня нет — кнопки «Перенести» нет")
+    check(WeatherCall(advice, object: site.id, now: at(24), calendar: moscow) == nil, "день прошёл — молчим")
+    var roof = WorkItem(id: id(72), title: "Крыша", start: at(23), end: at(24))
+    check(WeatherCall.stands(advice.id, roof, calendar: moscow), "работа стоит на плохом дне")
+    site.works?.schedule = [roof]
+    check(!ReminderPlan.isOver(note?.id ?? "", info: note?.info ?? [:], [ReminderObject(workspace: site)]), "уведомление ещё нужно")
+    (roof.start, roof.end) = (at(25), at(26))
+    site.works?.schedule = [roof]
+    check(!WeatherCall.stands(advice.id, roof, calendar: moscow) && ReminderPlan.isOver(note?.id ?? "", info: note?.info ?? [:], [ReminderObject(workspace: site)]), "перенесли — кнопка второй раз не сдвинет")
+}
 
 // MARK: 9. Адреса советов
 
@@ -225,6 +268,35 @@ same(ResultAddress(to: .tasks, object: home.id).url.absoluteString, "smetapro://
 same(ResultAddress(url: ResultAddress(to: .tasks, object: home.id).url), ResultAddress(to: .tasks, object: home.id), "туда и обратно")
 same(ResultAddress(to: .shopping, object: home.id), ResultAddress(.shopping, object: home.id), "закупка — своим адресом")
 same(ResultAddress(target: .purchase, object: home.id), ResultAddress(.shopping, object: home.id), "и из «Ждут вас»")
-check(ResultAddress(.screen, id: "нет такого").screen == .tab(.home), "незнакомый экран — «Дом»")
+check(ResultAddress(.screen, id: "нет такого").screen == .tab(.objects), "незнакомый экран — «Объекты»")
+check(ResultAddress(.screen, id: "reports").screen == .reports, "отчёт за день — в «Отчёты»")
+
+// Утро: неделя вперёд, у каждого дня своя фраза.
+do {
+    let work = MorningBrief.Work(title: "Плитка", start: at(21), end: at(22))
+    let week = MorningCall.plan(now: now, calendar: moscow, brief: { day in
+        var brief = MorningBrief(now: day, calendar: moscow)
+        brief.works = [work]
+        return brief
+    })
+    check(week.count == 7 && week[0].title.hasPrefix("Доброе утро! Дел сегодня") && week[0].body == "Плитка." && week[3].title == "Доброе утро! Сегодня свободно", "утро говорит о своём дне: \(week.map(\.body))")
+    check(MorningCall.plan(now: now, calendar: moscow)[0].title == "Утро за 30 секунд", "объекта ещё нет — общая фраза")
+}
+// Лишнее: за три дня до конца возврата; деньги кончаются раньше ремонта — предупреждаем.
+do {
+    var list = ShoppingList(projectKey: home.id.uuidString, title: "Дом")
+    list.addCustom(name: "Плитка", unit: "уп", count: 10, price: 900, now: now)
+    list.setStatus(.bought, of: list.items[0].id, now: now)
+    check(ReminderPlan.returns(list, now: now, calendar: moscow).isEmpty, "ровно сколько нужно")
+    list.setLeftover(3, of: list.items[0].id)
+    let back = ReminderPlan.returns(list, now: now, calendar: moscow)
+    check(back.count == 1 && back[0].kind == .deliveries && back[0].title.contains("Плитка") && ReminderPlan.isOurs(back[0].id) && back[0].link?.object == home.id, "что осталось: \(back)")
+    var poor = home
+    poor.budgetItems = [ProjectBudgetItem(id: "a", title: "А", planned: 100_000, actual: 140_000), ProjectBudgetItem(id: "b", title: "Б", planned: 100_000, actual: 130_000), ProjectBudgetItem(id: "c", title: "Кухня", planned: 200_000)]
+    poor.money = ObjectMoney(spends: [SpendRecord(itemID: "a", amount: 140_000, date: now - 30 * 86_400), SpendRecord(itemID: "b", amount: 130_000, date: now - 86_400)])
+    let short = ReminderPlan.short(poor, cap: 400_000, now: now, calendar: moscow)
+    check(short?.kind == .payments && short.map { $0.date > now && ReminderPlan.isOurs($0.id) } == true && short?.link?.screen == .spending, "не хватит: \(String(describing: short))")
+    check(ReminderPlan.short(poor, cap: 900_000, now: now, calendar: moscow) == nil, "хватает — молчим")
+}
 
 print("Напоминания: \(passed) проверок")

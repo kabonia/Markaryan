@@ -11,6 +11,7 @@ struct NikaSettingsView: View {
     private let close: (() -> Void)?
 
     @ObservedObject private var memory = AssistantMemory.shared
+    @ObservedObject private var journal = AIActionLog.shared
     @ObservedObject private var voice = HumanVoice.shared
     @ObservedObject private var consent = AIConsent.shared
     @AppStorage(HumanVoice.voiceKey) private var gender = "female"
@@ -41,7 +42,7 @@ struct NikaSettingsView: View {
                     Haptics.success()
                 }
             } message: {
-                Text("Разговоры сотрутся тоже. Имя, голос и обращение останутся.")
+                Text("Сотрутся и разговоры, и журнал «Что сделала Ника». Имя, голос и обращение останутся.")
             }
             .onDisappear { trial.stop() }
     }
@@ -197,6 +198,8 @@ struct NikaSettingsView: View {
             .padding(.leading, 16)
             .padding(.trailing, 6)
             .softCard()
+        }
+        if !items.isEmpty || !journal.entries.isEmpty || !VoiceAssistantModel.shared.conversations.isEmpty {
             Button(role: .destructive) { confirmForget = true } label: {
                 Text(verbatim: String(format: "Стереть всё, что помнит %@".tr, memory.name))
                     .font(.cardTitle)

@@ -108,7 +108,10 @@ enum AIErrorText {
         if let kind = json?["disabled"] as? String { Task { @MainActor in AIFeatures.shared.markOff(kind) } }
         // Не хватает кредитов: сколько нужно и сколько есть — на языке приложения.
         if status == 402, let shortage = AIPaymentRefusal(data)?.shortage { return shortage }
-        return make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
+        let text = make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
+        // ИИ сегодня не справлялся уже несколько раз — сервер возвращает не всё: сказать сколько.
+        guard let back = json?["refundedCredits"] as? Int, let paid = json?["paidCredits"] as? Int, back < paid else { return text }
+        return text + " " + String(format: "Вернули кредитов: %lld из %lld.".tr, back, paid)
     }
 
     /// ИИ ответил, а читать на фото нечего (`code: empty`): вернул ли сервер кредиты. nil — ошибка другая.

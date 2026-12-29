@@ -222,7 +222,8 @@ export async function chat({ system, messages, maxTokens = 2000, onDelta, tier }
 
 /**
  * Structured answer: the JSON schema is enforced by the model; if a route rejects the schema, plain JSON is repaired.
- * `model` — the model the app picked (see modelOrder); `meta.model` receives the model that really answered.
+ * `model` — the model the app picked (see modelOrder); `meta.model` receives the model that really answered,
+ * `meta.truncated` — the answer hit the length limit: its tail is lost, although the repaired JSON looks whole.
  */
 export async function json({ system, messages, schema, name = 'result', maxTokens = 8000, model, meta, timeoutMs, effort = 'high', anyModel = false, tier, cachePrefix = 0 }) {
   const strictSystem = `${system}\n\nОтветь ТОЛЬКО одним JSON‑объектом по схеме, без текста вокруг.`;
@@ -248,6 +249,7 @@ export async function json({ system, messages, schema, name = 'result', maxToken
   if (!content) {
     throw new ApiError(502, choice?.finish_reason === 'length' ? 'ИИ не успел ответить полностью. Попробуйте ещё раз.' : 'ИИ ответил без данных. Попробуйте ещё раз.', { retryable: true });
   }
+  if (meta) meta.truncated = choice.finish_reason === 'length';
   return parseLooseJSON(content);
 }
 

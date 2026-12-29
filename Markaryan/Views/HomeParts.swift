@@ -33,7 +33,7 @@ extension AppFunction {
     }
 }
 
-/// Цена функции словами: чёрная метка «бесплатно», жёлтая «4 кредита»; точной ещё нет — серым «цена — перед запуском».
+/// Цена функции: чёрная метка «бесплатно», самоцвет с числом; точной ещё нет — серым «цена — перед запуском».
 /// Прайс не пришёл — ничего: «бесплатно» по ошибке не пишем.
 struct FunctionPriceTag: View {
     let item: AppFunction
@@ -69,7 +69,7 @@ struct TilePairs<Item: Identifiable, Tile: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let perRow = typeSize.isAccessibilitySize ? 1 : 2
+        let perRow = typeSize.isBig ? 1 : 2
         VStack(spacing: 14) {
             ForEach(Array(stride(from: 0, to: items.count, by: perRow)), id: \.self) { start in
                 row(Array(items[start..<min(start + perRow, items.count)]), perRow: perRow)
@@ -94,6 +94,8 @@ struct MaketRoomPicture: View {
     let planID: UUID
     /// Снимок 3D‑модели целиком, а не обрезанный по рамке: на большом месте видно всю комнату. Рендер всегда во всё место.
     var whole = false
+    /// Длинная сторона в точках экрана телефона: строке списка — маленькая.
+    var maxPixel = RenderThumbnails.maxPixel
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
@@ -143,12 +145,12 @@ struct MaketRoomPicture: View {
 
     private func load(_ plan: FloorPlan?) async {
         guard let plan else { return }
-        let url = store.roomPicture(plan)
+        let url = store.roomPicture(plan), maxPixel = maxPixel
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            url.flatMap { RenderThumbnails.thumbnail($0) }
+            url.flatMap { RenderThumbnails.thumbnail($0, maxPixel: maxPixel) }
         }.value
         if let ready { show(ready, model: false); return }
-        let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal)
+        let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal, maxPixel: maxPixel)
         if !Task.isCancelled, let made { show(made, model: true) }
     }
 

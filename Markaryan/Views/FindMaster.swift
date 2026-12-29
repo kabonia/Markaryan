@@ -3,8 +3,8 @@ import UIKit
 
 // MARK: - «Найти мастера»: свои и где искать нового
 //
-// Один вопрос сверху — есть свой мастер или нет. Есть — выбрать человека и отправить ему задание. Нет — кто нужен, потом
-// рядом на карте, на площадках и сравнение цен. Раньше эта кнопка звала Нику.
+// Сначала — что случилось: словами или снимком. Приложение поймёт, кто нужен, и покажет мастеров карточками: сначала своих, потом
+// проверенных в городе. Нет никого — рядом на карте, на площадках и сравнение цен.
 
 struct FindMasterView: View {
     @EnvironmentObject private var store: AppStore
@@ -17,6 +17,11 @@ struct FindMasterView: View {
     @State private var nearby = false
     @State private var adding: ContactDraft?
 
+    /// Что случилось — уйдёт мастеру вместе с просьбой приехать.
+    @State private var said = ""
+    @State private var catalog: [VerifiedContractor] = []
+    @State private var remote = false
+
     private enum Way: Hashable { case own, search }
 
     /// Кому и по какой работе открыть «Задание мастеру».
@@ -24,6 +29,7 @@ struct FindMasterView: View {
         let id = UUID()
         let trade: Trade
         var contact: CraftContact?
+        var title = ""
     }
 
     init() { CraftUI.prepare() }
@@ -35,6 +41,11 @@ struct FindMasterView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                TroubleCard { trade, words in
+                    tradeRaw = trade.rawValue
+                    said = words
+                    withAnimation(.snappy) { way = .search }
+                }
                 HStack(spacing: 10) {
                     choice(.own, "Есть мастер", "отправить задание", "person.crop.circle.badge.checkmark")
                     choice(.search, "Нет мастера", "найти рядом или на площадках", "magnifyingglass")
@@ -46,10 +57,15 @@ struct FindMasterView: View {
             .readableWidth()
         }
         .screenBackground()
-        .maketPinned { PrimaryButton(title: "Отправить задание", icon: "paperplane.fill") { task = MasterTask(trade: chosen == .own ? .general : trade) } }
+        .maketPinned { PrimaryButton(title: "Отправить задание", icon: "paperplane.fill") { task = MasterTask(trade: chosen == .own ? .general : trade, title: said) } }
         .pageTitle("Найти мастера")
         .helperScreen("Найти мастера")
-        .sheet(item: $task) { CallMasterSheet(scope: WorkScope(trade: $0.trade, title: "", lines: []), recipient: $0.contact) }
+        .sheet(item: $task) { CallMasterSheet(scope: WorkScope(trade: $0.trade, title: $0.title, lines: []), recipient: $0.contact) }
+        .sheet(isPresented: $remote) { RemoteShowSheet() }
+        .task(id: tradeRaw + (store.projectCityOrNil ?? "")) {
+            guard let city = store.projectCityOrNil else { catalog = []; return }
+            catalog = await TenderCenter.shared.directory(city: city, trade: trade == .general ? nil : trade.rawValue)
+        }
         .sheet(item: $adding) { ContactEditorView(contact: $0.contact, isNew: $0.isNew) }
         .navigationDestination(isPresented: $showBook) { ContactsBookView() }
         .navigationDestination(isPresented: $nearby) { PlaceStep { NearbyStoresView(query: trade.mapQuery) } }
@@ -108,15 +124,31 @@ struct FindMasterView: View {
 
     // MARK: Нет мастера
 
+    /// Свои с этой специальностью — первыми, за ними проверенные в городе.
+    private var deck: [MasterCard] {
+        let own = trade == .general ? [] : book.masters(for: trade).map { store.masterCard($0) }
+        let known = Set(own.compactMap { $0.phone.flatMap(PhoneRU.normalize) })
+        return own + catalog.map { AppStore.masterCard($0) }.filter { !($0.phone.flatMap(PhoneRU.normalize).map(known.contains) ?? false) }
+    }
+
+    /// Своему — задание с объёмами, новому — сообщение; номер нового сразу в книге, чтобы не потерялся.
+    private func call(_ card: MasterCard) {
+        if let contact = card.contact { task = MasterTask(trade: trade, contact: contact, title: said); return }
+        guard let master = card.catalog else { return }
+        let id = book.upsert(CraftContact(name: master.name, role: .master, trades: card.trades, phone: master.phone, company: master.company, source: "tender", sourceRef: master.id))
+        task = MasterTask(trade: trade, contact: book.contact(id), title: said)
+    }
+
     @ViewBuilder private var search: some View {
         SectionHeader("Кто нужен")
         MWChips(selection: $tradeRaw, items: Trade.workOrder.map { ($0.rawValue, $0.title.tr) })
+        if !deck.isEmpty { MasterDeck(cards: deck, call: call) }
         MaketActionGroup {
-            MaketActionRow(symbol: "mappin.and.ellipse", title: "Рядом на карте", detail: "позвонить или построить маршрут", clip: "house") { nearby = true }
+            MaketActionRow(symbol: "mappin.and.ellipse", title: "Рядом на карте", detail: "позвонить или построить маршрут", separator: true, clip: "house") { nearby = true }
+            MaketActionRow(symbol: "video", title: "Показать комнату по видео", detail: "мастер видит размеры и называет цену без выезда") { remote = true }
         }
         MasterSearchLinks(trade: trade)
-        if let city = store.projectCityOrNil {
-            VerifiedContractorsSection(city: city, trade: trade)
+        if store.projectCityOrNil != nil {
             PartnerOfferSection(category: NoMasterSection.partnerCategory(trade), summary: summary, showsEmptyState: false)
         }
         MaketActionGroup {

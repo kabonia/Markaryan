@@ -306,10 +306,18 @@ do {
     func own(_ list: [ScopedWork]) -> [String] { list.filter { $0.work.section == DocEstimateResult.ownTitle }.map(\.work.name) }
     let was = full.chosen(workspace)
     check(own(was.excluded) == ["Уборка"] && own(was.options) == ["Электрощит"], "строки со своим состоянием")
-    workspace.removeOwn(ids[0])
+    let gone = workspace.removeOwn(ids[0])
     let now = full.chosen(workspace)
     check(own(now.excluded) == ["Уборка"] && own(now.options) == ["Электрощит"] && now.result.sections.last?.title != DocEstimateResult.ownTitle, "первую убрали — у остальных всё по-прежнему")
     check(now.result.totals.typical.total < was.result.totals.typical.total - 12_000 + 0.01 && now.excluded.contains { $0.work.id == "4.1" }, "итог меньше на неё, выбор по смете цел")
+    // «Вернуть» через десять правок: возвращается одна строка, а свои цены и новые строки остаются.
+    if var later = gone.map({ _ in workspace }), let gone {
+        later.ownPrices = ["w|1.1|кладка": 5]
+        check(later.addOwn("Забор", sum: 90_000), "добавили ещё одну")
+        later.putBackOwn(gone); later.putBackOwn(gone)
+        check(later.ownLines.map(\.name) == ["Вывоз мусора", "Электрощит", "Уборка", "Забор"] && later.ownPrices.count == 1, "строка на своём месте, правки целы: \(later.ownLines.map(\.name))")
+        check(own(full.chosen(later).excluded) == ["Уборка"] && own(full.chosen(later).options) == ["Электрощит"], "и «не считаем» — у своих строк")
+    } else { check(false, "убранная строка не вернулась") }
     workspace.setOwn(ids[2], name: "Генеральная уборка", sum: 7000)
     check(own(full.chosen(workspace).excluded) == ["Генеральная уборка"] && workspace.ownLines[1].sum == 7000 && workspace.ownLines[1].id == ids[2], "переименовали — всё ещё «не считаем»")
     workspace.setOwn(ids[2], name: " ", sum: 7000)
@@ -375,6 +383,12 @@ do {
     var workspace = SmetaWorkspace()
     check(workspace.open(checks, for: full).count == checks.count && workspace.open(checks, for: guide).count == checks.count - 3, "в быстром расчёте о мелочах молчим")
     check(workspace.open(checks, for: guide).contains { $0.addition == "Гидроизоляция санузла" }, "о гидроизоляции — говорим")
+    // Добавили по подсказке и назвали по‑своему — о том же не напоминаем; строку убрали — подсказка вернулась.
+    check(workspace.addOwn("Waterproofing", sum: 9000, hint: "Гидроизоляция санузла"), "добавили по подсказке")
+    workspace.setOwn(workspace.ownLines[0].id, name: "Обмазка", sum: 9500)
+    check(!workspace.open(checks, for: full).contains { $0.addition == "Гидроизоляция санузла" }, "уже в смете")
+    workspace.removeOwn(workspace.ownLines[0].id)
+    check(workspace.open(checks, for: full).count == checks.count, "строку убрали — подсказка снова на месте")
     workspace.dismissedChecks = checks.filter { !$0.isConsumable }.map(\.id)
     check(workspace.open(checks, for: guide).isEmpty, "«Не нужно» — и там не показываем")
 }

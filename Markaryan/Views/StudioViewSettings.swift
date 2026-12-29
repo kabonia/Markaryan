@@ -225,6 +225,23 @@ struct StudioLightSheet: View {
     }
 }
 
+// MARK: - Фон студии
+
+/// «Чёрный» или «Светлый» — только у студии: остальное приложение остаётся в своём оформлении.
+struct StudioBackdropChoice: View {
+    @ObservedObject private var appearance = AppearanceCenter.shared
+
+    var body: some View {
+        let light = Binding(get: { appearance.studioIsLight }, set: { appearance.setStudio(light: $0) })
+        HStack(spacing: 12) {
+            Text("Фон студии").maketFont(17, .semibold).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+            PillSegmented(selection: light, segments: [PillSegment("Чёрный", value: false), PillSegment("Светлый", value: true)], style: .neutral).frame(width: 196)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 60)
+        .softCard(radius: 22)
+    }
+}
+
 // MARK: - Лист «Вид»: откуда смотрим, свет, что показывать, привязки, единицы («Ещё» → «Вид»)
 
 /// Один лист вместо трёх меню. Переключатели остаются на месте — включить можно сразу несколько, а план или 3D видны
@@ -233,7 +250,7 @@ struct StudioSettingsSheet: View {
     @ObservedObject var studio: ProStudioController
     @ObservedObject private var prefs = StudioPrefs.shared
     /// «Пол на чертеже»: цвета комнат по назначению или рисунок пола — тот же ключ, что читает план.
-    @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.colors
+    @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.usual
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -246,6 +263,7 @@ struct StudioSettingsSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                StudioBackdropChoice()
                 if rooms, studio.mode != .outside { angles }
                 if studio.mode == .inside, rooms { cameraRow(studio.cameraRig) }
                 if studio.mode == .outside, let twin = studio.twin { cameraRow(twin.cameraRig) }

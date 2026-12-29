@@ -7,7 +7,8 @@ import Foundation
 // данные приложения собирает последняя часть файла.
 
 struct NikaFacts: Equatable, Sendable {
-    struct Room: Equatable, Sendable { var name: String; var area = 0.0; var designed = false }
+    /// `look` — чем отделана: «стены — шалфей; пол — дуб»: по ней делают «как в спальне».
+    struct Room: Equatable, Sendable { var name: String; var area = 0.0; var designed = false; var look = "" }
     struct Job: Equatable, Sendable { var title: String; var due: Date?; var started = false }
     struct Work: Equatable, Sendable { var title: String; var place = ""; var start: Date; var end: Date; var done = false }
     struct Payment: Equatable, Sendable { var title: String; var amount = 0.0; var due: Date? }
@@ -99,7 +100,7 @@ extension NikaFacts {
         if stages > 0 { lines.append("Этапы: пройдено \(stagesDone) из \(stages)" + (nextStage.map { ", следующий — «\($0)»" } ?? "")) }
         if !rooms.isEmpty {
             let list = rooms.prefix(12).map { room in
-                room.name + (room.area > 0.5 && room.area.isFinite ? " \(Self.area(room.area)) м²" : "") + (room.designed ? " (дизайн готов)" : "")
+                room.name + (room.area > 0.5 && room.area.isFinite ? " \(Self.area(room.area)) м²" : "") + (room.look.isEmpty ? room.designed ? " (дизайн готов)" : "" : " (\(room.look))")
             }.joined(separator: ", ")
             let total = rooms.map(\.area).filter(\.isFinite).reduce(0, +)
             let whole = rooms.count > 1 && total > 0.5 ? ", всего \(Self.area(total)) м²" : ""
@@ -343,7 +344,11 @@ extension NikaFacts {
         stages = store.milestones.count
         stagesDone = store.milestones.filter(\.completed).count
         nextStage = store.milestones.first { !$0.completed }?.title
-        rooms = store.floorPlans.map { Room(name: name($0.name.tr), area: $0.area, designed: !$0.proposals.isEmpty) }
+        rooms = store.floorPlans.enumerated().map { index, plan in
+            // Отделка — у первых комнат: сводка не резиновая.
+            let look = index < 6 ? plan.chosenProposal.map { FinishLook($0).line { $0 } } ?? "" : ""
+            return Room(name: name(plan.name.tr), area: plan.area, designed: !plan.proposals.isEmpty, look: Self.flat(look, 70))
+        }
         calculations = store.calculations.sorted { $0.date > $1.date }.prefix(5).map { calc in
             let object = Self.flat(calc.object, 40)
             return calc.kind.title + (object.isEmpty ? "" : " — \(object)") + " (\(Self.day(calc.date)))"
@@ -405,6 +410,52 @@ extension NikaFacts {
         if let off = offline { head += "\n" + off }
         let facts = NikaFacts(store: store).summary(money: CalculationEngine.money, day: { $0.formatted(.dateTime.day().month(.abbreviated)) })
         return head + "\n" + AssistantLimits.clip(facts, AssistantLimits.app - head.count - 1)
+    }
+
+    /// Вещь, на которую человек смотрит: «сколько это стоит?», «когда это закончат?» — о ней. Из данных объекта, а не с картинки:
+    /// цена и срок — точные. Пусто — у этого экрана своей вещи нет, есть только надписи.
+    static func subject(_ place: AppPlace?, store: AppStore) -> String {
+        let money = { CalculationEngine.money($0) }
+        let day: (Date) -> String = { $0.formatted(.dateTime.day().month(.wide)) }
+        func room(_ id: UUID) -> [String] {
+            guard let plan = store.floorPlans.first(where: { $0.id == id }) else { return [] }
+            var lines = ["Комната «\(plan.name.tr)», \(NikaFacts.area(plan.area)) м²"]
+            if let design = plan.chosenProposal {
+                let look = FinishLook(design).line { $0 }
+                if !look.isEmpty { lines.append("Отделка: " + look) }
+                let things = design.furniture.prefix(12).map(\.name).filter { !$0.isEmpty }
+                if !things.isEmpty { lines.append("Мебель: " + things.joined(separator: ", ")) }
+            }
+            if let quote = store.roomQuote(id) {
+                lines.append("Ремонт этой комнаты по расчёту: \(money(quote.works.typical + quote.materials.typical)), от \(money(quote.works.low + quote.materials.low)) до \(money(quote.works.high + quote.materials.high))")
+                lines.append("Из них работы \(money(quote.works.typical)), материалы \(money(quote.materials.typical))")
+                if quote.furniture > 0 { lines.append("Мебель отдельно: \(money(quote.furniture))") }
+            }
+            return lines
+        }
+        let lines: [String]
+        switch place {
+        case .room(let id, _)?, .materialsRoom(let id)?, .priceRoom(let id)?, .drawingsRoom(let id)?, .networksRoom(let id)?, .studioRoom(let id)?: lines = room(id)
+        case .wall(let id, let index)?: lines = ["Стена " + MaketWalls.letter(index)] + room(id)
+        case .work(let id)?:
+            lines = store.objectWorks.schedule.first { $0.id == id }.map { work in
+                let who = work.assignee.isEmpty ? "" : ", делает \(work.assignee)"
+                return ["Работа графика «\(work.title)»" + (work.place.isEmpty ? "" : ", \(work.place)") + who, "Срок: \(day(work.start)) — \(day(work.end)), готово \(Int((work.status == .done ? 1 : work.progress) * 100)) %"]
+            } ?? []
+        case .remark(let id)?:
+            lines = store.objectWorks.remarks.first { $0.id == id }.map { ["Замечание №\($0.number) «\($0.title)»" + ($0.room.isEmpty ? "" : ", \($0.room)"), $0.due.map { "Исправить до \(day($0))" } ?? ""] } ?? []
+        case .task(let id)?:
+            lines = store.projectTasks.first { $0.id == id }.map { ["Задача «\($0.title)»", $0.dueDate.map { "Срок: \(day($0))" } ?? "Срока нет"] } ?? []
+        case .payment(let id)?:
+            lines = store.paymentLines.first { $0.id == id }.map { ["Платёж «\($0.stage.title)»: \(money($0.now))", $0.stage.due.map { "Срок: \(day($0))" } ?? "Срока нет"] } ?? []
+        case .savedEstimate(let id)?:
+            lines = DocEstimateCenter.shared.saved.first { $0.id == id }.map { ["Смета «\($0.title)»: \(money($0.total)), от \(day($0.date))"] } ?? []
+        case .estimate?, .price?:
+            lines = store.objectQuote().map { ["Ремонт всего объекта по расчёту: \(money($0.works.typical + $0.materials.typical)), от \(money($0.works.low + $0.materials.low)) до \(money($0.works.high + $0.materials.high))"] } ?? []
+        default: lines = []
+        }
+        let known = lines.filter { !$0.isEmpty }
+        return known.isEmpty ? "" : "Человек смотрит на: " + known.joined(separator: "\n")
     }
 
     /// Функции, которые сервер сейчас выключил, — для Ники и поддержки; nil — всё работает.

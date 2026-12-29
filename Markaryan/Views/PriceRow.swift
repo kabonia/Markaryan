@@ -76,7 +76,7 @@ struct PriceRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if stacked || typeSize.isAccessibilitySize {
+            if stacked || typeSize.isBig {
                 VStack(alignment: .leading, spacing: 6) { words; money }.frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 words.frame(maxWidth: .infinity, alignment: .leading)

@@ -15,6 +15,8 @@ struct RoomFacts: Equatable {
     var variants = 0
     /// Человек отметил у этапа «Дизайн»: уже сделан или не нужен — сами его не предлагаем.
     var skipsDesign = false
+    /// То же про этап «Смета»: не нужна или ремонт уже дальше.
+    var skipsEstimate = false
     /// В выбранном варианте есть мебель — можно рисовать картинки.
     var hasFurniture = false
     /// ИИ делает дизайн прямо сейчас: платную кнопку не показываем — второй раз не заплатят.
@@ -52,7 +54,7 @@ struct RoomFacts: Equatable {
     var progress: Double {
         if act == .signed { return 1 }
         // Работы идут — размеры, дизайн и смета позади, даже если их делали не здесь.
-        let before: Double = worksStarted ? 3 : 1 + (variants > 0 || skipsDesign ? 1 : 0) + (hasEstimate ? 1 : 0)
+        let before: Double = worksStarted ? 3 : 1 + (variants > 0 || skipsDesign ? 1 : 0) + (hasEstimate || skipsEstimate ? 1 : 0)
         let share = tasks > 0 ? Double(tasksDone) / Double(tasks) : 0
         return min(before + share * 2, 5) / 6
     }
@@ -85,7 +87,7 @@ enum RoomStep: Equatable {
         guard f.worksStarted else {
             if f.designing { return .waitDesign }
             if f.variants == 0, !f.skipsDesign { return .design }
-            if !f.hasEstimate { return .estimate }
+            if !f.hasEstimate, !f.skipsEstimate { return .estimate }
             if f.tasks == 0 { return .addWork }
             // Снимок «до ремонта» потом не сделать — он раньше начала работ.
             return f.photos == 0 ? .photo(before: true) : .startWork
@@ -111,6 +113,9 @@ enum RoomStep: Equatable {
         case .addWork, .startWork, .checkRemarks, .sendRemarks, .openRemarks, .accept, .signAct, .accepted: return .works
         }
     }
+
+    /// Куда ведёт этот шаг: смета у объекта одна, остальное живёт в комнате.
+    func place(_ room: UUID) -> AppPlace { self == .estimate ? .estimate : .room(room, tab) }
 
     /// Надпись кнопки на первой вкладке — целой фразой: «Дальше: сделать дизайн».
     var button: String {
@@ -146,6 +151,14 @@ enum RoomStep: Equatable {
         case .signAct: return "Осталось подписать"
         case .accepted: return "Комната готова"
         }
+    }
+
+    /// То же по фактам: пропущенный этап готовым не называем.
+    static func state(_ f: RoomFacts) -> String {
+        let step = next(f)
+        guard step == .estimate || step == .addWork else { return step.state }
+        if step == .addWork, f.hasEstimate { return step.state }
+        return f.variants == 0 ? "Комната снята" : "Дизайн готов"
     }
 
     /// То же дело, что `button`, но коротко: рядом уже сказано, что с комнатой.
@@ -194,6 +207,45 @@ enum RoomStep: Equatable {
         default: return short
         }
     }
+
+    /// В «Объектах» рядом с именем комнаты: что осталось. Русский ключ.
+    var left: String {
+        switch self {
+        case .waitDesign: return "делаем дизайн"
+        case .design: return "осталось выбрать стиль"
+        case .estimate: return "осталось узнать цену"
+        case .addWork: return "осталось записать работы"
+        case .startWork: return "работы не начаты"
+        case .photo(let before): return before ? "осталось снять фото до ремонта" : "идут работы"
+        case .checkRemarks: return "мастер исправил, проверьте"
+        case .sendRemarks: return "замечания ещё не у мастера"
+        case .openRemarks: return "мастер исправляет"
+        case .accept: return "работы сделаны"
+        case .signAct: return "осталось подписать акт"
+        case .accepted: return "ремонт принят"
+        }
+    }
+
+    /// Там же справа жёлтым — одно дело, одним‑двумя словами. Русский ключ.
+    var action: String {
+        switch self {
+        case .waitDesign, .openRemarks, .accepted: return "Открыть"
+        case .design: return "Выбрать"
+        case .estimate: return "Посчитать"
+        case .addWork: return "Добавить"
+        case .startWork: return "Начать"
+        case .photo: return "Снять фото"
+        case .checkRemarks: return "Проверить"
+        case .sendRemarks: return "Отправить"
+        case .accept: return "Принять"
+        case .signAct: return "Подписать"
+        }
+    }
+
+    var isFinished: Bool { self == .accepted }
+
+    /// С этой комнаты продолжают: у неё есть своё дело. «Записать работы» — дело всего объекта: закупка и график.
+    var leads: Bool { !isFinished && self != .addWork }
 
     /// Стоит кредитов: цену показать прямо на кнопке.
     var isPaid: Bool { self == .design }
@@ -404,6 +456,7 @@ enum RoomTasks {
             ids = Set(rooms.map(\.id))
         }
 
+        var all: Set<UUID> { ids }
         func contains(_ id: UUID) -> Bool { ids.contains(id) }
 
         /// Комнаты, названные в тексте. «Спальня 2» — это не заодно и «Спальня»: слова, занятые более длинным названием

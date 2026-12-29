@@ -190,29 +190,26 @@ private struct MainAppView: View {
     @AppStorage(FirstRun.doneKey) private var onboardingCompleted = false
     /// Какое знакомство прошли; у обновившихся прежнее засчитывается, заново не показываем.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
-    @AppStorage(FirstRun.movedHintKey) private var movedHintSeen = false
     private static let gate = UUID()
 
-    /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
-    private var used: Bool { !store.calculations.isEmpty || !store.projectWorkspaces.allSatisfy(\.isBlank) }
-    private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
+    private var onboarding: Bool { Self.greets(store, done: onboardingCompleted) }
+
+    /// В объектах уже что‑то есть — приложением пользовались, а отметки нет: данные приехали из копии iCloud.
+    static func greets(_ store: AppStore, done: Bool) -> Bool {
+        FirstRun.shows(done: done, used: !store.calculations.isEmpty || !store.projectWorkspaces.allSatisfy(\.isBlank))
+    }
 
     private func finishOnboarding() {
         onboardingCompleted = true
         onboardingVersion = LaunchGateView.onboardingCurrent
-    }
-    /// Новичок прошёл знакомство: «Ваши объекты теперь здесь» — не ему, у него ничего не переезжало.
-    private func greeted() {
-        movedHintSeen = true
-        finishOnboarding()
     }
 
     /// Знакомство — только новичкам. Экскурсию «Что где» следом не предлагаем: человек выбрал, с чего начать; она — в «Помощи».
     var body: some View {
         RootView()
             .fullScreenCover(isPresented: Binding(get: { onboarding },
-                                                  set: { if !$0 { greeted() } })) {
-                MaketOnboardingView { greeted() }.environmentObject(store)
+                                                  set: { if !$0 { finishOnboarding() } })) {
+                MaketOnboardingView { finishOnboarding() }.environmentObject(store)
             }
             // Идёт знакомство — ссылка или Siri откроются после него.
             .onChange(of: onboarding, initial: true) { _, on in AppNavigator.shared.hold(Self.gate, on) }
@@ -298,9 +295,10 @@ struct LaunchGateView: View {
         await splash.loaded()
         QAPerf.mark("app_opens")
         AppLaunch.done = true
-        let fade = 0.35
+        let fade = 0.35, greets = MainAppView.greets(store, done: UserDefaults.standard.bool(forKey: FirstRun.doneKey))
         withAnimation(.easeInOut(duration: fade)) { opensApp = true }
-        cover?.lift(fade)
+        // Новичку дом с заставки остаётся на экране входа; коснулись раньше — дом ещё не сложен.
+        cover?.lift(fade, opening: !greets && !splash.still && !splash.tapped)
         #if DEBUG
         // Съёмка (tools/mac-shots.sh) ждёт этот файл, а не секунды вслепую: на загруженной машине заставка стоит дольше.
         if ScreenshotRoute.current != nil, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
@@ -377,7 +375,7 @@ struct RootView: View {
     /// Узкий экран (iPhone, iPad в Slide Over): своя плавающая панель вместо системной.
     private var compact: Bool { sizeClass != .regular }
 
-    /// Страница TabView. Номер, для которого страницы нет, — «Дом»: пустого экрана не бывает. На iPhone касания приносит
+    /// Страница TabView. Номер, для которого страницы нет, — «Главная»: пустого экрана не бывает. На iPhone касания приносит
     /// своя панель; ту же вкладку, которую система повторит сама, не считаем вторым касанием — иначе экран закрылся бы.
     private var pageNumber: Binding<Int> {
         Binding(get: { AppTab.page(store.tab, last: nav.last, compact: compact).rawValue },
@@ -392,7 +390,7 @@ struct RootView: View {
         if #available(iOS 18.0, *) {
             TabView(selection: pageNumber) {
                 Tab(AppTab.home.name, systemImage: "house.fill", value: 0) { stack(.home) { HomeRootView().tabRoot(.home) } }
-                Tab(AppTab.design.name, systemImage: "paintbrush.pointed.fill", value: 2) { stack(.design) { DesignRootView().tabRoot(.design) } }
+                Tab(AppTab.objects.name, systemImage: "square.grid.2x2.fill", value: 5) { stack(.objects) { ObjectsTabView().tabRoot(.objects) } }
                 Tab(AppTab.money.name, systemImage: "rublesign.circle.fill", value: 1) { stack(.money) { MoneyHubView().tabRoot(.money) } }
                 Tab(AppTab.works.name, systemImage: "hammer.fill", value: 3) { stack(.works) { WorksTabView().tabRoot(.works) } }
                 Tab(AppTab.search.name, systemImage: "magnifyingglass", value: 6) { stack(.search) { AppSearchView() } }
@@ -405,7 +403,7 @@ struct RootView: View {
         } else {
             TabView(selection: pageNumber) {
                 stack(.home) { HomeRootView().tabRoot(.home) }.tabItem { Label(AppTab.home.name, systemImage: "house.fill") }.tag(0)
-                stack(.design) { DesignRootView().tabRoot(.design) }.tabItem { Label(AppTab.design.name, systemImage: "paintbrush.pointed.fill") }.tag(2)
+                stack(.objects) { ObjectsTabView().tabRoot(.objects) }.tabItem { Label(AppTab.objects.name, systemImage: "square.grid.2x2.fill") }.tag(5)
                 stack(.money) { MoneyHubView().tabRoot(.money) }.tabItem { Label(AppTab.money.name, systemImage: "rublesign.circle.fill") }.tag(1)
                 stack(.works) { WorksTabView().tabRoot(.works) }.tabItem { Label(AppTab.works.name, systemImage: "hammer.fill") }.tag(3)
                 stack(.search) { AppSearchView() }.tabItem { Label(AppTab.search.name, systemImage: "magnifyingglass") }.tag(6)
@@ -450,6 +448,7 @@ struct RootView: View {
         shell
         .sheet(item: $nav.window) { _ in AppWindow(rail: nav.windowRail) }
         .modifier(WalkPresentations())
+        .modifier(ExamplePresentation())
         .sheet(isPresented: $store.showRegionPicker) { RegionPickerView() }
         .sheet(isPresented: $helper.isOpen) { SupportAssistantView().presentationDragIndicator(.visible) }
         .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact).modifier(AboveNika()) }
@@ -462,7 +461,7 @@ struct RootView: View {
             AssistantOverlay.shared.install()
             // Сообщения и «Удалено · Отменить» — своим окном: видны и над студией, и над любым листом.
             NoticeWindow.shared.install()
-            TaskCenter.shared.openKind = { kind in nav.go(kind == "smeta" ? .estimate : .tab(.design)) }
+            TaskCenter.shared.openKind = { kind in nav.go(kind == "smeta" ? .estimate : .pictures) }
             AppLaunch.built = true
         }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
@@ -484,11 +483,25 @@ struct RootView: View {
         if compact {
             VStack(spacing: 0) {
                 Spacer(minLength: 0).allowsHitTesting(false)
-                FloatingTabBar(current: nav.page) { nav.tap($0) }
+                SceneTabBar(current: nav.page) { nav.tap($0) }
                     .background(ScreenFrameReader { FloatingTabBarState.shared.setBarTop($0.minY) })
             }
+            // iPad: окно стало широким, панели больше нет — и места под неё тоже.
+            .onDisappear { FloatingTabBarState.shared.setBarTop(nil) }
             .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
+    }
+}
+
+/// Вкладки. Над тёмной сценой «Главной» они тёмные и в светлой теме.
+private struct SceneTabBar: View {
+    let current: AppTab
+    let tap: (AppTab) -> Void
+    @ObservedObject private var photo = HeaderPhoto.shared
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        FloatingTabBar(current: current, tap: tap).environment(\.colorScheme, photo.tabs.contains(current) ? .dark : scheme)
     }
 }
 
@@ -499,11 +512,20 @@ private struct WalkPresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(item: $nav.walk) { walk in
-                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
+                if let id = walk.together { WalkJoinView(id: id) } else if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
             }
             .sheet(item: $nav.note) { kind in
                 LauncherNoteSheet(kind: kind, onOpen: { nav.open($0) }, onContinue: { nav.watchDemo(kind) })
             }
+    }
+}
+
+/// Функция на «Доме в соснах» — во весь экран поверх вкладок.
+private struct ExamplePresentation: ViewModifier {
+    @ObservedObject private var example = ExampleHouse.shared
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(item: Binding(get: { example.run }, set: { if $0 == nil { example.leave() } })) { ExampleStage(run: $0) }
     }
 }
 

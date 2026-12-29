@@ -6,21 +6,30 @@ import AudioToolbox
 // слушает «дальше», «назад», «повтори», «таймер». Без микрофона всё то же кнопками. Шаги и слова — Core/HandsFree.swift.
 
 struct HandsFreeView: View {
-    @State private var run: HandsFreeRun?
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var center = HandsFreeCenter.shared
+    @State private var open = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Телефон прочитает шаги вслух и сам засечёт время. Говорите «дальше», «назад» или «повтори».").font(.body).foregroundStyle(Theme.muted)
+                Text("Телефон читает шаги вслух и сам засекает время. Скажите «дальше» или спросите: «какой шов?», «сколько осталось?».").font(.body).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                if let run = center.run {
+                    MaketActionGroup {
+                        MaketActionRow(symbol: "play.fill", title: String(format: "Продолжить: %@".tr, run.guide.title.tr), detail: String(format: "Шаг %1$lld из %2$lld".tr, run.index + 1, run.guide.steps.count)) { open = true }
+                    }
+                }
                 MaketActionGroup {
                     ForEach(HandsFree.all) { guide in
                         MaketActionRow(symbol: "hand.raised", title: guide.title, detail: guide.note, separator: guide.id != HandsFree.all.last?.id, clip: guide.clip) {
-                            run = HandsFreeRun(guide)
+                            start(guide)
                         }
                     }
                 }
                 Text("Сколько воды и сколько ждать, у каждого материала своё: верьте мешку и банке.").captionStyle().fixedSize(horizontal: false, vertical: true)
+                Label("Заблокируйте iPhone — таймер и «Дальше» придут на Apple Watch уведомлением", systemImage: "applewatch").font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 92)
             .readableWidth(720)
@@ -29,17 +38,24 @@ struct HandsFreeView: View {
         .screenBackground()
         .pageTitle("Руки заняты")
         .helperScreen("Руки заняты")
-        .fullScreenCover(item: $run) { HandsFreeSteps(run: $0) }
+        .fullScreenCover(isPresented: $open) { if let run = center.run { HandsFreeSteps(run: run) } }
+        // Дело закончили кнопкой на закрытом экране.
+        .onChange(of: center.run == nil) { _, over in if over { open = false } }
         #if DEBUG
-        .onAppear { if HomeDemo.sheet == "hands" { HomeDemo.sheet = nil; run = HandsFreeRun(HandsFree.all[0]) } }
+        .onAppear { if HomeDemo.sheet == "hands" { HomeDemo.sheet = nil; start(HandsFree.all[0]) } }
         #endif
+    }
+
+    private func start(_ guide: HandsFree.Guide) {
+        center.start(guide, facts: store.handsFreeFacts)
+        open = true
     }
 }
 
-extension HandsFreeRun: Identifiable { var id: String { guide.id } }
-
 private struct HandsFreeSteps: View {
+    /// Последний показанный шаг: дело закончилось — экран закрывается, а не мигает пустым.
     @State var run: HandsFreeRun
+    @ObservedObject private var center = HandsFreeCenter.shared
     @StateObject private var ear = VoiceCommandRecognizer()
     @ObservedObject private var voice = HumanVoice.shared
     @Environment(\.dismiss) private var dismiss
@@ -49,10 +65,13 @@ private struct HandsFreeSteps: View {
     /// Читаем шаг: меняется — прошлое чтение обрывается.
     @State private var reading = 0
     @State private var deaf = false
+    /// Ответ на вопрос — и словами на экране.
+    @State private var answer = ""
+    @State private var listening: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CircleGlassButton("xmark", label: "Закрыть") { dismiss() }.padding(.horizontal, 16).padding(.top, 8)
+            CircleGlassButton("xmark", label: "Закрыть") { center.stop(); dismiss() }.padding(.horizontal, 16).padding(.top, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(verbatim: String(format: "%lld из %lld".tr, run.index + 1, run.guide.steps.count)).font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
@@ -60,6 +79,10 @@ private struct HandsFreeSteps: View {
                         .accessibilityAddTraits(.isHeader)
                     Text(run.step.text.tr).maketFont(25, .regular, relativeTo: .title2).tracking(-0.4).foregroundStyle(Theme.inkSecondary)
                     if run.step.seconds != nil { clock }
+                    if !answer.isEmpty {
+                        Text(verbatim: answer).font(.title3.weight(.medium)).foregroundStyle(Theme.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,12 +100,16 @@ private struct HandsFreeSteps: View {
         .readableWidth(720)
         .screenBackground()
         .helperScreen("Руки заняты")
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; ear.stop(); voice.stop() }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true; center.onScreen = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; center.onScreen = false; ear.stop(); voice.stop() }
         .task(id: "\(run.index)-\(reading)") { await read() }
         .task(id: "\(voice.isSpeaking)-\(ear.listening)-\(deaf)-\(phase == .active)") { await listen() }
         .onChange(of: ear.text) { _, text in hear(text) }
-        .onChange(of: run.finished) { _, done in if done { Haptics.success(); dismiss() } }
+        .onChange(of: center.run) { _, now in
+            guard let now else { Haptics.success(); dismiss(); return }
+            if now.index != run.index { answer = "" }
+            withAnimation(.easeInOut(duration: 0.25)) { run = now }
+        }
     }
 
     private var clock: some View {
@@ -104,7 +131,7 @@ private struct HandsFreeSteps: View {
     private var hint: some View {
         HStack(spacing: 14) {
             NikaRing(size: 62, line: 0, big: true).accessibilityHidden(true)
-            Text(ear.problem.map { LocalizedStringKey($0) } ?? (deaf ? "Микрофон выключен: листайте кнопками" : "Скажите «дальше», «назад» или «повтори»"))
+            Text((deaf ? ear.problem : nil).map { LocalizedStringKey($0) } ?? (deaf ? "Микрофон выключен: листайте кнопками" : "Скажите «дальше» или спросите: «сколько осталось?»"))
                 .font(.headline.weight(.medium)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             CircleGlassButton(deaf ? "mic.slash.fill" : "mic.fill", label: deaf ? "Включить микрофон" : "Выключить микрофон", size: 48) { deaf.toggle(); if deaf { ear.stop() } }
@@ -116,7 +143,9 @@ private struct HandsFreeSteps: View {
         Haptics.tap()
         voice.stop()
         if command == .again { reading += 1; return }
-        withAnimation(.easeInOut(duration: 0.25)) { _ = run.apply(command) }
+        // Часы засекли: чтобы вздрогнули и закрытый iPhone, и Apple Watch, нужны уведомления.
+        if command == .timer { TaskReminders.askIfNeeded() }
+        center.act(command)
     }
 
     /// Микрофон молчит, пока говорим.
@@ -137,18 +166,36 @@ private struct HandsFreeSteps: View {
     }
 
     private func hear(_ text: String) {
+        listening?.cancel()
         guard text.count > heard else { heard = min(heard, text.count); return }
         let fresh = String(text.dropFirst(heard))
-        guard let command = HandsFree.command(fresh) else { return }
-        heard = text.count
-        act(command)
+        // «Что дальше» — вопрос, а не «дальше»: вопрос дослушиваем, команду делаем сразу.
+        if HandsFree.question(fresh) == nil, !HandsFree.isAsking(fresh), let command = HandsFree.command(fresh) {
+            heard = text.count
+            act(command)
+            return
+        }
+        listening = Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            let question = HandsFree.question(fresh)
+            guard question != nil || HandsFree.isAsking(fresh) else { return }
+            heard = text.count
+            await say(question.map { HandsFree.answer($0, run, facts: center.facts) { $0.tr } } ?? "Этого не знаю. Скажите «дальше» или «повтори».".tr)
+        }
+    }
+
+    private func say(_ words: String) async {
+        withAnimation(.snappy) { answer = words }
+        ear.stop()
+        await voice.say(words)
     }
 
     private func ring(_ now: Date) {
-        guard run.rings(now: now) else { return }
+        guard center.rings(now: now) else { return }
         Haptics.success()
         AudioServicesPlayAlertSound(1005)
         ear.stop()
-        Task { await voice.say("Время вышло.".tr) }
+        Task { await voice.say("Время вышло.".tr + " " + (run.isLast ? "" : "Скажите «дальше».".tr)) }
     }
 }

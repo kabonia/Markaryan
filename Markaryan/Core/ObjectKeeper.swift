@@ -15,13 +15,19 @@ import SwiftUI
     @Published private(set) var trouble: String?
     /// Объектов аккаунта, которых здесь ещё нет.
     @Published private(set) var missing = 0
+    /// Объектов, чьи копии удалили на другом телефоне: в аккаунте их больше нет.
+    @Published private(set) var dropped = 0
 
     private var marks: [String: AccountObjects.Mark] {
         didSet { if marks != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(marks), forKey: Self.marksKey) } }
     }
     private var remote: [AccountObjects.Remote] = []
+    /// Копии удалённых объектов, которые ждали закрытия, пока шёл список.
+    private var closing = Set<String>()
     private var pending: Task<Void, Never>?
     private var looked = Date.distantPast
+    /// Пока шёл обмен, просили ещё раз: последней правки он мог не застать.
+    private var again = false
 
     private init() {
         marks = UserDefaults.standard.data(forKey: Self.marksKey).flatMap { try? JSONDecoder().decode([String: AccountObjects.Mark].self, from: $0) } ?? [:]
@@ -31,14 +37,32 @@ import SwiftUI
 
     // MARK: Когда
 
-    /// Открыли приложение. Не чаще раза в минуту.
+    /// Открыли приложение. Не чаще раза в минуту. `force` — отправить и последнюю правку: обмен уже идёт — следом ещё один.
     func refresh(_ store: AppStore, force: Bool = false) async {
-        guard on, !working, force || Date().timeIntervalSince(looked) > 60 else { return }
-        looked = Date()
+        guard on, force || Date().timeIntervalSince(looked) > 60 else { return }
+        if working {
+            again = again || force
+            while working, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+            return
+        }
         working = true
         defer { working = false }
+        repeat {
+            again = false
+            await pass(store)
+        } while again && on
+    }
+
+    private func pass(_ store: AppStore) async {
+        looked = Date()
         guard await look(store) else { return }
-        let steps = AccountObjects.steps(remote: remote, local: locals(store, prints: true), marks: marks)
+        // Копий нет ни одной: так сервер отвечает и гостю — вдруг из аккаунта вышли на другом телефоне.
+        if remote.isEmpty, !marks.isEmpty, await !LoginCenter.shared.trustsGone() { return }
+        let here = Set(store.objects.map(\.id).filter { !MaketObjectArchive.shared.isTrashed($0) })
+        if await ObjectAccessCenter.shared.spare(Set(remote.filter { $0.object.map(here.contains) == true }.map(\.code))) {
+            guard await look(store) else { return }
+        }
+        let steps = AccountObjects.steps(remote: remote, local: await printed(store), marks: marks, closing: closing)
         var failed = false, added: [UUID] = []
         for step in steps {
             guard on else { return }
@@ -53,11 +77,22 @@ import SwiftUI
                 failed = true
                 trouble = error.message
                 if error.refusal == .busy { break }
-            } catch { failed = true }
+            } catch {
+                failed = true
+                trouble = error.localizedDescription
+            }
         }
         if !failed { trouble = nil; syncedAt = Date() }
-        missing = AccountObjects.missing(remote: remote, local: locals(store, prints: false))
-        if let first = added.first { store.show(accountObject: first) }
+        missing = AccountObjects.missing(remote: remote, local: locals(store), closing: closing)
+        dropped = here.filter { marks[$0.uuidString]?.gone == true }.count
+        // Законченное и убранное открывать первым незачем.
+        if let first = added.first(where: { !MaketObjectArchive.shared.contains($0) }) ?? added.first { store.show(accountObject: first) }
+    }
+
+    /// Удалённое на другом телефоне снова хранить в аккаунте.
+    func keepDropped(_ store: AppStore) {
+        marks = marks.filter { !$0.value.gone }
+        Task { await refresh(store, force: true) }
     }
 
     /// Поправили объект: отправить, когда человек остановится.
@@ -78,7 +113,6 @@ import SwiftUI
         guard hasWork else { return }
         pending?.cancel()
         pending = nil
-        for _ in 0..<40 where working { try? await Task.sleep(for: .milliseconds(500)) }
         await refresh(store, force: true)
     }
 
@@ -98,6 +132,7 @@ import SwiftUI
         marks = [:]
         remote = []
         missing = 0
+        dropped = 0
         syncedAt = nil
         trouble = nil
         looked = .distantPast
@@ -125,33 +160,56 @@ import SwiftUI
 
     // MARK: Что
 
-    private func locals(_ store: AppStore, prints: Bool) -> [AccountObjects.Local] {
+    private func locals(_ store: AppStore) -> [AccountObjects.Local] {
         store.objects.map { object in
-            let shared = ObjectSync.code(object.id) != nil, blank = store.isSpare(object)
-            let print = prints && !shared && !blank ? store.workspaceSnapshot(object.id).flatMap { try? Self.packed($0).print } ?? "" : ""
-            return AccountObjects.Local(id: object.id, shared: shared, blank: blank, removed: MaketObjectArchive.shared.isTrashed(object.id), print: print)
+            AccountObjects.Local(id: object.id, shared: ObjectSync.code(object.id) != nil, blank: store.isSpare(object), removed: MaketObjectArchive.shared.isTrashed(object.id))
         }
+    }
+
+    /// То же с отпечатками: каждый объект кодируется целиком, поэтому по одному и не на главном потоке (`packed`).
+    private func printed(_ store: AppStore) async -> [AccountObjects.Local] {
+        var list = locals(store)
+        for index in list.indices where !list[index].shared && !list[index].blank {
+            guard let object = store.workspaceSnapshot(list[index].id) else { continue }
+            list[index].print = (try? await Self.packed(object).print) ?? ""
+        }
+        return list
     }
 
     /// Что лежит в аккаунте. false — сервер не ответил.
     @discardableResult
     func look(_ store: AppStore) async -> Bool {
         do {
+            let center = ObjectAccessCenter.shared, waiting = center.closingCodes
             let json = try await ObjectSync.request("v1/login/objects", method: "GET")
             let list = try JSONSerialization.data(withJSONObject: json["objects"] ?? [])
             remote = try JSONDecoder().decode([AccountObjects.Remote].self, from: list)
-            missing = AccountObjects.missing(remote: remote, local: locals(store, prints: false))
+            closing = waiting.union(center.closingCodes)
+            missing = AccountObjects.missing(remote: remote, local: locals(store), closing: closing)
             return true
         } catch {
-            trouble = (error as? ObjectRefusal)?.message
+            trouble = (error as? ObjectRefusal)?.refusal == .busy ? "Сохраним, как только появится связь.".tr : (error as? ObjectRefusal)?.message ?? "Сервер не ответил.".tr
             return false
         }
     }
 
-    private static func packed(_ object: ProjectWorkspace) throws -> (json: Any, print: String) {
-        let json = try ObjectSync.payload(object)
+    /// Своя копия: то же, что уходит по коду, и отметка «в архиве» — другим людям она ни к чему.
+    private static func packed(_ object: ProjectWorkspace) async throws -> (json: Any, print: String) {
+        var json = try await ObjectSync.payload(object)
+        if var body = json as? [String: Any], let mark = MaketObjectArchive.shared.mark(object.id) {
+            body[AccountObjects.Shelf.key] = mark.json
+            json = body
+        }
+        return (json, try await print(json))
+    }
+
+    nonisolated private static func print(_ json: Any) async throws -> String {
         let data = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
-        return (json, SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined())
+        return SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func learnArchive(_ id: UUID, _ workspace: Any?) {
+        MaketObjectArchive.shared.learn(id, AccountObjects.Shelf(json: (workspace as? [String: Any])?[AccountObjects.Shelf.key]))
     }
 
     private func add(_ item: AccountObjects.Remote, _ store: AppStore) async throws -> UUID? {
@@ -160,19 +218,21 @@ import SwiftUI
             return item.object
         }
         let json = try await ObjectSync.request("v1/objects/\(item.code)", method: "GET")
-        guard let object = ObjectSync.decode(json["workspace"]) else { throw ClaudeError.badResponse }
+        guard let object = await ObjectSync.decode(json["workspace"]) else { throw ObjectRefusal(refusal: .other, message: ObjectSync.unreadable) }
         store.replaceWorkspace(object)
+        Self.learnArchive(object.id, json["workspace"])
+        ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: object.id)
         let saved = store.workspaceSnapshot(object.id) ?? object
-        marks[object.id.uuidString] = .init(code: item.code, version: json["version"] as? Int ?? item.version, print: (try? Self.packed(saved).print) ?? "")
+        marks[object.id.uuidString] = .init(code: item.code, version: json["version"] as? Int ?? item.version, print: (try? await Self.packed(saved).print) ?? "")
         return object.id
     }
 
     private func exchange(_ id: UUID, _ store: AppStore) async throws {
-        let key = id.uuidString
-        if marks[key] == nil {
-            guard let copy = remote.first(where: { $0.object == id }) else {
+        let key = id.uuidString, copy = remote.first { $0.object == id }
+        if marks[key] == nil || copy != nil && copy?.code != marks[key]?.code {
+            guard let copy else {
                 guard let local = store.workspaceSnapshot(id) else { return }
-                let packed = try Self.packed(local)
+                let packed = try await Self.packed(local)
                 let json = try await ObjectSync.request("v1/objects", method: "POST", body: ["workspace": packed.json])
                 guard let code = json["code"] as? String else { throw ClaudeError.badResponse }
                 marks[key] = .init(code: code, version: json["version"] as? Int ?? 1, print: packed.print)
@@ -183,7 +243,7 @@ import SwiftUI
         }
         for _ in 0..<3 {
             guard let mark = marks[key], let local = store.workspaceSnapshot(id) else { return }
-            let packed = try Self.packed(local)
+            let packed = try await Self.packed(local)
             let json: [String: Any]
             do {
                 json = try await ObjectSync.request("v1/objects/\(mark.code)", method: "PUT", body: ["baseVersion": mark.version, "workspace": packed.json])
@@ -191,11 +251,15 @@ import SwiftUI
                 marks[key]?.gone = true
                 return
             }
+            let conflict = json["conflict"] as? Bool == true, other = conflict ? await ObjectSync.decode(json["workspace"]) : nil
             // Пока шёл запрос, объект могли удалить, а из аккаунта — выйти.
             guard on, marks[key] != nil else { return }
             let version = json["version"] as? Int ?? mark.version
-            if json["conflict"] as? Bool == true, let other = ObjectSync.decode(json["workspace"]) {
+            if conflict {
+                guard let other else { throw ObjectRefusal(refusal: .other, message: ObjectSync.unreadable) }
                 store.replaceWorkspace(ObjectSync.merge(local: store.workspaceSnapshot(id) ?? local, remote: other))
+                Self.learnArchive(id, json["workspace"])
+                ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: id)
                 marks[key]?.version = version
                 continue
             }

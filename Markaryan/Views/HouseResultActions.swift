@@ -256,6 +256,8 @@ struct HouseVisualCard: View {
     @State private var pictureTime: String?
     @State private var openedPicture = false
     @State private var before: UIImage?
+    /// Рисунок по словам: связь оборвалась — следующее касание заберёт готовый, а не заплатит за новый.
+    @State private var attempt = UUID()
 
     var body: some View {
         visualCard
@@ -332,11 +334,13 @@ struct HouseVisualCard: View {
                 before = result.fallback ? nil : sketch.beauty
                 if result.fallback { pictureError = result.fallbackMessage(" ") }
             } else {
-                let size = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. "
-                picture = try await store.pictureByDescription(size + look.prompt(params))
+                let words = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. " + look.prompt(params)
+                picture = try await store.pictureByDescription(words, requestKey: "house-words:\(attempt.uuidString.prefix(8)):" + AILaunch.mark([words]))
+                attempt = UUID()
             }
             Haptics.success()
         } catch {
+            if !(error is URLError) { attempt = UUID() }
             pictureError = error.localizedDescription
             HelperCenter.shared.noted(error, action: "Рендер")
         }

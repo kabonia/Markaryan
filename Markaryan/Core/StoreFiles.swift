@@ -101,6 +101,12 @@ enum StoreFiles {
         return true
     }
 
+    /// Ключ больше не нужен.
+    static func remove(_ key: String) {
+        defaults.removeObject(forKey: key)
+        if let file = file(key) { try? FileManager.default.removeItem(at: file) }
+    }
+
     static func write<T: Encodable>(value: T, key: String) -> Bool { encode(value).map { write($0, key: key) } ?? false }
 
     /// JSON записи. Число, которого не бывает (деление на ноль в одном размере), JSON не принимает и останавливает сохранение всего
