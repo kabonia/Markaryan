@@ -13,7 +13,7 @@ extension AppStore {
     func crewSite(_ workspace: ProjectWorkspace) -> CrewSite {
         CrewSite(object: workspace.id, name: workspace.displayName,
                  rooms: Dictionary(workspace.floorPlans.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }),
-                 tasks: workspace.tasks.map { CrewTask(id: $0.id, title: $0.title, worker: $0.assignee, due: $0.dueDate, done: $0.status == .done) })
+                 tasks: workspace.tasks.map { CrewTask(id: $0.id, title: $0.title, worker: $0.assignee, due: $0.dueDate, done: $0.status == .done, photo: $0.photo, room: $0.roomID) })
     }
 
     /// Страница мастера, какой она должна быть сейчас.
@@ -26,7 +26,34 @@ extension AppStore {
             return CrewContent.Room(name: plan.name.tr, line: String(format: "%@ · периметр %@ · потолок %@".tr, area, around, height),
                                     photo: Self.crewPlanName(plan, workspace))
         }
-        return (workspace.works ?? ObjectWorks()).crewContent(link, site: crewSite(workspace), rooms: rooms, materials: materials)
+        let works = workspace.works ?? ObjectWorks()
+        let before = Dictionary(works.schedule.compactMap { item in Self.beforePhoto(item, in: workspace).map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        let sizes = Dictionary(workspace.floorPlans.map { ($0.name.tr, Units.area($0.area) + " · " + String(format: "потолок %@".tr, Units.length($0.ceilingHeight))) }, uniquingKeysWith: { first, _ in first })
+        var page = works.crewContent(link, site: crewSite(workspace), rooms: rooms, materials: materials, before: before, sizes: sizes)
+        page.notice = Self.crewNotice(works, worker: link.workerID)
+        return page
+    }
+
+    /// Срок по договору — за неделю и пока не решили, что делать с опозданием.
+    private static func crewNotice(_ works: ObjectWorks, worker: UUID) -> String {
+        guard let contract = works.contracts.first(where: { $0.masterID == worker && $0.held == nil && $0.watch(works, ahead: 7) != nil }), let day = contract.deadline,
+              let watch = contract.watch(works, ahead: 7) else { return "" }
+        return watch.isOver ? String(format: "Срок по договору вышел %@. Напишите, когда закончите.".tr, WorksWaiting.day(day)) : String(format: "Срок по договору — %@.".tr, WorksWaiting.day(day))
+    }
+
+    /// Как было до работы: первое фото, снятое с её страницы хозяином. Фото, которые прислал мастер, — уже «стало».
+    static func beforePhoto(_ item: WorkItem, in workspace: ProjectWorkspace) -> UUID? {
+        guard !item.title.isEmpty else { return nil }
+        let caption = item.title + (item.place.isEmpty ? "" : " · " + item.place)
+        let sent = Set((workspace.works?.handovers ?? []).flatMap(\.photos) + (workspace.works?.reports ?? []).flatMap(\.photos))
+        return workspace.projectPhotos.filter { $0.caption == caption && !sent.contains($0.id) }.min { $0.date < $1.date }?.id
+    }
+
+    /// «Было» для сданной работы или задачи открытого объекта.
+    func beforePhoto(_ id: UUID) -> UUID? {
+        if let task = projectTasks.first(where: { $0.id == id }) { return task.photo }
+        guard let workspace = activeWorkspace, let item = objectWorks.schedule.first(where: { $0.id == id }) else { return nil }
+        return Self.beforePhoto(item, in: workspace)
     }
 
     /// Имя картинки плана: комнату поправили — имя другое, и на страницу уходит новый рисунок.
@@ -58,6 +85,14 @@ extension AppStore {
         return taken
     }
 
+    /// Фото из ответов, которые записал другой телефон хозяина: кроме тех, что здесь уже есть.
+    func lateCrewPhotos(_ events: [CrewEvent], link: UUID, object: UUID) -> [CrewTaken.Photo] {
+        guard let workspace = workspaceSnapshot(object), let works = workspace.works, let seen = works.links.first(where: { $0.id == link })?.seen,
+              events.contains(where: { $0.n <= seen }) else { return [] }
+        let here = Set(workspace.projectPhotos.map(\.id))
+        return works.latePhotos(events, link: link, site: crewSite(workspace)).filter { !here.contains($0.id) }
+    }
+
     /// Файл фото скачан — показать его в объекте, на своём месте по времени: свежие первыми.
     func addCrewPhoto(_ photo: CrewTaken.Photo, filename: String, object: UUID) {
         func adding(to photos: [ProjectPhoto]) -> [ProjectPhoto] {
@@ -87,12 +122,14 @@ extension AppStore {
         var next = old, book = old.works ?? ObjectWorks()
         change(&book)
         book.nameRooms(Dictionary(old.floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
+        book.stampDone(from: old.works)
+        ScheduleDry.settle(&book, from: old.works, object: object)
         book.tidy()
         next.works = book.isEmpty ? nil : book
         guard next.works != old.works else { return }
         next.recordChanges(from: old, plansChanged: false)
         replaceWorkspace(next)
-        if ObjectSync.code(object) != nil { Task { await ObjectSync.refresh(self, object: object, force: true) } }
+        if ObjectSync.code(object) != nil { Task { await ObjectSync.refresh(self, object: object, force: true) } } else { ObjectSync.changed(self, object: object) }
     }
 
     /// Строка под именем мастера — в списке и на его карточке: «ждёт приёмки: 1», «открывали: сегодня, 14:20».

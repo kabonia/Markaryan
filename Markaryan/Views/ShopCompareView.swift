@@ -27,6 +27,7 @@ struct ShopCompareDemo {
     var city: String? = "Краснодар"
     var state: ShopSearch.State?
     var sheet: ShopCompareSheet?
+    var roads: ShopRoads?
 }
 
 struct ShopCompareView: View {
@@ -42,6 +43,8 @@ struct ShopCompareView: View {
     @State private var list: ShoppingList
     @State private var table = ShopTable()
     @State private var advice: ShopAdvice?
+    /// Где магазины этого списка: лишнюю поездку считаем вместе с дорогой.
+    @State private var roads: ShopRoads?
     @State private var loaded = false
     @State private var variant = ShopVariant.many
     @State private var sheet: ShopCompareSheet?
@@ -83,6 +86,7 @@ struct ShopCompareView: View {
             .alert(trouble.title.tr, isPresented: $showsTrouble) { Button("Понятно", role: .cancel) {} } message: { Text(trouble.text.tr) }
             .modifier(ShopCompareEvents(project: project, city: city, money: store.objectMoney, live: demo == nil,
                                         appear: appear, rebuild: rebuild, received: received))
+            .task(id: table.shops.map(\.id)) { await findRoads() }
             .assistantScreen("compareShops", title: "Сравнить магазины".tr, tools: Self.assistantTools, details: { details }, handle: { voice($0) })
     }
 
@@ -160,9 +164,24 @@ struct ShopCompareView: View {
             if let gap = advice.gap {
                 gapCard(gap)
             } else {
-                ShopAnswerCard(advice: advice, variant: $variant)
+                ShopAnswerCard(advice: advice, roads: roads, variant: $variant, route: route)
             }
         }
+    }
+
+    /// Доехать до магазинов выбранного варианта; где они, не знаем или всё везёт доставка — кнопки нет.
+    private var route: (() -> Void)? {
+        guard let plan, let roads, let way = roads.trip(plan.parts.filter({ $0.delivery <= 0 }).map(\.id)), !way.order.isEmpty else { return nil }
+        return { ShopMap.open(plan, roads) }
+    }
+
+    /// Найти магазины на карте — после того, как стало ясно, из каких выбираем.
+    private func findRoads() async {
+        guard demo == nil, let home = store.shoppingHome, advice?.gap == nil, let scores = advice?.scores, !scores.isEmpty else { return }
+        let next = await ShopMap.roads(scores.map(\.shop), home: home, project: project)
+        guard !Task.isCancelled, next != roads else { return }
+        roads = next
+        withAnimation(.snappy) { rebuild() }
     }
 
     @ViewBuilder private func gapCard(_ gap: ShopAdvice.Gap) -> some View {
@@ -329,10 +348,11 @@ struct ShopCompareView: View {
     }
 
     @ViewBuilder private func itemSheet(_ id: UUID, entering: Bool) -> some View {
+        let key = project, isDemo = demo != nil
         if let row = table.rows.first(where: { $0.id == id }) {
             ShopItemSheet(row: row, item: list.item(id), shops: table.shops, entering: entering, choose: { choose($0, row) },
                           put: { price in edit { $0.shops.put(price) } }, remove: { price in edit { $0.shops.remove(price.id) } },
-                          restore: { price in edit { $0.shops.restore(price) } })
+                          restore: { price in if isDemo { edit { $0.shops.restore(price) } } else { ShopDesk.edit(key) { $0.shops.restore(price) } } })
         } else {
             MaketEmptyState(symbol: "checkmark", title: "Эта позиция уже куплена", page: true)
         }
@@ -380,7 +400,8 @@ struct ShopCompareView: View {
             next = ShopTable.make(list, money: store.objectMoney, city: city)
         }
         table = next
-        advice = ShopAdvice.make(next)
+        roads = demo?.roads ?? roads
+        advice = ShopAdvice.make(next, roads: roads)
     }
 
     private func find(_ rows: [ShopTable.Row]) {

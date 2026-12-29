@@ -332,11 +332,6 @@ enum Theme {
     static let mint = fill
     /// Красный на графите: «Удалить» в тёмном меню, ошибка поверх камеры.
     static let sceneDanger = Color(uiColor: hex(0xFF7A6B))
-    /// Машина на рисунке «Одна поездка»: кузов, багажник, шины и колпаки.
-    static let sceneCar = Color(uiColor: hex(0x3A3B40))
-    static let sceneCarHold = Color(uiColor: hex(0x17181A))
-    static let sceneCarTyre = Color(uiColor: hex(0x8C8C90))
-    static let sceneCarHub = Color(uiColor: hex(0x232428))
     /// Тихий светлый текст на тёмных фото и камере (историческое имя).
     static let goldLight = Color(uiColor: hex(0xFFE9A6))
     /// Графитовая плашка поверх камеры и тёмных 3D‑сцен.
@@ -452,6 +447,16 @@ struct FieldSurfaceModifier: ViewModifier {
 extension View {
     func fieldSurface(_ radius: CGFloat = 14, focused: Bool = false) -> some View { modifier(FieldSurfaceModifier(radius: radius, focused: focused)) }
 
+    /// Поле в несколько строк (`axis: .vertical`): кнопка клавиатуры — это «Готово», а не новая строка. Вставленный список строк — не нажатие.
+    func submits(_ text: Binding<String>, _ run: @escaping () -> Void) -> some View {
+        onChange(of: text.wrappedValue) { old, now in
+            // Вместе с переносом клавиатура правит последнее слово, поэтому прибавляется не ровно одна буква.
+            guard now.filter(\.isNewline).count == old.filter(\.isNewline).count + 1, now.count - old.count < 12 else { return }
+            text.wrappedValue = now.split(whereSeparator: \.isNewline).joined(separator: old.contains(where: \.isNewline) ? "\n" : " ")
+            run()
+        }
+    }
+
     /// Стандартная карточка: ровная белая, скругление до 18, короткая мягкая тень (для `Theme.panel`).
     func panelCard(_ radius: CGFloat = Theme.Radius.card, fill: Color = Theme.panel) -> some View {
         modifier(PanelCardModifier(radius: radius, fill: fill))
@@ -544,10 +549,12 @@ enum BrandGraphics {
 final class ThumbnailCache {
     static let shared = ThumbnailCache()
     private let cache = NSCache<NSString, UIImage>()
-    private init() { cache.countLimit = 120 }
+    private init() { cache.countLimit = 120; cache.totalCostLimit = 96 << 20 }
 
     func image(for url: URL, maxPixel: CGFloat) -> UIImage? {
-        let key = "\(url.path)#\(Int(maxPixel))" as NSString
+        // Время изменения — в ключе: файл переписали под тем же именем — картинка новая.
+        let changed = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let key = "\(url.path)#\(Int(maxPixel))#\(changed)" as NSString
         if let cached = cache.object(forKey: key) { return cached }
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
@@ -559,7 +566,7 @@ final class ThumbnailCache {
         ] as CFDictionary
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions) else { return nil }
         let image = UIImage(cgImage: cgImage)
-        cache.setObject(image, forKey: key)
+        cache.setObject(image, forKey: key, cost: cgImage.width * cgImage.height * 4)
         return image
     }
 }

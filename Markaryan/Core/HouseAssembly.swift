@@ -638,7 +638,14 @@ enum HouseAssembly {
         return ["сануз", "ванн", "туалет", "душ", "wc", "bath", "toilet", "shower", "постироч", "laundry"].contains { n.contains($0) }
     }
 
-    /// Поза, которая ставит этаж `level` на этаж `below`: контур над контуром, стены над стенами, санузлы над санузлами.
+    /// Лестница: на обоих этажах она на одном месте.
+    static func isStairs(_ name: String) -> Bool {
+        let n = name.lowercased()
+        return ["лестни", "stair", "escalera", "楼梯"].contains { n.contains($0) }
+    }
+
+    /// Поза, которая ставит этаж `level` на этаж `below`: контур над контуром, стены над стенами, лестница над лестницей, санузлы над
+    /// санузлами.
     static func stackFloor(_ rooms: [Room], level: Int, onto below: Int, options: Options) -> PlanPlacement {
         let upper = rooms.filter { $0.level == level }
         let lower = rooms.filter { $0.level == below }
@@ -649,6 +656,9 @@ enum HouseAssembly {
         let upperWet = upper.filter { isWet($0.name) }.map(\.outline)
         let lowerWet = lower.filter { isWet($0.name) }.map(\.outline)
         let wetArea = upper.filter { isWet($0.name) }.reduce(0) { $0 + $1.area }
+        let upperStairs = upper.filter { isStairs($0.name) }.map(\.outline)
+        let lowerStairs = lower.filter { isStairs($0.name) }.map(\.outline)
+        let stairsArea = min(upper.filter { isStairs($0.name) }.reduce(0) { $0 + $1.area }, lower.filter { isStairs($0.name) }.reduce(0) { $0 + $1.area })
         let perimeter = upperShape.indices.reduce(0) { $0 + upperShape[$1].distance(to: upperShape[($1 + 1) % upperShape.count]) }
         let samples = samplePoints(upperShape, step: 0.25)
         let lowerBox = box(lowerShape)
@@ -675,6 +685,9 @@ enum HouseAssembly {
                     var score = share * 10 + 3 * edges / max(1, perimeter) - (quarter == 0 ? 0 : 0.01)
                     if share > 0.6, !upperWet.isEmpty, !lowerWet.isEmpty {
                         score += 1.5 * min(1, overlap(upperWet.map { $0.map(pose.apply) }, with: lowerWet, step: 0.25) / max(0.5, wetArea))
+                    }
+                    if share > 0.4, !upperStairs.isEmpty, !lowerStairs.isEmpty {
+                        score += 3 * min(1, overlap(upperStairs.map { $0.map(pose.apply) }, with: lowerStairs, step: 0.25) / max(0.5, stairsArea))
                     }
                     if score > best.score + 1e-9 { best = (pose, score) }
                 }

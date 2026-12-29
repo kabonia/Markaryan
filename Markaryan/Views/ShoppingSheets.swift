@@ -230,6 +230,8 @@ struct ShoppingItemEditor: View {
     @State private var item: ShoppingItem
     let reserve: Double
     let origins: [String]
+    /// «Нет в магазине — чем заменить»; nil — уже куплено.
+    let swap: (() -> Void)?
     /// Правленый товар и каким он был, когда карточку открыли.
     let onSave: (ShoppingItem, ShoppingItem) -> Void
     let onDelete: () -> Void
@@ -237,11 +239,12 @@ struct ShoppingItemEditor: View {
     @State private var planned: String
     @State private var actual: String
 
-    init(item: ShoppingItem, reserve: Double, origins: [String], onSave: @escaping (ShoppingItem, ShoppingItem) -> Void, onDelete: @escaping () -> Void) {
+    init(item: ShoppingItem, reserve: Double, origins: [String], swap: (() -> Void)? = nil, onSave: @escaping (ShoppingItem, ShoppingItem) -> Void, onDelete: @escaping () -> Void) {
         opened = item
         _item = State(initialValue: item)
         self.reserve = reserve
         self.origins = origins
+        self.swap = swap
         self.onSave = onSave
         self.onDelete = onDelete
         _count = State(initialValue: item.manualCount.map { ShoppingText.number($0) } ?? "")
@@ -280,6 +283,12 @@ struct ShoppingItemEditor: View {
             }
             Picker("Для каких работ", selection: $item.stage) {
                 ForEach(ShoppingStage.allCases) { Text($0.title.tr).tag($0) }
+            }
+            if let swap { Button { swap() } label: { Label("Нет в магазине — чем заменить", systemImage: "arrow.left.arrow.right").frame(minHeight: 44) } }
+            if opened.isBought {
+                Stepper(value: Binding(get: { extra }, set: { item.leftover = Double($0) }), in: 0...max(0, Int(min(opened.boughtCount, ShoppingItem.countLimit)))) {
+                    LabeledContent("Осталось лишних", value: "\(extra)")
+                }
             }
         } footer: {
             if !origins.isEmpty { Text(String(format: "Из сметы: %@".tr, origins.joined(separator: ", "))) }
@@ -383,6 +392,9 @@ struct ShoppingItemEditor: View {
         return clean.isEmpty ? nil : clean
     }
 
+    /// Сколько лишних: вписал человек, а нет — то же, что список предлагает вернуть.
+    private var extra: Int { Int(min(item.leftover ?? Leftover.list([opened], reserve: reserve).first?.count ?? 0, ShoppingItem.countLimit)) }
+
     private var autoCount: Double {
         var copy = item
         copy.manualCount = nil
@@ -420,7 +432,7 @@ struct ShoppingItemEditor: View {
         item.status = status
     }
 
-    private var manualOrAuto: Double { CalculationEngine.parse(count).flatMap { $0 > 0 ? $0 : nil } ?? autoCount }
+    private var manualOrAuto: Double { CalculationEngine.parse(count).flatMap { $0 > 0 && $0 < ShoppingItem.countLimit ? $0 : nil } ?? autoCount }
 
     private func save() {
         guard hasName else { return }
@@ -428,7 +440,7 @@ struct ShoppingItemEditor: View {
         item.storeName = Self.trimmed(item.storeName)
         item.article = Self.trimmed(item.article)
         item.productURL = Self.trimmed(item.productURL)
-        let typed = CalculationEngine.parse(count).flatMap { $0 >= 0 && $0 < 1e9 ? $0 : nil }
+        let typed = CalculationEngine.parse(count).flatMap { $0 >= 0 && $0 < ShoppingItem.countLimit ? $0 : nil }
         let recount = typed != opened.manualCount
         item.manualCount = typed
         item.plannedPrice = price(planned, was: opened.plannedPrice)

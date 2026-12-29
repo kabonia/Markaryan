@@ -44,7 +44,10 @@ struct RoomHub<Bar: View>: View {
                 }
             }
         }
-        .task(id: store.quoteKey) { quote = store.roomQuote(plan.id) }
+        .task(id: store.quoteKey) {
+            let next = await store.roomQuoteLater(plan.id)
+            if !Task.isCancelled { quote = next }
+        }
     }
 
     // MARK: Макет: «Сейчас» и «Как станет»
@@ -90,19 +93,21 @@ struct RoomHub<Bar: View>: View {
     // MARK: Карточка
 
     private var card: some View {
-        let button = RoomButton.hub(facts)
+        var button = RoomButton.hub(facts)
+        // Прикидка уже есть: её проверяют и сохраняют, а не считают заново.
+        if button.action == .openEstimate, let quote, !quote.isEmpty { button = RoomButton(action: .openEstimate, title: "Проверить смету") }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: going?.title ?? RoomStep.next(facts).state.tr).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).foregroundStyle(Theme.ink)
+                    Text(verbatim: going?.title ?? RoomStep.state(facts).tr).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
                     Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let quote, !quote.isEmpty {
-                    Text(verbatim: MoneyText.short(quote.total.typical)).maketFont(19, .semibold, relativeTo: .headline, digits: true).foregroundStyle(Theme.ink)
+                    Text(verbatim: sum(quote)).maketFont(19, .semibold, relativeTo: .headline, digits: true).foregroundStyle(Theme.ink)
                         .lineLimit(1).fixedSize()
-                        .accessibilityLabel(Text(verbatim: "Смета".tr + " " + MoneyText.short(quote.total.typical)))
+                        .accessibilityLabel(Text(verbatim: "Смета".tr + " " + sum(quote)))
                 }
             }
             MaketRuler(progress: facts.progress, height: 16)
@@ -118,6 +123,9 @@ struct RoomHub<Bar: View>: View {
         .padding(.horizontal, 8).padding(.bottom, 8)
         .readableWidth(720)
     }
+
+    /// Смету ещё не сохранили — это прикидка.
+    private func sum(_ quote: RepairQuote) -> String { (facts.hasEstimate ? "" : "≈ ") + MoneyText.short(quote.total.typical) }
 
     private var line: String {
         if let until = going?.until { return String(format: "до %@".tr, NextStep.day(until)) }
@@ -138,7 +146,7 @@ struct RoomHub<Bar: View>: View {
         let list = [
             Door(id: 0, symbol: "ruler", title: "Размеры", note: Units.area(plan.area, digits: 1)) { open(.dims) },
             Door(id: 1, symbol: "wand.and.stars", title: "Дизайн", note: style.isEmpty ? "пока нет".tr : style.tr) { open(.design) },
-            Door(id: 2, symbol: "rublesign", title: "Смета", note: quote.map { $0.isEmpty ? "пока нет".tr : MoneyText.short($0.total.typical) } ?? "…") { open(.estimate) },
+            Door(id: 2, symbol: "rublesign", title: "Смета", note: quote.map { $0.isEmpty ? "пока нет".tr : sum($0) } ?? "…") { open(.estimate) },
             Door(id: 3, symbol: "checkmark", title: "Работы", note: facts.tasks == 0 ? "пока нет".tr : String(format: "%lld из %lld".tr, facts.tasksDone, facts.tasks)) { open(.works) },
             Door(id: 4, symbol: "photo", title: "Фото", note: photos == 0 ? "пока нет".tr : String(format: "снимков: %lld".tr, photos)) { open(.photos) },
             Door(id: 5, symbol: "clock", title: "Время", note: "было и станет".tr, action: openTime),
@@ -206,10 +214,12 @@ struct RoomTimeView: View {
     let photo: () -> Void
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var width
     @State private var index: Int?
     /// Ролик: снимки сменяются сами от первого до последнего.
     @State private var playing = false
     @State private var lens = false
+    @State private var twoPhotos = false
     /// Весь ролик — секунд десять, но не дольше трёх на снимок.
     private static let film = 10.0
 
@@ -232,9 +242,9 @@ struct RoomTimeView: View {
                                     button: "Снять фото", icon: "camera", page: true) { leave() }
                 }
             } else {
-                VStack(spacing: 0) {
+                MaketOverPicture {
                     GeometryReader { box in
-                        picture(shots[now]).frame(width: box.size.width, height: box.size.height).clipped()
+                        picture(shots[now], wide: width == .regular).frame(width: box.size.width, height: box.size.height).clipped()
                             .overlay {
                                 LinearGradient(stops: [.init(color: Color.black.opacity(0.45), location: 0), .init(color: Color.black.opacity(0), location: 0.25)],
                                                startPoint: .top, endPoint: .bottom)
@@ -246,6 +256,7 @@ struct RoomTimeView: View {
                     .gesture(DragGesture(minimumDistance: 20).onEnded { drag in
                         step(drag.translation.width < 0 ? 1 : -1, from: now, of: shots.count)
                     })
+                } card: {
                     card(shots, now)
                 }
             }
@@ -254,7 +265,19 @@ struct RoomTimeView: View {
         .background { Theme.background.ignoresSafeArea() }
         .task(id: playing) { await play(shots.count) }
         .fullScreenCover(isPresented: $lens) {
-            if let pair = store.wallLens(plan.id) { RoomWallLens(room: plan.name.tr, opened: pair.open, now: pair.now) }
+            let opened = store.openWallPhotos(plan.id), pair = store.wallLens(plan.id)
+            // Стоим у стены — лупа прямо на ней; два снимка — если камеры нет или смотрят издалека.
+            if CameraStage.isSupported, !twoPhotos, !opened.isEmpty { WallLensLive(photos: opened, pair: pair == nil ? nil : { reopen() }) }
+            else if let pair { RoomWallLens(room: plan.name.tr, opened: pair.open, now: pair.now) }
+        }
+    }
+
+    /// Лупу на стене закрыли ради двух снимков: их окно — когда уйдёт первое.
+    private func reopen() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            twoPhotos = true
+            lens = true
         }
     }
 
@@ -281,10 +304,10 @@ struct RoomTimeView: View {
         .padding(.horizontal, 20).padding(.top, 8)
     }
 
-    @ViewBuilder private func picture(_ shot: Shot) -> some View {
+    @ViewBuilder private func picture(_ shot: Shot, wide: Bool = false) -> some View {
         switch shot {
         case .photo(let photo): Color.clear.overlay { ProjectPhotoByID(id: photo.id, maxPixel: 1600) }
-        case .future: MaketRoomPicture(planID: plan.id)
+        case .future: MaketRoomPicture(planID: plan.id, whole: wide, covered: wide ? 240 : 0)
         }
     }
 
@@ -320,8 +343,8 @@ struct RoomTimeView: View {
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if shots.count > 1 {
                 MaketButtonRow {
-                    if store.wallLens(plan.id) != nil {
-                        MaketButton(title: "Заглянуть в стену", icon: "magnifyingglass", primary: false, fill: true) { playing = false; lens = true }
+                    if store.wallLens(plan.id) != nil || (CameraStage.isSupported && !store.openWallPhotos(plan.id).isEmpty) {
+                        MaketButton(title: "Заглянуть в стену", icon: "magnifyingglass", primary: false, fill: true) { playing = false; twoPhotos = false; lens = true }
                     }
                     MaketButton(title: playing ? "Стоп" : "Ролик", icon: playing ? "stop.fill" : "play.fill", primary: false, fill: true) { playing.toggle() }
                 }
@@ -332,6 +355,7 @@ struct RoomTimeView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
+        .shadow(color: .black.opacity(0.22), radius: 18, y: -4)
         .padding(.horizontal, 8).padding(.top, -26).padding(.bottom, 8)
         .readableWidth(720)
     }

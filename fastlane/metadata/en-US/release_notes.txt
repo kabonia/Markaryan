@@ -1,4 +1,4 @@
-• Walk video: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage, with a floor-plan mini-map.
+• Walkthrough video: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage, with a floor-plan mini-map.
 • 360° photos of rooms and the street: stand at any point and look around.
 • Inspection in millimeters: every check shows the deviation and the tolerance, supports manual measurements and rates the contractor by the results.
 • Edit 3D models by hand: erase anything unwanted with a brush, patch holes, trim off the table or ground, clear debris.

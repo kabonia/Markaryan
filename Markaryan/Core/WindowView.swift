@@ -139,7 +139,7 @@ enum Balcony {
 
 // MARK: - Фон за окнами
 
-/// Какой фон ставить за окнами квартиры и как: вид, высота глаза, поворот к главной стене с окнами, солнце.
+/// Что видно из окон квартиры и откуда светит солнце.
 struct BackdropPlan: Equatable, Sendable {
     /// Вид: четыре по этажам и морской (приморские города — море и горы).
     enum Scenery: String, CaseIterable, Sendable {
@@ -149,21 +149,13 @@ struct BackdropPlan: Equatable, Sendable {
     let view: Scenery
     /// Этаж (1, 2, …; 0 — цоколь) — уже с учётом уровня двухуровневой квартиры.
     let floor: Int
-    /// Высота глаза над землёй, м.
-    let eyeHeight: Double
-    /// Детерминированный «посев» процедурного фона: один и тот же объект — один и тот же вид.
-    let seed: UInt64
-    /// Куда (по плану) смотрит «интересная» середина панорамы (u = 0,5 в её собственных координатах).
+    /// Куда (по плану) смотрит больше окон: это середина вида (u = 0,5).
     let facing: PlanPoint
-    /// Солнце на панораме, в её собственных координатах: u (0…1) и высота над горизонтом, градусы.
+    /// Солнце относительно этой середины: u (0…1) и высота над горизонтом, градусы.
     let sunU: Double
     let sunElevation: Double
 
-    /// Имя картинки в бандле: view-<key>.jpg (или backdrop-<key>.jpg).
-    var key: String { view.rawValue }
-    /// Первый этаж — под окнами плоскость двора.
-    var groundPlane: Bool { floor <= 1 }
-    /// Сдвиг панорамы по горизонтали (доля ширины), чтобы её середина встала против главной стены с окнами.
+    /// На сколько оборота середина вида отстоит от севера.
     var roll: Double { Self.wrap(Self.u(of: facing) - 0.5) }
     /// Направление на солнце в координатах плана (x, вверх, y) — единичный вектор.
     var sunDirection: (x: Double, up: Double, y: Double) {
@@ -195,18 +187,14 @@ struct BackdropPlan: Equatable, Sendable {
     /// План фона для квартиры/помещения. `levelIndex` — уровень двухуровневой квартиры (0 — нижний).
     nonisolated static func make(setting: ObjectSetting, map: WalkMap?, levelIndex: Int = 0) -> BackdropPlan {
         let floor = max(0, setting.floorNumber + levelIndex)
-        var lifted = setting
-        lifted.floor = floor
         let view = view(for: setting, floor: floor)
         let side = map.flatMap { WindowViews.mainSide(map: $0) } ?? .south
-        let seed = stableHash("\(setting.city.lowercased())|\(floor)|\(view.rawValue)|\(setting.latitude ?? 0)")
-        // Солнце: днём, на трети панорамы от её середины (тени от рам падают внутрь, но солнце не «в лоб»).
-        let jitter = Double(seed % 1000) / 1000
-        return BackdropPlan(view: view, floor: floor, eyeHeight: lifted.eyeAboveGround, seed: seed, facing: side.outward,
-                            sunU: 0.22 + jitter * 0.12, sunElevation: 34 + jitter * 8)
+        // У одного объекта солнце всегда стоит одинаково: сбоку от главных окон — пятна от рам ложатся на пол, но не бьют в лоб.
+        let jitter = Double(stableHash("\(setting.city.lowercased())|\(floor)|\(view.rawValue)|\(setting.latitude ?? 0)") % 1000) / 1000
+        return BackdropPlan(view: view, floor: floor, facing: side.outward, sunU: 0.34 + jitter * 0.06, sunElevation: 34 + jitter * 8)
     }
 
-    // MARK: Равнопромежуточная панорама ↔ направления
+    // MARK: Доля круга ↔ направление
 
     /// u (0…1) направления на плане. Считаем, что середина панорамы (u = 0,5) смотрит на −Z сцены (верх плана, «север»),
     /// u растёт по часовой стрелке, если смотреть сверху (как поворачивается человек направо). Проверить на устройстве.
@@ -222,11 +210,6 @@ struct BackdropPlan: Equatable, Sendable {
     nonisolated static func wrap(_ u: Double) -> Double {
         let r = u.truncatingRemainder(dividingBy: 1)
         return r < 0 ? r + 1 : r
-    }
-
-    /// Высота над горизонтом (радианы) точки на высоте `z` м на расстоянии `distance` м — для глаза на `eye` м.
-    nonisolated static func elevation(z: Double, distance: Double, eye: Double) -> Double {
-        atan2(z - eye, max(0.01, distance))
     }
 
     /// FNV‑1a: одинаковый на всех запусках (в отличие от `hashValue`).

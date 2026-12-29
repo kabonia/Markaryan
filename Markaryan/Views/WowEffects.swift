@@ -389,18 +389,3 @@ struct WowScanReveal: View {
         }
     }
 }
-
-// MARK: - Демо для снимков экрана и видео
-
-/// Студия на примере: открывается в 2D и через мгновение сама переходит в 3D — видно камеру «сверху → в перспективу»
-/// и подъём стен.
-struct WowStudioDemo: View {
-    var body: some View {
-        let demo = StudioDemo.project()
-        let first = demo.plans.first
-        ProStudioView(plans: demo.plans, focus: first.map { ($0.id, nil) }, title: demo.title, house: demo.house,
-                      startOutside: false, persist: false, startMode: .plan, isDemo: true) { studio in
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { studio.mode = .inside }
-        }
-    }
-}

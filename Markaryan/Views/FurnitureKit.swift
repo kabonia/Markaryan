@@ -119,7 +119,7 @@ struct FurnitureSpec {
             : (has("обувниц") ? 1.0 : (has("консол") ? 0.8 : (has("банкетк") || has("пуф") ? 0.45
             : (has("полк") ? 0.4 : (has("пенал") ? 1.6 : (has("стеллаж") ? 2.0 : 2.2)))))))
         let height = given.map { min(max($0, 0.2), max(0.4, ceiling - 0.1)) } ?? byName
-        let base: CGFloat = isWallHung || has("полк") ? 1.3 : (has("пенал") ? 0.25 : 0)
+        let base = CGFloat(DesignFurniture.storageBase(name.lowercased()))
         return (base, height)
     }
 

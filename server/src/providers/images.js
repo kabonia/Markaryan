@@ -1,9 +1,10 @@
 // Pictures: the photoreal version of the exact 3D render (edit by a reference image) and pictures by description.
-// Engines come in IMAGE_ENGINES order: OpenRouter image models (Nano Banana Pro, GPT Image, FLUX…) with one key,
+// Engines come in IMAGE_ENGINES order: OpenRouter image models (Nano Banana 3, Nano Banana Pro, FLUX…) with one key,
 // and OpenAI or Black Forest Labs directly. Every address is configurable, so calls can go through a proxy abroad.
 // Engine ids look like "openrouter:google/gemini-3-pro-image", "openai:gpt-image-2.6-sunburst", "bfl:flux-3-image".
 import { config } from '../config.js';
 import { ApiError, request, readJSON, sleep, addCost, addWaste, budgetLeft } from '../util.js';
+import { isRealPhotoPrompt, photoEditPrompt } from '../photo-edit.js';
 import { frameUsd } from '../pricing.js';
 
 const TITLES = {
@@ -23,14 +24,13 @@ const TITLES = {
   'seedream-5-5': 'Seedream 5.5',
 };
 const title = (model) => TITLES[model.split('/').pop()] || model.split('/').pop();
+const routed = (model) => ({ id: `openrouter:${model}`, vendor: 'openrouter', model, title: title(model) });
 
-/** Engines that have keys, in the configured order. */
-export function imageEngines() {
+/** Engines that have keys, in the configured order. `models` — модели OpenRouter: для 3D‑кадра или для снимка. */
+export function imageEngines(models = config.openrouter.imageModels) {
   const list = [];
   for (const vendor of config.images.order) {
-    if (vendor === 'openrouter' && config.openrouter.apiKey) {
-      for (const model of config.openrouter.imageModels) list.push({ id: `openrouter:${model}`, vendor, model, title: title(model) });
-    }
+    if (vendor === 'openrouter' && config.openrouter.apiKey) list.push(...models.map(routed));
     if (vendor === 'openai' && config.openai.apiKey) list.push({ id: `openai:${config.openai.imageModel}`, vendor, model: config.openai.imageModel, title: title(config.openai.imageModel) });
     if (vendor === 'bfl' && config.bfl.apiKey) list.push({ id: `bfl:${config.bfl.model}`, vendor, model: config.bfl.model, title: title(config.bfl.model) });
   }
@@ -60,13 +60,49 @@ export const PHOTO_RULES = ' PRECISION RULES (most important): keep the camera, 
 export const PANORAMA_RULES = ' This is a full 360° equirectangular panorama: keep exactly the equirectangular projection of image 1, lines curve exactly as in image 1;'
   + ' do not convert it to a normal perspective photo; no extra windows; ceiling stays flat.';
 const PANORAMA = /equirectangular|360\s*°\s*panorama|360-degree panorama/i;
+/** Галочки «Что оставить?» в просьбе приложения. */
+const KEPT = /(?:^|\. )Keep exactly as in the photo: ([^\n]*)$/;
+/**
+ * «Дизайн по фото», новый дизайн комнаты: инструкция сборок до 304 → та, с которой дверь, окно и трубы остаются на местах.
+ * Фасад и «Доработать текущий» — null: ими занят photo-edit.js.
+ */
+export function redesignPrompt(prompt) {
+  const text = String(prompt || '');
+  const head = text.match(/^Redesign THIS (.+?) from the photo as a finished, professionally designed interior(?: in ([\s\S]+?))?\. Keep exactly: the camera position/);
+  if (!head || /facade/i.test(head[1])) return null;
+  const wish = text.match(/ Requested: ([\s\S]+?)\. Do not change the room's geometry:/)?.[1];
+  const goods = text.match(/\n\nCLIENT'S OWN MATERIALS[\s\S]*$/)?.[0] || '';
+  // Галочек в просьбе нет — старая сборка: окна, двери и трубы остаются.
+  const kept = wish?.match(KEPT)?.[1];
+  const keeps = (words, usual) => (kept === undefined ? usual : kept.includes(words));
+  const openings = keeps('windows and doors', true), pipes = keeps('pipes, risers', true), floor = keeps('floor covering', false), ceiling = keeps('the ceiling', false);
+  const surfaces = ['walls', ...(floor ? [] : ['floor']), ...(ceiling ? [] : ['ceiling'])];
+  const listed = surfaces.length > 1 ? `${surfaces.slice(0, -1).join(', ')} and ${surfaces.at(-1)}` : surfaces[0];
+  const fixed = [
+    'every wall, corner, ceiling and floor line',
+    openings ? 'every window with its frame, sashes, sill and the view outside; every door leaf with its opening' : 'every window opening with the view outside and every door opening (new frames, sills and door leaves are allowed)',
+    ...(pipes ? ['every radiator, riser, gas and water pipe, valve and ventilation grille', 'every socket and switch'] : ['every radiator and ventilation grille']),
+    ...(floor ? ['the floor covering with its material, colour and pattern'] : []),
+    ...(ceiling ? ['the ceiling with its finish and lights'] : []),
+  ].join('; ');
+  return [
+    `Image 1 is a phone photo of a real room. Show the same room after a finished renovation, used as a ${head[1]}: one real photograph taken from exactly the same camera position, direction, lens and framing.`,
+    `FIXED, copied from image 1 at exactly the same pixel position, size and shape: ${fixed}. Their number does not change: none removed, none added.`
+      + ' Every door and window of image 1 stays clearly visible: a wall with a door never becomes a plain wall, and no wardrobe, wall panel, picture, curtain or furniture covers a door, a window or a radiator or narrows the wall next to it.',
+    `NEW: finishes of the ${listed}${ceiling ? '' : ', ceiling lights'}, furniture, textiles and decor; old furniture, worn finishes, loose wires and clutter are gone.`
+      + `${head[2] ? ` Style: ${head[2]}.` : ''} Furniture stands at true scale and leaves a clear way to the door.`,
+    ...(wish ? [`Requested: ${wish}.`] : []),
+    'A PHOTOGRAPH, not a 3D visualisation: soft natural daylight from the existing window is the main light, lamps are only a gentle accent; neutral white balance, balanced exposure, natural contrast; real materials at true scale (wood grain, fabric weave, matte paint, thin grout lines), small natural imperfections, soft contact shadows, sharp. Straight lines stay straight, vertical lines stay vertical; no crop or zoom.'
+      + ' No glare, no bright white blobs, no blown-out highlights, no lens flare, no bloom, no haze. No people, no text, no watermark.',
+  ].join('\n\n') + goods;
+}
 /**
  * Инструкция к правке картинки + правила точности по типу основы (3D‑рендер, фото или развёртка 360° старых версий);
- * точечная правка «в кружке» — как есть. Новые версии присылают рецепт — тогда правила собирает render-rules.js.
+ * точечная правка «в кружке» и инструкция со своими правилами — как есть. С рецептом правила собирает render-rules.js.
  */
 export function precisePrompt(prompt) {
-  let p = String(prompt || '');
-  if (!p || /red circle|magenta|PRECISION RULES/i.test(p)) return p;
+  let p = photoEditPrompt(prompt) ?? redesignPrompt(prompt) ?? String(prompt || '');
+  if (!p || isRealPhotoPrompt(p) || /red circle|magenta|PRECISION RULES|FIXED, copied from image 1/i.test(p)) return p;
   const exact = /3D (render|scan|model)|this exact house|right after renovation/i.test(p);
   if (exact) p = p.replace(/,?\s*tasteful decor \([^)]*\)/gi, '');
   if (PANORAMA.test(p)) return p + PANORAMA_RULES + ANTI_GLARE_RULE;
@@ -111,7 +147,7 @@ const isGPT = (engine) => /gpt-image/i.test(engine.model);
 function choiceEngine(id) {
   if (!config.openrouter.apiKey || typeof id !== 'string') return null;
   const model = id.startsWith('openrouter:') ? id.slice('openrouter:'.length) : id;
-  return config.openrouter.renderChoices.includes(model) ? { id: `openrouter:${model}`, vendor: 'openrouter', model, title: title(model) } : null;
+  return config.openrouter.renderChoices.includes(model) ? routed(model) : null;
 }
 
 /** Render models the app can offer on the «Дизайн» step, with their titles. */
@@ -130,12 +166,29 @@ export function resolveEngines(requested) {
   return choice ? [choice] : exact;
 }
 
-/** The engine the user picked first, then the server's engines in order as fallbacks; an unknown pick is ignored. */
-export function preferredEngines(prefer) {
-  const all = imageEngines();
-  if (typeof prefer !== 'string' || !prefer) return all;
-  const chosen = all.find((engine) => engine.id === prefer || engine.model === prefer) || choiceEngine(prefer);
-  return chosen ? [chosen, ...all.filter((engine) => engine.id !== chosen.id)] : all;
+/** Движки, которые закрепляются за домом. Прежние сборки закрепляют любой ответивший, в том числе случайный запасной. */
+const PINNED = /^google\/gemini-(nano-banana-3|3-pro-image)$/;
+
+/**
+ * Кто рисует кадр и в каком порядке. `prefer` — движок, выбранный в приложении: первым, незнакомый пропускается.
+ * Повтор первого движка в списке — ещё один такой же запрос: он точнее и дешевле запасного. `requested` — один названный
+ * движок; у кадра по рецепту (`recipe`) это движок, закреплённый за домом: дважды он, потом остальные (`after` — через
+ * сколько сроков подстраховки).
+ */
+export function frameEngines({ requested = 'auto', prefer, recipe = false, photo = false } = {}) {
+  const asked = requested === 'auto' ? [] : resolveEngines(requested);
+  if (requested !== 'auto' && !recipe) return asked;
+  const named = asked.filter((engine) => PINNED.test(engine.model));
+  const all = imageEngines(photo ? config.openrouter.photoImageModels : undefined);
+  const chain = all.length ? [all[0], ...all] : [];
+  if (named.length) {
+    const [next, ...rest] = chain.filter((engine) => engine.id !== named[0].id);
+    return [named[0], named[0], ...(next ? [{ ...next, after: 2 }, ...rest] : [])];
+  }
+  const chosen = chain.find((engine) => engine.id === prefer || engine.model === prefer) || choiceEngine(prefer);
+  if (!chosen) return chain;
+  const at = chain.findIndex((engine) => engine.id === chosen.id);
+  return [chosen, ...chain.filter((_, i) => i !== at)];
 }
 
 /** Capability names app versions up to 1.2 understand. */
@@ -166,8 +219,8 @@ const IMAGE_PRICE_USD = {
   'google/gemini-3-pro-image': 0.134, 'google/gemini-nano-banana-2.1': 0.04, 'google/gemini-3.1-flash-image': 0.039,
   'google/gemini-nano-banana-3': 0.064,
   'openai/gpt-image-2.6-sunburst': 0.17, 'bytedance-seed/seedream-5-0-pro': 0.1,
-  // FLUX 3 — $0,10 за кадр 2K (прайс OpenRouter на 14.12.2026; было 0,06), FLUX 3.1 в режиме quality — $0,03.
-  'black-forest-labs/flux-3-image': 0.1, 'black-forest-labs/flux-3-1-image': 0.03,
+  // FLUX 3 — $0,10 за кадр 2K (прайс OpenRouter на 14.12.2026; было 0,06), FLUX 3.1 в качестве high — $0,045.
+  'black-forest-labs/flux-3-image': 0.1, 'black-forest-labs/flux-3-1-image': 0.045,
 };
 
 /** Оценка цены одного кадра движка ($) в этом разрешении (4K дороже): замеры pricing.FRAME_USD, иначе прайс 2K. */
@@ -178,7 +231,7 @@ export function engineCost(engine, resolution) {
   return IMAGE_PRICE_USD[`black-forest-labs/${engine.model}`] ?? 0.1;
 }
 
-async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution, seed }, signal) {
+async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution, seed, again }, signal) {
   const vendor = model.split('/')[0];
   const body = { model, prompt: String(prompt).slice(0, 30_000), n: 1, aspect_ratio: aspectRatio };
   if (vendor === 'openai') {
@@ -198,7 +251,12 @@ async function openrouterImage(model, { image, prompt, aspectRatio, references =
   // The photo to edit first, then the client's own materials and products (tile, facade, toilet…) as extra references.
   const inputs = [image, ...references].filter(Boolean);
   if (inputs.length) body.input_references = inputs.map((b64) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } }));
-  if (config.openrouter.dataCollection === 'deny') body.provider = { data_collection: 'deny' };
+  const provider = {
+    // Повтор — к другому поставщику той же модели: первый запрос молчит у этого.
+    ...(again && vendor === 'google' ? { ignore: ['google-ai-studio'] } : {}),
+    ...(config.openrouter.dataCollection === 'deny' ? { data_collection: 'deny' } : {}),
+  };
+  if (Object.keys(provider).length) body.provider = provider;
   const response = await request(`${config.openrouter.base}/images`, {
     method: 'POST', headers: { Authorization: `Bearer ${config.openrouter.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
   }, 300_000);
@@ -301,19 +359,20 @@ function noteFailure(engine, error, { slow = false } = {}) {
   if (!slow && !error?.retryable) return;
   const was = health.get(engine.id) || { fails: 0, until: 0, ms: 0 };
   const fails = was.fails + 1;
-  health.set(engine.id, { ...was, fails, until: fails >= 2 || slow ? Date.now() + config.images.cooldownMs : was.until });
+  // Один медленный кадр бывает у любого движка — «остывает» тот, кто сплоховал дважды подряд.
+  health.set(engine.id, { ...was, fails, until: fails >= 2 ? Date.now() + config.images.cooldownMs : was.until });
 }
 
 /**
  * Порядок на этот кадр: сначала движки в порядке настройки (лучшее качество первым), но без тех, кто сейчас
- * в «остывании» (подряд падал) или в среднем рисует дольше порога подстраховки, — те в конце, в том же порядке.
+ * в «остывании» (подряд падал) или в среднем рисует дольше `slowMs`, — те в конце, в том же порядке.
  */
-export function orderedEngines(engines, hedgeMs = config.images.hedgeMs, now = Date.now()) {
+export function orderedEngines(engines, slowMs = config.images.slowMs, now = Date.now()) {
   const ready = [], slow = [], cooling = [];
   for (const engine of engines) {
     const h = health.get(engine.id);
     if (h && h.until > now) cooling.push(engine);
-    else if (h && h.ms > hedgeMs) slow.push(engine);
+    else if (h && h.ms > slowMs) slow.push(engine);
     else ready.push(engine);
   }
   return [...ready, ...slow, ...cooling];
@@ -324,16 +383,18 @@ const costOf = (engine, params) => engineCost(engine, params.resolution || (engi
 /**
  * Кадр любым движком, быстро и без вечного ожидания:
  * — движки по очереди (`orderedEngines`); ошибка — сразу следующий;
- * — первый молчит дольше `hedgeMs` — параллельно запускается следующий (если оба кадра помещаются в бюджет вызова),
+ * — движок молчит дольше `hedgeMs` — параллельно запускается следующий (если кадры помещаются в бюджет вызова),
  *   берётся первый готовый, остальные отменяются;
  * — общий срок `deadlineMs`: дольше — ошибка 504 «Повторить» (кредиты вернутся, готовое по ключу задачи не теряется).
  * `onStage({ engine, hedged })` — какой движок сейчас рисует (для журнала и статуса).
  */
-export async function renderWithFallback(engines, params, { deadlineMs = config.images.deadlineMs, hedgeMs, onStage } = {}) {
-  const hedge = hedgeMs ?? (params.resolution === '4K' ? config.images.hedgeMs4K : config.images.hedgeMs);
-  const queue = orderedEngines(engines, hedge);
+export async function renderWithFallback(engines, params, { deadlineMs, hedgeMs, onStage } = {}) {
+  const large = (params.resolution || config.images.resolution) === '4K';
+  const hedge = hedgeMs ?? (large ? config.images.hedgeMs4K : config.images.hedgeMs);
+  const limit = deadlineMs ?? (large ? config.images.deadlineMs4K : config.images.deadlineMs);
+  let queue = orderedEngines(engines);
   const started = Date.now();
-  const running = new Map();
+  const running = new Set(), asked = new Set();
   let last;
   let reserved = 0;
   return new Promise((resolve, reject) => {
@@ -344,43 +405,49 @@ export async function renderWithFallback(engines, params, { deadlineMs = config.
       done = true;
       clearTimeout(hedgeTimer);
       clearTimeout(deadlineTimer);
-      for (const run of running.values()) run.controller.abort();
+      for (const run of running) run.controller.abort();
       running.clear();
       settle();
     };
     const fail = () => stop(() => reject(last ?? new ApiError(400, 'Этот генератор не подключён на сервере.')));
     // Следующий движок из очереди; false — запускать больше нечего (или не помещается в бюджет).
     const launch = () => {
-      while (queue.length > 0 && !done) {
-        const engine = queue.shift();
+      for (let i = 0; i < queue.length && !done; i += 1) {
+        const engine = queue[i];
         const cost = costOf(engine, params);
         // Кадр этого движка не помещается в остаток бюджета вызова (с учётом уже рисующих) — следующий, но не сверх цены.
         if (cost + reserved > budgetLeft()) {
           if (running.size === 0) last = Object.assign(new ApiError(413, 'Этот кадр получился бы дороже своей цены — попробуйте ещё раз чуть позже.'), { budget: true });
           continue;
         }
+        queue.splice(i, 1);
         reserved += cost;
         const controller = new AbortController();
         const run = { engine, controller, cost, at: Date.now() };
-        running.set(engine.id, run);
+        running.add(run);
         onStage?.({ engine, hedged: running.size > 1 });
-        render(engine, params, controller.signal).then((image) => {
+        const again = asked.has(engine.id);
+        asked.add(engine.id);
+        render(engine, again ? { ...params, again } : params, controller.signal).then((image) => {
           if (done) return;
-          noteSuccess(engine, Date.now() - run.at);
-          running.delete(engine.id);
-          for (const other of running.values()) {
+          running.delete(run);
+          for (const other of running) {
             console.warn(`[images] ${other.engine.id} cancelled: ${engine.id} was faster`);
             // Прерванный кадр подстраховки провайдер, скорее всего, уже посчитал: это расход сервера, не человека.
             addWaste(other.cost);
+            if (other.engine.id !== engine.id && Date.now() - other.at >= hedge) noteFailure(other.engine, null, { slow: true });
           }
+          noteSuccess(engine, Date.now() - run.at);
           stop(() => resolve({ image, engine }));
         }, (error) => {
-          running.delete(engine.id);
+          running.delete(run);
           reserved -= cost;
           if (done || error?.aborted) return;
           last = error;
           noteFailure(engine, error);
           console.warn(`[images] ${engine.id} failed: ${error.message}`);
+          // Отказ по смыслу запроса и «занят» тот же движок сейчас повторит — второй раз его не просим.
+          if (!error?.retryable || error.status === 429) queue = queue.filter((other) => other.id !== engine.id);
           // Никто больше не рисует — сразу следующий движок; рисует подстраховка — ждём её (таймер подстраховки идёт).
           if (running.size === 0 && !launch()) fail();
         });
@@ -393,20 +460,16 @@ export async function renderWithFallback(engines, params, { deadlineMs = config.
     function armHedge() {
       clearTimeout(hedgeTimer);
       if (queue.length === 0) return;
-      hedgeTimer = setTimeout(() => {
-        if (done) return;
-        for (const run of running.values()) if (Date.now() - run.at >= hedge) noteFailure(run.engine, null, { slow: true });
-        launch();
-      }, hedge);
+      hedgeTimer = setTimeout(launch, hedge * (queue[0].after || 1));
       hedgeTimer.unref?.();
     }
     const deadlineTimer = setTimeout(() => {
-      for (const run of running.values()) noteFailure(run.engine, null, { slow: true });
-      const minutes = Math.max(1, Math.round(deadlineMs / 60_000));
+      for (const run of running) noteFailure(run.engine, null, { slow: true });
+      const minutes = Math.max(1, Math.round(limit / 60_000));
       last = new ApiError(504, `ИИ рисовал дольше ${minutes} мин — остановили. Нажмите ещё раз: готовые кадры сохранены.`, { retryable: true });
-      console.warn(`[images] deadline ${Date.now() - started} ms: ${[...running.keys()].join(', ') || 'nothing running'}`);
+      console.warn(`[images] deadline ${Date.now() - started} ms: ${[...running].map((run) => run.engine.id).join(', ') || 'nothing running'}`);
       fail();
-    }, deadlineMs);
+    }, limit);
     deadlineTimer.unref?.();
     if (!launch()) fail();
   });

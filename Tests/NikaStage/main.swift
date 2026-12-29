@@ -399,6 +399,9 @@ for phone in phones {
         var studio = plain; studio.room = CGRect(x: 12, y: phone.top + 56, width: phone.size.width - 12 - 86, height: height)
         check(studio.room == NikaPlacement.pill(height: height, y: 0.9, in: studio), "\(phone.name): in the studio she takes the place it leaves")
     }
+    // Список дел самым крупным шрифтом выше экрана: плашка — во весь экран и не больше, остальное прокручивается.
+    let tall = NikaPlacement.pill(height: 1_400, in: NikaPlacement.Field(size: phone.size, top: phone.top, bottom: phone.bottom, tabs: tabsTop))
+    check(bounds.contains(tall) && tall.minY >= phone.top && tall.height < 1_400, "\(phone.name): a tall pill stays on the screen")
     for height in [300, 460, 900] as [CGFloat] {
         let field = NikaPlacement.Field(size: phone.size, top: phone.top, bottom: phone.bottom, tabs: tabsTop)
         let panel = NikaPlacement.panel(height: height, in: field)
@@ -418,6 +421,9 @@ for phone in phones {
 let pad = NikaPlacement.Field(size: .init(width: 1_024, height: 1_366), top: 24, bottom: 20, wide: true)
 check(NikaPlacement.pill(onLeft: true, in: pad).minX == 18 && NikaPlacement.pill(in: pad).maxX == 1_006 && NikaPlacement.pill(in: pad).width == 404, "iPad: at the side of the orb")
 check(NikaPlacement.panel(height: 400, onLeft: true, in: pad).minX == 20 && NikaPlacement.panel(height: 400, in: pad).width == 420, "iPad: the panel too")
+var padButton = pad; padButton.pinned = [CGRect(x: 100, y: 1_270, width: 824, height: 56)]
+check(NikaPlacement.panel(height: 400, in: padButton).maxY == 1_262, "iPad: the panel stands above the pinned button")
+check(NikaPlacement.panel(height: 1_200, in: padButton).maxY == 1_356, "iPad: no room above the button, the panel stays below")
 
 // Последняя строка страницы и ход задач — выше плашки, но только пока она внизу.
 for phone in phones {
@@ -470,6 +476,19 @@ MainActor.assumeIsolated {
     check(diary.letter(about: "Где чеки?", feature: "receipts").isEmpty, "a letter about something else does not carry it")
     let away = NikaDiary.name(.away(.phone)), said = NikaDiary.name(.did(.saved, "Записала 20 000 ₽", detail: "плитка", undo: true))
     check(away == "away phone" && said == "did saved", "names of events: \(away), \(said)")
+}
+
+// Несколько дел за одну просьбу: список стоит дольше десяти секунд, фраза человека его не убирает, кнопка — «Отменить всё».
+do {
+    var many = Talk()
+    many.on(.tapped); many.on(.micOn); many.on(.asked)
+    many.on(.did(.many, "Сделано дел: 3", detail: "каждое можно отменить", undo: true)); many.on(.replied)
+    many.on(.tick, after: 20)
+    check(many.nika.line(at: many.now, name: "Ника", male: false).buttons == [.undoAll], "the list of deeds still stands after 20 seconds")
+    many.on(.heard)
+    check(many.nika.news != nil, "speaking does not take the list away")
+    many.on(.tick, after: 60)
+    check(many.nika.news == nil, "a minute later it is gone")
 }
 
 print("NikaStage: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))

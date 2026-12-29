@@ -322,7 +322,7 @@ struct DocPreviewPage: View {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         for (index, act) in store.objectWorks.acts.filter({ $0.isSigned && !$0.refused }).sorted(by: { $0.date < $1.date }).enumerated() {
-            guard let url = AcceptanceActPDF.make(act: act, store: store) else { continue }
+            guard let url = await AcceptanceActPDF.make(act: act, store: store) else { continue }
             let own = folder.appendingPathComponent("\(index).pdf")
             try FileManager.default.moveItem(at: url, to: own)
             files.append(own)

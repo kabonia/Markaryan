@@ -80,6 +80,7 @@ func caseName(_ c: AssistantCommand) -> String {
     case .cancel: return "cancel"
     case .support: return "support"
     case .tour: return "tour"
+    case .point: return "point"
     }
 }
 
@@ -89,7 +90,7 @@ let allStudio: Set<String> = ["mode", "add", "deleteSelected", "duplicateSelecte
                               "listItems", "listDetails", "open", "viewPref", "units", "mirrorItem", "elevateItem", "renameRoom", "addRoom",
                               "deleteRoom", "searchCatalog", "aspect"]
 let allGlobal: Set<String> = ["openTab", "openFeature", "openRoom", "openStudio", "scan", "calculator", "openDemo", "budget", "spend", "task", "note", "objectKind",
-                              "contact", "stores", "support", "tour", "cancel"]
+                              "contact", "stores", "support", "tour", "point", "cancel"]
 
 // MARK: Каталог: формат и полнота
 
@@ -99,7 +100,7 @@ let studioTools = AssistantToolCatalog.studio
 var doing = context
 doing.deeds = true
 let deedTools = AssistantToolCatalog.global(context: doing).filter { tool in !globalTools.contains { $0.name == tool.name } }.map(\.name)
-check(Set(deedTools) == ["global.move", "global.mark", "global.remark", "global.buy"], "deeds: \(deedTools)")
+check(Set(deedTools) == ["global.move", "global.mark", "global.remark", "global.buy", "global.work", "global.like", "global.photo", "global.recall"], "deeds: \(deedTools)")
 check(globalTools.first { $0.name == "global.task" }?.args.keys.sorted() == ["text"] && AssistantToolCatalog.global(context: doing).first { $0.name == "global.task" }?.args.keys.sorted() == ["text", "when", "who"],
       "a due date and a person only when the app can keep them")
 let allTools = globalTools + studioTools
@@ -129,6 +130,7 @@ func sample(_ tool: AssistantTool, _ arg: String, _ text: String) -> AssistantVa
     if text.hasPrefix("int") { return .number(ints[arg] ?? 2) }
     if text.hasPrefix("number") { return .number(numbers[arg] ?? 1) }
     if tool.name == "studio.replaceItem", arg == "kind" { return .string("кресло") }
+    if tool.name == "global.point" { return .string("Чеки") }
     // «Открыть в разделе «Деньги»: Смета; …» — место из списка в описании.
     if arg == "place" { return .string(tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ").components(separatedBy: ";")[0]) }
     if let value = strings[arg] { return .string(value) }
@@ -161,7 +163,7 @@ check(coveredStudio == allStudio, "every studio command has a tool: missing \(al
 check(coveredGlobal == allGlobal, "every global command has a tool: missing \(allGlobal.subtracting(coveredGlobal))")
 // Места приложения: каждое названо в инструменте своего раздела, и Ника откроет его по этому имени.
 let placeTools = globalTools.filter { $0.args["place"] != nil }
-check(placeTools.map(\.name) == ["global.openHome", "global.openDesign", "global.openMoney", "global.openWorks", "global.openMore"], "a tool per section")
+check(placeTools.map(\.name) == ["global.openHome", "global.openObjects", "global.openMoney", "global.openWorks", "global.openMore"], "a tool per section")
 let listedPlaces = placeTools.flatMap { tool -> [String] in
     let tail = tool.args["place"]!.components(separatedBy: "ещё: ").dropFirst().joined()
     return (tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ") + ";" + tail).components(separatedBy: ";")
@@ -170,14 +172,20 @@ let listedPlaces = placeTools.flatMap { tool -> [String] in
 check(Set(listedPlaces) == Set(AppGuide.places.filter { !AssistantToolCatalog.ownTools.contains($0.id) }.map(\.ru)) && Set(listedPlaces).count == listedPlaces.count,
       "every place is listed once, nothing is lost")
 for name in listedPlaces { check(mapped("global.openHome", ["place": .string(name)]) == AppGuide.command(AppGuide.place(named: name)?.id ?? "?"), "«\(name)» opens by its name") }
+// Не входит всё — уступают редкие просьбы, а не последние в списке; порядок прежний.
+let heavy = (0..<12).map { AssistantTool("screen.t\($0)", String(repeating: "д", count: 1_040)) }
+let squeezed = AssistantLimits.tools([AssistantTool("global.point", String(repeating: "п", count: 900))] + heavy + [AssistantTool("global.tour", "Экскурсия"), AssistantTool("studio.undo", "Вернуть")])
+check(squeezed.map(\.name) == heavy.map(\.name) + ["global.tour", "studio.undo"], "rare tools give way: \(squeezed.map(\.name))")
+check(mapped("global.point", ["name": .string("Чеки")]) == .point("receipt") && mapped("global.point", ["name": .string("Настройки")]) == .openFeature("settings"), "point: a route or just open: \(String(describing: mapped("global.point", ["name": .string("Чеки")])))")
+
 // Сервер режет описание до 400 знаков, аргумент — до 240: обрезанное Ника не увидит.
 for tool in allTools {
     check(tool.description.count <= AssistantLimits.toolDescription, "\(tool.name): description is \(tool.description.count)")
     for (arg, text) in tool.args { check(text.count <= AssistantLimits.toolArgument, "\(tool.name).\(arg): \(text.count)") }
 }
-let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Paseo en vídeo", "tab.design": "Diseño"]))
+let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Paseo en vídeo", "tab.objects": "Proyectos"]))
 let customPlaces = customFeatures.filter { $0.args["place"] != nil }
-check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в «Diseño»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
+check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в «Proyectos»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
 check(AssistantActionMapper.command(AssistantAction("global.openDesign", args: ["place": .string("Paseo en vídeo")]), context: AssistantContext(features: ["walk": "Paseo en vídeo"]))
       == .openFeature("walk"), "a place by its name in the app's language")
 
@@ -221,6 +229,7 @@ check(mapped("studio.estimate") == .studio(.open("estimate")), "estimate tool al
 check(mapped("studio.viewPref", ["pref": .string("snap_walls"), "on": .bool(false)]) == .studio(.viewPref("snapWalls", false)), "snap to walls off")
 check(mapped("studio.viewPref", ["pref": .string("привязка к сетке"), "on": .string("да")]) == .studio(.viewPref("snapGrid", true)), "grid in Russian")
 check(mapped("studio.viewPref", ["pref": .string("скрыть мебель")]) == .studio(.viewPref("hideFurniture", true)), "hide furniture, on by default")
+check(mapped("studio.viewPref", ["pref": .string("lightBackground"), "on": .bool(true)]) == .studio(.viewPref("lightBackground", true)), "light studio background")
 check(mapped("studio.hideFurniture", ["on": .bool(false)]) == .studio(.viewPref("hideFurniture", false)), "pref name as the tool")
 check(mapped("studio.units", ["units": .string("метры")]) == .studio(.units("m")), "units in Russian")
 check(mapped("studio.units", ["units": .string("millimeters")]) == .studio(.units("mm")), "units in English")
@@ -452,7 +461,8 @@ for other in ["да, только сумма пять тысяч", "да, но �
     check(AssistantConfirm.answer(other) == .other, "confirm other: \(other)")
 }
 // Платное (рендер, кино‑прогулка): только чистое «да»; отказ, «потом» и вопрос о цене кредиты не тратят.
-for yes in ["да", "да, делаем", "конечно", "давай", "да, снимай", "хорошо", "да, без проблем", "я не против", "yes", "sure, go ahead", "sí, adelante", "好的"] {
+for yes in ["да", "да, делаем", "конечно", "давай", "да, снимай", "хорошо", "да, без проблем", "я не против", "yes", "sure, go ahead", "sí, adelante", "好的",
+            "да, начинаем", "начинай", "yes, start", "sí, empieza", "开始吧"] {
     check(AssistantConfirm.answer(yes, strict: true) == .yes, "paid yes: \(yes)")
 }
 for no in ["давай отменим", "давай потом", "давай позже", "хорошо, без рендера", "давай без рендера", "давай без видеоролика", "не надо видео", "хорошо, я подумаю", "может, потом",
@@ -460,7 +470,7 @@ for no in ["давай отменим", "давай потом", "давай п�
            "давай не будем снимать видео", "no, skip the video"] {
     check(AssistantConfirm.answer(no, strict: true) == .no, "paid no: \(no)")
 }
-for other in ["можно дешевле?", "да ладно", "да, а сколько это стоит?", "да, только вертикально", "ok, but why so expensive",
+for other in ["нет, сделай сначала крышу тёмной и потом начни", "да, но крышу потемнее", "можно дешевле?", "да ладно", "да, а сколько это стоит?", "да, только вертикально", "ok, but why so expensive",
               "давай отменим и поставь диван"] {
     check(AssistantConfirm.answer(other, strict: true) == .other, "paid other: \(other)")
 }

@@ -172,6 +172,12 @@ struct ShopPriceBook: Codable, Equatable, Sendable {
         return prices.remove(at: index)
     }
 
+    /// Вместо товара взяли замену: прежние цены к ней не относятся.
+    mutating func forget(_ item: String, now: Date = Date()) {
+        for price in prices where price.item == item { remove(price.id, now: now) }
+        searched[item] = nil
+    }
+
     /// Эту цену убрали и новее с тех пор не появилось.
     func isRemoved(_ price: ShopPrice) -> Bool { removed[price.id].map { $0 >= price.seen } ?? false }
 

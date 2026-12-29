@@ -15,7 +15,7 @@ struct PlanPoint: Codable, Hashable {
     var length: Double { hypot(x, y) }
 }
 
-struct PlanSegment: Codable, Identifiable {
+struct PlanSegment: Codable, Hashable, Identifiable {
     enum Kind: String, Codable { case wall, door, window, opening }
     var id = UUID()
     var kind: Kind

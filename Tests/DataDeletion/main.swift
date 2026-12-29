@@ -119,6 +119,9 @@ let walkPaid = UserDataPaths.paidFiles(.walk, key: "w-a").map(\.lastPathComponen
 check(walkPaid == ["0.jpg", "1.jpg", "2.jpg", "10.jpg", "3.jpg", "walk.mp4"], "walk paid files \(walkPaid)")
 check(UserDataPaths.paidFiles(.live360, key: "l-a").map(\.lastPathComponent) == ["0-pano.jpg"], "360 paid files")
 check(UserDataPaths.paidFiles(.roomLook, key: plan.uuidString).map(\.lastPathComponent) == ["\(plan.uuidString).jpg"], "room look without base")
+touch("RoomLooks/\(plan.uuidString)-finish.jpg"); touch("RoomLooks/\(plan.uuidString)-finish.base.jpg"); touch("RoomLooks/\(plan.uuidString)-samples/a.jpg")
+check(UserDataPaths.roomLooks(plan).map { UserDataPaths.paidFiles(.roomLook, key: $0).map(\.lastPathComponent) } == [["\(plan.uuidString).jpg"], ["\(plan.uuidString)-finish.jpg"], []], "the finish render is paid, samples are not")
+check(UserDataPaths.roomPicture(plan)?.lastPathComponent == "\(plan.uuidString).jpg" && UserDataPaths.roomPicture(plan, finish: true)?.lastPathComponent == "\(plan.uuidString)-finish.jpg" && UserDataPaths.roomPicture(UUID()) == nil, "the look first, the finish render when asked")
 check(UserDataPaths.paidFiles(.photoScan, key: linkedScan.uuidString).map(\.lastPathComponent) == ["model.usdz"], "photo3d model only")
 check(UserDataPaths.paidFiles(.myFile, key: "photos/p-a.jpg").isEmpty, "free file — nothing to archive")
 check(UserDataPaths.paidFiles(.savedResult, key: "quote/\(quote.uuidString)").map(\.lastPathComponent) == ["0.jpg", "result.json"], "quote check with its pages")
@@ -150,7 +153,7 @@ for expected in ["roomLook:\(plan.uuidString)", "studioRender:\(proposal.uuidStr
                  "savedResult:count/\(draft.uuidString)"] {
     check(ids.contains(expected), "target \(expected)")
 }
-check(targets.count == 18, "target count \(targets.count)")
+check(targets.count == 20, "target count \(targets.count)")
 check(targets.first { $0.key == "quote/\(quote.uuidString)" }?.title == "Проверка сметы · Квартира на Ленина", "archive title says what it is")
 
 // Сводка для листа подтверждения.
@@ -159,20 +162,20 @@ func row(_ g: DeletionGroup) -> Int { summary.rows.first { $0.group == g }?.coun
 check(summary.name == "Квартира на Ленина", "summary name")
 // Расчёт, смета по документам, смета по рынку, цены комнаты, проверка сметы и счёт.
 check(row(.rooms) == 1 && row(.work) == 6 && row(.estimates) == 6, "rooms/work/estimates \(summary.rows)")
-check(row(.renders) == 5, "renders \(row(.renders))")      // отделка, студия, презентация, картинка в объекте, рендер в файлах
-check(row(.walks) == 1 && row(.panoramas) == 2 && row(.scans) == 2 && row(.photos) == 2, "walks/360/scans/photos \(summary.rows)")   // фото 4K — к фото
+check(row(.renders) == 6, "renders \(row(.renders))")      // вид комнаты, отделка, студия, презентация, картинка в объекте, рендер в файлах
+check(row(.walks) == 1 && row(.panoramas) == 2 && row(.scans) == 2 && row(.photos) == 3, "walks/360/scans/photos \(summary.rows)")   // фото 4K и образцы — к фото
 check(summary.rows.map(\.group) == DeletionGroup.allCases.filter { row($0) > 0 }, "rows in fixed order")
-// Оплачено: прогулка, 360°, рендер в файлах, отделка, студия, презентация, картинка, фото‑3D, смета (скан дома не скачан),
+// Оплачено: прогулка, 360°, рендер в файлах, вид комнаты, отделка, студия, презентация, картинка, фото‑3D, смета (скан дома не скачан),
 // смета по рынку, цены комнаты, проверка сметы (счёт без ответа — нет).
-check(summary.paid == 12, "paid \(summary.paid)")
+check(summary.paid == 13, "paid \(summary.paid)")
 
 // Удаление: оплаченное — в архив, всё остальное — стёрто; скан дома скрыт; журнал забыл ключи.
 let report = DataDeletion.execute(targets, projectName: footprint.name)
-check(report.archived == 12 && report.archiveIDs.count == 12, "archived \(report.archived)")
-check(report.removed == 18, "removed \(report.removed)")
+check(report.archived == 13 && report.archiveIDs.count == 13, "archived \(report.archived)")
+check(report.removed == 20, "removed \(report.removed)")
 for gone in ["PhotoTours/w-a", "PhotoTours/w-a-partial", "CineWalks/w-a", "Live360/l-a", "MyFiles/renders/r-a.jpg", "MyFiles/photos/p-a.jpg",
-             "Panoramas/pano-a", "RoomLooks/\(plan.uuidString).jpg", "RoomLooks/\(plan.uuidString).base.jpg", "StudioRenders/\(proposal.uuidString)",
-             "MarkaryanPresentations/\(proposal.uuidString)", "MarkaryanRoomScans/room.usdz", "MarkaryanProjectPhotos/site.jpg",
+             "Panoramas/pano-a", "RoomLooks/\(plan.uuidString).jpg", "RoomLooks/\(plan.uuidString).base.jpg", "RoomLooks/\(plan.uuidString)-finish.jpg", "RoomLooks/\(plan.uuidString)-samples",
+             "StudioRenders/\(proposal.uuidString)", "MarkaryanPresentations/\(proposal.uuidString)", "MarkaryanRoomScans/room.usdz", "MarkaryanProjectPhotos/site.jpg",
              "ObjectPictures/pic-1.jpg", "PhotoScans/\(linkedScan.uuidString)", "market-estimates/\(proposal.uuidString).json",
              "SavedResults/prices/\(plan.uuidString)", "SavedResults/quote/\(quote.uuidString)", "SavedResults/count/\(draft.uuidString)"] {
     check(!exists(gone), "removed \(gone)")
@@ -184,7 +187,7 @@ check(DataLedger.project(of: .walk, key: "w-a") == nil && DataLedger.project(of:
 check(DataLedger.project(of: .walk, key: "w-b") == objectB, "other ledger kept")
 
 let archive = PaidArchive.list()
-check(archive.count == 12, "archive items \(archive.count)")
+check(archive.count == 13, "archive items \(archive.count)")
 check(archive.allSatisfy { $0.projectName == "Квартира на Ленина" }, "project name on archive")
 let walkItem = archive.first { $0.kind == "walk" }
 check(walkItem?.ref == "walk:w-a" && walkItem?.files.count == 6, "walk archived with frames and video: \(walkItem?.files ?? [])")
@@ -238,8 +241,9 @@ check(exists(pictures + "/picture-1.jpg") && exists(pictures + "/дизайн.pd
 check(!PaidArchive.giveBack(kind: "image", ref: place, to: home), "only once")
 
 // Ключи настроек объекта и комнаты.
-check(DataDeletion.defaultsKeys(project: objectA).count == 7 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
+check(DataDeletion.defaultsKeys(project: objectA).count == 10 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
 check(DataDeletion.defaultsKeys(project: objectA).contains("engineering.\(objectA.uuidString)"), "electrics and pipes of the object go with it")
+check(DataDeletion.defaultsKeys(project: objectA).contains("panelShot.\(objectA.uuidString)") && DataDeletion.defaultsKeys(project: objectA).contains("drawings.sent.\(objectA.uuidString)"), "the labelled panel and the handed-out sheets go with it")
 check(DataDeletion.defaultsKeys(plan: plan) == ["roomWorks.\(plan.uuidString)"], "room keys")
 
 // Личное вне объектов: память помощника и кэш его голоса — стираются «Забыть всё» и удалением всех данных.
@@ -275,9 +279,10 @@ do {
     }
     put(own, "photos/a.JPG", 100); put(own, "scans/x/model.usdz", 200); put(own, "projects.json", 30)
     put(cache, "Showcase/clip.mp4", 400); put(cache, "com.apple.nsurlsessiond/x", 50); put(cache, "Snapshots/s.ktx", 7)
-    let sizes = PhoneSpace.measure(own: [own, tmp.appendingPathComponent("space-none")], temporary: [cache])
+    let sizes = PhoneSpace.measure(own: [own, tmp.appendingPathComponent("space-none")], temporary: [cache], now: Date().addingTimeInterval(7200))
     check(sizes[.media] == 100 && sizes[.scans] == 200 && sizes[.records] == 30, "свои данные по видам: \(sizes)")
-    check(sizes[.temporary] == 457, "временное — отдельно, ролики каталога не «Фото»")
+    check(sizes[.temporary] == 400, "временное — отдельно и только то, что уберётся: \(sizes)")
+    check(PhoneSpace.measure(own: [], temporary: [cache])[.temporary] == nil, "свежее ещё в работе — не предлагаем")
     check(PhoneSpace.clean([cache]) == 0 && fm.fileExists(atPath: cache.appendingPathComponent("Showcase/clip.mp4").path), "только что скачанное не трогаем")
     check(PhoneSpace.clean([cache], now: Date().addingTimeInterval(7200)) == 400, "освободили ролик")
     check(!fm.fileExists(atPath: cache.appendingPathComponent("Showcase").path), "ролика больше нет")

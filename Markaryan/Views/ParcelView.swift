@@ -26,9 +26,9 @@ enum ParcelStep: Identifiable, Equatable {
     }
 }
 
-/// Карта — во весь экран: отметить углы или поставить готовую форму.
+/// Карта — во весь экран: отметить углы или поставить готовую форму; `ground` — граница и дом на земле, через камеру.
 enum ParcelCover: String, Identifiable {
-    case corners, place
+    case corners, place, ground
     var id: String { rawValue }
 }
 
@@ -62,6 +62,12 @@ struct ParcelView: View {
     @State private var placing = false
     /// Искали место для этой постройки и не нашли.
     @State private var noPlace: UUID?
+    /// Куда лучше поставить: спросили помощника или нажали «Место» — постройка там и почему.
+    @State private var advice: ParcelAdvice?
+    /// Спросили про постройку, которой ещё нет или которая стоит в другом месте: ждём «Поставить сюда».
+    @State private var offered = false
+    /// Спросили, а по нормам места нет.
+    @State private var nowhere: SiteBuilding.Kind?
     @State private var asksDelete = false
     @State private var inner: ParcelPage?
     @State private var mode = ParcelMode.move
@@ -103,6 +109,15 @@ struct ParcelView: View {
         .task(id: question) { await measureRoom() }
         .task(id: sunQuestion) { await measureSun() }
         .task(id: living) { await liveDay() }
+        // Предложили место, а участок изменился — его могли занять: ищем заново.
+        .onChange(of: plan) { _, _ in
+            guard offered, let kind = advice?.building.kind else { return }
+            offered = false
+            advice = nil
+            if mode == .move { answer(kind) }
+        }
+        // Спросили голосом, когда участок уже открыт.
+        .onReceive(NotificationCenter.default.publisher(for: ParcelAsk.asked)) { _ in readQuestion() }
         .helperScreen("Участок", details: details)
     }
 
@@ -131,8 +146,12 @@ struct ParcelView: View {
         GeometryReader { box in
             VStack(spacing: -26) {
                 ParcelStage(plan: plan, selected: $selected, mode: mode, sun: ParcelSun.position(mode == .shade ? season : .summer, hour: mode == .shade ? hour : 13.5, sunPlace),
-                            map: light?.map, best: light?.spot?.center, commit: replace)
+                            map: light?.map, best: light?.spot?.center, offer: offered ? advice?.building : nil, commit: replace)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // На крупном шрифте сцена ниже: дальний край участка не прячется под кнопками.
+                    .padding(.top, typeSize.isBig ? (embedded ? 48 : 60) : 0)
+                    .allowsHitTesting(!placing)
+                    .overlay(alignment: .bottomTrailing) { if mode == .move, !offered { groundButton.padding(.trailing, 14).padding(.bottom, 40) } }
                     .overlay { if placing { ProgressView().padding(16).background(Theme.panel, in: MaketPlate()) } }
                 MaketFloor(limit: box.size.height * 0.62) {
                     readingCard
@@ -160,6 +179,16 @@ struct ParcelView: View {
         .readableWidth()
     }
 
+    /// Граница золотой линией на траве и дом в полный рост — на самом участке.
+    private var groundButton: some View {
+        Button { Haptics.tap(); cover = .ground } label: {
+            Label("На земле", systemImage: "camera.viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 16).frame(minHeight: 48).glassPanel(in: MaketPlate(), chip: true)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityHint(Text("Граница и дом через камеру, на самом участке"))
+    }
+
     // MARK: Двигать
 
     private struct Trouble { let building: ParcelBuilding, text: String }
@@ -168,17 +197,18 @@ struct ParcelView: View {
     private func troubles(_ plan: ParcelPlan) -> [Trouble] {
         let borders = plan.buildings.flatMap { building in words.troubles(building, in: plan).map { Trouble(building: building, text: words.name(building) + ". " + $0) } }
         let clashes = ParcelRules.clashes(plan).compactMap { clash -> Trouble? in
-            // Двигаем то, что меньше: дом стоит, баня уезжает.
-            plan.buildings.last { $0.kind == clash.second }.map { Trouble(building: $0, text: words.clash(clash)) }
+            plan.buildings.first { $0.id == clash.secondID }.map { Trouble(building: $0, text: words.clash(clash)) }
         }
         return borders + clashes
     }
 
     @ViewBuilder private func movePanel(_ parcel: CadastralParcel, _ plan: ParcelPlan) -> some View {
-        if let building = plan.buildings.first(where: { $0.id == selected }) { selectedPanel(building, plan) } else {
+        if offered, let advice { offerPanel(advice) } else if let building = plan.buildings.first(where: { $0.id == selected }) { selectedPanel(building, plan) } else {
             let list = troubles(plan), head = words.headline(parcel, room: room)
             let banned = ParcelRules.verdict(category: parcel.category, use: parcel.permittedUse).answer == .no
-            if banned || house == nil {
+            if let nowhere {
+                panelWords(words.text("%@: места по нормам нет", nowhere.title), "Мешают расстояния до границ и построек. Возьмите размер поменьше.".tr, bad: true)
+            } else if banned || house == nil {
                 panelWords(head.text, head.note, bad: head.mood == .bad)
             } else if let first = list.first {
                 panelWords(list.count == 1 ? "Одно близко".tr : words.text("Близко: %@", String(list.count)), first.text, bad: true)
@@ -218,7 +248,10 @@ struct ParcelView: View {
 
     @ViewBuilder private func selectedPanel(_ building: ParcelBuilding, _ plan: ParcelPlan) -> some View {
         let status = words.status(building, in: plan)
-        panelWords(words.name(building), noPlace == building.id ? "Свободного места по нормам для этой постройки нет.".tr : status.text, bad: !status.ok || noPlace == building.id)
+        // Приложение само поставило — рядом причина; подвинули — снова расстояния.
+        let why = advice.flatMap { $0.building == building ? reasons($0) : nil }
+        panelWords(words.name(building), noPlace == building.id ? "Свободного места по нормам для этой постройки нет.".tr : status.ok ? why ?? status.text : status.text,
+                   bad: !status.ok || noPlace == building.id)
         MaketIconTiles {
             Button { Haptics.tap(); step = .building(building.id) } label: { MaketIconTile(symbol: "arrow.left.and.right", title: "Размеры", raised: true) }
             Button { Haptics.tap(); turn(building, plan) } label: { MaketIconTile(symbol: "rotate.right", title: "Повернуть", raised: true) }
@@ -228,6 +261,60 @@ struct ParcelView: View {
         .disabled(placing)
         MaketButton(title: "Готово", icon: nil, primary: true, fill: true) { withAnimation(.snappy) { selected = nil } }
     }
+
+    // MARK: Куда лучше поставить
+
+    /// «Солнце 9 ч в день, до дома 8,4 м — советуют от 8 м.»
+    private func reasons(_ advice: ParcelAdvice) -> String {
+        let line = advice.reasons.map { $0.render(words.tr) }.joined(separator: ", ")
+        return line.isEmpty ? "" : line.prefix(1).uppercased() + line.dropFirst() + "."
+    }
+
+    @ViewBuilder private func offerPanel(_ advice: ParcelAdvice) -> some View {
+        panelWords(words.text("%@ — лучше сюда", advice.building.kind.title), reasons(advice), bad: false)
+        HStack(spacing: 8) {
+            MaketButton(title: "Поставить сюда", icon: "checkmark", primary: true, fill: true) { takeOffer(advice) }
+            MaketButton(title: "Не надо", icon: nil, primary: false, fill: true) { withAnimation(.snappy) { offered = false; self.advice = nil } }
+        }
+    }
+
+    private func takeOffer(_ advice: ParcelAdvice) {
+        offered = false
+        if plan?.buildings.contains(where: { $0.id == advice.building.id }) == true {
+            replace(advice.building)
+            withAnimation(.snappy) { selected = advice.building.id }
+            Haptics.success()
+        } else { put(advice.building) }
+    }
+
+    /// «Куда поставить теплицу?» — показать место и объяснить; ничего не двигаем, пока не нажали «Поставить сюда».
+    private func answer(_ kind: SiteBuilding.Kind) {
+        guard let plan, !placing else { return }
+        mode = .move
+        selected = nil
+        let own = plan.buildings.first { $0.kind == kind } ?? ParcelBuilding(kind)
+        Task {
+            guard let found = await seek(own, plan) else {
+                Haptics.warning()
+                withAnimation(.snappy) { nowhere = kind }
+                return
+            }
+            withAnimation(.snappy) { advice = found; offered = true }
+            Haptics.success()
+        }
+    }
+
+    /// Место и причины — не на главном потоке: перебираются сотни мест.
+    private func seek(_ building: ParcelBuilding, _ plan: ParcelPlan) async -> ParcelAdvice? {
+        placing = true
+        defer { placing = false }
+        let place = sunPlace
+        return await Task.detached(priority: .userInitiated) {
+            ParcelAdvice.best(building, in: plan, place) { meters in Units.length(meters, digits: 1) }
+        }.value
+    }
+
+    private func readQuestion() { if demo == nil, plan != nil, let kind = ParcelAsk.take().flatMap(SiteBuilding.Kind.init(rawValue:)) { answer(kind) } }
 
     // MARK: Тень
 
@@ -485,7 +572,13 @@ struct ParcelView: View {
         }
     }
 
-    private func map(_ cover: ParcelCover) -> some View {
+    @ViewBuilder private func map(_ cover: ParcelCover) -> some View {
+        if cover == .ground {
+            SiteARView(plan: plan, house: SiteHouse.known(store, plan: plan)) { moved in replace(moved) }
+        } else { chart(cover) }
+    }
+
+    private func chart(_ cover: ParcelCover) -> some View {
         var mode = ParcelMapView.Mode.corners(parcel?.outline ?? [])
         if cover == .place, let plan { mode = .place(plan) }
         return ParcelMapView(mode: mode, document: parcel?.areaDocument, address: address, region: region, done: take)
@@ -527,12 +620,14 @@ struct ParcelView: View {
             reading.open(current)
         }
         if let object { reading.watch(object, true) }
+        readQuestion()
     }
 
     private func change(_ edit: @escaping (inout ParcelPlan) -> Void) { change(whole: { $0.edit(edit) }) }
 
     private func change(whole edit: (inout CadastralParcel) -> Void) {
         noPlace = nil
+        nowhere = nil
         var next = parcel ?? CadastralParcel()
         edit(&next)
         next.editedAt = Date()
@@ -572,34 +667,31 @@ struct ParcelView: View {
         guard let plan else { return }
         // Снятый дом уже стоит на своём месте: его привязали к карте при съёмке.
         if building.shape != nil, GeoMath.contains(building.center, plan.polygon), plan.anchor != nil { return put(building) }
-        placing = true
         Task {
-            let found = await Task.detached(priority: .userInitiated) { ParcelShape.place(building, in: plan) }.value
-            placing = false
-            var placed = found ?? building
+            let found = await seek(building, plan)
+            var placed = found?.building ?? building
             if found == nil { placed.center = GeoMath.middle(plan.polygon) }
             put(placed)
+            advice = found
         }
     }
 
     private func put(_ building: ParcelBuilding, select: Bool = true) {
-        change { $0.buildings.append(building) }
+        change { plan in if !plan.buildings.contains(where: { $0.id == building.id }) { plan.buildings.append(building) } }
         if select { mode = .move; withAnimation(.snappy) { selected = building.id } }
         Haptics.success()
     }
 
     private func find(_ building: ParcelBuilding, _ plan: ParcelPlan) {
         guard !placing else { return }
-        placing = true
         Task {
-            let found = await Task.detached(priority: .userInitiated) { ParcelShape.place(building, in: plan) }.value
-            placing = false
-            guard let found else {
+            guard let found = await seek(building, plan) else {
                 Haptics.warning()
-                withAnimation(.snappy) { noPlace = building.id }
+                withAnimation(.snappy) { selected = building.id; noPlace = building.id }
                 return
             }
-            replace(found)
+            replace(found.building)
+            advice = found
             withAnimation(.snappy) { selected = building.id }
             Haptics.success()
         }

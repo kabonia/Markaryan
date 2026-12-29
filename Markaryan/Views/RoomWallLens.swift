@@ -26,7 +26,7 @@ struct RoomWallLens: View {
     private var key: String { opened.id.uuidString + now.id.uuidString }
 
     var body: some View {
-        VStack(spacing: 0) {
+        MaketOverPicture {
             GeometryReader { box in
                 Group {
                     if let pictures { stage(pictures, box.size) } else if failed { missing } else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity) }
@@ -34,6 +34,7 @@ struct RoomWallLens: View {
                 .frame(width: box.size.width, height: box.size.height).clipped()
             }
             .ignoresSafeArea(edges: .top)
+        } card: {
             card
         }
         .overlay(alignment: .top) { top }

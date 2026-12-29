@@ -36,8 +36,8 @@ export const FRAME_USD = {
   'google/gemini-3.1-flash-image': { '1K': 0.075, '2K': 0.105, '4K': 0.155 },
   'openai/gpt-image-2.6-sunburst': { '1K': 0.17, '2K': 0.17, '4K': 0.17 },
   'gpt-image-2.6-sunburst': { '1K': 0.17, '2K': 0.17, '4K': 0.17 },
-  // Nano Banana 3 — та же цена токена картинки, что у 2.1 ($30/млн): до замеров по data/costs.log считаем как 2.1.
-  'google/gemini-nano-banana-3': { '1K': 0.05, '2K': 0.064, '4K': 0.092 },
+  // Nano Banana 3 — замер 29.12.2026: 2K $0,059–0,066, 4K $0,130.
+  'google/gemini-nano-banana-3': { '1K': 0.05, '2K': 0.064, '4K': 0.135 },
   // Seedream 5.0 Pro рисует не больше 2K (providers/images.js: modelResolution) — кадр «4K» у неё выходит в 2K.
   // Замер 14.12.2026 (эскиз + чертёж, 2K): $0,093 за кадр — 2K идёт по тарифу «высокое разрешение» $0,09 плюс
   // $0,003 за каждую входную картинку, а не $0,045, как 1K.
@@ -46,9 +46,9 @@ export const FRAME_USD = {
   // его не рисует (renderWithFallback).
   'black-forest-labs/flux-3-image': { '1K': 0.048, '2K': 0.1, '4K': 0.607 },
   'flux-3-image': { '1K': 0.048, '2K': 0.1, '4K': 0.607 },
-  // FLUX 3.1, режим quality: 1K $0,015, 2K $0,03, 4K $0,14 — новее FLUX 3 и в 3–4 раза дешевле.
-  'black-forest-labs/flux-3-1-image': { '1K': 0.015, '2K': 0.03, '4K': 0.14 },
-  'flux-3-1-image': { '1K': 0.015, '2K': 0.03, '4K': 0.14 },
+  // FLUX 3.1, качество high — прайс OpenRouter на 29.12.2026.
+  'black-forest-labs/flux-3-1-image': { '1K': 0.0225, '2K': 0.045, '4K': 0.21 },
+  'flux-3-1-image': { '1K': 0.0225, '2K': 0.045, '4K': 0.21 },
 };
 const UNKNOWN_FRAME = { '1K': 0.2, '2K': 0.2, '4K': 0.3 };
 export const RESOLUTIONS = ['1K', '2K', '4K'];
@@ -70,8 +70,8 @@ export function frameUsd(model, resolution = '2K', { promptChars = 0, references
  * голосовой помощник (фраза + действия JSON, размышление «низкое») ≈ 700 — оценка до замеров по data/costs.log.
  */
 export const EXPECTED_OUT = { json: 5_500, vision: 5_000, chat: 1_800, helper: 600, assistant: 700, material: 1_500, houseRoof: 1_500 };
-/** Токены запроса — как в providers/openrouter.js: русский текст ≈ 2,5 знака на токен, картинка ≈ 1 600 токенов. */
-export const inputTokens = (chars = 0, images = 0) => Math.ceil((Number(chars) || 0) / 2.5) + (Number(images) || 0) * 1_600;
+/** Токены запроса — как в providers/openrouter.js: русский текст ≈ 2,5 знака на токен, снимок 1568×1176 ≈ 2 400 токенов. */
+export const inputTokens = (chars = 0, images = 0) => Math.ceil((Number(chars) || 0) / 2.5) + (Number(images) || 0) * 2_400;
 
 /** Вызов модели, $: вход по цене модели `price` ({prompt, completion, request} за токен) + ожидаемый ответ (не больше maxTokens). */
 export function textUsd(price, { chars = 0, images = 0, out, maxTokens } = {}) {

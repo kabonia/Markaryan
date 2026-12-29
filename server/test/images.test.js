@@ -50,9 +50,10 @@ test('picture engines through the server', async (t) => {
   const server = startServer(PORT, {
     OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE}/or`,
     OPENROUTER_IMAGE_MODELS: 'google/broken-image,google/gemini-3-pro-image,black-forest-labs/flux-3-image',
+    OPENROUTER_PHOTO_IMAGE_MODELS: 'google/broken-image,google/gemini-3-pro-image',
     OPENAI_API_KEY: 'sk-test', OPENAI_BASE: `http://127.0.0.1:${FAKE}/oa`,
     BFL_API_KEY: 'bfl-test', BFL_BASE: `http://127.0.0.1:${FAKE}/bfl`, BFL_POLL_MS: '20',
-    IMAGE_ENGINES: 'openrouter,openai,bfl', IMAGE_RESOLUTION: '2k',
+    IMAGE_ENGINES: 'openrouter,openai,bfl', IMAGE_RESOLUTION: '2k', IMAGE_COOLDOWN_MS: '0',
   });
   t.after(() => { server.child.kill('SIGKILL'); fake.close(); });
   await server.ready;
@@ -81,6 +82,15 @@ test('picture engines through the server', async (t) => {
   assert.equal(orCall.body.aspect_ratio, '4:3');
   assert.match(orCall.body.input_references[0].image_url.url, /^data:image\/jpeg;base64,RRRR/);
 
+  // Снимок (без рецепта, скан, правка рендера) — по своему списку, 3D‑кадр — по общему; первый движок — дважды.
+  const asked = async (feature) => {
+    const from = seen.length;
+    assert.equal((await post('/v1/ai/image-edit', { image: reference, recipe: { v: 1, feature } })).status, 200);
+    return seen.slice(from).filter((s) => s.url === '/or/images').map((s) => s.body.model);
+  };
+  for (const feature of ['scan', 'room-edit']) assert.deepEqual(await asked(feature), ['google/broken-image', 'google/broken-image', 'google/gemini-3-pro-image'], feature);
+  assert.deepEqual(await asked('room'), ['google/broken-image', 'google/broken-image', 'google/gemini-3-pro-image']);
+
   // A chosen engine: only that one (owner comparison). OpenAI edits get the reference as a file.
   r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', engine: 'openai:gpt-image-2.6-sunburst' })).json();
   assert.equal(r.engine, 'openai:gpt-image-2.6-sunburst');
@@ -106,27 +116,20 @@ test('picture engines through the server', async (t) => {
   const missing = await post('/v1/ai/image-edit', { image: reference, prompt: 'x', engine: 'openai:dall-e-2' });
   assert.equal(missing.status, 400);
 
-  // Render models offered in the app: Seedream works with the same key even though the server's list leaves it out.
+  // Render models offered in the app: each works with the same key even though the server's list leaves it out.
   // Пределы «запросов в минуту»: приложение держит темп параллельных кадров ниже них.
   assert.deepEqual(caps.rate, { perMinute: 20, perMinutePaid: 60 });
   // Первым — самый быстрый (Nano Banana 3, 12,5 с за кадр 2K), медленные — по выбору «Максимум качества».
   assert.deepEqual(caps.renderModels.map((m) => m.id), [
-    'openrouter:google/gemini-nano-banana-3', 'openrouter:google/gemini-3-pro-image', 'openrouter:openai/gpt-image-2.6-sunburst',
-    'openrouter:bytedance-seed/seedream-5-0-pro',
+    'openrouter:google/gemini-nano-banana-3', 'openrouter:google/gemini-3-pro-image',
   ]);
-  assert.deepEqual(caps.renderModels.map((m) => m.title), ['Nano Banana 3', 'Nano Banana Pro', 'GPT Image 2.6 Sunburst', 'Seedream 5.0 Pro']);
+  assert.deepEqual(caps.renderModels.map((m) => m.title), ['Nano Banana 3', 'Nano Banana Pro']);
   // Приложение просит быстрый движок первым (`prefer`): Nano Banana 3 рисует, даже если его нет в списке сервера.
   r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', prefer: 'openrouter:google/gemini-nano-banana-3', resolution: '2K' })).json();
   assert.equal(r.engine, 'openrouter:google/gemini-nano-banana-3');
   assert.equal(r.title, 'Nano Banana 3');
   assert.equal(seen.filter((s) => s.url === '/or/images').at(-1).body.resolution, '2K');
-  r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', prefer: 'openrouter:bytedance-seed/seedream-5-0-pro' })).json();
-  assert.equal(r.engine, 'openrouter:bytedance-seed/seedream-5-0-pro');
-  assert.equal(r.title, 'Seedream 5.0 Pro');
-  let picked = seen.filter((s) => s.url === '/or/images').at(-1);
-  assert.equal(picked.body.model, 'bytedance-seed/seedream-5-0-pro');
-  assert.equal(picked.body.resolution, '2K');
-  assert.match(picked.body.input_references[0].image_url.url, /^data:image\/jpeg;base64,RRRR/);
+  assert.match(seen.filter((s) => s.url === '/or/images').at(-1).body.input_references[0].image_url.url, /^data:image\/jpeg;base64,RRRR/);
   // A picked engine from the server's own list goes first, too.
   r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', prefer: 'openai:gpt-image-2.6-sunburst' })).json();
   assert.equal(r.engine, 'openai:gpt-image-2.6-sunburst');
@@ -135,16 +138,16 @@ test('picture engines through the server', async (t) => {
   assert.equal(r.engine, 'openrouter:google/gemini-3-pro-image');
   assert.equal(seen.filter((s) => s.url === '/or/images' && s.body.model === 'someone/expensive-model').length, 0);
   // The owner's comparison can run a choice that is not in the server's list.
-  r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', engine: 'openrouter:bytedance-seed/seedream-5-0-pro' })).json();
-  assert.equal(r.engine, 'openrouter:bytedance-seed/seedream-5-0-pro');
+  r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', engine: 'openrouter:google/gemini-nano-banana-3' })).json();
+  assert.equal(r.engine, 'openrouter:google/gemini-nano-banana-3');
 
   // A picture by description goes to the same engines, without a reference.
   r = await (await post('/v1/ai/image', { prompt: 'дом у моря' })).json();
   assert.equal(r.engine, 'openrouter:google/gemini-3-pro-image');
   assert.equal(seen.filter((s) => s.url === '/or/images').at(-1).body.input_references, undefined);
   // …and the model picked in the app draws it first.
-  r = await (await post('/v1/ai/image', { prompt: 'дом у моря', prefer: 'openrouter:bytedance-seed/seedream-5-0-pro' })).json();
-  assert.equal(r.engine, 'openrouter:bytedance-seed/seedream-5-0-pro');
+  r = await (await post('/v1/ai/image', { prompt: 'дом у моря', prefer: 'openrouter:google/gemini-nano-banana-3' })).json();
+  assert.equal(r.engine, 'openrouter:google/gemini-nano-banana-3');
 });
 
 test('pictures by description fall back to Alice AI ART', async (t) => {
@@ -176,7 +179,7 @@ test('render by recipe: server-composed rules, role-captioned references, seed o
   const fake = fakeAPIs();
   const server = startServer(port, {
     OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE}/or`,
-    OPENROUTER_IMAGE_MODELS: 'google/gemini-3-pro-image,bytedance-seed/seedream-5-0-pro',
+    OPENROUTER_IMAGE_MODELS: 'google/gemini-3-pro-image,bytedance-seed/seedream-5-0-pro', OPENROUTER_RENDER_CHOICES: 'openai/gpt-image-2.6-sunburst',
     OPENAI_API_KEY: 'sk-test', OPENAI_BASE: `http://127.0.0.1:${FAKE}/oa`,
     BFL_API_KEY: 'bfl-test', BFL_BASE: `http://127.0.0.1:${FAKE}/bfl`, BFL_POLL_MS: '20',
     IMAGE_ENGINES: 'openrouter,openai,bfl', IMAGE_RESOLUTION: '2K', IMAGE_SEED_MODELS: '',
@@ -216,14 +219,14 @@ test('render by recipe: server-composed rules, role-captioned references, seed o
   assert.equal(call.body.aspect_ratio, '1:1');
 
   // Seedream принимает seed.
-  r = await (await post({ image: reference, recipe, facts: 'f', references: refs.slice(0, 2), seed: 12345, engine: 'openrouter:bytedance-seed/seedream-5-0-pro' })).json();
+  r = await (await post({ image: reference, recipe, facts: 'f', references: refs.slice(0, 2), seed: 12345, prefer: 'openrouter:bytedance-seed/seedream-5-0-pro' })).json();
   assert.equal(r.engine, 'openrouter:bytedance-seed/seedream-5-0-pro');
   call = lastOR();
   assert.equal(call.body.seed, 12345);
   assert.equal(call.body.input_references.length, 3);
   // Неверный seed не уходит.
   for (const seed of [-1, 2_147_483_648, 1.5, '7']) {
-    await post({ image: reference, recipe, facts: 'f', seed, engine: 'openrouter:bytedance-seed/seedream-5-0-pro' });
+    await post({ image: reference, recipe, facts: 'f', seed, prefer: 'openrouter:bytedance-seed/seedream-5-0-pro' });
     assert.equal('seed' in lastOR().body, false, String(seed));
   }
 
@@ -248,9 +251,9 @@ test('render by recipe: server-composed rules, role-captioned references, seed o
   assert.match(lastOR().body.prompt, /Images 3–4 show the real products/);
 
   // BFL получает seed, OpenAI — нет.
-  await post({ image: reference, recipe, references: [], seed: 77, engine: 'bfl:flux-3-image' });
+  await post({ image: reference, recipe, references: [], seed: 77, prefer: 'bfl:flux-3-image' });
   assert.equal(seen.filter((s) => s.url === '/bfl/flux-3-image').at(-1).body.seed, 77);
-  await post({ image: reference, recipe, references: [], seed: 77, engine: 'openai:gpt-image-2.6-sunburst' });
+  await post({ image: reference, recipe, references: [], seed: 77, prefer: 'openai:gpt-image-2.6-sunburst' });
   assert.doesNotMatch(seen.filter((s) => s.url === '/oa/images/edits').at(-1).body.multipart, /name="seed"/);
 
   // Без рецепта (или с неверным рецептом) — тот же запрос, что раньше: прежняя инструкция + правила точности, до 4 образцов.
@@ -291,13 +294,13 @@ test('render by recipe: server-composed rules, role-captioned references, seed o
     for (const tier of ['1K', '2K', '4K']) assert.equal(modelResolution(model, tier), tier, `${model} ${tier}`);
   }
   assert.equal(modelResolution('google/gemini-3-pro-image', 'huge'), '2K');
-  await post({ image: reference, recipe, facts: 'f', engine: 'openrouter:bytedance-seed/seedream-5-0-pro', aspectRatio: '21:9', resolution: '4K' });
+  await post({ image: reference, recipe, facts: 'f', prefer: 'openrouter:bytedance-seed/seedream-5-0-pro', aspectRatio: '21:9', resolution: '4K' });
   call = lastOR();
   assert.equal(call.body.model, 'bytedance-seed/seedream-5-0-pro');
   assert.equal(call.body.resolution, '2K');
 
   // GPT Image через OpenRouter: качество high и JPEG 95 (ответ в разы меньше PNG); разрешения у неё нет.
-  await post({ image: reference, recipe, facts: 'f', engine: 'openrouter:openai/gpt-image-2.6-sunburst' });
+  await post({ image: reference, recipe, facts: 'f', prefer: 'openrouter:openai/gpt-image-2.6-sunburst' });
   call = lastOR();
   assert.equal(call.body.model, 'openai/gpt-image-2.6-sunburst');
   assert.equal(call.body.quality, 'high');
@@ -395,6 +398,14 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
   r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:fix:1:a3' });
   assert.equal(r.status, 200);
   assert.equal((await me()).credits, before, 'geometry redraws of a paid frame are free');
+  // То же у фото без рецепта: окно съехало — «…:a2» бесплатно.
+  const photo = { image: reference, prompt: 'Redesign THIS living room', resolution: '2K' };
+  r = await postPaid({ ...photo, requestKey: 'photodesign:1:a1' });
+  assert.equal(r.status, 200);
+  before = (await me()).credits;
+  r = await postPaid({ ...photo, requestKey: 'photodesign:1:a2' });
+  assert.equal(r.status, 200);
+  assert.equal((await me()).credits, before, 'a redraw of a photo design is free too');
   // Другой исходный кадр под ключом перерисовки — это новый кадр, он платный.
   r = await postPaid({ ...big, image: `${reference}AAAA`, engine: 'auto', requestKey: 'walk:fix:3:a1' });
   before = (await me()).credits;
@@ -447,6 +458,7 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     try { models.push(JSON.parse(Buffer.concat(chunks).toString('utf8')).model); } catch { models.push(null); }
+    if (models.at(-1) === 'google/gemini-nano-banana-3') { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end('{}'); return; }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     // Провайдер насчитал много: без потолка доплата по факту дошла бы до цены закреплённого (дорогого) движка.
     res.end(JSON.stringify({ created: 1, data: [{ b64_json: PNG, media_type: 'image/png' }], usage: { cost: 5 } }));
@@ -457,9 +469,9 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
   fs.mkdirSync(dir, { recursive: true });
   // LOW — на балансе ровно цена кадра 1K первого движка (2 кредита): запаса на доплату нет, дорогой закреплённый движок
   // всё равно рисует (бюджет расхода — по его цене), а списывается не больше цены на кнопке.
-  const LOW = '0aa1bb2cc3dd4ee5ff72';
+  const LOW = '0aa1bb2cc3dd4ee5ff72', SPARE = '0aa1bb2cc3dd4ee5ff73';
   const acc = (code, credits) => ({ code, credits, createdAt: new Date().toISOString(), welcomePending: false, netRub: 100_000, costRub: 0, freeRub: 0 });
-  fs.writeFileSync(`${dir}/billing.json`, JSON.stringify({ accounts: { [PAYER]: acc('SP-TEST', 1000), [LOW]: acc('SP-LOW', 2) }, refs: {}, welcome: {} }));
+  fs.writeFileSync(`${dir}/billing.json`, JSON.stringify({ accounts: { [PAYER]: acc('SP-TEST', 1000), [LOW]: acc('SP-LOW', 2), [SPARE]: acc('SP-SPARE', 2) }, refs: {}, welcome: {} }));
   // Первый движок сервера (его цену показывает приложение) дешевле второго.
   const server = startServer(PIN, { OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE_PIN}/or`,
     OPENROUTER_IMAGE_MODELS: 'black-forest-labs/flux-3-image,google/gemini-3-pro-image', IMAGE_ENGINES: 'openrouter', IMAGE_RESOLUTION: '2K', BILLING_ENABLED: '1' });
@@ -507,6 +519,14 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
   assert.equal(models.at(-1), 'google/gemini-3-pro-image');
   assert.equal((await (await fetch(`http://127.0.0.1:${PIN}/v1/billing/me`, { headers: lowHeaders })).json()).credits, 0);
 
+  // Снимок: первый движок упал — запасной дороже первого рисует и при пустом балансе, цена прежняя.
+  const spareHeaders = { ...payHeaders, 'X-Install-ID': SPARE };
+  const spare = await fetch(`http://127.0.0.1:${PIN}/v1/ai/image-edit`, { method: 'POST', headers: spareHeaders,
+    body: JSON.stringify({ image: reference, prompt: 'фотореализм', requestKey: 'edit:pin:spare' }) });
+  assert.equal(spare.status, 200, await spare.clone().text());
+  assert.equal((await spare.json()).engine, GEMINI);
+  assert.equal((await (await fetch(`http://127.0.0.1:${PIN}/v1/billing/me`, { headers: spareHeaders })).json()).credits, 0);
+
   // Без рецепта (правка фото по старой инструкции) потолка нет: платится по факту, как раньше.
   const before = (await me()).credits;
   const legacy = await post({ image: reference, prompt: 'Photoreal version of this 3D render', engine: GEMINI, requestKey: 'edit:pin:legacy' });
@@ -514,17 +534,73 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
   assert.ok(before - (await me()).credits > pricing.frames[FLUX]['2K'], 'legacy edits are not capped by the recipe rule');
 });
 
-test('быстрый движок по умолчанию: Nano Banana 3 первым, медленные — запасные; кадр дешевле Pro', async () => {
+test('быстрый движок по умолчанию: Nano Banana 3 первым; у снимков свои запасные; кадр дешевле Pro', async (t) => {
   const { config } = await import('../src/config.js');
-  const { imageEngines, engineCost } = await import('../src/providers/images.js');
+  const { frameEngines, engineCost } = await import('../src/providers/images.js');
   const { frameUsd } = await import('../src/pricing.js');
   if (process.env.OPENROUTER_IMAGE_MODELS || process.env.OPENROUTER_RENDER_CHOICES) return;
-  assert.equal(config.openrouter.imageModels[0], 'google/gemini-nano-banana-3');
-  assert.equal(config.openrouter.renderChoices[0], 'google/gemini-nano-banana-3');
-  // Медленные остаются запасными: Pro, GPT Image, FLUX — в том же порядке, что раньше.
-  assert.deepEqual(config.openrouter.imageModels.slice(1), ['google/gemini-3-pro-image', 'openai/gpt-image-2.6-sunburst', 'black-forest-labs/flux-3-image']);
+  const before = { apiKey: config.openrouter.apiKey, order: config.images.order };
+  t.after(() => { config.openrouter.apiKey = before.apiKey; config.images.order = before.order; });
+  Object.assign(config.openrouter, { apiKey: 'sk-or-test' });
+  config.images.order = ['openrouter'];
+  const NB3 = 'gemini-nano-banana-3', PRO = 'gemini-3-pro-image', FLUX = 'flux-3-1-image';
+  const chain = (options) => frameEngines(options).map((e) => e.model.split('/')[1]);
+  // Первый дважды, потом Nano Banana Pro, у 3D‑кадра — ещё и FLUX; выбранный в приложении — первым.
+  assert.deepEqual(chain({}), [NB3, NB3, PRO, FLUX]);
+  assert.deepEqual(chain({ photo: true }), [NB3, NB3, PRO]);
+  assert.deepEqual(chain({ photo: true, prefer: `openrouter:google/${PRO}` }), [PRO, NB3, NB3]);
+  assert.deepEqual(chain({ prefer: `openrouter:google/${NB3}` }), [NB3, NB3, PRO, FLUX]);
+  // Движок, закреплённый за домом: дважды он сам, остальные — на третьем сроке; без рецепта — только он.
+  const pinned = frameEngines({ requested: `openrouter:google/${PRO}`, recipe: true });
+  assert.deepEqual(pinned.map((e) => [e.model.split('/')[1], e.after || 1]), [[PRO, 1], [PRO, 1], [NB3, 2], [NB3, 1], [FLUX, 1]]);
+  // За домом прежние сборки закрепляли и случайный запасной: такой дом рисуется обычным порядком.
+  for (const id of [`openrouter:black-forest-labs/${FLUX}`, 'openrouter:bytedance-seed/seedream-5-0-pro']) assert.deepEqual(chain({ requested: id, recipe: true }), [NB3, NB3, PRO, FLUX], id);
+  assert.deepEqual(chain({ requested: `openrouter:google/${PRO}` }), [PRO]);
   // Не дороже прежнего первого движка: человек за быстрый кадр платит меньше.
   for (const r of ['1K', '2K', '4K']) assert.ok(frameUsd('google/gemini-nano-banana-3', r) < frameUsd('google/gemini-3-pro-image', r), r);
   assert.ok(engineCost({ vendor: 'openrouter', model: 'google/gemini-nano-banana-3' }) < engineCost({ vendor: 'openrouter', model: 'google/gemini-3-pro-image' }));
-  if (config.openrouter.apiKey) assert.equal(imageEngines()[0].id, 'openrouter:google/gemini-nano-banana-3');
+});
+
+test('второй запрос тому же движку уходит другому поставщику', async (t) => {
+  const { config } = await import('../src/config.js');
+  const { renderWithFallback, resetEngineHealth } = await import('../src/providers/images.js');
+  const original = { fetch: globalThis.fetch, collection: config.openrouter.dataCollection };
+  const sent = [];
+  globalThis.fetch = async (url, options) => {
+    sent.push(JSON.parse(options.body));
+    return sent.length < 3 ? new Response('{}', { status: 503 }) : new Response(JSON.stringify({ data: [{ b64_json: PNG }] }), { status: 200 });
+  };
+  resetEngineHealth();
+  t.after(() => { globalThis.fetch = original.fetch; config.openrouter.dataCollection = original.collection; resetEngineHealth(); });
+  config.openrouter.dataCollection = 'deny';
+  const engine = (model) => ({ id: `openrouter:${model}`, vendor: 'openrouter', model });
+  const nb3 = engine('google/gemini-nano-banana-3');
+  await renderWithFallback([nb3, nb3, engine('google/gemini-3-pro-image')], { image: reference, prompt: 'x' });
+  const deny = { data_collection: 'deny' };
+  assert.deepEqual(sent.map((body) => body.provider), [deny, { ignore: ['google-ai-studio'], ...deny }, deny]);
+});
+
+test('«Дизайн по фото»: инструкция выпущенных сборок переделывается в ту, что держит дверь и окно', async () => {
+  const { precisePrompt } = await import('../src/providers/images.js');
+  const old = (room, style = ' in warm minimalism: light oak.') => `Redesign THIS ${room} from the photo as a finished, professionally designed interior${style.replace(/\.$/, '')}. Keep exactly: the camera position and lens, the room's geometry. Requested: синие стены. Do not change the room's geometry: walls stay. Quality of a top studio (Corona / V-Ray).`;
+  const text = precisePrompt(`${old('living room')}\n\nCLIENT'S OWN MATERIALS — mandatory. Image 2 is a tile.`);
+  assert.match(text, /^Image 1 is a phone photo of a real room\..* used as a living room:/);
+  assert.match(text, /FIXED, copied from image 1 .*every door leaf with its opening/);
+  assert.match(text, / Style: warm minimalism: light oak\. /);
+  assert.match(text, /\n\nRequested: синие стены\.\n\n/);
+  assert.match(text, /\n\nCLIENT'S OWN MATERIALS — mandatory\. Image 2 is a tile\.$/);
+  assert.doesNotMatch(text, /Corona|PRECISION RULES|Redesign THIS/);
+  assert.equal(precisePrompt(text), text, 'the new text sent by a new app stays as it is');
+  assert.doesNotMatch(precisePrompt(old('bedroom', '')), / Style: /);
+  // «Что оставить?»: отмеченные «Пол» и «Потолок» — среди неизменного, снятая «Окно и дверь» разрешает новые рамы и полотна.
+  const keep = (list) => precisePrompt(old('kitchen').replace('синие стены', `синие стены. Keep exactly as in the photo: ${list}`));
+  const usual = 'windows and doors (position, size, frames), pipes, risers, sockets and switches';
+  assert.match(keep(usual), /NEW: finishes of the walls, floor and ceiling, ceiling lights,/);
+  assert.match(keep(`${usual}, the ceiling, the floor covering`), /FIXED, .*; the floor covering with its material.*; the ceiling with its finish[\s\S]*NEW: finishes of the walls, furniture/);
+  assert.match(keep('the floor covering'), /new frames, sills and door leaves are allowed/);
+  assert.doesNotMatch(keep('the floor covering'), /every socket and switch/);
+  for (const prompt of [old('house facade'), 'Edit THIS photo of a kitchen. Keep everything as it is.']) {
+    assert.ok(precisePrompt(prompt).startsWith(prompt), prompt.slice(0, 40));
+    assert.match(precisePrompt(prompt), /PRECISION RULES/);
+  }
 });

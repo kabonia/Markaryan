@@ -49,12 +49,14 @@ async function tokenRequest(params) {
   return { access: body.access_token, refresh: body.refresh_token || db.auth?.refresh, expiresAt: Date.now() + (Number(body.expires_in) || 86_400) * 1000 };
 }
 
+let renewing = null;
 async function accessToken(force = false) {
   if (!db.auth?.access) throw new ApiError(503, 'Avito ещё не подключён. Владельцу нужно открыть ссылку подключения на сервере.');
   if (force || Date.now() >= db.auth.expiresAt - 120_000) {
-    const fresh = await tokenRequest({ grant_type: 'refresh_token', refresh_token: db.auth.refresh });
-    db.auth = { ...db.auth, ...fresh };
-    save();
+    // Одновременные запросы ждут одно обновление: второе ушло бы с уже использованным ключом.
+    renewing ||= tokenRequest({ grant_type: 'refresh_token', refresh_token: db.auth.refresh })
+      .then((fresh) => { db.auth = { ...db.auth, ...fresh }; save(); }).finally(() => { renewing = null; });
+    await renewing;
   }
   return db.auth.access;
 }

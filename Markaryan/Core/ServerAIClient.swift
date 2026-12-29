@@ -27,23 +27,24 @@ extension ClaudeClient: AIEngine {}
 
 /// Address of the AI server and the optional app token — from AIServer.plist. No AI keys in the app.
 enum AIServerConfig {
-    private static var plist: [String: Any] {
+    /// Файл в сборке не меняется: читаем один раз за запуск.
+    nonisolated(unsafe) private static let plist: [String: Any] = {
         guard let url = Bundle.main.url(forResource: "AIServer", withExtension: "plist"), let data = try? Data(contentsOf: url),
               let value = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return [:] }
         return value
-    }
-    static var baseURL: URL? {
+    }()
+    static let baseURL: URL? = {
         guard let raw = (plist["AI_SERVER_URL"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               raw.lowercased().hasPrefix("https://"), !raw.contains("example") else { return nil }
         return URL(string: raw.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
-    }
+    }()
     /// Server of market prices and partner contractors (may differ from the AI server). Falls back to the AI server.
-    static var marketURL: URL? {
+    static let marketURL: URL? = {
         guard let raw = (plist["MARKET_SERVER_URL"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               raw.lowercased().hasPrefix("https://"), !raw.contains("example") else { return baseURL }
         return URL(string: raw.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
-    }
-    static var appToken: String { (plist["APP_TOKEN"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+    }()
+    static let appToken = (plist["APP_TOKEN"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     /// The OpenRouter key built into the app (OPENROUTER_API_KEY in AIServer.plist, which is not in git):
     /// chat, design and pictures work without a server and without asking the user for a key.
     static var openRouterKey: String? {
@@ -59,6 +60,16 @@ enum AIServerConfig {
     /// Random id of this installation (kept in the Keychain): the server keeps credits, plan and estimates by it.
     /// Stored as «portable», so it moves to a new iPhone with an encrypted backup or Quick Start.
     static var installID: String {
+        lock.lock(); defer { lock.unlock() }
+        if let known { return known }
+        known = storedID()
+        // iPhone включили и ещё не разблокировали: номер есть, но не читается. Временный не сохраняем — он стёр бы настоящий.
+        return known ?? UUID().uuidString
+    }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var known: String?
+
+    private static func storedID() -> String? {
         if let saved = KeychainStore.read("ai-install-id"), saved.count >= 16 {
             // Older builds saved it as «this device only» — re-save once so a device change keeps the account.
             let migrated = "install-id-portable"
@@ -79,8 +90,7 @@ enum AIServerConfig {
             UserDefaults.standard.set(true, forKey: "install-id-portable")
             return copy
         }
-        // iPhone включили и ещё не разблокировали: номер есть, но не читается. Временный не сохраняем — он стёр бы настоящий.
-        if InstallIDBackup.isClosed { return UUID().uuidString }
+        if InstallIDBackup.isClosed { return nil }
         let id = UUID().uuidString
         KeychainStore.save(id, account: "ai-install-id", portable: true)
         UserDefaults.standard.set(true, forKey: "install-id-portable")
@@ -186,7 +196,12 @@ struct RenderedImage {
     static func receipt(_ json: [String: Any]) -> (charged: Int?, balance: Int?) {
         let charged = (json["chargedCredits"] as? NSNumber)?.intValue
         let balance = (json["balance"] as? NSNumber)?.intValue
-        if let balance { Task { @MainActor in BillingCenter.shared.setBalance(balance) } }
+        Task { @MainActor in
+            let billing = BillingCenter.shared
+            if let balance { billing.setBalance(balance) }
+            // Картинка из пакета: сколько в нём осталось, чек не говорит.
+            if charged == 0, billing.me?.packLeft("imageEdit") ?? 0 > 0 { await billing.refreshBalance() }
+        }
         return (charged, balance)
     }
 }
@@ -312,6 +327,12 @@ struct ServerAIClient: AIEngine {
         return request
     }
 
+    /// Задание к нынешнему запуску, готовое для подсказки; nil — задания нет.
+    private static var instruction: String? {
+        guard let wish = AILaunch.current?.wish, !wish.isEmpty else { return nil }
+        return NikaSight.instruction(wish)
+    }
+
     private static func messages(_ turns: [ClaudeTurn]) -> [[String: Any]] {
         turns.map { turn in
             var item: [String: Any] = ["role": turn.role.rawValue, "text": turn.text]
@@ -328,10 +349,27 @@ struct ServerAIClient: AIEngine {
         return try JSONSerialization.data(withJSONObject: try await post("v1/ai/price-estimate", body, timeout: 280))
     }
 
+    /// «Найти похожие»: карточки товаров с ценой и размером. Прежний сервер признака `similar` не знает и отвечает обычным
+    /// поиском цены — его источники тоже подходят, только без размеров (`SimilarGoods.read`).
+    func similarGoods(name: String, size: String, city: String, again: Bool = false, requestKey: String) async throws -> Data {
+        var body = SimilarGoods.request(name: name, size: size, city: city, again: again)
+        body["requestKey"] = requestKey
+        return try JSONSerialization.data(withJSONObject: try await post("v1/ai/price-estimate", body, timeout: 280))
+    }
+
     /// Market prices with sources for every material and work of a design project (the server searches the web).
     func priceEstimate(city: String, items: [MarketEstimateRequestItem], requestKey: String? = nil) async throws -> MarketEstimate {
         // Ключ есть всегда: связь оборвалась или приложение закрылось — тот же запрос отдадут без второй оплаты (PaidAnswers).
-        let body: [String: Any] = ["city": city, "items": items.map(\.dictionary), "requestKey": requestKey ?? UUID().uuidString]
+        // «Ищи подешевле», «только из наличия» — подсказкой к каждой строке; у сверки чужой сметы задание — о чтении, а не о поиске.
+        let launch = AILaunch.current
+        let hint = launch?.work == .materialPrices ? launch?.wish ?? "" : ""
+        let list = items.map { item -> [String: Any] in
+            var line = item.dictionary
+            if !hint.isEmpty { line["hint"] = String(hint.prefix(300)) }
+            return line
+        }
+        let key = requestKey.map { hint.isEmpty ? $0 : $0 + "-" + AILaunch.mark([hint]) } ?? UUID().uuidString
+        let body: [String: Any] = ["city": city, "items": list, "requestKey": key]
         let json = try await post("v1/ai/price-estimate", body, timeout: 280)
         return try JSONDecoder().decode(MarketEstimate.self, from: JSONSerialization.data(withJSONObject: json))
     }
@@ -348,12 +386,12 @@ struct ServerAIClient: AIEngine {
     func again(_ path: String, _ body: [String: Any]) async throws -> [String: Any] { try await post(path, body, timeout: 280) }
 
     /// Name of a long job for the «готово» notification; nil — a quick request that does not need the background session.
-    private static func backgroundTitle(_ path: String, shops: Bool = false) -> String? {
+    private static func backgroundTitle(_ path: String, shops: Bool = false, similar: Bool = false) -> String? {
         switch path {
         // Кадры рендера — обычной сессией: фоновая сессия iOS отправляет их по одному (4 кадра ≈ 4 минуты вместо одной).
         // Свернули приложение — кадр в пути iOS даёт доделать; готовый кадр сервер помнит по ключу задачи (повтор бесплатно).
         case "v1/ai/json": return "Дизайн‑проект"
-        case "v1/ai/price-estimate": return shops ? "Цены в магазинах" : "Цена этого дизайна"
+        case "v1/ai/price-estimate": return shops ? "Цены в магазинах" : (similar ? "Похожие вещи" : "Цена этого дизайна")
         default: return nil
         }
     }
@@ -415,7 +453,7 @@ struct ServerAIClient: AIEngine {
            let json = (try? JSONSerialization.jsonObject(with: ready)) as? [String: Any], json["image"] is String { return json }
         let data: Data
         let status: Int
-        if let title = Self.backgroundTitle(path, shops: body["shops"] != nil) {
+        if let title = Self.backgroundTitle(path, shops: body["shops"] != nil, similar: body["similar"] != nil) {
             // Long jobs survive minimising the app; a notification tells when they are done.
             let (received, response) = try await BackgroundAI.shared.send(try request(path, body: body, timeout: timeout), title: title,
                                                                           owner: owner ?? launch?.place.map { PaidOwner(object: $0.objectID, plan: $0.planID) })
@@ -430,7 +468,11 @@ struct ServerAIClient: AIEngine {
             return try await post(path, body, timeout: timeout, renewed: true, pinnedEngine: pinnedEngine)
         }
         guard (200...299).contains(status) else {
-            if let need = AIPayNeeded(data, status: status) { throw need }
+            if let need = AIPayNeeded(data, status: status) {
+                // Пакет кончился или цена другая: на кнопке должна стоять нынешняя.
+                if sent["tier"] as? String != "helper" { Task { await BillingCenter.shared.refreshBalance() } }
+                throw need
+            }
             // Закреплённый движок не подошёл (сервер его не знает, выключил или отверг запрос) — конвейер рендера
             // снимет закрепление и повторит ту же попытку движками сервера по порядку.
             if pinnedEngine, Self.engineRejected(data, status: status) {
@@ -539,7 +581,11 @@ struct ServerAIClient: AIEngine {
 
     /// The server says which model answered (the picked one or its fallback); an older server says nothing.
     func structuredAnswer(system: String, turns: [ClaudeTurn], toolName: String, toolDescription: String, schema: [String: Any], maxTokens: Int) async throws -> (data: Data, model: String?) {
-        let messages = Self.messages(turns)
+        var messages = Self.messages(turns)
+        // Задание человека — в конце его сообщения. Стоит до ключа запроса: с другим заданием это другая работа, а не повтор.
+        if let wish = Self.instruction, let last = messages.lastIndex(where: { $0["role"] as? String == "user" }) {
+            messages[last]["text"] = (messages[last]["text"] as? String ?? "") + wish
+        }
         var body: [String: Any] = ["system": system, "messages": messages, "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
         if let designModel { body["model"] = designModel }
         // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания. Внутри запуска
@@ -795,9 +841,11 @@ struct ServerAIClient: AIEngine {
 
     /// Picture by description (the server's picture engines, or Kandinsky / Alice AI ART).
     /// A picture by description; `prefer` — the engine the user picked goes first (an older server ignores it).
-    func generateImage(prompt: String, prefer: String? = nil) async throws -> UIImage {
+    func generateImage(prompt: String, prefer: String? = nil, aspectRatio: String? = nil, requestKey: String? = nil) async throws -> UIImage {
         var body: [String: Any] = ["prompt": prompt]
         if let prefer { body["prefer"] = prefer }
+        if let aspectRatio { body["aspectRatio"] = aspectRatio }
+        if let requestKey { body["requestKey"] = requestKey }
         let json = try await post("v1/ai/image", body, timeout: 300)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         return result

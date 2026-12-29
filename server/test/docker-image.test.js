@@ -18,7 +18,11 @@ const freePort = () => new Promise((resolve) => { const probe = net.createServer
 /** Папка «образа»: только то, что копирует Dockerfile. */
 function image(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'image-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Сервер сначала останавливается: папку, в которую он ещё пишет, не удалить.
+  t.after(async () => {
+    if (t.server && t.server.exitCode === null) await new Promise((resolve) => { t.server.once('exit', resolve); t.server.kill('SIGKILL'); });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
   for (const line of lines.filter((l) => l.startsWith('COPY '))) {
     const [from, to] = line.slice(5).trim().split(/\s+/);
     assert.ok(fs.existsSync(path.join(ROOT, from)), `в папке server нет «${from}» из Dockerfile`);
@@ -33,7 +37,7 @@ test('образ: сервер поднимается из файлов Dockerfi
   const dir = image(t), port = await freePort();
   // Только настройки образа, порт и временная папка данных: ни ключей, ни чужих настроек с этой машины.
   const child = spawn(process.execPath, ['src/index.js'], { cwd: dir, env: { PATH: process.env.PATH, HOST: settings.HOST, NODE_ENV: settings.NODE_ENV, PORT: String(port), DATA_DIR: path.join(dir, 'data') } });
-  t.after(() => child.kill('SIGKILL'));
+  t.server = child;
   let log = '';
   await new Promise((resolve, reject) => {
     const read = (chunk) => { log += chunk; if (log.includes(`0.0.0.0:${port}, AI`)) resolve(); };

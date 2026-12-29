@@ -34,14 +34,25 @@ struct SmetaTower: View {
                     context.fill(path(block.roof), with: .color(roof(on)))
                     context.stroke(path(block.roof), with: .color(edge(on)), lineWidth: 1)
                 }
+                // «530 тыс. ₽», а тесно — все короче, числом; у выбранной сумма целиком всегда.
                 // Цифры не налезают: сначала выбранная, потом дорогие; мелкой комнате места не хватило — её сумма в списке.
+                let named = tower.blocks.filter { $0.sum >= 500 }.sorted { ($0.id == selected ? 1 : 0, $0.sum) > ($1.id == selected ? 1 : 0, $1.sum) }
+                func label(_ block: CostTower.Block, whole: Bool) -> (text: GraphicsContext.ResolvedText, at: CGPoint, place: CGRect) {
+                    let on = block.id == selected, words = whole || on ? MoneyText.short(block.sum) : Int((block.sum / 1_000).rounded()).formatted()
+                    let text = context.resolve(Text(verbatim: words).font(.system(size: 14, weight: .semibold)).foregroundStyle(on ? Theme.onAccent : Theme.ink))
+                    let box = text.measure(in: CGSize(width: 120, height: 30)), at = CGPoint(x: block.label.x * k + shift.width, y: block.label.y * k + shift.height)
+                    let side: CGFloat = on ? 7 : 3, up: CGFloat = on ? 3 : 1
+                    return (text, at, CGRect(x: at.x - box.width / 2 - side, y: at.y - box.height / 2 - up, width: box.width + side * 2, height: box.height + up * 2))
+                }
+                let wide = named.map { label($0, whole: true).place }
+                let whole = !wide.indices.contains { i in wide[..<i].contains { $0.intersects(wide[i]) } }
                 var taken: [CGRect] = []
-                for block in tower.blocks.filter({ $0.sum >= 500 }).sorted(by: { ($0.id == selected ? 1 : 0, $0.sum) > ($1.id == selected ? 1 : 0, $1.sum) }) {
-                    let text = context.resolve(Text(verbatim: Int((block.sum / 1_000).rounded()).formatted()).font(.system(size: 14, weight: .semibold)).foregroundStyle(block.id == selected ? Theme.onAccent : Theme.ink))
-                    let box = text.measure(in: CGSize(width: 90, height: 30)), at = CGPoint(x: block.label.x * k + shift.width, y: block.label.y * k + shift.height)
-                    let place = CGRect(x: at.x - box.width / 2 - 3, y: at.y - box.height / 2 - 1, width: box.width + 6, height: box.height + 2)
+                for block in named {
+                    let (text, at, place) = label(block, whole: whole)
                     guard !taken.contains(where: { $0.intersects(place) }) else { continue }
                     taken.append(place)
+                    // Сумма выбранной комнаты шире её крыши: своя жёлтая плашка, чтобы первая цифра не легла на соседний тёмный куб.
+                    if block.id == selected { context.fill(Path(roundedRect: place, cornerRadius: 7, style: .continuous), with: .color(roof(true))) }
                     context.draw(text, at: at)
                 }
             }
@@ -134,6 +145,8 @@ struct MaketRulerStrip: View {
     /// Что под чертой, пока тянут; отпустили — nil, а число уже в `value`.
     @Binding var live: Double?
     @State private var start: Double?
+    /// Палец на линейке. Гаснет и тогда, когда жест перебили прокрутка или звонок.
+    @GestureState private var held = false
 
     private var shown: Double { live ?? value }
 
@@ -149,7 +162,7 @@ struct MaketRulerStrip: View {
             context.fill(Path(roundedRect: CGRect(x: size.width / 2 - 1.5, y: 2, width: 3, height: size.height - 2), cornerRadius: 1.5), with: .color(Theme.fill))
         }
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 4).onChanged { drag in
+        .gesture(DragGesture(minimumDistance: 4).updating($held) { _, on, _ in on = true }.onChanged { drag in
             guard abs(drag.translation.width) > abs(drag.translation.height) || start != nil else { return }
             let from = start ?? value
             if start == nil { start = value }
@@ -162,6 +175,7 @@ struct MaketRulerStrip: View {
             start = nil
             withAnimation(.snappy(duration: 0.3)) { live = nil; value = end }
         })
+        .onChange(of: held) { _, on in if !on, start != nil { start = nil; live = nil } }
         .frame(height: 44)
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12), .init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
     }

@@ -8,12 +8,14 @@ import UIKit
 /// Новый экран раздела подключается одной строкой: заменить правую часть у своего места.
 struct PlaceScreen: View {
     @ObservedObject var page: PlacePage
+    @Environment(\.inExample) private var inExample
 
     // Готовое, которое уже на экране, о себе не напоминает (`showsResult`).
     var body: some View { screen.placePage(page).showsResult(ResultOpener.address(of: page.place)) }
 
     private var screen: AnyView {
         guard let place = page.place else { return AnyView(EmptyView()) }
+        if inExample, let ready = ExampleScreens.view(place) { return ready }
         if place.shape == .cover { return AnyView(CoverDoor(place: place)) }
         return objectScreen(place) ?? designScreen(place) ?? moneyScreen(place) ?? worksScreen(place) ?? windowScreen(place)
             ?? AnyView(AllFunctionsView())
@@ -46,13 +48,15 @@ struct PlaceScreen: View {
         case .contracts: return AnyView(ContractsPlace(id: nil))
         case .contract(let id): return AnyView(ContractsPlace(id: id).id(id))
         case .passport: return AnyView(ObjectPassportView())
+        case .wallSticker: return AnyView(WallStickerView())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
         case .houseYard: return AnyView(HouseYardView())
-        case .example: return AnyView(DemoObjectView())
+        case .example: return AnyView(ExampleView())
         case .allFunctions: return AnyView(AllFunctionsView())
         case .morning: return AnyView(MorningBriefView())
         case .handsFree: return AnyView(HandsFreeView())
+        case .wallLens: return AnyView(WallLensPlace())
         case .clips(let start): return AnyView(LiveShowcaseView(start: start))
         case .planPhoto: return AnyView(PlanFromImageView())
         case .importRoom: return AnyView(PlanFromImageView(fromFile: true))
@@ -82,7 +86,6 @@ struct PlaceScreen: View {
         case .ideas: return AnyView(IdeasGalleryView())
         case .movie: return AnyView(MoviePage())
         case .clientVideo: return AnyView(ReelMakerView())
-        case .panorama: return AnyView(PanoramaPage())
         case .drawings: return AnyView(DrawingsPage())
         case .networks: return AnyView(EngineeringScreen())
         default: return nil
@@ -123,6 +126,7 @@ struct PlaceScreen: View {
         case .priceSources: return AnyView(PriceSourcesView())
         case .priceList: return AnyView(WorksPriceListView())
         case .proposal: return AnyView(ProposalPage())
+        case .issuedProposals: return AnyView(ProposalHistoryView())
         default: return nil
         }
     }
@@ -149,7 +153,6 @@ struct PlaceScreen: View {
         case .comparePlan: return AnyView(PlanCompareScreen())
         case .level: return AnyView(WallFlatnessScreen())
         case .bubbleLevel: return AnyView(LevelPage())
-        case .carry: return AnyView(CarryView())
         case .checklists: return AnyView(ChecklistView())
         case .reports: return AnyView(DailyReportsView())
         case .report(let id): return AnyView(DailyReportView(reportID: id))
@@ -187,6 +190,7 @@ struct PlaceScreen: View {
         case .sendTo(let member): return AnyView(ExportSendSheet(planID: nil, member: member, embedded: true))
         case .sendFile(let name): return AnyView(ExportSendSheet(planID: nil, place: SendFormat(rawValue: name).map(SendPlace.document) ?? .object, embedded: true))
         case .profile: return AnyView(MaketProfileView())
+        case .profileFace: return AnyView(ProfileFaceView())
         case .credits: return AnyView(BillingView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
         case .requisites: return AnyView(ProposalProfileView())

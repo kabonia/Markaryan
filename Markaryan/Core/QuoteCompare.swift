@@ -292,9 +292,9 @@ private struct Topic {
 #if canImport(UIKit)
 extension DocEstimateResult {
     /// Строки сметы объекта (со всеми правками — `DocEstimateCenter.chosenResult`) для сравнения со сметой мастера (`QuoteComparison`):
-    /// работы — по цене работы, материалы — общим списком.
+    /// работы — по цене работы и без тех, что человек делает сам, материалы — общим списком.
     var ownLines: [OwnLine] {
-        let works = sections.flatMap(\.items).map { OwnLine(name: $0.name, kind: "work", unit: $0.unit, quantity: $0.quantity, price: $0.price?.typical ?? 0) }
+        let works = forMasters.sections.flatMap(\.items).map { OwnLine(name: $0.name, kind: "work", unit: $0.unit, quantity: $0.quantity, price: $0.price?.typical ?? 0) }
         return works + materials.map { OwnLine(name: $0.name, kind: "material", unit: $0.unit, quantity: $0.quantity, price: $0.price?.typical ?? 0) }
     }
 }

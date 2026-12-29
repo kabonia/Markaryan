@@ -68,6 +68,11 @@ struct WorkContract: Codable, Identifiable, Equatable {
         var condition = ""
         var percent: Double
         var due: Date?
+        /// Деньги вперёд, до работ.
+        var isUpfront: Bool {
+            let text = (title + " " + condition).lowercased()
+            return ["аванс", "предоплат", "до начала"].contains { text.contains($0) }
+        }
 
         init(id: UUID = UUID(), title: String, condition: String = "", percent: Double, due: Date? = nil) {
             self.id = id; self.title = title; self.condition = condition; self.percent = percent; self.due = due
@@ -155,6 +160,11 @@ struct WorkContract: Codable, Identifiable, Equatable {
 
     var signedCopy: SignedCopy?
 
+    /// Уже после подписи договорились о новом сроке: в самом документе прежний, следим по этому.
+    var extended: Date?
+    /// Сколько решили удержать за опоздание, ₽.
+    var held: Double?
+
     init(number: Int = 1, date: Date = Date()) {
         self.number = number; self.date = date; createdAt = date; stateAt = date
     }
@@ -182,7 +192,7 @@ extension WorkContract {
         case id, number, date, createdAt, state, stateAt, sentAt, signedAt, step
         case owner, ownerPhone, master, masterID, address, city
         case works, worksFrom, worksTouched, price, priceFrom, showsPrices, plan, payments, posted
-        case start, finish, datesFrom, materials, waste, warrantyMonths, fixDays, penaltyPercent, penaltyCap, extra, signedCopy
+        case start, finish, datesFrom, materials, waste, warrantyMonths, fixDays, penaltyPercent, penaltyCap, extra, signedCopy, extended, held
     }
 
     init(from decoder: Decoder) throws {
@@ -222,6 +232,8 @@ extension WorkContract {
         penaltyCap = c.field(.penaltyCap, 10)
         extra = c.field(.extra, "")
         signedCopy = c.maybe(.signedCopy)
+        extended = c.maybe(.extended)
+        held = c.maybe(.held)
     }
 }
 
@@ -318,7 +330,7 @@ extension WorkContract {
             var c = contract
             c.createdAt = .distantPast; c.state = .draft; c.stateAt = .distantPast; c.sentAt = nil; c.signedAt = nil; c.step = nil
             c.masterID = nil; c.worksFrom = .own; c.worksTouched = false; c.priceFrom = .own; c.plan = .own; c.posted = []; c.datesFrom = .own
-            c.signedCopy = nil
+            c.signedCopy = nil; c.extended = nil; c.held = nil
             for index in c.works.indices { c.works[index].labor = 0; c.works[index].material = 0; c.works[index].stage = ""; c.works[index].source = "" }
             return c
         }
@@ -338,6 +350,8 @@ extension WorkContract {
         out.signedAt = nil
         out.posted = []
         out.signedCopy = nil
+        out.extended = nil
+        out.held = nil
         for index in out.works.indices { out.works[index].id = UUID() }
         for index in out.payments.indices { out.payments[index].id = UUID() }
         return out
@@ -760,6 +774,8 @@ struct ContractSources: Equatable {
     /// Этапы раздела «Платежи», которые не относятся к другим договорам, и их сумма.
     var payments: [WorkContract.Payment] = []
     var paymentsTotal: Double = 0
+    /// Эти этапы назначены мастеру; false — получателя не написали: это деньги за весь ремонт.
+    var paymentsAreHis = false
     /// Для срока без графика: день одного мастера, ₽, и сколько людей.
     var dayRate: Double = 5_500
     var crew = 2
@@ -800,7 +816,7 @@ extension WorkContract {
         if let offer = sources.offer, offer.total > 0, priceFrom == .works {
             price = offer.total.rounded()
             priceFrom = .offer
-        } else if !sources.payments.isEmpty, sources.paymentsTotal > 0, priceFrom == .works, plan != .own {
+        } else if !sources.payments.isEmpty, sources.paymentsTotal > 0, priceFrom == .works, plan != .own, ownsPayments(sources) {
             price = sources.paymentsTotal
             priceFrom = .payments
             apply(.existing, existing: sources.payments)
@@ -808,13 +824,26 @@ extension WorkContract {
             recount()
         }
         if datesFrom != .own { suggestDates(from: sources, master: master, now: now, calendar: calendar, dayOff: dayOff) }
-        if payments.isEmpty {
-            // Работа на день‑два — платить частями незачем.
-            let days = start.flatMap { start in finish.map { calendar.dateComponents([.day], from: start, to: $0).day ?? 0 } } ?? 30
-            apply((price > 0 && price <= 30_000) || days <= 2 ? .after : .thirds)
-        } else if plan == .stages {
-            apply(.stages)
-        }
+        if payments.isEmpty { suggestPlan(calendar: calendar) } else if plan == .stages { apply(.stages) }
+    }
+
+    /// Работа на день‑два — платить частями незачем.
+    private mutating func suggestPlan(calendar: Calendar) {
+        let days = start.flatMap { start in finish.map { calendar.dateComponents([.day], from: start, to: $0).day ?? 0 } } ?? 30
+        apply((price > 0 && price <= 30_000) || days <= 2 ? .after : .thirds)
+    }
+
+    /// «Платежи» — про этот договор: назначены мастеру, или он делает всё, что есть в смете. Плиточнику весь ремонт не платят.
+    func ownsPayments(_ sources: ContractSources) -> Bool {
+        sources.paymentsAreHis || (sources.options[worksFrom] ?? []).filter(\.counted).allSatisfy { option in works.contains { $0.source == option.key } }
+    }
+
+    /// Цена — по смете этих работ. Общие «Платежи» остаются за всем ремонтом: у договора будут свои.
+    mutating func takeEstimate(from sources: ContractSources, calendar: Calendar = .current) {
+        if plan == .existing, !ownsPayments(sources) { (payments, plan) = ([], .thirds) }
+        priceFrom = .works
+        recount()
+        if payments.isEmpty { suggestPlan(calendar: calendar) }
     }
 
     /// Мастера сменили: то, что подставили под прежнего сами, подберётся заново; поправленное руками остаётся.
@@ -925,12 +954,12 @@ extension WorkContract {
         let bath = "Санузел".tr, kitchen = "Кухня".tr, all = "Все комнаты".tr
         out.works = [
             Work(title: "Демонтаж плитки", place: bath, quantity: 24.6, unit: "м²", stage: "Демонтаж", labor: 11_100),
-            Work(title: "Гипсовая штукатурка по маякам до 20 мм", place: all, quantity: 96.4, unit: "м²", stage: "Черновые работы", labor: 67_500),
-            Work(title: "Полусухая стяжка до 60 мм", place: all, quantity: 54.2, unit: "м²", stage: "Черновые работы", labor: 35_200),
+            Work(title: "Гипсовая штукатурка по маякам до 20 мм", place: all, quantity: 96.4, unit: "м²", stage: "Черновые работы", labor: 91_600),
+            Work(title: "Полусухая стяжка до 60 мм", place: all, quantity: 54.2, unit: "м²", stage: "Черновые работы", labor: 51_500),
             Work(title: "Электроточка под ключ", place: all, quantity: 47, unit: "точка", stage: "Электрика", labor: 103_400),
-            Work(title: "Сантехточка: разводка воды и канализации", place: bath + ", " + kitchen, quantity: 9, unit: "точка", stage: "Сантехника", labor: 40_500),
-            Work(title: "Плитка на стены", place: bath, quantity: 21.4, unit: "м²", stage: "Отделка", labor: 42_800),
-            Work(title: "Покраска стен в 2 слоя", place: all, quantity: 88.1, unit: "м²", stage: "Отделка", labor: 33_500),
+            Work(title: "Вывод воды или канализации", place: bath + ", " + kitchen, quantity: 15, unit: "точка", stage: "Сантехника", labor: 30_000),
+            Work(title: "Плитка на стены", place: bath, quantity: 21.4, unit: "м²", stage: "Отделка", labor: 51_400),
+            Work(title: "Покраска стен в 2 слоя", place: all, quantity: 88.9, unit: "м²", stage: "Отделка", labor: 40_000),
         ]
         out.worksFrom = .rooms
         out.recount()
@@ -1015,9 +1044,76 @@ enum ContractPayments {
     }
 }
 
+// MARK: - Из проверенной сметы мастера
+
+/// Смета мастера и то, что в ней забыли, — для договора.
+struct ContractQuote: Equatable {
+    struct Line: Equatable {
+        var title: String
+        var isWork: Bool
+        var quantity: Double
+        var unit: String
+        /// ₽ за строку; у скидки — с минусом.
+        var sum: Double
+    }
+    /// Кто прислал; пусто — не знаем.
+    var contractor = ""
+    var lines: [Line] = []
+    /// Сколько написано в смете внизу, ₽.
+    var total = 0.0
+    /// Забытые работы: название и примерная цена; nil — цену договорятся сами.
+    var forgotten: [(title: String, sum: Double?)] = []
+
+    static func == (a: ContractQuote, b: ContractQuote) -> Bool {
+        a.contractor == b.contractor && a.lines == b.lines && a.total == b.total && a.forgotten.map(\.title) == b.forgotten.map(\.title) && a.forgotten.map(\.sum) == b.forgotten.map(\.sum)
+    }
+
+    /// По этому номеру строка договора узнаёт, что её уже внесли.
+    static func key(_ title: String) -> String { "forgotten-" + title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+}
+
+extension WorkContract {
+    /// Работы и цена — из сметы мастера, материалы в ней — значит, входят в цену. Забытое дописывает `add`.
+    mutating func take(_ quote: ContractQuote) {
+        master.name = quote.contractor
+        let hasGoods = quote.lines.contains { !$0.isWork && $0.sum > 0 }, hasDiscount = quote.lines.contains { $0.sum < 0 }
+        materials = hasGoods ? .included : .owner
+        // Скидка и материалы по работам не раскладываются: тогда цена общая, а не по строкам.
+        let isWhole = hasGoods || hasDiscount
+        works = quote.lines.filter { $0.isWork && $0.sum > 0 }.map {
+            Work(title: $0.title, quantity: $0.quantity > 0 ? $0.quantity : nil, unit: $0.unit, price: isWhole ? nil : $0.sum.rounded(), labor: $0.sum.rounded())
+        }
+        worksFrom = .own
+        worksTouched = true
+        priceFrom = isWhole ? .own : .works
+        if isWhole { price = quote.total.rounded() }
+        worksChanged()
+    }
+
+    /// Дописать забытые работы; уже внесённые второй раз не встают. Сумма: по работам — вырастет сама, из сметы мастера целиком
+    /// (`grows`) — добавим; ту, о которой договорились сами, не трогаем.
+    mutating func add(_ forgotten: [(title: String, sum: Double?)], grows: Bool = false) {
+        let priced = !works.isEmpty && works.allSatisfy { ($0.price ?? 0) > 0 }
+        for item in forgotten {
+            let key = ContractQuote.key(item.title), sum = (item.sum ?? 0).rounded()
+            guard !works.contains(where: { $0.source == key }) else { continue }
+            if grows, priceFrom == .own { price += sum }
+            keepWork(Work(title: item.title, price: priced && sum > 0 ? sum : nil, labor: sum, source: key))
+        }
+    }
+}
+
 // MARK: - Договоры объекта
 
 extension ObjectWorks {
+    /// Черновик, в который дописывают забытое: с этим мастером, иначе — самый свежий, где мастера ещё не выбрали.
+    func draft(for contractor: String) -> WorkContract? {
+        let name = contractor.trimmingCharacters(in: .whitespacesAndNewlines)
+        let drafts = contracts.filter { $0.state == .draft }.sorted { $0.createdAt > $1.createdAt }
+        if !name.isEmpty, let own = drafts.first(where: { $0.master.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }) { return own }
+        return drafts.first { $0.master.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (name.isEmpty || $0.works.isEmpty) }
+    }
+
     var nextContractNumber: Int { (contracts.map(\.number).max() ?? 0) + 1 }
 
     func contract(_ id: UUID) -> WorkContract? { contracts.first { $0.id == id } }
@@ -1033,5 +1129,56 @@ extension ObjectWorks {
         var next = contract
         next.noteEdit(from: contracts[index], at: now)
         contracts[index] = next
+    }
+}
+
+// MARK: - Срок по договору: подошёл, а работа не готова
+
+extension WorkContract {
+    /// Срок, о котором договорились последним.
+    var deadline: Date? { extended ?? finish }
+
+    /// Как дела со сроком подписанного договора.
+    struct Watch: Equatable {
+        /// Дней до срока; меньше нуля — срок вышел.
+        var left: Int
+        /// Сколько готово, 0…1; nil — работ этого мастера в графике нет, спросим человека.
+        var progress: Double?
+        /// Неустойка на сегодня по договору, ₽: только за полные дни после срока и не больше предела.
+        var penalty: Double
+        /// Неустойка дошла до предела — больше не растёт.
+        var capped: Bool
+        var isOver: Bool { left < 0 }
+    }
+
+    /// Работы этого мастера в графике: по ним видно, сколько готово.
+    func scheduled(in works: ObjectWorks) -> [WorkItem] {
+        let name = master.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return works.schedule.filter { item in
+            guard item.kind == .work else { return false }
+            if let masterID, let other = item.assigneeID { return masterID == other }
+            return !name.isEmpty && item.assignee.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == name
+        }
+    }
+
+    /// nil — следить не за чем: не подписан, срока нет, всё сделано или до срока ещё далеко (больше `ahead` дней).
+    func watch(_ works: ObjectWorks, now: Date = Date(), ahead: Int = 3, calendar: Calendar = .current) -> Watch? {
+        guard state == .signed, let deadline else { return nil }
+        let left = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: deadline)).day ?? 0
+        guard left <= ahead else { return nil }
+        let own = scheduled(in: works)
+        if !own.isEmpty, own.allSatisfy({ $0.status == .done || works.handover($0.id)?.waits == true }) { return nil }
+        let share = own.isEmpty ? nil : own.reduce(0) { $0 + ($1.status == .done ? 1 : min(max($1.progress, 0), 1)) } / Double(own.count)
+        let raw = Double(max(0, -left)) * penaltyPerDay, limit = penaltyLimit
+        let capped = limit > 0 && raw >= limit
+        return Watch(left: left, progress: share, penalty: capped ? limit : raw, capped: capped)
+    }
+
+    /// Продлить: новый срок считается от сегодняшнего дня, если прежний уже вышел.
+    mutating func extend(by days: Int, now: Date = Date(), calendar: Calendar = .current) {
+        guard let deadline else { return }
+        let from = max(calendar.startOfDay(for: deadline), calendar.startOfDay(for: now))
+        extended = calendar.date(byAdding: .day, value: days, to: from)
+        held = nil
     }
 }

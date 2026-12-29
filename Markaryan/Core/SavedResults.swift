@@ -315,6 +315,77 @@ struct SeenOpening: Codable, Hashable {
     }
 }
 
+/// Размер прямо на снимке: линия от края до края. Точки — доли ширины и высоты снимка.
+struct SizeMark: Codable, Hashable {
+    enum What: String, Codable { case length, width, height, window, door, other }
+    var photo: Int
+    var what: What
+    var from: [Double]
+    var to: [Double]
+    var metres: Double
+
+    init(photo: Int, what: What, from: [Double], to: [Double], metres: Double) {
+        self.photo = photo
+        self.what = what
+        self.from = from
+        self.to = to
+        self.metres = metres
+    }
+
+    private enum CodingKeys: String, CodingKey { case photo, what, from, to, metres }
+
+    /// Линия без концов или числа не нужна: её не нарисовать.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let from = try c.decode([Double].self, forKey: .from), to = try c.decode([Double].self, forKey: .to)
+        let ends = from + to
+        let inside = from.count == 2 && to.count == 2 && ends.allSatisfy { $0 >= -0.02 && $0 <= 1.02 }
+        guard inside, let metres = LooseNumber.read(c, .metres), (0.05...50).contains(metres), abs(from[0] - to[0]) + abs(from[1] - to[1]) > 0.02 else {
+            throw DecodingError.dataCorruptedError(forKey: .from, in: c, debugDescription: "no line")
+        }
+        let photo: Int = LooseNumber.read(c, .photo).map { Int(min($0, 100)) } ?? 0
+        let what = (try? c.decode(What.self, forKey: .what)) ?? What.other
+        self.init(photo: photo, what: what, from: from, to: to, metres: metres)
+    }
+}
+
+/// Мерка: вещь на снимке, размер которой известен заранее.
+struct SizeYard: Codable, Hashable {
+    enum What: String, Codable { case door, socket, a4, tile, sill, `switch`, other }
+    var what: What
+    /// Её высота (у плитки и листа — длинная сторона), м.
+    var metres: Double
+    var photo: Int?
+    /// Место на снимке: левый верхний угол, ширина, высота долями.
+    var box: [Double]?
+
+    init(what: What, metres: Double, photo: Int? = nil, box: [Double]? = nil) {
+        self.what = what
+        self.metres = metres
+        self.photo = photo
+        self.box = box
+    }
+
+    private enum CodingKeys: String, CodingKey { case what, metres, photo, box }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let metres = LooseNumber.read(c, .metres), (0.02...4).contains(metres) else {
+            throw DecodingError.dataCorruptedError(forKey: .metres, in: c, debugDescription: "no size")
+        }
+        let what = (try? c.decode(What.self, forKey: .what)) ?? What.other
+        let photo: Int? = LooseNumber.read(c, .photo).map { Int(min($0, 100)) }
+        self.init(what: what, metres: metres, photo: photo, box: Self.frame(try? c.decode([Double].self, forKey: .box)))
+    }
+
+    /// Рамка из ответа ИИ: четыре доли, и не пустая.
+    private static func frame(_ box: [Double]?) -> [Double]? {
+        guard let box, box.count == 4 else { return nil }
+        let inside = box.allSatisfy { $0 >= 0 && $0 <= 1 }
+        return inside && box[2] > 0 && box[3] > 0 ? box : nil
+    }
+}
+
 /// Что ИИ прочитал по фото комнаты.
 struct PhotoRoomReading: Codable, Hashable {
     var room: String?
@@ -329,9 +400,16 @@ struct PhotoRoomReading: Codable, Hashable {
     var entranceOnLong: Bool?
     /// Каждый проём отдельно; nil — ответ прежней версии: только числа `windows` и `doors`.
     var openings: [SeenOpening]?
+    /// Где размеры на снимках: линии с числами. nil — ответ прежней версии.
+    var marks: [SizeMark]?
+    /// Вещь известного размера, по которой мерили: дверь, розетка, лист А4.
+    var yard: SizeYard?
+    /// На сколько могли ошибиться, м: длина, ширина, высота.
+    var spread: [Double]?
 
     init(room: String? = nil, length: Double, width: Double, height: Double, windows: Int? = nil, doors: Int? = nil,
-         confidence: String? = nil, notes: String? = nil, entranceOnLong: Bool? = nil, openings: [SeenOpening]? = nil) {
+         confidence: String? = nil, notes: String? = nil, entranceOnLong: Bool? = nil, openings: [SeenOpening]? = nil,
+         marks: [SizeMark]? = nil, yard: SizeYard? = nil, spread: [Double]? = nil) {
         self.room = room
         self.length = length
         self.width = width
@@ -342,12 +420,19 @@ struct PhotoRoomReading: Codable, Hashable {
         self.notes = notes
         self.entranceOnLong = entranceOnLong
         self.openings = openings
+        self.marks = marks
+        self.yard = yard
+        self.spread = spread
     }
 
-    private enum CodingKeys: String, CodingKey { case room, length, width, height, windows, doors, confidence, notes, entranceOnLong, openings }
+    private enum CodingKeys: String, CodingKey { case room, length, width, height, windows, doors, confidence, notes, entranceOnLong, openings, marks, yard, spread }
     private struct Soft: Decodable {
         let opening: SeenOpening?
         init(from decoder: Decoder) throws { opening = try? SeenOpening(from: decoder) }
+    }
+    private struct SoftMark: Decodable {
+        let mark: SizeMark?
+        init(from decoder: Decoder) throws { mark = try? SizeMark(from: decoder) }
     }
 
     init(from decoder: Decoder) throws {
@@ -357,11 +442,14 @@ struct PhotoRoomReading: Codable, Hashable {
         }
         let height = LooseNumber.read(c, .height).flatMap { $0 > 0 ? $0 : nil } ?? 2.7
         func whole(_ key: CodingKeys) -> Int? { LooseNumber.read(c, key).flatMap { $0 < 100 ? Int($0) : nil } }
+        let openings = (try? c.decode([Soft].self, forKey: .openings))?.compactMap(\.opening)
         self.init(room: try? c.decode(String.self, forKey: .room), length: length, width: width, height: height,
                   windows: whole(.windows), doors: whole(.doors),
                   confidence: try? c.decode(String.self, forKey: .confidence), notes: try? c.decode(String.self, forKey: .notes),
-                  entranceOnLong: try? c.decode(Bool.self, forKey: .entranceOnLong),
-                  openings: (try? c.decode([Soft].self, forKey: .openings))?.compactMap(\.opening))
+                  entranceOnLong: try? c.decode(Bool.self, forKey: .entranceOnLong), openings: openings)
+        marks = (try? c.decode([SoftMark].self, forKey: .marks))?.compactMap(\.mark)
+        yard = try? c.decode(SizeYard.self, forKey: .yard)
+        if let list = try? c.decode([Double].self, forKey: .spread), list.count == 3, list.allSatisfy({ $0 >= 0 && $0 <= 5 }) { spread = list }
     }
 
     // MARK: Запрос
@@ -375,6 +463,11 @@ struct PhotoRoomReading: Codable, Hashable {
     offset — от левого угла этой стены, если стоять к ней лицом, до проёма; width, height; sill — низ окна от пола. Всё в метрах,
     чего не видно — не пиши. Вход часто за спиной у того, кто снимал. entranceOnLong — true, если вход на длинной стене.
     room — тип помещения по‑русски (кухня, санузел, спальня…). confidence — «высокая», «средняя» или «низкая». notes — что мешало, одним предложением.
+    marks — до восьми размеров прямо на снимках: photo — номер снимка с 0; what — length, width, height, window, door или other; from и to — концы линии
+    [x, y] долями ширины и высоты снимка от 0 до 1, на том, что меряем; metres — длина. Ставь только то, у чего видны оба конца. yard — вещь, размер
+    которой известен и по которой ты мерил: what — door, socket, a4, tile, sill, switch или other; metres — её высота (у плитки и листа А4 — длинная
+    сторона); photo и box [x, y, ширина, высота] долями — где она. Лист А4 (297 мм) в кадре — самая точная мерка, бери его первым. Мерки нет — yard не пиши.
+    spread — на сколько метров ты мог ошибиться в длине, ширине и высоте: три числа, честно.
     """
 
     static var schema: [String: Any] {
@@ -384,7 +477,12 @@ struct PhotoRoomReading: Codable, Hashable {
           "openings":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","enum":["window","door","opening"]},
             "wall":{"type":"string","enum":["entrance","opposite","left","right"]},"offset":{"type":"number"},"width":{"type":"number"},
             "height":{"type":"number"},"sill":{"type":"number"}},"required":["kind","wall"]}},
-          "confidence":{"type":"string"},"notes":{"type":"string"}},
+          "confidence":{"type":"string"},"notes":{"type":"string"},
+          "marks":{"type":"array","items":{"type":"object","properties":{"photo":{"type":"integer"},"what":{"type":"string","enum":["length","width","height","window","door","other"]},
+            "from":{"type":"array","items":{"type":"number"}},"to":{"type":"array","items":{"type":"number"}},"metres":{"type":"number"}},"required":["photo","what","from","to","metres"]}},
+          "yard":{"type":"object","properties":{"what":{"type":"string","enum":["door","socket","a4","tile","sill","switch","other"]},"metres":{"type":"number"},
+            "photo":{"type":"integer"},"box":{"type":"array","items":{"type":"number"}}},"required":["what","metres"]},
+          "spread":{"type":"array","items":{"type":"number"}}},
           "required":["length","width","height"]}
         """#.utf8))) as? [String: Any] ?? [:]
     }
@@ -406,29 +504,41 @@ struct RoomWish: Codable, Hashable {
     /// Название стиля (`DesignStyle.title`); пусто — без стиля, только отделка.
     var style = ""
     var wishes = ""
-    /// Цвет стен из примерки: название и #RRGGBB.
+    /// Стены из примерки: название краски или плитки и цвет #RRGGBB.
     var wall = ""
     var wallColor = ""
     /// Пол из примерки: «Дуб натуральный».
     var floor = ""
+    /// Потолок из примерки: название краски и цвет.
+    var ceiling = ""
+    var ceilingColor = ""
+    /// Отделка стен и пола из каталога или своя (`DesignFinish.pattern`): по ней смета берёт цену. У краски пусто.
+    var wallPattern = ""
+    var floorPattern = ""
 
     /// Без стиля и отделки одни пожелания вид не задают.
-    var isEmpty: Bool { style.isEmpty && wall.isEmpty && floor.isEmpty }
+    var isEmpty: Bool { style.isEmpty && wall.isEmpty && floor.isEmpty && ceiling.isEmpty }
 
-    init(style: String = "", wishes: String = "", wall: String = "", wallColor: String = "", floor: String = "") {
+    init(style: String = "", wishes: String = "", wall: String = "", wallColor: String = "", floor: String = "", ceiling: String = "", ceilingColor: String = "",
+         wallPattern: String = "", floorPattern: String = "") {
         self.style = style
         self.wishes = wishes
         self.wall = wall
         self.wallColor = wallColor
         self.floor = floor
+        self.ceiling = ceiling
+        self.ceilingColor = ceilingColor
+        self.wallPattern = wallPattern
+        self.floorPattern = floorPattern
     }
 
-    private enum CodingKeys: String, CodingKey { case style, wishes, wall, wallColor, floor }
+    private enum CodingKeys: String, CodingKey { case style, wishes, wall, wallColor, floor, ceiling, ceilingColor, wallPattern, floorPattern }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func text(_ key: CodingKeys) -> String { (try? c.decode(String.self, forKey: key)) ?? "" }
-        self.init(style: text(.style), wishes: text(.wishes), wall: text(.wall), wallColor: text(.wallColor), floor: text(.floor))
+        self.init(style: text(.style), wishes: text(.wishes), wall: text(.wall), wallColor: text(.wallColor), floor: text(.floor), ceiling: text(.ceiling),
+                  ceilingColor: text(.ceilingColor), wallPattern: text(.wallPattern), floorPattern: text(.floorPattern))
     }
 }
 
@@ -457,10 +567,18 @@ struct RoomSizesRecord: SavedRecord, Hashable {
     var after: String?
     /// Который раз читаем: см. `SavedResults.request`.
     var attempt: Int
+    /// Что человек измерил сам (`Side.rawValue`): эти размеры точные, под них подтянулись остальные.
+    var checked: [String] = []
+    /// Во сколько раз поправили масштаб снимка — по измеренной стороне или по мерке.
+    var scale: Double = 1
+    /// Настоящий размер мерки, когда человек его поправил, м.
+    var yardSize: Double?
+    /// Во сколько раз масштаб поправила рулетка: остальные размеры подтянулись вместе с измеренной стороной. nil — ещё не правила.
+    var tape: Double?
 
     init(id: UUID = UUID(), createdAt: Date = Date(), object: UUID? = nil, reading: PhotoRoomReading? = nil, name: String = "",
          length: String = "", width: String = "", height: String = "", photos: [String] = [], openings: [PlacedOpening]? = nil,
-         wish: RoomWish? = nil, after: String? = nil, attempt: Int = 0) {
+         wish: RoomWish? = nil, after: String? = nil, attempt: Int = 0, checked: [String] = [], scale: Double = 1, yardSize: Double? = nil, tape: Double? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.object = object
@@ -474,10 +592,14 @@ struct RoomSizesRecord: SavedRecord, Hashable {
         self.wish = wish
         self.after = after
         self.attempt = attempt
+        self.checked = checked
+        self.scale = scale
+        self.yardSize = yardSize
+        self.tape = tape
     }
 
     private enum CodingKeys: String, CodingKey {
-        case kind, id, createdAt, object, reading, name, length, width, height, photos, openings, wish, after, attempt
+        case kind, id, createdAt, object, reading, name, length, width, height, photos, openings, wish, after, attempt, checked, scale, yardSize, tape
     }
 
     /// Обязателен только номер: запись прежней или будущей версии открывается с тем, что в ней есть.
@@ -489,7 +611,10 @@ struct RoomSizesRecord: SavedRecord, Hashable {
                   name: text(.name), length: text(.length), width: text(.width), height: text(.height),
                   photos: (try? c.decode([String].self, forKey: .photos)) ?? [], openings: try? c.decode([PlacedOpening].self, forKey: .openings),
                   wish: try? c.decode(RoomWish.self, forKey: .wish), after: try? c.decode(String.self, forKey: .after),
-                  attempt: (try? c.decode(Int.self, forKey: .attempt)) ?? 0)
+                  attempt: (try? c.decode(Int.self, forKey: .attempt)) ?? 0, checked: (try? c.decode([String].self, forKey: .checked)) ?? [],
+                  scale: (try? c.decode(Double.self, forKey: .scale)).flatMap { $0 > 0.1 && $0 < 10 ? $0 : nil } ?? 1, yardSize: try? c.decode(Double.self, forKey: .yardSize))
+        // У прежних записей этого числа нет: сторону измерили, и масштаб сдвинулся — значит, по ней.
+        tape = (try? c.decode(Double.self, forKey: .tape)) ?? (checked.isEmpty || scale == 1 ? nil : scale)
     }
 
     var isDraft: Bool { reading == nil }

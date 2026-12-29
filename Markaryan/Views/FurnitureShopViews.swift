@@ -58,7 +58,7 @@ private struct FurnitureProductDraft: Equatable {
 }
 
 /// Подписи товара: «Ozon · 54 990 ₽ · 240 × 95 × 85 см».
-private enum FurnitureProductText {
+enum FurnitureProductText {
     static func detail(_ product: FurnitureProduct) -> String? {
         var parts: [String] = []
         if let store = product.store, !store.isEmpty { parts.append(store) }
@@ -347,7 +347,7 @@ struct FurnitureShopSheet: View {
 
     private var fitProblemText: String {
         guard let fit else { return "" }
-        var lines = fit.problems.prefix(3).map { $0.tr }
+        var lines = fit.problems.prefix(3).map(\.text)
         if fit.biggerThanRoom { lines.insert("Товар больше самой комнаты.".tr, at: 0) }
         return lines.joined(separator: "\n")
     }
@@ -374,7 +374,7 @@ struct FurnitureShopSheet: View {
         guard let value else { return }
         pickerItem = nil
         Task {
-            if let data = try? await value.loadTransferable(type: Data.self), let image = UIImage(data: data) { photo = image }
+            if let data = await value.seenByNika(), let image = UIImage(data: data) { photo = image }
         }
     }
 
@@ -537,7 +537,7 @@ private struct FurnitureFitRow: View {
                 Text("Товар больше самой комнаты.").font(.footnote).foregroundStyle(Theme.inkSecondary)
             }
             ForEach(Array(fit.problems.prefix(3)), id: \.self) { problem in
-                Text(problem.tr).font(.footnote).foregroundStyle(Theme.inkSecondary)
+                Text(problem.text).font(.footnote).foregroundStyle(Theme.inkSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -557,20 +557,22 @@ private struct FurnitureFitRow: View {
 // MARK: - Мебель к покупке
 
 /// Все выбранные товары по комнатам: ссылки, сумма, «Добавить в бюджет», «В список покупок», «Отправить список».
-/// Предмет без товара — «Подобрать» (тот же лист). `update` — запись правки в план (комната, номер предмета, предмет).
+/// Предмет без товара — «Подобрать» (тот же лист). `update` — запись правки в план: комната, прежний предмет, новый.
 struct FurnitureShoppingListView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openURL) private var openURL
-    @State private var rooms: [FurnitureShopRoom]
+    /// Всегда нынешние: мебель меняли в 3D — и список другой.
+    private let rooms: [FurnitureShopRoom]
     private let persist: Bool
-    private let update: ((UUID, Int, DesignFurniture) -> Void)?
+    private let update: (UUID, DesignFurniture, DesignFurniture) -> Void
     @State private var editing: Target?
     @State private var question: BudgetQuestion?
 
+    /// Вещь, которой подбирают товар: по ней самой, а не по номеру, — порядок мог смениться.
     private struct Target: Identifiable {
         let id = UUID()
-        let room: Int
-        let item: Int
+        let room: UUID
+        var item: DesignFurniture
     }
 
     private struct Chosen {
@@ -587,8 +589,8 @@ struct FurnitureShoppingListView: View {
     /// и источник покупок; nil — по этажу комнат: квартира и первый этаж — прежняя «Мебель к покупке»,
     /// другой этаж — «Мебель к покупке · Этаж N».
     init(rooms: [FurnitureShopRoom], persist: Bool = true, key: String? = nil, title: String? = nil,
-         update: ((UUID, Int, DesignFurniture) -> Void)? = nil) {
-        _rooms = State(initialValue: rooms.filter { !$0.furniture.isEmpty })
+         update: @escaping (UUID, DesignFurniture, DesignFurniture) -> Void) {
+        self.rooms = rooms.filter { !$0.furniture.isEmpty }
         self.persist = persist
         self.update = update
         let level = Self.storey(of: rooms)
@@ -653,9 +655,7 @@ struct FurnitureShoppingListView: View {
         let room = rooms[index]
         let subtotal = room.furniture.compactMap { $0.product?.price }.reduce(0, +)
         return Section {
-            ForEach(Array(room.furniture.enumerated()), id: \.offset) { offset, item in
-                row(room: index, index: offset, item: item)
-            }
+            ForEach(Array(room.furniture.enumerated()), id: \.offset) { _, item in row(room: room.id, item: item) }
         } header: {
             Text(room.name.tr)
         } footer: {
@@ -665,9 +665,9 @@ struct FurnitureShoppingListView: View {
         }
     }
 
-    private func row(room: Int, index: Int, item: DesignFurniture) -> some View {
+    private func row(room: UUID, item: DesignFurniture) -> some View {
         HStack(spacing: 10) {
-            Button { Haptics.tap(); editing = Target(room: room, item: index) } label: {
+            Button { Haptics.tap(); editing = Target(room: room, item: item) } label: {
                 HStack(spacing: 12) {
                     GradientIconTile(ProStudioView.icon(item.kind, name: item.name), palette: .slate, size: 44)
                         .accessibilityHidden(true)
@@ -725,7 +725,7 @@ struct FurnitureShoppingListView: View {
         } footer: {
             if persist {
                 if !store.inObject {
-                    Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.")
+                    Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на вкладке «Объекты».")
                 }
             }
         }
@@ -734,23 +734,15 @@ struct FurnitureShoppingListView: View {
     // MARK: Правка из списка
 
     @ViewBuilder private func editor(_ target: Target) -> some View {
-        if rooms.indices.contains(target.room), rooms[target.room].furniture.indices.contains(target.item) {
-            let room = rooms[target.room]
-            FurnitureShopSheet(item: binding(target), roomName: room.name, roomKind: room.kind,
-                               context: room.plan.map { FurnitureFitContext(plan: $0, furniture: room.furniture, index: target.item) })
+        let now = editing?.item ?? target.item
+        if let room = rooms.first(where: { $0.id == target.room }) {
+            FurnitureShopSheet(item: Binding(get: { editing?.item ?? target.item }, set: { value in
+                update(target.room, editing?.item ?? target.item, value)
+                editing?.item = value
+            }), roomName: room.name, roomKind: room.kind, context: room.plan.flatMap { plan in
+                room.furniture.firstIndex(of: now).map { FurnitureFitContext(plan: plan, furniture: room.furniture, index: $0) }
+            })
         }
-    }
-
-    private func binding(_ target: Target) -> Binding<DesignFurniture> {
-        let fallback = rooms[target.room].furniture[target.item]
-        return Binding(get: {
-            guard rooms.indices.contains(target.room), rooms[target.room].furniture.indices.contains(target.item) else { return fallback }
-            return rooms[target.room].furniture[target.item]
-        }, set: { value in
-            guard rooms.indices.contains(target.room), rooms[target.room].furniture.indices.contains(target.item) else { return }
-            rooms[target.room].furniture[target.item] = value
-            update?(rooms[target.room].id, target.item, value)
-        })
     }
 
     // MARK: Бюджет, покупки, отправка
@@ -819,8 +811,13 @@ struct FurniturePage: View {
 
     var body: some View {
         content
-            .maketPinned { PrimaryButton(title: "Каталог в 3D", icon: "sofa") { open(.studio) } }
+            .maketPinned { PrimaryButton(title: "Каталог в 3D", icon: "sofa") { catalog() } }
             .pageTitle("Мебель")
+    }
+
+    private func catalog() {
+        guard let room = rooms.first?.id ?? store.floorPlans.last?.id else { open(.studio); return }
+        AppNavigator.shared.studio(room, panel: .catalog)
     }
 
     @ViewBuilder private var content: some View {
@@ -828,15 +825,14 @@ struct FurniturePage: View {
             MaketEmptyState(clip: "magic", title: "Расставьте мебель в 3D",
                             text: "Выберите предметы в каталоге — здесь соберётся список к покупке со ссылками и суммой.", page: true)
         } else {
-            FurnitureShoppingListView(rooms: rooms) { roomID, index, item in save(roomID, index, item) }
+            FurnitureShoppingListView(rooms: rooms) { room, old, item in save(room, old, item) }
         }
     }
 
     /// Выбранный товар — в последний вариант дизайна комнаты.
-    private func save(_ roomID: UUID, _ index: Int, _ item: DesignFurniture) {
-        guard let room = store.floorPlans.firstIndex(where: { $0.id == roomID }),
-              let last = store.floorPlans[room].proposals.indices.last,
-              store.floorPlans[room].proposals[last].furniture.indices.contains(index) else { return }
+    private func save(_ roomID: UUID, _ old: DesignFurniture, _ item: DesignFurniture) {
+        guard let room = store.floorPlans.firstIndex(where: { $0.id == roomID }), let last = store.floorPlans[room].proposals.indices.last,
+              let index = store.floorPlans[room].proposals[last].furniture.firstIndex(of: old) else { return }
         store.floorPlans[room].proposals[last].furniture[index] = item
     }
 }

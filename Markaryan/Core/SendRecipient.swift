@@ -126,14 +126,14 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
         }
     }
 
-    /// Чей это комплект объекта: заказчику — без бюджета, с его платежами; подрядчику — платежи по договору; мастерам,
-    /// дизайнеру, архитектору и близким — ни одной суммы.
+    /// Чей это комплект объекта: заказчику — без бюджета, с его платежами; подрядчику — платежи по договору; мастерам и
+    /// близким — ни одной суммы; дизайнеру, архитектору и на согласование — ещё и без задач, замечаний и имён мастеров.
     var kit: KitAudience {
         switch money {
         case .all: return .owner
         case .prices: return .client
         case .payments: return .contractor
-        case .none: return .master
+        case .none: return [.designer, .architect, .approval].contains(self) ? .designer : .master
         }
     }
 

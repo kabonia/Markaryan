@@ -63,20 +63,24 @@ struct HostEstimateCard: View {
     var body: some View {
         if let note = access.hostEstimate(object) {
             let sum = CalculationEngine.money(note.total)
+            // Объект не общий — смета на моём же телефоне, записка о ней пришла через аккаунт.
+            let mine = !access.wasShared(object)
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(note.heading).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text(mine ? "Смета на другом вашем телефоне".tr : note.heading).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     Text(sum).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).foregroundStyle(Theme.ink)
                     Text([ObjectPeople.day(note.at), note.title].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(Theme.muted)
-                    Text("Сам файл сметы по коду не передаётся.").font(.subheadline).foregroundStyle(Theme.muted)
+                    if !mine { Text("Сам файл сметы по коду не передаётся.").font(.subheadline).foregroundStyle(Theme.muted) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
-                ShareLink(item: SharedObject.estimateRequest(note, sum: sum, object: store.objectName(object) ?? "Мой объект".tr)) {
-                    MaketButtonFace(title: "Попросить файл", icon: "paperplane", kind: .second, wide: false)
+                if !mine {
+                    ShareLink(item: SharedObject.estimateRequest(note, sum: sum, object: store.objectName(object) ?? "Мой объект".tr)) {
+                        MaketButtonFace(title: "Попросить файл", icon: "paperplane", kind: .second, wide: false)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.97))
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)

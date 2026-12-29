@@ -1,10 +1,11 @@
 import SwiftUI
 
 // MARK: - «Дом и участок»: всё, что снаружи, на одной странице
-// Сверху — участок картинкой (свой, а пока границ нет — пример), ниже — снять дом и новый фасад, четыре частых дела и «Показать другим».
+// Сверху — участок картинкой (свой, а пока границ нет — пример), ниже — снять дом и новый фасад, частые дела и «Показать другим».
 
 struct HouseYardView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var plan: ParcelPlan?
     @State private var picture: UIImage?
 
@@ -23,20 +24,22 @@ struct HouseYardView: View {
                     }
                     card(.facade, "house-after", "Новый фасад", "на вашем фото")
                 }
+                MaketActionGroup {
+                    PlaceRow(.liveHouse, "house", "Живая студия", "дом на участке: крутите и меняйте", clip: "studio")
+                    PlaceRow(.yardScan, "viewfinder", "Снять двор", "обойдите забор — двор появится в 3D", clip: "facadesite")
+                    PlaceRow(.xray, "bolt", "Рентген дома", "провода и трубы сквозь стены", clip: "rebar", last: true)
+                }
                 MaketIconTiles {
-                    PlaceLink(place: .houseFromRooms) { MaketIconTile(symbol: "square.3.layers.3d", title: "Этажи") }
-                    PlaceLink(place: .houseEstimate) { MaketIconTile(symbol: "list.bullet.rectangle", title: "Смета") }
-                    PlaceLink(place: .materials) { MaketIconTile(symbol: "square.grid.2x2", title: "Материалы") }
-                    PlaceLink(place: .furniture) { MaketIconTile(symbol: "sofa", title: "Мебель") }
+                    if RoomWay.scans { PlaceLink(place: .houseFromRooms) { MaketIconTile(symbol: "square.3.layers.3d", title: "Дом из комнат") } }
+                    PlaceLink(place: .houseEstimate) { MaketIconTile(symbol: "list.bullet.rectangle", title: "Смета дома") }
+                    PlaceLink(place: .drawings) { MaketIconTile(symbol: "doc.richtext", title: "Чертежи") }
                 }
                 HouseScansInline(object: object)
                 SectionHeader("Показать другим").padding(.top, 8)
                 MaketActionGroup {
                     PlaceRow(.movie, "play", "Видеоролик", "фильм по дому с новым дизайном", clip: "reel")
                     PlaceRow(.clientVideo, "captions.bubble", "Видео для заказчика", "ролик с голосом и субтитрами", clip: "voice")
-                    PlaceRow(.walk, "figure.walk", "Прогулка", "пройтись по дому как вживую", clip: "tour")
-                    PlaceRow(.panorama, "arrow.triangle.2.circlepath.camera", "Панорама", "снять комнату вокруг себя", clip: "photo")
-                    PlaceRow(.ideas, "heart", "Идеи", "сделать так у себя", clip: "variants", last: true)
+                    PlaceRow(.walk, "figure.walk", "Прогулка", "пройтись по дому как вживую", clip: "tour", last: true)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 28)
@@ -76,7 +79,7 @@ struct HouseYardView: View {
 
     private func card(_ place: AppPlace, _ image: String, _ title: String, _ note: String) -> some View {
         PlaceLink(place: place) {
-            Color.clear.frame(height: 178).frame(maxWidth: .infinity)
+            Color.clear.frame(height: typeSize.isBig ? 230 : 178).frame(maxWidth: .infinity)
                 .overlay { Image(image).resizable().scaledToFill() }
                 .clipped()
                 .modifier(PhotoCardShape(radius: 28))
@@ -98,11 +101,13 @@ struct HouseYardView: View {
 /// Карточка‑снимок: низ темнее, чтобы слова поверх читались на любом фото.
 struct PhotoCardShape: ViewModifier {
     let radius: CGFloat
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.42), .init(color: .black.opacity(0.66), location: 1)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: typeSize.isBig ? [.init(color: .black.opacity(0), location: 0.12), .init(color: .black.opacity(0.62), location: 0.5), .init(color: .black.opacity(0.82), location: 1)]
+                                   : [.init(color: .black.opacity(0), location: 0.42), .init(color: .black.opacity(0.66), location: 1)], startPoint: .top, endPoint: .bottom)
                     .allowsHitTesting(false)
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))

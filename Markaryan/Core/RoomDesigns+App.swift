@@ -21,7 +21,7 @@ extension AppStore {
             for id in RoomTasks.rooms(text: task.title + " " + task.notes, link: task.roomID, in: rooms) { deals[id, default: RoomDeals()].tasks.append(task) }
         }
         for job in objectWorks.schedule where job.kind == .work {
-            for id in RoomTasks.rooms(text: job.place + " " + job.title, link: nil, in: rooms) { deals[id, default: RoomDeals()].jobs.append(job) }
+            for id in RoomTasks.rooms(of: job, in: rooms) { deals[id, default: RoomDeals()].jobs.append(job) }
         }
         return deals
     }
@@ -74,6 +74,8 @@ extension AppStore {
         updateWorks { book in
             for index in book.remarks.indices where book.remarks[index].roomID == room {
                 book.remarks[index].wall = book.remarks[index].wall.flatMap { walls[$0] }
+                // Стены больше нет — и точки на ней тоже.
+                if book.remarks[index].wall == nil { book.remarks[index].spot = nil }
             }
         }
     }
@@ -90,7 +92,7 @@ extension AppStore {
     /// Факты о комнате открытого объекта — по ним `RoomStep.next` и `RoomButton.on` решают, что дальше.
     /// `shots` — сколько ракурсов у комнаты (`RoomRenderJobs.shots`): от них цена рендеров.
     func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts {
-        var facts = roomFacts(plan, deals: roomDeals(plan.id), estimated: hasEstimate)
+        var facts = roomFacts(plan, deals: roomDeals(plan.id), estimated: hasEstimate, draws: canDraw)
         facts.renders = roomRenders(plan)
         facts.shots = shots
         return facts
@@ -98,16 +100,18 @@ extension AppStore {
 
     /// Смета объекта посчитана — то же правило, что у этапа «Смета» на «Доме».
     private var hasEstimate: Bool { MaketPath.active(self).isDone(.smeta) }
+    /// Без сервера ищет ключ в связке ключей — это небыстро: спрашиваем один раз на все комнаты.
+    private var canDraw: Bool { usesAIServer || photorealAvailable }
 
     /// Всё, от чего зависит следующий шаг. Рендеры на него не влияют, а их файлы ищут на диске — для плиток всех комнат не нужно.
-    private func roomFacts(_ plan: FloorPlan, deals: RoomDeals, estimated: Bool) -> RoomFacts {
+    private func roomFacts(_ plan: FloorPlan, deals: RoomDeals, estimated: Bool, draws: Bool) -> RoomFacts {
         var facts = RoomFacts()
         let design = plan.chosenProposal
         facts.variants = plan.proposals.count
         facts.hasFurniture = design?.furniture.isEmpty == false
         facts.designing = RoomDesignJobs.shared.isRunning(plan.id)
         facts.rendering = design.map { RoomRenderJobs.shared.isRunning($0.id) } ?? false
-        facts.canRender = photorealAvailable || usesAIServer
+        facts.canRender = draws
         facts.hasEstimate = estimated
         facts.tasks = deals.tasks.count + deals.jobs.count
         facts.tasksStarted = deals.tasks.filter { $0.status != .planned }.count + deals.jobs.filter { $0.status != .waiting }.count
@@ -118,6 +122,7 @@ extension AppStore {
         facts.remarksToSend = remarks.filter(\.needsSending).count
         facts.remarksToCheck = remarks.filter(\.awaitsCheck).count
         facts.skipsDesign = objectWorks.stages.contains { $0.stage == .design }
+        facts.skipsEstimate = objectWorks.stages.contains { $0.stage == .estimate }
         let acceptance = roomAcceptance(plan.id)
         if acceptance.state == .accepted || acceptance.act?.acceptsRoom == true {
             // Хозяин принял: подпись мастера может прийти позже, о ней напомнит «Ждут вас».
@@ -136,19 +141,19 @@ extension AppStore {
     }
 
     /// Следующий шаг комнаты — для страницы комнаты и плитки на «Доме».
-    func roomStep(_ plan: FloorPlan) -> RoomStep { RoomStep.next(roomFacts(plan, deals: roomDeals(plan.id), estimated: hasEstimate)) }
+    func roomStep(_ plan: FloorPlan) -> RoomStep { RoomStep.next(roomFacts(plan, deals: roomDeals(plan.id), estimated: hasEstimate, draws: canDraw)) }
 
     /// Шаги всех комнат открытого объекта разом (плитки «Комнаты»).
     func roomSteps() -> [UUID: RoomStep] {
-        let deals = dealsByRoom(), estimated = hasEstimate
-        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated))) },
+        let deals = dealsByRoom(), estimated = hasEstimate, draws = canDraw
+        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated, draws: draws))) },
                           uniquingKeysWith: { first, _ in first })
     }
 
     /// Сводка квартиры или дома: этажи, комнаты, что дальше.
     func apartmentSummary(_ apartment: Apartment) -> ApartmentSummary {
-        let deals = dealsByRoom(), estimated = hasEstimate
-        return ApartmentSummary(apartment) { roomFacts($0, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated) }
+        let deals = dealsByRoom(), estimated = hasEstimate, draws = canDraw
+        return ApartmentSummary(apartment) { roomFacts($0, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated, draws: draws) }
     }
 
     /// «Вся квартира» («Весь дом», «Всё помещение»): квартира по номеру, а без номера — все комнаты открытого объекта.
@@ -175,7 +180,7 @@ extension AppStore {
     /// последняя примерка отделки. nil — показываем макет.
     func roomPicture(_ plan: FloorPlan) -> URL? {
         if let url = plan.chosenProposal.flatMap({ designPicture($0) }) { return url }
-        return UserDataPaths.paths(.roomLook, key: plan.id.uuidString).first.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        return UserDataPaths.roomPicture(plan.id)
     }
 
     // MARK: Варианты дизайна
@@ -230,12 +235,14 @@ extension AppStore {
         }
         if design.presentation != nil, !back(.presentation) { design.presentation = nil }
         _ = back(.studioRender)
+        // Комната лежит в «Удалённом» — туда не возвращаем: в выбранном объекте она станет новой.
+        if projectWorkspaces.contains(where: { isRemoved($0.id) && $0.floorPlans.contains { $0.id == room.id } }) { room.id = UUID() }
         if !addDesign(design, planID: room.id) {
             let before = workspace
             room.proposals = [design]
             workspace.floorPlans.append(room)
             workspace.recordChanges(from: before, plansChanged: true)
-            replaceWorkspace(workspace)
+            replaceWorkspace(workspace, own: true)
         }
         PaidArchive.delete(item.id)
         DataDeletionCenter.announce()
@@ -441,7 +448,7 @@ enum DesignText {
     /// false — эту комнату уже делают: второго запроса и второй оплаты нет.
     @discardableResult
     func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
-        guard !isRunning(plan.id) else { return false }
+        guard !isRunning(plan.id), !ExampleHouse.shared.stops(.roomDesign) else { return false }
         let before = jobs[plan.id].flatMap { $0.request == request ? $0.launch : nil }
         let place = AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID)
         let launch = before ?? AILaunch(.roomDesign, price: BillingCenter.shared.price(.roomDesign), place: place)

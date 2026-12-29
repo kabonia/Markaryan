@@ -34,8 +34,13 @@ import simd
         }
     }
 
-    let mesh: EditableMesh?
+    private(set) var mesh: EditableMesh?
     let scene = SCNScene()
+    /// Модель читается с диска: точки, текстуры — у большой это секунды.
+    @Published private(set) var opening = true
+    @Published private(set) var saving = false
+    /// Идёт правка всей модели — в стороне от экрана; до её конца модель не трогаем.
+    @Published private(set) var working = false
     @Published private(set) var changed = false
     @Published private(set) var canUndo = false
     @Published var notice: String?
@@ -46,15 +51,24 @@ import simd
     private let cursor = SCNNode()
     private var stroke: [(part: Int, triangle: Int)] = []
     private var lastRefresh = Date.distantPast
-    private var lastPatch = Date.distantPast
+    /// Где провели «Замазать»: дыры ищем один раз, когда палец отпустили.
+    private var spots: [(center: SIMD3<Float>, radius: Float)] = []
     private var pendingRefresh = false
 
-    init(url: URL) {
-        mesh = EditableMesh(url: url)
+    func open(_ url: URL) async {
+        guard mesh == nil else { return }
         // Фон — страница приложения: днём бетон, вечером графит (`MeshEditorSceneView`).
         scene.background.contents = UIColor.clear
-        if let mesh {
-            content = mesh.node()
+        let made = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<(EditableMesh, SCNNode)?> in
+            let read = EditableMesh(url: url).map { ($0, $0.node()) }
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда модель уже рисуется.
+            SCNTransaction.flush()
+            return HouseBuildBox(value: read)
+        }.value
+        mesh = made.value?.0
+        opening = false
+        if let (mesh, node) = made.value {
+            content = node
             scene.rootNode.addChildNode(content)
             let span = CGFloat(max(0.05, mesh.size))
             let plane = SCNPlane(width: span * 1.4, height: span * 1.4)
@@ -98,7 +112,7 @@ import simd
 
     /// Кисть: точка касания на модели и радиус кисти в пикселях экрана → радиус в метрах на этой глубине.
     func brush(at point: CGPoint, pixels: CGFloat, tool: Tool) {
-        guard let view, let mesh, tool == .erase || tool == .patch else { return }
+        guard let view, let mesh, !working, tool == .erase || tool == .patch else { return }
         let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .ignoreHiddenNodes: true, .rootNode: content])
         guard let hit = hits.first else { return }
         let world = hit.worldCoordinates
@@ -114,10 +128,8 @@ import simd
         case .erase:
             if mesh.erase(at: center, radius: radius, stroke: &stroke) > 0 { changed = true; refresh() }
         case .patch:
-            // Поиск дыр проходит всю модель — не чаще 4 раз в секунду.
-            guard Date().timeIntervalSince(lastPatch) > 0.25 else { return }
-            lastPatch = Date()
-            if mesh.fillHoles(near: center, radius: radius * 1.5) > 0 { changed = true; refresh(force: true); Haptics.tap() }
+            if let last = spots.last, simd_distance(last.center, center) < radius * 0.25 { return }
+            spots.append((center, radius * 1.5))
         default:
             break
         }
@@ -125,9 +137,31 @@ import simd
 
     func endStroke() {
         cursor.isHidden = true
-        guard let mesh else { return }
+        guard let mesh, !working else { return }
         if !stroke.isEmpty { mesh.commit(stroke); stroke = [] }
-        refresh(force: true)
+        guard !spots.isEmpty else { return refresh(force: true) }
+        let path = spots
+        spots = []
+        run { $0.fillHoles(path) } done: { if $0 > 0 { Haptics.tap() } }
+    }
+
+    /// Правка, которая проходит всю модель: считается не на главном потоке, `done` — сколько поменялось.
+    private func run(_ edit: @escaping @Sendable (EditableMesh) -> Int, done: @escaping (Int) -> Void) {
+        guard let mesh, !working else { return }
+        working = true
+        let job = HouseBuildBox(value: (mesh, edit))
+        Task {
+            let count = await Task.detached(priority: .userInitiated) { () -> Int in
+                let count = job.value.1(job.value.0)
+                // Вершины для показа — тоже здесь: экрану останется собрать треугольники.
+                if count > 0 { _ = job.value.0.node() }
+                return count
+            }.value
+            working = false
+            if count > 0 { changed = true }
+            done(count)
+            refresh(force: true)
+        }
     }
 
     /// Плоскость среза (0…1 от высоты модели).
@@ -147,41 +181,48 @@ import simd
     }
 
     func removeDebris() {
-        guard let mesh else { return }
-        let removed = mesh.removeDebris()
-        if removed > 0 { changed = true; Haptics.success() }
-        notice = removed > 0 ? "Мелкие обрывки убраны.".tr : "Мелких отдельных кусков не нашлось.".tr
-        refresh(force: true)
+        run { $0.removeDebris() } done: { [weak self] removed in
+            if removed > 0 { Haptics.success() }
+            self?.notice = removed > 0 ? "Мелкие обрывки убраны.".tr : "Мелких отдельных кусков не нашлось.".tr
+        }
     }
 
     func fillAllHoles() {
-        guard let mesh else { return }
-        let filled = mesh.fillHoles(near: nil, radius: 0, maxEdges: 250)
-        if filled > 0 { changed = true; Haptics.success() }
-        notice = filled > 0 ? String(format: "Замазано дыр: %lld.".tr, filled) : "Небольших дыр не нашлось.".tr
-        refresh(force: true)
+        run { $0.fillHoles(nil, maxEdges: 250) } done: { [weak self] filled in
+            if filled > 0 { Haptics.success() }
+            self?.notice = filled > 0 ? String(format: "Замазано дыр: %lld.".tr, filled) : "Небольших дыр не нашлось.".tr
+        }
     }
 
     func undo() {
         mesh?.undo()
-        changed = true
+        // Отменили всё — модель снова такая, как была.
+        changed = mesh?.canUndo ?? false
         notice = nil
         refresh(force: true)
     }
 
     /// Сохранить вместо исходной модели; исходная остаётся копией (её можно вернуть).
-    func save(to url: URL, original: URL) -> Bool {
-        guard let mesh else { return false }
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("edited-\(UUID().uuidString).usdz")
-        guard mesh.write(to: temp) else { return false }
-        if !FileManager.default.fileExists(atPath: original.path) { try? FileManager.default.copyItem(at: url, to: original) }
-        do {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
-            return true
-        } catch {
-            try? FileManager.default.removeItem(at: temp)
-            return false
-        }
+    func save(to url: URL, original: URL) async -> Bool {
+        guard let mesh, !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let box = HouseBuildBox(value: mesh)
+        return await Task.detached(priority: .userInitiated) { () -> Bool in
+            let files = FileManager.default, temp = files.temporaryDirectory.appendingPathComponent("edited-\(UUID().uuidString).usdz")
+            let first = !files.fileExists(atPath: original.path)
+            guard box.value.write(to: temp) else { return false }
+            do {
+                if first { try files.copyItem(at: url, to: original) }
+                _ = try files.replaceItemAt(url, withItemAt: temp)
+                return true
+            } catch {
+                // Копии исходной нет (кончилось место) — саму модель не трогаем: вернуть её было бы нечем.
+                if first { try? files.removeItem(at: original) }
+                try? files.removeItem(at: temp)
+                return false
+            }
+        }.value
     }
 
     func flushPending() { if pendingRefresh { refresh(force: true) } }
@@ -259,7 +300,7 @@ struct MeshEditorView: View {
     let original: URL
     let title: String
     var onSaved: () -> Void = {}
-    @StateObject private var model: MeshEditorModel
+    @StateObject private var model = MeshEditorModel()
     /// Открывается на «Смотреть»: движение пальцем поворачивает модель, а не стирает её. Ластик человек включает сам.
     @State private var tool: MeshEditorModel.Tool = .look
     @State private var brush = 0.45
@@ -272,7 +313,6 @@ struct MeshEditorView: View {
         self.original = original
         self.title = title
         self.onSaved = onSaved
-        _model = StateObject(wrappedValue: MeshEditorModel(url: url))
     }
 
     private var pixels: CGFloat { CGFloat(14 + brush * 56) }
@@ -280,22 +320,26 @@ struct MeshEditorView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if model.mesh != nil {
+            if model.opening {
+                ProgressView().controlSize(.large)
+            } else if model.mesh != nil {
                 MeshEditorSceneView(model: model, tool: tool, pixels: pixels).ignoresSafeArea()
             } else {
                 MaketEmptyState(symbol: "cube.transparent", title: "Модель не открылась",
                                 text: "Файл повреждён или стёрт. Закройте и снимите предмет ещё раз.", button: "Закрыть", page: true) { dismiss() }
             }
-            if model.mesh != nil {
+            if model.opening || model.mesh != nil {
                 VStack(spacing: 0) {
                     topBar
                     Spacer()
-                    panel
+                    if model.mesh != nil { panel }
                 }
             }
         }
+        .disabled(model.saving || model.working)
+        .task { await model.open(url) }
         .statusBarHidden()
-        .holdsScreen(model.changed)
+        .holdsScreen(model.changed || model.working)
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
             Button("Остаться", role: .cancel) {}
@@ -320,6 +364,8 @@ struct MeshEditorView: View {
             Spacer()
             Button { save() } label: {
                 Text("Сохранить").font(.headline.weight(.semibold))
+                    .opacity(model.saving ? 0 : 1)
+                    .overlay { if model.saving { ProgressView().tint(Theme.onAccent) } }
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .maketActionPlate(model.changed)
             }
@@ -332,7 +378,9 @@ struct MeshEditorView: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Group {
-                if let failed {
+                if model.working {
+                    ProgressView()
+                } else if let failed {
                     Label(failed.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                 } else if let notice = model.notice {
                     Label(notice.tr, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
@@ -405,13 +453,16 @@ struct MeshEditorView: View {
     }
 
     private func save() {
-        if model.save(to: url, original: original) {
-            Haptics.success()
-            onSaved()
-            dismiss()
-        } else {
-            failed = "Не получилось сохранить модель — исходная не тронута.".tr
-            Haptics.warning()
+        failed = nil
+        Task {
+            if await model.save(to: url, original: original) {
+                Haptics.success()
+                onSaved()
+                dismiss()
+            } else {
+                failed = "Не получилось сохранить модель — исходная не тронута.".tr
+                Haptics.warning()
+            }
         }
     }
 }

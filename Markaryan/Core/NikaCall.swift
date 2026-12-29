@@ -30,6 +30,8 @@ enum NikaCall {
         /// Сделано, итог — на языке приложения («Открыла приёмку», «Записала 20 000 ₽»); `detail` — «из 1 200 000 ₽»; `undo` — можно
         /// отменить, `show` — есть где посмотреть.
         case done(String, detail: String = "", undo: Bool, show: Bool = false)
+        /// Несколько дел за одну просьбу: «Сделано дел: 3», под ним — список, у каждого своё «Отменить».
+        case deeds(String, detail: String)
         /// Открыт занятый экран — скан, подпись, форма с введённым: не закрываем и не обещаем открыть потом.
         case busy
         case paused(Pause)
@@ -66,7 +68,7 @@ enum NikaCall {
         /// «Не надо»; у вопроса о кредите за ответ — «Не сейчас».
         case no(String)
         /// `allowMic` — «Разрешить»: микрофон или камера, раздел приложения в «Настройках» один.
-        case undo, show, topUp, turnOnAI, again, write, allowMic, read
+        case undo, undoAll, show, topUp, turnOnAI, again, write, allowMic, read
 
         /// Слово на кнопке — на языке приложения.
         func title(_ tr: (String) -> String) -> String {
@@ -74,6 +76,7 @@ enum NikaCall {
             case .yes(let text), .no(let text): return tr(text)
             case .pick(_, let text): return text
             case .undo: return tr("Отменить")
+            case .undoAll: return tr("Отменить всё")
             case .show: return tr("Показать")
             case .topUp: return tr("Пополнить")
             case .turnOnAI: return tr("Включить")
@@ -104,6 +107,8 @@ enum NikaCall {
 
     /// Сколько можно отменить сделанное.
     static let undoSeconds: TimeInterval = 10
+    /// Сделано несколько дел: список с «Отменить» у каждого.
+    static let manySeconds: TimeInterval = 45
     /// Без просьб столько — микрофон выключается сам.
     static let restSeconds: TimeInterval = 3 * 60
     /// Голосовое «да» на вопрос о деньгах и удалении; дальше — только кнопкой.
@@ -145,6 +150,7 @@ enum NikaCall {
             if show { line.buttons.append(.show) }
             if undo { line.buttons.append(.undo) }
             return line
+        case .deeds(let text, let detail): return Line(title: text, detail: detail, buttons: [.undoAll])
         case .paused(.rest): return Line(title: "Не слушаю", detail: "коснитесь — продолжим")
         case .paused(.muted): return Line(title: "Не слушаю", detail: "микрофон выключен")
         case .paused(.phoneCall): return Line(title: "Пауза", detail: "идёт звонок")
@@ -239,13 +245,13 @@ extension AppGuide {
     }
 
     /// Что сделала Ника — для плашки: «Открыла приёмку», «Вот: Гостиная»; у места без своего входа — то, что открылось на самом
-    /// деле: «Открыла работы». nil — команда не об экране: у трат, задач и правок студии свой итог.
+    /// деле: «Открыла «Мастера»». nil — команда не об экране: у трат, задач и правок студии свой итог.
     static func opened(_ command: AssistantCommand, male: Bool, tr: (String) -> String) -> String? {
         func text(_ ru: String) -> String { opened(ru, male: male, tr: tr) }
         switch command {
         case .openTab(let tab):
             let own = shown(tab, tr)
-            return own == name(tab).ru ? text(own) : tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: own)
+            return own == name(tab).ru ? (male ? "Открыл" : "Открыла") + " «\(own)»" : tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: own)
         case .openFeature(let id): return place(id).map { text($0.ru) }
         case .openRoom(let room, _): return tr("Вот: %@").replacingOccurrences(of: "%@", with: AssistantVocabulary.roomTitle(room) ?? room)
         case .openStudio: return tr("Вот студия")
@@ -260,6 +266,7 @@ extension AppGuide {
 
     /// Имя — просьба или обстоятельство, а не предмет: «Проверить смету мастера», «По размерам», «Из файла».
     static func isPhrase(_ name: String) -> Bool {
+        if name.hasSuffix("?") { return true }
         let first = (name.components(separatedBy: " ").first ?? "").lowercased()
         if ["по", "из", "на", "для", "откуда", "сколько", "найти", "обвести"].contains(first) { return true }
         return first.hasSuffix("ть") && !["площадь", "помощь"].contains(first)

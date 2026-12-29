@@ -20,14 +20,14 @@ struct SurfaceShapeEntry: View {
 
     var body: some View {
         if fieldID == "area" {
-            SurfaceShapeButton { write("area", $0) }
+            SurfaceShapeButton(place: .calculator(kind.rawValue)) { write("area", $0) }
         } else if kind == .archRoof && fieldID == "span" && ARWorldTrackingConfiguration.isSupported {
             Button { camera = true } label: {
                 Label("Измерить арку камерой", systemImage: "viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
             .buttonStyle(.quiet)
             .fullScreenCover(isPresented: $camera) {
-                SurfaceCaptureView(kind: .vault) { outcome in
+                SurfaceCaptureView(kind: .vault, place: .calculator(kind.rawValue)) { outcome in
                     guard case .shape(let result) = outcome else { return }
                     for id in ["span", "rise", "length"] {
                         if let value = result.values[id] { write(id, CalculationEngine.inputText((value * 100).rounded() / 100)) }
@@ -39,11 +39,13 @@ struct SurfaceShapeEntry: View {
 }
 
 struct SurfaceShapeButton: View {
+    /// Калькулятор, в котором стоит кнопка.
+    let place: AppPlace
     /// Подставить площадь (м², текстом в формате калькулятора) в поле.
     let onPick: (String) -> Void
     @State private var open = false
 
-    init(onPick: @escaping (String) -> Void) { self.onPick = onPick }
+    init(place: AppPlace, onPick: @escaping (String) -> Void) { self.place = place; self.onPick = onPick }
 
     var body: some View {
         Button { open = true } label: {
@@ -58,12 +60,13 @@ struct SurfaceShapeButton: View {
         .buttonStyle(.plain)
         .accessibilityHint(Text("Посчитать площадь кривой или не прямоугольной поверхности"))
         .sheet(isPresented: $open) {
-            SurfaceShapeSheet { area in onPick(area); open = false }
+            SurfaceShapeSheet(place: place) { area in onPick(area); open = false }
         }
     }
 }
 
 struct SurfaceShapeSheet: View {
+    let place: AppPlace
     let onUse: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kind: SurfaceShapeKind = .vault
@@ -81,7 +84,7 @@ struct SurfaceShapeSheet: View {
     /// Площадь по сетке лидара — показывается вместо расчёта по размерам, пока их не поменяли.
     @State private var meshArea: Double?
 
-    init(onUse: @escaping (String) -> Void) { self.onUse = onUse }
+    init(place: AppPlace, onUse: @escaping (String) -> Void) { self.place = place; self.onUse = onUse }
 
     // Ввод в метрах или футах — как выбрано в профиле (Units.imperial); расчёт всегда в метрах.
     private let imperial = Units.imperial
@@ -168,7 +171,7 @@ struct SurfaceShapeSheet: View {
             .helperScreen("Площадь по форме")
             .pageTitle(Text("Площадь по форме"))
             .windowBar { dismiss() }
-            .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind) { apply($0) } }
+            .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind, place: place) { apply($0) } }
             .onChange(of: texts) { _, _ in meshArea = nil; captureNote = nil }
             .onChange(of: pointsText) { _, _ in meshArea = nil }
         }

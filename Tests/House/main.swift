@@ -57,6 +57,12 @@ for lon in [37.62, -122.4, 131.9] {
     let open = TwinSun.position(date: TwinSun.clear(longitude: lon), latitude: 50, longitude: lon)
     check(open.elevation > 45 && open.azimuth > 100 && open.azimuth < 175, "дом открывается при солнце с юго‑востока: \(open)")
 }
+// Ползунок «Время суток»: в час дня светло и высоко, вечером низко — где бы дом ни стоял.
+for (place, lat, lon) in [("Калининград", 54.7, 20.5), ("Москва", 55.75, 37.62), ("Новосибирск", 55.0, 82.9), ("Владивосток", 43.1, 131.9)] {
+    let noon = TwinSun.position(date: TwinSun.summer(hour: 13, longitude: lon), latitude: lat, longitude: lon)
+    let late = TwinSun.position(date: TwinSun.summer(hour: 18.7, longitude: lon), latitude: lat, longitude: lon)
+    check(noon.elevation > 55 && late.elevation > 8 && late.elevation < 30 && late.azimuth > 250, "\(place): в 13:00 солнце \(noon.elevation)°, в 18:42 \(late.elevation)°")
+}
 let june = TwinSun.position(date: f.date(from: "2026-06-21T09:31:00Z")!, latitude: 55.75, longitude: 37.62)
 near(june.elevation, 57.69, 0.7, "June noon elevation Moscow"); near(june.azimuth, 180, 4, "June noon azimuth")
 let dec = TwinSun.position(date: f.date(from: "2026-12-21T09:31:00Z")!, latitude: 55.75, longitude: 37.62)
@@ -138,5 +144,34 @@ if let data = try? Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.
         if lang == "en" { check(lines.contains { $0.note(t).hasPrefix("ridge ") && $0.note(t).hasSuffix(" m") }, "ridge length translated") }
     }
 } else { check(false, "Localizable.xcstrings не прочитан") }
+
+// «Одежда» дома и ориентир цены списка.
+do {
+    let wear = HouseWear.of(.brick)!
+    near(wear.perMeter(), 4_900, 0.01, "facing brick per metre: Moscow")
+    check(wear.perMeter(HouseWear.Place(labor: 0.7, materials: 1)) < wear.perMeter(), "cheaper work in regions")
+    check(TwinFacade.allCases.allSatisfy { HouseWear.of($0) != nil }, "every finish of the model has a price")
+    check(HouseWear.rounded(318_420) == 320_000 && HouseWear.rounded(48_300) == 48_000, "rounded to honest steps")
+    check(YardAddition.of("fence", fence: 128.4)?.amount == 128, "fence takes the plot perimeter")
+    for covering in TwinCovering.allCases {
+        for facade in TwinFacade.allCases {
+            let lines = HouseTakeoff.lines(g, covering: covering, facade: facade, parcelPerimeter: 100)
+            let priced = TakeoffPrice.total(lines)
+            check(priced.unknown == 0, "no price for: " + lines.filter { !TakeoffPrice.isNote($0) && !TakeoffPrice.isSheets($0) && TakeoffPrice.unitPrice($0) == nil }.map(\.name).joined(separator: "; "))
+            let roof = lines.filter(TakeoffPart.roof.includes), walls = lines.filter(TakeoffPart.walls.includes)
+            check(TakeoffPrice.total(roof).sum > 100_000 && TakeoffPrice.total(roof).sum < 900_000, "roof money is sane: \(TakeoffPrice.total(roof).sum)")
+            check(!walls.isEmpty && TakeoffPrice.total(walls).sum < priced.sum, "walls are a part")
+            // Сначала «Крыша», потом «Всё»: в списке покупок кровля ложится на то же место, и ни одна строка не повторяется.
+            let alone = TakeoffPart.sources(roof), whole = TakeoffPart.sources(lines)
+            check(alone.count == 1 && whole.first { $0.key == alone[0].key }?.lines == roof, "roof keeps its place in the shopping list")
+            check(whole.count == 3 && whole.reduce(0) { $0 + $1.lines.count } == lines.count, "every line has one place")
+            // Корзина стоит столько же, сколько список: листы не посчитаны дважды.
+            let bag = TakeoffPrice.shopping(roof)
+            check(!bag.contains { $0.name.hasSuffix(": всего") } || !bag.contains(where: TakeoffPrice.isSheets), "sheets are bought once")
+            let sum = bag.reduce(0) { $0 + (TakeoffPrice.shoppingPrice($1, in: roof) ?? 0) * $1.quantity }
+            check(abs(sum - TakeoffPrice.total(roof).sum) < 6_000, "bag equals the list: \(sum)")
+        }
+    }
+}
 
 print("House twin tests passed: \(passed)")

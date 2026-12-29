@@ -73,6 +73,8 @@ actor OnDeviceVision {
     static let wallLabels: Set<Int32> = [171, 175, 176, 177, 199]
     static let floorLabels: Set<Int32> = [118, 190]
     static let ceilingLabels: Set<Int32> = [186]
+    /// Шторы и жалюзи: в ожившей картинке они качаются.
+    static let curtainLabels: Set<Int32> = [109, 180]
 
     private var models: [String: MLModel] = [:]
 

@@ -146,7 +146,9 @@ extension DesignFurniture {
     /// Exact model to draw (toilet, sink, shower…) — the AI often gives a generic kind.
     var model: String { FixtureModel.resolve(kind: kind, name: name) }
     /// Mounted on a wall or the ceiling: does not block the floor.
-    var isMounted: Bool { ["mirror", "towel", "boiler", "sconce", "pendant", "hiddenlight", "accessory"].contains(model) }
+    var isMounted: Bool { ["mirror", "towel", "boiler", "sconce", "pendant", "hiddenlight", "accessory"].contains(model) || (model == "tv" && depth < 0.2) || isShelf }
+    /// Настенная полка: висит над столом или тумбой и места на полу не занимает.
+    var isShelf: Bool { model == "storage" && depth <= 0.35 && (height ?? 0.4) <= 0.6 && name.lowercased().hasPrefix("полк") }
     /// Hangs from the ceiling or is built into it.
     var isCeiling: Bool { ["pendant", "hiddenlight"].contains(model) }
     /// Lies on the floor (rugs, play mats): furniture may stand on it. The 3D model draws every decor item this way.
@@ -167,9 +169,15 @@ extension DesignFurniture {
         case "boiler": return 1.3
         case "sconce": return 1.77
         case "accessory": return 0.68
-        case "storage": return n.contains("навесн") || n.contains("подвесн") || n.contains("полк") ? 1.3 : (n.contains("пенал") ? 0.25 : 0)
+        case "storage": return Self.storageBase(n)
         default: return 0
         }
+    }
+    /// Низ шкафа, тумбы или полки по названию (строчными): подвесная тумба висит низко, шкаф и полка — выше головы сидящего.
+    static func storageBase(_ name: String) -> Double {
+        let hung = name.contains("навесн") || name.contains("подвесн")
+        if hung, ["тумб", "комод", "консол"].contains(where: name.contains) { return 0.15 }
+        return hung || name.contains("полк") ? 1.3 : (name.contains("пенал") ? 0.25 : 0)
     }
     /// Низ предмета над полом, м.
     var bottom: Double { mountBase + (elevation ?? 0) }

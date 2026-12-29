@@ -47,6 +47,15 @@ struct MaketPhotoViewer: View {
                     bottom(list[index], in: list)
                 }
                 .transition(.opacity)
+            } else if list.isEmpty {
+                // Снимка на этом iPhone нет.
+                VStack(alignment: .leading, spacing: 0) {
+                    CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
+                    Spacer(minLength: 0)
+                    MissingPhotoView().frame(height: 260)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16).padding(.top, 8)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -101,7 +110,9 @@ struct MaketPhotoViewer: View {
 
     @ViewBuilder private func more(_ item: AppStore.FoundPhoto) -> some View {
         let photo = item.photo
-        Button { toPhotos(photo) } label: { Label("В «Фото»", systemImage: "square.and.arrow.down") }
+        if store.projectPhotoURL(photo) != nil {
+            Button { toPhotos(photo) } label: { Label("В «Фото»", systemImage: "square.and.arrow.down") }
+        }
         if mine(item) {
             let hidden = photo.hidden == true
             Button { store.changeProjectPhoto(photo.id) { $0.hidden = hidden ? nil : true }; Haptics.selection() } label: {

@@ -1,11 +1,11 @@
 name: Снимки нового вида — на машинах GitHub
 
 # Собирает приложение один раз и снимает экраны частями рядом: чёрная тема, светлая, маленький iPhone с крупным шрифтом, iPad.
-# Листы по три экрана — в ветках ui-shots-look-<часть>. Запуск: отправить код в ветку claude/shots-look. Что снимать — tools/look.routes.
+# Листы по три экрана — в ветках ui-shots-look-<часть>. Запуск: отправить код в ветку shots/look. Что снимать — tools/look.routes.
 # В снимках только примеры из приложения.
 on:
   push:
-    branches: ['claude/shots-look']
+    branches: ['shots/look']
 
 permissions:
   contents: write

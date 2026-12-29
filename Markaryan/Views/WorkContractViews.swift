@@ -16,6 +16,7 @@ struct WorkContractsView: View {
     var openEstimate: (() -> Void)?
     @State private var opened: Opened?
     @State private var showSample = false
+    @State private var checking = false
     @State private var removing: WorkContract?
 
     init(openPayments: (() -> Void)? = nil, openObjects: (() -> Void)? = nil, openEstimate: (() -> Void)? = nil) {
@@ -39,6 +40,7 @@ struct WorkContractsView: View {
                     empty
                 } else {
                     ForEach(contracts) { contract in row(contract) }
+                    check
                     MWNote(text: "Договоры видят те, с кем вы вместе ведёте объект. Паспорта и подписанные бумаги остаются только на этом iPhone.".tr, symbol: "lock")
                         .padding(.horizontal, 4)
                 }
@@ -62,6 +64,7 @@ struct WorkContractsView: View {
             WorkContractView(item.start, openPayments: openPayments, openEstimate: openEstimate)
         }
         .navigationDestination(isPresented: $showSample) { ContractSampleView() }
+        .navigationDestination(isPresented: $checking) { ContractCheckView(compose: { checking = false; open(.new) }) }
         .confirmationDialog("Удалить подписанный договор?", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } },
                             titleVisibility: .visible, presenting: removing) { contract in
             Button("Удалить", role: .destructive) { remove(contract) }
@@ -79,6 +82,7 @@ struct WorkContractsView: View {
             MaketEmptyState(clip: "docs", title: "Договора ещё нет",
                             text: "Работы, цену, сроки и платежи возьмём из объекта. Останется проверить и отправить мастеру — это пара минут, бесплатно.",
                             button: "Составить договор", icon: "signature") { open(.new) }
+            check
             VStack(alignment: .leading, spacing: 14) {
                 SectionHeader("Зачем договор", inCard: true)
                 reason("rublesign.circle", "Цена не вырастет посреди ремонта", "Она твёрдая: новые работы — только после вашего согласия.")
@@ -86,6 +90,13 @@ struct WorkContractsView: View {
                 reason("wrench.and.screwdriver", "Недоделки исправят бесплатно", "Срок исправления и гарантия записаны на бумаге.")
             }
             .padding(16).softCard()
+        }
+    }
+
+    /// Договор принёс мастер — проверить его, а не составлять свой.
+    private var check: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "doc.text.magnifyingglass", title: "Проверить чужой договор", detail: "снимите — опасные места покраснеют", clip: "quotecheck") { checking = true }
         }
     }
 
@@ -313,6 +324,16 @@ struct ContractMasterRow: View {
         flush()
     }
 
+    /// «Отменить» возвращает договор, даже если с экрана уже ушли.
+    func offerUndo(_ text: String, _ before: WorkContract) {
+        let store = store
+        UndoCenter.shared.offer(text) { [weak self] in
+            guard let self else { return store.keepContract(before) }
+            contract = before
+            flush()
+        }
+    }
+
     /// Договор понадобился целиком (отправить, скопировать, поставить платежи) — он должен быть в объекте.
     func keep() { commit { _ in } }
 
@@ -363,7 +384,7 @@ struct ContractMasterRow: View {
     func pick(_ item: ContractPerson) {
         // Нажали на уже выбранного — ничего не пересобираем.
         guard !isPicked(item) || contract.master.name.isEmpty else { return }
-        let before = contract
+        let before = contract, phone = papers.masterPhone, was = person
         var next = contract
         // Гарантию обещал прежний мастер — к новому она не относится.
         if let promised = person?.offer?.warrantyMonths, promised == next.warrantyMonths { next.warrantyMonths = 24 }
@@ -377,7 +398,18 @@ struct ContractMasterRow: View {
         papers.masterPhone = item.memberID == nil ? item.phone : ""
         // Готовый договор пересобрался под другого — об этом сказано, и это можно вернуть.
         if isKept, before.step == nil, before.works.map(\.source) != next.works.map(\.source) || before.price != next.price {
-            UndoCenter.shared.offer("Работы и цена — под этого мастера".tr) { [weak self] in self?.contract = before }
+            let store = store
+            UndoCenter.shared.offer("Работы и цена — под этого мастера".tr) { [weak self] in
+                if let self {
+                    (person, contract, papers.masterPhone) = (was, before, phone)
+                    flush()
+                } else {
+                    store.keepContract(before)
+                    var papers = store.contractFiles.papers(before.id)
+                    papers.masterPhone = phone
+                    store.contractFiles.save(papers, for: before.id)
+                }
+            }
         }
     }
 

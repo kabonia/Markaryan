@@ -24,7 +24,7 @@ final class StudioObjectBus: ObservableObject {
     @Published var collapsed = false
     /// Лист подбора товара: его показывает открытый лист предмета, а без листа — меню над предметом.
     @Published var shopOpen = false
-    /// «На плане» из меню предмета: число растёт — холст плана может вписать выбранный предмет (если слушает его).
+    /// Просьба показать выбранный предмет на плане («На плане», касание замечания): холст выполнил — снова 0.
     @Published var frameRequest = 0
 
     /// Открыть лист предмета на вкладке.
@@ -165,7 +165,7 @@ struct StudioObjectMenu: View {
     /// Подпись строки замены: «≈ 54 900 ₽ · 220 × 95 см» (без цены — только размер).
     static func detail(_ entry: FurnitureCatalog.Entry, units: StudioUnits) -> String {
         let size = units.pair(entry.width, entry.depth)
-        let price = StudioPriceBook.furniture(entry.item)
+        let price = StudioPriceBook.furniture(entry.item, tier: StudioOpeningPrice.options.tier)
         return price > 0 ? "≈ " + StudioMoney.full(price) + " · " + size : size
     }
 }
@@ -214,7 +214,7 @@ struct StudioObjectPanel: View {
 
     private var issue: String? {
         guard let s = studio.selection else { return nil }
-        return studio.issues[s.room]?.first(where: { $0.items.contains(s.item) })?.message.tr
+        return studio.issues[s.room]?.first(where: { $0.items.contains(s.item) })?.text
     }
 
     private func about(_ item: DesignFurniture, _ price: Double?) -> String {
@@ -417,7 +417,7 @@ struct StudioObjectSheet: View {
     /// Замечание проверки расстановки к выбранному предмету (узкий проход, закрыта дверь…), переведено.
     private var issueText: String? {
         guard let s = studio.selection else { return nil }
-        return studio.issues[s.room]?.first(where: { $0.items.contains(s.item) })?.message.tr
+        return studio.issues[s.room]?.first(where: { $0.items.contains(s.item) })?.text
     }
 
     // MARK: Шапка: ручка, название, цена, «×»; потянуть вниз — закрыть лист
@@ -791,6 +791,8 @@ private struct StudioStepButton: View {
     let step: @MainActor (Int) -> Void
     @State private var pressed = false
     @State private var repeater: Task<Void, Never>?
+    /// Палец на кнопке. Гаснет и тогда, когда жест перебила система (прокрутка, звонок) и `onEnded` не пришёл.
+    @GestureState private var held = false
 
     var body: some View {
         Image(systemName: symbol)
@@ -800,8 +802,10 @@ private struct StudioStepButton: View {
             .contentShape(Rectangle())
             .opacity(pressed ? 0.4 : 1)
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($held) { _, on, _ in on = true }
                 .onChanged { _ in start() }
                 .onEnded { _ in stop() })
+            .onChange(of: held) { _, on in if !on { stop() } }
             .onDisappear { stop() }
             .accessibilityElement()
             .accessibilityLabel(Text(label))
@@ -874,7 +878,7 @@ private struct StudioObjectLook: View {
                     .buttonStyle(.pressScale)
                 }
                 .sheet(isPresented: $adding) {
-                    UserMaterialEditor(use: .furniture) { material in studio.materialSelected(material.key) }
+                    AddOwnSheet(start: .fabric) { result in if case .material(let material, _) = result { studio.materialSelected(material.key) } }
                 }
                 if item.color != nil || item.material != nil {
                     Button {
@@ -933,7 +937,7 @@ private struct StudioObjectLook: View {
         return Button { Haptics.selection(); studio.materialSelected(on ? nil : material.key) } label: {
             HStack(spacing: 8) {
                 Group {
-                    if let image = UIImage(contentsOfFile: UserMaterialFiles.imageURL(material.id).path) {
+                    if let image = UserMaterialFiles.image(material.key) {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
                         Theme.panelRaised

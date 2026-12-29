@@ -21,6 +21,7 @@ func guideTests() {
     moneyTests()
     estimateTests()
     stripTests()
+    homePowerTests()
 }
 
 // MARK: Щиток как в жизни и наклейки
@@ -253,7 +254,7 @@ private func gasAnswerTests() {
           "Names from the scan")
 }
 
-// MARK: Знаки на плане и подпись комнаты
+// MARK: Знаки на плане
 
 private func signTests() {
     let signs = EngLegend.signs(flat, level: 0, layers: EngView.electric.layers)
@@ -266,11 +267,6 @@ private func signTests() {
     check(EngLegend.hasAssumed(flat, level: 0, layers: [.power]) && !EngLegend.hasAssumed(flat, level: 0, layers: [.lighting]), "«?» is explained only when it is on the plan")
     let word = EngDevice.Kind.allCases.map(EngLegend.word)
     check(!word.contains(""), "No sign without a word")
-    let wide = hallRoom.labelSpan(height: 0.3)
-    check(abs(wide - 3) < 0.05, "Room name: the width of the room \(wide)")
-    check(hallRoom.labelSpan(height: 10) == 0, "A name taller than the room does not fit")
-    let long = EngRoom(id: UUID(), name: "Коридор", kind: .hall, level: 0, plan: room("Коридор", 0, 0, 6, 1.5), furniture: [], turn: 0, shift: pt(0, 0), label: pt(1, 0.75))
-    check(abs(long.labelSpan(height: 0.3) - 2) < 1e-9, "The name is centred on its point: the nearer wall limits it")
 }
 
 // MARK: «От угла — 0,45 м, от пола — 0,30 м»

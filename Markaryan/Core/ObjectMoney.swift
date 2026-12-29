@@ -128,12 +128,15 @@ struct ReceiptItem: Codable, Equatable {
     var count: Double?
     /// «шт», «кг», «м» — как напечатано; пусто — не сказано.
     var unit: String
+    /// Для какой комнаты куплено; nil — на весь объект или не сказано.
+    var roomID: UUID?
 
-    init(name: String, sum: Double, count: Double? = nil, unit: String = "") {
+    init(name: String, sum: Double, count: Double? = nil, unit: String = "", roomID: UUID? = nil) {
         self.name = name
         self.sum = sum
         self.count = count
         self.unit = unit
+        self.roomID = roomID
     }
 
     /// Читает и свой файл, и ответ ИИ: числа могут прийти текстом, лишнее не мешает.
@@ -148,9 +151,10 @@ struct ReceiptItem: Codable, Equatable {
         sum = number(.sum) ?? 0
         count = number(.count).flatMap { $0 > 0 ? $0 : nil }
         unit = ((try? c.decode(String.self, forKey: .unit)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        roomID = (try? c.decodeIfPresent(UUID.self, forKey: .roomID)) ?? nil
     }
 
-    private enum CodingKeys: String, CodingKey { case name, sum, count, unit }
+    private enum CodingKeys: String, CodingKey { case name, sum, count, unit, roomID }
 
     /// Похоже на покупку для себя: еда, напитки, бытовое. Только подсказка — в ремонт или нет, отмечает человек.
     var looksPersonal: Bool {
@@ -179,6 +183,17 @@ struct ReceiptReading: Decodable, Equatable {
     var items: [ReceiptItem]
     /// Статья, которую предлагает ИИ, — подсказка: выбирает человек.
     var category: String?
+    /// Остальные чеки того же снимка: их разложили на столе и сняли один раз.
+    var more: [ReceiptReading] = []
+    /// На сколько рублей итог больше своих строк (меньше — с минусом); nil — сошлось или сверять нечего.
+    var mismatch: Double?
+    /// Номера покупок, которые второе чтение увидело иначе.
+    var differs: [Int] = []
+
+    /// Прочитано на самом iPhone.
+    init(total: Double, store: String = "", date: Date? = nil, items: [ReceiptItem] = [], category: String? = nil) {
+        self.total = total; self.store = store; self.date = date; self.items = items; self.category = category
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -186,11 +201,17 @@ struct ReceiptReading: Decodable, Equatable {
         total = (try? c.decode(Double.self, forKey: .total)) ?? Double(text(.total).replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." }) ?? 0
         store = text(.store)
         date = Self.day(text(.date))
-        items = ((try? c.decodeIfPresent([Tolerant<ReceiptItem>].self, forKey: .items)) ?? nil)?.compactMap(\.value).filter { !$0.name.isEmpty } ?? []
+        let read = ((try? c.decodeIfPresent([Tolerant<ReceiptItem>].self, forKey: .items)) ?? nil)?.map(\.value) ?? []
+        // Строки без названия выброшены: номера `differs` — по строкам ответа.
+        let kept = read.indices.filter { read[$0]?.name.isEmpty == false }
+        items = kept.compactMap { read[$0] }
+        mismatch = (try? c.decode(Double.self, forKey: .mismatch)).flatMap { abs($0) >= 1 ? $0 : nil }
+        differs = ((try? c.decode([Int].self, forKey: .differs)) ?? []).compactMap { kept.firstIndex(of: $0) }
         category = text(.category).isEmpty ? nil : text(.category)
+        more = ((try? c.decodeIfPresent([Tolerant<ReceiptReading>].self, forKey: .more)) ?? nil)?.compactMap(\.value).filter(\.isReadable) ?? []
     }
 
-    private enum CodingKeys: String, CodingKey { case store, date, total, items, category }
+    private enum CodingKeys: String, CodingKey { case store, date, total, items, category, more, mismatch, differs }
 
     /// Итог нашли: без него записывать нечего.
     var isReadable: Bool { total.isFinite && total > 0 && total < SpendBook.limit }

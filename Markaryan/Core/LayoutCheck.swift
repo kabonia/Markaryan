@@ -5,9 +5,45 @@ struct LayoutIssue: Hashable {
     /// `column` — предмет заходит на колонну или пилон (их не сдвинуть: двигать надо предмет).
     enum Kind: String { case outside, overlap, door, front, passage, window, column }
     let kind: Kind
-    let message: String
+    /// Фраза каталога переводов и что стоит на местах «%@»: имена предметов, метры («0,7»).
+    let phrase: String
+    var values: [String] = []
     /// Indices of the items it is about (in the list that was checked), so an editor can mark them.
     var items: [Int] = []
+
+    /// Фраза по‑русски целиком; на экране — её перевод (`text`).
+    var message: String {
+        values.reduce(phrase) { text, value in text.range(of: "%@").map { text.replacingCharacters(in: $0, with: value) } ?? text }
+    }
+
+    /// Замечания проверки и расстановки (`LayoutEngine`) — фразы каталога.
+    static let phrases = [
+        "«%@» выходит за стену", "«%@» заходит на пилон — сдвиньте его", "«%@» заходит на колонну — сдвиньте его",
+        "«%@» заходит на «%@» — раздвиньте их", "«%@» стоит там, где открывается дверь или проходят люди, — сдвиньте его",
+        "Перед «%@» меньше %@ м свободного места", "От входа нет прохода шириной %@ м", "К «%@» нет прохода шириной %@ м", "«%@» закрывает окно",
+        "«%@» уменьшен до %@ м по ширине, чтобы поместиться", "«%@» частично закрывает окно — другого места нет",
+        "Не поместилось: «%@» — уменьшите размер или уберите другой предмет", "Не поместилось (необязательно): «%@»",
+        "Не поставлено: «%@» — нет места для «%@»", "Убрано: «%@» — мест хранения в комнате уже достаточно",
+        "Убрано: «%@» — кухня и кухонная техника только на кухне или в кухне‑гостиной", "Убрано: «%@» — не для помещения «%@»"
+    ]
+
+    /// Замечание, сохранённое с дизайном готовой фразой (`DesignProposal.layoutNotes`), — снова фраза каталога и что в неё
+    /// подставлено. nil — фраза не отсюда.
+    static func split(_ message: String) -> (phrase: String, values: [String])? {
+        for phrase in phrases {
+            let parts = phrase.components(separatedBy: "%@")
+            guard message.hasPrefix(parts[0]) else { continue }
+            var rest = message.dropFirst(parts[0].count), values: [String] = []
+            for (index, part) in parts.enumerated().dropFirst() {
+                // Конец фразы — с конца: в имени предмета бывают свои кавычки.
+                guard let range = rest.range(of: part, options: index == parts.count - 1 ? [.backwards, .anchored] : []) else { break }
+                values.append(String(rest[..<range.lowerBound]))
+                rest = rest[range.upperBound...]
+            }
+            if values.count == parts.count - 1, rest.isEmpty { return (phrase, values) }
+        }
+        return nil
+    }
 }
 
 /// Free space a piece of equipment needs in front of it to be used (metres).
@@ -313,21 +349,21 @@ enum LayoutCheck {
         for i in floor {
             let footprint = furniture[i].footprint
             if !space.isInsideWalls(footprint) {
-                issues.append(LayoutIssue(kind: .outside, message: "«\(furniture[i].name)» выходит за стену", items: [i]))
+                issues.append(LayoutIssue(kind: .outside, phrase: "«%@» выходит за стену", values: [furniture[i].name], items: [i]))
             } else if let column = space.columnUnder(footprint.grown(by: -0.03)) {
                 // Колонну и пилон не сдвинуть — сдвинуть надо предмет; вплотную (до 3 см) — не ошибка, как у предметов между собой.
-                let message = column.attached ? "«\(furniture[i].name)» заходит на пилон — сдвиньте его" : "«\(furniture[i].name)» заходит на колонну — сдвиньте его"
-                issues.append(LayoutIssue(kind: .column, message: message, items: [i]))
+                let phrase = column.attached ? "«%@» заходит на пилон — сдвиньте его" : "«%@» заходит на колонну — сдвиньте его"
+                issues.append(LayoutIssue(kind: .column, phrase: phrase, values: [furniture[i].name], items: [i]))
             }
         }
         // Вплотную (до 3 см) — не ошибка: предметы у стены и рядом друг с другом встают впритык.
         for (n, i) in floor.enumerated() {
             for j in floor[(n + 1)...] where furniture[i].footprint.grown(by: -0.03).overlaps(furniture[j].footprint.grown(by: -0.03)) {
-                issues.append(LayoutIssue(kind: .overlap, message: "«\(furniture[i].name)» заходит на «\(furniture[j].name)» — раздвиньте их", items: [i, j]))
+                issues.append(LayoutIssue(kind: .overlap, phrase: "«%@» заходит на «%@» — раздвиньте их", values: [furniture[i].name, furniture[j].name], items: [i, j]))
             }
         }
         for i in furniture.indices where space.blocksDoor(furniture[i]) {
-            issues.append(LayoutIssue(kind: .door, message: "«\(furniture[i].name)» стоит там, где открывается дверь или проходят люди, — сдвиньте его", items: [i]))
+            issues.append(LayoutIssue(kind: .door, phrase: "«%@» стоит там, где открывается дверь или проходят люди, — сдвиньте его", values: [furniture[i].name], items: [i]))
         }
         for i in floor {
             let item = furniture[i]
@@ -335,19 +371,19 @@ enum LayoutCheck {
             let core = zone.grown(by: -0.01)
             let blockers = floor.filter { j in j != i && furniture[j] != item && !LayoutRules.isMovable(furniture[j]) && furniture[j].footprint.overlaps(core) }
             if !space.isInside(zone) || !blockers.isEmpty {
-                issues.append(LayoutIssue(kind: .front, message: "Перед «\(item.name)» меньше \(format(LayoutRules.frontClearance(item))) м свободного места", items: [i] + blockers))
+                issues.append(LayoutIssue(kind: .front, phrase: "Перед «%@» меньше %@ м свободного места", values: [item.name, format(LayoutRules.frontClearance(item))], items: [i] + blockers))
             }
         }
         let reach = space.reach(furniture)
         if reach.entranceBlocked {
-            issues.append(LayoutIssue(kind: .passage, message: "От входа нет прохода шириной \(format(LayoutRules.passage)) м"))
+            issues.append(LayoutIssue(kind: .passage, phrase: "От входа нет прохода шириной %@ м", values: [format(LayoutRules.passage)]))
         } else {
             for index in reach.unreachable {
-                issues.append(LayoutIssue(kind: .passage, message: "К «\(furniture[index].name)» нет прохода шириной \(format(LayoutRules.passage)) м", items: [index]))
+                issues.append(LayoutIssue(kind: .passage, phrase: "К «%@» нет прохода шириной %@ м", values: [furniture[index].name, format(LayoutRules.passage)], items: [index]))
             }
         }
         for i in floor where space.blocksWindow(furniture[i]) {
-            issues.append(LayoutIssue(kind: .window, message: "«\(furniture[i].name)» закрывает окно", items: [i]))
+            issues.append(LayoutIssue(kind: .window, phrase: "«%@» закрывает окно", values: [furniture[i].name], items: [i]))
         }
         return issues
     }

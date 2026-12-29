@@ -136,8 +136,6 @@ struct CallMasterSheet: View {
     @State private var area = ""
     @State private var notice: String?
     @State private var logged = false
-    @State private var savedNew = false
-    @State private var addedToTeam = false
     /// Раскрыто «Уточнить» и «Нет своего мастера?».
     @State private var detailed = false
     @State private var searching = false
@@ -546,8 +544,8 @@ struct CallMasterSheet: View {
     /// После отправки: сохранить нового мастера в книгу и в команду объекта.
     @ViewBuilder private var followUps: some View {
         if logged, let t = target {
-            let saves = t.kind == .new && t.cleanPhone != nil && !savedNew && book.find(phone: t.phone) == nil
-            let joins = store.inObject && t.kind != .team && !addedToTeam && !inTeam(t)
+            let saves = t.kind == .new && t.cleanPhone != nil && book.find(phone: t.phone) == nil
+            let joins = store.inObject && t.kind != .team && !inTeam(t)
             if saves || joins {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: String(format: "Запомнить: %@".tr, t.name.isEmpty ? (t.cleanPhone.map(PhoneRU.display) ?? "") : t.name))
@@ -604,7 +602,6 @@ struct CallMasterSheet: View {
         let id = book.upsert(c)
         selected = MasterRecipient(contact: book.contact(id) ?? c)
         useNew = false
-        savedNew = true
         Haptics.success()
         flash("Сохранено в «Мои мастера»")
     }
@@ -613,13 +610,13 @@ struct CallMasterSheet: View {
         let key = t.phone.flatMap(PhoneRU.normalize)
         return store.projectTeam.contains { m in
             (t.contactID != nil && m.contactID == t.contactID) || (key != nil && m.phone.flatMap(PhoneRU.normalize) == key)
+                || (t.contactID == nil && m.phone == t.cleanPhone && (t.cleanPhone != nil || m.name == t.name))
         }
     }
 
     private func addToTeam(_ t: MasterRecipient) {
         store.projectTeam.append(ObjectTeamMember(name: t.name, role: (t.role ?? .master).rawValue, phone: t.cleanPhone, telegram: t.telegram,
                                                   note: trade.title.tr, shared: false, contactID: t.contactID))
-        addedToTeam = true
         Haptics.success()
         flash("Добавлен в команду объекта")
     }

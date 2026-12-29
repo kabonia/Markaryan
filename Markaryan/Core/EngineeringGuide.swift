@@ -303,32 +303,6 @@ extension EngWalls {
     }
 }
 
-// MARK: Подпись комнаты
-
-extension EngRoom {
-    /// Сколько места у подписи высотой `height` метров: имя стоит серединой на точке подписи, поэтому считаем от неё до
-    /// ближней стены и удваиваем (точка Г‑образной комнаты — не посередине). Помещается — подписываем, нет — подпись не
-    /// налезет на соседнюю комнату.
-    func labelSpan(height: Double) -> Double {
-        let half = max(0, height) / 2
-        return [label.y - half, label.y, label.y + half].map(chord).min() ?? 0
-    }
-
-    /// Место для подписи на горизонтали `y`: в обе стороны от её середины до стен.
-    private func chord(_ y: Double) -> Double {
-        let points = outline
-        var xs: [Double] = []
-        for i in points.indices {
-            let a = points[i], b = points[(i + 1) % points.count]
-            guard (a.y > y) != (b.y > y) else { continue }
-            xs.append(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y))
-        }
-        xs.sort()
-        guard let left = xs.last(where: { $0 <= label.x }), let right = xs.first(where: { $0 > label.x }) else { return 0 }
-        return 2 * min(label.x - left, right - label.x)
-    }
-}
-
 // MARK: - Чей стояк
 
 /// Что в стояке, добавленном вручную. Схема узнаёт это по названию детали: без вопроса любой стояк считался канализацией,

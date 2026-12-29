@@ -21,12 +21,12 @@ const langOf = (page) => /<html lang="([\w-]+)"/.exec(page.text)?.[1];
 
 test('словари полные: одни и те же слова и подстановки на четырёх языках, без русских букв в чужих', () => {
   const shape = (value) => (typeof value === 'string' ? (value.match(/%s/g) || []).length : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shape(v)])));
-  const plain = ({ ...texts }) => { for (const k of ['works', 'missing', 'checks', 'objects']) delete texts[k]; return shape(texts); };
+  const plain = ({ ...texts }) => { for (const k of ['works', 'missing', 'checks', 'objects', 'worksDays']) delete texts[k]; return shape(texts); };
   for (const lang of ['en', 'es', 'zh']) {
     assert.deepEqual(plain(TEXTS[lang]), plain(TEXTS.ru), lang);
     assert.deepEqual(JSON.stringify(TEXTS[lang]).match(/[а-яё]+/gi), null, lang);
     for (const k of TRADE_KEYS) assert.ok(tradeTitle(k, lang) && !/[а-яё]/i.test(tradeTitle(k, lang)), `${lang} ${k}`);
-    for (const n of [0, 1, 2, 5, 21]) for (const k of ['works', 'missing', 'checks', 'objects']) assert.match(count(lang, n, TEXTS[lang][k]), new RegExp(String(n)), `${lang} ${k} ${n}`);
+    for (const n of [0, 1, 2, 5, 21]) for (const k of ['works', 'missing', 'checks', 'objects', 'worksDays']) assert.match(count(lang, n, TEXTS[lang][k]), new RegExp(String(n)), `${lang} ${k} ${n}`);
   }
   assert.deepEqual([1, 3, 5, 21].map((n) => count('ru', n, TEXTS.ru.works)), ['1 работа', '3 работы', '5 работ', '21 работа']);
   assert.deepEqual(['zh-Hans', 'EN', 'ru-RU', 'de', '', undefined].map(languageOf), ['zh', 'en', 'ru', 'en', null, null]);

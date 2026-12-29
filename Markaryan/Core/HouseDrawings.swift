@@ -2,7 +2,7 @@ import UIKit
 
 // MARK: - Обмерные чертежи дома по скану дома: план, фасады, план кровли (PDF, А4 альбомный, со штампом)
 
-@MainActor enum HouseDrawings {
+enum HouseDrawings {
     private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
     private static let ink = Brand.markInk
     private static let quiet = UIColor(red: 0.33, green: 0.35, blue: 0.36, alpha: 1)
@@ -10,12 +10,29 @@ import UIKit
     /// Пунктов на метр при масштабе 1:N.
     private static func points(per denominator: Double) -> Double { 72 / 0.0254 / denominator }
     private static func m(_ v: Double, _ d: Int = 2) -> String { HouseTakeoff.fmt(v, d) }
-    /// Для превью на экране телефона подписи крупнее (в PDF — как на чертеже).
-    private static var fontScale: CGFloat = 1
 
-    static func pdf(_ t: HouseTwin, title: String, address: String) -> URL? {
+    /// Кто выполнил чертёж — из «Реквизитов», снимком: лист рисуется вне главного потока.
+    private struct Author: @unchecked Sendable {
+        let company: String, signer: String, phone: String
+        let logo: UIImage?
+
+        @MainActor init() {
+            let store = ProposalProfileStore.shared
+            company = store.profile.company
+            signer = store.profile.signerName
+            phone = store.profile.phone
+            logo = store.logo
+        }
+    }
+
+    @MainActor static func pdf(_ t: HouseTwin, title: String, address: String) async -> URL? {
+        let author = Author(), box = HouseBuildBox(value: t)
+        return await Task.detached(priority: .userInitiated) { file(box.value, title: title, address: address, author: author) }.value
+    }
+
+    private static func file(_ t: HouseTwin, title: String, address: String, author: Author) -> URL? {
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
-            ctx.beginPage(); plan(t, ctx.cgContext, title: title, address: address, sheet: 1)
+            ctx.beginPage(); plan(t, ctx.cgContext, title: title, address: address, author: author, sheet: 1)
             let order = t.walls.indices.sorted { t.walls[$0].azimuthDeg < t.walls[$1].azimuthDeg }
             var sheet = 2
             // Один лист — одна сторона света (стены, смотрящие примерно в одну сторону, — на одном листе).
@@ -24,9 +41,9 @@ import UIKit
                 if let last = groups.last?.last, abs(t.walls[last].azimuthDeg - t.walls[i].azimuthDeg) < 20 { groups[groups.count - 1].append(i) } else { groups.append([i]) }
             }
             for g in groups {
-                ctx.beginPage(); facade(t, walls: g, ctx.cgContext, title: title, address: address, sheet: sheet); sheet += 1
+                ctx.beginPage(); facade(t, walls: g, ctx.cgContext, title: title, address: address, author: author, sheet: sheet); sheet += 1
             }
-            ctx.beginPage(); roofPlan(t, ctx.cgContext, title: title, address: address, sheet: sheet)
+            ctx.beginPage(); roofPlan(t, ctx.cgContext, title: title, address: address, author: author, sheet: sheet)
         }
         // «Дом 5/2», «ул. Ленина 3:1»: косая черта и двоеточие в имени файла срывали запись — чертежи молча не выходили.
         let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
@@ -34,19 +51,20 @@ import UIKit
         do { try data.write(to: url); return url } catch { return nil }
     }
 
-    /// Картинка плана для превью в приложении.
+    /// Картинка плана для превью в приложении: подписи крупнее, чем в PDF.
     static func planImage(_ t: HouseTwin, size: CGSize = CGSize(width: 900, height: 640)) -> UIImage {
-        fontScale = 2.2
-        defer { fontScale = 1 }
-        return UIGraphicsImageRenderer(size: size).image { ctx in
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
-            drawPlan(t, ctx.cgContext, in: CGRect(x: 30, y: 30, width: size.width - 60, height: size.height - 60), labels: true)
+            drawPlan(t, ctx.cgContext, in: CGRect(x: 30, y: 30, width: size.width - 60, height: size.height - 60), labels: true, fontScale: 2.2)
         }
     }
 
     // MARK: Общие элементы
 
-    private static func text(_ s: String, at p: CGPoint, size: CGFloat = 8, bold: Bool = false, color: UIColor = ink, center: Bool = false, rotate: CGFloat = 0, in cg: CGContext) {
+    private static func text(_ s: String, at p: CGPoint, size: CGFloat = 8, bold: Bool = false, color: UIColor = ink, center: Bool = false, rotate: CGFloat = 0, fontScale: CGFloat = 1, in cg: CGContext) {
         let attrs: [NSAttributedString.Key: Any] = [.font: bold ? UIFont.boldSystemFont(ofSize: size * fontScale) : UIFont.systemFont(ofSize: size * fontScale), .foregroundColor: color]
         let str = s as NSString
         let sz = str.size(withAttributes: attrs)
@@ -57,26 +75,25 @@ import UIKit
         cg.restoreGState()
     }
 
-    private static func stamp(_ cg: CGContext, title: String, address: String, sheet: Int, name: String, scale: String) {
+    private static func stamp(_ cg: CGContext, title: String, address: String, author: Author, sheet: Int, name: String, scale: String) {
         let box = CGRect(x: page.width - 300, y: page.height - 92, width: 270, height: 62)
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(0.8); cg.stroke(box)
         cg.move(to: CGPoint(x: box.minX, y: box.minY + 22)); cg.addLine(to: CGPoint(x: box.maxX, y: box.minY + 22)); cg.strokePath()
-        author(cg, left: box)
+        frame(cg, author, left: box)
         text(title, at: CGPoint(x: box.minX + 8, y: box.minY + 11), size: 9, bold: true, in: cg)
         text(name, at: CGPoint(x: box.minX + 8, y: box.minY + 33), size: 8.5, bold: true, color: accent, in: cg)
         text(address.isEmpty ? "Адрес не указан" : address, at: CGPoint(x: box.minX + 8, y: box.minY + 46), size: 7, color: .darkGray, in: cg)
         text("Лист \(sheet) · \(scale) · \(Date().formatted(date: .abbreviated, time: .omitted))", at: CGPoint(x: box.minX + 8, y: box.minY + 56), size: 7, color: .darkGray, in: cg)
-        let profile = ProposalProfileStore.shared.profile
-        text("Обмер: 3D‑скан iPhone (лидар), точность ±2–3 см" + (profile.company.isEmpty ? "" : " · \(profile.company)"),
+        text("Обмер: 3D‑скан iPhone (лидар), точность ±2–3 см" + (author.company.isEmpty ? "" : " · \(author.company)"),
              at: CGPoint(x: 30, y: page.height - 24), size: 7, color: quiet, in: cg)
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(1.2); cg.stroke(page.insetBy(dx: 20, dy: 16))
     }
 
     /// Кто выполнил чертёж — рамкой слева от штампа: организация, исполнитель, телефон и логотип из «Реквизитов». Не заполнено —
     /// рамки нет: пустых строк и прочерков в штампе не бывает.
-    private static func author(_ cg: CGContext, left stamp: CGRect) {
-        let store = ProposalProfileStore.shared, logo = store.logo
-        let rows = [(store.profile.company, 9.0, true), (store.profile.signerName, 8.0, false), (store.profile.phone, 8.0, false)]
+    private static func frame(_ cg: CGContext, _ author: Author, left stamp: CGRect) {
+        let logo = author.logo
+        let rows = [(author.company, 9.0, true), (author.signer, 8.0, false), (author.phone, 8.0, false)]
             .map { ($0.0.trimmingCharacters(in: .whitespacesAndNewlines), CGFloat($0.1), $0.2) }.filter { !$0.0.isEmpty }
         guard !rows.isEmpty || logo != nil else { return }
         let box = CGRect(x: stamp.minX - 236, y: stamp.minY, width: 228, height: stamp.height)
@@ -100,7 +117,7 @@ import UIKit
         }
     }
 
-    private static func dimension(_ a: CGPoint, _ b: CGPoint, offset: CGFloat, label: String, in cg: CGContext) {
+    private static func dimension(_ a: CGPoint, _ b: CGPoint, offset: CGFloat, label: String, fontScale: CGFloat = 1, in cg: CGContext) {
         let dx = b.x - a.x, dy = b.y - a.y, len = max(0.01, (dx * dx + dy * dy).squareRoot())
         let nx = -dy / len * offset, ny = dx / len * offset
         let a2 = CGPoint(x: a.x + nx, y: a.y + ny), b2 = CGPoint(x: b.x + nx, y: b.y + ny)
@@ -113,21 +130,21 @@ import UIKit
         cg.setLineWidth(1); cg.strokePath()
         var angle = atan2(dy, dx)
         if angle > .pi / 2 || angle < -.pi / 2 { angle += .pi }
-        text(label, at: CGPoint(x: (a2.x + b2.x) / 2 + nx * 0.35, y: (a2.y + b2.y) / 2 + ny * 0.35), size: 7.5, center: true, rotate: angle, in: cg)
+        text(label, at: CGPoint(x: (a2.x + b2.x) / 2 + nx * 0.35, y: (a2.y + b2.y) / 2 + ny * 0.35), size: 7.5, center: true, rotate: angle, fontScale: fontScale, in: cg)
     }
 
     // MARK: План
 
-    private static func plan(_ t: HouseTwin, _ cg: CGContext, title: String, address: String, sheet: Int) {
+    private static func plan(_ t: HouseTwin, _ cg: CGContext, title: String, address: String, author: Author, sheet: Int) {
         text("ПЛАН ПО КОНТУРУ СТЕН", at: CGPoint(x: 40, y: 40), size: 13, bold: true, color: accent, in: cg)
         text("Площадь застройки \(m(t.footprintArea, 1)) м² · периметр \(m(t.perimeter, 1)) м · окон \(t.openings.filter { !$0.isDoor }.count), дверей \(t.openings.filter(\.isDoor).count)",
              at: CGPoint(x: 40, y: 58), size: 8.5, in: cg)
         let scale = drawPlan(t, cg, in: CGRect(x: 60, y: 80, width: 680, height: 400), labels: true)
-        stamp(cg, title: title, address: address, sheet: sheet, name: "План", scale: scale)
+        stamp(cg, title: title, address: address, author: author, sheet: sheet, name: "План", scale: scale)
     }
 
     /// Рисует план в прямоугольник; возвращает подпись масштаба.
-    @discardableResult private static func drawPlan(_ t: HouseTwin, _ cg: CGContext, in rect: CGRect, labels: Bool) -> String {
+    @discardableResult private static func drawPlan(_ t: HouseTwin, _ cg: CGContext, in rect: CGRect, labels: Bool, fontScale: CGFloat = 1) -> String {
         let xs = t.polygon.map(\.x), zs = t.polygon.map(\.z)
         let w = (xs.max() ?? 1) - (xs.min() ?? 0) + 3, h = (zs.max() ?? 1) - (zs.min() ?? 0) + 3
         let denominators: [Double] = [50, 75, 100, 125, 150, 200, 250, 300]
@@ -160,7 +177,7 @@ import UIKit
                 }
                 cg.strokePath()
             }
-            if labels { text(m(o.width), at: p((s + e) * 0.5 + wall.outward * 0.35), size: 6, color: .darkGray, center: true, in: cg) }
+            if labels { text(m(o.width), at: p((s + e) * 0.5 + wall.outward * 0.35), size: 6, color: .darkGray, center: true, fontScale: fontScale, in: cg) }
         }
         if labels {
             for wall in t.walls {
@@ -170,20 +187,20 @@ import UIKit
                 let n = CGPoint(x: wall.outward.x, y: wall.outward.z)
                 let dx = b.x - a.x, dy = b.y - a.y
                 let sign: CGFloat = (-dy * n.x + dx * n.y) >= 0 ? 1 : -1
-                dimension(a, b, offset: off * sign, label: m(wall.length), in: cg)
+                dimension(a, b, offset: off * sign, label: m(wall.length), fontScale: fontScale, in: cg)
             }
             // Север — вверх листа.
             let o = CGPoint(x: rect.maxX - 30, y: rect.minY + 40)
             cg.setFillColor(UIColor(red: 0.8, green: 0.2, blue: 0.18, alpha: 1).cgColor)
             cg.move(to: CGPoint(x: o.x, y: o.y - 22)); cg.addLine(to: CGPoint(x: o.x + 8, y: o.y + 8)); cg.addLine(to: CGPoint(x: o.x - 8, y: o.y + 8)); cg.closePath(); cg.fillPath()
-            text(AppLanguage.isRussian ? "С" : "N", at: CGPoint(x: o.x, y: o.y - 32), size: 10, bold: true, center: true, in: cg)
+            text(AppLanguage.isRussian ? "С" : "N", at: CGPoint(x: o.x, y: o.y - 32), size: 10, bold: true, center: true, fontScale: fontScale, in: cg)
         }
         return "М 1:\(Int(den))"
     }
 
     // MARK: Фасады
 
-    private static func facade(_ t: HouseTwin, walls: [Int], _ cg: CGContext, title: String, address: String, sheet: Int) {
+    private static func facade(_ t: HouseTwin, walls: [Int], _ cg: CGContext, title: String, address: String, author: Author, sheet: Int) {
         guard let first = walls.first else { return }
         let side = TwinMath.compass(t.walls[first].azimuthDeg)
         text("ФАСАД — \(side.uppercased())", at: CGPoint(x: 40, y: 40), size: 13, bold: true, color: accent, in: cg)
@@ -259,12 +276,12 @@ import UIKit
         }
         text("Стены за вычетом проёмов: \(m(netArea, 1)) м² · карниз \(m(t.eave)) м · конёк \(m(t.ridge)) м · уклон \(m(t.pitchDeg, 1))°",
              at: CGPoint(x: 40, y: 58), size: 8.5, in: cg)
-        stamp(cg, title: title, address: address, sheet: sheet, name: "Фасад — \(side)", scale: "М 1:\(Int(den))")
+        stamp(cg, title: title, address: address, author: author, sheet: sheet, name: "Фасад — \(side)", scale: "М 1:\(Int(den))")
     }
 
     // MARK: План кровли
 
-    private static func roofPlan(_ t: HouseTwin, _ cg: CGContext, title: String, address: String, sheet: Int) {
+    private static func roofPlan(_ t: HouseTwin, _ cg: CGContext, title: String, address: String, author: Author, sheet: Int) {
         text("ПЛАН КРОВЛИ", at: CGPoint(x: 40, y: 40), size: 13, bold: true, color: accent, in: cg)
         let e = t.edges
         text("Скатов \(t.facets.count) · площадь \(m(t.roofArea, 1)) м² · конёк \(m(e.ridge, 1)) м · карнизы \(m(e.eaves, 1)) м" + (e.hips > 0 ? " · хребты \(m(e.hips, 1)) м" : "") + (e.valleys > 0 ? " · ендовы \(m(e.valleys, 1)) м" : ""),
@@ -298,7 +315,7 @@ import UIKit
             text("\(m(f.pitchDeg, 1))° · \(m(f.area, 1)) м²", at: CGPoint(x: c.x, y: c.y + 26), size: 7, center: true, in: cg)
             text(f.direction, at: CGPoint(x: c.x, y: c.y + 36), size: 6, color: .darkGray, center: true, in: cg)
         }
-        stamp(cg, title: title, address: address, sheet: sheet, name: "План кровли", scale: "М 1:\(Int(den))")
+        stamp(cg, title: title, address: address, author: author, sheet: sheet, name: "План кровли", scale: "М 1:\(Int(den))")
     }
 
     private static func convexHull(_ pts: [CGPoint]) -> [CGPoint] {

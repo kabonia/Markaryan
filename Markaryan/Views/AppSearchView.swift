@@ -1,7 +1,7 @@
 import SwiftUI
 
-// MARK: - «Поиск»: своя страница — что найти и инструменты
-// Без запроса — поле, две полки инструментов, калькуляторы и «Все функции»: каждая плитка сразу открывает своё место.
+// MARK: - «Чем помочь?»: страница за шаром Ники — спросить или найти
+// Без запроса — поле, «Поговорить с Никой», примеры, полки инструментов и «Все функции»: каждая плитка сразу открывает своё место.
 // С запросом — функции и калькуляторы (Core/AppSearch), свои записи во всех объектах (Core/RecordSearch) и файлы
 // (Core/FilesLibrary); что раньше чего — Core/SearchBoard. Внизу — «Спросить Нику» с этими же словами.
 
@@ -47,10 +47,10 @@ struct AppSearchView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
         }
         .screenBackground()
-        .pageTitle("Поиск")
+        .pageTitle("Чем помочь?")
         .toolbar(.hidden, for: .navigationBar)
         .maketStatusBarPlate()
-        .helperScreen("Поиск")
+        .helperScreen("Чем помочь?")
         .animation(.snappy(duration: 0.25), value: searching)
         .onAppear {
             finder.load(store)
@@ -87,9 +87,7 @@ struct AppSearchView: View {
                         .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
             }
-            if let problem = voice.problem {
-                Text(verbatim: problem).font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
-            }
+            DictationProblem(voice: voice)
         }
         .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 4)
         .readableWidth()
@@ -101,7 +99,8 @@ struct AppSearchView: View {
         let recents = AppSearchRecents.list(recentRaw)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                TabWords(tab: .search).padding(.top, 6)
+                Button { Haptics.tap(); AssistantBus.shared.listen() } label: { MaketButtonFace(title: "Поговорить с Никой", icon: "mic.fill", kind: .primary) }
+                    .buttonStyle(PressScaleStyle(scale: 0.98)).padding(.top, 6)
                 if recents.isEmpty { examples } else { recentRow(recents) }
                 MaketGlassShelf(title: "Инструменты", items: .shelf(AppCatalog.tools, open: open)).padding(.top, 8)
                 MaketGlassShelf(title: "Калькуляторы", items: calculators).padding(.top, 8)

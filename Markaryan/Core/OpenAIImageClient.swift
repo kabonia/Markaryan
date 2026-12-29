@@ -9,10 +9,10 @@ struct OpenAIImageClient {
 
     /// Key from the Keychain or OpenAIKey.plist (owner's own builds). Never in the code.
     static var configuredKey: String? {
-        if let saved = KeychainStore.read("openai-api-key") { return saved }
         #if !DEBUG
         return nil // in the App Store build GPT Image works only through the AI server
         #endif
+        if let saved = KeychainStore.read("openai-api-key") { return saved }
         guard let url = Bundle.main.url(forResource: "OpenAIKey", withExtension: "plist"),
               let data = try? Data(contentsOf: url),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],

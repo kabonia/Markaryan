@@ -78,7 +78,7 @@ struct DesignStyle: Identifiable, Hashable {
 }
 
 /// «Дизайн по фото»: what is photographed and what to do with it.
-enum PhotoDesignRoom: String, CaseIterable, Identifiable {
+enum PhotoDesignRoom: String, CaseIterable, Identifiable, Codable {
     case kitchen, bathroom, living, bedroom, kids, hall, balcony, facade, other
     var id: String { rawValue }
     var title: String {
@@ -122,7 +122,7 @@ enum PhotoDesignRoom: String, CaseIterable, Identifiable {
     }
 }
 
-enum PhotoDesignMode: String, CaseIterable, Identifiable {
+enum PhotoDesignMode: String, CaseIterable, Identifiable, Codable {
     /// A new interior in the same room: walls, windows and the camera stay.
     case redesign
     /// The existing interior stays; only what the user asked changes.
@@ -131,18 +131,12 @@ enum PhotoDesignMode: String, CaseIterable, Identifiable {
     var title: String { self == .redesign ? "Новый дизайн" : "Доработать текущий" }
     var subtitle: String { self == .redesign ? "Новая отделка и мебель, стены и окна на месте" : "Меняем только то, что вы напишете" }
 
-    func prompt(room: PhotoDesignRoom, style: DesignStyle?, wishesEnglish: String) -> String {
-        var parts: [String] = []
-        switch self {
-        case .redesign:
-            parts.append("Redesign THIS \(room.english) from the photo as a finished, professionally designed interior\(style.map { " in \($0.english)" } ?? "").")
-            parts.append("Keep exactly: the camera position and lens, the room's geometry, every wall, corner, ceiling height, window and door in the same place and size. Replace finishes, furniture, lighting and decor so the whole room is complete and consistent.")
-        case .refine:
-            parts.append("Edit THIS photo of a \(room.english). Keep everything as it is — camera, geometry, furniture, finishes and light — and change ONLY what is requested below\(style.map { ", in the spirit of \($0.english)" } ?? "").")
-        }
-        if !wishesEnglish.isEmpty { parts.append("Requested: \(wishesEnglish).") }
-        parts.append("Do not change the room's geometry: walls, corners, ceiling, windows and doors stay exactly where and as large as they are; vertical lines stay vertical; same framing, no crop or zoom.")
-        parts.append("Quality of a top interior design studio's final visualisation (Corona / V-Ray, architectural photography): physically based materials with real detail — wood grain, stone veining, thin grout lines, fabric weave, brushed metal; physically correct light — soft daylight through the existing windows plus warm practical lights; soft contact shadows; balanced exposure, true-to-life colours, tack-sharp. Clean, complete and tastefully styled. No text, no people, no watermark, no CGI look.")
-        return parts.joined(separator: " ")
+    /// Просьба к движку: слова — в RealPhotoEdit.swift. `keep` — «Что оставить», по‑английски.
+    func prompt(room: PhotoDesignRoom, style: DesignStyle?, wishesEnglish: String, keep: [String] = []) -> String {
+        if self == .redesign, room != .facade { return RealPhotoEdit.redesign(place: room.english, wish: wishesEnglish, style: style?.english, keep: keep) }
+        let kept = keep.isEmpty ? "" : "Keep exactly as in the photo: " + keep.joined(separator: ", ")
+        // Фасад целиком — тоже правка снимка: дом стоит где стоял, новая только отделка.
+        let new = self == .redesign ? "the finishes of the whole facade are renewed by professionals" : ""
+        return RealPhotoEdit.prompt(place: room.english, wish: [new, wishesEnglish, kept].filter { !$0.isEmpty }.joined(separator: ". "), style: style?.english, outdoors: room == .facade)
     }
 }

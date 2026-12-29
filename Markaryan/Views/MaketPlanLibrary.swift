@@ -29,8 +29,8 @@ extension AppStore {
         editPlans(in: source) { for id in ids { moveFloorPlan(id, to: target) } }
     }
 
-    /// Объединить комнаты в одну квартиру. Комнаты одного скана остаются на своих местах; другие сканы и отдельные
-    /// комнаты встают рядом справа, с зазором 0,6 м, — их можно подвинуть в студии. Возвращает id квартиры.
+    /// Объединить комнаты в одну квартиру. Комнаты одного скана остаются на своих местах; другие сканы и отдельные комнаты встают к ним
+    /// дверь к двери, стена к стене (`FlatPuzzle`), а чему стыка нет — рядом справа: их можно подвинуть в студии. Возвращает id квартиры.
     @discardableResult
     func groupPlans(_ ids: [UUID], name: String, in workspace: UUID) -> UUID? {
         let chosen = Set(ids)
@@ -73,6 +73,10 @@ extension AppStore {
                 } else {
                     box = moved
                 }
+            }
+            // Стыки нашлись — комнаты сразу на своих местах. Больше восьми считать долго: их складывает «Вся квартира» — в фоне.
+            if picked.count <= 8, let solved = FlatPuzzle.solve(picked), solved.joined > 1 {
+                for room in solved.rooms { placements[room.id] = room.pose }
             }
             let id = clusters[anchor].first?.apartmentID ?? UUID()
             let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -657,7 +661,7 @@ struct MaketPlanThumb: View {
         .accessibilityHidden(true)
         .task(id: plan.map(ObjectModelSnapshot.key)) {
             guard let plan else { return }
-            if let look = RoomLookStore.load(plan.id) { image = look; return }
+            if let look = RoomLookStore.look(plan.id) { image = look; return }
             if let cached = ObjectModelSnapshot.cached(plan) { image = cached; return }
             let made = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
             if let made { image = made }

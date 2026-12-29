@@ -376,6 +376,10 @@ struct RoomModelCoverage {
     var ceiling: Float = 0
     /// Куда повернуться, чтобы снять самое большое пропущенное место (nil — всё снято или камеры нет).
     var hint: Hint? = nil
+    /// Середина этого места в координатах скана: туда показывает стрелка (`ScanArrow`).
+    var target: SIMD3<Float>? = nil
+    /// Клетки этого места: пока идёт скан, на камере мигают они, а не всё неснятое сразу.
+    var worst: [Cell] = []
     /// Что ещё не снято — для отметок на камере.
     var missing: [Cell] = []
     /// Сколько из пропусков закрывал человек.
@@ -393,7 +397,7 @@ struct RoomModelCoverage {
     static func compute(room: RoomModelRoom, views: [RoomModelView], camera: [Float]? = nil, step: Float = 0.3) -> RoomModelCoverage {
         let cams = views.compactMap { RoomModelBuilder.Camera($0, worldToRoom: room.worldToRoom) }
         var total = [Int](repeating: 0, count: 3), seen = [Int](repeating: 0, count: 3)
-        var lost: [(kind: RoomModelSurface.Kind, sum: SIMD3<Float>, count: Int)] = []
+        var lost: [(kind: RoomModelSurface.Kind, sum: SIMD3<Float>, count: Int, cells: Range<Int>)] = []
         var result = RoomModelCoverage()
         // Стороны — вокруг середины комнаты, в осях скана (комната в скане повёрнута на `turn`).
         let middle = Self.middle(room.polygon)
@@ -406,6 +410,7 @@ struct RoomModelCoverage {
             let slot = surface.kind == .wall ? 0 : surface.kind == .floor ? 1 : 2
             var lostSum = SIMD3<Float>(0, 0, 0)
             var lostCount = 0
+            let firstCell = result.missing.count
             let nu = Swift.max(1, Int((surface.width / step).rounded())), nv = Swift.max(1, Int((surface.height / step).rounded()))
             let half = SIMD2<Float>(surface.width / Float(nu) / 2, surface.height / Float(nv) / 2)
             for j in 0..<nv { for i in 0..<nu {
@@ -435,7 +440,7 @@ struct RoomModelCoverage {
                 lostSum += p; lostCount += 1
                 result.missing.append(Cell(center: p, u: surface.u, v: surface.v, normal: surface.normal, half: half, person: person))
             } }
-            if lostCount > 0 { lost.append((surface.kind, lostSum, lostCount)) }
+            if lostCount > 0 { lost.append((surface.kind, lostSum, lostCount, firstCell..<result.missing.count)) }
         }
         func share(_ slot: Int) -> Float { total[slot] > 0 ? Float(seen[slot]) / Float(total[slot]) : 1 }
         result.walls = share(0); result.floor = share(1); result.ceiling = share(2)
@@ -448,6 +453,8 @@ struct RoomModelCoverage {
         result.flatSectors = shares(1)
         if let camera, camera.count == 16, let hit = Self.aim(room, camera: camera) { result.facing = sector(hit.x, hit.y) }
         guard let worst = lost.max(by: { $0.count < $1.count }), worst.count * 25 >= Swift.max(all, 1) else { return result }
+        result.target = LidarMesher.apply(toWorld, worst.sum / Float(worst.count))
+        result.worst = Array(result.missing[worst.cells])
         switch worst.kind {
         case .ceiling: result.hint = .ceiling
         case .floor: result.hint = .floor
@@ -455,8 +462,9 @@ struct RoomModelCoverage {
             guard let camera, camera.count == 16 else { result.hint = .wallAhead; break }
             let toRoom = RoomModelGeometry.multiply(room.worldToRoom, camera)
             let position = SIMD3<Float>(toRoom[12], toRoom[13], toRoom[14])
-            // Вперёд камеры — −z, вправо — +x (в комнате, по горизонтали).
-            let forward = SIMD2<Float>(-toRoom[8], -toRoom[10]), right = SIMD2<Float>(toRoom[0], toRoom[2])
+            // Вперёд камеры — −z; вправо — поперёк взгляда по горизонтали. Своя ось x камеры не годится: у телефона, который
+            // держат вертикально, она смотрит вниз.
+            let forward = SIMD2<Float>(-toRoom[8], -toRoom[10]), right = SIMD2<Float>(-forward.y, forward.x)
             let target = worst.sum / Float(worst.count) - position
             let flat = SIMD2<Float>(target.x, target.z)
             let ahead = (flat * forward).sum(), side = (flat * right).sum()

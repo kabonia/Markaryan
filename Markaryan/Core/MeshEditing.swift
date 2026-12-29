@@ -17,6 +17,8 @@ final class EditableMesh {
         var triangles: [SIMD3<Int32>]
         var alive: [Bool]
         let material: SCNMaterial
+        /// Вершины для SceneKit: «Стереть» их не меняет, поэтому собираются один раз.
+        var sources: [SCNGeometrySource]? = nil
     }
 
     private enum Step {
@@ -251,9 +253,13 @@ final class EditableMesh {
         return stroke.count
     }
 
-    /// Замазать дыры: края дыр рядом с точкой (или все дыры до `maxEdges` рёбер) затягиваются «заплаткой»
-    /// с фототекстурой краёв. Возвращает, сколько дыр закрыто.
     @discardableResult func fillHoles(near center: SIMD3<Float>?, radius: Float, maxEdges: Int = 400) -> Int {
+        fillHoles(center.map { [($0, radius)] }, maxEdges: maxEdges)
+    }
+
+    /// Замазать дыры: края дыр рядом с точками мазка (или все дыры до `maxEdges` рёбер) затягиваются «заплаткой»
+    /// с фототекстурой краёв. Возвращает, сколько дыр закрыто. Проходит всю модель — не на главном потоке.
+    @discardableResult func fillHoles(_ spots: [(center: SIMD3<Float>, radius: Float)]?, maxEdges: Int = 400) -> Int {
         var added: [(part: Int, triangle: Int)] = []
         var filled = 0
         let weld = max(1e-5, size * 1e-4)
@@ -286,8 +292,8 @@ final class EditableMesh {
                     if current == start { closed = true; break }
                 }
                 guard closed, loop.count >= 3, loop.count <= maxEdges else { continue }
-                if let center {
-                    let near = loop.contains { simd_distance(part.positions[Int($0.0)], center) <= radius }
+                if let spots {
+                    let near = loop.contains { edge in spots.contains { simd_distance(part.positions[Int(edge.0)], $0.center) <= $0.radius } }
                     guard near else { continue }
                 }
                 added += patch(pi, loop: loop)
@@ -330,6 +336,7 @@ final class EditableMesh {
             part.alive.append(true)
             added.append((pi, part.triangles.count - 1))
         }
+        part.sources = nil
         parts[pi] = part
         return added
     }
@@ -348,8 +355,9 @@ final class EditableMesh {
     /// Модель как есть сейчас: только живые треугольники.
     func node() -> SCNNode {
         let root = SCNNode()
-        for (pi, part) in parts.enumerated() {
-            guard let geometry = Self.geometry(part, compact: false) else { continue }
+        for pi in parts.indices {
+            if parts[pi].sources == nil { parts[pi].sources = Self.sources(parts[pi].positions, parts[pi].normals, parts[pi].uvs) }
+            guard let geometry = Self.geometry(parts[pi], compact: false) else { continue }
             let child = SCNNode(geometry: geometry)
             child.name = "part-\(pi)"
             root.addChildNode(child)
@@ -357,12 +365,19 @@ final class EditableMesh {
         return root
     }
 
+    private static func sources(_ positions: [SIMD3<Float>], _ normals: [SIMD3<Float>], _ uvs: [SIMD2<Float>]) -> [SCNGeometrySource] {
+        var sources = [SCNGeometrySource(vertices: positions.map { SCNVector3($0.x, $0.y, $0.z) }),
+                       SCNGeometrySource(normals: normals.map { SCNVector3($0.x, $0.y, $0.z) })]
+        if !uvs.isEmpty { sources.append(SCNGeometrySource(textureCoordinates: uvs.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })) }
+        return sources
+    }
+
     private static func geometry(_ part: Part, compact: Bool) -> SCNGeometry? {
         var used: [Int32] = []
         used.reserveCapacity(part.triangles.count * 3)
         for (t, alive) in zip(part.triangles, part.alive) where alive { used += [t.x, t.y, t.z] }
         guard !used.isEmpty else { return nil }
-        var positions = part.positions, normals = part.normals, uvs = part.uvs
+        var sources = compact ? [] : part.sources ?? Self.sources(part.positions, part.normals, part.uvs)
         if compact {
             // Для сохранения — только нужные вершины.
             var map = [Int32](repeating: -1, count: part.positions.count)
@@ -376,11 +391,8 @@ final class EditableMesh {
                 }
                 used[i] = map[old]
             }
-            positions = p; normals = n; uvs = u
+            sources = Self.sources(p, n, u)
         }
-        var sources = [SCNGeometrySource(vertices: positions.map { SCNVector3($0.x, $0.y, $0.z) }),
-                       SCNGeometrySource(normals: normals.map { SCNVector3($0.x, $0.y, $0.z) })]
-        if !uvs.isEmpty { sources.append(SCNGeometrySource(textureCoordinates: uvs.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })) }
         let geometry = SCNGeometry(sources: sources, elements: [SCNGeometryElement(indices: used, primitiveType: .triangles)])
         geometry.materials = [part.material]
         return geometry

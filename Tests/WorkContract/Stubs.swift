@@ -14,13 +14,15 @@ enum Catalog {
     static let table: [String: [String: String]] = {
         struct File: Decodable {
             struct Entry: Decodable { var localizations: [String: Localization]? }
-            struct Localization: Decodable { var stringUnit: Unit? }
+            /// У слов об устройстве — «iPhone» или «iPad» — свой перевод на каждое.
+            struct Localization: Decodable { var stringUnit: Unit?; var variations: [String: [String: Form]]? }
+            struct Form: Decodable { var stringUnit: Unit }
             struct Unit: Decodable { var value: String }
             var strings: [String: Entry]
         }
         let data = try! Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.xcstrings"))
         let file = try! JSONDecoder().decode(File.self, from: data)
-        return file.strings.mapValues { ($0.localizations ?? [:]).compactMapValues { $0.stringUnit?.value } }
+        return file.strings.mapValues { ($0.localizations ?? [:]).compactMapValues { ($0.stringUnit ?? $0.variations?["device"]?["other"]?.stringUnit)?.value } }
     }()
     /// Чего не нашли в каталоге — видно в проверке переводов.
     nonisolated(unsafe) static var missing = Set<String>()

@@ -51,12 +51,15 @@ test('память под запросы — общая: один адрес н�
 });
 
 test('диск почти полон: загрузки ждут, остальное работает', async (t) => {
-  const server = await startServer(t, { env: { DISK_MIN_FREE_MB: '1000000000', BILLING_ENABLED: '1' } });
+  const server = await startServer(t, { env: { DISK_MIN_FREE_MB: '1000000000', BILLING_ENABLED: '1', ATTEST_MODE: 'off' } });
   const usdz = Buffer.concat([Buffer.from('PK'), Buffer.alloc(300_000, 1)]);
   const model = await server.api(install(3), 'PUT', '/v1/share/model?title=x', usdz);
   assert.equal(model.status, 503);
   assert.equal(model.body.code, 'busy');
   assert.equal((await server.api(install(3), 'POST', '/v1/objects', { workspace: { id: 'a', note: big(300_000) } })).status, 503);
+  const tender = (await server.api(install(3), 'POST', '/v1/tenders', { title: 'Т', lines: [{ name: 'Пол', unit: 'м²', quantity: 1 }] })).body.id;
+  assert.ok(tender);
+  assert.equal((await server.api(install(3), 'PUT', `/v1/tenders/${tender}/pictures/1`, Buffer.alloc(300_000, 1))).status, 503);
   assert.equal((await server.api(install(3), 'GET', '/v1/billing/me')).status, 200);
   assert.equal((await server.api(install(3), 'POST', '/v1/support/tickets', { text: 'Не грузится' })).status, 200);
 });
@@ -80,13 +83,16 @@ test('неверный ключ владельца и код объекта: п�
 });
 
 test('новые обращения и ссылки считаются и на установку, и на адрес; отказ — не новая запись', async (t) => {
-  const server = await startServer(t, { env: { NEW_PER_ADDRESS_PER_DAY: '20' } });
+  const server = await startServer(t, { env: { NEW_PER_ADDRESS_PER_DAY: '20', ATTEST_MODE: 'off' } });
   const tickets = [], links = [];
   for (let i = 0; i < 25; i += 1) assert.equal((await server.api(install(600 + i), 'POST', '/v1/support/tickets', { text: '' }, from(9))).status, 400);
   for (let i = 0; i < 21; i += 1) tickets.push((await server.api(install(700 + i), 'POST', '/v1/support/tickets', { text: 'сообщение' }, from(9))).status);
   assert.deepEqual([tickets[0], tickets[19], tickets[20]], [200, 200, 429]);
   for (let i = 0; i < 21; i += 1) links.push((await server.api(install(800 + i), 'POST', '/v1/share', { title: 'x', text: 'текст' }, from(9))).status);
   assert.deepEqual([links[0], links[19], links[20]], [200, 200, 429]);
+  const prices = [];
+  for (let i = 0; i < 21; i += 1) prices.push((await server.api(install(900 + i), 'POST', '/v1/tenders', { title: 'x', lines: [{ name: 'Пол', unit: 'м²', quantity: 1 }] }, from(9))).status);
+  assert.deepEqual([prices[0], prices[19], prices[20]], [200, 200, 429]);
   assert.equal((await server.api(install(999), 'POST', '/v1/support/tickets', { text: 'с другого адреса' }, from(10))).status, 200);
 });
 

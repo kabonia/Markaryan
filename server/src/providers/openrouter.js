@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
 import { writeWhole } from '../files.js';
-import { ApiError, request, readJSON, readSSE, parseLooseJSON, addCost, addWaste, outOfFunds, budgetLeft } from '../util.js';
+import { ApiError, request, readJSON, readSSE, parseLooseJSON, addCost, addWaste, outOfFunds, isOutOfFunds, budgetLeft } from '../util.js';
 
 const url = () => `${config.openrouter.base}/chat/completions`;
-const isOpenRouter = () => {
+export const isOpenRouter = () => {
   try { return /(^|\.)openrouter\.ai$/.test(new URL(config.openrouter.base).hostname); } catch { return false; }
 };
 const headers = () => ({ Authorization: `Bearer ${config.openrouter.apiKey}`, 'Content-Type': 'application/json' });
@@ -17,10 +17,11 @@ const headers = () => ({ Authorization: `Bearer ${config.openrouter.apiKey}`, 'C
 function toMessages(system, messages, cachePrefix = 0) {
   const cut = Number(cachePrefix) || 0;
   // Постоянное начало системной подсказки (правила, общие инструменты) — отдельным куском с cache_control:
-  // Claude кэширует его, и следующие вызовы быстрее и дешевле. Остальные модели такой кусок просто читают.
+  // Claude кэширует его, и следующие вызовы быстрее и дешевле. Остальные модели такой кусок просто читают. Срок — час: пять
+  // минут (по умолчанию) между вопросами проходят почти всегда.
   const result = !system ? [] : cut > 0 && cut < system.length
     ? [{ role: 'system', content: [
-      { type: 'text', text: system.slice(0, cut), cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: system.slice(0, cut), cache_control: { type: 'ephemeral', ttl: '1h' } },
       { type: 'text', text: system.slice(cut) },
     ] }]
     : [{ role: 'system', content: system }];
@@ -63,6 +64,9 @@ export function designChoices() {
   return config.openrouter.designChoices.map((id) => ({ id, title: DESIGN_TITLES[id] || id }));
 }
 
+/** Эту модель можно спросить: на OpenRouter — любую, на другом шлюзе — только из его списка. */
+export const offers = (model) => Boolean(config.openrouter.apiKey) && (isOpenRouter() || config.openrouter.models.includes(model));
+
 /**
  * Models in the order to try: the one the app picked (one of the configured models, or of the design choices on
  * OpenRouter) first, then the configured chain. OpenRouter takes up to three fallbacks; anything else is ignored.
@@ -78,12 +82,13 @@ export function modelOrder(requested, anyModel = false) {
 /**
  * Common request body. All four flagship models think before answering (reasoning cannot be switched off),
  * so the reply gets its own budget on top of the reasoning; the reasoning text itself is not sent back.
+ * `exact` — модель и размышление выбрала сама задача (чтение снимков, photo-tools.js): без общей цепочки и OPENROUTER_EFFORT.
  */
-function body({ system, messages, maxTokens, effort, requireParameters = false, model, tier, anyModel = false, cachePrefix = 0 }) {
+function body({ system, messages, maxTokens, effort, requireParameters = false, model, tier, anyModel = false, cachePrefix = 0, exact = false }) {
   const helper = tier === 'helper' && config.openrouter.helperModels.length > 0;
   // Голосовой помощник: свои быстрые модели и своё (низкое) размышление — ответ голосом ждут, общий OPENROUTER_EFFORT не действует.
   const assistant = tier === 'assistant' && config.openrouter.assistantModels.length > 0;
-  const [primary, ...fallbacks] = assistant ? config.openrouter.assistantModels : helper ? config.openrouter.helperModels : modelOrder(model, anyModel);
+  const [primary, ...fallbacks] = exact ? [model] : assistant ? config.openrouter.assistantModels : helper ? config.openrouter.helperModels : modelOrder(model, anyModel);
   const result = {
     model: primary,
     messages: toMessages(system, messages, isOpenRouter() && /^anthropic\//.test(primary || '') ? cachePrefix : 0),
@@ -95,7 +100,7 @@ function body({ system, messages, maxTokens, effort, requireParameters = false, 
   if (isOpenRouter()) {
     if (fallbacks.length) result.models = fallbacks.slice(0, 3);
     result.usage = { include: true }; // the answer carries its price: estimates count what they spend
-    result.reasoning = { effort: assistant ? (config.openrouter.assistantEffort || effort) : (config.openrouter.effort || effort), exclude: true };
+    result.reasoning = { effort: exact ? effort : assistant ? (config.openrouter.assistantEffort || effort) : (config.openrouter.effort || effort), exclude: true };
     const provider = {};
     if (requireParameters) provider.require_parameters = true; // only endpoints that really enforce the JSON schema
     if (config.openrouter.dataCollection === 'deny') provider.data_collection = 'deny';
@@ -108,6 +113,8 @@ function body({ system, messages, maxTokens, effort, requireParameters = false, 
 // Цены моделей ($ за токен) — из списка моделей OpenRouter, раз в 12 часов (копия на диске на случай перезапуска).
 // Подорожала модель — потолок сам станет строже: вызов не выйдет дороже бюджета, который дали его кредиты.
 const pricesFile = () => path.join(config.dataDir, 'model-prices.json');
+/** Повышенная цена длинного запроса начинается не раньше этого, а сервер таких длинных не шлёт (текст — до 120 тысяч знаков). */
+const LONG_PROMPT = 100_000;
 /** Модель без цены в списке считаем дорогой. */
 const UNKNOWN_PRICE = { prompt: 10e-6, completion: 50e-6 };
 let modelPrices = {};
@@ -121,8 +128,8 @@ export async function refreshPrices() {
   const prices = {};
   for (const m of list) {
     const p = m?.pricing || {};
-    const over = Array.isArray(p.overrides) ? p.overrides : [];
-    // Длинный контекст у некоторых моделей дороже: берём самую высокую цену.
+    const over = (Array.isArray(p.overrides) ? p.overrides : []).filter((o) => !(Number(o?.min_prompt_tokens) >= LONG_PROMPT));
+    // Цена меняется с длиной запроса: берём самую высокую.
     const max = (key) => Math.max(Number(p[key]) || 0, ...over.map((o) => Number(o?.[key]) || 0));
     prices[m.id] = { prompt: max('prompt'), completion: Math.max(max('completion'), Number(p.internal_reasoning) || 0), request: Number(p.request) || 0 };
   }
@@ -139,8 +146,9 @@ export const modelPrice = (id) => modelPrices[id] || UNKNOWN_PRICE;
 /** Для тестов. */
 export function setModelPrices(prices) { modelPrices = prices || {}; }
 
-const IMAGE_TOKENS = 1_600;
-/** Токены запроса с запасом: русский текст ≈ 2,5 знака на токен, картинка ≈ 1 600 токенов. */
+/** Снимок 1568×1176, как шлёт приложение: у Claude — клетка 28×28 точек на токен, у GPT чуть меньше. */
+const IMAGE_TOKENS = 2_400;
+/** Токены запроса с запасом: русский текст ≈ 2,5 знака на токен, картинка — IMAGE_TOKENS. */
 function inputTokens(messages, extraChars = 0) {
   let chars = extraChars, images = 0;
   for (const m of messages || []) {
@@ -150,6 +158,12 @@ function inputTokens(messages, extraChars = 0) {
   return Math.ceil(chars / 2.5) + images * IMAGE_TOKENS;
 }
 
+/** Модель заметно дороже основной: оплаченный вызов ей не отдаём. */
+const dearer = (id, main) => {
+  const p = modelPrice(id), base = modelPrice(main);
+  return p.prompt > base.prompt * 1.25 || p.completion > base.completion * 1.25;
+};
+
 /**
  * Укладывает вызов в бюджет: убирает запасные модели заметно дороже основной, ограничивает длину ответа (max_tokens)
  * так, чтобы даже самая дорогая из оставшихся моделей не вышла за остаток бюджета. Не помещается и короткий ответ —
@@ -158,12 +172,8 @@ function inputTokens(messages, extraChars = 0) {
 export function capToBudget(payload, { minOut = 600, extraChars = 0 } = {}) {
   const left = budgetLeft();
   if (left === Infinity) return payload;
-  const primary = modelPrice(payload.model);
   if (payload.models) {
-    payload.models = payload.models.filter((id) => {
-      const p = modelPrice(id);
-      return p.prompt <= primary.prompt * 1.25 && p.completion <= primary.completion * 1.25;
-    });
+    payload.models = payload.models.filter((id) => !dearer(id, payload.model));
     if (!payload.models.length) delete payload.models;
   }
   const worst = [payload.model, ...(payload.models || [])].map(modelPrice)
@@ -200,7 +210,9 @@ export async function chat({ system, messages, maxTokens = 2000, onDelta, tier }
   const payload = capToBudget({ ...body({ system, messages, maxTokens, effort: tier === 'helper' ? 'low' : 'medium', tier }), stream: Boolean(onDelta) }, { minOut: tier === 'helper' ? 200 : 400 });
   const response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(payload) });
   if (!response.ok) throw failure(response.status, await readJSON(response));
-  if (!onDelta) { const result = await readJSON(response); addCost(result?.usage); return result?.choices?.[0]?.message?.content ?? ''; }
+  // Пустой ответ — сбой: сработает запасной поставщик, а не сработает — кредиты вернутся.
+  const said = (text) => { if (!String(text ?? '').trim()) throw new ApiError(502, 'ИИ ответил без данных. Попробуйте ещё раз.', { retryable: true }); return text; };
+  if (!onDelta) { const result = await readJSON(response); addCost(result?.usage); return said(result?.choices?.[0]?.message?.content); }
   let full = '';
   await readSSE(response, (data) => {
     if (data === '[DONE]') return false;
@@ -217,27 +229,41 @@ export async function chat({ system, messages, maxTokens = 2000, onDelta, tier }
     if (delta) { full += delta; onDelta(delta); }
     return true;
   });
-  return full;
+  return said(full);
 }
 
 /**
  * Structured answer: the JSON schema is enforced by the model; if a route rejects the schema, plain JSON is repaired.
- * `model` — the model the app picked (see modelOrder); `meta.model` receives the model that really answered.
+ * `model` — the model the app picked (see modelOrder); `meta.model` receives the model that really answered,
+ * `meta.truncated` — the answer hit the length limit: its tail is lost, although the repaired JSON looks whole.
+ * `spare` — { model, effort… }: свой запасной у задачи — другим запросом, потому что размышление у него своё; ответил он — `meta.spare`.
  */
-export async function json({ system, messages, schema, name = 'result', maxTokens = 8000, model, meta, timeoutMs, effort = 'high', anyModel = false, tier, cachePrefix = 0 }) {
+export async function json({ spare, ...ask }) {
+  if (!spare) return structured(ask);
+  try {
+    return await structured({ ...ask, loose: false });
+  } catch (error) {
+    if (isOutOfFunds(error)) throw error;
+    console.warn(`[openrouter] ${ask.model} failed: ${error.message}`);
+    if (ask.meta) ask.meta.spare = true;
+    return structured({ ...ask, ...spare });
+  }
+}
+
+async function structured({ system, messages, schema, name = 'result', maxTokens = 8000, model, meta, timeoutMs, effort = 'high', anyModel = false, tier, cachePrefix = 0, exact = false, partial = false, loose = true }) {
   const strictSystem = `${system}\n\nОтветь ТОЛЬКО одним JSON‑объектом по схеме, без текста вокруг.`;
   const schemaChars = JSON.stringify(schema || {}).length;
   // Короткий ответ голосового помощника: хватает и 600 токенов.
   const minOut = tier === 'assistant' ? 600 : 1_000;
   const strict = capToBudget({
-    ...body({ system: strictSystem, messages, maxTokens, effort, requireParameters: true, model, anyModel, tier, cachePrefix }),
+    ...body({ system: strictSystem, messages, maxTokens, effort, requireParameters: true, model, anyModel, tier, cachePrefix, exact }),
     response_format: { type: 'json_schema', json_schema: { name, strict: true, schema: strictSchema(schema) } },
   }, { minOut, extraChars: schemaChars });
   let response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(strict) }, timeoutMs);
-  if (response.status === 400) {
+  if (response.status === 400 && loose) {
     await readJSON(response);
-    const loose = capToBudget({ ...body({ system: strictSystem, messages, maxTokens, effort, model, anyModel, tier, cachePrefix }), response_format: { type: 'json_object' } }, { minOut, extraChars: schemaChars });
-    response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(loose) }, timeoutMs);
+    const plain = capToBudget({ ...body({ system: strictSystem, messages, maxTokens, effort, model, anyModel, tier, cachePrefix, exact }), response_format: { type: 'json_object' } }, { minOut, extraChars: schemaChars });
+    response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(plain) }, timeoutMs);
   }
   const result = await readJSON(response);
   if (!response.ok) throw failure(response.status, result);
@@ -245,10 +271,197 @@ export async function json({ system, messages, schema, name = 'result', maxToken
   if (meta && typeof result?.model === 'string') meta.model = result.model;
   const choice = result?.choices?.[0];
   const content = choice?.message?.content;
-  if (!content) {
-    throw new ApiError(502, choice?.finish_reason === 'length' ? 'ИИ не успел ответить полностью. Попробуйте ещё раз.' : 'ИИ ответил без данных. Попробуйте ещё раз.', { retryable: true });
+  // Claude 5.6 так заканчивает ответ, который не удержался в схеме. А чтению снимков не годится и оборванный: список точек или
+  // строк без хвоста выглядел бы готовым (`partial` — оборванный годится: о нём скажет `meta.truncated`).
+  const whole = (choice?.finish_reason ?? 'stop') === 'stop' || (partial && choice.finish_reason === 'length');
+  const broken = choice?.native_finish_reason === 'schema_enforcement_failed' || (exact && !whole);
+  if (!content || broken) {
+    throw new ApiError(502, broken || choice?.finish_reason === 'length' ? 'ИИ не успел ответить полностью. Попробуйте ещё раз.' : 'ИИ ответил без данных. Попробуйте ещё раз.', { retryable: true });
   }
+  if (meta) meta.truncated = choice.finish_reason === 'length';
   return parseLooseJSON(content);
+}
+
+// ---------- ответ Ники: потоком, с близнецом и запасной моделью ----------
+// Человек ждёт у телефона. Первого слова нет дольше ASSISTANT_TWIN_MS (обычно оно приходит за 2–3 с) — рядом уходит такой же запрос
+// той же модели мимо молчащего поставщика, ещё через столько же — запасной модели. Отвечает тот, кто заговорил первым, остальные
+// прерываются за счёт сервера. Отказ, обрыв или испорченный ответ — следующая попытка сразу: обрубок человеку не уходит.
+
+/** Запросов на один ответ: модель, близнец, запасная. */
+const STARTS = 3;
+/** Кто отвечал последним в этом разговоре (session): близнец идёт мимо него. */
+const lastProvider = new Map();
+const isClaude = (model) => /^anthropic\//.test(model || '');
+/** Поставщики для ответа голосом: медленные — в конец списка. У Claude их несколько и цена одна, другие модели раздают десятки — берём дешёвого из быстрых. */
+const quickProvider = (model) => (isClaude(model) ? { preferred_max_latency: { p90: 3 } }
+  : { sort: 'price', preferred_min_throughput: { p90: 40 }, preferred_max_latency: { p90: 1 } });
+
+/**
+ * Тело запроса к модели `model` — одной: с запасными рядом OpenRouter заменил бы её и просто за медлительность. `session` — вопросы этого
+ * разговора к одному поставщику (кэш подсказки лежит у него), `avoid` — мимо какого идти.
+ */
+function quickBody({ model, session, avoid, cachePrefix, ...params }) {
+  const payload = body({ ...params, cachePrefix: isClaude(model) ? cachePrefix : 0 });
+  payload.model = model;
+  delete payload.models;
+  if (!isOpenRouter()) return payload;
+  const spare = model !== config.openrouter.assistantModels[0];
+  if (session) payload.session_id = session;
+  // Запасную DeepSeek зовут, когда ждать уже некогда, — она отвечает без размышления.
+  if (spare && /^deepseek\//.test(model)) payload.reasoning.effort = 'none';
+  // Поставщиков у запасной десятки — только те, кто не хранит запросы и не учится на них, что бы ни стояло в настройках.
+  payload.provider = { ...quickProvider(model), ...(avoid ? { ignore: [avoid] } : {}), ...payload.provider, ...(spare ? { data_collection: 'deny' } : {}) };
+  return payload;
+}
+
+/** Запрос со строгой схемой и запасной, простым JSON, — если маршрут схему не принял. */
+function quickPayloads({ system, schema, name, reminder, ...params }) {
+  // Claude схему видит, у остальных за ней следит только поставщик: им она показана ещё и текстом.
+  const shown = isClaude(params.model) ? '' : `\nСхема ответа: ${JSON.stringify(schema)}${reminder ? `\n${reminder}` : ''}`;
+  const ask = { ...params, system: `${system}\n\nОтветь ТОЛЬКО одним JSON‑объектом по схеме, без текста вокруг.${shown}` };
+  const room = { minOut: 600, extraChars: JSON.stringify(schema).length };
+  return {
+    strict: capToBudget({ ...quickBody({ ...ask, requireParameters: true }), response_format: { type: 'json_schema', json_schema: { name, strict: true, schema: strictSchema(schema) } } }, room),
+    loose: () => capToBudget({ ...quickBody(ask), response_format: { type: 'json_object' } }, room),
+  };
+}
+
+/** Ответ JSON по схеме моделями Ники (`assistantModels`). `onText` — всё, что написано к этой минуте; `meta.model` — кто ответил. */
+export function quickJSON({ timeoutMs = 20_000, session, onText, meta, ...params }) {
+  const [main, ...rest] = config.openrouter.assistantModels;
+  if (!main) return json({ ...params, timeoutMs, meta });
+  const plan = [main, main, ...rest.filter((id) => budgetLeft() === Infinity || !dearer(id, main))];
+  const twinMs = config.openrouter.assistantTwinMs;
+  const at = Date.now();
+  const flying = new Set(), tried = new Set();
+  let starts = 0, winner = null, asked = null, firstMs = 0, timer = null, limit = null;
+  return new Promise((resolve, reject) => {
+    const drop = (run) => { flying.delete(run); run.stop.abort(); addWaste(run.usd); };
+    const finish = (settle, result) => {
+      clearTimeout(timer);
+      clearTimeout(limit);
+      plan.length = 0;
+      for (const run of [...flying]) drop(run);
+      settle(result);
+    };
+    const canLaunch = () => plan.length > 0 && starts < STARTS && Date.now() - at < timeoutMs - 1_500;
+    const launch = () => {
+      clearTimeout(timer);
+      if (!canLaunch()) return;
+      const model = plan.shift(), twin = starts > 0 && model === main;
+      const avoid = twin ? asked.provider || lastProvider.get(session) : undefined;
+      let payloads;
+      try {
+        // Кто молчит, неизвестно — близнец не просится к поставщику разговора: скорее всего, это он и есть.
+        payloads = quickPayloads({ ...params, model, avoid, session: twin && !avoid ? undefined : session });
+      } catch (error) { // не помещается в бюджет вопроса
+        if (!flying.size) finish(reject, error);
+        return;
+      }
+      starts += 1;
+      tried.add(model);
+      const run = { model, stop: new AbortController(), provider: '', usage: null, usd: 0, inputUsd: inputTokens(payloads.strict.messages) * modelPrice(model).prompt };
+      if (model === main) asked = run;
+      flying.add(run);
+      if (twinMs > 0 && canLaunch()) timer = setTimeout(launch, twinMs);
+      const heard = (text) => {
+        if (!flying.has(run)) return;
+        if (winner !== run) {
+          winner = run;
+          firstMs = Date.now() - at;
+          for (const other of [...flying]) if (other !== run) drop(other);
+        }
+        // Заговорила и замолчала — это тоже обрыв.
+        clearTimeout(timer);
+        if (twinMs > 0 && canLaunch()) timer = setTimeout(() => run.stop.abort(), twinMs);
+        onText?.(text);
+      };
+      answer(run, payloads, timeoutMs, heard).then((result) => {
+        if (!flying.delete(run)) return; // прерван: говорит другой
+        addCost(run.usage);
+        if (meta) meta.model = run.model;
+        if (run.provider && model === main) lastProvider.set(session, run.provider);
+        console.log(`[assistant] первое слово ${firstMs} мс, всё ${Date.now() - at} мс, запросов ${starts}, из кэша ${run.usage?.prompt_tokens_details?.cached_tokens ?? 0} токенов — ${nameOf(run)}`);
+        finish(resolve, result);
+      }, (error) => {
+        if (!flying.delete(run)) return;
+        addWaste(run.usd);
+        console.warn(`[assistant] ${nameOf(run)}: ${error.message}`);
+        if (error.outOfFunds || error.stopProvider) { finish(reject, error); return; }
+        // Отказала, не сказав ни слова, или не уместилась в предел — сразу та, которую ещё не звали: эта, скорее всего, повторит то же.
+        const next = winner === run && !error.cut ? -1 : plan.findIndex((id) => !tried.has(id));
+        if (next > 0) plan.unshift(...plan.splice(next, 1));
+        if (canLaunch()) launch(); else if (!flying.size) finish(reject, error);
+      });
+    };
+    limit = setTimeout(() => finish(reject, new ApiError(502, 'ИИ отвечал слишком долго. Попробуйте ещё раз.', { retryable: true })), timeoutMs);
+    launch();
+  });
+}
+const nameOf = (run) => `${run.model}${run.provider ? ` (${run.provider})` : ''}`;
+
+/** Одна попытка: `heard(text)` — всё, что пришло к этой минуте; возвращает разобранный ответ. Поставщик и расход — в `run`. */
+async function answer(run, { strict, loose }, timeoutMs, heard) {
+  const send = (payload) => request(url(), { method: 'POST', headers: headers(), body: JSON.stringify({ ...payload, stream: true }), signal: run.stop.signal }, timeoutMs);
+  let response = await send(strict);
+  if (response.status === 400) {
+    await readJSON(response);
+    response = await send(loose());
+  }
+  if (!response.ok) {
+    const error = failure(response.status, await readJSON(response));
+    if (response.status === 401) error.stopProvider = true;
+    throw error;
+  }
+  run.usd = run.inputUsd; // запрос принят: прерванный тоже оплачен — хотя бы за прочитанное
+  let text = '', end = '';
+  const take = (event, piece) => {
+    if (typeof event?.provider === 'string') run.provider = event.provider;
+    if (event?.error) throw failure(Number(event.error.code) || 502, event);
+    if (event?.usage) { run.usage = event.usage; run.usd = Number(event.usage.cost) || run.usd; }
+    if (typeof piece === 'string' && piece) { text += piece; heard(text); }
+    end = event?.choices?.[0]?.finish_reason || end;
+  };
+  if (!/event-stream/i.test(response.headers.get('content-type') || '')) { // шлюз без потока отвечает целиком
+    const result = await readJSON(response);
+    take(result, result?.choices?.[0]?.message?.content);
+    end ||= 'stop';
+  } else {
+    try {
+      await readSSE(response, (data) => {
+        if (data === '[DONE]') { end ||= 'stop'; return false; }
+        let event;
+        try { event = JSON.parse(data); } catch { return true; } // keep-alive comments and partial lines
+        take(event, event?.choices?.[0]?.delta?.content);
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (!end) throw new ApiError(502, `ИИ прервал ответ (${error?.cause?.code || error?.name || 'сеть'}). Попробуйте ещё раз.`, { retryable: true });
+    }
+  }
+  if (!end || end === 'error' || end === 'content_filter') throw new ApiError(502, 'ИИ прервал ответ. Попробуйте ещё раз.', { retryable: true });
+  // Оборванный разбирается в правильный JSON, но без последних действий — отвечает запасная модель.
+  if (!text || end === 'length') {
+    const error = new ApiError(502, end === 'length' ? 'ИИ не успел ответить полностью. Попробуйте ещё раз.' : 'ИИ ответил без данных. Попробуйте ещё раз.', { retryable: true });
+    throw Object.assign(error, { cut: end === 'length' });
+  }
+  return parseLooseJSON(text);
+}
+
+/** Прогревать есть смысл только у Claude через OpenRouter: остальные модели и шлюзы начало подсказки так не хранят. */
+export const canWarm = () => isOpenRouter() && isClaude(config.openrouter.assistantModels[0]);
+/**
+ * Прогрев: такой же запрос, как вопрос человека, только спрашивать нечего — ответ пустой. Claude помнит начало подсказки час, и следующий
+ * вопрос не ждёт, пока модель прочтёт его заново.
+ */
+export async function warm(params) {
+  const messages = [{ role: 'user', text: 'Человек ещё ничего не сказал: say пустой, actions пустые.' }];
+  const { strict } = quickPayloads({ ...params, model: config.openrouter.assistantModels[0], messages });
+  const response = await request(url(), { method: 'POST', headers: headers(), body: JSON.stringify(strict) }, 20_000);
+  const result = await readJSON(response);
+  if (!response.ok) throw failure(response.status, result);
+  addCost(result?.usage);
 }
 
 export const supportsVision = () => true;

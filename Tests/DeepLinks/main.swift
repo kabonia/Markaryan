@@ -136,4 +136,9 @@ check(SiriTarget.pick(nil, open: nil, from: [flat, dacha]) == .ask, "живых 
 check(SiriTarget.pick(nil, open: nil, from: [old]) == .loose && SiriTarget.pick(nil, open: nil, from: []) == .loose, "живых нет — без объекта")
 check(SiriTarget.pick(UUID(), open: dacha.id, from: [flat, dacha]) == .object(dacha.id), "объект из старой команды удалён — открытый")
 
+// «Гуляем вместе»: номер — ровно как в ссылке, чужое не открывается.
+check(DeepLink(url: URL(string: "smetapro://together/Ab3_-xYz0129")!) == .together("Ab3_-xYz0129"), "совместная прогулка")
+check(DeepLink(url: DeepLink.together("Ab3_-xYz0129").url) == .together("Ab3_-xYz0129"), "туда и обратно")
+check(DeepLink(url: URL(string: "smetapro://together/short")!) == nil && DeepLink(url: URL(string: "smetapro://together")!) == nil, "без номера — нет")
+
 print("DeepLinks: \(passed) checks passed")

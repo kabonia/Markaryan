@@ -37,6 +37,8 @@ struct RoomMove {
     /// Задачи, которые называли комнату только словами, и к чему они были привязаны. В новом объекте они привязаны к ней по
     /// номеру: там может быть ещё одна кухня.
     fileprivate var links: [UUID: UUID?] = [:]
+    /// Мастера, чьи работы уехали: их записали в команду нового объекта, чтобы было кому дать ссылку.
+    fileprivate var people = Set<UUID>()
     /// Что в новом объекте числилось за этой комнатой и до переноса: она там уже бывала. «Отменить» это не забирает.
     fileprivate var earlier = Set<String>()
 
@@ -89,6 +91,10 @@ struct RoomMove {
             source.works = works
         }
         source.recordChanges(from: before, plansChanged: true, at: now)
+        // Мастера приехали с комнатой и никому здесь больше не нужны — уезжают с ней.
+        let crowd = target, busy = Self.references(target.works).union(Self.references(target.tasks))
+        target.team?.removeAll { people.contains($0.id) && !busy.contains($0.id) }
+        if crowd.team != target.team { target.recordChanges(from: crowd, plansChanged: false, at: now) }
         return back.spareFiles
     }
 
@@ -111,6 +117,7 @@ struct RoomMove {
             if source.roomWorks?.isEmpty == true { source.roomWorks = nil }
             target.roomWorks = (target.roomWorks ?? [:]).merging([key: works]) { $1 }
         }
+        source.handWorks(of: [room], to: &target)
         if records {
             var tasks = source.tasks.filter { task($0) && !except.contains($0.id.uuidString) }
             let going = Set(tasks.map(\.id))
@@ -145,6 +152,7 @@ struct RoomMove {
                 home.handovers += part.handovers.filter { home.handover($0.id) == nil }
                 target.works = home
             }
+            move.carryPeople(from: source, to: &target, needed: Self.references(part.schedule).union(Self.references(part.handovers)).union(Self.references(part.remarks)))
             let carried = [tasks.map(\.id), part.schedule.map(\.id)] + part.recordIDs
             for ids in carried { move.moved.formUnion(ids.map(\.uuidString)) }
             move.moved.formUnion(part.handovers.map(handed))
@@ -157,6 +165,22 @@ struct RoomMove {
         source.recordChanges(from: oldSource, plansChanged: true, at: now)
         target.recordChanges(from: oldTarget, plansChanged: true, at: now)
         return move
+    }
+
+    /// Мастера уехавших работ — копией: в прежнем объекте у них есть и другие дела. Тот же телефон там уже записан — второго не заводим.
+    private mutating func carryPeople(from source: ProjectWorkspace, to target: inout ProjectWorkspace, needed: Set<UUID>) {
+        let there = target.team ?? [], phones = Set(there.compactMap(\.phone).filter { !$0.isEmpty })
+        let going = (source.team ?? []).filter { member in
+            needed.contains(member.id) && !there.contains { $0.id == member.id } && !(member.phone.map(phones.contains) ?? false)
+        }.map { member in
+            var copy = member
+            // Кому открыт новый объект, телефонов мастеров не давали.
+            copy.shared = false
+            return copy
+        }
+        guard !going.isEmpty else { return }
+        target.team = there + going
+        people = Set(going.map(\.id))
     }
 
     /// Строка бюджета самой комнаты («Отделка: Кухня»): план едет с ней, потраченное остаётся там, где потратили.
@@ -271,9 +295,25 @@ struct RoomMove {
     }
 }
 
+extension ProjectWorkspace {
+    /// Свои работы и материалы стен — строки сметы этих комнат — в смету другого объекта.
+    mutating func handWorks(of rooms: Set<UUID>, to other: inout ProjectWorkspace) {
+        guard let works = priceSettings?.takeWorks(of: rooms), !works.isEmpty else { return }
+        var settings = other.priceSettings ?? ObjectPriceSettings()
+        works.forEach { settings.put($0) }
+        other.priceSettings = settings
+        // Ничего, кроме этих строк, в настройках не было — как до них.
+        if priceSettings == ObjectPriceSettings() { priceSettings = nil }
+    }
+}
+
 private extension ProjectPhoto {
     /// Тот же снимок своим файлом и без комнаты: в этом объекте её нет.
-    func loose(_ file: String) -> ProjectPhoto { ProjectPhoto(id: id, createdAt: createdAt, caption: caption, filename: file, hidden: hidden) }
+    func loose(_ file: String) -> ProjectPhoto {
+        var copy = self
+        (copy.filename, copy.roomID, copy.wall) = (file, nil, nil)
+        return copy
+    }
 }
 
 private extension Array {
@@ -319,11 +359,17 @@ extension ShoppingList {
     /// Ключ комнаты в источниках списка.
     static func roomKey(_ room: UUID) -> String { "room-" + room.uuidString }
 
-    /// Комната переехала — её материалы переходят в список другого объекта вместе с отметками «куплено» и ценами. У позиции
-    /// на несколько комнат уезжает только доля этой: купленное остаётся там, где купили. false — материалов у неё не было.
+    /// Комната переехала — её материалы переходят в список другого объекта вместе с отметками «куплено» и ценами: расчёт комнаты, плитка
+    /// каждой стены, примерка на фото. false — материалов у неё не было.
     @discardableResult
     mutating func handOver(room: UUID, to other: inout ShoppingList, now: Date = Date()) -> Bool {
-        let key = Self.roomKey(room)
+        let marks = dismissed.keys.compactMap { $0.split(separator: "|").first.map(String.init) }
+        let keys = Set(items.flatMap(\.contributions.keys) + marks).filter { Self.room(of: $0) == room }
+        return keys.sorted().reduce(false) { moved, key in handOver(source: key, to: &other, now: now) || moved }
+    }
+
+    /// У позиции на несколько комнат уезжает только доля этой: купленное остаётся там, где купили.
+    private mutating func handOver(source key: String, to other: inout ShoppingList, now: Date) -> Bool {
         let going = items.filter { $0.contributions[key] != nil }, marks = dismissed.filter { $0.key.hasPrefix(key + "|") }
         guard !going.isEmpty || !marks.isEmpty else { return false }
         let source = sources.first { $0.key == key }

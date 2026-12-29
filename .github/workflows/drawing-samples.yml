@@ -8,7 +8,7 @@ name: Образцы чертежей
 on:
   workflow_dispatch:
   push:
-    branches: [claude/drawings-pro]
+    branches: [drawings]
     paths:
       - Markaryan/Core/Drawing*.swift
       - Markaryan/Core/Engineering*.swift

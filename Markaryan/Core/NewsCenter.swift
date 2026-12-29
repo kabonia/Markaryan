@@ -43,6 +43,7 @@ import UserNotifications
         guard self.store !== store, !ScreenshotMode.active else { return }
         self.store = store
         NotifyCategories.install()
+        ShopNearbyCenter.shared.install(store)
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.entered() }
@@ -63,7 +64,11 @@ import UserNotifications
             Task { @MainActor in if let store { ReminderCenter.rebuild(store) } }
         }.store(in: &bag)
         MaketObjectArchive.shared.$ids.dropFirst().sink { [weak store] _ in
-            Task { @MainActor in if let store { ReminderCenter.rebuild(store) } }
+            Task { @MainActor in
+                guard let store else { return }
+                ReminderCenter.rebuild(store)
+                ObjectKeeper.shared.changed(store)
+            }
         }.store(in: &bag)
         if UIApplication.shared.applicationState == .active { Task { await entered() } }
     }
@@ -74,6 +79,7 @@ import UserNotifications
         ledger.opened = Date()
         look(store, silently: true)
         save()
+        await WeatherWatch.shared.refresh(store)
         ReminderCenter.rebuild(store)
         // Точка отсчёта «с этого дня»: без неё первый ответ сервера был бы пустым уже в фоне.
         if ledger.mark == nil, ledger.asksFeed(now: Date()) {
@@ -136,11 +142,13 @@ import UserNotifications
         if case .page(_, let page) = answer { items = page } else { items = answer == .old ? local : [] }
         var notes: [NewsNote] = []
         if !isOpen {
-            notes = NewsFeed.notes(items.filter { !$0.isResult }, told: ledger.told, isSeen: { self.isSeen($0) }, isSilent: { Self.isSilent($0) })
+            notes = NewsFeed.notes(items.filter { !$0.isResult }, told: ledger.told, isSeen: { self.isSeen($0) }, isSilent: { Self.isSilent($0) },
+                                   isHere: { item in ProposalHistoryStore.shared.records.contains { $0.link?.id == item.id } })
         }
         notes += look(store, silently: isOpen)
         for note in notes { Self.tell(note) }
         if items.contains(where: { $0.kind == "support" }) { ledger.asked = false }
+        if items.contains(where: { $0.kind == "proposal" }) { await ProposalLinks.shared.refresh() }
         ledger.learn(items, now: Date())
         ledger.take(answer, now: Date())
         save()
@@ -239,7 +247,7 @@ import UserNotifications
 
     /// Цены на объект из архива не показываем.
     private static func isSilent(_ item: NewsItem) -> Bool {
-        guard item.kind == "price", let object = UserDefaults.standard.string(forKey: "tenderObject." + item.id).flatMap(UUID.init(uuidString:)) else { return false }
+        guard item.kind == "price", let object = TenderCenter.shared.object(ofRequest: item.id) else { return false }
         return MaketObjectArchive.shared.contains(object)
     }
 
@@ -249,6 +257,7 @@ import UserNotifications
         if !DocEstimateCenter.shared.running.isEmpty || HouseScanCenter.shared.isWaiting { return true }
         if ledger.asked { return true }
         if TenderCenter.shared.tenders.contains(where: { $0.stoppedAt == nil && $0.closed != true && $0.winner == nil }) { return true }
+        if ProposalHistoryStore.shared.records.contains(where: { $0.link.map { !$0.isOver() && $0.state.signed == nil } ?? false }) { return true }
         return store.projectWorkspaces.contains { workspace in
             !MaketObjectArchive.shared.contains(workspace.id) && (workspace.works?.links ?? []).contains(where: \.isOpen)
         }
@@ -257,7 +266,8 @@ import UserNotifications
     // MARK: Показ
 
     private static func tell(_ note: NewsNote) {
-        BackgroundAI.notify(id: note.id, title: note.title, body: note.body, result: note.link, kind: note.kind)
+        BackgroundAI.notify(id: note.id, title: note.title, body: note.body, result: note.link, kind: note.kind,
+                            group: note.id.hasPrefix("news-proposal-") ? NotifyCategories.proposal : NotifyCategories.support)
     }
 
     /// Прочитали переписку или посмотрели цены — уведомления о них из списка уходят.
