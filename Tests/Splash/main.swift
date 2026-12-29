@@ -66,5 +66,43 @@ check(near(SplashPlan.finish(elapsed: 0.45, tapped: false, still: false), 1, 1e-
 check(SplashPlan.finish(elapsed: 5, tapped: false, still: false) == SplashPlan.lastPush, "после ролика — быстро, но не прыжком")
 check(SplashPlan.finish(elapsed: 0.1, tapped: true, still: false) == SplashPlan.lastPush, "после касания — тоже")
 
+// Проём дома: внутри стен, на половину звена от каждой, — сквозь него открывается приложение.
+do {
+    let walls = FoldingRuler.pose(at: 1).joints, hole = FoldingRuler.opening
+    check(hole.count == 5, "пять углов проёма")
+    for index in 0..<5 {
+        let a = walls[index], b = walls[(index + 1) % 5], length = ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot()
+        for (number, point) in hole.enumerated() {
+            let gap = ((point.x - a.x) * (b.y - a.y) - (point.y - a.y) * (b.x - a.x)) / length
+            check(number == index || number == (index + 1) % 5 ? near(gap, FoldingRuler.width / 2, 1e-6) : gap > FoldingRuler.width / 2, "угол \(number) от стены \(index): \(gap)")
+        }
+    }
+}
+
+// Фигуры входа: помещаются в отведённое место, стоят по центру, дом совпадает с домом заставки.
+do {
+    let place = CGRect(x: 0, y: 40, width: 390, height: 104), high = CGRect(x: 0, y: 40, width: 390, height: 260)
+    for figure in [RulerFigure.house, .phone, .letter, .line, .tick] {
+        for place in [place, high] {
+            let pose = figure.pose(in: place), half = pose.width / 2
+            let left = pose.joints.map(\.x).min()! - half, right = pose.joints.map(\.x).max()! + half
+            let top = pose.joints.map(\.y).min()! - half, low = pose.joints.map(\.y).max()! + half
+            check(left >= place.minX && right <= place.maxX && top >= place.minY - 1e-6 && low <= place.maxY + 1e-6, "помещается: \(figure) \(left) \(right) \(top) \(low)")
+            check(near((left + right) / 2, place.midX, 1e-6) && near((top + low) / 2, place.midY, 1e-6), "по центру: \(figure)")
+            check(pose.lengths.count == 5 && pose.angles.count == 5, "звеньев всегда пять: \(figure)")
+            var other = RulerFigure.tick.pose(in: place)
+            other.numbers = pose.numbers
+            check(other == pose, "положение собирается из своих чисел: \(figure)")
+        }
+    }
+    let splash = FoldingRuler.pose(at: 1), ours = RulerFigure.house.pose(base: 100, x: 200, y: 300)
+    for (one, two) in zip(splash.joints, ours.joints) { check(near(200 + one.x * 100, two.x, 0.1) && near(300 - one.y * 100, two.y, 0.1), "тот же дом, что на заставке") }
+    // Линейка раскрывается звено за звеном и слева не сдвигается.
+    let opened = (1...5).map { RulerFigure.opened($0).pose(in: place) }
+    check(opened.allSatisfy { near($0.x, opened[0].x, 1e-9) && near($0.y, opened[0].y, 1e-9) }, "начало линейки на месте")
+    let ends = opened.map { $0.joints.map(\.x).max()! }
+    check(zip(ends, ends.dropFirst()).allSatisfy { $1 > $0 + 40 }, "каждый шаг — ещё одно звено: \(ends)")
+}
+
 print(failures == 0 ? "Splash: всё верно" : "Splash: ошибок \(failures)")
 exit(failures == 0 ? 0 : 1)

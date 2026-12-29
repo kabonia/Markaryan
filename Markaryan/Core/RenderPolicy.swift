@@ -127,7 +127,7 @@ struct RenderClock {
 /// По общему <ключу> этап кадра попадает на нужную плашку, а «Остановить» на плашке останавливает его запросы.
 enum RenderJobKey {
     /// Задачи, все запросы которых несут ключ задачи, — их можно остановить с плашки.
-    static let stoppableKinds: Set<String> = ["live360", "street360", "house360", "walk", "housephotos", "render", "design"]
+    static let stoppableKinds: Set<String> = ["live360", "street360", "house360", "walk", "housephotos", "render", "design", "photodesign"]
 
     static func job(requestKey: String) -> String? {
         let parts = requestKey.split(separator: ":", omittingEmptySubsequences: false)

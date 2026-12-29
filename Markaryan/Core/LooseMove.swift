@@ -87,8 +87,13 @@ struct LooseMove {
         let staying = Set((home.object.paymentStages ?? []).isEmpty ? [] : stages.map(\.id.uuidString))
         let purse = money.split { record in takesMoney && !(record["stageID"]?.text.map(staying.contains) ?? false) }
 
+        // Дела комнаты — вместе с комнатой, остальные — по своей галочке.
+        let tasks = from.tasks.filter { task in task.roomID.map { rooms.contains($0.uuidString) } == true ? takesRooms : parts.contains(.works) }
+        let going = Set(tasks.map(\.id))
+        func shots(_ goes: Bool) -> [String] { from.tasks.filter { going.contains($0.id) == goes }.compactMap { $0.photo?.uuidString } }
+
         // Фото: сначала те, на которые ссылаются записи.
-        let used = book.moved.texts.union(purse.moved.texts), kept = book.left.texts.union(purse.left.texts)
+        let used = book.moved.texts.union(purse.moved.texts).union(shots(true)), kept = book.left.texts.union(purse.left.texts).union(shots(false))
         let photos = from.projectPhotos.filter { photo in
             let id = photo.id.uuidString
             if used.contains(id) { return true }
@@ -101,7 +106,7 @@ struct LooseMove {
 
         if takesRooms { moveRooms() }
         let people = moveTeam(adds: parts.contains(.works))
-        moveTasks(rooms)
+        move(tasks)
         guard let articles = takesMoney ? moveMoney(staying: staying, left: purse.left, people: people) : [:] else { return nil }
 
         // Человек, который в команде объекта уже есть, и статья с тем же названием — под их номерами.
@@ -122,6 +127,7 @@ struct LooseMove {
         let plans = loose.object.floorPlans, ids = plans.map(\.id.uuidString)
         // Уровень цен и свои цены считали сметы этих комнат. Других комнат в объекте нет — пусть и суммы останутся прежними.
         if home.object.floorPlans.isEmpty, home.object.priceSettings == nil { home.object.priceSettings = loose.object.priceSettings }
+        loose.object.handWorks(of: Set(plans.map(\.id)), to: &home.object)
         home.object.floorPlans += plans
         loose.object.floorPlans = []
         take(ids)
@@ -153,12 +159,8 @@ struct LooseMove {
         return known
     }
 
-    private mutating func moveTasks(_ rooms: Set<String>) {
+    private mutating func move(_ tasks: [ProjectTask]) {
         let from = loose.object
-        let tasks = from.tasks.filter { task in
-            if let room = task.roomID?.uuidString, rooms.contains(room) { return parts.contains(.rooms) }
-            return parts.contains(.works)
-        }
         home.object.tasks = Self.woven(tasks, into: home.object.tasks, by: \.createdAt)
         take(tasks.map(\.id.uuidString))
         loose.object.tasks.removeAll { moved.contains($0.id.uuidString) }
@@ -341,9 +343,9 @@ extension LooseMove {
             back.object.team?.removeAll { gone($0.id) }
             if back.object.team?.isEmpty == true { back.object.team = homeBefore.object.team }
         }
-        if home.object.priceSettings != homeBefore.object.priceSettings, back.object.priceSettings == home.object.priceSettings {
-            back.object.priceSettings = homeBefore.object.priceSettings
-        }
+        let settled = home.object.priceSettings != homeBefore.object.priceSettings && back.object.priceSettings == home.object.priceSettings
+        back.object.handWorks(of: Set(before.floorPlans.map(\.id).filter(gone)), to: &out.object)
+        if settled { back.object.priceSettings = homeBefore.object.priceSettings }
 
         back.object.budgetItems.removeAll { moved.contains($0.id) }
         for index in back.object.budgetItems.indices {

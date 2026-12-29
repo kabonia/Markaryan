@@ -5,7 +5,8 @@ import Foundation
 // копию берёт из объекта и записывает обратно `NikaDesk`. Только Foundation; проверка — Tests/NikaBook.
 
 struct NikaBook {
-    struct Room: Equatable { var id: UUID; var name: String }
+    /// `look` — отделка выбранного дизайна; nil — дизайна у комнаты ещё нет.
+    struct Room: Equatable { var id: UUID; var name: String; var look: FinishLook? = nil }
     /// Этап графика платежей: `amount` — сколько платить сейчас (у удержанного остатка — он), `paid` — сколько заплачено, когда платить
     /// больше нечего; `before` — сколько заплачено раньше по ещё открытому этапу.
     struct Payment: Equatable {
@@ -68,6 +69,17 @@ struct NikaBook {
         switch deed {
         case .mark(let m): mark = m; again = { .mark($0) }
         case .move(let m, let to): mark = m; again = { .move($0, to: to) }
+        case .like(let from, let name, let surfaces):
+            func found(_ name: String) -> Room? { AssistantNames.best(name, in: rooms.map { words.tr($0.name) }).first.map { rooms[$0] } }
+            guard let sample = found(from) else { return .no(String(format: words.tr("Нет комнаты «%@»"), from)) }
+            guard let look = sample.look, !look.isEmpty else { return .no(String(format: words.tr("В комнате «%@» отделка ещё не выбрана"), words.tr(sample.name))) }
+            let others = rooms.filter { $0.id != sample.id }
+            let target = name.flatMap(found) ?? (name == nil && others.count == 1 ? others[0] : nil)
+            guard let target, target.id != sample.id else {
+                let options = others.prefix(4).map { Option(title: words.tr($0.name), deed: .like(from, room: words.tr($0.name), surfaces: surfaces)) }
+                return options.isEmpty ? .no(words.tr("Комната пока одна: повторять отделку негде")) : .ask(words.tr("В какой комнате сделать?"), Array(options))
+            }
+            return .go(.like(words.tr(sample.name), room: words.tr(target.name), surfaces: surfaces), payment: nil)
         default: return .go(deed, payment: nil)
         }
         func chosen(_ thing: NikaThing) -> NikaMark { NikaMark(name: thing.title, kind: thing.kind, id: thing.id, amount: mark.amount ?? thing.amount) }
@@ -101,8 +113,15 @@ struct NikaBook {
         let titles = options.map(\.title), hits = AssistantNames.best(reply, in: titles)
         if hits.count == 1 { return options[hits[0]] }
         let order = [["перв", "1", "first", "primer", "第一", "一"], ["втор", "2", "second", "segund", "第二", "二"], ["трет", "3", "third", "tercer", "第三", "三"], ["четверт", "4", "fourth", "cuart", "第四", "四"]]
+        func has(_ stems: [String], in words: [String]) -> Bool {
+            words.contains { word in stems.contains { $0.count == 1 ? word == $0 : word.hasPrefix($0) && !word.hasPrefix("вторник") } }
+        }
+        // Длинная фраза — уже новая просьба: «напомни во вторник», «задача на 15 января», «нет, на втором этаже».
         let words = AssistantVocabulary.words(reply)
-        return order.firstIndex { stems in words.contains { word in stems.contains { word.hasPrefix($0) } } }.flatMap { options.indices.contains($0) ? options[$0] : nil }
+        guard words.count <= 4, !words.contains(where: ["не", "на", "в", "во", "к", "not", "on", "in"].contains), let place = order.firstIndex(where: { has($0, in: words) }) else { return nil }
+        // «Второй» при «Втором этапе» и «Третьем этапе» — название, а не место в списке.
+        let named = options.indices.filter { has(order[place].filter { $0.count > 1 }, in: AssistantVocabulary.words(titles[$0])) }
+        return named.count == 1 ? options[named[0]] : options.indices.contains(place) ? options[place] : nil
     }
 
     // MARK: Сделать
@@ -181,7 +200,32 @@ struct NikaBook {
                 said.append(words.tr(item.name) + " — " + item.buyText(reserve: list.reserve))
             }
             return steps.isEmpty ? nil : Done(title: String(format: words.tr("В списке: %@"), said.joined(separator: ", ")), undo: NikaUndo(steps))
-        case .reach: return nil
+        case .work(let title, let name, let start, let days, let who):
+            let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { return nil }
+            let room = name.flatMap { name in AssistantNames.best(name, in: rooms.map { words.tr($0.name) }).first.map { rooms[$0] } }
+            let place = room?.name ?? name ?? ""
+            // День не назвали — после последней работы в этой комнате, а если их нет — завтра.
+            let tomorrow = words.calendar.date(byAdding: .day, value: 1, to: words.calendar.startOfDay(for: words.now)) ?? words.now
+            let last = works.schedule.filter { $0.kind == .work && $0.status != .done && !place.isEmpty && $0.place == place }.map(\.end).max()
+            let after = last.flatMap { words.calendar.date(byAdding: .day, value: 1, to: words.calendar.startOfDay(for: $0)) }
+            let from = start?.day ?? max(after ?? tomorrow, tomorrow)
+            let end = words.calendar.date(byAdding: .day, value: max(1, days ?? 1) - 1, to: from) ?? from
+            var work = WorkItem(title: clean, place: place, start: from, end: end)
+            work.assignee = person?.name ?? who.map(NikaPeople.title) ?? ""
+            works.schedule.append(work)
+            let span = from == end ? words.date(from) : words.date(from) + " — " + words.date(end)
+            let detail = [place.isEmpty ? "" : words.tr(place), span, work.assignee].filter { !$0.isEmpty }.joined(separator: ", ")
+            return Done(title: String(format: words.tr("В графике: %@"), clean), detail: detail, undo: NikaUndo([.work(work.id)]))
+        case .like(let from, let name, let surfaces):
+            func index(_ name: String?) -> Int? { name.flatMap { AssistantNames.best($0, in: rooms.map { words.tr($0.name) }).first } }
+            guard let sample = index(from), let target = index(name), sample != target, let look = rooms[sample].look else { return nil }
+            let before = rooms[target].look, after = (before ?? FinishLook()).taking(look, surfaces: surfaces)
+            guard after != before else { return nil }
+            rooms[target].look = after
+            let title = String(format: words.tr("Как в «%@»: %@"), words.tr(rooms[sample].name), words.tr(rooms[target].name))
+            return Done(title: title, detail: look.line(surfaces, tr: words.tr), undo: NikaUndo([.look(rooms[target].id, before, after)]))
+        case .reach, .photo, .recall: return nil
         }
     }
 
@@ -220,6 +264,12 @@ struct NikaBook {
                 guard let i = book.payments.firstIndex(where: { $0.id == id }), abs(book.payments[i].total - was - amount) < 0.01 else { return false }
                 book.payments[i].paid = nil
                 book.payments[i].before = was
+            case .work(let id):
+                guard let i = book.works.schedule.firstIndex(where: { $0.id == id }), book.works.schedule[i].status == .waiting else { return false }
+                book.works.schedule.remove(at: i)
+            case .look(let id, let before, let after):
+                guard let i = book.rooms.firstIndex(where: { $0.id == id }), book.rooms[i].look == after else { return false }
+                book.rooms[i].look = before
             case .due(let id, let before, let after):
                 guard let i = book.payments.firstIndex(where: { $0.id == id }), book.payments[i].due == after else { return false }
                 book.payments[i].due = before
@@ -254,6 +304,37 @@ extension NikaBook {
     }
 }
 
+/// Отделка комнаты — то, что повторяют «как в спальне»: стены, пол, потолок. Мебель остаётся своя.
+struct FinishLook: Codable, Equatable {
+    var walls = DesignFinish(), floor = DesignFinish(), ceiling = DesignFinish()
+    var skirting: String?
+
+    var isEmpty: Bool { [walls, floor, ceiling].allSatisfy { $0.isEmpty && $0.color.isEmpty && $0.pattern.isEmpty } }
+
+    /// Поверхности образца; пусто — все, которые у него выбраны.
+    func taking(_ sample: FinishLook, surfaces: [AssistantSurface]) -> FinishLook {
+        var out = self
+        func take(_ surface: AssistantSurface, _ finish: DesignFinish, _ path: WritableKeyPath<FinishLook, DesignFinish>) {
+            guard surfaces.isEmpty || surfaces.contains(surface), !finish.isEmpty || !finish.color.isEmpty || !finish.pattern.isEmpty else { return }
+            out[keyPath: path] = finish
+        }
+        take(.walls, sample.walls, \.walls)
+        take(.floor, sample.floor, \.floor)
+        take(.ceiling, sample.ceiling, \.ceiling)
+        if surfaces.isEmpty || surfaces.contains(.floor), let skirting = sample.skirting { out.skirting = skirting }
+        return out
+    }
+
+    /// «стены — шалфей, матовая; пол — дуб».
+    func line(_ surfaces: [AssistantSurface] = [], tr: (String) -> String) -> String {
+        let parts: [(AssistantSurface, String, DesignFinish)] = [(.walls, "стены", walls), (.floor, "пол", floor), (.ceiling, "потолок", ceiling)]
+        return parts.filter { surfaces.isEmpty || surfaces.contains($0.0) }.compactMap { _, name, finish in
+            let words = finish.material.isEmpty ? finish.details : finish.material
+            return words.isEmpty ? nil : tr(name) + " — " + words
+        }.joined(separator: "; ")
+    }
+}
+
 /// Как вернуть дело Ники: что убрать и что сделать прежним. Живёт в журнале «Что делал ИИ» — работает и после перезапуска.
 struct NikaUndo: Codable, Equatable {
     enum Step: Codable, Equatable {
@@ -266,6 +347,10 @@ struct NikaUndo: Codable, Equatable {
         case paid(UUID, Double)
         /// Срок платежа: был → стал.
         case due(UUID, Date?, Date)
+        /// Новая работа графика — убрать, пока её не начали.
+        case work(UUID)
+        /// Отделка комнаты: была (nil — дизайна не было) → стала.
+        case look(UUID, FinishLook?, FinishLook)
     }
 
     var steps: [Step]

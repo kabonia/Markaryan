@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { limiter } from './guard.js';
 import { folderLinks, linkMeta, newNonce, overflow, pageHeaders, seenScript, validId } from './link-kit.js';
 import { APP, WALK, day, languageOf } from './model-page/texts.js';
 import { jpegSize } from './model-page/picture.js';
@@ -19,7 +20,7 @@ const MAX_COVER = 600_000;
 const dir = () => path.join(config.dataDir, 'walks');
 /** Ссылки этого вида для «Кто видит объект» (links.js). */
 export const links = folderLinks({ dir, file: 'walk.json', days: DAYS });
-const recent = new Map();
+const recent = limiter({ max: 20, ms: 86_400_000 });
 const capBytes = () => Number(process.env.WALK_SHARE_CAP_MB || 2000) * 1024 * 1024;
 
 const isFrame = (image, limit) => image.length > 1000 && image.length <= limit && image[0] === 0xff && image[1] === 0xd8;
@@ -29,9 +30,7 @@ const isFrame = (image, limit) => image.length > 1000 && image.length <= limit &
  * мессенджеры не показывают), без него превью — первый кадр.
  */
 export function create(installId, body, { object } = {}) {
-  const now = Date.now();
-  const list = (recent.get(installId) || []).filter((t) => now - t < 86_400_000);
-  if (list.length >= 20) throw new ApiError(429, 'Сегодня уже 20 ссылок на прогулки — попробуйте завтра.');
+  if (recent.full(installId)) throw new ApiError(429, 'Сегодня уже 20 ссылок на прогулки — попробуйте завтра.');
   const lang = languageOf(body?.lang);
   const title = String(body?.title ?? '').trim().slice(0, 120) || WALK[lang].untitled;
   const frames = (Array.isArray(body?.frames) ? body.frames : []).slice(0, MAX_FRAMES)
@@ -45,9 +44,8 @@ export function create(installId, body, { object } = {}) {
   const cover = Buffer.from(String(body?.cover ?? ''), 'base64');
   const small = isFrame(cover, MAX_COVER) && jpegSize(cover);
   if (small) fs.writeFileSync(path.join(folder, 'cover.jpg'), cover);
-  fs.writeFileSync(path.join(folder, 'walk.json'), JSON.stringify({ title, lang, ...(body?.drawn === false ? { views: true } : {}), preview: { file: small ? 'cover' : '0', ...(small || jpegSize(frames[0].image)) }, rooms: frames.map((f) => f.room), frames: frames.length, createdAt: new Date().toISOString(), ...linkMeta(installId, { object }) }));
-  list.push(now);
-  recent.set(installId, list);
+  links.add(id, { title, lang, ...(body?.drawn === false ? { views: true } : {}), preview: { file: small ? 'cover' : '0', ...(small || jpegSize(frames[0].image)) }, rooms: frames.map((f) => f.room), frames: frames.length, createdAt: new Date().toISOString(), ...linkMeta(installId, { object }) });
+  recent.add(installId);
   const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   return { id, url: `${base}/w/${id}`, days: DAYS };
 }
@@ -126,4 +124,4 @@ export function enforceCap() {
   for (const it of [...items.filter((it) => !it.alive), ...overflow(alive, capBytes())]) fs.rmSync(it.folder, { recursive: true, force: true });
 }
 
-export function reset() { recent.clear(); }
+export function reset() { recent.reset(); }

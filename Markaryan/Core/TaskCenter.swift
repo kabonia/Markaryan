@@ -55,11 +55,12 @@ final class TaskCenter: ObservableObject {
 
     /// Экран, который открывает «Открыть» на плашке (поверх всего приложения).
     enum Screen: Identifiable {
-        case walk(map: WalkMap, bodies: [WallBody]?, title: String)
+        /// `house` — дом в несколько этажей, `level` — этаж, с которого ушли.
+        case walk(map: WalkMap, bodies: [WallBody]?, house: WalkHouse?, level: Int, title: String)
         case house(twin: HouseTwin, look: TwinLook)
         var id: String {
             switch self {
-            case .walk(let map, _, let title): return "walk-\(title)-\(map.rooms.count)"
+            case .walk(let map, _, _, let level, let title): return "walk-\(title)-\(level)-\(map.rooms.count)"
             case .house(let twin, _): return "house-\(twin.size)-\(twin.eave)"
             }
         }

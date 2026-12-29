@@ -51,6 +51,8 @@ test('metal: canopy, frame building and fence — steel by the metre of every pr
   assert.ok(hangar.sections.find((s) => s.title === 'Техника и доставка').items.some((i) => i.name.includes('автокрана')));
   const fence = metal.estimate({ type: 'fence', length: 50, height: 2, filling: 'profwall', gates: 1, wickets: 1, city: 'Сочи' });
   assert.equal(fence.sections.find((s) => s.title === 'Забор').items[0].quantity, 50);
+  assert.equal(metal.cleanParams({ type: 'fence', length: 260 }).length, 260);
+  assert.equal(metal.cleanParams({ type: 'hangar', length: 260 }).length, 200);
   for (const r of [canopy, hangar, fence]) {
     const sum = r.sections.reduce((t, s) => t + s.works.typical + s.materials.typical + s.machines.typical, 0);
     const t = r.totals.typical;
@@ -199,15 +201,15 @@ test('house: the base guide follows the region when a city has no prices; tax mo
   const house = await import('../src/house.js');
   const { regionFactor } = await import('../src/house-catalog.js');
   assert.deepEqual(regionFactor('Москва'), { labor: 1, materials: 1 });
-  assert.equal(regionFactor('Воронеж').labor, 0.8);
-  assert.equal(regionFactor('Анапа', 'Краснодарский край').labor, 0.75); // the region, not the city of Krasnodar
-  assert.equal(regionFactor('Тула').labor, 0.7);
+  assert.equal(regionFactor('Воронеж').labor, 0.85);
+  assert.equal(regionFactor('Анапа', 'Краснодарский край').labor, 0.8); // the region, not the city of Krasnodar
+  assert.equal(regionFactor('Тула').labor, 0.8);
   const moscow = house.estimate({ length: 10, width: 8, city: 'Москва' });
   const voronezh = house.estimate({ length: 10, width: 8, city: 'Воронеж' });
-  assert.ok(voronezh.totals.typical.works < moscow.totals.typical.works * 0.85);
+  assert.ok(voronezh.totals.typical.works < moscow.totals.typical.works * 0.9);
   assert.ok(Math.abs(voronezh.totals.typical.materials - moscow.totals.typical.materials) < 1); // materials: the same chains
   const work = voronezh.sections[0].items[0];
-  assert.match(work.price.note, /×0,8/);
+  assert.match(work.price.note, /×0,85/);
   const vat = house.estimate({ length: 10, width: 8, city: 'Москва', options: { taxMode: 'vat_included' } });
   assert.equal(vat.options.taxMode, 'vat_included');
   assert.ok(vat.totals.typical.vatIncluded > 0 && vat.totals.typical.vat === 0);
@@ -225,25 +227,25 @@ test('metal: the region sets the guide where a city has no prices, exactly as in
   const types = [canopy, { type: 'hangar', length: 24, width: 12, height: 6, gates: 1, floor: true }, { type: 'fence', length: 50, height: 2, gates: 1, wickets: 1 }];
   // Коэффициенты строк: работы, техника и доставка — первый, материалы — второй.
   const factors = (r) => {
-    const items = r.sections.flatMap((s) => s.items);
+    const items = r.sections.filter((s) => s.title !== 'Организация стройки').flatMap((s) => s.items);
     return { labor: [...new Set(items.map((i) => i.price.regional))], materials: [...new Set(items.flatMap((i) => i.materials.map((m) => m.price.regional)))] };
   };
   const khimki = { city: 'Химки', region: 'Московская область' };
   for (const type of types) {
-    assert.deepEqual(factors(metal.estimate({ ...type, ...khimki })), { labor: [0.9], materials: [1] }, type.type);
+    assert.deepEqual(factors(metal.estimate({ ...type, ...khimki })), { labor: [0.95], materials: [1] }, type.type);
     // Прежние сборки область не присылают: для них всё как было.
-    assert.deepEqual(factors(metal.estimate({ ...type, city: 'Химки' })), { labor: [0.7], materials: [1] });
+    assert.deepEqual(factors(metal.estimate({ ...type, city: 'Химки' })), { labor: [0.8], materials: [1] });
   }
   assert.deepEqual(factors(metal.estimate({ ...canopy, ...khimki })), factors(house.estimate({ length: 10, width: 8, ...khimki })));
   // Город из таблицы главнее своей области; у севера дороже и материалы.
   assert.deepEqual(factors(metal.estimate({ ...canopy, city: 'Москва', region: 'Московская область' })).labor, [1]);
-  assert.deepEqual(factors(metal.estimate({ ...canopy, city: 'Сочи', region: 'Краснодарский край' })).labor, [0.85]);
+  assert.deepEqual(factors(metal.estimate({ ...canopy, city: 'Сочи', region: 'Краснодарский край' })).labor, [0.9]);
   assert.deepEqual(factors(metal.estimate({ ...canopy, city: 'Ноябрьск', region: 'Ямало-Ненецкий автономный округ' })), { labor: [1.2], materials: [1.25] });
   const near = metal.estimate({ ...canopy, ...khimki }), far = metal.estimate({ ...canopy, city: 'Химки' });
-  assert.ok(Math.abs(near.totals.typical.works / far.totals.typical.works - 0.9 / 0.7) < 0.01);
+  assert.ok(Math.abs(near.totals.typical.works / far.totals.typical.works - 0.95 / 0.8) < 0.01);
   assert.ok(Math.abs(near.totals.typical.materials - far.totals.typical.materials) < 1);
-  assert.match(near.sections[0].items[0].price.note, /×0,9 для региона/);
+  assert.match(near.sections[0].items[0].price.note, /×0,95 для региона/);
   // Странная область ничего не ломает.
-  assert.deepEqual(factors(metal.estimate({ ...canopy, city: 'Химки', region: { x: 1 } })).labor, [0.7]);
+  assert.deepEqual(factors(metal.estimate({ ...canopy, city: 'Химки', region: { x: 1 } })).labor, [0.8]);
   assert.equal(metal.cleanParams({ ...canopy, region: ` ${'я'.repeat(300)}` }).region.length, 80);
 });

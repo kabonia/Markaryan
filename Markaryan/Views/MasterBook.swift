@@ -284,6 +284,7 @@ struct ContactCardView: View {
     @Environment(\.openPlace) private var open
     @State private var editing: ContactDraft?
     @State private var tasking = false
+    @State private var showing = false
     @State private var contract: WorkContractView.Start?
     @State private var quote: QuoteDraft?
     @State private var notice: String?
@@ -328,6 +329,7 @@ struct ContactCardView: View {
         .helperScreen("Мои мастера и магазины")
         .sheet(item: $editing) { draft in ContactEditorView(contact: draft.contact, isNew: draft.isNew) }
         .sheet(isPresented: $tasking) { CallMasterSheet(scope: WorkScope(trade: contact.mainTrade, title: "", lines: []), recipient: contact) }
+        .sheet(isPresented: $showing) { RemoteShowSheet(name: contact.name, phone: contact.phone, telegram: contact.telegram) }
         .sheet(item: $quote) { draft in QuoteSheet(contact: contact, draft: draft) }
         .navigationDestination(item: $contract) { start in PlaceStep { ContractStep(start: start) } }
         .callSummaryHost()
@@ -371,11 +373,15 @@ struct ContactCardView: View {
 
     @ViewBuilder private func deals(_ contact: CraftContact) -> some View {
         let craft = contact.role.isCraft || contact.role == .foreman
+        let calls = contact.phone != nil || contact.telegram != nil
         let member = self.member
         if craft || store.inObject {
             MaketActionGroup {
                 if craft {
-                    MaketActionRow(symbol: "paperplane.fill", title: "Отправить задание", detail: "что сделать, где и когда", separator: store.inObject, clip: "send") { tasking = true }
+                    MaketActionRow(symbol: "paperplane.fill", title: "Отправить задание", detail: "что сделать, где и когда", separator: store.inObject || calls, clip: "send") { tasking = true }
+                    if calls {
+                        MaketActionRow(symbol: "video", title: "Показать комнату по видео", detail: "мастер увидит камеру и размеры", separator: store.inObject) { showing = true }
+                    }
                 }
                 if let member {
                     if store.masters.contains(where: { $0.id == member.id }) {
@@ -384,7 +390,7 @@ struct ContactCardView: View {
                     }
                     PlaceRow(.team, "person.3", "В команде объекта", store.projectDisplayName, clip: "team", last: true)
                 } else if store.inObject {
-                    MaketActionRow(symbol: "person.badge.plus", title: "В команду объекта", detail: craft ? "тогда — ссылка, договор и его задачи" : "будет под рукой в «Работах»",
+                    MaketActionRow(symbol: "person.badge.plus", title: "В команду объекта", detail: craft ? "тогда — ссылка, договор и его задачи" : "будет под рукой в «Мастерах»",
                                    chevron: false, clip: "team") { join(contact) }
                 }
             }

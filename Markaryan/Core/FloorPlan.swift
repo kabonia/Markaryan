@@ -16,11 +16,35 @@ struct RoomMeasure: Codable, Equatable {
         var date: Date
     }
 
+    /// Размер, который записали рулеткой: «Ниша под шкаф» — 1,84 м. К стене не привязан и план не меняет.
+    struct Note: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var title: String
+        var length: Double
+        var date: Date
+    }
+
     /// `MaketMeasureMethod.rawValue`; nil — способ не записан (комната из прежней версии).
     var method: String? = nil
     var checks: [Check] = []
     /// Высоту потолка не меряли: стоит обычная, подписываем «примерно».
     var ceilingGuessed: Bool? = nil
+    /// Записанные размеры, новые — последними.
+    var notes: [Note] = []
+    /// Удалённые записи: со второго телефона они не вернутся.
+    var gone: [UUID]? = nil
+
+    /// Убрать запись; вернуть — `restore`.
+    mutating func drop(_ id: UUID) {
+        notes.removeAll { $0.id == id }
+        gone = (gone ?? []).filter { $0 != id } + [id]
+    }
+
+    mutating func restore(_ note: Note) {
+        gone = gone?.filter { $0 != note.id }
+        if gone?.isEmpty == true { gone = nil }
+        if !notes.contains(where: { $0.id == note.id }) { notes = (notes + [note]).sorted { $0.date < $1.date } }
+    }
 }
 
 extension RoomMeasure {
@@ -29,6 +53,8 @@ extension RoomMeasure {
         method = (try? c.decodeIfPresent(String.self, forKey: .method)) ?? nil
         checks = (try? c.decodeIfPresent([Check].self, forKey: .checks)) ?? []
         ceilingGuessed = (try? c.decodeIfPresent(Bool.self, forKey: .ceilingGuessed)) ?? nil
+        notes = (try? c.decodeIfPresent([Note].self, forKey: .notes)) ?? []
+        gone = (try? c.decodeIfPresent([UUID].self, forKey: .gone)) ?? nil
     }
 }
 
@@ -318,6 +344,11 @@ extension FloorPlan {
             if abs(length - check.length) < 0.015 { last[check.wall] = check }
         }
         out.checks = last.values.sorted { $0.wall < $1.wall }
+        // Записи с обоих телефонов — вместе, удалённые хоть на одном — убраны.
+        let removed = Set((out.gone ?? []) + (other.gone ?? []))
+        let known = Set(out.notes.map(\.id))
+        out.notes = (out.notes + other.notes.filter { !known.contains($0.id) }).filter { !removed.contains($0.id) }.sorted { $0.date < $1.date }
+        out.gone = removed.isEmpty ? nil : removed.sorted { $0.uuidString < $1.uuidString }
         return out
     }
 

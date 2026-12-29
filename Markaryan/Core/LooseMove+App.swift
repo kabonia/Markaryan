@@ -59,7 +59,7 @@ extension AppStore {
 
     /// Строки листа «Перенести в объект»: `contents.parts` — какие галочки показать, `line(part)` — что под каждой.
     func looseContents() -> LooseMove.Contents {
-        guard let object = workspaceSnapshot(Self.looseWorkID) else { return LooseMove.Contents() }
+        guard let object = projectWorkspaces.first(where: { $0.id == Self.looseWorkID }) else { return LooseMove.Contents() }
         return LooseMove.Contents(LooseMove.Side(object: object, purchases: ShoppingListStore().load(Self.looseWorkID.uuidString)),
                                   estimates: looseEstimates.count, calculations: looseCalculations.count, requests: looseRequests.count, files: looseJournal([.files]).count)
     }
@@ -132,7 +132,7 @@ extension AppStore {
         // Кто и когда правил: в общем объекте переехавшее не проиграет слиянию, а отменённое уберётся и у второго человека.
         home.recordChanges(from: was.home.object, plansChanged: true)
         replaceWorkspace(now.loose.object)
-        replaceWorkspace(home)
+        replaceWorkspace(home, own: true)
         // «Мой бюджет» уехал — и копия для Siri тоже.
         if home.budgetLimit != was.home.object.budgetLimit {
             for object in [now.loose.object, home] { ObjectBudget.setLimit(object.budgetLimit ?? 0, for: object.id) }
@@ -150,6 +150,7 @@ extension AppStore {
     private func settle(_ move: LooseMove, from old: UUID, to new: UUID) {
         // Паспорта и подписанные бумаги лежат в папке объекта — едут за своими договорами.
         for contract in workspaceSnapshot(new)?.works?.contracts ?? [] { ContractFiles(object: old).hand(contract.id, to: ContractFiles(object: new)) }
+        LiveHouseStore.hand(from: workspaceSnapshot(old), to: workspaceSnapshot(new))
         rebuildReminders()
         Task { await PurchaseFacts.shared.refresh(self) }
         DataDeletionCenter.announce()

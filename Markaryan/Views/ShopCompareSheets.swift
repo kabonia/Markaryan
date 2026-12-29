@@ -436,6 +436,7 @@ struct ShopInfoSheet: View {
     }
 
     private var tripText: String {
-        String(format: "Ещё один магазин советуем, если он сбережёт больше %@. Доставку прибавляем к сумме магазина.".tr, ShopWords.money(max(trip, ShopRules.tripFloor)))
+        [String(format: "Ещё один магазин советуем, если он сбережёт больше %@. Доставку прибавляем к сумме магазина.".tr, ShopWords.money(max(trip, ShopRules.tripFloor))),
+         String(format: "Дорога — по карте, примерно: %@ за километр.".tr, ShopWords.money(ShopRoads.perKm))].joined(separator: " ")
     }
 }

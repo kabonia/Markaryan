@@ -111,6 +111,12 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         tellReplies()
     }
 
+    /// Вошли в аккаунт или вышли: переписка с оператором — у того, кто её вёл.
+    func changedPerson() {
+        tickets = []
+        Task { await refresh() }
+    }
+
     /// Новое обращение. Возвращает созданное или nil (текст ошибки — в `error`). `screen` — экран для менеджера
     /// (по умолчанию тот, что открыт сейчас).
     func create(topic: String, feature: String?, text: String, contact: String, photo: UIImage?, screen: String? = nil) async -> SupportTicket? {
@@ -190,7 +196,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
     }
 
     /// Снимок экрана для менеджера: до 1600 px по длинной стороне, JPEG до ~1,4 МБ.
-    static func jpeg(_ image: UIImage) -> Data? {
+    nonisolated static func jpeg(_ image: UIImage) -> Data? {
         let side = max(image.size.width, image.size.height)
         let scale = min(1, 1600 / max(side, 1))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -221,6 +227,23 @@ struct SupportDraft: Codable {
         guard let draft, let data = try? JSONEncoder().encode(draft) else { UserDefaults.standard.removeObject(forKey: key); return }
         UserDefaults.standard.set(data, forKey: key)
     }
+
+    /// Снимок к недописанному: `letter` — номер обращения, в которое отвечают, или «new».
+    static func photo(_ letter: String = "new") -> UIImage? {
+        file(letter).flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
+    }
+
+    @MainActor static func keep(photo: UIImage?, _ letter: String = "new") {
+        guard let file = file(letter) else { return }
+        guard let data = photo.flatMap(SupportCenter.jpeg) else { try? FileManager.default.removeItem(at: file); return }
+        try? data.write(to: file, options: StoreFiles.writing)
+    }
+
+    private static func file(_ letter: String) -> URL? { StoreFiles.base?.appendingPathComponent("SupportDraft-\(letter).jpg") }
+
+    /// Недописанный ответ в уже начатом обращении.
+    static func reply(_ ticket: String) -> String { UserDefaults.standard.string(forKey: "support.reply." + ticket) ?? "" }
+    static func keep(reply: String, _ ticket: String) { UserDefaults.standard.set(reply.isEmpty ? nil : reply, forKey: "support.reply." + ticket) }
 }
 
 // MARK: - Оператор из «Помощника поддержки»

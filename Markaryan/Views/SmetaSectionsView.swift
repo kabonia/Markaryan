@@ -5,6 +5,7 @@ import SwiftUI
 extension DocEstimateResultView {
     var smetaTab: some View {
         VStack(alignment: .leading, spacing: 14) {
+            missingCard
             EstimateScopeCard(scoped: scoped, scope: $workspace.workspace.scope)
             if workspace.workspace.changesEstimate { resetRow }
             sectionsCard
@@ -19,7 +20,7 @@ extension DocEstimateResultView {
             let before = workspace.workspace
             Haptics.selection()
             withAnimation(.snappy) { workspace.workspace.resetEstimate() }
-            UndoCenter.shared.deleted("Смета снова такая, как её посчитали".tr) { workspace.workspace = before }
+            UndoCenter.shared.offer("Смета снова такая, как её посчитали") { workspace.workspace = before }
         } label: {
             Label("Вернуть всё, как посчитано", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44).contentShape(Rectangle())
@@ -109,7 +110,8 @@ extension DocEstimateResultView {
 
     @ViewBuilder private func row(_ work: DocWork, own: Bool, add: Double?) -> some View {
         let line = own ? ownLine(work) : nil
-        DocWorkRow(work: work, state: scoped.state(work), add: add, ownPrices: line == nil ? $workspace.workspace.ownPrices : nil) { setScope($0, [work]) }
+        let source = sheet(of: work)
+        DocWorkRow(work: work, state: scoped.state(work), add: add, ownPrices: line == nil ? $workspace.workspace.ownPrices : nil, source: source, showSource: { sheet = source.map { .source($0) } }) { setScope($0, [work]) }
             edit: { line.map { line in { sheet = .line(line) } } }
     }
 
@@ -118,11 +120,48 @@ extension DocEstimateResultView {
         workspace.workspace.ownLines.enumerated().first { SmetaWorkspace.ownNumber($0.offset) == work.id }?.element
     }
 
+    // MARK: Чего нет в проекте
+
+    /// Проверки, которые закрывает одна новая строка: забытая работа с названием.
+    private var forgotten: [EstimateCheck] {
+        // Проверка узнаёт русские названия, а в прежних сметах своя строка записана на языке приложения.
+        let mine = workspace.workspace.ownLines.map(\.name)
+        return workspace.workspace.open(workspace.checks(result), for: result).filter { $0.addition.map { !mine.contains($0.tr) } ?? false }
+    }
+
+    /// Забытое — сразу с ценой: узнать сейчас дешевле, чем в середине стройки.
+    @ViewBuilder private var missingCard: some View {
+        let checks = forgotten
+        if !checks.isEmpty {
+            let volumes = WorkVolumes(result.sections.flatMap(\.items).map { ($0.name, $0.unit, $0.quantity) })
+            let items = ForgottenWorks.list(checks.compactMap(\.addition), volumes: volumes, tier: store.objectPriceSettings.tier ?? .standard, factor: RegionPriceFactor.factor(regionName: store.userRegion?.region, city: result.city),
+                                            materials: RegionPriceFactor.materials(regionName: store.userRegion?.region, city: result.city),
+                                            overrides: WorkPriceOverrides.all)
+            ForgottenWorksPanel(title: (result.sources ?? []).isEmpty ? "Чего нет в смете" : "Чего нет в проекте", note: "Всплывёт на стройке — лучше учесть сейчас.", items: items, button: "Добавить всё", icon: "plus",
+                                open: { sheet = .line(SmetaOwnLine(name: $0.title, sum: $0.sum ?? 0, hint: $0.title)) }, skip: { skip($0, checks) }) { addAll(items) }
+        }
+    }
+
+    private func skip(_ item: ForgottenWorks.Priced, _ checks: [EstimateCheck]) { hide(checks.filter { $0.addition == item.title }) }
+
+    private func hide(_ checks: [EstimateCheck]) {
+        let ids = checks.map(\.id)
+        withAnimation(.snappy) { workspace.workspace.dismissedChecks += ids }
+        UndoCenter.shared.offer("Подсказка убрана") { workspace.workspace.dismissedChecks.removeAll(where: ids.contains) }
+    }
+
+    private func addAll(_ items: [ForgottenWorks.Priced]) {
+        let before = workspace.workspace
+        withAnimation(.snappy) { for item in items { if let sum = item.sum { workspace.workspace.addOwn(item.title, sum: sum, hint: item.title) } } }
+        Haptics.success()
+        UndoCenter.shared.offer("Добавлено в смету") { workspace.workspace = before }
+    }
+
     // MARK: На что обратить внимание
 
     /// Замечания сервера и проверки без сети. Закрыли «Не нужно» или добавили строку — замечание уходит; пусто — карточки нет.
     @ViewBuilder private var attentionCard: some View {
-        let checks = workspace.workspace.open(workspace.checks(result), for: result)
+        let checks = workspace.workspace.open(workspace.checks(result), for: result).filter { $0.addition == nil }
         let issues = source.audit?.issues ?? []
         let unpriced = result.unpriced ?? 0
         if !checks.isEmpty || !issues.isEmpty || unpriced > 0 {
@@ -142,11 +181,7 @@ extension DocEstimateResultView {
         VStack(alignment: .leading, spacing: 8) {
             SmetaIssueRow(severity: check.severity.rawValue, text: check.text.tr, hint: check.hint?.tr)
             HStack(spacing: 10) {
-                if let addition = check.addition {
-                    Button { Haptics.tap(); sheet = .line(SmetaOwnLine(name: addition.tr, sum: 0)) } label: { Text("Добавить").smallAction() }
-                        .accessibilityLabel(Text(String(format: "Добавить: %@".tr, addition.tr)))
-                }
-                Button { Haptics.selection(); withAnimation(.snappy) { workspace.workspace.dismissedChecks.append(check.id) } } label: { Text("Не нужно").smallAction() }
+                Button { Haptics.selection(); hide([check]) } label: { Text("Не нужно").smallAction() }
                     .accessibilityLabel(Text(String(format: "Не нужно: %@".tr, check.text.tr)))
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -218,17 +253,22 @@ struct DocWorkRow: View {
     let add: Double?
     /// Свои цены сметы; nil — у строки, которую человек добавил сам: её правят целиком.
     let ownPrices: Binding<[String: Double]>?
+    /// Лист, где написана строка; nil — показать нечего.
+    let source: DocSheetSource?
+    let showSource: () -> Void
     let onState: (ScopeState) -> Void
     /// Поправить свою строку; nil — строка из расчёта.
     let edit: () -> (() -> Void)?
     @State private var open = false
 
     init(work: DocWork, state: ScopeState = .included, add: Double? = nil, ownPrices: Binding<[String: Double]>? = nil,
-         onState: @escaping (ScopeState) -> Void, edit: @escaping () -> (() -> Void)? = { nil }) {
+         source: DocSheetSource? = nil, showSource: @escaping () -> Void = {}, onState: @escaping (ScopeState) -> Void, edit: @escaping () -> (() -> Void)? = { nil }) {
         self.work = work
         self.state = state
         self.add = add
         self.ownPrices = ownPrices
+        self.source = source
+        self.showSource = showSource
         self.onState = onState
         self.edit = edit
     }
@@ -271,14 +311,24 @@ struct DocWorkRow: View {
 
     /// «12 м² × 1 200 ₽».
     private var quantity: String {
-        let price = work.price?.hasPrice == true ? MoneyText.full(work.price?.typical ?? 0) : "нет цены".tr
-        return CalculationEngine.format(work.quantity) + " " + work.unit.trUnit(work.quantity) + " × " + price
+        let volume = CalculationEngine.format(work.quantity) + " " + work.unit.trUnit(work.quantity)
+        if work.byHand { return volume + " · " + "делаете сами".tr }
+        return volume + " × " + (work.price?.hasPrice == true ? CalculationEngine.unitMoney(work.price?.typical ?? 0) : "нет цены".tr)
     }
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let ownPrices {
                 OwnPriceEditor(unit: work.unit, price: work.price, own: ownPrices, key: SmetaPriceKey.work(work))
+            }
+            if let source {
+                let page = source.pages.first
+                let name = source.isKnown ? String(format: "Открыть лист %lld".tr, page?.sheet ?? 1) : "Показать на чертеже".tr
+                Button { Haptics.tap(); showSource() } label: {
+                    Label { Text(verbatim: name) } icon: { Image(systemName: "doc.viewfinder") }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 16).frame(minHeight: 44).quietPlate()
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
             }
             note("Позиция %@", work.id, "number")
             if let basis = work.basis, !basis.isEmpty { Label(basis.tr, systemImage: "ruler").font(.subheadline).foregroundStyle(Theme.ink) }
@@ -395,7 +445,10 @@ struct SmetaSourcesView: View {
             if let summary = result.object?.summary, !summary.isEmpty { InfoNote(text: summary) }
             if let audit = result.audit, !audit.verdict.isEmpty { card("Проверка сметы", icon: "checkmark.shield.fill", auditLines(audit)) }
             if let sources = result.sources, !sources.isEmpty {
-                card("Документы", icon: "doc.on.doc.fill", sources.map { String(format: "%@ — %@, листов: %lld".tr, $0.name, $0.kind, $0.pages) })
+                card("Документы", icon: "doc.on.doc.fill", sources.map { item in
+                    let kind = (DocKind(rawValue: item.kind)?.plain ?? item.kind).tr
+                    return item.pages > 0 ? String(format: "%@ — %@, листов: %lld".tr, item.name, kind, item.pages) : item.name + " — " + kind
+                })
             }
             if let list = result.discrepancies, !list.isEmpty { card("Где документы расходились", icon: "arrow.triangle.branch", list) }
             if let list = source.assumptions, !list.isEmpty { card("Что приняли при расчёте", icon: "lightbulb.fill", list) }

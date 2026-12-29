@@ -17,32 +17,38 @@ enum WalkShareLink {
     }
 
     /// Кадры прогулки этой комнаты или квартиры: нарисованные раньше, иначе — виды с 3D‑модели.
-    @MainActor static func frames(_ map: WalkMap, bodies: [WallBody]?, setting: ObjectSetting? = nil,
+    /// `house` и `level` — этаж дома: за окнами второго двор внизу, а не вровень с полом. `only` — одна комната этажа.
+    @MainActor static func frames(_ map: WalkMap, bodies: [WallBody]?, house: WalkHouse? = nil, level: Int = 0, only: UUID? = nil, setting: ObjectSetting? = nil,
                                   progress: @MainActor (Double) -> Void = { _ in }) async -> Pack? {
         func name(_ room: Int?) -> String { room.flatMap { map.rooms.indices.contains($0) ? map.rooms[$0].name : nil } ?? "" }
-        if let ready = PhotoTourStore.load(PhotoTourStore.key(map)), ready.count > 1 {
+        if only == nil, let ready = PhotoTourStore.load(PhotoTourStore.key(map)), ready.count > 1 {
             return Pack(frames: Array(ready.prefix(limit)), rooms: ready.map { name($0.room) }, drawn: true)
         }
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
-        let poses = viewpoints(map)
+        let poses = viewpoints(map, only: only)
         guard poses.count > 1 else { return nil }
         let stage: WalkthroughStage
         if let live = CineWalkPipeline.liveStage, PhotoTourStore.key(live.map) == PhotoTourStore.key(map) {
             stage = live
         } else {
-            let input = HouseBuildBox(value: (map: map, bodies: bodies))
+            let input = HouseBuildBox(value: (map: map, bodies: bodies, house: house, level: level))
             let prebuilt = await Task.detached(priority: .userInitiated) {
-                let made = WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies, house: nil, level: 0)
+                let made = WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies, house: input.value.house, level: input.value.level, rich: true)
                 SCNTransaction.flush()
                 return HouseBuildBox(value: made)
             }.value.value
             guard !Task.isCancelled else { return nil }
-            stage = WalkthroughStage(map: map, bodies: bodies, setting: setting ?? .forMap(map), prebuilt: prebuilt)
+            stage = WalkthroughStage(map: map, bodies: bodies, house: house, level: level, setting: setting ?? .forMap(map), prebuilt: prebuilt, look: .full)
         }
         var made: [PhotoTourFrame] = []
         for (index, view) in poses.enumerated() {
-            guard !Task.isCancelled else { return nil }
-            let image = autoreleasepool { WalkShareLink.shrink(stage.photoFrame(view.pose, room: view.room, device: device)) }
+            var image: UIImage
+            repeat {
+                // Свёрнутому приложению iOS рисовать не даёт — кадр вышел бы чёрным: ждём, пока вернутся.
+                while UIApplication.shared.applicationState == .background, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+                guard !Task.isCancelled else { return nil }
+                image = autoreleasepool { WalkShareLink.shrink(stage.photoFrame(view.pose, room: view.room, device: device)) }
+            } while UIApplication.shared.applicationState == .background
             made.append(PhotoTourFrame(image: image, pose: view.pose, room: view.room))
             progress(Double(index + 1) / Double(poses.count))
             await Task.yield()
@@ -51,8 +57,8 @@ enum WalkShareLink {
     }
 
     /// Откуда снимать: по ходу авто‑прогулки, лучший вид каждой комнаты; остались места — и вид от входа.
-    static func viewpoints(_ map: WalkMap) -> [(pose: WalkPose, room: Int)] {
-        let shots = map.tour()
+    static func viewpoints(_ map: WalkMap, only: UUID? = nil) -> [(pose: WalkPose, room: Int)] {
+        let shots = map.tour().filter { only == nil || map.rooms[$0.room].id == only }
         guard shots.count < limit else { return shots.prefix(limit).map { ($0.to, $0.room) } }
         var spare = limit - shots.count
         return shots.flatMap { shot -> [(pose: WalkPose, room: Int)] in

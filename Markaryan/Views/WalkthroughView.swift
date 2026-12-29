@@ -24,7 +24,7 @@ struct WalkPrebuilt {
 
 /// Все комнаты в одной сцене: в каждой — свой дизайн (или как снято), свой свет; небо и земля за окнами.
 @MainActor final class WalkthroughStage {
-    let map: WalkMap
+    private(set) var map: WalkMap
     let scene = SCNScene()
     let camera = SCNNode()
     private var design: [SCNNode] = []
@@ -37,6 +37,22 @@ struct WalkPrebuilt {
     /// Категория узлов потолка: их одних освещает `bounce` (бит 0 — общий свет — у них остаётся).
     nonisolated static let ceilingBit = 1 << 4
     private var lit: Int?
+    /// Как в студии: рельеф материалов, тени под мебелью, свет из окон своей комнаты, её отражение в полу. nil, самая слабая
+    /// ступень и эскизы для ИИ (`flat`) — прежний ровный свет.
+    var look: SceneQuality? { didSet { if look != oldValue { restyle() } } }
+    /// Свет сцены сменился: ближайшие кадры — не о скорости телефона.
+    var relit: (() -> Void)?
+    private let insideLight = StudioInsideLight()
+    private var flattened = false
+    private var rich: Bool { (look ?? .plain) > .plain && !flattened }
+    /// Споты всех комнат: при свете из окон не горят.
+    private let lampRoot = SCNNode()
+    /// Вечером со двора свет горит в каждом окне: одна лампа без теней на комнату с окнами. В гараже света нет.
+    private let windowLamps = SCNNode()
+    /// Все биты комнат: свет окон и отражение в полу — для комнат, а не для двора за стеной.
+    private var roomReach = 0
+    /// День на улице, пока смотрят из дома: в окно она светлее комнаты.
+    private let skylight = SCNNode()
     private var baseIntensity: [ObjectIdentifier: CGFloat] = [:]
     /// Доля яркости ламп соседних комнат (`activate(room:)`); лампы своей комнаты — 1.
     private var lampShare: [ObjectIdentifier: CGFloat] = [:]
@@ -52,6 +68,8 @@ struct WalkPrebuilt {
     /// и подсветка свеса светят только её (и копии 360°), а не комнаты сквозь фасад. Солнце, небо и общий свет
     /// (маска по умолчанию) светят улицу, как раньше.
     nonisolated static let exteriorBit = WalkExteriorBuilder.exteriorBit
+    /// Комнаты других этажей — для света в их окнах (`windowLamps`).
+    nonisolated static let floorsBit = 1 << 2
     /// Досягаемость светильника комнаты: свет гаснет к 5 м (`attenuationEndDistance`), плюс запас на толщину стен.
     nonisolated static let lampReach = 5.5
     /// Проём без двери не уже этого (м) — комнаты одно пространство, свет их ламп общий (`roomBits`).
@@ -66,13 +84,13 @@ struct WalkPrebuilt {
     private var isOutside = false
     /// Золотая метка цели маршрута.
     private let beacon = SCNNode()
-    /// Тип объекта: у квартиры и помещения нет улицы, за окнами — вид с этажа (`WindowBackdrop`).
+    /// Тип объекта: у квартиры и помещения нет улицы, за окнами — вид с этажа (`WindowStreet`).
     let setting: ObjectSetting
     /// Фон за окнами квартиры; nil — дом (небо с холмами и газон).
     let backdrop: BackdropPlan?
-    /// Коробки других этажей, двор под окнами квартиры, парапеты балконов и земля вокруг дома — для эскизов и 360°.
+    /// Коробки других этажей, улица за окнами квартиры, парапеты балконов и земля вокруг дома — для эскизов и 360°.
     private var shells: [SCNNode] = []
-    private var courtyard: SCNNode?
+    private var street: SCNNode?
     private var parapets: [SCNNode] = []
     private var ground: SCNNode?
     /// Квартира: фотореалистичный вид за окнами («плашка» 360°) стоит фоном сцены вместо нарисованного вида.
@@ -91,14 +109,14 @@ struct WalkPrebuilt {
     private var liveViewer: Live360Viewer?
 
     /// Комнаты и коробки других этажей — без главного потока (те же сцены, что строит `init`).
-    nonisolated static func prebuild(map: WalkMap, bodies: [WallBody]?, house: WalkHouse?, level: Int) -> WalkPrebuilt {
+    nonisolated static func prebuild(map: WalkMap, bodies: [WallBody]?, house: WalkHouse?, level: Int, rich: Bool = false) -> WalkPrebuilt {
         let hasDesign = map.rooms.contains { !$0.plan.proposals.isEmpty }
         let cuts = house?.cuts(level: level) ?? [:]
         var design: [SCNScene] = [], asIs: [SCNScene?] = []
         for (index, room) in map.rooms.enumerated() {
             let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil }
-            design.append(roomScene(room, body: body, cuts: cuts[index], design: true))
-            asIs.append(hasDesign ? roomScene(room, body: body, cuts: cuts[index], design: false) : nil)
+            design.append(roomScene(room, body: body, cuts: cuts[index], design: true, rich: rich))
+            asIs.append(hasDesign ? roomScene(room, body: body, cuts: cuts[index], design: false, rich: rich) : nil)
         }
         let shells = house.map { house in
             house.floors.filter { $0.level != level }.map { house.shell($0, offset: house.stack.offset($0.level, from: level)) }
@@ -110,13 +128,19 @@ struct WalkPrebuilt {
     /// «как сейчас» — как снята. Без дома (план в один этаж) — проём над своей лестницей из каталога, как у 3D комнаты
     /// (`Room3DBuilder.autoCuts`): марш не упирается в сплошной потолок. Этажа выше нет — проём закрыт крышкой на уровне
     /// его пола (ниша над маршем, а не вид на изнанку кровли).
-    nonisolated static func roomScene(_ room: WalkRoom, body: WallBody?, cuts: RoomCuts?, design: Bool) -> SCNScene {
+    nonisolated static func roomScene(_ room: WalkRoom, body: WallBody?, cuts: RoomCuts?, design: Bool, rich: Bool = false) -> SCNScene {
         let proposal = design ? room.plan.proposals.last : nil
         let ceiling = Double(max(2.2, min(room.plan.ceilingHeight, 8)))
         let own = cuts == nil ? Room3DBuilder.autoCuts(plan: room.plan, proposal: proposal?.placed(in: room.plan), ceiling: ceiling) : nil
         let scene = Room3DBuilder.scene(plan: room.plan, proposal: proposal, mode: .interior, walk: true, body: body,
                                         cuts: cuts ?? own, livedIn: design)
         if let own, !own.ceilingHoles.isEmpty { capWells(scene, plan: room.plan, cuts: own, ceiling: ceiling) }
+        if rich {
+            var plan = room.plan
+            let placed = proposal?.placed(in: plan)
+            plan.proposals = placed.map { [$0] } ?? []
+            StudioRealism.dress(scene.rootNode, room: StudioRoom(plan: plan, proposalID: placed?.id, turn: 0, shift: PlanPoint(x: 0, y: 0)), interior: false)
+        }
         return scene
     }
 
@@ -147,9 +171,10 @@ struct WalkPrebuilt {
     /// фасад и участок — всего дома (вышли на улицу — видно весь дом, из окна второго этажа — двор внизу).
     /// `prebuilt` — комнаты, собранные заранее не на главном потоке (`prebuild`).
     init(map: WalkMap, bodies: [WallBody]?, scannedVariant: Bool = true, house: WalkHouse? = nil, level: Int = 0,
-         setting: ObjectSetting = .demoHouse, prebuilt: WalkPrebuilt? = nil) {
+         setting: ObjectSetting = .demoHouse, prebuilt: WalkPrebuilt? = nil, look: SceneQuality? = nil) {
         self.map = map
         self.setting = setting
+        self.look = look
         hasDesign = map.rooms.contains { !$0.plan.proposals.isEmpty }
         // На улицу выходят только с первого этажа (через входную дверь); у квартиры улицы нет вовсе.
         let street = setting.kind.hasExterior && (house.map { $0.isGround(level) } ?? true)
@@ -158,21 +183,23 @@ struct WalkPrebuilt {
         let lift = house?.stack.elevation(level) ?? 0
         let cuts = house?.cuts(level: level) ?? [:]
         let categories = Self.roomBits(map)
+        roomReach = categories.reduce(0, |)
+        scene.rootNode.addChildNode(lampRoot)
         for (index, room) in map.rooms.enumerated() {
             let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil }
             let designScene = prebuilt.flatMap { $0.design.indices.contains(index) ? $0.design[index] : nil }
-                ?? Self.roomScene(room, body: body, cuts: cuts[index], design: true)
+                ?? Self.roomScene(room, body: body, cuts: cuts[index], design: true, rich: rich)
             let (group, light) = Self.group(designScene, keepLights: true)
             group.name = "room-\(index)"
             Self.confine(group, bit: categories[index])
             Self.confine(light, bit: categories[index])
             design.append(group); lights.append(light)
             scene.rootNode.addChildNode(group)
-            scene.rootNode.addChildNode(light)
+            lampRoot.addChildNode(light)
             light.isHidden = true
             if hasDesign && scannedVariant {
                 let asIsScene = prebuilt.flatMap { $0.asIs.indices.contains(index) ? $0.asIs[index] : nil }
-                    ?? Self.roomScene(room, body: body, cuts: cuts[index], design: false)
+                    ?? Self.roomScene(room, body: body, cuts: cuts[index], design: false, rich: rich)
                 let (asIs, _) = Self.group(asIsScene, keepLights: false)
                 asIs.name = "room-\(index)-asis"
                 Self.confine(asIs, bit: categories[index])
@@ -217,6 +244,8 @@ struct WalkPrebuilt {
         // Фонари улицы светят только улицу (`exteriorBit`): вечером свет у входа и под свесом не ложится на стены и пол
         // комнат сквозь фасад.
         if let exterior { Self.isolateStreetLamps(exterior) }
+        // Слитый в одну геометрию фасад откликается на все биты: свет комнат ложился бы на стены снаружи.
+        for node in exterior?.floors ?? [] { node.categoryBitMask &= ~(roomReach | Self.floorsBit) }
         // Секционные ворота гаража строит фасад, но изнутри они — стена гаража: их светят лампы гаража (без бита
         // комнаты вечером ворота были бы тёмными — только общий свет и зонд). Гараж — в 0,6 м от полотна внутрь
         // (локальная +z ворот — наружу); ручка снаружи (z > 0) — без бита.
@@ -231,12 +260,12 @@ struct WalkPrebuilt {
             }
         }
         if let backdrop {
-            // Квартира: под окнами первого этажа — двор на 1,2 м ниже пола; выше — только вид с высоты (фон).
-            if backdrop.groundPlane {
-                let yard = WalkWindowDressing.courtyard(map: map, drop: 1.2 + lift)
-                scene.rootNode.addChildNode(yard)
-                courtyard = yard
-            }
+            let b = map.bounds
+            let ring = WindowStreet(backdrop.view).ring(around: PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2))
+            // Улицу отражает и пол комнаты.
+            for card in ring.childNodes { card.categoryBitMask |= roomReach }
+            scene.rootNode.addChildNode(ring)
+            self.street = ring
             parapets = WalkWindowDressing.parapets(map: map)
             for node in parapets {
                 // Парапет стоит у окна внутри балкона — его светят лампы балкона (и только они).
@@ -271,8 +300,11 @@ struct WalkPrebuilt {
         sun.light?.shadowCascadeSplittingFactor = 0.35
         sun.eulerAngles = SCNVector3(-Float.pi / 3.2, Float.pi / 5, 0)
         // Дом: солнце — по участку (косой свет на входной фасад: видны облицовка, откосы, цоколь), одно для всех этажей.
-        // У квартиры солнце ставит вид с этажа (`WindowBackdrop`).
-        if backdrop == nil, let lightSite = site ?? house.flatMap({ $0.floors.first.flatMap { WalkSite(map: $0.map) } }) {
+        if let backdrop {
+            // У квартиры — с той стороны, куда смотрит больше окон, но не в лоб.
+            let s = backdrop.sunDirection
+            sun.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 0, -1), to: -simd_normalize(SIMD3<Float>(Float(s.x), Float(s.up), Float(s.y))))
+        } else if let lightSite = site ?? house.flatMap({ $0.floors.first.flatMap { WalkSite(map: $0.map) } }) {
             Self.aimSun(sun, site: lightSite)
         }
         scene.rootNode.addChildNode(sun)
@@ -287,6 +319,26 @@ struct WalkPrebuilt {
         bounce.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
         scene.rootNode.addChildNode(bounce)
         Self.markCeilings(scene.rootNode)
+        skylight.light = SCNLight()
+        skylight.light?.type = .ambient
+        skylight.light?.color = UIColor(red: 0.93, green: 0.97, blue: 1, alpha: 1)
+        skylight.light?.categoryBitMask = Self.exteriorBit
+        skylight.isHidden = true
+        scene.rootNode.addChildNode(skylight)
+        scene.rootNode.addChildNode(insideLight.root)
+        if site != nil {
+            func lights(_ room: WalkRoom) -> Bool { !room.plan.windows.isEmpty && RoomKind.fromScan(room.plan) != .garage }
+            for (room, bit) in zip(map.rooms, categories) where lights(room) { windowLamps.addChildNode(Self.windowLamp(room, floor: 0, bit: bit)) }
+            if let house {
+                for floor in house.floors where floor.level != level {
+                    let base = house.stack.offset(floor.level, from: level)
+                    for room in floor.map.rooms where lights(room) { windowLamps.addChildNode(Self.windowLamp(room, floor: base, bit: Self.floorsBit)) }
+                }
+                for shell in shells { shell.enumerateHierarchy { node, _ in node.categoryBitMask |= Self.floorsBit } }
+            }
+            windowLamps.isHidden = true
+            scene.rootNode.addChildNode(windowLamps)
+        }
 
         let cam = SCNCamera()
         cam.zNear = 0.05; cam.zFar = 300
@@ -294,11 +346,6 @@ struct WalkPrebuilt {
         cam.fieldOfView = 78
         cam.wantsHDR = true
         cam.wantsExposureAdaptation = false
-        cam.whitePoint = 1.6
-        cam.screenSpaceAmbientOcclusionIntensity = 0.45
-        cam.screenSpaceAmbientOcclusionRadius = 0.22
-        cam.vignettingIntensity = 0.12
-        cam.bloomIntensity = 0
         camera.camera = cam
         scene.rootNode.addChildNode(camera)
         buildBeacon()
@@ -346,7 +393,7 @@ struct WalkPrebuilt {
     }
 
     /// Вышли на улицу или вернулись: вечерний свет у входа горит только снаружи; днём на улице — свой свет
-    /// (небо и яркое солнце с полными тенями), в доме — ровный свет интерьера.
+    /// (небо и яркое солнце с полными тенями), в доме — свет комнаты.
     func setOutside(_ value: Bool) {
         isOutside = value
         exterior?.lamps.isHidden = !(evening && value)
@@ -399,16 +446,81 @@ struct WalkPrebuilt {
         }
     }
 
-    /// Свет сцены: день или вечер (`evening`), улица или дом. Снаружи днём — дневное небо (зенит, светлый горизонт,
-    /// отсвет травы) и солнце ×3 с полными тенями: контраст солнца и тени ~6:1, как в жизни (было ~1,6:1 — пасмурно
-    /// и плоско под синим небом). В доме — ровный зонд интерьера, споты и отражённый свет на потолок.
+    /// Всё, что меняется с часом и видом: улица за окном, абажуры, лампы мебели, тени под ней, свет и объектив.
+    private func restyle() {
+        if look != nil {
+            for group in design + scanned { style(group) }
+        }
+        if let street {
+            StudioRealism.shine(street, evening: evening, flat: !rich, soft: false)
+            // Вид из окна уже нарисован для этой квартиры — днём за окнами он.
+            street.isHidden = plateApplied && !evening
+        }
+        applyLighting(outside: isOutside)
+    }
+
+    private func style(_ group: SCNNode) {
+        StudioRealism.turn(group, evening: evening, flat: !rich)
+        StudioRealism.dim(group, to: rich ? (evening ? StudioTune.lampEvening : StudioTune.lampRoom) : .greatestFiniteMagnitude)
+        group.childNode(withName: StudioRealism.overlay, recursively: false)?.isHidden = !rich
+    }
+
+    /// Тело — при ровном свете и без накладок: эскизы для ИИ и всё, что берёт свет прогулки себе.
+    func flat<T>(_ body: () -> T) -> T {
+        guard rich else { return body() }
+        flattened = true
+        restyle()
+        defer {
+            flattened = false
+            restyle()
+        }
+        return body()
+    }
+
+    /// Свет сцены: в доме — от окон комнаты, где стоят, на улице и в эскизах — ровный.
     private func applyLighting(outside: Bool) {
+        let room = rich && !outside ? lit : nil, dusk = rich && outside && evening && backdrop == nil
+        lampRoot.isHidden = room != nil || dusk
+        windowLamps.isHidden = !dusk
+        insideLight.root.isHidden = room == nil
+        skylight.isHidden = room == nil || evening
+        if let room { roomLight(room) } else { evenLight(outside: outside, dusk: dusk) }
+        relit?()
+    }
+
+    private func roomLight(_ room: Int) {
+        let rooms = map.rooms.map { StudioRoom(plan: $0.plan, proposalID: after ? $0.plan.proposals.last?.id : nil, turn: 0, shift: PlanPoint(x: 0, y: 0)) }
+        insideLight.show(room, in: rooms, evening: evening, level: look ?? .full, reach: roomReach | Live360Viewer.overlayBit)
+        if let around = insideLight.around {
+            scene.lightingEnvironment.contents = around.image
+            scene.lightingEnvironment.intensity = around.gain
+        }
+        ambient.light?.intensity = CGFloat(StudioTune.ambient + insideLight.fill * 500)
+        ambient.light?.color = evening ? UIColor(red: 1, green: 0.9, blue: 0.79, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
+        bounce.light?.intensity = 0
+        skylight.light?.intensity = StudioTune.outdoors
+        sun.light?.intensity = evening ? 0 : StudioTune.sun
+        sun.light?.color = UIColor(red: 1, green: 0.965, blue: 0.9, alpha: 1)
+        sun.light?.shadowRadius = 2
+        sun.light?.shadowSampleCount = 16
+        // Открыт рендер 360° — объектив у него.
+        guard let lens = camera.camera, liveViewer?.holdsCamera != true else { return }
+        StudioLook.apply(look ?? .full, to: lens, eye: true)
+        lens.exposureOffset -= insideLight.glare
+    }
+
+    /// Снаружи днём — дневное небо (зенит, светлый горизонт, отсвет травы) и солнце с полными тенями. На экране (`airy`) небо
+    /// светит в тени щедро: фасад против солнца остаётся светлым, двор не чернеет. Эскизам для ИИ — прежний контраст ~6:1.
+    /// В доме — ровный зонд интерьера, споты и отражённый свет на потолок.
+    private func evenLight(outside: Bool, dusk: Bool) {
         let value = evening
-        let street = outside && backdrop == nil && !value
+        let street = outside && backdrop == nil && !value, airy = street && rich
         let probe: UIImage = street ? Self.outdoorProbe : Room3DBuilder.interiorProbe(evening: value)
         if (scene.lightingEnvironment.contents as? UIImage) !== probe { scene.lightingEnvironment.contents = probe }
-        scene.lightingEnvironment.intensity = street ? 0.45 : (value ? 0.2 : 0.9)
-        sun.light?.intensity = value ? 0 : (street ? 2200 : 650)
+        scene.lightingEnvironment.intensity = airy ? 1 : street ? 0.45 : dusk ? StudioTune.duskSky : (value ? 0.2 : 0.9)
+        if let lamps = exterior?.lamps { StudioRealism.share(lamps, dusk ? StudioTune.porch : 1) }
+        if dusk { StudioRealism.share(windowLamps, StudioTune.window) }
+        sun.light?.intensity = value ? 0 : airy ? 1700 : street ? 2200 : 650
         sun.light?.color = street ? UIColor(red: 1, green: 0.95, blue: 0.88, alpha: 1) : UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
         sun.light?.shadowRadius = street ? 2.5 : 4
         sun.light?.shadowSampleCount = street ? 16 : 8
@@ -417,11 +529,22 @@ struct WalkPrebuilt {
         // Отражённый свет на потолок: днём — от светлого пола и стен, вечером — тёплый от ламп.
         bounce.light?.intensity = value ? 110 : 420
         bounce.light?.color = value ? UIColor(red: 1, green: 0.86, blue: 0.68, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
-        if let lens = camera.camera {
-            lens.exposureOffset = value ? 0.1 : (street ? -0.7 : -0.2)
-            lens.screenSpaceAmbientOcclusionIntensity = street ? 0.7 : 0.45
-            lens.screenSpaceAmbientOcclusionRadius = street ? 0.9 : 0.22
-        }
+        guard let lens = camera.camera, liveViewer?.holdsCamera != true else { return }
+        lens.wantsHDR = true
+        lens.whitePoint = dusk ? StudioTune.duskWhite : airy ? StudioTune.white : 1.6
+        lens.exposureOffset = dusk ? StudioTune.dusk : value ? 0.1 : airy ? 0 : street ? -0.7 : -0.2
+        lens.saturation = airy ? 1.04 : 1
+        lens.contrast = airy ? 0.06 : 0
+        lens.vignettingIntensity = 0.12
+        lens.vignettingPower = 0
+        // Светильник и окно чуть светятся вокруг; слабый телефон рисует без этого и без теней в углах.
+        lens.bloomThreshold = 1
+        lens.bloomBlurRadius = 9
+        lens.bloomIntensity = (look ?? .plain) > .plain && !flattened ? 0.14 : 0
+        let shade = look == nil || look == .full || flattened
+        lens.screenSpaceAmbientOcclusionIntensity = !shade ? 0 : street ? 0.7 : 0.45
+        lens.screenSpaceAmbientOcclusionRadius = street ? 0.9 : 0.22
+        lens.screenSpaceAmbientOcclusionBias = 0.03
     }
 
     /// Дневное небо для света улицы (равнопромежуточная проекция): зенит синий, горизонт светлый, снизу — отсвет травы.
@@ -550,6 +673,21 @@ struct WalkPrebuilt {
         built.lamps.enumerateHierarchy { node, _ in node.light?.categoryBitMask = reach }
     }
 
+    /// Лампа комнаты для вида со двора: посередине, под потолком, гаснет к стенам соседей.
+    private static func windowLamp(_ room: WalkRoom, floor: Double, bit: Int) -> SCNNode {
+        let node = SCNNode(), light = SCNLight()
+        light.type = .omni
+        light.color = UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1)
+        light.intensity = 100 * CGFloat(min(1.6, max(0.6, (room.area / 16).squareRoot())))
+        light.attenuationStartDistance = 1
+        light.attenuationEndDistance = CGFloat(lampReach)
+        light.castsShadow = false
+        light.categoryBitMask = bit
+        node.light = light
+        node.position = SCNVector3(Float(room.label.x), Float(floor + min(2.3, room.plan.ceilingHeight - 0.5)), Float(room.label.y))
+        return node
+    }
+
     /// Узлы комнаты — ещё и в категорию `bit` (общий бит 0 и потолочный остаются: солнце, общий свет, отражённый свет
     /// и зонд — как были). Её светильники (споты и лампы мебели) светят только эту категорию и копии переходов 360°
     /// (у копий один бит `Live360Viewer.overlayBit`; их, как и раньше, светят лампы — там, где панорамы не видно).
@@ -561,6 +699,58 @@ struct WalkPrebuilt {
         }
     }
 
+    /// Перекрасили комнату: на место прежних стен, пола и мебели встаёт собранная заново. Светильники те же.
+    func refinish(_ room: Int, map: WalkMap, with built: SCNScene) {
+        guard design.indices.contains(room) else { return }
+        self.map = map
+        let (group, _) = Self.group(built, keepLights: false)
+        group.name = "room-\(room)"
+        Self.confine(group, bit: Self.roomBits(map)[room])
+        Self.sharpen(group)
+        Self.markCeilings(group)
+        group.isHidden = design[room].isHidden
+        if look != nil { style(group) }
+        scene.rootNode.replaceChildNode(design[room], with: group)
+        design[room] = group
+        if rich { applyLighting(outside: isOutside) }
+        liveViewer?.invalidate()
+    }
+
+    // MARK: Дом поверх настоящих стен
+
+    /// Копия комнат этажа для камеры: материалы и светильники те же самые, второй раз ничего не строится.
+    func home() -> SCNNode {
+        flat {
+            let root = SCNNode()
+            for (index, node) in design.enumerated() {
+                let copy = node.clone()
+                copy.isHidden = false
+                root.addChildNode(copy)
+                let lamps = lights[index].clone()
+                lamps.name = "lamps-\(index)"
+                root.addChildNode(lamps)
+            }
+            for lamp in [ambient, bounce, sun] { root.addChildNode(lamp.clone()) }
+            // Свет у копии свой: прогулка под ней живёт при своём.
+            root.enumerateHierarchy { node, _ in node.light = node.light?.copy() as? SCNLight }
+            return root
+        }
+    }
+
+    /// Свет в копии — там, где человек стоит.
+    func light(_ home: SCNNode, room: Int?) {
+        guard let room, lights.indices.contains(room) else { return }
+        activate(room: room)
+        for (index, group) in lights.enumerated() {
+            guard let copy = home.childNode(withName: "lamps-\(index)", recursively: false) else { continue }
+            copy.isHidden = group.isHidden
+            for (mine, theirs) in zip(group.childNodes, copy.childNodes) {
+                if theirs.isHidden != mine.isHidden { theirs.isHidden = mine.isHidden }
+                if let power = mine.light?.intensity, theirs.light?.intensity != power { theirs.light?.intensity = power }
+            }
+        }
+    }
+
     func setAfter(_ after: Bool) {
         guard hasDesign else { return }
         self.after = after
@@ -568,23 +758,23 @@ struct WalkPrebuilt {
             node.isHidden = !after
             if scanned.indices.contains(index) { scanned[index].isHidden = after }
         }
+        // Отражения и свет — по отделке, которая сейчас показана.
+        if rich { applyLighting(outside: isOutside) }
         // Копии 3D для переходов 360° — по тому, что сейчас показано.
         liveViewer?.invalidate()
     }
 
     func setEvening(_ value: Bool) {
         evening = value
-        if let backdrop {
-            // Квартира: вид с этажа за окнами, солнце — там же, где на панораме; днём, если вид уже нарисован ИИ
-            // (плашка 360°), за окнами — он.
-            WindowBackdrop.apply(backdrop, evening: value, to: scene, sun: sun)
-            if !value, plateApplied, let plateBackground { scene.background.contents = plateBackground }
-        } else {
+        if backdrop == nil {
             scene.background.contents = houseSky(evening: value)
+        } else if !value, plateApplied, let plateBackground {
+            scene.background.contents = plateBackground
+        } else {
+            // Выше щитов улицы — просто небо.
+            scene.background.contents = value ? UIColor(red: 0.02, green: 0.09, blue: 0.22, alpha: 1) : UIColor(red: 0.8, green: 0.86, blue: 0.92, alpha: 1)
         }
-        // Свет в комнатах — ровный нейтральный «зонд» интерьера (не небо: оно красило стены в синий и давало блики);
-        // на улице днём — свой (`applyLighting`).
-        applyLighting(outside: isOutside)
+        restyle()
         tuneLamps()
         for glow in exterior?.glow ?? [] { glow.emission.intensity = value ? 1.0 : 0.15 }
         exterior?.lamps.isHidden = !(value && isOutside)
@@ -637,6 +827,7 @@ struct WalkPrebuilt {
             }
         }
         tuneLamps()
+        if rich { applyLighting(outside: isOutside) }
     }
 
     func place(_ pose: WalkPose) { place(pose, node: camera) }
@@ -655,7 +846,44 @@ struct WalkPrebuilt {
         return lifted.interiorContextEnglish
     }
 
-    func place(_ pose: WalkPose, node: SCNNode) {
+    /// Показать видеоядру комнаты заранее, маленькими кадрами, пока висит «Строим 3D…»: картинки и краски комнаты оно готовит при
+    /// первом показе, и кадр замирал бы в каждой двери. Дольше `limit` секунд не ждём — остальное соберётся по пути.
+    /// У дома сначала двор: там свой свет, и первая же дверь наружу остановила бы картинку.
+    func rehearse(_ spots: [WalkPose], limit: Double = 2.5) async {
+        if rich, let site, !isOutside {
+            setOutside(true)
+            await rehearse([site.pose(.porch, map: map), site.pose(.facade, map: map)], turns: 1, limit: 1)
+            setOutside(false)
+        }
+        await rehearse(spots, turns: 4, limit: limit)
+    }
+
+    private func rehearse(_ spots: [WalkPose], turns: Int, limit: Double) async {
+        guard rich, let device, let lens = camera.camera?.copy() as? SCNCamera else { return }
+        // Квадратный кадр в четверть круга: четыре поворота — вся комната.
+        lens.projectionDirection = .vertical
+        lens.fieldOfView = 92
+        let eye = SCNNode(), renderer = SCNRenderer(device: device, options: nil)
+        eye.camera = lens
+        scene.rootNode.addChildNode(eye)
+        renderer.scene = scene
+        renderer.pointOfView = eye
+        let views = spots.flatMap { spot in (0..<turns).map { WalkPose(x: spot.x, y: spot.y, yaw: spot.yaw + Double($0) * .pi / 2, pitch: 0) } }
+        let input = HouseBuildBox(value: (eye: eye, renderer: renderer)), smoothing = StudioLook.smoothing(look ?? .full)
+        await Task.detached(priority: .userInitiated) {
+            let from = ProcessInfo.processInfo.systemUptime
+            for view in views where ProcessInfo.processInfo.systemUptime - from < limit {
+                Self.aim(input.value.eye, at: view)
+                SCNTransaction.flush()
+                _ = input.value.renderer.snapshot(atTime: 0, with: CGSize(width: 128, height: 128), antialiasingMode: smoothing)
+            }
+        }.value
+        eye.removeFromParentNode()
+    }
+
+    func place(_ pose: WalkPose, node: SCNNode) { Self.aim(node, at: pose) }
+
+    nonisolated private static func aim(_ node: SCNNode, at pose: WalkPose) {
         let eye = SIMD3<Float>(Float(pose.x), Float(WalkMap.eye), Float(pose.y))
         let look = SIMD3<Float>(Float(cos(pose.yaw) * cos(pose.pitch)), Float(sin(pose.pitch)), Float(sin(pose.yaw) * cos(pose.pitch)))
         node.simdPosition = eye
@@ -664,27 +892,33 @@ struct WalkPrebuilt {
 
     /// Кадр для фото‑тура: отдельная камера, 1536 × 1152, сглаживание 4×.
     func photoFrame(_ pose: WalkPose, room: Int, device: MTLDevice) -> UIImage {
-        let shooter = SCNNode()
-        shooter.camera = (camera.camera?.copy() as? SCNCamera) ?? SCNCamera()
-        // Кадр 4:3 — горизонтальный угол, как бы ни стоял объектив экрана (в портрете он вертикальный).
-        shooter.camera?.projectionDirection = .horizontal
-        shooter.camera?.fieldOfView = 74
-        scene.rootNode.addChildNode(shooter)
-        defer { shooter.removeFromParentNode() }
-        place(pose, node: shooter)
-        // Прогулка по рендеру — всегда по дизайну, даже если сейчас включено «Сейчас» (иначе в кадры попадали
-        // предметы из скана — «шкафы»).
-        let wasAfter = after
-        if !wasAfter { setAfter(true) }
-        defer { if !wasAfter { setAfter(false) } }
-        let previous = lit
-        activate(room: room)
-        let renderer = SCNRenderer(device: device, options: nil)
-        renderer.scene = scene
-        renderer.pointOfView = shooter
-        let image = withoutBeacon { renderer.snapshot(atTime: 0, with: CGSize(width: 2048, height: 1536), antialiasingMode: .multisampling4X) }
-        activate(room: previous)
-        return image
+        // Открыт просмотр 360° — снимаем комнату, а не стенки его куба.
+        Live360Viewer.liveScene(scene) {
+            // Прогулка по рендеру — всегда по дизайну, даже если сейчас включено «Сейчас» (иначе в кадры попадали
+            // предметы из скана — «шкафы»), и со светом комнаты, даже если человек вышел во двор.
+            let wasAfter = after, wasOutside = isOutside, previous = lit
+            if wasOutside { setOutside(false) }
+            if !wasAfter { setAfter(true) }
+            activate(room: room)
+            defer {
+                activate(room: previous)
+                if !wasAfter { setAfter(false) }
+                if wasOutside { setOutside(true) }
+            }
+            // Объектив — уже под свет этой комнаты.
+            let shooter = SCNNode()
+            shooter.camera = (camera.camera?.copy() as? SCNCamera) ?? SCNCamera()
+            // Кадр 4:3 — горизонтальный угол, как бы ни стоял объектив экрана (в портрете он вертикальный).
+            shooter.camera?.projectionDirection = .horizontal
+            shooter.camera?.fieldOfView = 74
+            scene.rootNode.addChildNode(shooter)
+            defer { shooter.removeFromParentNode() }
+            place(pose, node: shooter)
+            let renderer = SCNRenderer(device: device, options: nil)
+            renderer.scene = scene
+            renderer.pointOfView = shooter
+            return withoutBeacon { renderer.snapshot(atTime: 0, with: CGSize(width: 2048, height: 1536), antialiasingMode: .multisampling4X) }
+        }
     }
 
     /// Небо дома под солнце этой сцены: ореол — там, откуда светит `sun`.
@@ -903,12 +1137,11 @@ extension WalkthroughStage {
         }
     }
 
-    /// Всё, что видно на эскизе и в переходах 360°: комнаты (с дизайном и как сейчас), другие этажи, улица, двор,
-    /// парапеты и земля.
+    /// Всё, что видно на эскизе и в переходах 360°: комнаты (с дизайном и как сейчас), другие этажи, улица дома,
+    /// парапеты и земля. Щитов с видом у квартиры тут нет: за ними переход показывает даль с самого рендера.
     var sketchRoots: [SCNNode] {
         var roots = design + scanned + shells
         if let exterior { roots.append(exterior.root) }
-        if let courtyard { roots.append(courtyard) }
         roots += parapets
         if let ground { roots.append(ground) }
         return roots
@@ -921,41 +1154,45 @@ extension WalkthroughStage {
     /// у дома из комнаты — улица из кубов кольца на фасаде и земле и небо из них. Всё синхронно и возвращается.
     func withCaptureState<T>(room: Int?, eye: SIMD3<Float>?, keepEvening: Bool = false, _ body: () -> T) -> T {
         Live360Viewer.liveScene(scene) {
-            let wasAfter = after, wasEvening = evening, previous = lit, beaconHidden = beacon.isHidden
-            if !wasAfter { setAfter(true) }
-            if wasEvening, !keepEvening { setEvening(false) }
-            if let room { activate(room: room) }
-            beacon.isHidden = true
-            // Свет — по месту снимка: из комнаты — интерьер, с улицы — дневное небо и солнце (где бы ни стоял зритель).
-            let shotOutside = eye.map { map.room(at: PlanPoint(x: Double($0.x), y: Double($0.z))) == nil } ?? isOutside
-            let relit = shotOutside != isOutside
-            if relit { applyLighting(outside: shotOutside) }
-            var projection: Live360Projection?
-            var background: Any?
-            var swappedBackground = false
-            // Вечерний снимок (`keepEvening` при включённом вечере) — без дневной улицы из кубов: её неосвещённая
-            // проекция и дневное небо легли бы в сумеречный кадр.
-            if !(wasEvening && keepEvening), let eye, let device, !streetCubes.isEmpty,
-               map.room(at: PlanPoint(x: Double(eye.x), y: Double(eye.z))) != nil {
-                projection = Live360Projection.apply(streetCubes, near: eye, to: streetRoots + (ground.map { [$0] } ?? []), device: device,
-                                                     cache: projectionCache)
-                if !evening, let streetSky {
-                    background = scene.background.contents
-                    scene.background.contents = streetSky
-                    swappedBackground = true
-                }
-            }
-            defer {
-                projection?.restore()
-                if swappedBackground { scene.background.contents = background }
-                beacon.isHidden = beaconHidden
-                if relit { applyLighting(outside: isOutside) }
-                if let previous { activate(room: previous) }
-                if wasEvening, !keepEvening { setEvening(true) }
-                if !wasAfter { setAfter(false) }
-            }
-            return body()
+            flat { captureState(room: room, eye: eye, keepEvening: keepEvening, body) }
         }
+    }
+
+    private func captureState<T>(room: Int?, eye: SIMD3<Float>?, keepEvening: Bool, _ body: () -> T) -> T {
+        let wasAfter = after, wasEvening = evening, previous = lit, beaconHidden = beacon.isHidden
+        if !wasAfter { setAfter(true) }
+        if wasEvening, !keepEvening { setEvening(false) }
+        if let room { activate(room: room) }
+        beacon.isHidden = true
+        // Свет — по месту снимка: из комнаты — интерьер, с улицы — дневное небо и солнце (где бы ни стоял зритель).
+        let shotOutside = eye.map { map.room(at: PlanPoint(x: Double($0.x), y: Double($0.z))) == nil } ?? isOutside
+        let relit = shotOutside != isOutside
+        if relit { applyLighting(outside: shotOutside) }
+        var projection: Live360Projection?
+        var background: Any?
+        var swappedBackground = false
+        // Вечерний снимок (`keepEvening` при включённом вечере) — без дневной улицы из кубов: её неосвещённая
+        // проекция и дневное небо легли бы в сумеречный кадр.
+        if !(wasEvening && keepEvening), let eye, let device, !streetCubes.isEmpty,
+           map.room(at: PlanPoint(x: Double(eye.x), y: Double(eye.z))) != nil {
+            projection = Live360Projection.apply(streetCubes, near: eye, to: streetRoots + (ground.map { [$0] } ?? []), device: device,
+                                                 cache: projectionCache)
+            if !evening, let streetSky {
+                background = scene.background.contents
+                scene.background.contents = streetSky
+                swappedBackground = true
+            }
+        }
+        defer {
+            projection?.restore()
+            if swappedBackground { scene.background.contents = background }
+            beacon.isHidden = beaconHidden
+            if relit { applyLighting(outside: isOutside) }
+            if let previous { activate(room: previous) }
+            if wasEvening, !keepEvening { setEvening(true) }
+            if !wasAfter { setAfter(false) }
+        }
+        return body()
     }
 
     /// Зритель 360° сцены (один на сцену): копии для переходов — из всего, что видно на эскизе.
@@ -966,13 +1203,12 @@ extension WalkthroughStage {
         return made
     }
 
-    /// Квартира: нарисованный ИИ вид за окнами (плашка) — фоном сцены днём; двор‑макет под окнами больше не нужен.
+    /// Квартира: нарисованный ИИ вид за окнами (плашка) — фоном сцены днём, вместо снимка улицы.
     func applyPlate(_ cube: Live360Cube) async {
         guard backdrop != nil, let image = await Live360Backdrop.background(cube.pano) else { return }
         plateBackground = image
         plateFaces = cube.faces
         plateApplied = true
-        courtyard?.isHidden = true
         liveViewer?.invalidate()
         setEvening(evening)
     }
@@ -996,7 +1232,7 @@ extension WalkthroughStage {
         }.value
     }
 
-    /// Плашка вида из окна квартиры: шесть граней из глаза у окон, вся геометрия спрятана — только фон за окнами.
+    /// Плашка вида из окна квартиры: шесть граней из глаза у окон, вся геометрия спрятана — только улица за окнами.
     /// На главном потоке — только кадры SceneKit; эскиз из картинки (рёбра, яркость) — вне его.
     func plateSketches(rig: SketchRig, size: Int) async -> Live360Sketches? {
         guard backdrop != nil else { return nil }
@@ -1006,7 +1242,7 @@ extension WalkthroughStage {
             let cameras = (0..<6).map { Live360V2.faceCamera(eye: eye, face: $0, fov: Live360V2.faceFOV, template: template) }
             for node in cameras { scene.rootNode.addChildNode(node) }
             defer { cameras.forEach { $0.removeFromParentNode() } }
-            let hidden = scene.rootNode.childNodes.filter { $0.camera == nil }
+            let hidden = scene.rootNode.childNodes.filter { $0.camera == nil && $0 !== street }
             let square = CGSize(width: size, height: size)
             let exposure = rig.autoExposure(pointsOfView: Live360V2.sideFaces.map { cameras[$0] }, size: CGSize(width: 256, height: 256), hidden: hidden)
             var out: [UIImage] = []
@@ -1081,7 +1317,7 @@ extension WalkthroughStage {
 }
 
 @MainActor final class WalkthroughModel: ObservableObject {
-    let map: WalkMap
+    @Published private(set) var map: WalkMap
     let bodies: [WallBody]?
     let shots: [WalkShot]
     let poseState = WalkPoseState()
@@ -1116,6 +1352,21 @@ extension WalkthroughStage {
     @Published var paused = false
     /// Джойстик: x — вбок, y — вперёд (−1…1).
     var stick = CGVector.zero { didSet { if stick != .zero { stopTour(); glide = nil; tour360 = false } } }
+    /// Поворачивается телефон — поворачивается и взгляд.
+    @Published var gazeOn = WalkGazeSensor.wanted { didSet { WalkGazeSensor.wanted = gazeOn; if gazeOn { gaze.start() } else { gaze.stop() } } }
+    private let gaze = WalkGazeSensor()
+    /// Коснулись стены: полоса красок внизу. nil — закрыта.
+    @Published var painting: WalkPainting?
+    private var repaintJob: Task<Void, Never>?
+    /// Номер последней перекраски каждой комнаты: образцы листают быстро, собираем только ту, что выбрана.
+    private var repaints: [Int: Int] = [:]
+    /// «Гуляем вместе»: соединение с остальными; nil — гуляем одни.
+    @Published var company: WalkCompany? {
+        didSet {
+            company?.onRepaint = { [weak self] who, room, level, walls, floor in self?.tried(who, room: room, level: level, walls: walls, floor: floor) ?? false }
+            company?.replay(level: level)
+        }
+    }
     private var ticker: FrameTicker?
     private var tourTime = 0.0
     private var glide: (from: WalkPose, to: WalkPose, t: Double, duration: Double, jump: Bool)?
@@ -1145,7 +1396,9 @@ extension WalkthroughStage {
         let street = setting.kind.hasExterior && (house.map { $0.isGround(level) } ?? true)
         site = street ? WalkSite(map: map) : nil
         windowSpots = setting.kind.inBuilding ? WindowViews.spots(map: map) : []
-        shots = map.tour()
+        shots = map.showing { room in
+            room.area < 6 || RoomKind.keyword(room.name).map { [.bathroom, .hall, .warehouse, .garage].contains($0) } == true
+        }
         if let first = shots.first { poseState.pose = first.from }
     }
 
@@ -1176,28 +1429,34 @@ extension WalkthroughStage {
     private var windowGlide: WalkPose?
 
     func build() async {
+        closed = false
         // Этаж дома уже построен (вернулись по лестнице) — сразу идём дальше.
         guard stage == nil else { resume(); return }
         // Комнаты собираются не на главном потоке: экран прогулки выезжает сразу («Строим 3D…»), кнопка «Прогулка»
         // срабатывает с первого касания, анимация открытия не замирает.
-        let input = HouseBuildBox(value: (map: map, bodies: bodies, house: house, level: level))
+        let input = HouseBuildBox(value: (map: map, bodies: bodies, house: house, level: level)), look = StudioLook.start
         let prebuilt = await Task.detached(priority: .userInitiated) {
             let made = WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies,
-                                                 house: input.value.house, level: input.value.level)
+                                                 house: input.value.house, level: input.value.level, rich: look > .plain)
             // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда прогулка уже рисуется.
             SCNTransaction.flush()
             return HouseBuildBox(value: made)
         }.value.value
         // Закрыли, пока строилось, или сцену уже поставил другой вызов.
         guard stage == nil, !Task.isCancelled else { return }
-        let built = WalkthroughStage(map: map, bodies: bodies, house: house, level: level, setting: setting, prebuilt: prebuilt)
+        let built = WalkthroughStage(map: map, bodies: bodies, house: house, level: level, setting: setting, prebuilt: prebuilt, look: look)
         if startAtWindow, let spot = windowSpots.first {
             poseState.pose = spot.pose
             autoTour = false
         }
         built.place(poseState.pose)
         built.activate(room: map.room(at: poseState.pose.point) ?? shots.first?.room)
+        if evening { built.setEvening(true) }
+        if !after { built.setAfter(false) }
+        await built.rehearse(shots.map(\.from))
+        guard stage == nil, !Task.isCancelled else { return }
         stage = built
+        company?.replay(level: level)
         room = nil
         updateBeacon()
         resume()
@@ -1219,7 +1478,7 @@ extension WalkthroughStage {
             stage.place(pose)
             arrive(pose)
             // На этом этаже уже есть рендер 360° — сразу в ближайшую к приходу точку.
-            if !available360.isEmpty, !userLeft360 { enter360() }
+            if !available360.isEmpty, !userLeft360, !evening { enter360() }
         }
         if let caption { showCaption(caption) }
     }
@@ -1233,18 +1492,35 @@ extension WalkthroughStage {
         dark = 0
     }
 
+    /// Экран закрыт: запись, которая ещё сворачивается, прогулку заново не запустит.
+    private var closed = false
+
+    func close() {
+        closed = true
+        stop()
+    }
+
     func resume() {
+        guard !closed else { return }
         paused = false
         if ticker == nil { ticker = FrameTicker { [weak self] dt in self?.step(dt) } }
         ticker?.start()
+        if gazeOn { gaze.start() }
     }
 
-    func stop() { ticker?.stop(); ticker = nil }
+    func stop() { ticker?.stop(); ticker = nil; gaze.stop() }
 
     private func step(_ dt: Double) {
         guard let stage else { return }
-        if in360 { step360(dt); return }
+        company?.step(dt, me: poseState.pose, level: level, stage: stage)
+        let turn = gazeOn ? gaze.next() : nil
+        if in360 {
+            if let turn, !tour360 { look360(dx: turn.yaw / 0.0055, dy: -turn.pitch / 0.0045) }
+            step360(dt)
+            return
+        }
         var pose = poseState.pose
+        if let turn, !touring { turnHead(turn, &pose) }
         if touring, let frame = WalkMap.tourFrame(shots, at: tourTime) {
             tourTime += dt
             pose = frame.pose
@@ -1272,7 +1548,7 @@ extension WalkthroughStage {
             let next = site?.move(in: map, from: pose.point, by: d) ?? map.move(from: pose.point, by: d)
             walked += next.distance(to: pose.point)
             pose.x = next.x; pose.y = next.y
-        } else {
+        } else if turn == nil || touring {
             return
         }
         // Дом в несколько этажей: шаг на лестницу — подъём, в проём наверху — спуск.
@@ -1405,6 +1681,109 @@ extension WalkthroughStage {
         }
     }
 
+    /// Повернули телефон: и стоя на месте, и на ходу — путь перехода от этого не сбивается.
+    private func turnHead(_ turn: (yaw: Double, pitch: Double), _ pose: inout WalkPose) {
+        if var g = glide {
+            g.from.yaw += turn.yaw
+            g.to.yaw += turn.yaw
+            glide = g
+        }
+        pose.yaw += turn.yaw
+        pose.pitch = min(outside ? 0.85 : 0.6, max(-0.75, pose.pitch + turn.pitch))
+        turned += abs(turn.yaw)
+    }
+
+    /// Встать в точку и смотреть, куда просят: дверь открыта — пешком, стена на пути — с затемнением.
+    func walk(to pose: WalkPose) {
+        if in360 { leave360() }
+        stopTour()
+        let from = poseState.pose, distance = from.point.distance(to: pose.point)
+        let open = distance < 9 && map.clearPath(from.point, pose.point)
+        glide = (from, pose, 0, open ? max(0.7, distance / 1.8) : 0.8, !open)
+    }
+
+    /// Касание в 3D: пол — идём туда, дверь — в соседнюю комнату, стена — перекрасить её, ничего не закрывая.
+    func touch(_ hit: WalkTouch) {
+        let here = map.room(at: poseState.pose.point)
+        company?.point(at: hit, level: level)
+        if let here, hit.room == here || hit.room == nil, let next = map.passage(near: hit.point, from: here, reach: hit.kind == .floor ? 0.25 : 0.16) {
+            Haptics.tap()
+            painting = nil
+            walk(to: next.pose)
+            return
+        }
+        switch hit.kind {
+        case .floor:
+            Haptics.tap()
+            go(to: hit.point)
+        case .wall:
+            guard let room = hit.room else { return }
+            Haptics.tap()
+            // Стена видна через дверь — сначала зайти: перекрашивают ту комнату, где стоят.
+            if let here, room != here {
+                let c = map.rooms[room].label
+                if let next = map.neighbours(of: here).first(where: { $0.room == room }).flatMap({ map.passage(near: ($0.door.start + $0.door.end) * 0.5, from: here) }) { walk(to: next.pose) } else { go(to: c) }
+                return
+            }
+            guard after, !outside else { return }
+            withAnimation(.snappy) { painting = painting?.room == room ? nil : WalkPainting(room: room) }
+        case .thing:
+            break
+        }
+    }
+
+    // MARK: Перекрасить, не выходя
+
+    /// Отделка комнаты, какой она сейчас показана.
+    func design(of room: Int) -> DesignProposal? { map.rooms.indices.contains(room) ? map.rooms[room].plan.proposals.last : nil }
+
+    /// Новая отделка комнаты: 3D меняется на месте. Возвращает план с этой отделкой — его сохраняют.
+    func refinish(_ room: Int, _ change: (inout DesignProposal) -> Void) -> FloorPlan? {
+        guard map.rooms.indices.contains(room) else { return nil }
+        var plan = map.rooms[room].plan
+        if plan.proposals.isEmpty { plan.proposals = [WalkPainting.blank(for: plan)] }
+        change(&plan.proposals[plan.proposals.count - 1])
+        plan.proposals[plan.proposals.count - 1].editedAt = Date()
+        show(plan, room: room)
+        return plan
+    }
+
+    /// Другой участник примеряет отделку: видно у всех, в комнату хозяина она сама не записывается.
+    private func tried(_ who: String?, room: Int, level: Int, walls: DesignFinish, floor: DesignFinish) -> Bool {
+        guard stage != nil, level == self.level, map.rooms.indices.contains(room) else { return false }
+        _ = refinish(room) { design in
+            design.walls = walls
+            design.floor = floor
+        }
+        if let who { showCaption(String(format: "%@ примеряет: %@".tr, who, map.rooms[room].name.tr)) }
+        return true
+    }
+
+    /// Показать комнату с этим планом (новая отделка или «Отменить»).
+    func show(_ plan: FloorPlan, room: Int) {
+        map.refinish(room, plan: plan)
+        lookKey = Live360Store.key(rooms: map.rooms.map(\.plan))
+        tourKey = PhotoTourStore.key(map)
+        let before = repaintJob, turn = (repaints[room] ?? 0) + 1
+        repaints[room] = turn
+        let rich = (stage?.look ?? .plain) > .plain
+        let input = HouseBuildBox(value: (room: map.rooms[room], body: bodies.flatMap { $0.indices.contains(room) ? $0[room] : nil }, cuts: house?.cuts(level: level)[room]))
+        repaintJob = Task { [weak self] in
+            await before?.value
+            guard self?.repaints[room] == turn else { return }
+            let built = await Task.detached(priority: .userInitiated) {
+                let made = WalkthroughStage.roomScene(input.value.room, body: input.value.body, cuts: input.value.cuts, design: true, rich: rich)
+                SCNTransaction.flush()
+                return HouseBuildBox(value: made)
+            }.value.value
+            guard let self, let stage = self.stage, self.repaints[room] == turn else { return }
+            stage.refinish(room, map: self.map, with: built)
+            // Кадры 360° этой комнаты нарисованы с прежней отделкой: под новую — свои.
+            self.available360 = []
+            await self.load360(autoEnter: false)
+        }
+    }
+
     func look(dx: Double, dy: Double) {
         if in360 { look360(dx: dx, dy: dy); return }
         stopTour(); glide = nil
@@ -1483,6 +1862,10 @@ extension WalkthroughStage {
     /// «Сейчас»/«С дизайном» до входа в 360°: рендер 360° — всегда с дизайном (копии перехода — те же комнаты, что
     /// на фото), при выходе — как было.
     private var afterBefore360: Bool?
+    /// Что выбрал человек, даже если сейчас открыто фото 360°.
+    var chosenDesign: Bool { afterBefore360 ?? after }
+    /// Есть ли у этажа выбор «Сейчас» или «С дизайном».
+    var hasDesign: Bool { stage?.hasDesign ?? map.rooms.contains { !$0.plan.proposals.isEmpty } }
     private var forwardLatch = false
     private var dwell = 0.0
     private var tourOrder: [Int] = []
@@ -1567,12 +1950,12 @@ extension WalkthroughStage {
             shownGraph = old
             available360 = Set(old.points.map(\.id))
         }
-        guard has360, !in360, autoEnter, !userLeft360 else { return }
+        guard has360, !in360, autoEnter, !userLeft360, !evening else { return }
         enter360(tour: touring)
     }
 
     /// 360° выключили сами (переключатель «3D»): готовые точки рендера больше не забирают в 360°.
-    private var userLeft360 = false
+    var userLeft360 = false
 
     /// Запустили рендер 360° — его точки снова можно открывать сами.
     func allow360() { userLeft360 = false }
@@ -1741,6 +2124,8 @@ extension WalkthroughStage {
         let point = current360.flatMap { i in shownGraph.flatMap { $0.points.indices.contains(i) ? $0.points[i] : nil } }
         stage.viewer.setHotspots([])
         stage.viewer.exit()
+        // Пока смотрели рендер, могли выйти на улицу: объектив — под то место, где стоим.
+        stage.setOutside(outside)
         in360 = false
         current360 = nil
         dark = 0
@@ -2183,7 +2568,11 @@ struct WalkSceneView: UIViewRepresentable {
         @objc func tap(_ g: UITapGestureRecognizer) {
             // Идёт авто‑прогулка — любое касание её останавливает.
             if model.touring || model.tour360 { Haptics.tap(); model.stopTour(); return }
-            guard model.in360, let view = g.view as? SCNView else { return }
+            guard let view = g.view as? SCNView else { return }
+            guard model.in360 else {
+                if let hit = WalkTouch.find(in: view, at: g.location(in: view)) { model.touch(hit) }
+                return
+            }
             let hits = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.all.rawValue,
                                                                     .categoryBitMask: Live360Viewer.overlayBit])
             for hit in hits {
@@ -2218,6 +2607,7 @@ struct WalkSceneView: UIViewRepresentable {
         let single = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
         single.require(toFail: tap)
         view.addGestureRecognizer(single)
+        view.watchQuality()
         return view
     }
     func updateUIView(_ view: SCNView, context: Context) {
@@ -2230,6 +2620,15 @@ struct WalkSceneView: UIViewRepresentable {
 final class WalkSCNView: SCNView {
     weak var stage: WalkthroughStage?
     private var fitted = CGSize.zero
+    private var quality: WalkQuality?
+
+    /// Свечение ламп и тени в углах — у всех сразу; не успевает — картинка сама становится проще.
+    func watchQuality() {
+        guard let stage else { return }
+        let watch = WalkQuality(stage)
+        quality = watch
+        delegate = watch
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -2347,6 +2746,11 @@ struct WalkthroughView: View {
     @State private var paying: WalkPaid?
     /// «Прогулка ссылкой» — для клиента, в браузере.
     @State private var linking = false
+    /// «Гулять вместе»: лист приглашения.
+    @State private var inviting = false
+    /// «На месте»: дом поверх настоящих стен.
+    @State private var bare: BareRoom?
+    private struct BareRoom: Identifiable { let room: Int; var id: Int { room } }
     /// Цены и сроки (считаются по файлам на диске — не на каждом кадре прогулки): фото 360° комнат, улицы, ролик.
     @State private var prices: (rooms: WalkPrice, street: WalkPrice, film: WalkPrice) = (WalkPrice(), WalkPrice(), WalkPrice())
     /// «Виды прогулки» — три способа: что каждый даёт, цена и время, кнопка включить.
@@ -2361,6 +2765,8 @@ struct WalkthroughView: View {
     static var startCine = false
     /// Для снимков экрана: открыть вечером («…-evening») — проверить контраст кнопок на тёмной сцене.
     static var startEvening = false
+    /// Для снимков экрана: сразу с красками стены («walk-apartment-paint»).
+    static var startPainting = false
     /// Кадры поверх прогулки; `notice` — пояснение над кадрами (видео не собралось — что это и что дальше).
     struct PhotoTourCover: Identifiable { let id = UUID(); let frames: [PhotoTourFrame]; var notice: String? = nil }
     struct CineCover: Identifiable { let id = UUID(); let video: URL; let track: CineTrack?; let frames: [PhotoTourFrame] }
@@ -2432,8 +2838,8 @@ struct WalkthroughView: View {
 
     /// Вернуться к этой прогулке с плашки задач (экран свернули, задача дорисовалась).
     private var reopen: @MainActor () -> Void {
-        let map = model.map, bodies = model.bodies, title = title
-        return { TaskCenter.shared.presented = .walk(map: map, bodies: bodies, title: title) }
+        let map = model.map, bodies = model.bodies, level = model.level, house = model.house?.with(map, on: level), title = title
+        return { TaskCenter.shared.presented = .walk(map: map, bodies: bodies, house: house, level: level, title: title) }
     }
 
     var body: some View {
@@ -2461,6 +2867,8 @@ struct WalkthroughView: View {
             }
         }
         .statusBarHidden()
+        // Голос, ссылка и уведомление не закроют прогулку посреди записи: ролик снимается минуты.
+        .holdsScreen(exporting != nil)
         .task {
             PhotoTourStore.adoptLegacy(model.map)
             let key = PhotoTourStore.key(model.map)
@@ -2494,11 +2902,17 @@ struct WalkthroughView: View {
                 Self.startEvening = false
                 model.evening = true
             }
+            if Self.startPainting {
+                Self.startPainting = false
+                model.stopTour()
+                model.painting = WalkPainting(room: model.map.room(at: model.poseState.pose.point) ?? 0)
+            }
             // «Фото 360°» из студии: сразу виды прогулки с ценой, а не просто комната.
             if StudioWalkWish.takeWays() { showWays = true }
         }
         .onDisappear {
-            model.stop()
+            exportTask?.cancel()
+            model.close()
             if let stage = model.stage, CineWalkPipeline.liveStage === stage { CineWalkPipeline.liveStage = nil }
         }
         // Фото 360° уже на экране; пока смотрят 3D, о готовом скажет плашка (запустили отсюда — оно откроется само).
@@ -2512,6 +2926,12 @@ struct WalkthroughView: View {
         }
         .sheet(isPresented: $linking) {
             WalkLinkSheet(source: .place(model.map, bodies: model.bodies, setting: model.setting), title: title)
+        }
+        .sheet(isPresented: $inviting) {
+            WalkTogetherSheet(invite: { invitation() }) { company in model.company = company }
+        }
+        .fullScreenCover(item: $bare, onDismiss: { model.resume() }) { item in
+            if let stage = model.stage { WalkBareView(stage: stage, room: item.room, title: title) }
         }
         .sheet(item: $paying) { kind in
             WalkPaySheet(kind: kind, price: price(of: kind), withStreet: model.site != nil && !prices.street.ready, demo: isDemo) { pay(kind) }
@@ -2680,8 +3100,8 @@ struct WalkthroughView: View {
         note = nil
         let total = max(1, CineWalkPipeline.keyframes(for: model.map).count)
         cineStatus = CineWalkPipeline.Status(done: 0, total: total, title: "")
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { cineStatus = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        ScreenAwake.hold("walkthrough")
+        defer { cineStatus = nil; ScreenAwake.release("walkthrough") }
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [], place: title,
                                   expected: RenderSpeed.walkSeconds(frames: total, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
@@ -2762,22 +3182,16 @@ struct WalkthroughView: View {
                                     points: model.in360 ? model.points360 : [])
                         .frame(width: 132, height: 132 * min(1.2, max(0.55, mapAspect)))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        // Метка «План» — видно, что мини‑план нажимается и открывает большой план.
-                        .overlay(alignment: .bottom) {
-                            Label("План", systemImage: "arrow.up.left.and.arrow.down.right")
-                                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                                .lineLimit(1).fixedSize()
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .glassSurface(in: MaketPlate())
-                                .opacity(0.92)
-                                .padding(.bottom, 6)
-                        }
-                        // Пример «Дом в соснах»: платные рендеры нарисуют его, а не ваш дом.
-                        .overlay(alignment: .topLeading) {
-                            if isDemo { DemoBadge().padding(6) }
+                        // Значок в углу — видно, что мини‑план нажимается и открывает большой план.
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .frame(width: 26, height: 26).glassSurface(in: Circle())
+                                .padding(4)
                         }
                         .padding(5)
                         .glassCard(radius: 19)
+                        // Пример «Дом в соснах»: платные рендеры нарисуют его, а не ваш дом.
+                        .overlay(alignment: .bottom) { if isDemo { DemoBadge().fixedSize().alignmentGuide(.bottom) { $0[.top] - 6 } } }
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 .accessibilityLabel("План: нажмите, чтобы открыть и перейти в любую точку")
@@ -2796,7 +3210,7 @@ struct WalkthroughView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
                 VStack(spacing: 10) {
-                    CircleGlassButton("xmark", label: "Закрыть", tone: glassTone) { model.stop(); dismiss() }
+                    CircleGlassButton("xmark", label: "Закрыть", tone: glassTone) { model.company?.leave(); model.stop(); dismiss() }
                     CircleGlassButton("questionmark", label: "Как пользоваться", tone: glassTone) { showHelp = true }
                     // Место шара Ники: сам он — в своём окне.
                     NikaOrbSlot(size: 48)
@@ -2806,6 +3220,10 @@ struct WalkthroughView: View {
             .padding(.horizontal, 16).padding(.top, 8)
             // Ника стала плашкой — встаёт под верхним рядом, остальное опускается под неё.
             NikaRoom().padding(.horizontal, 12)
+            if let company = model.company {
+                WalkCompanyBar(company: company, tone: glassTone) { company.leave(); withAnimation { model.company = nil } }
+                    .padding(.horizontal, 16).padding(.top, 10)
+            }
             // Подсказчик: авто‑прогулка идёт — как взять управление; дальше — маршрут «изнутри — наружу» по шагам.
             if model.tour360 {
                 Label("Авто‑прогулка. Коснитесь экрана — и смотрите сами.", systemImage: "play.circle.fill")
@@ -2870,6 +3288,7 @@ struct WalkthroughView: View {
             } else if cineStatus == nil, cine.progress == nil, let id = runningCineID {
                 TaskProgressBar(id: id).padding(.horizontal, 16).padding(.bottom, 8)
             }
+            if let painting = model.painting { WalkPaintStrip(model: model, painting: painting).transition(.move(edge: .bottom).combined(with: .opacity)) } else {
             VStack(alignment: .leading, spacing: 10) {
                 if bigText, !controlsAway { tourPill.transition(.opacity) }
                 HStack(alignment: .bottom) {
@@ -2891,6 +3310,7 @@ struct WalkthroughView: View {
             bottomBar
                 .opacity(controlsAway ? 0 : 1).allowsHitTesting(!controlsAway)
                 .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
+            }
         }
         .animation(.easeInOut(duration: 0.3), value: model.touring)
         .animation(.easeInOut(duration: 0.3), value: model.guideOn)
@@ -2968,7 +3388,7 @@ struct WalkthroughView: View {
             }
             .padding(.bottom, 10)
         } else {
-            Text("Ведите пальцем — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
+            Text("Коснитесь пола — пойдём туда, двери — в другую комнату, стены — перекрасить её.")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tone: glassTone)
@@ -2980,7 +3400,7 @@ struct WalkthroughView: View {
     /// (общая подсказка управления в этих вариантах экрана не показывается).
     @ViewBuilder private var controlsHint: some View {
         if !joystickUsed, !model.touring, !model.tour360 {
-            Text("Ведите пальцем — смотреть, джойстик — идти")
+            Text("Коснитесь пола — пойдём туда, двери — в другую комнату, стены — перекрасить её.")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(model.hudInk).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12).padding(.vertical, 7)
@@ -3000,7 +3420,10 @@ struct WalkthroughView: View {
                       onOpen360: { pendingWay = { withAnimation { model.set360(true) } } },
                       onRooms360: { pendingWay = { openRooms360() } },
                       onStreet360: { pendingWay = { openStreet360() } },
-                      onVideo: { pendingWay = { openCine() } })
+                      onVideo: { pendingWay = { openCine() } },
+                      gaze: Binding(get: { model.gazeOn }, set: { model.gazeOn = $0 }),
+                      onBare: isDemo || model.map.rooms.isEmpty ? nil : { pendingWay = { openBare() } },
+                      onTogether: model.company == nil ? { pendingWay = { model.stopTour(); inviting = true } } : nil)
     }
 
     /// Фото 360° комнат из листа: стоим на улице — сначала в дом, затем лист с ценой.
@@ -3015,6 +3438,23 @@ struct WalkthroughView: View {
         if !model.outside { model.travel(to: .facade) }
         refreshPrices()
         paying = .street
+    }
+
+    /// Дом поверх настоящих стен — с комнаты, где сейчас стоим.
+    private func openBare() {
+        model.halt()
+        model.painting = nil
+        model.after = true
+        model.paused = true
+        bare = BareRoom(room: model.map.room(at: model.poseState.pose.point) ?? model.room ?? 0)
+    }
+
+    /// Дом для гостей: все этажи, как они сейчас показаны.
+    private func invitation() -> WalkInvite {
+        var floors = model.house.map { house in house.floors.map { (level: $0.level, map: $0.map) } } ?? [(level: model.level, map: model.map)]
+        // Этот этаж — с отделкой, которую поменяли прямо в прогулке.
+        if let index = floors.firstIndex(where: { $0.level == model.level }) { floors[index].map = model.map }
+        return WalkInvite.pack(floors, title: title, level: model.level, house: model.setting.kind.hasExterior)
     }
 
     /// Комната без дизайна — на её шаг «Дизайн»: прогулка закроется сама.
@@ -3045,7 +3485,10 @@ struct WalkthroughView: View {
     /// в названии раздела и пункта.
     private var shootMenu: some View {
         Menu {
-            Section("Для клиента — бесплатно") {
+            Section("Показать близким — бесплатно") {
+                if model.company == nil {
+                    Button { model.stopTour(); inviting = true } label: { Label("Гулять вместе, каждый со своего телефона", systemImage: "person.2") }
+                }
                 Button { model.stopTour(); linking = true } label: { Label("Отправить ссылкой — откроется в браузере, 60 дней", systemImage: "link") }
             }
             Section("Рисует ИИ — как на фото") {
@@ -3533,22 +3976,31 @@ struct WalkthroughView: View {
     /// Фото текущего вида в 4K: тот же 3D, отрисованный на iPhone в 3840 × 2160 со сглаживанием 4×.
     private func photo4K(vertical: Bool) {
         guard let stage = model.stage, let device = MTLCreateSystemDefaultDevice() else { return }
-        let renderer = SCNRenderer(device: device, options: nil)
-        renderer.scene = stage.scene
-        renderer.pointOfView = stage.camera
-        let size = vertical ? CGSize(width: 2160, height: 3840) : CGSize(width: 3840, height: 2160)
-        // Объектив — под кадр, а не под экран: горизонтальное фото из портрета иначе вышло бы на 121° по ширине.
-        let image = stage.withLens(portrait: vertical) {
-            stage.withoutBeacon { renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X) }
-        }
-        let safe = title.replacingOccurrences(of: "/", with: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — 4K.jpg")
-        guard let data = image.jpegData(compressionQuality: 0.93), (try? data.write(to: url)) != nil else { note = "Не получилось сохранить фото."; return }
-        Haptics.success()
-        store.track("walkthrough_photo4k")
-        // Фото — в «Мои файлы» и сразу в «Фото» (раньше — только окно «Поделиться» и временная папка).
-        MyFiles.add(image, to: .photos, title: title)
+        let safe = title.replacingOccurrences(of: "/", with: "-"), title = title
+        note = "Сохраняем…".tr
         Task {
+            // Снимок 4K занимает главный поток — сначала показываем, что он пошёл.
+            try? await Task.sleep(for: .milliseconds(60))
+            let renderer = SCNRenderer(device: device, options: nil)
+            renderer.scene = stage.scene
+            renderer.pointOfView = stage.camera
+            let size = vertical ? CGSize(width: 2160, height: 3840) : CGSize(width: 3840, height: 2160)
+            // Объектив — под кадр, а не под экран: горизонтальное фото из портрета иначе вышло бы на 121° по ширине.
+            let image = stage.withLens(portrait: vertical) {
+                stage.withoutBeacon { renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X) }
+            }
+            let input = HouseBuildBox(value: image)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — 4K.jpg")
+            // Фото — в «Мои файлы» и сразу в «Фото».
+            let saved = await Task.detached(priority: .userInitiated) { () -> Bool in
+                guard let data = input.value.jpegData(compressionQuality: 0.93), (try? data.write(to: url)) != nil else { return false }
+                MyFiles.add(file: url, to: .photos, title: title)
+                return true
+            }.value
+            guard saved else { note = "Не получилось сохранить фото."; return }
+            note = nil
+            Haptics.success()
+            store.track("walkthrough_photo4k")
             if await MediaSaver.save(images: [image]) {
                 UndoCenter.shared.saved("Сохранено в «Фото» и в «Фото и файлы».") { video = SharedFile(url: url) }
             } else {
@@ -3571,10 +4023,10 @@ struct WalkthroughView: View {
         model.paused = true
         exporting = 0
         // Съёмка идёт минуты: погасший экран обрывает запись видео.
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { exporting = nil; model.resume(); UIApplication.shared.isIdleTimerDisabled = false }
+        ScreenAwake.hold("walkthrough")
+        defer { exporting = nil; model.resume(); ScreenAwake.release("walkthrough") }
         do {
-            let url = try await WalkthroughVideo.render(map: model.map, bodies: model.bodies, shots: model.shots, after: model.after, evening: model.evening,
+            let url = try await WalkthroughVideo.render(map: model.map, bodies: model.bodies, house: model.house, level: model.level, shots: model.shots, after: model.after, evening: model.evening,
                                                         vertical: vertical, uhd: uhd, title: title, setting: model.setting) { exporting = $0 }
             Haptics.success()
             store.track("walkthrough_video")
@@ -3648,13 +4100,23 @@ enum WalkthroughVideo {
 
     /// Кадр за кадром: 3D, мини‑карта, подпись комнаты, знак приложения; переходы между комнатами — затемнением.
     /// `uhd` — 4K (3840 × 2160 или 2160 × 3840), иначе Full HD.
-    @MainActor static func render(map: WalkMap, bodies: [WallBody]?, shots: [WalkShot], after: Bool, evening: Bool, vertical: Bool, uhd: Bool = true, title: String,
+    @MainActor static func render(map: WalkMap, bodies: [WallBody]?, house: WalkHouse? = nil, level: Int = 0, shots: [WalkShot], after: Bool, evening: Bool,
+                                  vertical: Bool, uhd: Bool = true, title: String,
                                   setting: ObjectSetting = .demoHouse, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.gpu }
         let long: CGFloat = uhd ? 3840 : 1920, short: CGFloat = uhd ? 2160 : 1080
         let size = vertical ? CGSize(width: short, height: long) : CGSize(width: long, height: short)
         let fps = 30
-        let stage = WalkthroughStage(map: map, bodies: bodies, setting: setting)
+        // Дом собирается в фоне: ход записи виден сразу.
+        let source = HouseBuildBox(value: (map: map, bodies: bodies, house: house, level: level))
+        let prebuilt = await Task.detached(priority: .userInitiated) {
+            let made = WalkthroughStage.prebuild(map: source.value.map, bodies: source.value.bodies, house: source.value.house, level: source.value.level, rich: true)
+            SCNTransaction.flush()
+            return HouseBuildBox(value: made)
+        }.value.value
+        try Task.checkCancellation()
+        // Отражения в полу и тени в углах в 4K удвоили бы ожидание.
+        let stage = WalkthroughStage(map: map, bodies: bodies, house: house, level: level, setting: setting, prebuilt: prebuilt, look: uhd ? .light : .full)
         stage.setAfter(after)
         stage.setEvening(evening)
         stage.camera.camera?.projectionDirection = .horizontal
@@ -3664,8 +4126,10 @@ enum WalkthroughVideo {
         renderer.pointOfView = stage.camera
 
         let safe = title.replacingOccurrences(of: "/", with: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \("прогулка".tr)\(uhd ? " 4K" : "")\(vertical ? " 9x16" : "").mp4")
-        try? FileManager.default.removeItem(at: url)
+        // У каждой записи своя папка: прерванная не сотрёт файл той, что начали следом.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walk-" + UUID().uuidString.prefix(8), isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("\(safe) — \("прогулка".tr)\(uhd ? " 4K" : "")\(vertical ? " 9x16" : "").mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -3692,7 +4156,7 @@ enum WalkthroughVideo {
             // «Отмена» на экране ожидания: бросаем запись и убираем недописанный файл.
             if Task.isCancelled {
                 writer.cancelWriting()
-                try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: folder)
                 throw CancellationError()
             }
             if f.shot != shown { shown = f.shot; captionStart = t }

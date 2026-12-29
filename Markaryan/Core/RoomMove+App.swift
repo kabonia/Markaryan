@@ -58,6 +58,7 @@ extension AppStore {
         DataLedger.move(files, to: target)
         EngineeringSettings.hand(room: planID, from: source, to: target)
         store(from, to, spare: move.spareFiles)
+        LiveHouseStore.hand(from: from, to: to)
         // Закупка — после объектов: снимок объекта может нести с собой и прежний список.
         return MovedRoom(move: move, files: files, shopping: everything ? handOverShopping(planID, from: source, to: to) : nil)
     }
@@ -70,6 +71,7 @@ extension AppStore {
         DataLedger.move(moved.files, to: move.source)
         EngineeringSettings.hand(room: move.room, from: move.target, to: move.source)
         store(from, to, spare: spare)
+        LiveHouseStore.hand(from: from, to: to)
         guard let shopping = moved.shopping else { return }
         let lists = ShoppingListStore(), a = move.source.uuidString, b = move.target.uuidString
         if lists.load(a) == shopping.after.from, lists.load(b) == shopping.after.to {
@@ -91,7 +93,9 @@ extension AppStore {
 
     /// Оба объекта — разом: сначала открытый, чтобы напоминания собрались уже по обоим. Лишние копии фото стираем.
     private func store(_ from: ProjectWorkspace, _ to: ProjectWorkspace, spare: [String]) {
-        for workspace in [from, to].sorted(by: { a, _ in a.id == activeProjectID }) { replaceWorkspace(workspace) }
+        for workspace in [from, to].sorted(by: { a, _ in a.id == activeProjectID }) { replaceWorkspace(workspace, own: true) }
+        guard !spare.isEmpty else { return }
+        // Стирать фото можно, только когда объекты без него уже на диске; иначе хватит плановой записи — одной на все комнаты.
         flush()
         for file in spare { UserDataPaths.paths(.projectPhoto, key: file).forEach { try? FileManager.default.removeItem(at: $0) } }
     }

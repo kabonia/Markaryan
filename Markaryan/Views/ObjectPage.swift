@@ -14,9 +14,11 @@ struct ObjectPage: View {
     @State private var deleting: ProjectWorkspace?
     @State private var file: SmetaProBackup.Export?
     @State private var packing = false
+    /// Сколько фото и сканов не поместилось в файл.
+    @State private var left = 0
     @FocusState private var typing: Bool
 
-    private var object: ProjectWorkspace? { store.workspaceSnapshot(id) }
+    private var object: ProjectWorkspace? { store.projectWorkspaces.first { $0.id == id } }
 
     var body: some View {
         Group {
@@ -54,6 +56,7 @@ struct ObjectPage: View {
                 .padding(.horizontal, 16).frame(minHeight: 54).fieldSurface()
                 .contentShape(Rectangle()).onTapGesture { typing = true }
                 tiles
+                if left > 0 { Text(String(format: "Не поместилось файлов: %lld — они остались на этом iPhone.".tr, left)).captionStyle() }
                 rows(object)
                 Button { Haptics.tap(); deleting = object } label: {
                     Text("Удалить объект").font(.headline).foregroundStyle(Theme.danger)
@@ -109,7 +112,6 @@ struct ObjectPage: View {
     private func copy(asTemplate: Bool) {
         _ = store.duplicateObject(id, asTemplate: asTemplate)
         Haptics.success()
-        UndoCenter.shared.saved("Копия — в списке объектов".tr)
     }
 
     private func pack() async {
@@ -120,6 +122,7 @@ struct ObjectPage: View {
         defer { packing = false }
         do {
             file = try await store.exportBackup(id)
+            left = file?.skipped ?? 0
         } catch {
             Haptics.warning()
             UndoCenter.shared.saved((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
@@ -167,7 +170,7 @@ struct ObjectTrashView: View {
                     .padding(.leading, 4)
                 }
                 MaketActionGroup {
-                    MaketActionRow(symbol: "star", title: "Оплаченные рендеры и файлы", detail: "останутся и после удаления") { open(.creditsHistory) }
+                    MaketActionRow(symbol: "star", title: "На что ушли кредиты", detail: "оплаченное останется и после удаления") { open(.creditsHistory) }
                 }
             }
             .padding(20)
@@ -244,7 +247,11 @@ struct ObjectTrashView: View {
     private func restore(_ object: ProjectWorkspace) {
         Haptics.success()
         withAnimation(.snappy) { archive.restore(object.id) }
-        UndoCenter.shared.saved(String(format: "«%@» снова в списке".tr, object.displayName))
+        guard ObjectSync.takeClosed(object.id) else { return UndoCenter.shared.saved(String(format: "«%@» снова в списке".tr, object.displayName)) }
+        UndoCenter.shared.saved("Объект снова у вас. Другим откройте его заново", button: "Пригласить") { [store] in
+            store.selectProject(object.id)
+            AppNavigator.shared.go(.whoSees)
+        }
     }
 
     private func erase() {
@@ -271,7 +278,7 @@ struct HoldButton: View {
     var body: some View {
         let shape = Capsule()
         Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-            .multilineTextAlignment(.center).padding(.horizontal, 20)
+            .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 58)
             .background {
                 GeometryReader { box in

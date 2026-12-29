@@ -368,6 +368,8 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
     var modelBox: (() -> M.Box?)?
     /// «Снаружи»: глаз не заходит в стены модели.
     var keepOutside = false
+    /// Что щипок считает моделью (категории узлов): деревья вокруг дома — нет.
+    var touchMask = -1
     /// Наклон, градусы (над горизонтом).
     var pitchRange: ClosedRange<Double> = 5...89
     /// Модель чуть выше середины кадра (внизу — панели): доля радиуса.
@@ -725,7 +727,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
     /// Точка сцены под пальцем: модель, иначе пол на высоте цели, иначе глубина цели.
     private func scenePoint(at point: CGPoint, orbit o: M.Orbit) -> M.V3 {
         if let view {
-            let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .ignoreHiddenNodes: true])
+            let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .ignoreHiddenNodes: true, .categoryBitMask: touchMask])
             if let hit = hits.first {
                 let w = hit.worldCoordinates
                 let p = M.V3(Double(w.x), Double(w.y), Double(w.z))
@@ -989,6 +991,8 @@ private struct StudioNavButton: View {
     @State private var pressed = false
     @State private var holding = false
     @State private var pending: Task<Void, Never>?
+    /// Палец на кнопке. Гаснет и тогда, когда жест перебила система (прокрутка листа, звонок) и `onEnded` не пришёл.
+    @GestureState private var held = false
 
     private static let size = CGSize(width: 50, height: 48)
 
@@ -1003,9 +1007,11 @@ private struct StudioNavButton: View {
             .animation(.easeOut(duration: 0.12), value: pressed)
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($held) { _, on, _ in on = true }
                     .onChanged { _ in if !pressed { press() } }
                     .onEnded { value in release(inside: CGRect(origin: .zero, size: Self.size).insetBy(dx: -14, dy: -14).contains(value.location)) }
             )
+            .onChange(of: held) { _, on in if !on { DispatchQueue.main.async { if pressed { release(inside: false) } } } }
             .onDisappear { if holding { rig.endHold() }; pending?.cancel() }
             .accessibilityElement()
             .accessibilityLabel(Text(label.tr))

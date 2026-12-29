@@ -301,4 +301,22 @@ var renamed = handle
 renamed.name = "Пётр Иванов"
 check(ContactChange(old: handle, new: renamed).concerns(contact: nil, phone: nil, telegram: "@petr"), "без номера — по Telegram")
 
+// MARK: «Скажите, что сломалось»
+check(Trouble.find("Под раковиной капает вода")?.trade == .plumber && Trouble.find("Под раковиной капает вода")?.urgent == true, "течёт — сантехник, и сначала вода")
+check(Trouble.find("искрит розетка")?.trade == .electrician && Trouble.find("искрит розетка")?.first.contains("автомат") == true, "искрит — электрик")
+check(Trouble.find("Розетка не работает")?.urgent == false, "не работает — не срочно")
+check(Trouble.find("пахнет газом")?.first.contains("104") == true, "газ — служба, а не мастер")
+check(Trouble.find("батарея холодная")?.trade == .heating && Trouble.find("дверь не закрывается")?.trade == .doors, "батарея и дверь")
+check(Trouble.find("the sink is leaking")?.trade == .plumber && Trouble.find("漏水了")?.trade == .plumber, "на других языках")
+check(Trouble.find("хочу что‑нибудь") == nil, "не поняли — не угадываем")
+for said in ["Запахло газом на кухне", "Газом пахнет", "Подтекает газ", "It smells like gas in the kitchen"] { check(Trouble.find(said)?.first.contains("104") == true, "газ — в любом порядке слов: \(said)") }
+for said in ["Протёк кран", "Лопнула труба", "Соседи затопили", "Хлещет вода", "Потолок потёк", "Льёт с потолка", "Льётся вода", "На кухне потоп"] { check(Trouble.find(said)?.trade == .plumber && Trouble.find(said)?.first.contains("воду") == true, "сначала вода: \(said)") }
+for said in ["Дым из розетки", "Бьётся током стиральная машина", "Розетка греется"] { check(Trouble.find(said)?.trade == .electrician && Trouble.find(said)?.first.contains("автомат") == true, "сначала автомат: \(said)") }
+check(Trouble.find("Дымит камин")?.first.contains("окна") == true && Trouble.find("Датчик дыма пищит")?.urgent == false, "дым из печи — не проводка")
+check(Trouble.find("В магазине пахнет краской")?.trade == .painter && Trouble.find("Не горит лампочка")?.urgent == false && Trouble.find("Стена искривлена") == nil, "похожие слова — не тревога")
+for (said, trade) in [("Течёт крыша", Trade.roofer), ("Течёт из‑под окна", .windows), ("Течёт труба под окном", .plumber), ("Течёт в ванной", .plumber), ("Треснула плитка в ванной", .tiler), ("Вздулся ламинат на кухне", .floorer),
+                      ("Сломался замок в ванной", .doors), ("Обои отклеились в ванной", .painter), ("Дверца шкафа отвалилась", .furniture), ("Крышка унитаза сломалась", .plumber), ("Сломалось в ванной", .plumber)] {
+    check(Trouble.find(said)?.trade == trade, "где — не то же, что сломалось: \(said)")
+}
+
 print("Contacts tests passed: \(passed)")

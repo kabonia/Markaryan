@@ -127,6 +127,9 @@ extension AppStore {
         objects.filter { $0.id == activeProjectID || !MaketObjectArchive.shared.contains($0.id) }
     }
 
+    /// Сколько объектов завёл сам человек: пустой объект первого запуска — не в счёт.
+    var ownObjects: Int { listedObjects.filter { !isSpare($0) }.count }
+
     /// Новое название любого объекта, открытого тоже. Другой объект правим в его копии: ради названия на него не
     /// переключаемся.
     func renameObject(_ id: UUID, to name: String) {
@@ -138,7 +141,7 @@ extension AppStore {
             workspace.passport.name = clean
             // Отметка правки паспорта: при совместном доступе новое название не проиграет слиянию с сервером.
             workspace.touch(ProjectWorkspace.SyncKey.passport)
-            replaceWorkspace(workspace)
+            replaceWorkspace(workspace, own: true)
         }
     }
 
@@ -157,25 +160,35 @@ extension AppStore {
         guard id != Self.looseWorkID else { return }
         leaveObject(id)
         MaketObjectArchive.shared.archive(id)
+        TaskCenter.shared.refreshReady()
     }
 
-    /// Удалить объект: месяц лежит в «Удалённом», потом стирается. Чужой доступ к нему закрывается сразу.
+    /// Удалить объект: месяц лежит в «Удалённом», потом стирается. Чужой доступ закрывает `closeTrashed` — когда «Отменить»
+    /// уже не нажать.
     func trashObject(_ id: UUID) {
         guard id != Self.looseWorkID, let target = workspaceSnapshot(id) else { return }
         leaveObject(id)
-        ObjectSync.closeRemoved(id, name: objectName(id) ?? "")
         RoomRenderJobs.shared.stop(in: target.floorPlans)
         MaketObjectArchive.shared.trash(id)
         BudgetActivityCenter.shared.refresh()
+        TaskCenter.shared.refreshReady()
     }
 
-    /// Чей месяц вышел — стереть со всем своим. Зовут при запуске.
+    /// Закрыть другим доступ к удалённому; вернули его, пока видно «Отменить», — ничего не закрываем.
+    func closeTrashed(_ id: UUID) {
+        guard MaketObjectArchive.shared.isTrashed(id) else { return }
+        ObjectSync.closeRemoved(id, name: objectName(id) ?? "")
+    }
+
+    /// Чей месяц вышел — стереть со всем своим. Зовут при запуске. Открытый не трогаем: в нём работают — он снова среди своих.
     func emptyExpiredTrash() {
-        let archive = MaketObjectArchive.shared
-        for id in ObjectTrash.expired(archive.trashed) {
+        let archive = MaketObjectArchive.shared, late = ObjectTrash.expired(archive.trashed)
+        for id in late {
             archive.restore(id)
-            deleteObject(id)
+            if id != activeProjectID { deleteObject(id) }
         }
+        // Приложение закрыли раньше, чем ушло «Отменить»: доступ к удалённому ещё открыт.
+        for id in archive.trashed.keys where !late.contains(id) && UndoCenter.shared.current == nil { closeTrashed(id) }
     }
 
     /// В приложении один объект — пустой и без имени: в шапке вместо имени слова вкладки («С чего начнём?»).

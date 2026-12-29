@@ -129,6 +129,17 @@ check(old.mark == nil && old.works == nil, "испорченное поле не
 
 // MARK: 6. Когда проверить снова
 
+// Предложение ссылкой: открыли — и на чём задержались; подписали — только об этом.
+let opened = NewsItem(kind: "proposal", id: "p1", title: "Ванная", at: "2026-12-21T10:00:00.000Z", text: "КП-7", name: "Анна", total: 400_000, status: "opened", place: "price")
+let signed = NewsItem(kind: "proposal", id: "p1", title: "Ванная", at: "2026-12-21T10:05:00.000Z", text: "КП-7", name: "Анна", total: 412_000, status: "signed")
+let offer = NewsFeed.notes([opened], told: [:], isSeen: nobody, isSilent: nobody)
+check(offer.count == 1 && offer[0].title == "Анна: предложение открыто" && offer[0].body.hasPrefix("КП-7 · ") && offer[0].body.contains("на цене") && offer[0].link.id == "proposals", "открыла: \(offer)")
+let deal = NewsFeed.notes([opened, signed], told: [:], isSeen: nobody, isSilent: nobody)
+check(deal.count == 1 && deal[0].title.contains(CalculationEngine.money(412_000)) && deal[0].id == offer[0].id, "подписала: \(deal)")
+check(deal[0].body.contains("Подпишите и вы"), "запись здесь — подписать можно")
+let away = NewsFeed.notes([signed], told: [:], isSeen: nobody, isSilent: nobody, isHere: { _ in false })
+check(away.count == 1 && !away[0].body.contains("Подпишите и вы"), "предложение делали на другом iPhone: \(away)")
+
 var utc = Calendar(identifier: .gregorian)
 utc.timeZone = TimeZone(identifier: "UTC")!
 func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date { utc.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))! }
@@ -146,5 +157,16 @@ check(SpareNotice.moves(nil, to: t0) && !SpareNotice.moves(t0, to: t0 + 30) && S
 same(WaitAnswer.status(Data(#"   {"error":"нет","httpStatus":404}"#.utf8), http: 200), 404, "ошибка внутри ответа")
 same(WaitAnswer.status(Data(#"{"id":"1","status":"done"}"#.utf8), http: 200), 200, "обычный ответ")
 same(WaitAnswer.status(Data("Bad gateway".utf8), http: 502), 502, "чужой ответ")
+
+// «Денег может не хватить» — раз в месяц, а не каждое утро.
+do {
+    var ledger = NewsLedger()
+    let object = UUID(), at = t0 + 3_600
+    check(ledger.tellsShort(object, at: at, now: t0) && ledger.tellsShort(object, at: at, now: t0 + 60), "пока не прозвучало — стоит на своём часу")
+    check(!ledger.tellsShort(object, at: at + 86_400, now: t0 + 7_200), "прозвучало — на следующий день молчим")
+    check(ledger.tellsShort(object, at: at + 40 * 86_400, now: t0 + 32 * 86_400), "через месяц напомним")
+    check(!ledger.tellsShort(object, at: nil, now: t0) && ledger.tellsShort(object, at: at, now: t0), "денег хватило и снова нет — говорим сразу")
+    same(try JSONDecoder().decode(NewsLedger.self, from: JSONEncoder().encode(ledger)).short, ledger.short, "помним и после перезапуска")
+}
 
 print("Новости: \(passed) проверок")

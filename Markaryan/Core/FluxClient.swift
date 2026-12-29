@@ -11,10 +11,10 @@ struct FluxClient {
 
     /// Key from FluxKey.plist (owner's own builds) or the Keychain.
     static var configuredKey: String? {
-        if let saved = KeychainStore.read("bfl-api-key") { return saved }
         #if !DEBUG
         return nil // in the App Store build FLUX works only through the AI server
         #endif
+        if let saved = KeychainStore.read("bfl-api-key") { return saved }
         guard let url = Bundle.main.url(forResource: "FluxKey", withExtension: "plist"),
               let data = try? Data(contentsOf: url),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],

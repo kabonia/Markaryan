@@ -252,7 +252,7 @@ do {
     var brick = DocResource(name: "Кирпич", unit: "шт", norm: 0.25, waste: 5, quantity: 10, price: DocPrice(typical: 20, estimated: true))
     check(brick.fileNote == "норма 0,25, отходы 5 % · экспертная цена", "графа «Основание»: \(brick.fileNote)")
     brick.norm = nil; brick.price = .own(18)
-    check(brick.fileNote == "цена заказчика" && DocResource(name: "Материалы", unit: "компл.", quantity: 1).fileNote.isEmpty, "нормы нет — не пишем «норма 0»")
+    check(brick.fileNote == "с запасом 5 % · цена заказчика" && DocResource(name: "Материалы", unit: "компл.", quantity: 1).fileNote.isEmpty, "нормы нет — не пишем «норма 0»")
 }
 
 // Смета дома: своя цена работы, материала и техники — раздел, итог, «от и до» и закупка те же, что посчитал бы сервер; поменяли
@@ -289,6 +289,25 @@ for house in file.houses {
     var prices = SmetaWorkspace()
     prices.ownPrices = moved.ownPrices
     compare(big.chosen(prices).result, house.owned[1], "дом 12 × 10 в два этажа со своими ценами из прежней сметы")
+    // «Организация стройки» — 20 % от того, что осталось; убрали её саму — остальное на месте.
+    func organization(_ r: DocEstimateResult) -> DocWork? { r.sections.last { $0.title == DocEstimateResult.organizationTitle }?.items.first }
+    func rest(_ r: DocEstimateResult) -> Double {
+        r.sections.filter { $0.title != DocEstimateResult.organizationTitle }.reduce(0) { $0 + $1.works.typical + $1.materials.typical + $1.machines.typical }
+    }
+    var less = SmetaWorkspace()
+    less.scope.set(.excluded, gone.map { DocEstimateResult.scopeKey($0) })
+    let short = small.chosen(less)
+    check(abs((organization(short.result)?.sum ?? 0) - rest(short.result) * 0.2) < 1, "процент — от оставшихся строк, \(house.taxMode)")
+    check(abs((short.result.sections.last?.works.typical ?? 0) - (organization(short.result)?.sum ?? 0)) < 1, "раздел сходится со строкой")
+    if house.taxMode == "none" {
+        check(abs(short.result.totals.typical.total - rest(short.result) * 1.2 * 1.05) < 2, "итог сходится со строками")
+        let direct = gone.reduce(0) { $0 + ($1.sum ?? 0) }
+        less.scope.set(.optional, gone.map { DocEstimateResult.scopeKey($0) })
+        check(abs(small.chosen(less).outcome.optionsAdd.total - direct * 1.2 * 1.05) < 2, "опция вернётся со своей долей организации")
+    }
+    less.scope = EstimateScope()
+    if let line = organization(small) { less.scope.set(.excluded, [DocEstimateResult.scopeKey(line)]) }
+    check(organization(small.chosen(less).result) == nil && abs(rest(small.chosen(less).result) - rest(small)) < 0.01, "строят своими бригадами — строку убрали, остальное прежнее")
     edits.resetEstimate()
     check(small.chosen(edits).result == small, "«Вернуть как было»")
 }
@@ -306,10 +325,18 @@ do {
     func own(_ list: [ScopedWork]) -> [String] { list.filter { $0.work.section == DocEstimateResult.ownTitle }.map(\.work.name) }
     let was = full.chosen(workspace)
     check(own(was.excluded) == ["Уборка"] && own(was.options) == ["Электрощит"], "строки со своим состоянием")
-    workspace.removeOwn(ids[0])
+    let gone = workspace.removeOwn(ids[0])
     let now = full.chosen(workspace)
     check(own(now.excluded) == ["Уборка"] && own(now.options) == ["Электрощит"] && now.result.sections.last?.title != DocEstimateResult.ownTitle, "первую убрали — у остальных всё по-прежнему")
     check(now.result.totals.typical.total < was.result.totals.typical.total - 12_000 + 0.01 && now.excluded.contains { $0.work.id == "4.1" }, "итог меньше на неё, выбор по смете цел")
+    // «Вернуть» через десять правок: возвращается одна строка, а свои цены и новые строки остаются.
+    if var later = gone.map({ _ in workspace }), let gone {
+        later.ownPrices = ["w|1.1|кладка": 5]
+        check(later.addOwn("Забор", sum: 90_000), "добавили ещё одну")
+        later.putBackOwn(gone); later.putBackOwn(gone)
+        check(later.ownLines.map(\.name) == ["Вывоз мусора", "Электрощит", "Уборка", "Забор"] && later.ownPrices.count == 1, "строка на своём месте, правки целы: \(later.ownLines.map(\.name))")
+        check(own(full.chosen(later).excluded) == ["Уборка"] && own(full.chosen(later).options) == ["Электрощит"], "и «не считаем» — у своих строк")
+    } else { check(false, "убранная строка не вернулась") }
     workspace.setOwn(ids[2], name: "Генеральная уборка", sum: 7000)
     check(own(full.chosen(workspace).excluded) == ["Генеральная уборка"] && workspace.ownLines[1].sum == 7000 && workspace.ownLines[1].id == ids[2], "переименовали — всё ещё «не считаем»")
     workspace.setOwn(ids[2], name: " ", sum: 7000)
@@ -375,6 +402,12 @@ do {
     var workspace = SmetaWorkspace()
     check(workspace.open(checks, for: full).count == checks.count && workspace.open(checks, for: guide).count == checks.count - 3, "в быстром расчёте о мелочах молчим")
     check(workspace.open(checks, for: guide).contains { $0.addition == "Гидроизоляция санузла" }, "о гидроизоляции — говорим")
+    // Добавили по подсказке и назвали по‑своему — о том же не напоминаем; строку убрали — подсказка вернулась.
+    check(workspace.addOwn("Waterproofing", sum: 9000, hint: "Гидроизоляция санузла"), "добавили по подсказке")
+    workspace.setOwn(workspace.ownLines[0].id, name: "Обмазка", sum: 9500)
+    check(!workspace.open(checks, for: full).contains { $0.addition == "Гидроизоляция санузла" }, "уже в смете")
+    workspace.removeOwn(workspace.ownLines[0].id)
+    check(workspace.open(checks, for: full).count == checks.count, "строку убрали — подсказка снова на месте")
     workspace.dismissedChecks = checks.filter { !$0.isConsumable }.map(\.id)
     check(workspace.open(checks, for: guide).isEmpty, "«Не нужно» — и там не показываем")
 }

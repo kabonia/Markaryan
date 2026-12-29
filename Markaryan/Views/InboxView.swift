@@ -92,7 +92,7 @@ struct InboxView: View {
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
-    private var stacked: Bool { typeSize.isAccessibilitySize }
+    private var stacked: Bool { typeSize.isBig }
 
     private func button(_ item: WaitingItem) -> some View {
         Text(verbatim: item.button).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1).fixedSize()
@@ -177,6 +177,8 @@ private struct InboxDeck: View {
     let close: (AppPlace?) -> Void
     @State private var index = 0
     @State private var shift: CGFloat = 0
+    /// Карточка ещё улетает: второе касание «Позже» пролистнуло бы дело, которого не видели.
+    @State private var moving = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -201,7 +203,7 @@ private struct InboxDeck: View {
                         .buttonStyle(PressScaleStyle(scale: 0.97))
                 }
             } else {
-                MaketEmptyState(symbol: "checkmark", title: "Всё разобрано", text: "Отложенное ждёт в «Работах».", button: "Готово", icon: "checkmark", plain: true) { close(nil) }
+                MaketEmptyState(symbol: "checkmark", title: "Всё разобрано", text: "Отложенное ждёт на вкладке «Мастера».", button: "Готово", icon: "checkmark", plain: true) { close(nil) }
                     .frame(maxHeight: .infinity)
             }
         }
@@ -233,12 +235,15 @@ private struct InboxDeck: View {
     }
 
     private func later() {
+        guard !moving else { return }
+        moving = true
         Haptics.selection()
         withAnimation(reduceMotion ? nil : .easeIn(duration: 0.18)) { shift = -500 }
         Task {
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 180))
             shift = 0
             withAnimation(.snappy) { index += 1 }
+            moving = false
         }
     }
 

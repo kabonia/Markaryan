@@ -98,7 +98,7 @@ struct StageMesh {
 
     private static let wood = UIColor(red: 0.72, green: 0.52, blue: 0.31, alpha: 1)
     private static let graphite = UIColor(red: 0.29, green: 0.31, blue: 0.34, alpha: 1)
-    static let grass = pattern((TwinTextures.terrain(.photo), CGSize(width: 5, height: 5)), 1)
+    static let grass = pattern((TwinTextures.terrain(), CGSize(width: 5, height: 5)), 1)
     static let soil = paint(0x4B3A2C, 1)
     static let picket = paint(0x6B5341, 0.95)
     static let paving = paint(0xB9B2A4, 1)
@@ -777,6 +777,8 @@ struct ParcelStage: View {
     var map: ParcelSun.Map?
     /// Самое солнечное место.
     var best: SIMD2<Double>?
+    /// Место, которое советуют для постройки: флажок и её пятно.
+    var offer: ParcelBuilding?
     /// Постройку подвинули: отпустили палец.
     let commit: (ParcelBuilding) -> Void
 
@@ -796,6 +798,7 @@ struct ParcelStage: View {
     var body: some View {
         ParcelStageView(model: model, canMove: mode == .move, picked: pick, moved: drag, dropped: drop)
             .overlay { marks.allowsHitTesting(false) }
+            .overlay(alignment: .top) { if let moving { verdict(moving).padding(.top, 76).padding(.horizontal, 20).allowsHitTesting(false) } }
             .onAppear { refresh() }
             .onChange(of: live) { _, _ in refresh() }
             .onChange(of: mode) { _, _ in refresh() }
@@ -803,6 +806,7 @@ struct ParcelStage: View {
             .onChange(of: sun.elevation) { _, _ in model.light(sun) }
             .onChange(of: map) { _, _ in refresh() }
             .onChange(of: best) { _, _ in refresh() }
+            .onChange(of: offer) { _, _ in refresh() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Участок в объёме"))
             .accessibilityValue(Text(verbatim: live.buildings.map { words.tr($0.kind.title) + ": " + words.status($0, in: live).text }.joined(separator: ". ")))
@@ -812,7 +816,29 @@ struct ParcelStage: View {
         model.show(live, dragging: moving?.id)
         model.light(sun)
         model.paint(mode == .sun ? map : nil)
-        model.mark(mode == .sun ? best : nil)
+        model.mark(mode == .sun ? best : offer?.center)
+    }
+
+    /// Пока ведут пальцем: можно или нельзя — цветом, рядом одно правило словами.
+    private func verdict(_ building: ParcelBuilding) -> some View {
+        let plan = live, status = words.status(building, in: plan)
+        let close = ParcelRules.clashes(plan).filter { $0.firstID == building.id || $0.secondID == building.id }
+        let near = close.first { $0.need == 0 } ?? close.first
+        let stops = !status.ok || near?.need == 0
+        let text = status.ok ? near.map { words.clash($0) } ?? status.text : status.text
+        return HStack(spacing: 10) {
+            Image(systemName: stops ? "xmark" : near == nil ? "checkmark" : "exclamationmark").font(.headline.weight(.bold)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(stops ? "Сюда нельзя" : near == nil ? "Сюда можно" : "Можно, но тесно").font(.headline.weight(.semibold))
+                Text(verbatim: text.held).font(.subheadline)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Theme.onScene)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(stops ? Theme.Day.danger : near == nil ? Theme.Day.success : Theme.Day.warning, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .transition(.opacity)
     }
 
     // MARK: Подписи
@@ -823,12 +849,25 @@ struct ParcelStage: View {
         return Canvas { context, _ in
             _ = turn
             guard mode == .move else { return }
+            if let offer { patch(offer, Theme.sceneAccent, context) }
+            if let moving { patch(moving, ParcelRules.fits(moving, in: plan) && !clashes(moving, plan) ? Theme.success : Theme.sceneDanger, context) }
             // Подписи не налезают друг на друга: первыми — расстояния и выбранная, потом те, что стоят не там, дальше крупные.
             var taken: [CGRect] = []
             if let building = plan.buildings.first(where: { $0.id == selected }) { taken = gaps(building, plan, context) }
             for mark in ordered(plan) { name(mark, &taken, context) }
         }
         .accessibilityHidden(true)
+    }
+
+    /// Пятно под постройкой: зелёное — можно, красное — нельзя, жёлтое — советуем сюда.
+    private func patch(_ building: ParcelBuilding, _ color: Color, _ context: GraphicsContext) {
+        let points = building.footprint.compactMap { model.point($0, height: 0.05) }
+        guard points.count >= 3 else { return }
+        var path = Path()
+        path.addLines(points)
+        path.closeSubpath()
+        context.fill(path, with: .color(color.opacity(0.42)))
+        context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
     }
 
     /// Подпись постройки: выбрана ли и стоит ли не там.

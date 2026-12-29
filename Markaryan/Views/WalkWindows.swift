@@ -2,7 +2,7 @@ import SwiftUI
 import SceneKit
 
 // MARK: - Прогулка по квартире: вместо «выйти на улицу» — к окнам и на балкон. Полоса «Окна» (по чипу на окно:
-// «Кухня · юг», «Лоджия»), ограждение балкона у остекления в пол, двор под окнами первого этажа.
+// «Кухня · юг», «Лоджия»), ограждение балкона у остекления в пол.
 
 /// Полоса внизу прогулки квартиры: «На балкон» / «Вид из окна» первым, дальше — каждое окно.
 struct WindowStopsBar: View {
@@ -52,34 +52,8 @@ struct WindowStopsBar: View {
     }
 }
 
-/// Что добавить в сцену прогулки квартиры: двор под окнами первого этажа и ограждения балконов.
+/// Что добавить в сцену прогулки квартиры: ограждения балконов.
 @MainActor enum WalkWindowDressing {
-    /// Первый этаж: под окнами на `drop` м ниже пола — тротуар вдоль дома и газон (дальше — фон «Двор»).
-    static func courtyard(map: WalkMap, drop: Double) -> SCNNode {
-        let node = SCNNode()
-        node.name = "courtyard"
-        let b = map.bounds
-        let cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
-        let w = b.maxX - b.minX, d = b.maxY - b.minY
-        func plane(_ width: Double, _ depth: Double, _ color: UIColor, _ y: Double) -> SCNNode {
-            let geometry = SCNPlane(width: CGFloat(width), height: CGFloat(depth))
-            let material = SCNMaterial()
-            material.lightingModel = .physicallyBased
-            material.diffuse.contents = color
-            material.roughness.contents = 1
-            geometry.materials = [material]
-            let item = SCNNode(geometry: geometry)
-            item.eulerAngles.x = -Float.pi / 2
-            item.position = SCNVector3(Float(cx), Float(y), Float(cy))
-            return item
-        }
-        // Газон — шире, тротуар — полосой 3 м вокруг дома (чуть выше, чтобы не мерцал).
-        node.addChildNode(plane(w + 50, d + 50, UIColor(red: 0.4, green: 0.48, blue: 0.3, alpha: 1), -drop))
-        node.addChildNode(plane(w + 6, d + 6, UIColor(red: 0.55, green: 0.55, blue: 0.56, alpha: 1), -drop + 0.01))
-        node.castsShadow = false
-        return node
-    }
-
     /// Балкон или лоджия с остеклением «в пол»: ограждение 1 м — стеклянная панель и поручень у каждого такого окна.
     static func parapets(map: WalkMap) -> [SCNNode] {
         var out: [SCNNode] = []

@@ -73,7 +73,7 @@ struct EngineComparisonView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(verbatim: engines.map(\.title).joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 AIGateBox(.render, frames: max(engines.count, 1), verb: "Сравнить", busyVerb: "Сравниваем…", place: AIPlace(title: room.name, planID: room.id),
-                          blocked: engines.isEmpty ? "Сервер не прислал список движков." : nil) { _ in
+                          blocked: engines.isEmpty ? "Сервер не прислал список движков." : nil, asks: false) { _ in
                     try await compare(room, engines: engines)
                 }
             }
@@ -116,8 +116,8 @@ struct EngineComparisonView: View {
     private func compare(_ plan: FloorPlan, engines: [ImageEngine]) async throws {
         running = true
         results = []
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { running = false; UIApplication.shared.isIdleTimerDisabled = false }
+        ScreenAwake.hold("engines")
+        defer { running = false; ScreenAwake.release("engines") }
         guard let proposal = plan.chosenProposal?.placed(in: plan),
               let shot = Room3DBuilder.interiorShots(plan: plan, proposal: proposal).first,
               let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: shot) else {

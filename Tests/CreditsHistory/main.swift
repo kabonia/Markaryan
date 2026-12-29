@@ -162,4 +162,16 @@ check(aiOnly.flatMap(\.rows).map(\.id) == actions.map { "ai-" + $0.id.uuidString
 check(CreditHistory.timeline(ops, actions: actions, filter: .refunds, calendar: cal).flatMap(\.rows).allSatisfy {
     if case .operation = $0 { return true } else { return false } }, "refunds without AI rows")
 
+// Кредиты гостя и перенос подписки — не возврат покупки; их названия и слова архива переведены.
+func topup(_ kind: String, _ title: String) -> CreditOperation {
+    CreditOperation(id: kind, at: "2026-12-06T10:00:00.000Z", type: "topup", kind: kind, title: title, credits: 5, refunded: 0, net: 5, status: "done")
+}
+let moves = [topup("joined", "Кредиты до входа в аккаунт"), topup("moved", "Подписка перенесена сюда"), topup("moved", "Подписка перенесена на другой iPhone")]
+check(moves.allSatisfy { CreditHistory.symbol($0) != CreditHistory.symbol(ops[7]) }, "a move is not a refund")
+AppLanguage.code = "en"
+for move in moves { _ = CreditHistory.title(move).tr }
+for prefix in ["Рендеры", "3D‑скан", "Прогулка", "Рендер 360°", "Отделка", "Цена этого дизайна", "Макет дома", "3D‑модель"] { _ = prefix.tr }
+check(badStrings.isEmpty, "translated: \(badStrings.sorted())")
+AppLanguage.code = "ru"
+
 print(failures == 0 ? "credits history tests OK" : "FAILED \(failures)"); exit(failures == 0 ? 0 : 1)

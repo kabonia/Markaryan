@@ -9,10 +9,10 @@ import * as aliases from './aliases.js';
 import { ApiError } from './util.js';
 import * as worker from './house-worker.js';
 import * as billing from './billing.js';
-import { writeWhole } from './files.js';
+import { surely, writeWhole } from './files.js';
 import { bell } from './long-wait.js';
 import { endings } from './endings.js';
-import { readAll } from './guard.js';
+import { needRoom, readAll } from './guard.js';
 
 export const PART_BYTES = 8 * 1024 * 1024;
 const MAX_SCAN_BYTES = Number(process.env.HOUSE_SCAN_MAX_MB || 600) * 1024 * 1024;
@@ -95,8 +95,7 @@ export function resume() {
   for (const id of ids) {
     const meta = tryLoad(id);
     if (meta && (meta.status === 'queued' || meta.status === 'processing')) {
-      if (meta.status === 'processing') { meta.status = 'queued'; save(meta); }
-      worker.enqueue(id);
+      surely(`house-scans/${id}`, () => { if (meta.status === 'processing' && tryLoad(id)) save({ ...meta, status: 'queued' }); worker.enqueue(id); });
     }
   }
 }
@@ -171,6 +170,7 @@ export async function complete(id, installId) {
   const missing = Array.from({ length: meta.parts }, (_, i) => i).filter((i) => !meta.received.includes(i));
   if (missing.length) throw new ApiError(409, `Не хватает частей: ${missing.slice(0, 10).join(', ')}.`, { retryable: true });
   if (assembling.has(id)) throw new ApiError(409, 'Скан уже собирается — подождите несколько секунд.', { retryable: true });
+  needRoom(meta.bytes); // пакет собирается рядом с частями: на это время он на диске дважды
   assembling.add(id);
   const out = path.join(dir(id), 'scan.zip');
   const tmp = `${out}.tmp`;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { freePort } from './with-server.js';
+import { freePort, startServer } from './with-server.js';
 
 const FAKE = await freePort(), PORT = await freePort();
 const log = [];
@@ -104,4 +104,18 @@ test('hh.ru integration', async (t) => {
   assert.equal(rs.items[0].lastJob, 'Плиточник · СК Юг');
   // chat of another vacancy is refused
   assert.equal((await fetch(`${base}/v1/hh/orders/ord-1/chats/888/messages`, { headers: { ...H, 'X-HH-Order-Token': token } })).status, 403);
+});
+
+test('hh.ru: доступ истёк — два запроса сразу обновляют его один раз', async (t) => {
+  let renewed = 0;
+  const port = await freePort();
+  const api = http.createServer((req, res) => {
+    const token = req.url === '/token';
+    if (token) renewed += 1;
+    setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(token ? { access_token: 'NEW', refresh_token: 'R2', expires_in: 9999 } : { items: [], categories: [] })); }, 50);
+  }).listen(port, '127.0.0.1');
+  t.after(() => api.close());
+  const server = await startServer(t, { env: { HH_API: `http://127.0.0.1:${port}`, HH_CLIENT_ID: 'c', HH_CLIENT_SECRET: 's', HH_USER_AGENT: 'ArtStroy/1.0 (test@example.ru)', HH_ADMIN_KEY: 'admin-key-123' }, files: { 'hh.json': { auth: { access: 'OLD', refresh: 'R1', expiresAt: 0 }, orders: {} } } });
+  for (const r of await Promise.all([1, 2].map(() => server.api(null, 'GET', '/v1/hh/status?key=admin-key-123')))) assert.equal(r.status, 200);
+  assert.equal(renewed, 1);
 });

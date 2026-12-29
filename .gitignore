@@ -17,7 +17,7 @@ server/node_modules/
 # Local archives and generated outputs
 _Backup_v1.0/
 _Старое обновление (не открывать)/
-Claude outputs/
+* outputs/
 
 # Any local folder starting with "_" (backups, old updates)
 /_*/

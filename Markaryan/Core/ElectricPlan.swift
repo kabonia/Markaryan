@@ -65,6 +65,8 @@ struct ElectricPlan {
     let points: [ElectricPoint]
     let circuits: [ElectricCircuit]
     let notes: [String]
+    /// Розетки, которым на чертеже нет места (маленький санузел), — смете они всё равно нужны.
+    var unplaced: [ElectricPoint.Kind] = []
 
     func count(_ kind: ElectricPoint.Kind) -> Int { points.filter { $0.kind == kind }.count }
     var sockets: [ElectricPoint] { points.filter { $0.kind.isSocket } }
@@ -86,7 +88,7 @@ enum ElectricPlanner {
         builder.switches()
         builder.equipment()
         builder.generalSockets()
-        return ElectricPlan(points: builder.points, circuits: builder.circuits, notes: notes(room, hasKitchen: builder.hasKitchen))
+        return ElectricPlan(points: builder.points, circuits: builder.circuits, notes: notes(room, hasKitchen: builder.hasKitchen), unplaced: builder.unplaced)
     }
 
     /// Общий свет комнаты — одно правило на чертёж, схему «Электрика и трубы» и смету: сколько светильников, зависит от
@@ -172,6 +174,7 @@ enum ElectricPlanner {
         let wetZones: [PlanRect]
         var points: [ElectricPoint] = []
         var circuits: [ElectricCircuit] = []
+        var unplaced: [ElectricPoint.Kind] = []
         var hasKitchen = false
 
         init(plan: FloorPlan, furniture: [DesignFurniture], room: RoomKind) {
@@ -237,8 +240,11 @@ enum ElectricPlanner {
         }
 
         @discardableResult
-        mutating func socket(_ kind: ElectricPoint.Kind, near target: PlanPoint, height: Double, purpose: String, circuit: Int, ignoring: Set<Int> = []) -> Bool {
-            guard let (wall, along) = spot(near: target, height: height, ignoring: ignoring) else { return false }
+        mutating func socket(_ kind: ElectricPoint.Kind, near target: PlanPoint, height: Double, purpose: String, circuit: Int, ignoring: Set<Int> = [], needed: Bool = false) -> Bool {
+            guard let (wall, along) = spot(near: target, height: height, ignoring: ignoring) else {
+                if needed { unplaced.append(kind) }
+                return false
+            }
             add(kind, wall: wall, along: along, height: height, purpose: purpose, circuit: circuit)
             return true
         }
@@ -295,25 +301,25 @@ enum ElectricPlanner {
                     })
                     for target in [back + side, back - side] { socket(.doubleSocket, near: target, height: 0.7, purpose: "у кровати", circuit: group, ignoring: nightstands) }
                 case "desk":
-                    socket(.doubleSocket, near: back + rect.axisX * max(0, item.width / 2 - 0.25), height: 0.9, purpose: "над рабочим столом", circuit: roomSockets)
+                    socket(.doubleSocket, near: back + rect.axisX * max(0, item.width / 2 - 0.25), height: 0.9, purpose: "над рабочим столом", circuit: roomSockets, needed: true)
                 case "tv":
-                    socket(.tvBlock, near: back, height: 1.1, purpose: "за телевизором", circuit: roomSockets)
+                    socket(.tvBlock, near: back, height: 1.1, purpose: "за телевизором", circuit: roomSockets, needed: true)
                 case "sofa":
                     let group = roomSockets
                     for target in [back + side, back - side] { socket(.socket, near: target, height: ElectricPlanner.socketHeight, purpose: "у дивана", circuit: group) }
                 case "floorlamp":
-                    socket(.socket, near: rect.center, height: ElectricPlanner.socketHeight, purpose: "торшер", circuit: roomSockets)
+                    socket(.socket, near: rect.center, height: ElectricPlanner.socketHeight, purpose: "торшер", circuit: roomSockets, needed: true)
                 case "washer":
                     let group = circuit("Стиральная машина", breaker: "C16 + УЗО 30 мА", cable: "ВВГнг(А)‑LS 3×2,5")
-                    socket(room == .bathroom ? .wetSocket : .socket, near: back + side, height: 1.0, purpose: "стиральная машина", circuit: group)
+                    socket(room == .bathroom ? .wetSocket : .socket, near: back + side, height: 1.0, purpose: "стиральная машина", circuit: group, needed: true)
                 case "boiler":
                     let group = circuit("Водонагреватель", breaker: "C16 + УЗО 30 мА", cable: "ВВГнг(А)‑LS 3×2,5")
-                    socket(room == .bathroom ? .wetSocket : .socket, near: back + side, height: 1.6, purpose: "водонагреватель", circuit: group)
+                    socket(room == .bathroom ? .wetSocket : .socket, near: back + side, height: 1.6, purpose: "водонагреватель", circuit: group, needed: true)
                 case "sink" where room == .bathroom:
-                    socket(.wetSocket, near: back + side, height: 1.0, purpose: "у зеркала: фен, бритва", circuit: roomSockets)
+                    socket(.wetSocket, near: back + side, height: 1.0, purpose: "у зеркала: фен, бритва", circuit: roomSockets, needed: true)
                 case "appliance" where item.name.lowercased().contains("холод"):
                     let group = hasKitchenUnit ? kitchenWork : roomSockets
-                    socket(.socket, near: back + side, height: ElectricPlanner.socketHeight, purpose: "холодильник", circuit: group)
+                    socket(.socket, near: back + side, height: ElectricPlanner.socketHeight, purpose: "холодильник", circuit: group, needed: true)
                 case "kitchen":
                     kitchen(item)
                 default:
@@ -367,6 +373,15 @@ enum ElectricPlanner {
                 socket(.socket, near: entrance.end, height: ElectricPlanner.socketHeight, purpose: "у входа", circuit: group)
             }
             var have = points.filter { [.socket, .doubleSocket, .tvBlock].contains($0.kind) && $0.height < 1.5 }.count
+            // Две розетки обычно забывают: у двери (пылесос) и у окна (гирлянда, увлажнитель). Ставим их первыми из общих — если рядом
+            // ещё нет другой и норма комнаты их вмещает.
+            if [.living, .bedroom, .kids, .office].contains(room) {
+                func covered(_ p: PlanPoint) -> Bool { points.contains { $0.kind.isSocket && $0.position.distance(to: p) < 1.0 } }
+                let door = plan.doors.first.map { ($0.end, "у входа") }, window = plan.windows.max { $0.length < $1.length }.map { ($0.end, "у окна") }
+                for case let (target, purpose)? in [door, window] where have < required && !covered(target) {
+                    if socket(.socket, near: target, height: ElectricPlanner.socketHeight, purpose: purpose, circuit: group) { have += 1 }
+                }
+            }
             while have < required {
                 var best: (wall: WallSide, along: Double, distance: Double)?
                 for wall in walls {
@@ -494,6 +509,12 @@ extension ElectricPlan {
             case .wallLight:
                 s.lightPoints += 1; s.chandeliers += 1; s.boxes += 1; s.cable15 += run
             }
+        }
+        for kind in unplaced {
+            let points = kind == .tvBlock ? 3 : 1
+            s.socketPoints += points; s.boxes += kind == .doubleSocket ? 2 : points; s.extraMechanisms += kind == .doubleSocket ? 1 : 0
+            // Места ещё нет — кабель до середины небольшой комнаты.
+            s.cable25 += 4 * 1.15 * (kind == .tvBlock ? 2 : 1)
         }
         s.chase = drywall ? 0 : (s.cable25 + s.cable15 + s.cable6) * 0.7
         s.circuits = circuits.count

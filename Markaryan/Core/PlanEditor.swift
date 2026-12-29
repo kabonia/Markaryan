@@ -803,18 +803,31 @@ extension PlanEditor {
     /// `original`) и замеры, если они появились или сменились, переносятся в него — в номера его стен (у убранных
     /// стен — без номера, их замеры — долой).
     static func carryingLateScan(_ draft: FloorPlan, original: FloorPlan, stored: FloorPlan) -> FloorPlan {
+        var out = draft
         let known = Set(original.features.map(\.id))
         let added = stored.features.filter { !known.contains($0.id) }
         let surveyChanged = stored.survey != original.survey
-        guard !added.isEmpty || surveyChanged else { return draft }
-        var late = draft
-        late.features = added
-        late.survey = stored.survey
-        late.proposals = []
-        late = renumbered(late, from: stored)
-        var out = draft
-        out.features = PlanFeatures.merge(draft.features, adding: late.features)
-        if surveyChanged { out.survey = late.survey }
+        if !added.isEmpty || surveyChanged {
+            var late = draft
+            late.features = added
+            late.survey = stored.survey
+            late.proposals = []
+            late = renumbered(late, from: stored)
+            out.features = PlanFeatures.merge(draft.features, adding: late.features)
+            if surveyChanged { out.survey = late.survey }
+        }
+        // Высоту потолка уточняет тот же замер; поправили её в черновике — остаётся правка.
+        if stored.ceilingHeight != original.ceilingHeight, draft.ceilingHeight == original.ceilingHeight {
+            out = out.withScannedCeiling(stored.ceilingHeight)
+        }
+        // 3D‑модель комнаты собралась — сколько в ней снято и предметов; не собралась — ссылки на неё больше нет.
+        if let folder = original.scan3D?.folder, draft.scan3D?.folder == folder {
+            if let model = stored.scan3D {
+                if model.folder == folder { out.scan3D?.seen = model.seen; out.scan3D?.items = model.items }
+            } else {
+                out.scan3D = nil
+            }
+        }
         return out
     }
 

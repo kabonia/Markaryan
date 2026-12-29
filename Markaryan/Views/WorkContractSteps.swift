@@ -397,10 +397,14 @@ struct ContractPapersSheet: View {
     }
 
     private func clear() {
-        let before = editor.papers
+        let before = editor.papers, id = editor.contract.id, store = editor.store
         editor.papers.master = .init()
         editor.papers.owner = .init()
-        UndoCenter.shared.offer("Паспортные данные стёрты".tr) { [weak editor] in editor?.papers = before }
+        UndoCenter.shared.offer("Паспортные данные стёрты".tr) { [weak editor] in
+            guard let editor else { store.contractFiles.save(before, for: id); return }
+            editor.papers = before
+            editor.flush()
+        }
     }
 
     private func close() {
@@ -503,7 +507,7 @@ struct ContractWorksStep: View {
         withAnimation(.snappy) { editor.contract = next }
         opened = []
         // Галочки, которые ставили руками, заменились — их можно вернуть.
-        if before.worksTouched { UndoCenter.shared.offer("Список работ заменён".tr) { [weak editor] in editor?.contract = before } }
+        if before.worksTouched { editor.offerUndo("Список работ заменён", before) }
     }
 
     // MARK: Список
@@ -771,7 +775,7 @@ struct ContractWorkSheet: View {
     private func remove() {
         let before = editor.contract
         editor.contract.removeWork(work.id)
-        UndoCenter.shared.offer("Работа убрана из договора") { [weak editor] in editor?.contract = before }
+        editor.offerUndo("Работа убрана из договора", before)
         dismiss()
     }
 }
@@ -831,20 +835,19 @@ struct ContractMoneyStep: View {
             case .payments: note("Сумма из раздела «Платежи».".tr)
             case .works, .schedule:
                 if contract.price > 0 { note("Это сумма по смете приложения. Мастер назвал другую — впишите её.".tr) }
-            case .own:
-                if let estimate, abs(estimate - contract.price) >= 1 {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(String(format: "По смете эти работы стоят %@.".tr, CalculationEngine.money(estimate))).captionStyle().fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 4)
-                        Button("Поставить") {
-                            Haptics.selection()
-                            var next = editor.contract
-                            next.priceFrom = .works
-                            next.recount()
-                            editor.contract = next
-                        }
-                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+            case .own: EmptyView()
+            }
+            if [.own, .payments].contains(contract.priceFrom), let estimate, abs(estimate - contract.price) >= 1 {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(String(format: "По смете эти работы стоят %@.".tr, CalculationEngine.money(estimate))).captionStyle().fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button("Поставить") {
+                        Haptics.selection()
+                        var next = editor.contract
+                        next.takeEstimate(from: editor.sources)
+                        withAnimation(.snappy) { editor.contract = next }
                     }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             if unpriced > 0, contract.price > 0, contract.priceFrom != .own {
@@ -868,7 +871,7 @@ struct ContractMoneyStep: View {
         }
         choices += [
             .init(id: .thirds, symbol: "chart.pie", title: "30, 40 и 30 процентов", detail: "Аванс, половина работ и расчёт после приёмки. Подходит большинству ремонтов.",
-                  badge: sources.payments.isEmpty ? "Советуем" : nil),
+                  badge: sources.payments.isEmpty || !contract.ownsPayments(sources) ? "Советуем" : nil),
             .init(id: .stages, symbol: "stairs", title: "По этапам", detail: "Небольшой аванс, дальше — за каждый принятый этап. Удобно для долгого ремонта."),
             .init(id: .after, symbol: "checkmark.seal", title: "После работы", detail: "Вся сумма — когда приняли работу. Для дел на день‑два."),
         ]
@@ -889,7 +892,7 @@ struct ContractMoneyStep: View {
             }
             next.apply(value, existing: sources.payments)
             withAnimation(.snappy) { editor.contract = next }
-            if before.plan == .own { UndoCenter.shared.offer("Платежи поделены заново".tr) { [weak editor] in editor?.contract = before } }
+            if before.plan == .own { editor.offerUndo("Платежи поделены заново", before) }
         }
     }
 
@@ -904,7 +907,7 @@ struct ContractMoneyStep: View {
                     paymentRow(index, payment, amount: amounts.indices.contains(index) ? amounts[index] : 0)
                 }
             }
-            if let first = contract.payments.first, contract.payments.count > 1, first.percent > 50 {
+            if let first = contract.payments.first, first.isUpfront, first.percent > 50 {
                 Label("Аванс больше половины. Если мастер не закончит, вернуть деньги будет трудно.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
             }
@@ -1049,7 +1052,7 @@ struct ContractPaymentSheet: View {
     private func remove() {
         let before = editor.contract
         editor.contract.removePayment(id)
-        UndoCenter.shared.offer("Платёж убран, доля ушла последнему".tr) { [weak editor] in editor?.contract = before }
+        editor.offerUndo("Платёж убран, доля ушла последнему", before)
         dismiss()
     }
 }
@@ -1188,7 +1191,7 @@ struct ContractTermsStep: View {
                 editor.contract = next
                 // Цена по смете изменилась вместе с материалами — об этом сказано сразу, а не в готовом документе.
                 if next.price != before.price {
-                    UndoCenter.shared.offer(String(format: "Цена договора теперь %@".tr, CalculationEngine.money(next.price))) { [weak editor] in editor?.contract = before }
+                    editor.offerUndo(String(format: "Цена договора теперь %@".tr, CalculationEngine.money(next.price)), before)
                 }
             })
         }

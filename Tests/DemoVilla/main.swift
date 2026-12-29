@@ -14,6 +14,14 @@ check(rooms.count == 19, "комнат \(rooms.count), нужно 19")
 check(villa.levels == [0, 1], "этажи \(villa.levels)")
 check(villa.onLevel(0).rooms.count == 8 && villa.onLevel(1).rooms.count == 11, "по этажам \(villa.onLevel(0).rooms.count)/\(villa.onLevel(1).rooms.count)")
 check(rooms.first?.name == "Холл" && villa.onLevel(1).rooms.first?.name == "Холл 2 этажа", "холл не первый")
+check(RoomKind.leading(rooms)?.name == "Гостиная", "дом показываем с комнаты «\(RoomKind.leading(rooms)?.name ?? "—")»")
+let upstairs = RoomKind.leading(villa.onLevel(1).rooms)
+check(upstairs?.name == "Семейная гостиная", "второй этаж — с комнаты «\(upstairs?.name ?? "—")»")
+var open = villa.onLevel(0).rooms
+if let garage = open.firstIndex(where: { $0.name == "Гараж" }) { open[garage].name = "Терраса" }
+check(RoomKind.leading(open)?.name == "Гостиная", "большая терраса вместо гостиной")
+let service = rooms.filter { ["Санузел", "Холл"].contains($0.name) }
+check(RoomKind.leading(service)?.name == "Холл" && RoomKind.leading([]) == nil, "одни служебные комнаты: первой не самая большая")
 check(Set(rooms.map(\.id)).count == 19, "id комнат повторяются")
 check(Set(rooms.flatMap { $0.segments.map(\.id) }).count == rooms.reduce(0) { $0 + $1.segments.count }, "id отрезков повторяются")
 check(zip(rooms, rooms.dropFirst()).allSatisfy { $0.createdAt < $1.createdAt }, "порядок createdAt")
@@ -112,6 +120,18 @@ let ground = DemoVilla.walkMap(level: 0)
 let order = ground.tourOrder()
 check(ground.rooms[order[0].room].name == "Холл" && order[0].door != nil, "тур начинается не в холле: \(ground.rooms[order[0].room].name)")
 check(ground.rooms.indices.filter { ground.entrance(of: $0) != nil }.map { ground.rooms[$0].name } == ["Холл", "Гараж"], "входы")
+// Показ: из холла — в комнаты, служебные после них; ни одна комната не потеряна.
+let showing = ground.showing { $0.area < 6 || RoomKind.keyword($0.name).map { [.bathroom, .hall, .warehouse, .garage].contains($0) } == true }
+let route = showing.map { ground.rooms[$0.room].name }
+check(Array(route.prefix(4)) == ["Холл", "Кухня‑столовая", "Гостиная", "Гостевая спальня"] && Set(showing.map(\.room)) == Set(ground.rooms.indices)
+      && showing.count == ground.rooms.count, "показ: \(route)")
+for shot in showing {
+    let room = ground.rooms[shot.room]
+    check(room.plan.contains(shot.from.point) && ground.clearance(shot.from.point) >= WalkMap.radius * 0.85 && ground.clearPath(shot.from.point, shot.to.point), "показ: кадр внутри комнаты «\(room.name)»")
+    // В просторной комнате кадр начинается дальше полотна двери, через которую вошли.
+    guard room.area > 20, let door = order.first(where: { $0.room == shot.room })?.door else { continue }
+    check(shot.from.point.distance(to: (door.start + door.end) * 0.5) > 0.9, "показ: «\(room.name)» начинается у самой двери")
+}
 let poses = DemoVilla.tourPoses(ground)
 check(poses.count == 8 && ground.rooms[poses[0].room].name == "Холл", "ракурсы примера: \(poses.count)")
 for item in poses { check(ground.rooms[item.room].plan.contains(item.pose.point) && ground.clearance(item.pose.point) >= WalkMap.radius * 0.85, "ракурс вне комнаты: \(ground.rooms[item.room].name)") }

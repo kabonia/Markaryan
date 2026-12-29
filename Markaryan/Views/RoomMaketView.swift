@@ -140,8 +140,12 @@ struct RoomMaketView: View {
         let long = RoomWalls.labelled(scene.walls, turn: angle)
         let named = Set(long.map(\.index))
         ForEach(scene.walls.filter { !named.contains($0.index) && isLetterShown($0, frame) }) { wall in
-            Text(MaketWalls.letter(wall.index)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.Day.muted)
-                .position(frame.point(wall.middle - wall.outward * 0.28))
+            if let at = letterPoint(wall, frame) {
+                Text(MaketWalls.letter(wall.index)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene)
+                    .frame(width: 24, height: 24).background(Theme.photoTag, in: Circle())
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge).allowsHitTesting(false)
+                    .position(at)
+            }
         }
         ForEach(long) { wall in
             lengthTag(wall).position(tagPoint(wall, frame))
@@ -157,6 +161,16 @@ struct RoomMaketView: View {
     private func isLetterShown(_ wall: RoomWall, _ frame: Frame) -> Bool {
         let a = frame.point(wall.start), b = frame.point(wall.end)
         return !wall.isShort && hypot(a.x - b.x, a.y - b.y) > 34
+    }
+
+    /// Буква — у середины стены; стоит там метка замечания или снимка — буква сдвигается вдоль стены. Некуда — её нет.
+    private func letterPoint(_ wall: RoomWall, _ frame: Frame) -> CGPoint? {
+        let marks = pins.map { frame.point($0.at) }
+        for part in [0.5, 0.24, 0.76] {
+            let at = frame.point(wall.start + (wall.end - wall.start) * part - wall.outward * 0.28)
+            if !marks.contains(where: { hypot($0.x - at.x, $0.y - at.y) < 32 }) { return at }
+        }
+        return nil
     }
 
     private func tagPoint(_ wall: RoomWall, _ frame: Frame) -> CGPoint {
@@ -268,6 +282,8 @@ struct DesignPicture: View {
     let plan: FloorPlan
     let design: DesignProposal
     var maxPixel: CGFloat = 700
+    /// Снимок 3D — целиком: на низкой плитке комнату не режем. Рендер всегда во всё место.
+    var whole = false
     @EnvironmentObject private var store: AppStore
 
     var body: some View {
@@ -275,7 +291,7 @@ struct DesignPicture: View {
         Color.clear
             .frame(maxWidth: .infinity)
             .overlay {
-                if let url { LocalThumbnail(url: url, maxPixel: maxPixel) } else { RoomLook3D(plan: plan, design: design) }
+                if let url { LocalThumbnail(url: url, maxPixel: maxPixel) } else { RoomLook3D(plan: plan, design: design, maxPixel: Int(maxPixel), whole: whole) }
             }
             .background(Theme.panelRaised)
             .clipped()
@@ -287,19 +303,23 @@ struct DesignPicture: View {
 struct RoomLook3D: View {
     let plan: FloorPlan
     let design: DesignProposal?
+    var maxPixel = 1100
+    var whole = false
     @State private var image: UIImage?
 
     var body: some View {
         Color.clear
             .frame(maxWidth: .infinity)
             .overlay {
-                if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { RoomSketch(plan: plan) }
+                if let image {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: whole ? .fit : .fill).transition(.opacity)
+                } else { RoomSketch(plan: plan) }
             }
-            .background(Theme.panelRaised)
+            .background(whole && image != nil ? RoomLookShots.ground : Theme.panelRaised)
             .clipped()
             .accessibilityHidden(true)
             .task(id: RoomLookShots.key(plan, design)) {
-                let made = await RoomLookShots.shared.picture(plan, design)
+                let made = await RoomLookShots.shared.picture(plan, design, maxPixel: maxPixel)
                 if !Task.isCancelled, let made { withAnimation(.easeOut(duration: 0.25)) { image = made } }
             }
     }
@@ -309,6 +329,8 @@ struct RoomLook3D: View {
 /// комнату или вариант — новый снимок. Фон в обеих темах графитовый, как у сцен 3D: на светлом камера снимка гасила всю комнату.
 actor RoomLookShots {
     static let shared = RoomLookShots()
+    /// Графит под комнатой: снимок, вписанный целиком, продолжается им без края.
+    static let ground = Color(uiColor: UIColor(Theme.panel).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)))
 
     private static let folder: URL? = {
         guard let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
@@ -326,7 +348,7 @@ actor RoomLookShots {
         func seconds(_ date: Date?) -> Int { Int((date ?? .distantPast).timeIntervalSince1970.rounded()) }
         let room = seconds(plan.editedAt ?? plan.createdAt)
         let look = design.map { "\(seconds($0.editedAt))-\($0.furniture.count)" } ?? "0"
-        return owner(plan, design) + "-2-\(room)-" + look
+        return owner(plan, design) + "-3-\(room)-" + look
     }
 
     private static func url(_ plan: FloorPlan, _ design: DesignProposal?) -> URL? {
@@ -334,28 +356,27 @@ actor RoomLookShots {
     }
 
     /// Готовый снимок — сразу, не дожидаясь, пока дорисуются другие комнаты; нет его — в очередь.
-    nonisolated func picture(_ plan: FloorPlan, _ design: DesignProposal?) async -> UIImage? {
+    nonisolated func picture(_ plan: FloorPlan, _ design: DesignProposal?, maxPixel: Int = 1100) async -> UIImage? {
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            Self.url(plan, design).flatMap { UIImage(contentsOfFile: $0.path) }
+            Self.url(plan, design).flatMap { RenderThumbnails.thumbnail($0, maxPixel: maxPixel) }
         }.value
         if let ready { return ready }
-        return await draw(plan, design)
+        return await draw(plan, design, maxPixel: maxPixel)
     }
 
-    private func draw(_ plan: FloorPlan, _ design: DesignProposal?) -> UIImage? {
+    private func draw(_ plan: FloorPlan, _ design: DesignProposal?, maxPixel: Int) -> UIImage? {
         guard !Task.isCancelled else { return nil }
         let url = Self.url(plan, design)
         // Пока ждали очереди, его уже нарисовали.
-        if let url, let ready = UIImage(contentsOfFile: url.path) { return ready }
+        if let url, let ready = RenderThumbnails.thumbnail(url, maxPixel: maxPixel) { return ready }
         guard plan.bounds.maxX - plan.bounds.minX > 0.3, plan.bounds.maxY - plan.bounds.minY > 0.3 else { return nil }
-        let ground = UIColor(Theme.panel).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         guard let image = Room3DBuilder.snapshot(plan: plan, proposal: design, mode: .top, size: CGSize(width: 1100, height: 1100),
-                                                 background: ground) else { return nil }
+                                                 background: UIColor(Self.ground)) else { return nil }
         if let url, let folder = Self.folder, let data = image.jpegData(compressionQuality: 0.86) {
             let prefix = Self.owner(plan, design)
             let old = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             for name in old where name.hasPrefix(prefix) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
-            try? data.write(to: url, options: .atomic)
+            if (try? data.write(to: url, options: .atomic)) != nil, let ready = RenderThumbnails.thumbnail(url, maxPixel: maxPixel) { return ready }
         }
         return image
     }

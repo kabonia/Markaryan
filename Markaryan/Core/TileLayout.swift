@@ -46,13 +46,14 @@ struct TileLayout {
     let pieces: [Piece]
     /// Area the tiles cover, m².
     let area: Double
-    /// 10 % for a straight layout: cuts and breakage.
-    let reserve = 0.1
+    /// 5 % for breakage: every cut already counts as a whole tile.
+    static let reserve = 0.05
 
     var whole: Int { pieces.filter(\.whole).count }
     var cut: Int { pieces.count - whole }
     var narrowestCut: Double? { pieces.filter { !$0.whole }.map(\.narrowest).min() }
-    var toBuy: Int { Int((Double(pieces.count) * (1 + reserve) - 1e-9).rounded(.up)) }
+    var toBuy: Int { Self.toBuy(pieces.count) }
+    static func toBuy(_ pieces: Int) -> Int { Int((Double(pieces) * (1 + reserve) - 1e-9).rounded(.up)) }
     var buyArea: Double { Double(toBuy) * tile.width * tile.length }
 
     /// Is this floor tiled: tile, porcelain, stone or concrete in the finish, a bathroom without a finish.

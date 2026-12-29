@@ -29,6 +29,18 @@ struct MoneyDemoRoute: View {
         case "limit": BudgetLimitSheet()
         case "record": if let draft = store.purchaseDraft(list) { PurchaseSheet(draft: draft, list: $list, isDemo: true) }
         case "item": if let item = list.items.first { ShoppingItemEditor(item: item, reserve: list.reserve, origins: ["Ванная"]) { _, _ in } onDelete: {} }
+        case "batch": NavigationStack { ReceiptScreen(demo: Self.papers, repeats: 1) }
+        case "swap":
+            if let item = list.items.first(where: { $0.name.contains("клей") }) {
+                ShoppingSwapSheet(item: item, wet: true, swaps: MaterialFit.swaps(for: item, wet: true)) { _ in } compare: {}
+            }
+        case "lock":
+            // Как список выглядит на экране блокировки.
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                ShoppingLockScreenView(attributes: ShoppingActivityAttributes(project: "", title: "Петрович · Квартира на Лесной", link: ""), state: Self.lock)
+                    .background(.black, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(16)
+            }
         case "plan": PaymentPlanSheet(current: [], contractSum: 0, estimate: 1_200_000)
         case "when": if let stage = store.paymentStages.last { PaymentWhenSheet(stage: stage) }
         default: PlaceRoute(place: .tab(.money))
@@ -55,6 +67,23 @@ struct MoneyDemoRoute: View {
         saved.toggleCart(saved.items[6].id)
         try? ShoppingListStore().save(saved)
         UserDefaults.standard.set("Елена", forKey: MaketUserName.key)
+    }
+
+    private static var papers: [ReceiptEyes.Paper] {
+        [ReceiptEyes.Paper(total: 12_480, date: day(1), store: "Петрович", items: [ReceiptItem(name: "Плиточный клей 25 кг", sum: 2_445, count: 5, unit: "шт"), ReceiptItem(name: "Затирка белая 2 кг", sum: 1_280)]),
+         ReceiptEyes.Paper(total: 6_990, date: day(2), store: "Лемана ПРО", items: [ReceiptItem(name: "Смеситель для ванной", sum: 6_990)]),
+         ReceiptEyes.Paper(total: 1_140, date: day(6), store: "Стройбаза")]
+    }
+
+    private static var lock: ShoppingActivityAttributes.ContentState {
+        var state = ShoppingActivityAttributes.ContentState()
+        state.itemID = "demo"
+        state.name = "Плиточный клей".tr
+        state.detail = "5 мешков · 3 050 ₽"
+        state.next = "Затирка"
+        (state.taken, state.total, state.sum) = (2, 7, "4 860 ₽")
+        state.labels = .init(take: "Взял".tr, skip: "Дальше".tr, left: "Осталось".tr, done: "Всё взяли".tr)
+        return state
     }
 
     private static func day(_ ago: Int) -> Date { Calendar.current.date(byAdding: .day, value: -ago, to: Date()) ?? Date() }

@@ -16,27 +16,35 @@ struct ObjectPassportView: View {
     /// Объект в совместном доступе: паспорт, проверки и дневник уходят участникам через сервер.
     private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
     /// Площадь по обмеру: предлагаем вписать, пока поле пустое.
-    private var measured: String? {
+    private var measured: Double? {
         let area = store.floorPlans.reduce(0) { $0 + $1.area }
         guard area >= 1, store.passport.area.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return CalculationEngine.format((area * 10).rounded() / 10)
+        return (area * 10).rounded() / 10
+    }
+    /// В паспорте площадь всегда в м²; в футах — только поле ввода.
+    private var area: Binding<String> {
+        guard Units.imperial else { return $store.passport.area }
+        return Binding(get: { CalculationEngine.parse(store.passport.area).map(MaketMeasureText.area) ?? "" },
+                       set: { store.passport.area = MaketMeasureText.parseArea($0).map { CalculationEngine.inputText(($0 * 100).rounded() / 100) } ?? "" })
     }
 
     var body: some View {
         MaketForm {
             if let object = store.activeWorkspace {
-                Section { ObjectCard(object: object, full: false) }
+                Section { ObjectCard(object: object, full: false, stage: false) }
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section {
-                TextField("Название объекта", text: $store.passport.name).font(.headline).focused($typing)
-                LabeledContent("Площадь, м²") {
-                    TextField("впишите", text: $store.passport.area).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($typing)
-                        .accessibilityLabel(Text("Площадь, м²"))
+                DraftText(text: $store.passport.name) { TextField("Название объекта", text: $0).font(.headline).focused($typing) }
+                LabeledContent("Площадь".tr + ", " + MaketMeasureText.areaUnit) {
+                    DraftText(text: area) {
+                        TextField("впишите", text: $0).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($typing)
+                            .accessibilityLabel(Text(verbatim: "Площадь".tr + ", " + MaketMeasureText.areaUnit))
+                    }
                 }
                 if let measured {
-                    Button { Haptics.selection(); store.passport.area = measured } label: {
-                        Label(String(format: "Вписать по обмеру: %@ м²".tr, measured).held, systemImage: "ruler")
+                    Button { Haptics.selection(); store.passport.area = CalculationEngine.format(measured) } label: {
+                        Label(String(format: "Вписать по обмеру: %@".tr, Units.area(measured)).held, systemImage: "ruler")
                     }
                 }
                 Picker("Что сейчас делают", selection: $store.passport.stage) { ForEach(stages, id: \.self) { Text($0.tr).tag($0) } }
@@ -52,8 +60,10 @@ struct ObjectPassportView: View {
             Section { SiteWeatherCard() }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             Section {
-                TextEditor(text: $store.passport.notes).frame(minHeight: 110).focused($typing)
-                    .accessibilityLabel(Text("Заметка"))
+                DraftText(text: $store.passport.notes) {
+                    TextEditor(text: $0).frame(minHeight: 110).focused($typing)
+                        .accessibilityLabel(Text("Заметка"))
+                }
             } header: {
                 MaketFormHeader("Заметка")
             }
@@ -63,6 +73,7 @@ struct ObjectPassportView: View {
             }
             Section {
                 Text((shared ? "Объект открыт другим: паспорт, списки проверок и дневник видят его участники через сервер приложения. Фото остаются на этом iPhone."
+                             : ObjectKeeper.shared.on ? "Паспорт, списки проверок и дневник — на этом iPhone и в вашем аккаунте. Код домофона и фото — только на iPhone."
                              : "Паспорт, списки проверок и дневник хранятся только на этом iPhone.").tr)
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
@@ -81,6 +92,7 @@ struct ObjectPassportView: View {
         let path = MaketPath.active(store)
         PlaceRow(.repairPath, "point.topleft.down.to.point.bottomright.curvepath", "Путь ремонта", path.stepLine, clip: "hammer")
         PlaceRow(.diary, "book.closed", "Дневник", diaryLine, clip: "docs")
+        PlaceRow(.wallSticker, "qrcode", "Наклейка на щиток", "код на дверцу: что внутри стен", clip: "template")
         if store.objectKind == .house {
             PlaceRow(.parcel, "map", "Участок", "границы и можно ли строить", clip: "facadesite")
         }
@@ -98,6 +110,34 @@ struct ObjectPassportView: View {
 
     private var warranty: String? {
         store.warrantyUntil.map { String(format: "Гарантия до %@".tr, $0.formatted(.dateTime.day().month(.abbreviated).year())) }
+    }
+}
+
+/// Поле с черновиком: каждая буква остаётся в самом поле, а в объект текст ложится, когда печатать перестали, ушли с экрана или
+/// свернули приложение, — иначе объект целиком записывался бы на каждую букву.
+struct DraftText<Field: View>: View {
+    @Binding var text: String
+    @ViewBuilder let field: (Binding<String>) -> Field
+    @Environment(\.scenePhase) private var phase
+    /// nil — в поле то же, что в объекте.
+    @State private var draft: String?
+
+    var body: some View {
+        field(Binding(get: { draft ?? text }, set: { new in if new != draft ?? text { draft = new } }))
+            .task(id: draft) {
+                guard draft != nil else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { keep() }
+            }
+            .onChange(of: phase) { _, now in if now != .active { keep() } }
+            .onSubmit(keep)
+            .onDisappear(perform: keep)
+    }
+
+    private func keep() {
+        guard let draft else { return }
+        if draft != text { text = draft }
+        self.draft = nil
     }
 }
 
@@ -127,7 +167,7 @@ private struct PassportEntrySection: View {
         } header: {
             MaketFormHeader("Как попасть")
         } footer: {
-            Text("Код и ключи видны только на этом iPhone. Часы шума в каждом городе и доме свои — спросите управляющую компанию.")
+            Text("Код и ключи видны только на этом iPhone и в файле копии объекта: не отправляйте его чужим. Часы шума в каждом городе и доме свои — спросите управляющую компанию.")
         }
     }
 
@@ -136,8 +176,10 @@ private struct PassportEntrySection: View {
             Image(systemName: symbol).font(.body.weight(.medium)).foregroundStyle(Theme.accent).frame(width: 26).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
-                TextField(prompt.tr, text: field(key)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).autocorrectionDisabled().submitLabel(.done)
-                    .accessibilityLabel(Text(title.tr))
+                DraftText(text: field(key)) {
+                    TextField(prompt.tr, text: $0).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).autocorrectionDisabled().submitLabel(.done)
+                        .accessibilityLabel(Text(title.tr))
+                }
             }
         }
         .padding(.vertical, 2)
@@ -190,6 +232,9 @@ private struct PassportAddressSection: View {
     @State private var notFound = false
     /// Адрес, к которому найдена точка: пока текст тот же, координаты верны.
     @State private var located: String?
+    /// Что набрали и ещё не положили в объект: как у `DraftText`, а точку ищем по нему, когда ушли из поля.
+    @State private var draft: String?
+    @Environment(\.scenePhase) private var phase
 
     private var address: String { store.passport.address.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var coordinate: CLLocationCoordinate2D? {
@@ -203,14 +248,23 @@ private struct PassportAddressSection: View {
 
     var body: some View {
         Section {
-            TextField("Начните вводить адрес", text: $store.passport.address)
+            TextField("Начните вводить адрес", text: Binding(get: { draft ?? store.passport.address }, set: { if $0 != draft ?? store.passport.address { draft = $0 } }))
                 .focused($focused)
                 .textContentType(.fullStreetAddress)
                 .submitLabel(.done)
-                .onChange(of: store.passport.address) { _, text in edited(text) }
+                .onChange(of: draft) { _, text in if let text { edited(text) } }
+                .task(id: draft) {
+                    guard draft != nil else { return }
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if !Task.isCancelled { keep() }
+                }
+                .onChange(of: phase) { _, now in if now != .active { keep() } }
+                .onDisappear(perform: keep)
                 // Ушли из поля, не выбрав подсказку, — ищем точку по набранному тексту.
                 .onChange(of: focused) { _, now in
-                    if !now, located != store.passport.address { Task { await locateTyped() } }
+                    guard !now else { return }
+                    keep()
+                    if located != store.passport.address { Task { await locateTyped() } }
                 }
             if focused {
                 ForEach(completer.results, id: \.self) { result in
@@ -300,6 +354,12 @@ private struct PassportAddressSection: View {
 
     // MARK: Поиск точки
 
+    private func keep() {
+        guard let draft else { return }
+        if draft != store.passport.address { store.passport.address = draft }
+        self.draft = nil
+    }
+
     /// Правка рукой: подсказки по новому тексту, старая точка больше не соответствует адресу.
     private func edited(_ text: String) {
         guard focused else { return }
@@ -314,6 +374,7 @@ private struct PassportAddressSection: View {
     private func pick(_ result: MKLocalSearchCompletion) {
         let full = result.subtitle.isEmpty ? result.title : result.title + ", " + result.subtitle
         located = full
+        draft = nil
         store.passport.address = full
         focused = false
         completer.clear()
@@ -403,7 +464,7 @@ struct ChecklistView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .pageTitle("Что проверять")
+        .pageTitle("Что проверять по ходу ремонта")
         .helperScreen("Что проверять по ходу ремонта")
     }
 

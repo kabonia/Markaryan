@@ -72,7 +72,9 @@ struct RoomRenderViewer: View {
     @State private var bare = false
     @State private var note: ViewerNote?
     @State private var file: SharedFile?
+    @State private var sending = false
     @State private var fixing: Fixing?
+    @State private var alive: AlivePicture?
 
     private struct Fixing: Identifiable {
         let id = UUID()
@@ -109,6 +111,7 @@ struct RoomRenderViewer: View {
         .onAppear { if renders.isEmpty { renders = load() } }
         .onChange(of: shown) { _, _ in note = nil }
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
         .fullScreenCover(item: $fixing, onDismiss: refresh) { item in
             RenderResultView(image: item.image, title: item.render.title, editing: .init(planID: plan.id, proposalID: item.render.proposalID))
         }
@@ -133,8 +136,11 @@ struct RoomRenderViewer: View {
                 if render.exact { Text(GeometryLockedRender.fallbackNote.tr).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.85)) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: "Отправить", icon: "paperplane") { send(render) }
+            PrimaryButton(title: "Отправить", icon: "paperplane") { send(render) }.disabled(sending)
             MaketButtonRow {
+                dark("Оживить", "livephoto") {
+                    if let image = UIImage(contentsOfFile: render.url.path) { alive = AlivePicture(image: image, title: plan.name.tr + ", " + render.caption) }
+                }
                 dark("В «Фото»", "square.and.arrow.down") { Task { note = await ViewerNote.toPhotos(render.url, video: false) } }
                 dark("Поправить место", "hand.tap") { if let image = UIImage(contentsOfFile: render.url.path) { fixing = Fixing(image: image, render: render) } }
             }
@@ -155,8 +161,12 @@ struct RoomRenderViewer: View {
     }
 
     private func send(_ render: RoomRender) {
-        guard let image = UIImage(contentsOfFile: render.url.path), let url = PictureActions.file(image, name: plan.name.tr + ", " + render.caption) else { return }
-        file = SharedFile(url: url)
+        sending = true
+        Task {
+            let url = await PictureActions.files([(url: render.url, name: plan.name.tr + ", " + render.caption)]).first
+            sending = false
+            if let url { file = SharedFile(url: url) }
+        }
     }
 
     /// После «Поправить место» новая картинка первой среди рендеров из 3D — её и показываем.
@@ -208,7 +218,7 @@ struct RoomVariantPage: View {
             if let plan = store.floorPlans.first(where: { $0.id == planID }), let variant = plan.designVariants.first(where: { $0.id == proposalID }) {
                 page(plan, variant)
             } else {
-                MaketEmptyState(symbol: "sofa", title: "Этого варианта больше нет", text: "Его удалили. Остальные — на вкладке «Дизайн».",
+                MaketEmptyState(symbol: "sofa", title: "Этого варианта больше нет", text: "Его удалили. Остальные — в «Дизайне» комнаты.",
                                 button: "К вариантам", icon: "arrow.left", page: true) { dismiss() }
             }
         }
@@ -303,7 +313,7 @@ struct RoomVariantPage: View {
             if design.isSimple { RoomSimpleNote() }
             if !design.summary.isEmpty { Text(design.summary.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
             ForEach(design.layoutNotes, id: \.self) { note in
-                Label(note.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.warning)
+                Label(LayoutIssue.text(saved: note), systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.warning)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -507,7 +517,10 @@ struct RoomVariantMoney: View {
         }
         .padding(.horizontal, 16)
         .softCard()
-        .task(id: store.quoteKey) { quote = store.roomQuote(plan.id, design: variant.proposal) }
+        .task(id: store.quoteKey) {
+            let next = await store.roomQuoteLater(plan.id, design: variant.proposal)
+            if !Task.isCancelled { quote = next }
+        }
     }
 }
 
@@ -586,7 +599,7 @@ struct RoomComparePage: View {
         .onAppear { left = a.id; right = b.id }
         .task(id: [a.id, b.id].map(\.uuidString).joined() + "\(store.quoteKey)") {
             for variant in [a, b] {
-                guard let quote = store.roomQuote(plan.id, design: variant.proposal), !quote.isEmpty else { continue }
+                guard let quote = await store.roomQuoteLater(plan.id, design: variant.proposal), !Task.isCancelled, !quote.isEmpty else { continue }
                 prices[variant.id] = (quote.total.low, quote.total.high)
             }
         }
@@ -598,7 +611,7 @@ struct RoomComparePage: View {
             Color.clear.aspectRatio(4 / 3, contentMode: .fit)
                 .overlay { DesignPicture(plan: plan, design: variant.proposal) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-                .overlay(alignment: .topLeading) { if variant.chosen { MaketTag("Выбран", kind: .action).padding(8) } }
+                .overlay { if variant.chosen { RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(Theme.fill, lineWidth: 2.5) } }
             if plan.proposals.count > 2 {
                 Menu {
                     ForEach(plan.designVariants.filter { $0.id != other.id }) { item in
@@ -625,7 +638,7 @@ struct RoomComparePage: View {
     }
 
     private func choose(_ variant: DesignVariant, gold: Bool) -> some View {
-        MaketButton(title: variant.chosen ? "Выбран" : "Выбрать этот вариант", icon: variant.chosen ? "checkmark" : nil, primary: gold, fill: true) {
+        MaketButton(title: variant.chosen ? "Выбран" : String(format: "Выбрать вариант %lld".tr, variant.number), icon: variant.chosen ? "checkmark" : nil, primary: gold, fill: true) {
             guard !variant.chosen else { return }
             withAnimation(.snappy) { _ = store.chooseDesign(variant.id, planID: planID) }
             Haptics.success()

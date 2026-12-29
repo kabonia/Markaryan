@@ -124,8 +124,15 @@ struct MaketPlanDrawing: View {
                 label = String(format: (opening.kind == .door ? "дверь %@" : "проём %@").tr, MaketMeasureText.meters(opening.length))
             }
             let inward = fit.inward(opening, polygon: polygon)
-            let mid = CGPoint(x: (a.x + b.x) / 2 + inward.x * 34, y: (a.y + b.y) / 2 + inward.y * 16)
-            context.draw(Text(label).font(.footnote.weight(.medium)).foregroundColor(Theme.muted), at: mid)
+            var mid = CGPoint(x: (a.x + b.x) / 2 + inward.x * 34, y: (a.y + b.y) / 2 + inward.y * 16)
+            let text = context.resolve(Text(label).font(.footnote.weight(.medium)).foregroundColor(Theme.muted)), size = text.measure(in: CGSize(width: 200, height: 40))
+            // Посередине комнаты стоит площадь: подпись проёма обходит её вдоль своей стены.
+            let area = CGRect(x: fit.center.x - 56, y: fit.center.y - 22, width: 112, height: 44)
+            if title != nil || subtitle != nil, CGRect(x: mid.x - size.width / 2, y: mid.y - size.height / 2, width: size.width, height: size.height).intersects(area) {
+                if abs(inward.x) > abs(inward.y) { mid.y = mid.y < area.midY ? area.minY - size.height / 2 - 2 : area.maxY + size.height / 2 + 2 }
+                else { mid.x = mid.x < area.midX ? area.minX - size.width / 2 - 2 : area.maxX + size.width / 2 + 2 }
+            }
+            context.draw(text, at: mid)
         }
     }
 }
@@ -229,19 +236,45 @@ struct MaketPlanFit {
 }
 
 enum MaketMeasureText {
-    /// «3,62» без единиц.
-    static func meters(_ value: Double) -> String { CalculationEngine.format((value * 100).rounded() / 100) }
+    /// Длина в поле ввода, без единиц: «3,62», а в футах — «11' 10"».
+    static func meters(_ value: Double) -> String { Units.imperial ? Sketch.lengthText(value, imperial: true) : CalculationEngine.format((value * 100).rounded() / 100) }
+    /// Что вписал человек, м; nil — не число.
+    static func parse(_ text: String) -> Double? { Units.imperial ? Sketch.parseLength(text, imperial: true) : CalculationEngine.parse(text) }
+    /// Единица рядом с полем.
+    static var unit: String { Units.imperial ? "ft" : "м".tr }
+    static var keyboard: UIKeyboardType { Units.imperial ? .numbersAndPunctuation : .decimalPad }
+
+    private static let squareFeet = 10.7639
+    static var areaUnit: String { Units.imperial ? "sq ft" : "м²".tr }
+    /// Площадь в поле ввода, без единиц: «12,1», а в футах — «130».
+    static func area(_ squareMeters: Double) -> String {
+        CalculationEngine.inputText(Units.imperial ? (squareMeters * squareFeet).rounded() : (squareMeters * 100).rounded() / 100)
+    }
+    /// Что вписал человек, м²; nil — не число.
+    static func parseArea(_ text: String) -> Double? { CalculationEngine.parse(text).map { Units.imperial ? $0 / squareFeet : $0 } }
+    /// Цена за единицу площади: «≈ 3 200 ₽ за м²» или «≈ $28 за sq ft». `text` — русский ключ с «за м²».
+    static func price(_ perSquareMeter: Double, _ text: String) -> String {
+        guard Units.imperial else { return String(format: text.tr, CalculationEngine.money((perSquareMeter / 10).rounded() * 10)) }
+        return String(format: text.replacingOccurrences(of: "м²", with: "sq ft").tr, CalculationEngine.money((perSquareMeter / squareFeet).rounded()))
+    }
+    /// «1,45 × 1,5 м» или «4′ 9″ × 4′ 11″».
+    static func size(_ width: Double, _ height: Double) -> String {
+        Units.imperial ? Units.length(width) + " × " + Units.length(height) : String(format: "%@ × %@ м".tr, meters(width), meters(height))
+    }
 }
 
 // MARK: Цифровая клавиатура
 
 @MainActor struct MaketKeypad: View {
     @Binding var text: String
+    /// Длина в футах: вместо запятой — знак фута, «12'6» — двенадцать футов шесть дюймов.
+    var feet = false
 
     /// Число ещё не трогали: первая цифра заменяет его целиком (иначе «4» и «5» давали 45 м).
     @State private var untouched = true
 
-    private let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "⌫"]
+    private var mark: String { feet ? "'" : "," }
+    private var keys: [String] { ["1", "2", "3", "4", "5", "6", "7", "8", "9", mark, "0", "⌫"] }
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
@@ -256,7 +289,7 @@ enum MaketMeasureText {
                     .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous), chip: true)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
-                .accessibilityLabel(Text(key == "⌫" ? "Стереть" : key))
+                .accessibilityLabel(Text(verbatim: key == "⌫" ? "Стереть".tr : key == "'" ? "футы".tr : key))
             }
         }
     }
@@ -265,12 +298,12 @@ enum MaketMeasureText {
         Haptics.tap()
         switch key {
         case "⌫": if !text.isEmpty { text.removeLast() }
-        case ",":
-            if untouched { text = "0,"; break }
-            if !text.contains(where: { $0 == "," || $0 == "." }) { text += text.isEmpty ? "0," : "," }
+        case mark:
+            if untouched { text = "0" + mark; break }
+            if !text.contains(where: { ",.'".contains($0) }) { text += text.isEmpty ? "0" + mark : mark }
         default:
             if untouched { text = key; break }
-            if let comma = text.firstIndex(where: { $0 == "," || $0 == "." }), text.distance(from: comma, to: text.endIndex) > 2 { return }
+            if let comma = text.firstIndex(where: { ",.'".contains($0) }), text.distance(from: comma, to: text.endIndex) > 2 { return }
             if text.count < 6 { text += key }
         }
         untouched = false
@@ -283,10 +316,19 @@ struct MaketNumberSheet: View {
     let title: String
     let hint: String
     let initial: Double
+    /// Метры и «м²» пишем и читаем в единицах человека, отдаём всегда в метрах.
     var unit = "м"
     let apply: (Double) -> Bool
     @State private var text = ""
     @State private var failed = false
+    private var feet: Bool { Units.imperial && unit == "м" }
+    private var isArea: Bool { unit == "м²" }
+    private var start: String { feet ? MaketMeasureText.meters(initial) : isArea ? MaketMeasureText.area(initial) : CalculationEngine.format((initial * 100).rounded() / 100) }
+    /// Число не меняли — отдаём прежнее, а не округлённое на экране.
+    private var typed: Double? {
+        if isArea { return text == start ? initial : MaketMeasureText.parseArea(text) }
+        return feet ? MaketMeasureText.parse(text) : CalculationEngine.parse(text)
+    }
 
     var body: some View {
         ScrollView {
@@ -298,15 +340,15 @@ struct MaketNumberSheet: View {
                     }
                     Spacer()
                     Text(text.isEmpty ? "0" : text).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
-                    Text(unit.tr).font(.headline).foregroundStyle(Theme.muted)
+                    Text(verbatim: feet ? "ft" : isArea ? MaketMeasureText.areaUnit : unit.tr).font(.headline).foregroundStyle(Theme.muted)
                 }
                 if failed {
                     Label("Так стены не сходятся — проверьте размер", systemImage: "exclamationmark.triangle")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                 }
-                MaketKeypad(text: $text)
+                MaketKeypad(text: $text, feet: feet)
                 PrimaryButton(title: "Сохранить", icon: "checkmark") {
-                    guard let value = CalculationEngine.parse(text), value > 0, apply(value) else { failed = true; Haptics.warning(); return }
+                    guard let value = typed, value > 0, apply(value) else { failed = true; Haptics.warning(); return }
                     Haptics.success()
                     dismiss()
                 }
@@ -319,7 +361,7 @@ struct MaketNumberSheet: View {
         .screenBackground()
         .presentationDetents([.height(560), .large])
         .presentationDragIndicator(.visible)
-        .onAppear { text = MaketMeasureText.meters(initial) }
+        .onAppear { text = start }
     }
 }
 
@@ -360,7 +402,7 @@ struct MaketManualRoomView: View {
     private var values: [Double] {
         let typed: [Double?] = shape.parameters.map { parameter in
             let text = parameter.id < texts.count ? texts[parameter.id] : ""
-            return text.isEmpty ? nil : (CalculationEngine.parse(text) ?? 0)
+            return text.isEmpty ? nil : (MaketMeasureText.parse(text) ?? 0)
         }
         return shape.filled(typed)
     }
@@ -368,7 +410,7 @@ struct MaketManualRoomView: View {
     private var allTyped: Bool { shape.parameters.allSatisfy { $0.id < texts.count && !texts[$0.id].isEmpty } }
     /// Последний «параметр» шага размеров — высота потолка.
     private var parameterCount: Int { shape.parameters.count + 1 }
-    private var height: Double { ceiling.isEmpty ? Self.usualCeiling : (CalculationEngine.parse(ceiling) ?? 0) }
+    private var height: Double { ceiling.isEmpty ? Self.usualCeiling : (MaketMeasureText.parse(ceiling) ?? 0) }
 
     private var roomName: String {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -485,7 +527,7 @@ struct MaketManualRoomView: View {
     private var typed: String { isCeiling ? ceiling : (current < texts.count ? texts[current] : "") }
     private var example: String { MaketMeasureText.meters(isCeiling ? Self.usualCeiling : values[current]) }
     /// Потолок можно не мерить: останется обычный, с пометкой «примерно». Стены — только свои.
-    private var canNext: Bool { isCeiling ? (1.8...8).contains(height) : (!typed.isEmpty && (CalculationEngine.parse(typed) ?? 0) > 0) }
+    private var canNext: Bool { isCeiling ? (1.8...8).contains(height) : (!typed.isEmpty && (MaketMeasureText.parse(typed) ?? 0) > 0) }
 
     private var sizesStep: some View {
         let binding = Binding<String>(get: { typed }, set: { value in if isCeiling { ceiling = value } else { texts[current] = value } })
@@ -499,10 +541,10 @@ struct MaketManualRoomView: View {
                 // Число примера — серым: его ещё никто не мерил.
                 Text(typed.isEmpty ? example : typed).maketFont(34, .semibold, relativeTo: .largeTitle).monospacedDigit()
                     .foregroundStyle(typed.isEmpty ? Theme.faint : Theme.ink)
-                Text("м").font(.headline).foregroundStyle(Theme.muted)
+                Text(verbatim: MaketMeasureText.unit).font(.headline).foregroundStyle(Theme.muted)
             }
             .accessibilityElement(children: .combine)
-            MaketKeypad(text: binding).id(current)
+            MaketKeypad(text: binding, feet: Units.imperial).id(current)
             if let problem { Label(problem.tr, systemImage: "exclamationmark.triangle").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger) }
             HStack(spacing: 10) {
                 MaketButton(title: "Назад", primary: false) { back() }
@@ -609,7 +651,7 @@ struct MaketManualRoomView: View {
         guard let plan else { Haptics.warning(); return }
         saved = true
         store.floorPlans.append(plan.measured(.manual, ceilingGuessed: ceiling.isEmpty))
-        if !ceiling.isEmpty { UserDefaults.standard.set(ceiling, forKey: "manualRoom.height") }
+        if !ceiling.isEmpty { UserDefaults.standard.set(CalculationEngine.inputText((height * 1000).rounded() / 1000), forKey: "manualRoom.height") }
         store.track("manual_room_created")
         Haptics.success()
         dismiss()
@@ -691,9 +733,9 @@ struct MaketOpeningRow: View {
                 .frame(width: 32, height: 32)
                 .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(draft.title.tr + " · " + String(format: "%@ × %@ м".tr, MaketMeasureText.meters(draft.width), MaketMeasureText.meters(draft.height)))
+                Text(verbatim: draft.title.tr + " · " + MaketMeasureText.size(draft.width, draft.height))
                     .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(MaketWalls.title(draft.wall) + " · " + String(format: "от угла %@ м".tr, MaketMeasureText.meters(draft.offset)))
+                Text(verbatim: MaketWalls.title(draft.wall) + " · " + String(format: "от угла %@".tr, Units.length(draft.offset)))
                     .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -724,12 +766,14 @@ struct MaketOpeningEditor: View {
     private func length(_ index: Int) -> Double { sides.indices.contains(index) ? sides[index].a.distance(to: sides[index].b) : 0 }
     private var typed: MaketOpeningDraft {
         var out = draft
-        out.offset = CalculationEngine.parse(offset) ?? draft.offset
-        out.width = CalculationEngine.parse(width) ?? draft.width
-        out.height = CalculationEngine.parse(height) ?? draft.height
-        out.sill = draft.kind == .window ? (CalculationEngine.parse(sill) ?? draft.sill) : 0
+        out.offset = read(offset, draft.offset)
+        out.width = read(width, draft.width)
+        out.height = read(height, draft.height)
+        out.sill = draft.kind == .window ? read(sill, draft.sill) : 0
         return out
     }
+    /// Не тронули — размер прежний: округление в поле его не сдвигает.
+    private func read(_ text: String, _ old: Double) -> Double { text == MaketMeasureText.meters(old) ? old : MaketMeasureText.parse(text) ?? old }
     /// Почему так не встанет; русский ключ.
     private var problem: String? {
         let next = typed
@@ -766,10 +810,10 @@ struct MaketOpeningEditor: View {
                     .frame(minHeight: 44)
                 }
                 Section {
-                    field("От угла, м", $offset)
-                    field("Ширина, м", $width)
-                    field("Высота, м", $height)
-                    if draft.kind == .window { field("Подоконник от пола, м", $sill) }
+                    field("От угла", $offset)
+                    field("Ширина", $width)
+                    field("Высота", $height)
+                    if draft.kind == .window { field("Подоконник от пола", $sill) }
                 }
                 if draft.kind == .window || draft.kind == .door { typeSection }
                 if !isNew {
@@ -816,9 +860,9 @@ struct MaketOpeningEditor: View {
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         HStack {
-            Text(title.tr)
+            Text(verbatim: Units.lengthUnitTitle(title))
             Spacer()
-            TextField("0", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 110)
+            TextField("0", text: text).keyboardType(MaketMeasureText.keyboard).multilineTextAlignment(.trailing).frame(maxWidth: 110)
                 .font(.body.monospacedDigit())
         }
         .frame(minHeight: 44)

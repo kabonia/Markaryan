@@ -25,6 +25,7 @@ struct RoomMaterialsView: View {
 
     // Рендер с этой отделкой.
     @State private var look = RoomLook()
+    @ObservedObject private var jobs = RoomMaterialsRender.shared
     @State private var rendering = false
     @State private var render: UIImage?
     /// «Готово за 49 с» под только что нарисованной картинкой.
@@ -90,7 +91,7 @@ struct RoomMaterialsView: View {
             rough
             if !groups.isEmpty { visualSection }
             calculators
-            Text("Количество — по нормам производителей (Ceresit, Knauf, Litokol) и строительным нормам, плитка — раскладкой по комнате с запасом 10 %. Перед закупкой проверьте стены и пол правилом: от кривизны зависит толщина слоя.")
+            Text("Количество — по нормам производителей (Ceresit, Knauf, Litokol) и строительным нормам, плитка — раскладкой по комнате с запасом 5 %. Перед закупкой проверьте стены и пол правилом: от кривизны зависит толщина слоя.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
             if embedded, !groups.isEmpty { bar(groups, fit) }
         }
@@ -101,8 +102,10 @@ struct RoomMaterialsView: View {
         .onAppear {
             // Объект — главный источник (соавтор мог поменять работы); UserDefaults в init — запасной на один выпуск.
             if let saved = store.roomWorks(for: plan.id), saved != works { works = saved }
-            if render == nil { render = RoomLookStore.load(plan.id); before = RoomLookStore.loadBase(plan.id) }
+            if render == nil { showSaved() }
         }
+        // Рендер начали, вышли и вернулись: дорисовался — картинка встаёт сама.
+        .onChange(of: jobs.running.contains(plan.id)) { _, on in if !on, !rendering { showSaved() } }
         .fullScreenCover(item: $viewing) { picture in RenderResultView(image: picture.image, title: plan.name) }
     }
 
@@ -268,7 +271,7 @@ struct RoomMaterialsView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text(first ? "Сколько это стоит в вашем городе".tr : String(format: "Новых материалов без цены: %lld".tr, missing)).font(.cardTitle).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            if first || city == nil { PriceCityRow(plain: true) }
+            if first || city == nil { PriceCityRow(plain: true, note: city == nil ? "цены ищем в нём".tr : nil) }
             AIGateBox(.materialPrices, items: count, verb: "Найти цены", place: AIPlace(title: plan.name, planID: plan.id), blocked: city == nil ? "Выберите город: цены ищем в нём" : nil, secondary: true) { _ in
                 prices.search(plan, groups, city: city, store: store)
             }
@@ -482,7 +485,7 @@ struct RoomMaterialsView: View {
     }
 
     private func formatPicker(_ title: String, formats: [String], width: Binding<Double>, length: Binding<Double>) -> some View {
-        let current = "\(Int(width.wrappedValue))×\(Int(length.wrappedValue))"
+        let sides = [width.wrappedValue, length.wrappedValue], current = "\(Int(sides.min() ?? 0))×\(Int(sides.max() ?? 0))"
         return HStack {
             Text(title.tr).foregroundStyle(Theme.muted)
             Spacer()
@@ -592,17 +595,13 @@ struct RoomMaterialsView: View {
             OptionChips(RoomLook.floorTones, selection: $look.floorTone, title: works.floorTiles ? "Плитка на полу" : "Пол")
             if works.floorTiles || works.wallTiles { OptionChips(RoomLook.tileLooks, selection: $look.tileLook, title: "Вид плитки") }
             OptionChips(RoomLook.wallColors, selection: $look.wallColor, title: "Цвет стен")
-            if rendering {
-                AIWaitCard(.roomLook, stage: "Рисуем комнату…")
-            } else if RoomMaterialsRender.running.contains(plan.id) {
+            if rendering || jobs.running.contains(plan.id) {
                 // Рендер, начатый до того, как экран закрыли и открыли снова, ещё идёт: второй платный запуск не начинаем.
-                Label("Рендер этой комнаты ещё идёт — он появится в «Моих файлах».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
+                AIWaitCard(.roomLook, stage: "Рисуем комнату…")
             } else {
-                Button { draw() } label: { SecondaryActionLabel(title: render == nil ? "Показать с этой отделкой" : "Сделать ещё раз", icon: "wand.and.stars") }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                PaidButton(title: render == nil ? "Показать с этой отделкой" : "Сделать ещё раз", icon: "wand.and.stars", work: .render) { draw() }
                     .maketDisabled(store.photorealAvailable || store.usesAIServer
                                    ? nil : "Картинки ИИ сейчас не подключены — расчёт и список материалов работают и без них.", dims: false)
-                LockedPriceNote(frames: 1)
             }
             if let renderError { FailureNote(SavedFailure(renderError)) }
         }
@@ -624,8 +623,14 @@ struct RoomMaterialsView: View {
         MaketButton(title: "Открыть картинку", icon: "arrow.up.left.and.arrow.down.right", primary: false, fill: true, action: whole)
     }
 
+    private func showSaved() {
+        render = RoomLookStore.load(plan.id, finish: true)
+        before = RoomLookStore.loadBase(plan.id, finish: true)
+    }
+
     /// От имени запуска: дороже цены под кнопкой сервер не спишет, а спросит; комната — в «На что ушли кредиты».
     private func draw() {
+        guard !ExampleHouse.shared.stops(.render) else { return }
         let launch = AILaunch(.render, price: BillingCenter.shared.price(.render), place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID))
         Task { await launch.run { await visualize() } }
     }
@@ -637,11 +642,11 @@ struct RoomMaterialsView: View {
     private func visualize() async {
         let dressed = look.proposal(plan: plan, works: works, room: room)
         // Кнопка гаснет сразу: съёмка эскиза тоже идёт под индикатором, второе нажатие не начнёт второй запуск.
-        guard !RoomMaterialsRender.running.contains(plan.id) else { return }
+        guard !jobs.running.contains(plan.id) else { return }
         rendering = true; renderError = nil; renderTime = nil
         let planID = plan.id
-        RoomMaterialsRender.running.insert(planID)
-        defer { rendering = false; RoomMaterialsRender.running.remove(planID) }
+        jobs.running.insert(planID)
+        defer { rendering = false; jobs.running.remove(planID) }
         guard let sketch = await LockedShots.roomAsync(plan: plan, proposal: dressed) else { renderError = "Не получилось построить вид комнаты."; return }
         var recipe = RenderRecipe(feature: .materials, view: .interior, fov: sketch.fov, aspect: "4:3")
         recipe.light = .day
@@ -671,8 +676,12 @@ struct RoomMaterialsView: View {
                 Haptics.warning()
             } else {
                 before = sketch.beauty
-                RoomLookStore.save(result.image, for: plan.id)
-                RoomLookStore.saveBase(sketch.beauty, for: plan.id)
+                let pictures = HouseBuildBox(value: (after: result.image, before: sketch.beauty)), room = plan.id
+                await Task.detached(priority: .userInitiated) {
+                    RoomLookStore.save(pictures.value.after, for: room, finish: true)
+                    RoomLookStore.saveBase(pictures.value.before, for: room, finish: true)
+                }.value
+                NotificationCenter.default.post(name: MyFiles.changed, object: nil)
                 Haptics.success()
             }
             LiveProgress.shared.finish(liveID, stage: result.doneMessage(), action: "Смотреть".tr)
@@ -820,24 +829,26 @@ struct RoomLook: Equatable {
     }
 }
 
-/// Последняя картинка комнаты с отделкой — в телефоне, чтобы не рисовать заново.
+/// Картинки комнаты — в телефоне, чтобы не рисовать заново: её вид из «Дизайна по фото» и рендер отделки (`finish`), каждая своим файлом.
 enum RoomLookStore {
-    private static func url(_ id: UUID) -> URL? {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let folder = base.appendingPathComponent("RoomLooks", isDirectory: true)
+    private static func url(_ id: UUID, _ finish: Bool, _ ext: String) -> URL {
+        let folder = UserDataPaths.base.appendingPathComponent("RoomLooks", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appendingPathComponent("\(id.uuidString).jpg")
+        return folder.appendingPathComponent(id.uuidString + (finish ? "-finish." : ".") + ext)
     }
-    static func load(_ id: UUID) -> UIImage? { url(id).flatMap { try? Data(contentsOf: $0) }.flatMap(UIImage.init(data:)) }
-    static func save(_ image: UIImage, for id: UUID) { if let url = url(id), let data = image.jpegData(compressionQuality: 0.85) { try? data.write(to: url) } }
-    /// «До»: 3D‑вид комнаты из скана, по которому рисовали.
-    static func loadBase(_ id: UUID) -> UIImage? { url(id).map { $0.deletingPathExtension().appendingPathExtension("base.jpg") }.flatMap { try? Data(contentsOf: $0) }.flatMap(UIImage.init(data:)) }
-    static func saveBase(_ image: UIImage, for id: UUID) {
-        if let url = url(id)?.deletingPathExtension().appendingPathExtension("base.jpg"), let data = image.jpegData(compressionQuality: 0.8) { try? data.write(to: url) }
-    }
+    private static func read(_ url: URL) -> UIImage? { (try? Data(contentsOf: url)).flatMap(UIImage.init(data:)) }
+
+    /// Как комната станет: её вид, а нет его — рендер отделки.
+    static func look(_ id: UUID) -> UIImage? { UserDataPaths.roomPicture(id).flatMap(read) }
+    static func load(_ id: UUID, finish: Bool = false) -> UIImage? { read(url(id, finish, "jpg")) }
+    static func save(_ image: UIImage, for id: UUID, finish: Bool = false) { try? image.jpegData(compressionQuality: 0.85)?.write(to: url(id, finish, "jpg"), options: StoreFiles.writing) }
+    /// «До»: фото или 3D‑вид комнаты, по которому рисовали.
+    static func loadBase(_ id: UUID, finish: Bool = false) -> UIImage? { read(url(id, finish, "base.jpg")) }
+    static func saveBase(_ image: UIImage, for id: UUID, finish: Bool = false) { try? image.jpegData(compressionQuality: 0.8)?.write(to: url(id, finish, "base.jpg"), options: StoreFiles.writing) }
 }
 
-/// Рендеры отделки комнат в работе (по плану): экран закрыли и открыли снова — кнопка не начнёт второй платный рендер.
-@MainActor enum RoomMaterialsRender {
-    static var running: Set<UUID> = []
+/// Рендеры отделки комнат в работе (по плану): экран закрыли и открыли снова — кнопка не начнёт второй платный, а готовая картинка встанет сама.
+@MainActor final class RoomMaterialsRender: ObservableObject {
+    static let shared = RoomMaterialsRender()
+    @Published var running: Set<UUID> = []
 }

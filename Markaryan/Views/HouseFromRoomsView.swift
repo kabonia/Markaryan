@@ -23,8 +23,17 @@ enum HouseFromRoomsStore {
     /// Дом снаружи для студии: собранная квартира‑дом → его макет (скан с улицы или по комнатам).
     static func house(for apartmentID: UUID) -> HouseResult? {
         guard let data = UserDefaults.standard.data(forKey: houseKey(apartmentID)) else { return nil }
-        return try? JSONDecoder().decode(HouseResult.self, from: data)
+        lock.lock()
+        defer { lock.unlock() }
+        if let last = kept[apartmentID], last.data == data { return last.house }
+        let house = try? JSONDecoder().decode(HouseResult.self, from: data)
+        kept[apartmentID] = house.map { (data, $0) }
+        return house
     }
+
+    /// Разобранные дома: студия спрашивает свой при каждой перерисовке.
+    nonisolated(unsafe) private static var kept: [UUID: (data: Data, house: HouseResult)] = [:]
+    private static let lock = NSLock()
 
     static func saveHouse(_ house: HouseResult?, apartmentID: UUID) {
         if let house, let data = try? JSONEncoder().encode(house) {
@@ -666,10 +675,10 @@ private struct HouseRoomsStepper: View {
                                                     ("Фасад", "house"), ("В 3D", "cube.transparent")]
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 0) {
-                ForEach(0..<4, id: \.self) { index in
-                    let number = index + 1
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(0..<4, id: \.self) { index in
+                let number = index + 1
+                VStack(spacing: 8) {
                     Button { onTap(number) } label: {
                         dot(number: number, icon: Self.items[index].1)
                     }
@@ -677,21 +686,23 @@ private struct HouseRoomsStepper: View {
                     .disabled(!(done.contains(number) || done.contains(number - 1) || number <= step))
                     .accessibilityLabel(Text(Self.items[index].0.tr))
                     .accessibilityValue(Text((done.contains(number) ? "Готово" : number == step ? "Сейчас" : "").tr))
+                    Text(Self.items[index].0.tr)
+                        .font(.captionSmall)
+                        .foregroundStyle(number == step ? Theme.ink : Theme.muted)
+                        .multilineTextAlignment(.center)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity)
+                // Линия — от своего кружка до следующего.
+                .background {
                     if index < 3 {
-                        MaketPlate().fill(done.contains(number) ? Theme.fill : Theme.stroke)
-                            .frame(height: 3).frame(maxWidth: .infinity)
+                        GeometryReader { box in
+                            MaketPlate().fill(done.contains(number) ? Theme.fill : Theme.stroke)
+                                .frame(width: max(0, box.size.width - 44), height: 3).position(x: box.size.width, y: 22)
+                        }
                     }
                 }
             }
-            HStack(spacing: 0) {
-                ForEach(0..<4, id: \.self) { index in
-                    Text(Self.items[index].0.tr)
-                        .font(.captionSmall)
-                        .foregroundStyle(index + 1 == step ? Theme.ink : Theme.muted)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .accessibilityHidden(true)
         }
     }
 
@@ -1039,7 +1050,7 @@ private struct HouseRoomsAssembleStep: View {
 
     var body: some View {
         // На самом крупном шрифте пояснение занимает пол‑экрана: страница прокручивается, а план не сжимается в полоску.
-        if typeSize.isAccessibilitySize {
+        if typeSize.isBig {
             ScrollView { stack.frame(minHeight: 720) }
         } else {
             stack

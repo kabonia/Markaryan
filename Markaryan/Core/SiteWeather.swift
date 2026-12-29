@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 5‑day forecast at the object with a simple verdict for outdoor works (concrete, masonry, roofing).
+/// Week forecast (the card shows five days) at the object with a simple verdict for outdoor works (concrete, masonry, roofing).
 /// Point: the object's address picked from suggestions → the chosen city. Neither — no forecast: a stranger's city is worse.
 /// Data: Open‑Meteo (free, no key, no personal data — only the point is sent, location is never requested here).
 struct SiteWeatherDay: Identifiable, Equatable {
@@ -80,7 +80,7 @@ struct SiteWeatherPlace: Equatable {
         requested = place
         let latitude = String(format: "%.4f", place.latitude), longitude = String(format: "%.4f", place.longitude)
         // Время — местное для точки (timezone=auto): дни недели совпадают с календарём на стройке.
-        guard let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(latitude)&longitude=\(longitude)&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=5") else { return }
+        guard let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(latitude)&longitude=\(longitude)&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=7") else { return }
         do {
             var request = URLRequest(url: url)
             request.timeoutInterval = 10
@@ -166,7 +166,7 @@ struct SiteWeatherCard: View {
                 }
                 Text(today.advice.tr).font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 0) {
-                    ForEach(model.days.dropFirst()) { day in
+                    ForEach(model.days.dropFirst().prefix(4)) { day in
                         VStack(spacing: 6) {
                             Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                             Image(systemName: day.symbol).symbolRenderingMode(.multicolor).font(.callout)
@@ -175,7 +175,7 @@ struct SiteWeatherCard: View {
                         }
                         .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide))): \(Int(day.maxTemp.rounded())) градусов. \(day.verdictTitle)")
+                        .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide))): \(Int(day.maxTemp.rounded())) градусов. \(day.verdictTitle.tr)")
                     }
                 }
             } else if model.failed {

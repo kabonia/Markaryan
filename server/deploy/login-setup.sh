@@ -94,6 +94,13 @@ if [ -n "$URL" ]; then
     CHANGED=1; SMS=1; echo "СМС: записано."
   else echo "Адрес должен начинаться с https:// — СМС пропускаю."; fi
 fi
+echo; echo "4. Вход через Google. Номер клиента — на console.cloud.google.com: Google Auth Platform → Clients → iOS. Нажмите Enter, чтобы пропустить."
+GG=$(ask "Номер клиента Google (оканчивается на .apps.googleusercontent.com):")
+case $GG in
+  "") ;;
+  *.apps.googleusercontent.com) put GOOGLE_CLIENT_ID "$GG"; CHANGED=1; echo "Google: записано." ;;
+  *) echo "Это не номер клиента Google — пропускаю." ;;
+esac
 if [ $CHANGED = 0 ]; then echo; echo "Ничего не изменено."; exit 0; fi
 
 echo; echo "Перезапускаю сервер…"

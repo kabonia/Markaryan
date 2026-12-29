@@ -35,7 +35,7 @@ struct RegionPickerView: View {
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Город")
-            .pageTitle("Город для цен").helperScreen("Город для цен")
+            .pageTitle("Город").helperScreen("Город")
             .windowBar(shown: !embedded) { dismiss() }
         }
         .tint(Theme.accent)

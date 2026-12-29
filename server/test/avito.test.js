@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { freePort } from './with-server.js';
+import { freePort, startServer } from './with-server.js';
 
 const FAKE = await freePort(), PORT = await freePort();
 const log = [];
@@ -90,4 +90,18 @@ test('avito integration', async (t) => {
   const market = await (await fetch(`${base}/v1/market/vacancies?board=avito&text=плиточник`, { headers: H })).json();
   assert.equal(market.items.length, 1);
   assert.equal(market.items[0].company, 'Ремонт Юг');
+});
+
+test('Avito: доступ истёк — два запроса сразу обновляют его один раз', async (t) => {
+  let renewed = 0;
+  const port = await freePort();
+  const api = http.createServer((req, res) => {
+    const token = req.url === '/token';
+    if (token) renewed += 1;
+    setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(token ? { access_token: 'NEW', refresh_token: 'R2', expires_in: 9999 } : { items: [], categories: [] })); }, 50);
+  }).listen(port, '127.0.0.1');
+  t.after(() => api.close());
+  const server = await startServer(t, { env: { AVITO_API: `http://127.0.0.1:${port}`, AVITO_CLIENT_ID: 'c', AVITO_CLIENT_SECRET: 's', HH_ADMIN_KEY: 'admin-key-123', AVITO_ADMIN_KEY: 'admin-key-123' }, files: { 'avito.json': { auth: { access: 'OLD', refresh: 'R1', expiresAt: 0 }, orders: {} } } });
+  for (const r of await Promise.all([1, 2].map(() => server.api(null, 'GET', '/v1/avito/status?key=admin-key-123')))) assert.equal(r.status, 200);
+  assert.equal(renewed, 1);
 });

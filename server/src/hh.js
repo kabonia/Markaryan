@@ -55,13 +55,15 @@ async function tokenRequest(params) {
   return { access: body.access_token, refresh: body.refresh_token, expiresAt: Date.now() + (Number(body.expires_in) || 1_209_600) * 1000 };
 }
 
+let renewing = null;
 async function accessToken() {
   if (!db.auth?.access) throw new ApiError(503, 'hh.ru ещё не подключён. Владельцу нужно открыть ссылку подключения на сервере.');
   // hh allows refreshing only after the access token expired, and each refresh token works once.
   if (Date.now() >= db.auth.expiresAt - 60_000) {
-    const fresh = await tokenRequest({ grant_type: 'refresh_token', refresh_token: db.auth.refresh });
-    db.auth = { ...db.auth, ...fresh };
-    save();
+    // Одновременные запросы ждут одно обновление: второе ушло бы с уже использованным ключом.
+    renewing ||= tokenRequest({ grant_type: 'refresh_token', refresh_token: db.auth.refresh })
+      .then((fresh) => { db.auth = { ...db.auth, ...fresh }; save(); }).finally(() => { renewing = null; });
+    await renewing;
   }
   return db.auth.access;
 }

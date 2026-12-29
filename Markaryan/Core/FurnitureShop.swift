@@ -369,7 +369,7 @@ struct FurnitureFit {
     /// Предмет с размерами товара на том же месте (спиной к той же стене).
     var item: DesignFurniture
     /// Новые замечания расстановки (выходит за стену, заходит на соседний предмет, мешает двери, нет прохода…).
-    var problems: [String]
+    var problems: [LayoutIssue]
     /// Товар больше самой комнаты.
     var biggerThanRoom: Bool
     /// На сколько товар больше предмета в плане, метры (минус — меньше).
@@ -400,9 +400,9 @@ extension FurnitureShop {
         var after = context.furniture
         after[context.index] = item
         let before = Set(LayoutCheck.issues(plan: context.plan, furniture: context.furniture).map(\.message))
-        var problems: [String] = []
-        for issue in LayoutCheck.issues(plan: context.plan, furniture: after) where !before.contains(issue.message) && !problems.contains(issue.message) {
-            problems.append(issue.message)
+        var problems: [LayoutIssue] = []
+        for issue in LayoutCheck.issues(plan: context.plan, furniture: after) where !before.contains(issue.message) && !problems.contains(where: { $0.message == issue.message }) {
+            problems.append(issue)
         }
         let b = context.plan.bounds
         let side = max(b.maxX - b.minX, b.maxY - b.minY)

@@ -36,7 +36,7 @@ class SCNPyramid: SCNGeometry { convenience init(width: CGFloat, height: CGFloat
 class SCNTube: SCNGeometry { convenience init(innerRadius: CGFloat, outerRadius: CGFloat, height: CGFloat); var radialSegmentCount: Int; var innerRadius: CGFloat; var outerRadius: CGFloat; var height: CGFloat; var heightSegmentCount: Int }
 class SCNTorus: SCNGeometry { convenience init(ringRadius: CGFloat, pipeRadius: CGFloat); var ringSegmentCount: Int; var pipeSegmentCount: Int; var pipeRadius: CGFloat; var ringRadius: CGFloat }
 class SCNPlane: SCNGeometry { convenience init(width: CGFloat, height: CGFloat); var width: CGFloat; var height: CGFloat; var cornerRadius: CGFloat; var widthSegmentCount: Int; var heightSegmentCount: Int; var cornerSegmentCount: Int }
-class SCNFloor: SCNGeometry {  var reflectivity: CGFloat; var reflectionFalloffEnd: CGFloat; var reflectionFalloffStart: CGFloat; var reflectionResolutionScaleFactor: CGFloat; var width: CGFloat; var length: CGFloat }
+class SCNFloor: SCNGeometry {  var reflectivity: CGFloat; var reflectionCategoryBitMask: Int; var reflectionFalloffEnd: CGFloat; var reflectionFalloffStart: CGFloat; var reflectionResolutionScaleFactor: CGFloat; var width: CGFloat; var length: CGFloat }
 class SCNText: SCNGeometry { convenience init(string: Any?, extrusionDepth: CGFloat); var string: Any?; var font: UIFont!; var flatness: CGFloat; var chamferRadius: CGFloat; var alignmentMode: String }
 class SCNShape: SCNGeometry { convenience init(path: UIBezierPath?, extrusionDepth: CGFloat); var chamferRadius: CGFloat; var chamferMode: SCNChamferMode; var path: UIBezierPath?; var extrusionDepth: CGFloat; var chamferProfile: UIBezierPath? }
 enum SCNChamferMode: Int { case both, front, back }

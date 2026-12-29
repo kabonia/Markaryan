@@ -248,6 +248,8 @@ struct CreditPlan: Equatable {
         let work: AIWork
         let price: Int
         var count = 0
+        /// Цена — «от N»: точную покажут до запуска.
+        var least = false
         var id: AIWork { work }
     }
 
@@ -256,12 +258,36 @@ struct CreditPlan: Equatable {
     static let limit = 20
 
     var lines: [Line]
+    /// Единицы купленных пакетов: ими платят раньше кредитов.
+    var packs: [String: Int] = [:]
 
     init(price: (AIWork) -> Int?) {
         lines = Self.works.compactMap { work in price(work).flatMap { $0 > 0 ? Line(work: work, price: $0) : nil } }
     }
 
-    var total: Int { lines.reduce(0) { $0 + $1.price * $1.count } }
+    init(_ me: BillingMe) {
+        self.init { me.listCredits($0) }
+        for index in lines.indices {
+            let work = lines[index].work
+            lines[index].least = work == .smeta && me.smetaByContent
+            if let unit = work.packUnit { packs[unit] = me.packLeft(unit) }
+        }
+    }
+
+    var isEmpty: Bool { lines.allSatisfy { $0.count == 0 } }
+    /// Среди отмеченного есть цена «от N».
+    var least: Bool { lines.contains { $0.least && $0.count > 0 } }
+    func left(_ work: AIWork) -> Int { work.packUnit.flatMap { packs[$0] } ?? 0 }
+
+    /// Кредитов сверх того, что оплатят пакеты.
+    var total: Int {
+        var packs = packs
+        return lines.reduce(0) { sum, line in
+            let unit = line.work.packUnit ?? "", packed = min(line.count, packs[unit] ?? 0)
+            packs[unit, default: 0] -= packed
+            return sum + line.price * (line.count - packed)
+        }
+    }
 
     /// Сколько не хватит; хватает — ноль.
     func missing(_ have: Int) -> Int { max(0, total - have) }
@@ -272,6 +298,17 @@ struct CreditPlan: Equatable {
     mutating func add(_ by: Int, to work: AIWork) {
         guard let index = lines.firstIndex(where: { $0.work == work }) else { return }
         lines[index].count = min(max(lines[index].count + by, 0), Self.limit)
+    }
+}
+
+extension AIWork {
+    /// Единица купленного пакета, которой можно заплатить за эту работу; nil — только кредитами.
+    var packUnit: String? {
+        switch cost {
+        case .frames: return "imageEdit"
+        case .kinds(let kinds): return kinds.count == 1 ? BillingMe.packKey(kinds[0]) : nil
+        case .atLaunch, .question: return nil
+        }
     }
 }
 
@@ -348,6 +385,18 @@ enum PurchaseOutcome: Equatable, Sendable {
         }
     }
 
+    /// Кредитов ещё нет, а деньги ушли или вот‑вот уйдут: карточка ждёт, пока её закроют, — чтобы не заплатили второй раз.
+    var stays: Bool { [.onItsWay, .refused, .waiting].contains(self) }
+
+    /// С чем пишут оператору: тема обращения и начало письма.
+    var letter: (topic: String, text: String) {
+        switch self {
+        case .nothingToRestore: return ("payment", "«Восстановить покупки» ничего не нашло.".tr)
+        case .failed: return ("payment", title)
+        default: return ("paid", title)
+        }
+    }
+
     /// Крупно.
     var title: String {
         switch self {
@@ -367,8 +416,8 @@ enum PurchaseOutcome: Equatable, Sendable {
         }
     }
 
-    /// Мелко: что дальше. `russia` — российский App Store: там отказ чаще всего из‑за карты.
-    func detail(russia: Bool = false) -> String {
+    /// Мелко: что дальше. `russia` — российский App Store: там отказ чаще всего из‑за карты; `signedIn` — покупки в аккаунте, а не на этом iPhone.
+    func detail(russia: Bool = false, signedIn: Bool = false) -> String {
         switch self {
         case .credits: return "Уже на балансе.".tr
         case .ready: return "Уже можно пользоваться.".tr
@@ -380,14 +429,16 @@ enum PurchaseOutcome: Equatable, Sendable {
         case .notVerified: return "Деньги не списаны или вернутся. Попробуйте ещё раз или напишите оператору.".tr
         case .failed: return russia ? PaymentNote.russia : "Деньги не списаны. Проверьте способ оплаты в Apple ID и попробуйте ещё раз.".tr
         case .restored: return "Всё, что вы покупали, снова здесь.".tr
-        case .nothingToRestore: return "Купленные кредиты хранятся на сервере и уже на балансе.".tr
+        case .nothingToRestore:
+            return (signedIn ? "Всё купленное — уже на балансе вашего аккаунта. Чего‑то нет — напишите оператору."
+                : "Купленное на этом iPhone уже на балансе. Покупали на другом — войдите в аккаунт там и здесь, баланс станет общим.").tr
         case .storeUnavailable: return "Проверьте интернет и попробуйте ещё раз.".tr
         case .serverUnavailable: return "Попробуйте восстановить ещё раз, когда появится связь.".tr
         }
     }
 
-    /// Вопрос решает человек: рядом с итогом — «Написать оператору».
-    var needsOperator: Bool { [.otherAccount, .refused, .notVerified, .failed].contains(self) }
+    /// Вопрос решает человек: рядом с итогом — «Написать нам».
+    var needsOperator: Bool { [.otherAccount, .refused, .notVerified, .failed, .nothingToRestore].contains(self) }
 }
 
 extension PurchaseOutcome {
@@ -400,6 +451,7 @@ extension PurchaseOutcome {
         case .appStoreFailed: self = .storeUnavailable
         case .serverUnavailable: self = .serverUnavailable
         case .otherAccount: self = .otherAccount
+        case .refused: self = .refused
         }
     }
 }

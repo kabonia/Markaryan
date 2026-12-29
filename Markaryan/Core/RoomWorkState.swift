@@ -23,16 +23,16 @@ enum RoomWorkState: String, CaseIterable, Equatable {
     static func all(plans: [FloorPlan], tasks: [ProjectTask], works: ObjectWorks? = nil) -> [UUID: RoomWorkState] {
         let rooms = RoomTasks.Rooms(plans)
         var total: [UUID: Int] = [:], done: [UUID: Int] = [:], going = Set<UUID>()
-        func count(_ text: String, _ link: UUID?, isDone: Bool, isGoing: Bool) {
-            for id in RoomTasks.rooms(text: text, link: link, in: rooms) {
+        func count(_ found: Set<UUID>, isDone: Bool, isGoing: Bool) {
+            for id in found {
                 total[id, default: 0] += 1
                 if isDone { done[id, default: 0] += 1 }
                 if isGoing { going.insert(id) }
             }
         }
-        for task in tasks { count(task.title + " " + task.notes, task.roomID, isDone: task.status == .done, isGoing: task.status == .inProgress) }
+        for task in tasks { count(RoomTasks.rooms(text: task.title + " " + task.notes, link: task.roomID, in: rooms), isDone: task.status == .done, isGoing: task.status == .inProgress) }
         for job in works?.schedule ?? [] where job.kind == .work {
-            count(job.place + " " + job.title, nil, isDone: job.status == .done, isGoing: job.status == .inProgress)
+            count(RoomTasks.rooms(of: job, in: rooms), isDone: job.status == .done, isGoing: job.status == .inProgress)
         }
         var out: [UUID: RoomWorkState] = [:]
         for plan in plans {
@@ -43,27 +43,33 @@ enum RoomWorkState: String, CaseIterable, Equatable {
         }
         return out
     }
+}
 
-    /// Порядок плиток на «Доме»: где идёт работа, потом остальные, готовые — в конце; внутри — недавние первыми.
-    static func ordered(_ plans: [FloorPlan], states: [UUID: RoomWorkState]) -> [FloorPlan] {
-        func rank(_ plan: FloorPlan) -> Int {
-            switch states[plan.id] ?? .notStarted {
-            case .inProgress: return 0
-            case .notStarted: return 1
-            case .done: return 2
-            case .accepted: return 3
-            }
+extension RoomStep {
+    /// Порядок комнат в «Объектах»: первой — та, с которой работали последней и не закончили; готовые в конце.
+    static func queue(_ plans: [FloorPlan], steps: [UUID: RoomStep]) -> [FloorPlan] {
+        // Новый дизайн — тоже работа с комнатой.
+        func when(_ plan: FloorPlan) -> Date {
+            ([plan.createdAt, plan.editedAt] + plan.proposals.flatMap { [$0.createdAt, $0.editedAt] }).compactMap { $0 }.max() ?? plan.createdAt
         }
-        return plans.sorted { a, b in
-            let one = rank(a), two = rank(b)
-            return one == two ? (a.editedAt ?? a.createdAt) > (b.editedAt ?? b.createdAt) : one < two
-        }
+        let done = { (plan: FloorPlan) in steps[plan.id]?.isFinished == true }
+        return plans.enumerated().sorted { a, b in
+            if done(a.element) != done(b.element) { return !done(a.element) }
+            return when(a.element) == when(b.element) ? a.offset < b.offset : when(a.element) > when(b.element)
+        }.map(\.element)
     }
 }
 
 // MARK: - Дела комнаты
 
 extension RoomTasks {
+    /// Комнаты работы из графика. Собранная из сметы («Электрика») места не называет — она про все комнаты.
+    static func rooms(of job: WorkItem, in rooms: Rooms) -> Set<UUID> {
+        let named = Self.rooms(text: job.place + " " + job.title, link: nil, in: rooms)
+        guard named.isEmpty, job.place.isEmpty, !job.source.isEmpty else { return named }
+        return rooms.all
+    }
+
     /// Задачи комнаты — для её вкладки «Работы» и замечаний.
     static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
         let rooms = Rooms(plans)

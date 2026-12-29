@@ -1,9 +1,9 @@
 name: Тесты ядра — на машинах GitHub
 
-# Все наборы из Tests/run.sh частями рядом, компилятором той же версии, что в Xcode. Запуск: отправить код в ветку claude/check-284.
+# Все наборы из Tests/run.sh частями рядом, компилятором той же версии, что в Xcode. Запуск: отправить код в ветку check/core.
 on:
   push:
-    branches: ['claude/check-284']
+    branches: ['check/core']
 
 concurrency:
   group: core-tests

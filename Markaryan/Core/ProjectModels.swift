@@ -121,6 +121,8 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     var roomID: UUID? = nil
     /// Стена комнаты, у которой поставили метку на макете.
     var wall: Int? = nil
+    /// Фото места с меткой «здесь» (ProjectPhoto): мастер видит точку, а не «там, справа».
+    var photo: UUID? = nil
 
     init(id: UUID = UUID(), title: String, assignee: String = "", dueDate: Date? = nil, status: ProjectTaskStatus = .planned, notes: String = "", createdAt: Date = .now,
          assigneePhone: String? = nil, assigneeTelegram: String? = nil, roomID: UUID? = nil) {
@@ -140,7 +142,7 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     fileprivate enum CodingKeys: String, CodingKey {
         case roomID
         case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram
-        case remindAt, timed, timeSetAt, wall
+        case remindAt, timed, timeSetAt, wall, photo
     }
 }
 
@@ -344,10 +346,11 @@ struct BudgetShare: Codable, Equatable {
 }
 
 struct ProjectPhoto: Codable, Identifiable {
-    let id: UUID
+    /// Номер и файл — var: у копии снимка они свои, а всё, что о нём записали, остаётся.
+    var id: UUID
     let createdAt: Date
     var caption: String
-    let filename: String
+    var filename: String
     // Привязка к месту («Фото и файлы»): Optional — старые сохранения и соавторы на старой версии читаются как раньше.
     /// Комната (id плана); nil — фото объекта целиком.
     var roomID: UUID? = nil
@@ -358,6 +361,9 @@ struct ProjectPhoto: Codable, Identifiable {
     /// Когда снято: камерой — сейчас, из галереи — дата самого снимка (`PhotoDate`) или та, что назвал человек. nil — неизвестно:
     /// тогда `createdAt` — это когда добавили.
     var takenAt: Date? = nil
+    /// Провода и трубы, которые человек обвёл пальцем на фото до отделки: каждая линия — подряд x и y, доли снимка (`PhotoTrace`).
+    var cables: [[Double]]? = nil
+    var pipes: [[Double]]? = nil
 
     /// День фото: в списке, отчёте и акте.
     var date: Date { takenAt ?? createdAt }
@@ -696,6 +702,7 @@ extension ProjectTask {
         assigneeTelegram = LossyDecoding.optional(c, .assigneeTelegram)
         roomID = LossyDecoding.optional(c, .roomID)
         wall = LossyDecoding.optional(c, .wall)
+        photo = LossyDecoding.optional(c, .photo)
     }
 
     /// Час срока («приедет к 8:00»); nil — у задачи только день.
@@ -764,6 +771,39 @@ struct ObjectTeamMember: Codable, Identifiable, Hashable {
     }
 }
 
+extension ObjectTeamMember {
+    var person: TeamRename.Person { TeamRename.Person(id: id, name: name, phone: phone, telegram: telegram) }
+}
+
+extension ProjectWorkspace {
+    /// Мастера переименовали или дали ему другой номер — его задачи, работы, траты и платежи остаются за ним.
+    mutating func follow(_ renames: [TeamRename]) {
+        guard !renames.isEmpty else { return }
+        for i in tasks.indices {
+            guard let change = renames.first(where: { $0.concerns(tasks[i].assignee) }) else { continue }
+            tasks[i].assignee = change.new.name
+            if tasks[i].assigneePhone == change.old.phone { tasks[i].assigneePhone = change.new.phone }
+            if tasks[i].assigneeTelegram == change.old.telegram { tasks[i].assigneeTelegram = change.new.telegram }
+        }
+        if var book = works {
+            for i in book.schedule.indices where book.schedule[i].assigneeID == nil { book.schedule[i].assignee = renames.name(book.schedule[i].assignee) }
+            for i in book.remarks.indices where book.remarks[i].assigneeID == nil { book.remarks[i].assignee = renames.name(book.remarks[i].assignee) }
+            works = book
+        }
+        if var book = money {
+            for i in book.spends.indices { book.spends[i].payee = renames.name(book.spends[i].payee) }
+            money = book
+        }
+        if var stages = paymentStages {
+            for i in stages.indices {
+                if let id = stages[i].payeeID { if let change = renames.first(where: { $0.new.id == id }) { stages[i].payee = change.new.name } }
+                else { stages[i].payee = renames.name(stages[i].payee) }
+            }
+            paymentStages = stages
+        }
+    }
+}
+
 // MARK: - Совместный доступ: отметки правок, надгробия и слияние
 
 extension ProjectWorkspace {
@@ -776,6 +816,10 @@ extension ProjectWorkspace {
         /// Чего прежняя версия приложения не знает и присылает пустым: своя цена окна и двери (по проёму), схема сетей в ценах,
         /// стена у задачи и замечания, готовность к началу работы, день переезда.
         static let ownPrice = "ownPrice:", networks = "networks", wall = "wall:", prep = "prep:", moveIn = "moveIn"
+        /// То же: фото места у задачи, когда закончили работу и сколько сохнет, удержание в акте, новый срок и неустойка по договору.
+        static let photo = "photo:", doneAt = "doneAt:", dryDays = "dryDays:", hold = "hold:", extended = "extended:", held = "held:"
+        /// И ещё: где на стене висит метка замечания, что сказало сравнение двух фото и какие работы человек делает сам.
+        static let spot = "spot:", photoCheck = "photoCheck:", ownHands = "ownHands"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -835,6 +879,7 @@ extension ProjectWorkspace {
     mutating func recordChanges(from old: ProjectWorkspace, plansChanged: Bool, at now: Date = Date()) {
         recordList(SyncKey.task, from: old.tasks, to: tasks, key: { $0.id.uuidString }, at: now)
         recordField(SyncKey.wall, from: old.tasks, to: tasks, \.wall, at: now)
+        recordField(SyncKey.photo, from: old.tasks, to: tasks, \.photo, at: now)
         // Статьи, траты и чеки — вместе: у каждой записи своя отметка, иначе одновременные траты двоих затирали бы друг друга.
         SpendMerge.record(from: old.ledger, to: ledger, touch: { touch($0, at: now) }, bury: { bury($0, at: now) })
         recordList(SyncKey.diary, from: old.diary, to: diary, key: { $0.id.uuidString }, at: now)
@@ -852,6 +897,7 @@ extension ProjectWorkspace {
         if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
         if old.priceSettings?.networks != priceSettings?.networks { touch(SyncKey.networks, at: now) }
+        if old.priceSettings?.ownHands != priceSettings?.ownHands { touch(SyncKey.ownHands, at: now) }
         recordList(SyncKey.ownWork, from: old.priceSettings?.ownWorks ?? [], to: priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }, at: now)
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
         if old.works != works {
@@ -885,6 +931,13 @@ extension ProjectWorkspace {
         recordList(WorksKey.remark, from: old.remarks, to: new.remarks, key: { $0.id.uuidString }, at: now)
         recordField(SyncKey.prep, from: old.schedule, to: new.schedule, \.prep, at: now)
         recordField(SyncKey.wall, from: old.remarks, to: new.remarks, \.wall, at: now)
+        recordField(SyncKey.spot, from: old.remarks, to: new.remarks, \.spot, at: now)
+        recordField(SyncKey.photoCheck, from: old.remarks, to: new.remarks, \.photoCheck, at: now)
+        recordField(SyncKey.doneAt, from: old.schedule, to: new.schedule, \.doneAt, at: now)
+        recordField(SyncKey.dryDays, from: old.schedule, to: new.schedule, \.dryDays, at: now)
+        recordField(SyncKey.hold, from: old.acts, to: new.acts, \.hold, at: now)
+        recordField(SyncKey.extended, from: old.contracts, to: new.contracts, \.extended, at: now)
+        recordField(SyncKey.held, from: old.contracts, to: new.contracts, \.held, at: now)
         recordList(WorksKey.report, from: old.reports, to: new.reports, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.act, from: old.acts, to: new.acts, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.check, from: old.checks, to: new.checks, key: { $0.id.uuidString }, at: now)
@@ -896,15 +949,19 @@ extension ProjectWorkspace {
         recordList(WorksKey.warranty, from: old.warranties, to: new.warranties, key: { $0.id.uuidString }, at: now)
     }
 
-    /// Паспорт без полей типа (имя, адрес, этап, площадь, заметки, точка на карте).
-    private static func mainPassport(_ passport: ObjectPassport) -> ObjectPassport {
-        withKind(of: ObjectPassport(), into: passport)
+    /// Паспорт без полей типа, дня переезда (своя отметка) и домофона (не уходит): имя, адрес, этап, площадь, заметки, точка на карте.
+    static func mainPassport(_ passport: ObjectPassport) -> ObjectPassport {
+        var main = withKind(of: ObjectPassport(), into: passport)
+        (main.moveIn, main.entry) = (nil, nil)
+        return main
     }
-    /// Только поля типа: тип, откуда он, этаж, этажность, вид из окна.
+    /// Только поля типа, которые видит человек: тип, откуда он, этаж, этажность, вид из окна.
     private static func kindPassport(_ passport: ObjectPassport) -> ObjectPassport {
-        withKind(of: passport, into: ObjectPassport())
+        var kind = withKind(of: passport, into: ObjectPassport())
+        (kind.kindConfidence, kind.kindAsked, kind.kindAskShown) = (nil, nil, nil)
+        return kind
     }
-    private static func withKind(of source: ObjectPassport, into target: ObjectPassport) -> ObjectPassport {
+    static func withKind(of source: ObjectPassport, into target: ObjectPassport) -> ObjectPassport {
         var out = target
         out.kind = source.kind
         out.kindSource = source.kindSource
@@ -920,8 +977,9 @@ extension ProjectWorkspace {
     /// Слить объект с сервера (`remote`) с этим iPhone (`local`): у каждой позиции побеждает более поздняя правка,
     /// удаление новее правки убирает позицию, правка новее удаления её возвращает. Фото и личные участники команды
     /// остаются свои. Позиции без отметок (старые версии приложения) — по прежним правилам: статус задачи вперёд,
-    /// большая трата, выполненный этап.
-    static func merged(local: ProjectWorkspace, remote: ProjectWorkspace, now: Date = Date()) -> ProjectWorkspace {
+    /// большая трата, выполненный этап. `own` — `remote` пришёл из своего же аккаунта: люди и заметки в нём все, и личный участник
+    /// сливается как остальные записи.
+    static func merged(local: ProjectWorkspace, remote: ProjectWorkspace, now: Date = Date(), own: Bool = false) -> ProjectWorkspace {
         let localStamps = local.stamps ?? [:], remoteStamps = remote.stamps ?? [:]
         var stamps = localStamps
         for (key, date) in remoteStamps where (stamps[key] ?? .distantPast) < date { stamps[key] = date }
@@ -966,6 +1024,10 @@ extension ProjectWorkspace {
         let main = pick(SyncKey.passport, local.passport, remote.passport) { _, r in r }
         let kind = pick(SyncKey.passportKind, local.passport, remote.passport) { l, r in r.kind == nil ? l : r }
         out.passport = withKind(of: kind, into: main)
+        // Уверенность каждый iPhone считает сам, а ответ на «Это квартира или дом?» один на всех.
+        if (out.passport.kind, out.passport.kindSource) == (local.passport.kind, local.passport.kindSource) { out.passport.kindConfidence = local.passport.kindConfidence }
+        if local.passport.kindAsked == true || remote.passport.kindAsked == true { out.passport.kindAsked = true }
+        out.passport.kindAskShown = [local.passport.kindAskShown, remote.passport.kindAskShown].compactMap { $0 }.max()
         out.passport.moveIn = known(SyncKey.moveIn, local.passport.moveIn, remote.passport.moveIn)
         // Домофон и ключи у каждого свои: они не уходят с телефона.
         out.passport.entry = local.passport.entry
@@ -983,6 +1045,7 @@ extension ProjectWorkspace {
             var m = task
             // Соавтор на прежней версии о комнате задачи не знает и присылает её без привязки — привязка остаётся своя.
             if m.roomID == nil { m.roomID = mine.roomID }
+            if own { return m }
             if m.assignee.isEmpty { m.assignee = mine.assignee }
             guard m.assignee == mine.assignee else { return m }
             if m.assigneePhone == nil { m.assigneePhone = mine.assigneePhone }
@@ -995,7 +1058,10 @@ extension ProjectWorkspace {
             guard let a = l?.first(where: { $0.id == item.id }), let b = r?.first(where: { $0.id == item.id }) else { return item[keyPath: path] }
             return known(prefix + item.id.uuidString, a[keyPath: path], b[keyPath: path])
         }
-        for index in out.tasks.indices { out.tasks[index].wall = field(SyncKey.wall, out.tasks[index], local.tasks, remote.tasks, \.wall) }
+        for index in out.tasks.indices {
+            out.tasks[index].wall = field(SyncKey.wall, out.tasks[index], local.tasks, remote.tasks, \.wall)
+            out.tasks[index].photo = field(SyncKey.photo, out.tasks[index], local.tasks, remote.tasks, \.photo)
+        }
         let items = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
             var m = r
             m.actual = max(l.actual, r.actual)
@@ -1029,7 +1095,16 @@ extension ProjectWorkspace {
         let localTeam = local.team ?? [], remoteTeam = remote.team ?? []
         if !localTeam.isEmpty || !remoteTeam.isEmpty {
             var notes: [UUID: String] = [:]
-            for member in localTeam { if let note = member.note { notes[member.id] = note } }
+            if own {
+                // Личного участника копия по коду помечала удалённым той же датой, что и его правка. Удалили его, только если дата новее.
+                for member in localTeam + remoteTeam {
+                    let key = SyncKey.team + member.id.uuidString
+                    let gone = [local, remote].filter { side in !(side.team ?? []).contains { $0.id == member.id } }.compactMap { $0.deletedIDs?[key] }.max()
+                    deleted[key] = gone.flatMap { $0 > (stamps[key] ?? .distantPast) ? $0 : nil }
+                }
+            } else {
+                for member in localTeam { if let note = member.note { notes[member.id] = note } }
+            }
             var team: [ObjectTeamMember] = list(SyncKey.team, localTeam, remoteTeam, key: { $0.id.uuidString }) { _, r in r }.map { member in
                 var m = member
                 if m.note == nil { m.note = notes[m.id] }
@@ -1037,7 +1112,7 @@ extension ProjectWorkspace {
             }
             // Личные участники этого iPhone остаются как есть: их «надгробие» в общих данных значит «скрыт от соавторов»,
             // а не «удалён», и общая версия соавтора не делает личного участника снова общим.
-            for member in localTeam where !member.shared {
+            for member in localTeam where !member.shared && !own {
                 if let index = team.firstIndex(where: { $0.id == member.id }) { team[index] = member } else { team.append(member) }
             }
             out.team = team
@@ -1067,7 +1142,10 @@ extension ProjectWorkspace {
         } else {
             out.priceSettings = remote.priceSettings ?? local.priceSettings
         }
+        let prices = WorkPriceOverride.keepingShare(out.priceSettings?.overrides, from: (local.priceSettings?.overrides ?? []) + (remote.priceSettings?.overrides ?? []))
+        out.priceSettings?.overrides = prices
         out.priceSettings?.networks = known(SyncKey.networks, local.priceSettings?.networks, remote.priceSettings?.networks)
+        out.priceSettings?.ownHands = known(SyncKey.ownHands, local.priceSettings?.ownHands, remote.priceSettings?.ownHands)
         // Свои работы — построчно: один добавил строку, другой в это время сменил уровень ремонта — остаётся и то, и другое.
         let ownWorks = list(SyncKey.ownWork, local.priceSettings?.ownWorks ?? [], remote.priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }) { _, r in r }
         out.priceSettings?.ownWorks = ObjectOwnWork.onePerWall(ownWorks) { stamps[SyncKey.ownWork + $0.id.uuidString] ?? .distantPast }
@@ -1080,8 +1158,24 @@ extension ProjectWorkspace {
         let book = WorksMerge(localStamps: localStamps, remoteStamps: remoteStamps, deleted: deleted).merge(local.works, remote.works)
         out.works = book.works
         if var works = out.works {
-            for index in works.remarks.indices { works.remarks[index].wall = field(SyncKey.wall, works.remarks[index], local.works?.remarks, remote.works?.remarks, \.wall) }
-            for index in works.schedule.indices { works.schedule[index].prep = field(SyncKey.prep, works.schedule[index], local.works?.schedule, remote.works?.schedule, \.knownPrep) ?? [] }
+            for index in works.remarks.indices {
+                let item = works.remarks[index], mine = local.works?.remarks, theirs = remote.works?.remarks
+                works.remarks[index].wall = field(SyncKey.wall, item, mine, theirs, \.wall)
+                works.remarks[index].spot = field(SyncKey.spot, item, mine, theirs, \.spot)
+                works.remarks[index].photoCheck = field(SyncKey.photoCheck, item, mine, theirs, \.knownCheck) ?? ""
+            }
+            for index in works.schedule.indices {
+                let item = works.schedule[index], mine = local.works?.schedule, theirs = remote.works?.schedule
+                works.schedule[index].prep = field(SyncKey.prep, item, mine, theirs, \.knownPrep) ?? []
+                works.schedule[index].doneAt = field(SyncKey.doneAt, item, mine, theirs, \.doneAt)
+                works.schedule[index].dryDays = field(SyncKey.dryDays, item, mine, theirs, \.dryDays)
+            }
+            for index in works.acts.indices { works.acts[index].hold = field(SyncKey.hold, works.acts[index], local.works?.acts, remote.works?.acts, \.hold) }
+            for index in works.contracts.indices {
+                let item = works.contracts[index], mine = local.works?.contracts, theirs = remote.works?.contracts
+                works.contracts[index].extended = field(SyncKey.extended, item, mine, theirs, \.extended)
+                works.contracts[index].held = field(SyncKey.held, item, mine, theirs, \.held)
+            }
             out.works = works
         }
         for id in book.renumbered { stamps[WorksKey.remark + id.uuidString] = now }
@@ -1110,6 +1204,46 @@ extension ProjectWorkspace {
     }
 }
 
+// MARK: - Команда в копии по коду
+
+extension ProjectWorkspace {
+    /// Для копии по коду: из команды — только «Видно участникам объекта» и без заметок, в задачах — без контактов остальных.
+    mutating func hidePrivatePeople() {
+        let people = team ?? [], known = people.filter(\.shared), hidden = people.filter { !$0.shared }
+        if team != nil {
+            // Отметка правки личного участника не уходит, вместо неё — «надгробие»: у соавтора участник, которого
+            // сделали личным, пропадает, а не возвращается общим при следующем слиянии (у себя он остаётся — merged).
+            var edits = stamps ?? [:], buried = deletedIDs ?? [:]
+            for member in hidden {
+                let key = SyncKey.team + member.id.uuidString
+                if let stamp = edits.removeValue(forKey: key) { buried[key] = max(buried[key] ?? .distantPast, stamp) }
+            }
+            stamps = edits.isEmpty ? nil : edits
+            deletedIDs = buried.isEmpty ? nil : buried
+            team = known.map { member in
+                var shared = member
+                shared.note = nil
+                return shared
+            }
+        }
+        // Задачи: имя и контакты исполнителя уходят, только если это общий участник команды (или его нет в команде —
+        // тогда имя, но без телефона и Telegram).
+        func digits(_ s: String?) -> String { String((s ?? "").filter(\.isNumber).suffix(10)) }
+        func handle(_ s: String?) -> String { (s ?? "").lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" } }
+        func plain(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces).lowercased() }
+        let phones = Set(known.map { digits($0.phone) }.filter { !$0.isEmpty })
+        let handles = Set(known.map { handle($0.telegram) }.filter { !$0.isEmpty })
+        let names = Set(hidden.map { plain($0.name) }).subtracting(known.map { plain($0.name) })
+        tasks = tasks.map { task in
+            var t = task
+            if !phones.contains(digits(t.assigneePhone)) { t.assigneePhone = nil }
+            if !handles.contains(handle(t.assigneeTelegram)) { t.assigneeTelegram = nil }
+            if names.contains(plain(t.assignee)) { t.assignee = "" }
+            return t
+        }
+    }
+}
+
 // MARK: - Платежи по договору: график этапов и отметки оплаты
 
 extension ProjectWorkspace {
@@ -1117,8 +1251,11 @@ extension ProjectWorkspace {
     static let paymentBudgetPrefix = SpendBook.paymentPrefix
     static func paymentBudgetID(_ stage: PaymentStage) -> String { MoneyLedger.paymentItemID(stage.id) }
 
-    /// Суммы этапов по сумме договора, ₽ (последний этап забирает остаток копеек).
-    var paymentAmounts: [Double] { PaymentStage.amounts(paymentStages ?? [], total: paymentContractSum ?? 0) }
+    /// Сколько отдать по этапам, ₽: доли суммы договора (последний этап забирает остаток копеек) без неустойки.
+    var paymentAmounts: [Double] {
+        let stages = paymentStages ?? []
+        return zip(stages, PaymentStage.amounts(stages, total: paymentContractSum ?? 0)).map { $0.owed($1) }
+    }
 
     /// Оплачено по этапу, ₽; nil — этап ещё не оплачен.
     func paymentPaid(_ stage: PaymentStage) -> Double? { ledger.paid(stage) }
@@ -1137,8 +1274,8 @@ extension ProjectWorkspace {
     }
 
     /// Копия с новыми id объекта, комнат, задач и записей. Файлы копирует вызывающий: `plan` — скан комнаты,
-    /// `photo` — фото (nil — фото не будет).
-    func copy(_ mode: CopyMode, name: String, plan: (FloorPlan) -> FloorPlan, photo: (ProjectPhoto) -> ProjectPhoto?) -> ProjectWorkspace {
+    /// `photo` — имя файла копии фото (nil — фото не будет).
+    func copy(_ mode: CopyMode, name: String, plan: (FloorPlan) -> FloorPlan, photo: (ProjectPhoto) -> String?) -> ProjectWorkspace {
         var out = self
         out.id = UUID()
         out.passport.name = name
@@ -1172,6 +1309,11 @@ extension ProjectWorkspace {
                         assigneePhone: task.assigneePhone, assigneeTelegram: task.assigneeTelegram,
                         roomID: task.roomID.flatMap { planIDs[$0.uuidString] }.flatMap { UUID(uuidString: $0) })
         }
+        // Снимок места и стена: номера фото у копии новые, их переведём ниже; в шаблон снимки не идут.
+        for (index, task) in tasks.enumerated() {
+            out.tasks[index].photo = mode == .template ? nil : task.photo
+            out.tasks[index].wall = out.tasks[index].roomID == nil ? nil : task.wall
+        }
         // Объект из файла — и своё время напоминаний; у дубля и шаблона сроков нет вовсе.
         if mode == .restore {
             for (index, task) in tasks.enumerated() where task.remindAt != nil || task.timed == true {
@@ -1196,6 +1338,7 @@ extension ProjectWorkspace {
             out.diary = []
             out.checklistDone = []
             out.projectPhotos = []
+            for index in out.tasks.indices { out.tasks[index].photo = nil }
             out.money = nil
             // Шаблон: график работ остаётся (снова «ждёт»), замечания, отчёты и акты — нет.
             out.works = works?.template.starting(on: Date())
@@ -1204,6 +1347,7 @@ extension ProjectWorkspace {
                 list.map { stage in
                     var clean = stage
                     clean.actIDs = nil
+                    clean.penalty = nil
                     return clean
                 }
             }
@@ -1221,19 +1365,30 @@ extension ProjectWorkspace {
             func room(_ id: UUID?) -> UUID? { id.flatMap { planIDs[$0.uuidString] }.flatMap { UUID(uuidString: $0) } }
             var photoIDs: [UUID: UUID] = [:]
             out.projectPhotos = projectPhotos.compactMap { original in
-                guard var clone = photo(original) else { return nil }
+                guard let file = photo(original) else { return nil }
+                var clone = original
+                (clone.id, clone.filename) = (UUID(), file)
                 photoIDs[original.id] = clone.id
                 clone.roomID = room(original.roomID)
                 clone.wall = clone.roomID == nil ? nil : original.wall
-                clone.hidden = original.hidden
-                clone.takenAt = original.takenAt
                 return clone
             }
+            for index in out.tasks.indices { out.tasks[index].photo = out.tasks[index].photo.flatMap { photoIDs[$0] } }
             out.works = works?.remapped(room: { room($0) }, photo: { photoIDs[$0] }, plan: { plan($0) })
+            // Платёж держит свои акты по номеру, а у актов копии номера новые; порядок тот же.
+            let acts = Dictionary(zip(works?.acts ?? [], out.works?.acts ?? []).map { ($0.id, $1.id) }, uniquingKeysWith: { first, _ in first })
+            out.paymentStages = paymentStages?.map { stage in
+                var next = stage
+                next.actIDs = stage.actIDs?.compactMap { acts[$0] }
+                return next
+            }
             // Дубль проходит этапы заново, как и вехи выше; «дизайн не нужен» остаётся — это про сам объект.
             if mode == .full { out.works?.stages.removeAll { $0.state == .done } }
             if var book = money {
-                for index in book.receipts.indices { book.receipts[index].photoID = book.receipts[index].photoID.flatMap { photoIDs[$0] } }
+                for index in book.receipts.indices {
+                    book.receipts[index].photoID = book.receipts[index].photoID.flatMap { photoIDs[$0] }
+                    for item in book.receipts[index].items.indices { book.receipts[index].items[item].roomID = room(book.receipts[index].items[item].roomID) }
+                }
                 out.money = book
             }
         }

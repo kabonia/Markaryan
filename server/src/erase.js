@@ -14,7 +14,10 @@ import * as costs from './costs.js';
 import * as objectSync from './object-sync.js';
 import * as shares from './shares.js';
 import * as walkShares from './walk-shares.js';
+import * as voteShares from './vote-shares.js';
 import * as modelShares from './model-shares.js';
+import * as passport from './passport.js';
+import * as proposals from './proposals.js';
 import * as crew from './crew.js';
 import * as tenders from './tenders.js';
 import * as support from './support.js';
@@ -30,6 +33,8 @@ import * as people from './people.js';
 import * as aliases from './aliases.js';
 import * as freePhrases from './free-phrases.js';
 import * as answerVoice from './answer-voice.js';
+import * as voiceAhead from './voice-ahead.js';
+import * as assistant from './assistant.js';
 
 /** Что удаляем: `forget(installId, { dry })` возвращает, сколько нашлось; `dry` — только посчитать. */
 const STEPS = [
@@ -85,13 +90,12 @@ function without(value, installId) {
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== installId).map(([key, item]) => [key, without(item, installId)]));
 }
 
-/** Ссылки: сводка (/s), прогулка (/w), 3D‑модель (/m). Содержимое удаляется, а по адресу до конца срока видно, что доступ закрыт. */
+/** Ссылки: сводка (/s), прогулка (/w), 3D‑модель (/m), предложение (/p), наклейка на щиток (/n). Содержимое удаляется, а по адресу до конца срока видно, что доступ закрыт. */
 function links(installId, { dry = false } = {}) {
   const mine = ownerTag(installId);
   let count = 0;
-  for (const store of [shares.links, walkShares.links, modelShares.links]) {
-    for (const id of store.ids()) {
-      if (store.raw(id)?.owner !== mine) continue;
+  for (const store of [shares.links, walkShares.links, voteShares.links, modelShares.links, passport.links, proposals.links]) {
+    for (const id of store.of(mine)) {
       count += 1;
       if (!dry) store.close(id);
     }
@@ -141,6 +145,8 @@ async function erase(installId, memory, phone) {
   for (const id of new Set([installId, phone])) attest.forgetInstall(id);
   freePhrases.forgetInstall(installId);
   answerVoice.forgetInstall(installId);
+  voiceAhead.forgetInstall(installId);
+  assistant.forgetInstall(installId);
   memory?.(installId);
   // Баланс и журналы — последними: остановленные задания ещё дописывают туда свои строки.
   const name = billing.forgetInstall(installId, before);

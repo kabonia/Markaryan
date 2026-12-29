@@ -22,8 +22,8 @@ const dir = path.resolve(opt('data', process.env.DATA_DIR || 'data'));
 const now = Date.now();
 const since = now - days * 86_400_000;
 const MIN_CALLS = 20;
-/** Дневная квота помощника — маркетинговый бюджет, не накладные функции. */
-const QUOTA_KINDS = new Set(['helper', 'assistant']);
+/** Дневная квота помощника и прогрев его подсказки — маркетинговый бюджет, не накладные функции. */
+const QUOTA_KINDS = new Set(['helper', 'assistant', 'assistantWarm']);
 
 function readLog(name, timeKey) {
   const file = path.join(dir, name);

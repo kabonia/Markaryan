@@ -1297,7 +1297,7 @@ enum DrawingsPDF {
             ["Площадь пола", "\(area(floor.area)) м²"],
             ["Целых / подрезанных", "\(floor.whole) / \(floor.cut)"],
             ["Самая узкая подрезка", narrowest(floor)],
-            ["Купить с запасом 10 %", "\(floor.toBuy) шт. · \(area(floor.buyArea)) м²"]
+            ["Купить с запасом 5 %", "\(floor.toBuy) шт. · \(area(floor.buyArea)) м²"]
         ]
         if let first = walls.first {
             let whole = walls.reduce(0) { $0 + $1.whole }, cut = walls.reduce(0) { $0 + $1.cut }, buy = walls.reduce(0) { $0 + $1.toBuy }
@@ -1307,7 +1307,7 @@ enum DrawingsPDF {
                 ["Площадь облицовки стен", "\(area(walls.reduce(0) { $0 + $1.area })) м²"],
                 ["Целых / подрезанных (стены)", "\(whole) / \(cut)"],
                 ["Самая узкая подрезка (стены)", smallest.map { "\(Int(($0 * 1000).rounded())) мм" } ?? "без подрезки"],
-                ["Купить для стен с запасом 10 %", "\(buy) шт. · \(area(Double(buy) * first.tile.width * first.tile.length)) м²"]
+                ["Купить для стен с запасом 5 %", "\(buy) шт. · \(area(Double(buy) * first.tile.width * first.tile.length)) м²"]
             ]
         }
         return rows

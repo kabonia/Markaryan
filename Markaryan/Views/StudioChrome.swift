@@ -145,7 +145,8 @@ struct StudioRailButton: View {
 enum StudioRailMoney {
     static func compact(_ value: Double) -> String {
         guard value.isFinite, value >= 1 else { return "" }
-        if value >= 1_000_000 { return String(format: "%@ млн".tr, StudioNumber.decimal(value / 1_000_000, digits: 1)) }
+        // С 999 500: «1000 тыс» так не пишут.
+        if value >= 999_500 { return String(format: "%@ млн".tr, StudioNumber.decimal(value / 1_000_000, digits: value < 9_995_000 ? 2 : 1)) }
         if value >= 1000 { return String(format: "%lld тыс".tr, Int((value / 1000).rounded())) }
         return String(Int(value.rounded()))
     }
@@ -396,6 +397,8 @@ struct StudioBottomSheet<Content: View>: View {
     @State private var drag: CGFloat = 0
     /// Палец тянет свёрнутую карточку: на её месте — лист, растущий под пальцем.
     @State private var pulling = false
+    /// Палец на листе. Гаснет и тогда, когда жест перебила система («Домой», звонок) и `onEnded` не пришёл.
+    @GestureState private var held = false
     /// Высота свёрнутой карточки; 0 — ещё не измерена (первое измерение всегда уходит в `onCardHeight`).
     @State private var cardHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -433,6 +436,18 @@ struct StudioBottomSheet<Content: View>: View {
         // Жест у контейнера, а не у карточки: карточку под пальцем сменяет лист, и жест не обрывается.
         // У развёрнутого листа — только жесты внутри (ручка и вкладки), прокрутка содержимого свободна.
         .gesture(pull, including: detent == .collapsed ? .all : .subviews)
+        .onChange(of: held) { _, on in if !on { DispatchQueue.main.async { settle() } } }
+    }
+
+    /// Жест оборвался: лист встаёт на место, подготовленное убирается. После обычного отпускания делать нечего.
+    private func settle() {
+        guard pulling || drag != 0 else { return }
+        let wasPulling = pulling
+        withAnimation(animation) {
+            drag = 0
+            pulling = false
+        }
+        if wasPulling, detent == .collapsed { cancel() }
     }
 
     private var cardBottom: CGFloat { StudioChromeMetrics.cardBottom(safeBottom: safeBottom) }
@@ -495,6 +510,7 @@ struct StudioBottomSheet<Content: View>: View {
     /// Свёрнутую карточку тянут вверх: лист растёт под пальцем; отпустили — к ближайшей высоте (резко вверх — выше).
     private var pull: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($held) { _, on, _ in on = true }
             .onChanged { value in
                 let dy = value.translation.height
                 if canPull, detent == .collapsed, !pulling, dy < -8 {
@@ -567,6 +583,7 @@ struct StudioBottomSheet<Content: View>: View {
     /// Отпустили — ближайшая высота с учётом скорости: свернуть, половина, весь экран.
     private var sheetDrag: some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .updating($held) { _, on, _ in on = true }
             .onChanged { value in drag = value.translation.height }
             .onEnded { value in
                 let target = nearest(baseHeight - value.predictedEndTranslation.height)
@@ -882,7 +899,7 @@ struct StudioObjectMenuLayer: View {
     }
 }
 
-/// «Внутри» под часами и зарядом — светлый потолок, а сами они в тёмной теме белые: мягкая тень, чтобы их было видно.
+/// Под часами и зарядом «Внутри» — светлый потолок, «Снаружи» — небо, а сами они в тёмной теме белые: мягкая тень, чтобы их было видно.
 struct StudioStatusShade: View {
     @Environment(\.colorScheme) private var scheme
 

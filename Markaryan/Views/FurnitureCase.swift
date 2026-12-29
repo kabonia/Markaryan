@@ -31,6 +31,8 @@ enum FurnitureCase {
             return kitchen(spec)
         case "appliance":
             return appliance(spec)
+        case "plant":
+            return plant(spec)
         case "mirror":
             // «Шкаф‑купе с зеркалом», «Шкаф с зеркалом» — шкаф с зеркальными дверьми; «Туалетный столик с зеркалом» — столик.
             if spec.kind == "storage", spec.has("шкаф", "купе", "гардероб") { return storage(spec) }
@@ -261,6 +263,42 @@ enum FurnitureCase {
             grip.position = FurnitureKit.point(x + knobSide * (width / 2 - f / 2), y, face)
             root.addChildNode(grip)
         }
+    }
+
+    // MARK: - Растение
+
+    /// Растение в кашпо: стебли в стороны, широкие листья по спирали — нижние лежат, верхние стоят. Пальма — один ствол и длинные
+    /// узкие листья у макушки.
+    private static func plant(_ spec: FurnitureSpec) -> SCNNode? {
+        let size = min(max(min(spec.width, spec.depth), 0.1), 0.9), k = size / 0.5
+        let tall = min(max(spec.given ?? 1.1, size * 0.8), spec.ceiling - 0.05)
+        let palm = spec.has("пальм", "драцен", "юкк")
+        let root = SCNNode(), r = size * 0.3, rim = min(0.38, tall * 0.32)
+        var chance = Chance(spec, 23)
+        let clay = FurnitureLook.ceramic(spec.color, glazed: false)
+        let pot: [(CGFloat, CGFloat)] = [(0, 0), (r * 0.74, 0), (r * 0.78, 0.008), (r, rim - 0.012), (r, rim), (r * 0.92, rim), (r * 0.9, rim - 0.03)]
+        add(root, FurnitureMesh.lathe(pot, segments: 32), clay, 0, 0, 0)
+        add(root, FurnitureMesh.lathe([(r * 0.92, 0), (0, 0.006)], segments: 24), FurnitureLook.soil(), 0, rim - 0.028, 0)
+        let bark = FurnitureLook.body(UIColor(red: 0.33, green: 0.27, blue: 0.18, alpha: 1), .matte)
+        let leaves = [FurnitureLook.leaf(0), FurnitureLook.leaf(1)]
+        for s in 0..<(palm ? 1 : size < 0.25 ? 2 : 3) {
+            let foot = mount(root, 0, rim - 0.04, 0, yaw: CGFloat(s) * 2.2 + chance.range(-0.3, 0.3))
+            let stem = mount(foot, palm ? 0 : 0.03 * k, 0, 0)
+            stem.eulerAngles.z = -Float(palm ? 0.03 : chance.range(0.05, 0.16))
+            let long = (tall - rim) * [0.9, 0.7, 0.52][s] * (palm ? 0.86 : 1), thick = (palm ? 0.02 : 0.009) * k
+            add(stem, FurnitureMesh.lathe([(thick, 0), (thick * 0.6, long)], segments: 10), bark, 0, 0, 0)
+            let count = palm ? 18 : 10 - s * 2
+            for i in 0..<count {
+                let t = CGFloat(i) / CGFloat(count - 1)
+                let reach = (palm ? 0.44 - 0.1 * t : 0.23 - 0.08 * t) * k * chance.range(0.88, 1.08)
+                let length = max(0.03, (reach * 100).rounded() / 100)
+                let holder = mount(stem, 0, long * (palm ? 0.9 + 0.1 * t : 0.22 + 0.78 * t), 0, yaw: CGFloat(i) * 2.4 + chance.range(-0.25, 0.25))
+                let leaf = FurnitureMesh.leaf(length: length, width: max(0.016, length * (palm ? 0.15 : 0.56)), fold: 0.3, curl: (palm ? 1.3 : 0.9) - 0.5 * t)
+                let blade = add(holder, leaf, leaves[(i + s) % 2], 0, 0, thick * 0.6)
+                blade.eulerAngles.x = -Float(0.25 + 0.85 * t + chance.range(-0.12, 0.12))
+            }
+        }
+        return root
     }
 
     // MARK: - Сводная сетка
@@ -3263,6 +3301,17 @@ enum FurnitureCase {
 
     /// Техника без выбранного цвета — шлифованная сталь, а не случайный цвет палитры комнаты.
     static let steel = UIColor(red: 0.76, green: 0.77, blue: 0.78, alpha: 1)
+    /// Кашпо без выбранного цвета — светлая глина.
+    static let clay = UIColor(red: 0.86, green: 0.84, blue: 0.80, alpha: 1)
+
+    /// Цвет предмета, пока его не выбрали сами: у техники и кашпо — свой, у остального — из палитры комнаты.
+    static func plain(_ model: String, else palette: UIColor) -> UIColor {
+        switch model {
+        case "appliance": steel
+        case "plant": clay
+        default: palette
+        }
+    }
 
     /// Корпус техники цвета предмета: «нержавейка», «сталь», «металлик» — шлифованный металл, иначе эмаль (глянец,
     /// «матовая» — полуматовая).

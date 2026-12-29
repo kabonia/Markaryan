@@ -76,12 +76,16 @@ struct CarouselPhoto: View {
     var focus: UnitPoint = .center
     var zoom: CGFloat = 1.08
     var duration: Double = 9
+    /// Что под снимком, пока он грузится.
+    var back: Color
     @State private var image: UIImage?
     @State private var moving = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(name: String, maxPixel: Int = 1440, motion: Bool = false, focus: UnitPoint = .center, zoom: CGFloat = 1.08, duration: Double = 9) {
+    init(name: String, maxPixel: Int = 1440, motion: Bool = false, focus: UnitPoint = .center, zoom: CGFloat = 1.08, duration: Double = 9,
+         back: Color = Color(red: 0.86, green: 0.89, blue: 0.87)) {
         self.name = name
+        self.back = back
         self.maxPixel = maxPixel
         self.motion = motion
         self.focus = focus
@@ -93,7 +97,7 @@ struct CarouselPhoto: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(red: 0.86, green: 0.89, blue: 0.87)
+                back
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)

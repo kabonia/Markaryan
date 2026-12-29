@@ -37,6 +37,26 @@ test('Excel: zip‑бомба и колонка ZZZZZZ не кладут сер�
   assert.ok(Date.now() - started < 2000, 'быстро');
 });
 
+test('Excel с потерянным куском или оглавлением ZIP64 — «файл повреждён», а не ошибка сервера', () => {
+  const book = Buffer.from(fs.readFileSync(new URL('./fixture.xlsx.b64', import.meta.url), 'utf8'), 'base64');
+  const middle = Math.floor(book.length / 2), hole = Buffer.concat([book.subarray(0, middle - 500), book.subarray(middle + 500)]), zip64 = Buffer.from(book);
+  zip64.writeUInt32LE(0xffffffff, zip64.length - 22 + 16);
+  for (const bad of [hole, zip64]) assert.throws(() => xlsxToText(bad.toString('base64')), (e) => e.status === 400 && /повреждён/.test(e.message));
+});
+
+test('Excel от других программ: атрибуты в любом порядке, приставка «x:», пустая общая строка, длинный файл', () => {
+  const book = (x, rows) => zip([
+    ['xl/workbook.xml', `<?xml version="1.0"?><${x}workbook><${x}sheets><${x}sheet r:id="rId1" sheetId="1" name="Смета &amp; ВОР"/></${x}sheets></${x}workbook>`],
+    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Type="worksheet" Target="/xl/worksheets/list.xml" Id="rId1"/></Relationships>'],
+    ['xl/sharedStrings.xml', '<sst><si/><si><t>Стяжка</t></si></sst>'],
+    ['xl/worksheets/list.xml', `<${x}worksheet><${x}sheetData>${rows}</${x}sheetData></${x}worksheet>`],
+  ]);
+  const row = (x) => `<${x}row r="1"><${x}c t="s" r="A1"><${x}v>1</${x}v></${x}c><${x}c r="B1"><${x}v>54</${x}v></${x}c></${x}row>`;
+  assert.equal(xlsxToText(book('', row(''))), '## Смета & ВОР\nСтяжка\t54');
+  assert.equal(xlsxToText(book('x:', row('x:'))), '## Смета & ВОР\nСтяжка\t54');
+  assert.equal(xlsxToText(book('', row('').repeat(200)), 100).length, 100, 'длинный файл обрезан ровно по пределу');
+});
+
 // Тестовая покупка App Store, как её присылает приложение: среда Sandbox, привязка к номеру установки.
 const sandboxTx = (id, productId, transactionId, extra = {}) => ({ bundleId: 'com.sochiart.markaryan', environment: 'Sandbox', appAccountToken: id.toLowerCase(), productId, transactionId, ...extra });
 const ledgerRows = () => fs.readFileSync(path.join(config.dataDir, 'billing-ledger.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -705,9 +725,14 @@ test('учёт: смета пакета и сбой с полным возвра
   // Строка сметы в журнале расходов — с хешем установки: отчёт отделяет расход установок только с тестовыми покупками.
   const costRows = fs.readFileSync(path.join(config.dataDir, 'costs.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(costRows.filter((r) => r.kind === 'smeta').at(-1).who, costs.owner(id));
-  // Оплачено кредитами: в счёт аккаунта — не больше бюджета сметы ($0,5 → 45 ₽), остальное — наше.
+  // Оплачено кредитами: вернулись целиком — расход наш. Неудач за день слишком много — в счёт аккаунта, но не больше бюджета
+  // сметы ($0,5 → 45 ₽), остальное — наше.
   const free0 = acc().freeCostRub;
-  await smeta.run({ id: 'acc-credits', installId: id, status: 'running', credits: 18, pack: false, budgetUsd: 0.5, op: 'op-credits' }, input);
+  const fail = (name) => smeta.run({ id: `acc-${name}`, installId: id, status: 'running', credits: 18, pack: false, budgetUsd: 0.5, op: `op-${name}` }, input);
+  await fail('whole');
+  assert.equal(acc().costRub || 0, 0);
+  acc().empty.count = 99;
+  await fail('credits');
   assert.ok(acc().costRub > 0 && acc().costRub <= 45, String(acc().costRub));
   // Кончился наш баланс ИИ — всё вернулось, расход наш.
   smeta.setAgents({ json: async () => { util.addCost({ cost: 1 }); throw util.outOfFunds(); } });
@@ -724,4 +749,25 @@ test('учёт: смета пакета и сбой с полным возвра
   await phrase(0);
   await assert.rejects(phrase(1, true));
   assert.equal(Math.round((acc().costRub - before) * 100) / 100, 0.9);
+});
+
+test('объёмы и нормы сметы: сбой OpenRouter — отказ, а не числа от запасного поставщика', async (t) => {
+  const { config } = await import('../src/config.js');
+  const ai = await import('../src/ai.js');
+  const saved = { fetch: globalThis.fetch, openrouter: { ...config.openrouter }, yandex: { ...config.yandex }, providers: config.providers };
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).startsWith('http://openrouter.test/')) return new Response(JSON.stringify({ error: { message: 'busy' } }), { status: 503 });
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"works":[]}' } }] }), { status: 200 });
+  };
+  t.after(() => { globalThis.fetch = saved.fetch; Object.assign(config.openrouter, saved.openrouter); Object.assign(config.yandex, saved.yandex); config.providers = saved.providers; });
+  Object.assign(config.openrouter, { apiKey: 'or-test', base: 'http://openrouter.test/api/v1', models: ['openai/gpt-test'] });
+  Object.assign(config.yandex, { apiKey: 'k', folderId: 'f' });
+  config.providers = ['openrouter', 'yandex'];
+  const ask = { system: 'Нормы.', schema: { type: 'object', properties: { works: { type: 'array', items: { type: 'object' } } } }, name: 'norms', messages: [{ role: 'user', text: 'Стяжка' }] };
+  await assert.rejects(ai.smetaJson(ask));
+  assert.ok(calls.length && calls.every((url) => url.startsWith('http://openrouter.test/')), calls.join(' '));
+  config.providers = ['yandex'];
+  assert.deepEqual(await ai.smetaJson(ask), { works: [] }); // OpenRouter не настроен — работает то, что есть
 });

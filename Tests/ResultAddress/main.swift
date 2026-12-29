@@ -13,6 +13,7 @@ check(ResultAddress.of(task: "smeta-job_17") == ResultAddress(.estimate, id: "jo
 check(ResultAddress.of(task: "render-\(a.uuidString)") == ResultAddress(.render, id: a.uuidString), "room render")
 check(ResultAddress.of(task: "render-materials-\(a.uuidString)") == ResultAddress(.roomLook, id: a.uuidString), "room with finishes")
 check(ResultAddress.of(task: "design-pres-\(a.uuidString)") == ResultAddress(.presentation, id: a.uuidString), "presentation")
+check(ResultAddress.of(task: "photodesign-\(a.uuidString)") == ResultAddress(.photoDesign, id: a.uuidString), "photo design opens itself")
 check(ResultAddress.of(task: "roomdesign-\(a.uuidString)") == ResultAddress(.design, id: a.uuidString), "room design")
 check(ResultAddress.of(task: "walk-3k2j1h") == ResultAddress(.film, id: "3k2j1h"), "film")
 check(ResultAddress.of(task: "live360-rooms-abc") == ResultAddress(.walk, id: "rooms-abc"), "360 walk")

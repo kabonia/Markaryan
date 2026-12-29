@@ -502,9 +502,12 @@ enum TwinMath {
 
 enum TwinSun {
     /// Ясный летний день: солнце с юго‑востока и высоко — освещены обе стены, на которые смотрит камера при открытии.
-    static func clear(longitude: Double) -> Date {
-        // 21 июня 2026, 00:00 по Гринвичу и 10:30 по солнцу этого места.
-        Date(timeIntervalSince1970: 1_782_000_000 + (10.5 - longitude / 15) * 3600)
+    static func clear(longitude: Double) -> Date { summer(hour: 11, longitude: longitude) }
+
+    /// Час летнего дня там, где стоит дом: в 12:30 солнце выше всего, на Камчатке и в Калининграде одинаково.
+    static func summer(hour: Double, longitude: Double) -> Date {
+        // 21 июня 2026, 00:00 по Гринвичу; часы идут на полчаса впереди солнца, как в Москве.
+        Date(timeIntervalSince1970: 1_782_000_000 + (hour - 0.5 - longitude / 15) * 3600)
     }
 
     /// Азимут (0 — север, по часовой) и высота солнца над горизонтом, градусы.
@@ -881,11 +884,19 @@ enum HouseTakeoff {
         return out.joined(separator: "\n")
     }
 
-    static func fmt(_ v: Double, _ digits: Int) -> String {
+    /// Готовые на 0…3 знака: новый NumberFormatter на каждое число заметно тормозит ведомость.
+    private static let formats: [NumberFormatter] = (0...3).map(format)
+
+    private static func format(_ digits: Int) -> NumberFormatter {
         let f = NumberFormatter()
         f.locale = Locale(identifier: "ru_RU")
         f.minimumFractionDigits = 0
         f.maximumFractionDigits = digits
+        return f
+    }
+
+    static func fmt(_ v: Double, _ digits: Int) -> String {
+        let f = formats.indices.contains(digits) ? formats[digits] : format(digits)
         return f.string(from: NSNumber(value: v)) ?? String(v)
     }
 }

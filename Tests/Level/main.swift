@@ -505,5 +505,97 @@ check(copy == reading, "показание сохраняется")
 let drain = LevelReading(frame: still(.horizon, .left, 1.0, slope: .pipe110), slope: .pipe110, isCalibrated: false)
 check(near(drain.slope, 1) && drain.targetPercent == 2 && near(drain.degrees, 0.146), "у трубы уходит и наклон, и нужный уклон")
 
+
+// MARK: Камерой: край полки в кадре и настоящий наклон
+
+/// Телефон держат прямо (`turn` — четверть), смотрят на стену z = −2 сбоку на `yaw` и сверху на `pitch`, чуть завалив на `roll`.
+func camera(yaw: Double = 0, pitch: Double = 0, roll: Double = 0, turn: LumaPatch.Turn = .right) -> FrameCamera {
+    func rad(_ v: Double) -> Double { v * .pi / 180 }
+    func cross(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> SIMD3<Double> { SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+    let look = SIMD3(sin(rad(yaw)) * cos(rad(pitch)), sin(rad(pitch)), -cos(rad(yaw)) * cos(rad(pitch))), back = -look
+    let flat = SIMD3(cos(rad(yaw)), 0, sin(rad(yaw))), lift = cross(back, flat)
+    // Экранные «вправо» и «вверх», потом — оси кадра камеры для этой четверти.
+    let r = flat * cos(rad(roll)) + lift * sin(rad(roll)), u = lift * cos(rad(roll)) - flat * sin(rad(roll))
+    let axes: (SIMD3<Double>, SIMD3<Double>)
+    switch turn {
+    case .none: axes = (r, u)
+    case .right: axes = (-u, r)
+    case .half: axes = (-r, -u)
+    case .left: axes = (u, -r)
+    }
+    return FrameCamera(right: axes.0, up: axes.1, back: back, eye: SIMD3(-1.4 * tan(rad(yaw)), 0, 0), fx: 1500, fy: 1500, cx: 960, cy: 720, width: 1920, height: 1440)
+}
+let facingWall = SIMD3(0.0, 0, 1)
+/// Полка на стене: светлая доска 3 см на серой стене, наклон `tilt`; шум — как у камеры в комнате.
+func shelf(_ camera: FrameCamera, tilt: Double, wide: Double = 0.45, plain: Bool = false) -> LumaPatch {
+    let sideways = camera.turn == .right || camera.turn == .left
+    let across = sideways ? 270 : 360, down = sideways ? 360 : 270
+    var seed: UInt64 = 7, values: [UInt8] = []
+    for v in 0..<down { for u in 0..<across {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        let noise = Double(seed >> 60) - 7.5
+        // Точка камеры собирает свет со всей своей площадки, а не с середины.
+        var shade = 0.0
+        for part in 0..<4 {
+            var light = 120.0
+            let at = camera.ray(Double(u) + 0.5, Double(v) + (Double(part) + 0.5) / 4, across: across, down: down)
+            if let p = camera.hit(at, normal: facingWall, distance: 2), !plain {
+                let edge = p.y - p.x * tan(tilt * .pi / 180)
+                if abs(p.x) < wide, edge < 0, edge > -0.03 { light = 175 }
+                // Картина сверху — тоже прямая, но дальше от прицела.
+                if abs(p.x - 0.1) < 0.25, p.y > 0.42, p.y < 0.6 { light = 60 }
+            }
+            shade += light / 4
+        }
+        values.append(UInt8(min(max(shade + noise, 0), 255)))
+    } }
+    return LumaPatch(width: across, height: down, values: values)!
+}
+func measured(_ camera: FrameCamera, _ tilt: Double) -> ShelfTilt? {
+    let patch = shelf(camera, tilt: tilt)
+    let level = camera.level(wall: facingWall, across: patch.width, down: patch.height)
+    return ShelfFinder.find(patch, level: level).flatMap { ShelfTilt($0, camera: camera, across: patch.width, down: patch.height, normal: facingWall, distance: 2) }
+}
+for turn in [LumaPatch.Turn.right, .none, .left, .half] {
+    check(camera(turn: turn).turn == turn, "четверть \(turn) узнали по весу")
+    let found = measured(camera(turn: turn), 1.5)
+    check(found.map { near($0.degrees, 1.5, 0.12) } == true, "полка 1,5°, телефон \(turn): \(found?.degrees ?? .nan)")
+}
+let straight = measured(camera(), 0)
+check(straight.map { abs($0.degrees) < 0.1 } == true, "ровная полка — ноль: \(straight?.degrees ?? .nan)")
+// Сбоку и с заваленным телефоном: на картинке край косой, а наклон — настоящий.
+for (yaw, pitch, roll) in [(18.0, 0.0, 0.0), (-20.0, 12.0, 0.0), (10.0, -10.0, 6.0)] {
+    let found = measured(camera(yaw: yaw, pitch: pitch, roll: roll), -2)
+    check(found.map { near($0.degrees, -2, 0.2) } == true, "сбоку \(yaw)°, завал \(roll)°: \(found?.degrees ?? .nan)")
+    let even = measured(camera(yaw: yaw, pitch: pitch, roll: roll), 0)
+    check(even.map { abs($0.degrees) < 0.15 } == true, "сбоку ровная — ровная: \(even?.degrees ?? .nan)")
+}
+let crooked = measured(camera(), 1.5)!
+check(crooked.low == .left && near(crooked.length, 0.9, 0.1), "левый ниже, видно \(crooked.length) м")
+check(near(crooked.rise, 0.0236, 0.003), "на 2 см: \(crooked.rise)")
+check(ShelfFinder.find(shelf(camera(), tilt: 0, plain: true)) == nil, "гладкая стена — прямой нет, не выдумываем")
+
+// Кадр камеры лежит на боку: пересчёт в прямой кадр и обратно сходится с лучами.
+var raw = [UInt8](repeating: 90, count: 400 * 300)
+for y in 0..<300 { for x in 200..<400 { raw[y * 400 + x] = 200 } }
+let upright = raw.withUnsafeBufferPointer { LumaPatch(source: $0.baseAddress!, width: 400, height: 300, row: 400, turn: .right, side: 150) }!
+check(upright.width == 150 && upright.height == 200, "кадр встал: \(upright.width) × \(upright.height)")
+check(upright.values[20 * 150 + 75] == 90 && upright.values[180 * 150 + 75] == 200, "лево кадра камеры — верх комнаты")
+let eyeing = camera(yaw: 12, pitch: 5, roll: 4)
+let back2 = eyeing.pixel(eyeing.hit(eyeing.ray(80, 220, across: 270, down: 360), normal: facingWall, distance: 2)!, across: 270, down: 360)!
+check(near(back2.u, 80) && near(back2.v, 220), "луч и точка — одно и то же: \(back2)")
+
+// Показание не дрожит и не мигает.
+var calmShelf = ShelfReading()
+check(calmShelf.add(1.2) == nil && calmShelf.add(1.4) == nil && calmShelf.add(1.3) == 1.3, "показываем с третьего кадра")
+for _ in 0..<9 { _ = calmShelf.add(0.1) }
+check(calmShelf.isLevel, "стало ровно")
+_ = calmShelf.add(5); check(calmShelf.isLevel == false || calmShelf.add(5) != nil, "другая полка — заново")
+var lost = ShelfReading()
+for _ in 0..<6 { _ = lost.add(0) }
+check(lost.isLevel, "ровно")
+for _ in 0..<8 { _ = lost.add(nil) }
+check(!lost.isLevel && lost.add(nil) == nil, "край потеряли — не держим прежнее слово")
+
 print(failures == 0 ? "Level: всё верно" : "Level: ошибок \(failures)")
 exit(failures == 0 ? 0 : 1)

@@ -104,7 +104,7 @@ struct PriceSourcesView: View {
         VStack(alignment: .leading, spacing: 8) {
             MaketRulerPicker(title: "Поправка на работы", value: percent, scale: RulerScale(low: -50, high: 50, step: 1, major: 10), text: { PriceListText.percent($0) }, mark: { PriceListText.percent($0) })
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: (own ? "ваша".tr : "по вашему городу".tr) + ": " + RegionPriceFactor.comparison(own ? value : table)).font(.subheadline).foregroundStyle(Theme.muted)
+                Text(verbatim: (own ? "ваша".tr : (store.projectCityOrNil == nil ? "город не выбран" : "по вашему городу").tr) + ": " + RegionPriceFactor.comparison(own ? value : table)).font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if own { MaketLink("Как в городе") { withAnimation(.snappy) { own = false; value = table } } }
@@ -145,6 +145,9 @@ struct WorksPriceListView: View {
 
     /// Коэффициент работ объекта: свой для объекта → свой на iPhone → таблица региона.
     private var factor: Double { store.objectLaborFactor }
+    /// Цены — для того ремонта, который выбран в объекте: те же, что в смете.
+    private var tier: WorkTier { store.objectPriceSettings.tier ?? .standard }
+    private var materials: Double { RegionPriceFactor.materials(regionName: store.userRegion?.region, city: store.userRegion?.city) * tier.materialFactor }
 
     private var groups: [(stage: WorkStage, rates: [WorkRate])] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -161,6 +164,9 @@ struct WorksPriceListView: View {
                     Text("Своя цена заменяет обычную во всех сметах. Нажмите на работу, чтобы вписать свою.")
                         .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     PriceCityRow(plain: true)
+                    if tier != .standard {
+                        Text((tier == .premium ? "Цены для дорогого ремонта" : "Цены для простого ремонта").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                    }
                     if ownCount > 0 {
                         Text(String(format: "Ваших цен: %lld".tr, ownCount)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
@@ -186,8 +192,8 @@ struct WorksPriceListView: View {
             ForEach(groups, id: \.stage) { group in
                 Section {
                     ForEach(group.rates) { rate in
-                        let price = WorksPriceBook.price(rate.id, factor: factor, overrides: overrides)
-                        WorkRateRow(rate: rate, price: price, own: overrides[rate.id], objectOnly: store.objectPriceSettings.overrideMap[rate.id] != nil,
+                        let price = WorksPriceBook.price(rate.id, tier: tier, factor: factor, overrides: overrides)
+                        WorkRateRow(rate: rate, price: price, own: overrides[rate.id], materials: materials, objectOnly: store.objectPriceSettings.overrideMap[rate.id] != nil,
                                     edit: { Haptics.tap(); editing = rate }, nudge: { up in nudge(rate, from: price.value, up: up) })
                         if rate.custom == true {
                             Button { Haptics.tap(); toEstimate = rate } label: {
@@ -207,7 +213,7 @@ struct WorksPriceListView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
-        .searchable(text: $search, prompt: Text("Штукатурка, плитка, розетка…"))
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Найти работу"))
         .pageTitle("Прайс работ")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -222,11 +228,11 @@ struct WorksPriceListView: View {
                 .accessibilityLabel(Text("Действия с прайсом"))
             }
         }
-        .sheet(item: $editing) { rate in WorkRateEditor(rate: rate, factor: factor) { reload() } }
+        .sheet(item: $editing) { rate in WorkRateEditor(rate: rate, factor: factor, tier: tier) { reload() } }
         .sheet(isPresented: $adding, onDismiss: reload) { NewPriceWorkSheet() }
         .sheet(item: $toEstimate) { AddOwnWorkSheet(rate: $0) }
         .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in importCSV(result) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in importCSV(result) }
         .confirmationDialog("Сбросить все ваши цены?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Сбросить все", role: .destructive) {
                 let mine = WorkPriceOverrides.all, before = store.objectPriceSettings
@@ -272,6 +278,7 @@ struct WorksPriceListView: View {
         let object = store.objectPriceSettings.overrideMap[rate.id]
         var item = object ?? WorkPriceOverrides.all[rate.id] ?? WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil)
         item.labor = WorksPriceBook.nudged(price, up: up)
+        item.share = nil
         store.setWorkPrice(item, objectOnly: object != nil)
         reload()
     }
@@ -279,7 +286,7 @@ struct WorksPriceListView: View {
     /// Все цены сразу — с «Отменить»: вернутся и те, что вы вписывали сами.
     private func scale(_ k: Double) {
         let old = WorkPriceOverrides.all
-        WorkPriceOverrides.scaleAll(by: k, regionFactor: factor)
+        WorkPriceOverrides.scaleAll(by: k)
         store.objectWillChange.send()
         reload()
         Haptics.success()
@@ -307,9 +314,9 @@ struct WorksPriceListView: View {
         guard let url = try? result.get() else { return }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) else {
-            message = "Не удалось прочитать файл".tr
+        NikaEyes.shared.saw(url)
+        guard let data = try? Data(contentsOf: url), data.count < 25_000_000, let text = FileWords.words(data, ext: url.pathExtension.lowercased()) else {
+            message = "Не удалось прочитать файл. Подойдут Excel (.xlsx), CSV или текст.".tr
             return
         }
         let applied = store.importWorkPrices(text)
@@ -353,6 +360,8 @@ struct WorkRateRow: View {
     let rate: WorkRate
     let price: WorksPriceBook.Resolved
     let own: WorkPriceOverride?
+    /// Поправка материалов: город и уровень ремонта.
+    var materials = 1.0
     /// Своя цена задана только для этого объекта.
     var objectOnly = false
     let edit: () -> Void
@@ -403,7 +412,7 @@ struct WorkRateRow: View {
         if price.source != .user, price.high > price.low {
             parts.append(CalculationEngine.money(price.low) + " – " + CalculationEngine.money(price.high))
         }
-        if let material = own?.material ?? rate.material, material > 0 {
+        if let material = own?.material ?? rate.material.map({ $0 * (rate.custom == true ? 1 : materials) }), material > 0 {
             parts.append(String(format: "материалы ≈ %@".tr, CalculationEngine.money(material)))
         }
         return parts.joined(separator: " · ")
@@ -415,6 +424,7 @@ struct WorkRateEditor: View {
     @EnvironmentObject private var store: AppStore
     let rate: WorkRate
     let factor: Double
+    let tier: WorkTier
     let changed: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var laborText = ""
@@ -426,9 +436,10 @@ struct WorkRateEditor: View {
     @State private var loaded = false
     @FocusState private var focused: Bool
 
-    init(rate: WorkRate, factor: Double, changed: @escaping () -> Void = {}) {
+    init(rate: WorkRate, factor: Double, tier: WorkTier = .standard, changed: @escaping () -> Void = {}) {
         self.rate = rate
         self.factor = factor
+        self.tier = tier
         self.changed = changed
     }
 
@@ -445,7 +456,12 @@ struct WorkRateEditor: View {
         note = own?.note ?? ""
     }
 
-    private var guide: WorksPriceBook.Resolved { WorksPriceBook.price(rate.id, factor: factor) }
+    private var guide: WorksPriceBook.Resolved { WorksPriceBook.price(rate.id, tier: tier, factor: factor) }
+    /// «+10 % ко всем» действует и на эту работу: цену с поправкой показываем в пустом поле.
+    private var shifted: String? {
+        guard let existing, existing.labor == nil, existing.share != nil else { return nil }
+        return CalculationEngine.inputText(WorksPriceBook.price(rate.id, tier: tier, factor: factor, overrides: [rate.id: existing]).value.rounded())
+    }
 
     var body: some View {
         NavigationStack {
@@ -461,7 +477,7 @@ struct WorkRateEditor: View {
                     Text(guide.source == .market ? "цены города".tr : WorksPriceBook.baseLabel.tr)
                 }
                 Section {
-                    TextField("Ваша цена", text: $laborText).keyboardType(.decimalPad).focused($focused)
+                    TextField("Ваша цена", text: $laborText, prompt: shifted.map { Text(verbatim: $0) }).keyboardType(.decimalPad).focused($focused)
                     TextField(String(format: "Материалы за ед., %@".tr, CalculationEngine.currencySymbol), text: $materialText).keyboardType(.decimalPad)
                     TextField("Заметка", text: $note)
                     if store.activeProjectID != nil { Toggle("Только для этого объекта", isOn: $objectOnly) }
@@ -501,8 +517,9 @@ struct WorkRateEditor: View {
 
     /// Своя работа уходит вместе с ценой — и возвращается с ней по «Отменить».
     private func removeOwn() {
-        let store = self.store, changed = self.changed
-        let rates = WorksPriceBook.customRates, prices = WorkPriceOverrides.all, objectPrices = store.objectPriceSettings.overrides
+        let store = self.store, changed = self.changed, rate = self.rate, rates = WorksPriceBook.customRates
+        let place = rates.firstIndex { $0.id == rate.id } ?? rates.count
+        let price = WorkPriceOverrides.all[rate.id], objectPrice = store.objectPriceSettings.overrideMap[rate.id]
         let empty = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil)
         WorksPriceBook.customRates = rates.filter { $0.id != rate.id }
         store.setWorkPrice(empty, objectOnly: true)
@@ -510,11 +527,12 @@ struct WorkRateEditor: View {
         changed()
         dismiss()
         UndoCenter.shared.deleted("Работа удалена".tr) {
+            // Только она: новые цены и работы, вписанные с тех пор, остаются.
+            var rates = WorksPriceBook.customRates
+            if !rates.contains(where: { $0.id == rate.id }) { rates.insert(rate, at: min(place, rates.count)) }
             WorksPriceBook.customRates = rates
-            WorkPriceOverrides.all = prices
-            var settings = store.objectPriceSettings
-            settings.overrides = objectPrices
-            store.objectPriceSettings = settings
+            if let price { store.setWorkPrice(price) }
+            if let objectPrice { store.setWorkPrice(objectPrice, objectOnly: true) }
             store.objectWillChange.send()
             changed()
         }
@@ -524,7 +542,8 @@ struct WorkRateEditor: View {
         let labor = CalculationEngine.parse(laborText).flatMap { $0 >= 0 ? $0 : nil }
         let material = CalculationEngine.parse(materialText).flatMap { $0 >= 0 ? $0 : nil }
         let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let item = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: labor, material: material, note: text.isEmpty ? nil : text)
+        let item = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: labor, material: material, note: text.isEmpty ? nil : text,
+                                     share: labor == nil ? existing?.share : nil)
         // «Для всех объектов» вместо цены объекта: цена объекта убирается, иначе перекрывала бы новую. Наоборот — общая
         // цена остаётся: ею считают другие объекты.
         if let existing, !objectOnly, store.objectPriceSettings.overrideMap[rate.id] != nil {
