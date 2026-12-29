@@ -14,29 +14,14 @@ check(FirstRun.shows(done: false, used: false), "новичку — показа
 check(!FirstRun.shows(done: true, used: false), "проходил прежнее знакомство — не показывать")
 check(!FirstRun.shows(done: false, used: true), "данные из копии iCloud, отметки нет — не показывать")
 let pro = FirstRun.Phone(scans: true, tracks: true), usual = FirstRun.Phone(scans: false, tracks: true), bare = FirstRun.Phone(scans: false, tracks: false)
-same(FirstRun.ways(.apartment, phone: pro), [.scanRoom, .planPhoto, .drawRoom, .designPhoto], "квартира, iPhone Pro")
-same(FirstRun.ways(.apartment, phone: usual), [.scanRoom, .planPhoto, .drawRoom, .designPhoto], "квартира, обычный iPhone: скан обводит пол")
-same(FirstRun.ways(.apartment, phone: bare), [.roomBySize, .planPhoto, .drawRoom, .designPhoto], "квартира, камера пола не видит")
-same(FirstRun.ways(.house, phone: pro), [.scanRoom, .planPhoto, .houseOutside, .facade], "дом, iPhone Pro")
-same(FirstRun.ways(.house, phone: usual), [.scanRoom, .planPhoto, .drawRoom, .facade], "дом, обычный iPhone")
-same(FirstRun.ways(.premises, phone: pro), FirstRun.ways(.apartment, phone: pro), "помещение — как квартира")
-same(FirstRun.ways(.house, .going, phone: pro), [.scanRoom, .scanReceipt, .schedule, .planPhoto], "ремонт идёт — чеки и сроки рядом с комнатой")
-same(FirstRun.ways(.apartment, .finishing, phone: bare), [.acceptance, .newRemark, .scanReceipt, .roomBySize], "почти готово — сначала приёмка")
-for home in FirstRun.Home.allCases { for stage in FirstRun.Stage.allCases { for phone in [pro, usual, bare] {
-    let ways = FirstRun.ways(home, stage, phone: phone)
-    check(ways.count == 4 && Set(ways).count == 4 && ways.contains(FirstRun.advised(phone)), "четыре разных способа, среди них — снять комнату: \(home) \(stage) \(phone)")
-    check(stage == .finishing || ways[0] == FirstRun.advised(phone), "до приёмки первым советуем комнату: \(home) \(stage)")
-    check(phone.scans || !ways.contains(.houseOutside), "без датчика дом снаружи не снять")
-    check(phone.tracks || !ways.contains(where: \.needsCamera), "камера пола не видит — съёмку не предлагаем")
-    check(ways[0].work == nil, "советуем бесплатное")
-} } }
-check(FirstRun.Way.scanRoom.note(pro) != FirstRun.Way.scanRoom.note(usual), "на обычном iPhone скан — другая работа руками")
+same([pro, usual, bare].map(FirstRun.advised), [.scanRoom, .scanRoom, .roomBySize], "первую комнату снимаем, а не видит камера пола — вводим")
 for home in FirstRun.Home.allCases { if let goal = home.goal { check(OnboardingGoal(rawValue: goal) != nil, "ответ «\(home)» читает распознавание типа объекта") } }
 check(OnboardingGoal(rawValue: "contractor") != nil && OnboardingGoal(rawValue: "designer") != nil, "ответы прежних сборок читаются")
 same(FirstRun.Home.allCases.map(\.kind), ["apartment", "house", "premises"], "тип первого объекта")
 same(FirstRun.Home.allCases.map(\.goal), ["apartment", "house", nil], "цель — прежними словами")
-same(FirstRun.Page.allCases.map(\.progress), [nil, nil, 0.25, 0.5, 0.75, 1], "линейка вверху: четыре вопроса")
-check(FirstRun.stops.count == 7 && FirstRun.stops.map(\.id) == Array(0..<7), "семь остановок ремонта")
+same(FirstRun.stops.map(\.id), [1, 2, 3, 4, 5], "шагов столько же, сколько звеньев у метра")
+check(Double(FirstRun.stops.count) * FirstRun.pace <= 10, "показ — не дольше десяти секунд")
+check(FirstRun.stops.allSatisfy { $0.title.count <= 18 && $0.note.count <= 40 }, "шаг читается с одного взгляда")
 check(FirstRun.reveal(0, 1, 2) == 0 && FirstRun.reveal(3, 1, 2) == 1 && abs(FirstRun.reveal(1.5, 1, 2) - 0.5) < 1e-9 && FirstRun.reveal(1, 1, 1) == 1, "слой комнаты открывается плавно")
 
 // MARK: Код приглашения
@@ -207,9 +192,8 @@ same(Set(PhoneAccess.allCases.compactMap(\.usageKey)), needed, "«Разреше
 for language in ["en", "es", "zh-Hans"] {
     AppLanguage.code = language
     for home in FirstRun.Home.allCases { _ = home.title.tr; _ = home.note.tr }
-    for stage in FirstRun.Stage.allCases { _ = stage.title.tr; _ = stage.note.tr }
-    for stop in FirstRun.stops { _ = stop.mark.tr; _ = stop.title.tr; _ = stop.note.tr }
-    for way in FirstRun.Way.allCases { _ = way.title.tr; _ = way.note(pro).tr; _ = way.note(usual).tr; _ = way.button.tr }
+    for stop in FirstRun.stops { _ = stop.title.tr; _ = stop.note.tr }
+    for way in FirstRun.Way.allCases { _ = way.button.tr }
     for step in AppTour.steps { _ = step.line }
     for kind in NotifyKind.allCases { _ = kind.title.tr; _ = kind.detail.tr }
     for folder in AccountArchive.Folder.allCases { _ = folder.rawValue.tr }

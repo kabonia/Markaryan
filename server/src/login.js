@@ -1,8 +1,9 @@
-// Вход в приложение: код на номер телефона или на почту. Паролей нет; номер и почта новые — аккаунт заводится сам, знакомые —
+// Вход в приложение: код на номер телефона или на почту, Apple и Google (partners.js). Паролей нет; номер и почта новые — аккаунт заводится сам, знакомые —
 // открывается прежний (people.js). Приложение показывает только те способы, что здесь подключены (GET /v1/login).
 //   GET  /v1/login            — способы входа и кто вошёл на этом телефоне
 //   POST /v1/login/code       — {phone, via?} или {email}: отправить код → {id, wait, shown, via}; via — sms, whatsapp или telegram
 //   POST /v1/login/enter      — {id, code, name?, link?}: войти или (`link`) добавить способ к своему аккаунту
+//   POST /v1/login/partner    — {kind: apple | google, token, nonce, name?, code?, link?}: войти их подписанным ответом
 //   POST /v1/login/name       — {name}
 //   POST /v1/login/leave      — {everywhere?}: выйти на этом телефоне или на всех
 //   GET  /v1/login/objects    — объекты аккаунта на сервере: новый телефон открывает их по коду
@@ -13,6 +14,7 @@ import { PHONE_CODES } from './phone-codes.js';
 import * as sms from './sms.js';
 import * as mail from './mail.js';
 import * as dexatel from './dexatel.js';
+import * as partners from './partners.js';
 import * as people from './people.js';
 import * as objectSync from './object-sync.js';
 
@@ -27,7 +29,7 @@ const countries = () => {
 };
 /** Куда прислать код на номер: первый — тот, что приложение предложит само. Сообщение в мессенджере в разы дешевле СМС. */
 const channels = () => [dexatel.telegramReady() && 'telegram', dexatel.whatsappReady() && 'whatsapp', sms.available() && 'sms'].filter(Boolean);
-export const ways = () => { const by = channels(); return { phone: by.length > 0, email: mail.available(), ...(by.length && countries() ? { countries: countries() } : {}), ...(by.length && by.join() !== 'sms' ? { channels: by } : {}) }; };
+export const ways = () => { const by = channels(); return { phone: by.length > 0, email: mail.available(), ...partners.ways(), ...(by.length && countries() ? { countries: countries() } : {}), ...(by.length && by.join() !== 'sms' ? { channels: by } : {}) }; };
 const NAMES = { telegram: 'Telegram', whatsapp: 'WhatsApp' };
 async function sendTo(via, phone, code, lang) {
   if (via === 'sms') return sms.sendCode(phone, code, lang);
@@ -113,6 +115,17 @@ export function enter(phone, body, now = Date.now()) {
   return { status: result.status, joinedCredits: result.joined?.credits || 0, me: people.look(phone) };
 }
 
+/** Вход через Apple или Google. Имя Apple называет приложению один раз, поэтому оно приходит рядом с ответом. */
+export async function partner(phone, body, { ip = '', genuine = false, now = Date.now() } = {}) {
+  const place = genuine ? perPlaceGenuine : perPlace;
+  if (perPhone.full(phone, now) || (ip && place.full(ip, now))) throw tooMany();
+  perPhone.add(phone, now); if (ip) place.add(ip, now);
+  const kind = String(body?.kind ?? ''), who = await partners.check(kind, body, now);
+  const keepsake = kind === 'apple' ? await partners.keepsake(body?.code) : null;
+  const result = people.enter(phone, { kind, ...who, keepsake }, { link: body?.link === true, name: body?.name || who.name });
+  return { status: result.status, joinedCredits: result.joined?.credits || 0, me: people.look(phone) };
+}
+
 // ---------- маршруты ----------
 
 export async function route(req, res, url, { phone, installId, ip, genuine, lang, send, readBody }) {
@@ -126,10 +139,11 @@ export async function route(req, res, url, { phone, installId, ip, genuine, lang
       return send(res, error.status, { error: error.message, code: error.code, left: error.left });
     }
   }
+  if (at === 'POST /v1/login/partner') return send(res, 200, await partner(phone, await readBody(req, 16_384), { ip, genuine }));
   if (at === 'POST /v1/login/name') { people.rename(phone, (await readBody(req, 4096)).name); return send(res, 200, { me: people.look(phone) }); }
   if (at === 'POST /v1/login/leave') { people.leave(phone, { everywhere: (await readBody(req, 4096)).everywhere === true }); return send(res, 200, { me: null }); }
   return send(res, 404, { error: 'Не найдено' });
 }
 
 /** Для тестов. */
-export function reset() { codes.clear(); for (const one of [resent, perNumber, perMail, perPhone, perPlace, perPlaceGenuine, strangers]) one.reset(); sms.reset(); mail.reset(); dexatel.reset(); }
+export function reset() { codes.clear(); for (const one of [resent, perNumber, perMail, perPhone, perPlace, perPlaceGenuine, strangers]) one.reset(); sms.reset(); mail.reset(); dexatel.reset(); partners.reset(); }

@@ -1,22 +1,21 @@
 import SwiftUI
 
 // MARK: - «Аккаунт»: вход, способы входа, объекты в аккаунте, выход
-// Гостю — кнопки входа (только работающие), вошедшему — его номер и почта. Удаление — в «Данные и аккаунт». Путь входа — SignInView.swift.
+// Гостю — кнопка входа, вошедшему — его номер, почта, Apple и Google. Удаление — в «Данные и аккаунт». Путь входа — SignInView.swift.
 
 struct AccountView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var login = LoginCenter.shared
     @ObservedObject private var keeper = ObjectKeeper.shared
-    @State private var way: Way?
+    @State private var entering: Entering?
     @State private var leaving = false
     @State private var busy = false
     @State private var trouble: String?
 
     /// Что открыто поверх: вход или новый способ.
-    private struct Way: Identifiable {
-        let kind: LoginKind
-        let link: Bool
-        var id: String { kind.rawValue }
+    private struct Entering: Identifiable {
+        let purpose: SignInView.Purpose
+        var id: String { if case .link(let kind) = purpose { return kind.id } else { return "enter" } }
     }
 
     var body: some View {
@@ -37,9 +36,9 @@ struct AccountView: View {
             await login.refresh()
             await keeper.refresh(store)
         }
-        .fullScreenCover(item: $way) { way in
-            SignInFlow(way.kind, link: way.link) { self.way = nil } done: { _ in
-                self.way = nil
+        .fullScreenCover(item: $entering) { entering in
+            SignInView(entering.purpose) { self.entering = nil } done: { _ in
+                self.entering = nil
                 Task { await keeper.refresh(store, force: true) }
             }
             .environmentObject(store)
@@ -59,15 +58,12 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: "Один аккаунт на всех телефонах".tr.held).maketFont(30, .semibold, relativeTo: .largeTitle).tracking(-0.9).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: "Пароля нет: пришлём код. Всё, что вы уже сделали, останется.".tr.held).font(.body).foregroundStyle(Theme.muted)
+            Text(verbatim: "Пароля нет. Всё, что вы уже сделали, останется.".tr.held).font(.body).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.bottom, 2)
         if login.state.works {
-            VStack(spacing: 10) {
-                if login.state.hasPhone { MaketButton(title: "Войти по номеру", icon: "iphone", fill: true) { way = Way(kind: .phone, link: false) } }
-                if login.state.hasMail { MaketButton(title: "Войти по почте", icon: "envelope", primary: !login.state.hasPhone, fill: true) { way = Way(kind: .email, link: false) } }
-            }
+            PrimaryButton(title: "Войти", icon: "person.crop.circle") { entering = Entering(purpose: .profile) }
         } else {
             MaketActionGroup { MaketActionRowLabel(symbol: "wifi.exclamationmark", title: "Вход сейчас недоступен", detail: "проверьте интернет и загляните позже", chevron: false) }
         }
@@ -97,10 +93,8 @@ struct AccountView: View {
         .accessibilityHint(Text("Изменить имя и реквизиты"))
 
         Text("Способы входа").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 6).accessibilityAddTraits(.isHeader)
-        MaketActionGroup {
-            row(.phone, me, last: false)
-            row(.email, me, last: true)
-        }
+        let kinds = LoginKind.allCases.filter { login.state.has($0) || me.shown($0) != nil }
+        MaketActionGroup { ForEach(kinds) { row($0, me, last: $0 == kinds.last) } }
         objects
         MaketActionGroup {
             if me.phones > 1 {
@@ -115,15 +109,41 @@ struct AccountView: View {
         }
     }
 
+    /// Номер и почту можно сменить, Apple и Google — только добавить: у них человек один.
     @ViewBuilder private func row(_ kind: LoginKind, _ me: LoginPerson, last: Bool) -> some View {
-        let shown = me.shown(kind), open = login.state.has(kind)
-        let label = MaketActionRowLabel(symbol: kind == .phone ? "iphone" : "envelope", title: kind == .phone ? "Телефон" : "Почта",
-                                        detail: shown ?? (kind == .phone ? "не добавлен" : "не добавлена").tr,
+        let shown = me.shown(kind), open = login.state.has(kind) && (shown == nil || kind.byCode)
+        let label = MaketActionRowLabel(symbol: Self.symbol(kind), title: kind.title, detail: shown ?? (kind == .email ? "не добавлена" : "не добавлен").tr,
                                         value: open ? (shown == nil ? "Добавить" : "Изменить").tr : nil, chevron: open, separator: !last)
         if open {
-            Button { Haptics.tap(); way = Way(kind: kind, link: true) } label: { label }.buttonStyle(PressScaleStyle(scale: 0.98))
-        } else if shown != nil {
+            Button { Haptics.tap(); add(kind) } label: { label }.buttonStyle(PressScaleStyle(scale: 0.98)).disabled(busy)
+        } else {
             label
+        }
+    }
+
+    private static func symbol(_ kind: LoginKind) -> String {
+        switch kind {
+        case .phone: return "iphone"
+        case .email: return "envelope"
+        case .apple: return "applelogo"
+        case .google: return "g.circle"
+        }
+    }
+
+    private func add(_ kind: LoginKind) {
+        guard !kind.byCode else { return entering = Entering(purpose: .link(kind)) }
+        busy = true
+        trouble = nil
+        Task {
+            defer { busy = false }
+            do {
+                _ = try await login.enter(with: kind, link: true)
+                Haptics.success()
+            } catch is PartnerSignIn.Closed {
+            } catch {
+                Haptics.warning()
+                trouble = (error as? LoginRefusal)?.text ?? "Сервер не ответил.".tr
+            }
         }
     }
 
@@ -170,11 +190,13 @@ struct AccountView: View {
 #if DEBUG
 // MARK: - Снимки экрана
 
-/// «sign-in-phone», «-via» (куда прислать код), «-telegram», «-mail», «-code», «-wrong», «-tries», «-name», «-welcome», «-guest» — шаги входа; «account», «account-guest»,
-/// «account-off» — страница. Данные вымышленные, сервер не спрашиваем.
+/// «sign-in-start» — способы, «-codes» (только номер и почта), «-trouble», «-phone», «-via» (куда прислать код), «-telegram», «-mail», «-code», «-wrong», «-tries», «-name», «-ready»,
+/// «-welcome», «-guest», «-country» — шаги входа; «account», «account-guest», «account-off» — страница. Данные вымышленные, сервер не спрашиваем.
 struct SignInRoute: View {
     struct Sample {
-        var step = SignInFlow.Step.contact
+        var step = SignInView.Step.contact
+        var kind = LoginKind.phone
+        var agreed = false
         var phone = "", mail = "", code = "", name = ""
         var trouble: LoginRefusal?
         var via: LoginChannel?
@@ -189,9 +211,9 @@ struct SignInRoute: View {
     }
     nonisolated(unsafe) static var sample: Sample?
 
-    static let ways = LoginState.Ways(phone: true, email: true)
+    static let ways = LoginState.Ways(phone: true, email: true, apple: true, google: "demo")
     static let manyWays = LoginState.Ways(phone: true, email: true, channels: ["telegram", "whatsapp", "sms"])
-    static let anna = LoginPerson(name: "Анна", phones: 2, ways: [.init(kind: "phone", shown: "+7 900 ••• •• 67")])
+    static let anna = LoginPerson(name: "Анна", phones: 2, ways: [.init(kind: "phone", shown: "+7 900 ••• •• 67"), .init(kind: "apple", shown: "an•••@icloud.com")])
 
     let route: String
     @EnvironmentObject private var store: AppStore
@@ -200,13 +222,17 @@ struct SignInRoute: View {
         self.route = route
         var sample = Sample(phone: "9001234567", mail: "anna@mail.ru")
         switch route {
+        case "sign-in-start": sample.step = .ways
+        case "sign-in-trouble": sample.step = .ways; sample.trouble = LoginRefusal(text: "Нет связи с сервером. Проверьте интернет и повторите.".tr)
+        case "sign-in-mail": sample.kind = .email
         case "sign-in-phone": sample.phone = "900123"
         case "sign-in-code": sample.step = .code; sample.code = "27"
         case "sign-in-via": sample.via = .whatsapp
         case "sign-in-telegram": sample.step = .code; sample.via = .telegram
         case "sign-in-wrong": sample.step = .code; sample.trouble = LoginRefusal(code: "wrong", text: "Код не подошёл.".tr + " " + String(format: "Осталось попыток: %lld".tr, 4), left: 4)
         case "sign-in-tries": sample.step = .code; sample.trouble = LoginRefusal(code: "tries", text: "Пять ошибок подряд. Запросите новый код.".tr, left: 0)
-        case "sign-in-name": sample.step = .name; sample.name = "Анна"
+        case "sign-in-name": sample.step = .name; sample.name = "Анна"; sample.agreed = true
+        case "sign-in-ready": sample.step = .ready; sample.name = "Анна"
         case "sign-in-welcome": sample.step = .welcome
         default: break
         }
@@ -219,14 +245,11 @@ struct SignInRoute: View {
         switch route {
         case "account", "account-guest", "account-off": NavigationStack { AccountView() }
         case "account-profile", "account-profile-guest": NavigationStack { MaketProfileView() }
-        case "sign-in-start": Theme.background.ignoresSafeArea().fullScreenCover(isPresented: .constant(true)) { MaketOnboardingView {}.environmentObject(store) }
         case "sign-in-country": Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) { CountrySheet(countries: PhoneCountry.all, picked: PhoneCountry.all[3]) { _ in } }
         case "sign-in-guest": Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) { GuestSheet {} }
         // Как в приложении — поверх остального: часы белые и в светлой теме.
         default:
-            Theme.background.ignoresSafeArea().fullScreenCover(isPresented: .constant(true)) {
-                SignInFlow(route == "sign-in-mail" ? .email : .phone) {} done: { _ in }.environmentObject(store)
-            }
+            Theme.background.ignoresSafeArea().fullScreenCover(isPresented: .constant(true)) { SignInView(.first) { _ in }.environmentObject(store) }
         }
     }
 }

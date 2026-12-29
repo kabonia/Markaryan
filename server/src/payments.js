@@ -191,7 +191,7 @@ export async function renewPlans(now = Date.now()) {
 
 const APPLE_ROOT_G3_SHA256 = '63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C:4F:5C:75:6F:30:17:B3:A8:C4:88:C3:65:3E:91:79';
 // Через запятую — несколько (переезд на другой аккаунт разработчика: покупки старых и новых сборок).
-const bundleIds = () => String(process.env.APPLE_BUNDLE_ID || 'com.sochiart.markaryan').split(',').map((s) => s.trim()).filter(Boolean);
+export const bundleIds = () => String(process.env.APPLE_BUNDLE_ID || 'com.sochiart.markaryan').split(',').map((s) => s.trim()).filter(Boolean);
 const ourBundle = (id) => bundleIds().includes(String(id || ''));
 
 // Назначение сертификатов App Store (расширения Apple): лист подписывает покупки, промежуточный — Apple WWDR.

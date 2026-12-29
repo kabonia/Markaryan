@@ -86,7 +86,7 @@ private struct HelpScreen: View {
         .modifier(HelpLessonCover(lesson: $lesson))
         .sheet(isPresented: $scanHelp) { ScanGuideHelpSheet(kind: .room, hasLiDAR: RoomScanView.lidarAvailable) }
         .sheet(isPresented: $overview) { FeatureIntroSheet(intro: .home) }
-        .fullScreenCover(isPresented: $greeting) { MaketOnboardingView { greeting = false }.environmentObject(store) }
+        .fullScreenCover(isPresented: $greeting) { MaketOnboardingView(again: true) { greeting = false }.environmentObject(store) }
     }
 
     // MARK: Нике

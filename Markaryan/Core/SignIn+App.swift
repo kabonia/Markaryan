@@ -41,9 +41,31 @@ final class LoginCenter: ObservableObject {
 
     /// `link` — добавить способ к своему аккаунту, а не войти.
     func enter(_ id: String, code: String, link: Bool) async throws -> LoginDone {
-        let done = try JSONDecoder().decode(LoginDone.self, from: await ask("v1/login/enter", body: ["id": id, "code": code, "link": link]))
+        try await enter("v1/login/enter", ["id": id, "code": code, "link": link])
+    }
+
+    /// Вход через Apple или Google: их окно, потом наш сервер проверяет ответ. Окно закрыли — `PartnerSignIn.Closed`.
+    func enter(with kind: LoginKind, link: Bool) async throws -> (done: LoginDone, name: String) {
+        guard state.has(kind) || (state.ways == nil && kind == .apple) else { throw LoginRefusal(code: "off", text: Self.soon(kind)) }
+        let answer = kind == .google ? try await PartnerSignIn.shared.google(state.ways?.google ?? "") : try await PartnerSignIn.shared.apple()
+        var body: [String: Any] = ["kind": kind.rawValue, "token": answer.token, "nonce": answer.nonce, "name": answer.name, "link": link]
+        if let code = answer.code { body["code"] = code }
+        do {
+            let done = try await enter("v1/login/partner", body)
+            return (done, answer.name.isEmpty ? done.me?.name ?? "" : answer.name)
+        } catch let refusal as LoginRefusal where refusal.code == "off" {
+            throw LoginRefusal(code: "off", text: Self.soon(kind))
+        }
+    }
+
+    private static func soon(_ kind: LoginKind) -> String {
+        String(format: "Вход через %@ ещё подключаем. Войдите по номеру или почте.".tr, kind.title)
+    }
+
+    private func enter(_ path: String, _ body: [String: Any]) async throws -> LoginDone {
+        let done = try JSONDecoder().decode(LoginDone.self, from: await ask(path, body: body))
         keep(LoginState(ways: state.ways, me: done.me))
-        if !link { await changed() }
+        if body["link"] as? Bool != true { await changed() }
         return done
     }
 
@@ -85,7 +107,12 @@ final class LoginCenter: ObservableObject {
             throw LoginRefusal(text: "Нет связи с сервером. Проверьте интернет и повторите.".tr)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status) else { throw LoginRefusal.read(data, fallback: AIErrorText.server(data, status: status)) }
+        guard (200...299).contains(status) else {
+            var refusal = LoginRefusal.read(data, fallback: AIErrorText.server(data, status: status))
+            // Этого адреса на сервере ещё нет — способ не подключён.
+            if status == 404, refusal.code == nil { refusal.code = "off" }
+            throw refusal
+        }
         return data
     }
 

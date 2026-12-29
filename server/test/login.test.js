@@ -36,7 +36,7 @@ const credits = async (server, who) => (await ok(server, who, 'GET', '/v1/billin
 
 test('способы входа — только подключённые; без поставщика код не просят', async (t) => {
   const off = await startServer(t, { env: { ATTEST_MODE: 'off' } });
-  assert.deepEqual(await ok(off, A, 'GET', '/v1/login'), { ways: { phone: false, email: false }, me: null });
+  assert.deepEqual(await ok(off, A, 'GET', '/v1/login'), { ways: { phone: false, email: false, apple: true }, me: null });
   const refused = await off.api(A, 'POST', '/v1/login/code', { phone: '+79001234567' });
   assert.deepEqual([refused.status, refused.body.code], [503, 'off']);
   // Почта без ключа или без адреса отправителя — не подключена.
@@ -46,7 +46,7 @@ test('способы входа — только подключённые; бе�
 
 test('код: неверный — сколько осталось, пять ошибок — новый код, чужой телефон чужим кодом не войдёт', async (t) => {
   const server = await startServer(t, { env });
-  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true });
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true, apple: true });
   for (const [body, code] of [[{ phone: '+7 900 12' }, 'phone'], [{ phone: '+44 7700 90012' }, 'phone'], [{ phone: '+000 123456789' }, 'phone'], [{ email: 'anna@' }, 'email'], [{}, 'email']]) {
     const r = await server.api(A, 'POST', '/v1/login/code', body);
     assert.deepEqual([r.status, r.body.code], [400, code], JSON.stringify(body));
@@ -121,7 +121,7 @@ test('Dexatel: письмо и СМС одним ключом, код наш, п
   t.after(() => fake.close());
   const dexatel = { ...env, SMS_PROVIDER: 'dexatel', MAIL_PROVIDER: 'dexatel', DEXATEL_KEY: 'secret-key', DEXATEL_SENDER: 'StroyPlan', DEXATEL_MAIL_SENDER: 'Stroy Plan', DEXATEL_BASE: `http://127.0.0.1:${port}/` };
   const server = await startServer(t, { env: dexatel });
-  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true });
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: true, apple: true });
   const byPhone = await ok(server, A, 'POST', '/v1/login/code', { phone: '+37491234567' });
   const [{ text, ...sms }] = sent;
   assert.deepEqual(sms, { url: '/v1/messages', key: 'secret-key', channel: 'SMS', from: 'StroyPlan', to: ['37491234567'] });
@@ -139,7 +139,7 @@ test('Dexatel: письмо и СМС одним ключом, код наш, п
   }
   assert.ok(!/secret-key|37491234|anna@/.test(server.log), server.log);
   const half = await startServer(t, { env: { ...env, SMS_PROVIDER: 'dexatel', MAIL_PROVIDER: 'dexatel', DEXATEL_KEY: 'k', DEXATEL_MAIL_SENDER: 'Stroy Plan' } });
-  assert.deepEqual((await ok(half, A, 'GET', '/v1/login')).ways, { phone: false, email: true }, 'без отправителя СМС — только почта');
+  assert.deepEqual((await ok(half, A, 'GET', '/v1/login')).ways, { phone: false, email: true, apple: true }, 'без отправителя СМС — только почта');
 });
 
 test('WhatsApp и Telegram: только подключённые, код один на всех, WhatsApp — когда утвердили текст', async (t) => {
@@ -162,11 +162,11 @@ test('WhatsApp и Telegram: только подключённые, код оди
   const seen = async (text) => { for (let i = 0; i < 50 && !server.log.includes(text); i += 1) await new Promise((r) => { setTimeout(r, 40); }); assert.ok(server.log.includes(text), server.log); };
   await seen('[whatsapp] текст сообщения отправлен на проверку');
   assert.deepEqual([sent[0].url, sent[0].wa_sender_code, sent[0].wa_category], ['/v1/templates', '37400000000', 'AUTHENTICATION']);
-  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: false, channels: ['telegram'] }, 'СМС нет, текст WhatsApp ещё не утверждён');
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: false, apple: true, channels: ['telegram'] }, 'СМС нет, текст WhatsApp ещё не утверждён');
   templates = templates.map((one) => ({ ...one, status: 'COMPLETED' }));
   await server.restart({ SMS_PROVIDER: 'log' });
   await seen('[whatsapp] подключён');
-  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: false, channels: ['telegram', 'whatsapp', 'sms'] });
+  assert.deepEqual((await ok(server, A, 'GET', '/v1/login')).ways, { phone: true, email: false, apple: true, channels: ['telegram', 'whatsapp', 'sms'] });
 
   sent.length = 0;
   const first = await ok(server, A, 'POST', '/v1/login/code', { phone: '+37491234567', via: 'telegram' });

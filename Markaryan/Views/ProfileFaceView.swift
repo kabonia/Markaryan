@@ -66,7 +66,7 @@ struct ProfileFaceTile: View {
     @ViewBuilder private var picture: some View {
         switch face ?? faces.face {
         case .ready(let name):
-            Image("face-" + name).resizable().interpolation(.high).scaledToFill()
+            Image("face-\(name)").resizable().interpolation(.high).scaledToFill()
         case .photo:
             if let photo = faces.photo { Image(uiImage: photo).resizable().interpolation(.high).scaledToFill() } else { initial }
         case .letter:

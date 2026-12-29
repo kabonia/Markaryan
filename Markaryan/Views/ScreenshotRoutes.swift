@@ -129,8 +129,8 @@ enum ScreenshotRoute {
                 EngineeringScreen(demo: DemoContent.apartment().rooms, demoKind: .house, focus: route == "eng-walls" ? EngineeringFocus(noDrill: true) : nil, startTab: engineeringTab(route),
                                   startExpanded: route != "eng-plan" && route != "eng-walls")
             }
-        } else if route.hasPrefix("maket-onboarding") {
-            MaketOnboardingView(initialStep: Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0) {}
+        } else if route.hasPrefix("maket-onboarding") || route.hasPrefix("onboarding") {
+            FirstShowRoute(route: route)
         } else if route == "maket-join" {
             MaketJoinByCodeSheet()
         } else if route == "maket-measure" {
@@ -241,8 +241,6 @@ enum ScreenshotRoute {
             // весь «в соснах» (два этажа с консолями, лестница в проём), а не первый этаж под двускатной кровлей.
             let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
             WalkHouseView.any(DemoContent.villa())
-        } else if route.hasPrefix("onboarding") {
-            MaketOnboardingView(initialStep: Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route.hasPrefix("liveactivity") {

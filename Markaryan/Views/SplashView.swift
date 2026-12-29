@@ -190,16 +190,60 @@ struct SplashView: View {
         self.window = window
     }
 
-    /// Растворить заставку: под ней уже стоит нужный экран.
-    func lift(_ duration: Double) {
+    /// Снять заставку: под ней уже стоит нужный экран. `opening` — проём дома растёт во весь экран, и человек входит в приложение
+    /// сквозь него; иначе заставка растворяется.
+    func lift(_ duration: Double, opening: Bool) {
         guard let window else { return }
         self.window = nil
         window.isUserInteractionEnabled = false
-        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut], animations: { window.alpha = 0 }) { _ in
+        let away = {
             window.isHidden = true
             window.rootViewController = nil
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
+        if opening, let view = window.rootViewController?.view {
+            Self.open(view, then: away)
+        } else {
+            UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut], animations: { window.alpha = 0 }) { _ in away() }
+        }
+    }
+
+    private static func open(_ view: UIView, then away: @escaping () -> Void) {
+        let zoom = UIDevice.current.userInterfaceIdiom == .pad ? LaunchMark.pad : 1, base = LaunchMark.base * zoom
+        // Середина проёма относительно середины экрана: дом на картинке стоит выше.
+        let low = (LaunchMark.houseTop + LaunchMark.houseHeight / 2 - LaunchMark.height / 2) * zoom
+        let centre = CGPoint(x: view.bounds.midX, y: view.bounds.midY + low)
+        func sheet(_ share: CGFloat) -> CGPath {
+            let path = CGMutablePath()
+            path.addRect(view.bounds.insetBy(dx: -40, dy: -40))
+            path.addLines(between: FoldingRuler.opening.map { CGPoint(x: centre.x + $0.x * base * share, y: centre.y - $0.y * base * share) })
+            path.closeSubpath()
+            return path
+        }
+        func grown(_ scale: CGFloat) -> CATransform3D {
+            CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(0, low, 0), scale, scale, 1), 0, -low, 0)
+        }
+        let mask = CAShapeLayer()
+        mask.fillRule = .evenOdd
+        mask.path = sheet(1)
+        view.layer.mask = mask
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(away)
+        func run(_ key: String, _ from: Any, _ to: Any, _ time: (from: Double, length: Double), _ curve: CAMediaTimingFunction, on layer: CALayer) {
+            let motion = CABasicAnimation(keyPath: key)
+            motion.fromValue = from
+            motion.toValue = to
+            motion.beginTime = CACurrentMediaTime() + time.from
+            motion.duration = time.length
+            motion.timingFunction = curve
+            motion.fillMode = .both
+            motion.isRemovedOnCompletion = false
+            layer.add(motion, forKey: key)
+        }
+        run("path", sheet(0.02), sheet(1), (0, 0.24), CAMediaTimingFunction(name: .easeOut), on: mask)
+        run("transform", NSValue(caTransform3D: grown(1)), NSValue(caTransform3D: grown(10)), (0.08, 0.56), CAMediaTimingFunction(controlPoints: 0.7, 0, 0.9, 0.4), on: view.layer)
+        run("opacity", 1, 0, (0.5, 0.14), CAMediaTimingFunction(name: .linear), on: view.layer)
+        CATransaction.commit()
     }
 }
 

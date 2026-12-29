@@ -192,9 +192,12 @@ private struct MainAppView: View {
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
     private static let gate = UUID()
 
-    /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
-    private var used: Bool { !store.calculations.isEmpty || !store.projectWorkspaces.allSatisfy(\.isBlank) }
-    private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
+    private var onboarding: Bool { Self.greets(store, done: onboardingCompleted) }
+
+    /// В объектах уже что‑то есть — приложением пользовались, а отметки нет: данные приехали из копии iCloud.
+    static func greets(_ store: AppStore, done: Bool) -> Bool {
+        FirstRun.shows(done: done, used: !store.calculations.isEmpty || !store.projectWorkspaces.allSatisfy(\.isBlank))
+    }
 
     private func finishOnboarding() {
         onboardingCompleted = true
@@ -292,9 +295,10 @@ struct LaunchGateView: View {
         await splash.loaded()
         QAPerf.mark("app_opens")
         AppLaunch.done = true
-        let fade = 0.35
+        let fade = 0.35, greets = MainAppView.greets(store, done: UserDefaults.standard.bool(forKey: FirstRun.doneKey))
         withAnimation(.easeInOut(duration: fade)) { opensApp = true }
-        cover?.lift(fade)
+        // Новичку дом с заставки остаётся на экране входа; коснулись раньше — дом ещё не сложен.
+        cover?.lift(fade, opening: !greets && !splash.still && !splash.tapped)
         #if DEBUG
         // Съёмка (tools/mac-shots.sh) ждёт этот файл, а не секунды вслепую: на загруженной машине заставка стоит дольше.
         if ScreenshotRoute.current != nil, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {

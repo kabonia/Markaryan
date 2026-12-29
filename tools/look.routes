@@ -1,10 +1,11 @@
 # Новый вид: что снимать сейчас. «@8» — подождать восемь секунд (3D, ролики).
 maket-onboarding-0@6
-maket-onboarding-1@7
-maket-onboarding-2@5
-maket-onboarding-3@5
-maket-onboarding-4@5
-maket-onboarding-5@5
+maket-onboarding-1@6
+maket-onboarding-2@6
+maket-onboarding-3@6
+maket-onboarding-4@7
+maket-onboarding-5@7
+maket-onboarding-6@6
 maket-home@7
 look-first1@8
 look-first3@8
@@ -136,6 +137,7 @@ maket-a2-contract-check
 maket-a2-show-video
 maket-a2-facade-result
 sign-in-start@6
+sign-in-trouble@6
 sign-in-phone@5
 sign-in-country@5
 sign-in-via@5
@@ -144,6 +146,7 @@ sign-in-mail@5
 sign-in-code@5
 sign-in-wrong@5
 sign-in-name@6
+sign-in-ready@6
 sign-in-welcome@6
 sign-in-guest@5
 account@5
