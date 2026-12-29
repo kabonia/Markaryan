@@ -82,21 +82,22 @@ struct ParcelAdvice: Equatable {
     }
 
     private static func worth(_ spot: ParcelBuilding, _ plan: ParcelPlan, _ others: [ParcelBuilding], _ map: ParcelSun.Map?) -> Double {
-        let home = gap(spot, .house, others), road = street(spot, plan), water = gap(spot, .well, others)
-        let edge = ParcelRules.gaps(spot, in: plan).filter { $0.kind == .neighbor }.map(\.distance).min() ?? 0
+        let toHome: Double = gap(spot, .house, others) ?? 0, toRoad: Double = street(spot, plan) ?? 0, toWater: Double = gap(spot, .well, others) ?? 0
+        let edge: Double = ParcelRules.gaps(spot, in: plan).filter { $0.kind == .neighbor }.map(\.distance).min() ?? 0
         switch wish(spot.kind) {
         case .sun:
             // Час солнца важнее всего; при равном — ближе к воде и к дому.
-            return (map?.hours(over: spot.footprint) ?? 0) * 3 - (water ?? 0) * 0.05 - (home ?? 0) * 0.04
+            let hours: Double = map?.hours(over: spot.footprint) ?? 0
+            return hours * 3 - toWater * 0.05 - toHome * 0.04
         case .quiet:
-            return min(road ?? 0, 25) * 0.3 - (home ?? 0) * 0.12 + min(edge, 4) * 0.4
+            return min(toRoad, 25) * 0.3 - toHome * 0.12 + min(edge, 4) * 0.4
         case .access:
-            return -(road ?? 0) * 0.5 - (home ?? 0) * 0.12
+            return -toRoad * 0.5 - toHome * 0.12
         case .far:
-            return min(home ?? 0, 25) * 0.3 + min(road ?? 0, 15) * 0.1 - edge * 0.1
+            return min(toHome, 25) * 0.3 + min(toRoad, 15) * 0.1 - edge * 0.1
         case .house:
             let middle = GeoMath.length(spot.center, GeoMath.middle(plan.polygon))
-            return min(edge, 5) * 0.6 - middle * 0.05 - (home ?? 0) * 0.08
+            return min(edge, 5) * 0.6 - middle * 0.05 - toHome * 0.08
         }
     }
 
