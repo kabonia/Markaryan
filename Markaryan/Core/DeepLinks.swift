@@ -492,6 +492,7 @@ enum SiriTarget: Equatable {
     /// Перейти: AppNavigator сам закроет лишние окна, выберет вкладку и откроет место.
     func perform(_ link: DeepLink, store: AppStore) {
         store.track("deeplink_" + link.name)
+        ExampleHouse.shared.leave()
         let nav = AppNavigator.shared
         switch link {
         case .voice:

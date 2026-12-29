@@ -76,7 +76,7 @@ import UIKit
         // Другая плашка вместо прежней: прежнее удаление — насовсем.
         if !next.merged { settle() }
         if let undo { undos.append(undo) }
-        if let undo, toast.kind == .deleted, entries.isEmpty, gone == nil {
+        if let undo, toast.kind == .deleted, entries.isEmpty, gone == nil, !ExampleHouse.shared.isOn {
             later.append(PastDeletion(text: toast.text, at: Date(), object: AppStore.main().activeProjectID, undo: undo))
         }
         if let gone { gones.append(gone) }

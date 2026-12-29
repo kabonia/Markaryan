@@ -206,7 +206,7 @@ extension AppStore {
     }
 
     func rememberContractOwner(_ contract: WorkContract) {
-        guard !contract.owner.name.isEmpty || !contract.ownerPhone.isEmpty,
+        guard !isExample, !contract.owner.name.isEmpty || !contract.ownerPhone.isEmpty,
               let data = try? JSONEncoder().encode(ContractOwner(party: contract.owner, phone: contract.ownerPhone)) else { return }
         UserDefaults.standard.set(data, forKey: Self.contractOwnerKey)
     }

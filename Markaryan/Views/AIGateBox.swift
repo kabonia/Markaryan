@@ -22,6 +22,7 @@ struct AIGateBox: View {
 
     @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var network = AppNetwork.shared
+    @Environment(\.inExample) private var inExample
     @State private var running = false
     /// Задание человека: говорит его здесь или Нике — до запуска.
     @StateObject private var task = AITask()
@@ -121,7 +122,7 @@ struct AIGateBox: View {
         let missing = gate.missing
         let title = running ? busyVerb.tr : gate.button(verb)
         let face = MaketButtonFace(title: title, icon: running ? nil : icon(gate), kind: secondary && missing == nil ? .second : .primary)
-        if let missing, !overScene, !running {
+        if let missing, !overScene, !running, !inExample {
             NavigationLink { BillingView(missing: missing).environment(\.windowTop, false) } label: { face }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         } else {
@@ -140,6 +141,7 @@ struct AIGateBox: View {
     }
 
     private func press(_ gate: AIGate) {
+        guard !ExampleHouse.shared.stops(work) else { return }
         Haptics.tap()
         switch gate.action {
         case .run: start(gate.price)

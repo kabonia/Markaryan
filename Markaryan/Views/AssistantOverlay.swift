@@ -559,6 +559,8 @@ struct AssistantOverlayRoot: View {
     @State private var tourStep: Int?
     /// Помощь показывает пальцем: Ника уступает экран настоящим кнопкам.
     @State private var pointing = false
+    /// Открыта функция «Дома в соснах»: Ника работает только со своим объектом.
+    @State private var example = false
     @State private var keyboard: CGFloat = 0
     /// Где шар сейчас (зона нажатия, координаты окна): отсюда он и всплывает.
     @State private var orbFrame: CGRect?
@@ -575,10 +577,10 @@ struct AssistantOverlayRoot: View {
     }
 
     /// Системное окно, экскурсия, знакомство: Ники нет ни шаром, ни плашкой.
-    private var blocked: Bool { overlay.systemSheetShown || touring || pointing || !onboarded }
+    private var blocked: Bool { overlay.systemSheetShown || touring || pointing || example || !onboarded }
 
     private var showsOrb: Bool {
-        guard size == .orb, onboarded, !camera, !pointing, !touring || tourOnOrb, !bar.keyboardShown, !overlay.systemSheetShown, !overlay.partialSheetShown else { return false }
+        guard size == .orb, onboarded, !camera, !pointing, !example, !touring || tourOnOrb, !bar.keyboardShown, !overlay.systemSheetShown, !overlay.partialSheetShown else { return false }
         // Встроенный шар виден или шар стоит в панели вкладок — второй не нужен.
         return !overlay.inlineOrbVisible && !(tabsShown && compact)
     }
@@ -646,6 +648,7 @@ struct AssistantOverlayRoot: View {
         .onReceive(AssistantBus.shared.$nika.removeDuplicates()) { size = $0 }
         .onReceive(AssistantBus.shared.$orbHiders.map { !$0.isEmpty }.removeDuplicates()) { camera = $0 }
         .onReceive(HelperCenter.shared.$tourStep.removeDuplicates()) { tourStep = $0 }
+        .onReceive(ExampleHouse.shared.$run.map { $0 != nil }.removeDuplicates()) { example = $0 }
         .onReceive(FingerSwitch.shared.$on.removeDuplicates()) { now in withAnimation(.easeInOut(duration: 0.2)) { pointing = now } }
     }
 

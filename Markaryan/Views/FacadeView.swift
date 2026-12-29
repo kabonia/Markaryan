@@ -586,7 +586,7 @@ struct FacadeView: View {
     }
 
     func start(_ ask: Ask, store: AppStore) {
-        guard run == nil else { return }
+        guard run == nil, !ExampleHouse.shared.stops(.facade) else { return }
         run = Run(base: ask.source, startedAt: Date())
         failure = nil
         last = ask

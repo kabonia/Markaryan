@@ -1788,6 +1788,7 @@ struct PhotoModelView: View {
     /// разрешая менять свет, погоду и сезон при том же замке геометрии.
     /// Дороже цены, что написана в строке, сервер не спишет.
     private func draw(_ look: String) {
+        guard !ExampleHouse.shared.stops(.render) else { return }
         let launch = AILaunch(.render, price: billing.price(.render), place: AIPlace(title: title, objectID: store.activeProjectID))
         Task { await launch.run { await restyle(look) } }
     }
@@ -1932,8 +1933,13 @@ extension PhotoScanStore {
         save(item)
         return item
     }
+}
+#endif
 
-    /// Кресло из брусков: сиденье, спинка, подлокотники — 78 × 82 × 74 см.
+// MARK: - Кресло из «Дома в соснах»
+
+extension PhotoScanStore {
+    /// Из брусков: сиденье, спинка, подлокотники — 78 × 82 × 74 см.
     static let chairParts: [(size: SIMD3<Double>, at: SIMD3<Double>)] = [
         (SIMD3(0.78, 0.30, 0.82), SIMD3(0, 0.27, 0)), (SIMD3(0.78, 0.44, 0.16), SIMD3(0, 0.52, -0.33)),
         (SIMD3(0.12, 0.20, 0.82), SIMD3(-0.33, 0.52, 0)), (SIMD3(0.12, 0.20, 0.82), SIMD3(0.33, 0.52, 0)), (SIMD3(0.70, 0.12, 0.74), SIMD3(0, 0.06, 0)),
@@ -1944,9 +1950,9 @@ extension PhotoScanStore {
         }
     }
 
-    /// Демо для снимков экрана: кресло с рамкой и похожие вещи.
+    /// Готовая модель и похожие вещи в магазинах; стирает её `ExampleHouse.sweep`.
     static func sampleItem() -> PhotoScanItem {
-        let id = UUID(uuidString: "00000000-0000-0000-0000-00000000D3D1")!
+        let id = PhotoScanStoreFiles.sample
         let item = PhotoScanItem(id: id, title: "Кресло", area: false, createdAt: Date())
         SimilarNote(name: "Кресло мягкое, серое", goods: [
             SimilarGood(title: "Кресло Осло, серый велюр", url: "https://hoff.ru/", price: 21_990, shop: "Hoff", width: 80, depth: 82, height: 76),
@@ -1969,4 +1975,3 @@ extension PhotoScanStore {
         return item
     }
 }
-#endif

@@ -95,6 +95,7 @@ struct HouseAIButton: View {
     }
 
     private func press(_ gate: AIGate) {
+        guard !ExampleHouse.shared.stops(work) else { return }
         Haptics.tap()
         switch gate.action {
         case .run: run(AILaunch(work, price: launchPrice(gate), place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID)))

@@ -88,7 +88,10 @@ import RealityKit
                 let q = LidarMesher.apply(chunk.transform, p)
                 return P3(x: Double(q.x), y: Double(q.y), z: Double(q.z))
             }
-            let faces = stride(from: 0, to: chunk.faces.count - 2, by: 3).map { (Int(chunk.faces[$0]), Int(chunk.faces[$0 + 1]), Int(chunk.faces[$0 + 2])) }
+            var faces: [(Int, Int, Int)] = []
+            for at in stride(from: 0, to: chunk.faces.count - 2, by: 3) {
+                faces.append((Int(chunk.faces[at]), Int(chunk.faces[at + 1]), Int(chunk.faces[at + 2])))
+            }
             soup.add(points, faces: faces, around: seed, inside: reach)
         }
         guard !soup.isEmpty, let found = MeshMeasure.heapOrPit(soup.vertices, triangles: soup.triangles, seed: seed) else { return nil }

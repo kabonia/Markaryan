@@ -624,6 +624,7 @@ struct RoomMaterialsView: View {
 
     /// От имени запуска: дороже цены под кнопкой сервер не спишет, а спросит; комната — в «На что ушли кредиты».
     private func draw() {
+        guard !ExampleHouse.shared.stops(.render) else { return }
         let launch = AILaunch(.render, price: BillingCenter.shared.price(.render), place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID))
         Task { await launch.run { await visualize() } }
     }

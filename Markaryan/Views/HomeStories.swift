@@ -291,7 +291,7 @@ private struct StoryPill: View {
 // MARK: - Картинки одна поверх другой: стили, погода, рентген
 
 /// Что листается справа: круглые снимки (стили) или слова (погода, сети).
-private struct StorySet {
+struct StorySet {
     struct Item { let photo: String, title: String }
     let items: [Item]
     var round = false
@@ -306,7 +306,7 @@ private struct StorySet {
     static let xray = StorySet(items: [Item(photo: "live-xray", title: "Всё"), Item(photo: "live-water", title: "Вода"), Item(photo: "live-power", title: "Свет")], dark: true)
 }
 
-private struct StoryPictures: View {
+struct StoryPictures: View {
     let set: StorySet
     let active: Bool
     let touched: () -> Void
@@ -529,7 +529,7 @@ private struct StoryBubble: View {
     }
 }
 
-private struct StoryTalk: View {
+struct StoryTalk: View {
     struct Line { let ask: String?, answer: String, bright: Bool }
     static let crew = [Line(ask: nil, answer: "Плитка готова, посмотрите", bright: false), Line(ask: "Принято, спасибо", answer: "Завтра начну затирку", bright: false)]
     static let nika = [Line(ask: "Сколько плитки в ванную?", answer: "5 пачек, уже с подрезкой", bright: true),

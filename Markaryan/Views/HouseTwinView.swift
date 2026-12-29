@@ -381,6 +381,7 @@ struct HouseOutsideView: View {
         let work = AIWork.materialPrices, count = HousePrices.asked(takeoffLines).count
         let gate = BillingCenter.shared.gate(work, items: count, frames: nil, online: network.online)
         return Button {
+            guard !ExampleHouse.shared.stops(work) else { return }
             Haptics.tap()
             switch gate.action {
             case .run: findPrices(AILaunch(work, price: gate.price, place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID)))

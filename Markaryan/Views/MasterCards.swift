@@ -354,6 +354,7 @@ struct TroubleCard: View {
 
     /// Снимок: что сломано — словами, а кто нужен — теми же правилами. Не вышло — кредиты вернутся.
     private func ask(_ image: UIImage) {
+        guard !ExampleHouse.shared.stops(.photoQuestion) else { return }
         looking = true
         problem = ""
         let launch = AILaunch(.photoQuestion, price: billing.gate(.photoQuestion, online: network.online).price, place: AIPlace(title: "", planID: nil, objectID: store.activeProjectID))

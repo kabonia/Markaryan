@@ -8,12 +8,14 @@ import UIKit
 /// Новый экран раздела подключается одной строкой: заменить правую часть у своего места.
 struct PlaceScreen: View {
     @ObservedObject var page: PlacePage
+    @Environment(\.inExample) private var inExample
 
     // Готовое, которое уже на экране, о себе не напоминает (`showsResult`).
     var body: some View { screen.placePage(page).showsResult(ResultOpener.address(of: page.place)) }
 
     private var screen: AnyView {
         guard let place = page.place else { return AnyView(EmptyView()) }
+        if inExample, let ready = ExampleScreens.view(place) { return ready }
         if place.shape == .cover { return AnyView(CoverDoor(place: place)) }
         return objectScreen(place) ?? designScreen(place) ?? moneyScreen(place) ?? worksScreen(place) ?? windowScreen(place)
             ?? AnyView(AllFunctionsView())
@@ -51,7 +53,6 @@ struct PlaceScreen: View {
         case .parcel: return AnyView(ParcelView(embedded: true))
         case .houseYard: return AnyView(HouseYardView())
         case .example: return AnyView(ExampleView())
-        case .exampleResult(let key): return AnyView(ExampleResultPage(key: key).id(key))
         case .allFunctions: return AnyView(AllFunctionsView())
         case .morning: return AnyView(MorningBriefView())
         case .handsFree: return AnyView(HandsFreeView())

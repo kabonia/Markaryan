@@ -22,13 +22,11 @@ struct PileView: View {
         _bill = State(initialValue: PileBill(isOn: checking))
     }
 
-    #if DEBUG
-    /// Куча, снятая камерой, и накладная рядом — для снимка экрана.
+    /// Куча, снятая камерой, и накладная рядом: пример «Дом в соснах».
     init(shot: PileCount, bill: PileBill) {
         _pile = State(initialValue: shot)
         _bill = State(initialValue: bill)
     }
-    #endif
 
     private var material: PileMaterial { PileMaterial.at(materialIndex) }
     private var shape: Binding<PileCount.Shape> {

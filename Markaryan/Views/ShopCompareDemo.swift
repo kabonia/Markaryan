@@ -1,7 +1,6 @@
 import SwiftUI
 
-#if DEBUG
-/// Примеры «Сравнить магазины» для снимков экрана: маршруты «shops…» (ScreenshotRoutes). Цены придуманы.
+/// Готовое сравнение для примера «Дом в соснах» и снимков экрана (маршруты «shops…»). Цены придуманы.
 extension ShopCompareDemo {
     static func make(_ route: String) -> ShopCompareDemo {
         let now = Date()
@@ -68,4 +67,3 @@ extension ShopCompareDemo {
         list.shops.mark(items == .max ? list.items.map(\.key) : known, city: city ?? "", now: seen)
     }
 }
-#endif

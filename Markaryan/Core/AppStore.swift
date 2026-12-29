@@ -143,6 +143,10 @@ extension SmetaProBackup {
     /// Уже открытое хранилище (Siri подняла приложение раньше экрана); nil — данные ещё не читали.
     static var opened: AppStore? { mainInstance }
 
+    /// «Пример»: всё только в памяти и во временной папке. Ни файлов и настроек человека, ни сервера, ни напоминаний такое хранилище
+    /// не касается (Core/ExampleHouse.swift).
+    let isExample: Bool
+
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
     @Published var tab = 0 { didSet { if tab != oldValue { QAPerf.step("tab \(tab)") } } }
     @Published var favorites: Set<String> = [] { didSet { scheduleSave(favorites, key: "favorites") } }
@@ -160,7 +164,7 @@ extension SmetaProBackup {
             scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace()
             // Разрешение на уведомления спрашиваем, только когда человек сам поставил или поменял срок задачи,
             // а не при запуске (раньше системный вопрос всплывал поверх «Проекта» через 1,5 с без объяснения).
-            if !isRestoringWorkspace {
+            if !isRestoringWorkspace, !isExample {
                 let before = Dictionary(oldValue.map { ($0.id, [$0.dueDate, $0.remindAt]) }, uniquingKeysWith: { first, _ in first })
                 if projectTasks.contains(where: { ($0.dueDate ?? $0.remindAt) != nil && $0.status != .done && before[$0.id] != [$0.dueDate, $0.remindAt] }) {
                     TaskReminders.askIfNeeded()
@@ -247,8 +251,17 @@ extension SmetaProBackup {
     }()
 
     init() {
+        isExample = false
         load()
         if StoreFiles.hasClosed { waitForData() } else { begin() }
+    }
+
+    init(example workspace: ProjectWorkspace, region: UserRegion?) {
+        isExample = true
+        projectWorkspaces = [workspace]
+        activeProjectID = workspace.id
+        userRegion = region
+        restoreWorkspace(workspace)
     }
 
     /// Данные есть, но сейчас не читаются: iPhone включили и ещё не разблокировали, а приложение подняла iOS. В памяти пусто —
@@ -389,6 +402,7 @@ extension SmetaProBackup {
     }
     /// Запомнить запись: JSON собирается и пишется позже и не на главном потоке (печать в паспорте не подтормаживает).
     private func scheduleSave<T: Encodable>(_ value: T, key: String) {
+        guard !isExample else { return }
         pendingSaves[key] = Self.saveJob(value, key: key)
         saveTask?.cancel()
         saveTask = Task { [weak self] in
@@ -449,7 +463,7 @@ extension SmetaProBackup {
     }
 
     func selectProject(_ id: UUID) {
-        guard id != activeProjectID, let workspace = projectWorkspaces.first(where: { $0.id == id }) else { return }
+        guard !isExample, id != activeProjectID, let workspace = projectWorkspaces.first(where: { $0.id == id }) else { return }
         persistActiveWorkspace()
         flushStamps()
         activeProjectID = id
@@ -670,7 +684,7 @@ extension SmetaProBackup {
         if next.stamps != current.stamps || next.deletedIDs != current.deletedIDs || next.roomWorks != current.roomWorks {
             projectWorkspaces[index] = next
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-            ObjectSync.changed(self)
+            if !isExample { ObjectSync.changed(self) }
         }
         stampedWorkspace = next
     }
@@ -857,7 +871,7 @@ extension SmetaProBackup {
 
     private func publishObjectSetting() {
         let setting = objectSetting
-        guard setting != publishedSetting else { return }
+        guard !isExample, setting != publishedSetting else { return }
         publishedSetting = setting
         ObjectSetting.publish(setting)
     }
@@ -915,6 +929,7 @@ extension SmetaProBackup {
         lastInputs[kind.rawValue] = copy
     }
     func registerMeaningfulAction() {
+        guard !isExample else { return }
         meaningfulActions += 1
         UserDefaults.standard.set(meaningfulActions, forKey: "meaningfulActions")
     }
@@ -957,7 +972,7 @@ extension SmetaProBackup {
     /// из галереи — `PhotoDate.of`; nil — неизвестно. Возвращает id фото — оно появится в списке, когда файл запишется.
     @discardableResult
     func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?, takenAt: Date? = nil) throws -> UUID {
-        let folder = try Self.projectImageFolder()
+        let folder = try photoFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
         let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
                                  roomID: roomID, wall: wall, hidden: hidden, takenAt: takenAt)
@@ -988,7 +1003,7 @@ extension SmetaProBackup {
         } else if let object, let index = projectWorkspaces.firstIndex(where: { $0.id == object }) {
             projectWorkspaces[index].projectPhotos.insert(photo, at: 0)
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        } else if let folder = try? Self.projectImageFolder() {
+        } else if let folder = try? photoFolder() {
             // Объект успели удалить — файл не нужен.
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.filename))
         }
@@ -1012,7 +1027,7 @@ extension SmetaProBackup {
         return (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil
     }
     func projectPhotoURL(_ photo: ProjectPhoto) -> URL? {
-        guard let folder = try? Self.projectImageFolder() else { return nil }
+        guard let folder = try? photoFolder() else { return nil }
         let url = folder.appendingPathComponent(photo.filename)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
@@ -1043,7 +1058,7 @@ extension SmetaProBackup {
             deleteProjectPhotos(at: IndexSet(integer: index))
         } else if let index = projectWorkspaces.firstIndex(where: { $0.projectPhotos.contains { $0.filename == file } }) {
             projectWorkspaces[index].projectPhotos.removeAll { $0.filename == file }
-            if let folder = try? Self.projectImageFolder() { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+            if let folder = try? photoFolder() { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         }
     }
@@ -1052,6 +1067,7 @@ extension SmetaProBackup {
         for index in offsets { if let url = projectPhotoURL(projectPhotos[index]) { try? FileManager.default.removeItem(at: url) } }
         projectPhotos.remove(atOffsets: offsets)
     }
+    private func photoFolder() throws -> URL { isExample ? ExampleHouse.folder : try Self.projectImageFolder() }
     nonisolated private static func projectImageFolder() throws -> URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkaryanProjectPhotos", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1077,10 +1093,12 @@ extension SmetaProBackup {
     /// вместе с комнатой. Копия в UserDefaults — на один выпуск, для экранов, которые ещё читают старый ключ.
     func setRoomWorks(_ works: RoomWorks?, for planID: UUID) {
         let key = planID.uuidString
-        if let works, let data = try? JSONEncoder().encode(works) {
-            UserDefaults.standard.set(data, forKey: "roomWorks." + key)
-        } else if works == nil {
-            UserDefaults.standard.removeObject(forKey: "roomWorks." + key)
+        if !isExample {
+            if let works, let data = try? JSONEncoder().encode(works) {
+                UserDefaults.standard.set(data, forKey: "roomWorks." + key)
+            } else if works == nil {
+                UserDefaults.standard.removeObject(forKey: "roomWorks." + key)
+            }
         }
         guard let index = workspaceIndex(containingPlan: planID), projectWorkspaces[index].roomWorks?[key] != works else { return }
         var all = projectWorkspaces[index].roomWorks ?? [:]
@@ -1124,12 +1142,12 @@ extension SmetaProBackup {
     func setBudgetLimit(_ value: Double, for id: UUID?) {
         guard let id, let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
         let clean = max(0, value)
-        ObjectBudget.setLimit(clean, for: id)
+        if !isExample { ObjectBudget.setLimit(clean, for: id) }
         guard projectWorkspaces[index].budgetLimit != clean else { return }
         projectWorkspaces[index].budgetLimit = clean
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         if id == activeProjectID { scheduleStamps() }
-        BudgetActivityCenter.shared.refresh()
+        if !isExample { BudgetActivityCenter.shared.refresh() }
     }
 
     // MARK: «Работы и приёмка» — в объекте (график, замечания, отчёты, акты)
@@ -2107,7 +2125,7 @@ extension SmetaProBackup {
     // MARK: Analytics (anonymous)
 
     func track(_ name: String) {
-        guard let url = serverURL("/v1/public/events") else { return }
+        guard !isExample, let url = serverURL("/v1/public/events") else { return }
         let payload: [String: Any] = ["name": name, "createdAt": ISO8601DateFormatter().string(from: .now), "appVersion": Brand.appVersion]
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
         Task { _ = try? await postJSON(url, body: body, timeout: 10) }

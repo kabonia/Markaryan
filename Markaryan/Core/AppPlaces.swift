@@ -44,8 +44,6 @@ enum AppPlace: Hashable, Sendable {
     case materialsRoom(UUID), priceRoom(UUID), drawingsRoom(UUID), networksRoom(UUID)
     case room(UUID, RoomTab? = nil), wall(UUID, Int), apartment(UUID), house(String), allRooms, objectMap, repairPath, stage(Int)
     case files, file(String), documents, contracts, contract(UUID), passport, wallSticker, diary, parcel, houseYard, example, allFunctions
-    /// Готовый результат функции на примере «Дом в соснах»: ключ её места.
-    case exampleResult(String)
     /// «Смотреть все ролики»: с чего начать — id примера (`AppFunction.showcase`); страница, поэтому «Назад» из функции ведёт на тот же ролик.
     case clips(String? = nil)
     // Измерить и добавить комнату. `bubbleLevel` — «Уровень» (горизонт), `level` в «Работах» — «Ровность стен».
@@ -110,7 +108,7 @@ extension AppPlace {
         case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom, .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage,
              .files, .file, .documents, .contracts, .contract, .passport, .wallSticker, .diary, .parcel, .houseYard, .houseFromRooms, .object, .roomDesign, .designPrice,
              .roomMaterials, .wholeFlat: return (.objects, .page)
-        case .designPhoto, .tryFinish, .facade, .ideas, .example, .exampleResult, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos, .readyRoom,
+        case .designPhoto, .tryFinish, .facade, .ideas, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos, .readyRoom,
              .importRoom, .bubbleLevel, .item3D, .pile, .cameraAccess, .nika, .morning, .handsFree, .feature: return (.home, .page)
         }
     }

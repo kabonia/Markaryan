@@ -443,7 +443,7 @@ enum DesignText {
     /// false — эту комнату уже делают: второго запроса и второй оплаты нет.
     @discardableResult
     func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
-        guard !isRunning(plan.id) else { return false }
+        guard !isRunning(plan.id), !ExampleHouse.shared.stops(.roomDesign) else { return false }
         let before = jobs[plan.id].flatMap { $0.request == request ? $0.launch : nil }
         let place = AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID)
         let launch = before ?? AILaunch(.roomDesign, price: BillingCenter.shared.price(.roomDesign), place: place)

@@ -96,6 +96,7 @@ private struct CountScreen: View {
     /// Платный запуск: дороже цены с кнопки не спишется. `several` — снимков несколько: пакета может хватить не на все, остальные — по
     /// цене снимка, она на кнопке уже сложена.
     private func paid(several: Bool = false, _ run: @escaping () -> Void) {
+        guard !ExampleHouse.shared.stops(.photoCount) else { return }
         let one = several ? billing.credits(for: "vision").map { AIPrice.credits($0) } : nil
         let launch = AILaunch(.photoCount, price: one ?? billing.price(.photoCount))
         Task { await launch.run { run() } }
@@ -892,6 +893,7 @@ struct LiveCountCameraView: View {
         }
         .onAppear {
             camera.onPhoto = { image in
+                guard !ExampleHouse.shared.stops(.photoCount) else { return }
                 // Дороже показанного снимок не спишется.
                 let launch = AILaunch(.photoCount, price: billing.price(.photoCount))
                 Task { await launch.run { session.add(image, store: store) } }

@@ -65,7 +65,7 @@ import UIKit
     @discardableResult
     func start(planID: UUID, proposalID: UUID, shots: [Int] = [], samples: [MaterialReference] = [], store: AppStore,
                open: (@MainActor () -> Void)? = nil) -> Bool {
-        guard !isRunning(proposalID), let plan = store.planInAnyObject(planID),
+        guard !isRunning(proposalID), !ExampleHouse.shared.stops(.render), let plan = store.planInAnyObject(planID),
               let proposal = plan.proposals.first(where: { $0.id == proposalID }) else { return false }
         jobs[proposalID] = Job(planID: planID, startedAt: Date(), total: shots.isEmpty ? Self.limit : shots.count, stage: "Готовим вид комнаты…".tr)
         // Каждая картинка — свой запрос: дороже цены одной, показанной на кнопке, сервер не спишет.

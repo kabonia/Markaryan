@@ -448,6 +448,7 @@ struct RootView: View {
         shell
         .sheet(item: $nav.window) { _ in AppWindow(rail: nav.windowRail) }
         .modifier(WalkPresentations())
+        .modifier(ExamplePresentation())
         .sheet(isPresented: $store.showRegionPicker) { RegionPickerView() }
         .sheet(isPresented: $helper.isOpen) { SupportAssistantView().presentationDragIndicator(.visible) }
         .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact).modifier(AboveNika()) }
@@ -502,6 +503,15 @@ private struct WalkPresentations: ViewModifier {
             .sheet(item: $nav.note) { kind in
                 LauncherNoteSheet(kind: kind, onOpen: { nav.open($0) }, onContinue: { nav.watchDemo(kind) })
             }
+    }
+}
+
+/// Функция на «Доме в соснах» — во весь экран поверх вкладок.
+private struct ExamplePresentation: ViewModifier {
+    @ObservedObject private var example = ExampleHouse.shared
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(item: Binding(get: { example.run }, set: { if $0 == nil { example.leave() } })) { ExampleStage(run: $0) }
     }
 }
 

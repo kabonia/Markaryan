@@ -510,7 +510,7 @@ struct AcceptanceChecks: View {
     func clear() { if !busy { job = nil } }
 
     func start(_ photo: PickedPhoto, more: [UIImage] = [], in place: AcceptancePlace, price: AIPrice, store: AppStore) {
-        guard !busy else { return }
+        guard !busy, !ExampleHouse.shared.stops(.defects) else { return }
         let title = store.inObject ? place.name : ""
         let launch = AILaunch(.defects, price: price, place: AIPlace(title: title, planID: place.roomID, objectID: store.activeProjectID))
         run(Job(place: place.id, object: store.activeProjectID, photo: photo.image, more: more, takenAt: photo.takenAt, launch: launch, phase: .finding), launch, place, store)

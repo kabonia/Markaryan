@@ -99,12 +99,6 @@ enum AppCatalog {
 
     private static let bySpot: [AppSpot: AppFunction] = Dictionary(all.map { ($0.spot, $0) }, uniquingKeysWith: { a, _ in a })
 
-    /// Сюжеты ролика «Как это работает» (`HowToClip.steps`) по порядку: что открывает кнопка «Попробовать: …» под ним.
-    /// Дом снаружи обычный iPhone не снимет — там «Попробовать: Фасад дома»: тоже дом до стройки, по одному фото.
-    static func howItWorks(pro: Bool) -> [AppSpot] {
-        [.scanRoom, .planPhoto, .drawRoom, .designPhoto, .studio, .walk, pro ? .houseOutside : .facade, .drawings]
-    }
-
     /// «Смотреть все ролики»: все примеры подряд, каждый один раз; чего этот iPhone не умеет — последним. Идут — `ClipReel`.
     static func reel(pro: Bool) -> [AppFunction] {
         let list = all.filter { $0.showcase != nil }

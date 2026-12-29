@@ -357,7 +357,7 @@ struct WhoToCallCard: View {
 
     func search(_ design: UUID, plan: FloorPlan, store: AppStore, asks: [MarketEstimateRequestItem], price: AIPrice) {
         let city = store.priceCity.city
-        guard searching[design] == nil, !city.isEmpty else { return }
+        guard searching[design] == nil, !city.isEmpty, !ExampleHouse.shared.stops(.materialPrices) else { return }
         guard let base = AIServerConfig.marketURL else {
             failures[design] = SavedFailure("Поиск цен работает через сервер приложения — он не подключён в этой сборке.")
             return

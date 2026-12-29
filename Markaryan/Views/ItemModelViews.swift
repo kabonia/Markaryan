@@ -188,6 +188,8 @@ struct SimilarNote: Codable, Equatable {
 
 /// Папка модели без привязки к экрану.
 enum PhotoScanStoreFiles {
+    /// Модель из примера «Дом в соснах».
+    static let sample = UUID(uuidString: "00000000-0000-0000-0000-00000000D3D1")!
     static func folder(_ id: UUID) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PhotoScans", isDirectory: true).appendingPathComponent(id.uuidString, isDirectory: true)

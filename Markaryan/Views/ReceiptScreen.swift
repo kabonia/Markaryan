@@ -57,7 +57,7 @@ extension CGImagePropertyOrientation {
     }
 
     func start(_ image: UIImage, price: AIPrice, from place: AppPlace, store: AppStore) {
-        guard !isReading else { return }
+        guard !isReading, !ExampleHouse.shared.stops(.receipt) else { return }
         self.place = place
         photo = image
         object = store.activeProjectID
@@ -190,8 +190,7 @@ struct ReceiptScreen: View {
         self.onDone = onDone
     }
 
-    #if DEBUG
-    /// Прочитанный чек для снимка: паркет, перчатки и шоколад, который в ремонт не идёт.
+    /// Прочитанный чек: пример «Дом в соснах».
     init(demo items: [ReceiptItem], shop: String) {
         self.init()
         _opened = State(initialValue: true)
@@ -204,6 +203,7 @@ struct ReceiptScreen: View {
         _sum = State(initialValue: MoneyText.field(left))
     }
 
+    #if DEBUG
     /// Пачка чеков для снимка.
     init(demo papers: [ReceiptEyes.Paper], repeats: Int) {
         self.init()

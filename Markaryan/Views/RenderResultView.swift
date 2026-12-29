@@ -227,7 +227,7 @@ struct RenderResultView: View {
     }
 
     private func change(_ text: String, _ item: PhotoItem?) {
-        guard let editing, let place = mark, working == nil else { return }
+        guard let editing, let place = mark, working == nil, !ExampleHouse.shared.stops(.render) else { return }
         let picture = shown
         let fov = earlier.first { $0.image === picture }?.fov
         working = Date()
@@ -313,6 +313,7 @@ private struct PlaceEditSheet: View {
     private func recognize(_ value: PhotosPickerItem?) async {
         guard let value else { return }
         picked = nil
+        guard !ExampleHouse.shared.stops(.ownMaterial) else { return }
         guard let data = await value.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return

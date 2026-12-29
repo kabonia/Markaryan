@@ -219,15 +219,6 @@ for shelf in shelves {
 }
 check(Set(AppCatalog.tools).count == 8 && AppCatalog.tools.allSatisfy { AppCatalog.function($0)?.clip != nil }, "у каждой плитки — ролик")
 
-// У каждого сюжета ролика «Как это работает» — своя функция.
-let howTo = (try? String(contentsOfFile: "Markaryan/Views/LiveClip.swift", encoding: .utf8)) ?? ""
-let scenes = howTo.components(separatedBy: "Step(title: ").count - 1
-for pro in [true, false] {
-    let tries = AppCatalog.howItWorks(pro: pro)
-    check(scenes <= 0 || scenes == tries.count, "сюжетов \(scenes), функций \(tries.count)")
-    check(tries.allSatisfy { spot in AppCatalog.function(spot).map { pro || !$0.needsPro } ?? false }, "«Попробовать» открывает то, что здесь работает")
-}
-
 // MARK: Примеры и другие языки
 
 for text in AppSearch.examples + ["договор", "рулетка"] { check(!search.functions(text).items.isEmpty && !search.functions(text).similar, "пример «\(text)» находит") }

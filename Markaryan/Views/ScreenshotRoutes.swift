@@ -131,6 +131,8 @@ enum ScreenshotRoute {
             }
         } else if route.hasPrefix("maket-onboarding") || route.hasPrefix("onboarding") {
             FirstShowRoute(route: route)
+        } else if let card = LiveCatalog.cards.first(where: { "example-" + $0.id == route }) {
+            RootView().onAppear { ExampleHouse.shared.open(card) }
         } else if route == "maket-join" {
             MaketJoinByCodeSheet()
         } else if route == "maket-measure" {
@@ -168,9 +170,9 @@ enum ScreenshotRoute {
             AboutAppView()
         } else if route == "photocount" {
             NavigationStack { PhotoCountView() }
-        } else if route == "count-result" { NavigationStack { PhotoCountView(open: FilesDemo.count()) }
-        } else if route == "quote-result" { NavigationStack { QuoteCheckView(open: FilesDemo.quote()) }
-        } else if route == "photo-room-result" { NavigationStack { PhotoRoomView(open: FilesDemo.sizes()) }
+        } else if route == "count-result" { NavigationStack { PhotoCountView(open: ExampleAnswers.count()) }
+        } else if route == "quote-result" { NavigationStack { QuoteCheckView(open: ExampleAnswers.quote()) }
+        } else if route == "photo-room-result" { NavigationStack { PhotoRoomView(open: ExampleAnswers.sizes()) }
         } else if route == "files" { NavigationStack { FilesView() }
         } else if route == "plan-file" { NavigationStack { PlanFromImageView(fromFile: true) }
         } else if route == "photodesign" {
@@ -316,8 +318,6 @@ enum ScreenshotRoute {
             CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Дом в соснах")
         } else if route == "demoframes" {
             DemoFramesRoute()
-        } else if route == "home-pines-estimate" {
-            PinesEstimateSheet()
         } else if route == "quote-check" {
             NavigationStack { QuoteCheckView() }
         } else if route == "receipt-scan" {

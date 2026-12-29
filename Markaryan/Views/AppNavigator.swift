@@ -117,6 +117,7 @@ import UIKit
     /// Касание на экране: место ложится поверх страницы, где человек, — «Назад» вернёт сюда же. Из окна — окно закрывается,
     /// место ложится на страницу под ним; шаги самого окна (`stays`) и листа со своей цепочкой (`PlaceView`) идут внутри.
     func open(_ wanted: AppPlace, from page: PlacePage? = nil) {
+        if ExampleHouse.shared.step(wanted, from: page) { return }
         let place = resolve(wanted)
         endEditing()
         if place == .nika { AssistantBus.shared.listen(); return }
@@ -139,6 +140,7 @@ import UIKit
     /// Прыжок снаружи — ссылка, Siri, голос, уведомление, готовая комната: родная вкладка, её начало, поверх — место.
     /// Можно дождаться: `await nav.go(.estimate).value` — экран уже открыт (следующий шаг голосовой команды).
     @discardableResult func go(_ wanted: AppPlace) -> Task<Void, Never> {
+        if ExampleHouse.shared.jump(wanted) { return Task {} }
         let place = resolve(wanted)
         endEditing()
         return run { [self] in
@@ -181,13 +183,20 @@ import UIKit
     /// «Пополнить» посреди дела — снят чек, выбран стиль, открыт лист: «Кредиты» встают поверх, а не вместо. Закрыли — дело на
     /// месте, жмём ту же кнопку. Раньше занятый экран просьбу откладывал (кнопка молчала), а лист закрывался с введённым.
     private func creditsOver(_ place: AppPlace) -> Bool {
-        guard place == .credits, busy || covered, let store, var top = host else { return false }
+        guard place == .credits, busy || covered, let store else { return false }
+        lay(CreditsWindow(missing: 0).environmentObject(store), detents: [.large()])
+        return true
+    }
+
+    /// Окно поверх всего, что уже открыто, какой бы лист ни лежал сверху. Одно: второе касание второго не откроет.
+    func lay(_ view: some View, detents: [UISheetPresentationController.Detent]) {
+        guard var top = host else { return }
         while let shown = top.presentedViewController, !shown.isBeingDismissed { top = shown }
-        if top is CreditsSheet { return true }
-        let sheet = CreditsSheet(rootView: AnyView(CreditsWindow(missing: 0).tint(Theme.accent).environmentObject(store)))
+        guard !(top is LaidSheet) else { return }
+        let sheet = LaidSheet(rootView: AnyView(view.tint(Theme.accent)))
+        sheet.sheetPresentationController?.detents = detents
         sheet.sheetPresentationController?.prefersGrabberVisible = true
         top.present(sheet, animated: true)
-        return true
     }
 
     /// Вкладка с самого начала и поверх — место. Уже перед глазами — не мигаем.
@@ -303,6 +312,22 @@ import UIKit
         }
     }
 
+    /// Показ на «Доме в соснах» — вместо того, что открыто: студия, прогулка, живой дом.
+    func show(example place: AppPlace) {
+        run { [self] in
+            guard await closeWindows() else { return }
+            switch place {
+            case .walk, .walkRoom: walk = HomeLiveWalk(apartment: DemoContent.villa(), plan: nil, isDemo: true)
+            case .liveHouse: AssistantBus.shared.openStudio(demo: true, live: "")
+            case .buildWords: AssistantBus.shared.openStudio(demo: true, live: "build")
+            case .xray: AssistantBus.shared.openStudio(demo: true, live: "xray")
+            case .yardScan: AssistantBus.shared.openStudio(demo: true, live: "scan")
+            default: AssistantBus.shared.openStudio(demo: true, mode: .inside)
+            }
+            await settle { covered }
+        }
+    }
+
     /// Пришли по ссылке «Гуляем вместе»: закрыть окна и войти в чужой дом.
     func joinWalk(_ id: String) {
         note = nil
@@ -354,6 +379,7 @@ import UIKit
     /// Закрыть всё, что лежит поверх вкладок. false — открыт занятый экран (`holdsScreen`): не трогаем.
     func closeWindows() async -> Bool {
         guard holds.isEmpty else { return false }
+        ExampleHouse.shared.leave()
         guard covered, let host else { return true }
         window = nil; walk = nil; note = nil
         store?.showRoomScan = false; store?.showHouseScan = false; store?.showAR = false
@@ -407,8 +433,10 @@ import UIKit
         rail(page).root.close { !exists($0) }
     }
 
-    private func exists(_ place: AppPlace) -> Bool {
-        guard let store else { return true }
+    private func exists(_ place: AppPlace) -> Bool { store.map { Self.exists(place, in: $0) } ?? true }
+
+    /// Есть ли в этом хранилище вещь, о которой место; без вещи — всегда есть.
+    static func exists(_ place: AppPlace, in store: AppStore) -> Bool {
         switch place {
         case .room(let id, _), .wall(let id, _), .acceptRoom(let id), .materialsRoom(let id), .priceRoom(let id),
              .drawingsRoom(let id), .networksRoom(let id): return store.floorPlans.contains { $0.id == id }
@@ -469,8 +497,8 @@ import UIKit
     }
 }
 
-/// «Кредиты» поверх занятого экрана: по типу видно, что они уже открыты.
-private final class CreditsSheet: UIHostingController<AnyView> {}
+/// Окно, положенное поверх остальных (`lay`): по типу видно, что оно уже открыто.
+private final class LaidSheet: UIHostingController<AnyView> {}
 
 private extension AppPlace {
     /// Экраны новых функций приезжают отдельно: пока экрана нет, место открывает ближайший готовый. Приехал — строку убрать.

@@ -186,6 +186,7 @@ extension AppStore {
     /// отдельно звать нужно, только если поменялось то, что лежит не в объекте. `asks` — человек сам поставил дату или
     /// включил напоминание: можно спросить разрешение iPhone.
     func rebuildReminders(asks: Bool = false) {
+        guard !isExample else { return }
         guard asks else { ReminderCenter.rebuild(self); return }
         Task { [weak self] in
             await NotifyPermission.ask()
