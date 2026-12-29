@@ -1,0 +1,20 @@
+name: Состояние загрузок
+'on':
+  push:
+    branches:
+    - shots/asc
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+    - uses: actions/checkout@v4
+    - name: Ответ Apple
+      env:
+        ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
+      run: for n in $(cat numbers.txt); do python3 asc-verdict.py $n 1 || echo "::notice title=выход $n::код $?"; python3 seen.py $n || echo "::notice title=видна ли $n::не спросилось"; done
