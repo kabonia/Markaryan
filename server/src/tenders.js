@@ -17,7 +17,6 @@ import * as pages from './tender-pages.js';
 import { TEXTS, TRADE_KEYS, tradeTitle } from './tender-texts.js';
 import { cleanJpeg } from './crew/jpeg.js';
 import { objectId, openedNow, ownerTag, seenScript, validId } from './link-kit.js';
-import { cleanJpeg } from './crew/jpeg.js';
 
 const dir = () => path.join(config.dataDir, 'tenders');
 const contractorsFile = () => path.join(config.dataDir, 'contractors.json');
