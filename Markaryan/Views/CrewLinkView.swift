@@ -452,7 +452,7 @@ private struct CrewHero: View {
 
     var body: some View {
         // Очень крупный шрифт — слова под роликом, а не узким столбцом рядом.
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        let layout = typeSize.isBig ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
         layout {
             MaketShelfClipIcon(name: clip, size: 84, playing: true)
             VStack(alignment: .leading, spacing: 5) {
@@ -524,6 +524,7 @@ struct CrewDoneCard: View {
                     Text(verbatim: from).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 if !item.note.isEmpty { Text(verbatim: item.note).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                if let compared = compared(item, title) { RemarkCompare(remark: compared) }
                 if !item.photos.isEmpty { strip(item.photos) }
                 if store.waitsForOwner(item) { buttons } else { result(item) }
             }
@@ -532,13 +533,36 @@ struct CrewDoneCard: View {
             .softCard()
             .alert("Что поправить?", isPresented: $asking) {
                 TextField("Например: пустой шов у порога", text: $note)
-                Button("Вернуть мастеру") { settle(store.returnHandover(id, note: note)) }
+                Button((linked(item) ? "Вернуть мастеру" : "Вернуть в работу").tr) { settle(store.returnHandover(id, note: note)) }
                 Button("Отмена", role: .cancel) {}
             } message: {
-                Text("Мастер увидит это на своей странице и сдаст работу снова.")
+                Text(verbatim: (linked(item) ? "Мастер увидит это на своей странице и сдаст работу снова." : "Ссылки у мастера сейчас нет: сам он этого не увидит. Напишите ему.").tr)
             }
             .sheet(item: $shown) { MaketPhotoViewer(photo: $0) }
         }
+    }
+
+    /// Страница мастера открыта и эта работа на ней есть: ссылку могли закрыть, а комнату — перенести в другой объект.
+    private func linked(_ item: Handover) -> Bool { item.workerID.map { store.objectWorks.link(of: $0) != nil } ?? false }
+
+    /// Ссылки нет — пишем сами: что поправить, уже в письме.
+    @ViewBuilder private func tell(_ item: Handover) -> some View {
+        let member = item.workerID.flatMap { id in store.projectTeam.first { $0.id == id } ?? store.projectWorkspaces.lazy.compactMap { $0.team?.first { $0.id == id } }.first }
+        let text = (store.handedTitle(item) ?? "") + ": " + (item.returnNote.isEmpty ? "ещё не готово".tr : item.returnNote)
+        if member?.phone?.isEmpty == false || member?.telegram?.isEmpty == false {
+            WriteMenu(name: item.worker, phone: member?.phone, telegram: member?.telegram, text: text) { MaketButtonFace(title: "Написать мастеру", icon: "paperplane", kind: .second) }
+        } else {
+            MaketButton(title: "Написать мастеру", icon: "paperplane", primary: false, fill: true) { ContactActions.share([text]) }
+        }
+    }
+
+    /// «Было» и «стало» одной шторкой: своё фото места и первое фото мастера.
+    private func compared(_ item: Handover, _ title: String) -> Remark? {
+        guard let before = store.beforePhoto(id), let after = item.photos.first, before != after, store.projectPhotos.contains(where: { $0.id == after }) else { return nil }
+        var pair = Remark(number: 0, title: title)
+        (pair.beforePhoto, pair.afterPhoto, pair.fixedAt) = (before, after, item.at)
+        pair.createdAt = store.projectPhotos.first { $0.id == before }?.date ?? item.at
+        return pair
     }
 
     @ViewBuilder private func tag(_ item: Handover) -> some View {
@@ -563,6 +587,7 @@ struct CrewDoneCard: View {
         if item.status == .returned, !item.returnNote.isEmpty {
             Text(String(format: "Что поправить: %@".tr, item.returnNote)).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
+        if item.status == .returned, !linked(item) { tell(item) }
         if let undo {
             Button("Отменить") {
                 store.undoHandover(undo)

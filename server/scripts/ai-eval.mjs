@@ -200,12 +200,12 @@ const suites = {
   async audit(spec) {
     const fx = JSON.parse(readFix('audit-bathroom.json'));
     const schema = { type: 'object', properties: { verdict: { type: 'string' }, issues: { type: 'array', items: { type: 'object', properties: { severity: { type: 'string', enum: ['critical', 'warning', 'info'] }, text: { type: 'string' } }, required: ['severity', 'text'] } }, additions: { type: 'array', items: { type: 'object', properties: { section: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, quantity: { type: 'number' }, basis: { type: 'string' } }, required: ['section', 'name', 'unit', 'quantity', 'basis'] } } }, required: ['verdict', 'issues', 'additions'] };
-    const call = await callJSON(spec, { system: fx.system, messages: [{ role: 'user', content: fx.message }], schema, name: 'audit', maxTokens: 6000, effort: 'medium' });
+    const call = await callJSON(spec, { system: fx.system, messages: [{ role: 'user', text: fx.message }], schema, name: 'audit', maxTokens: 6000, effort: 'medium' });
     return { ...call, grade: scoreAudit(call.result) };
   },
   async design(spec) {
     const plan = JSON.parse(readFix('design-plan.json'));
-    const call = await callJSON(spec, { system: readFix('design-system.txt'), messages: [{ role: 'user', content: plan.request }], schema: JSON.parse(readFix('design-schema.json')), name: 'design_proposal', maxTokens: 12000, effort: 'medium' });
+    const call = await callJSON(spec, { system: readFix('design-system.txt'), messages: [{ role: 'user', text: plan.request }], schema: JSON.parse(readFix('design-schema.json')), name: 'design_proposal', maxTokens: 12000, effort: 'medium' });
     return { ...call, grade: scoreDesign(call.result, plan) };
   },
   async count(spec) {
@@ -218,7 +218,7 @@ const suites = {
     for (const file of files) {
       const truth = Number(file.match(/(\d+)\.(jpe?g|png)$/i)[1]);
       const image = fs.readFileSync(path.join(dir, file)).toString('base64');
-      const call = await callJSON(spec, { system, messages: [{ role: 'user', content: 'Посчитай торцы на фото и верни центр каждого.', image }], schema, name: 'count_result', maxTokens: 8000 });
+      const call = await callJSON(spec, { system, messages: [{ role: 'user', text: 'Посчитай торцы на фото и верни центр каждого.', image }], schema, name: 'count_result', maxTokens: 8000 });
       out.push({ ...call, file, grade: scoreCount(call.result, truth) });
     }
     return out;

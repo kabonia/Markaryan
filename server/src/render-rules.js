@@ -130,7 +130,7 @@ export const ANTI_GLARE_LOOK = 'No glare, no bright white blobs, no blown-out hi
 export const OUTSIDE_LOOK = 'What is seen outside takes the same time of day, weather and season as the look.';
 /** Правка рендера («в кружке»): фото остаётся тем же — вместо задачи «сделай фото из эскиза», материалов и света. */
 export const EDIT_TASK = 'Edit image 1 in place: it stays the same photograph from the same camera, with the same framing, light, exposure, colours and materials everywhere outside the red circle.';
-export const EDIT_LIGHT = 'The changed area takes the light, shadows, perspective, scale and photographic style of the rest of image 1, so the edit is invisible.';
+export const EDIT_LIGHT = 'The changed area takes the light, shadows, perspective and photographic style of the rest of image 1, so the edit is invisible. A new thing has its true real-life size next to its neighbours (a door is about 200 cm high), touches the floor or wall with a thin dark contact line, casts the same soft shadow as they do, and is no sharper, cleaner or brighter than they are.';
 /** Правка без текста (приложение не перевело просьбу) — что менять, говорит образец товара или факты сцены. */
 export const EDIT_DEFAULT = 'make the change described by the reference images and the scene facts';
 

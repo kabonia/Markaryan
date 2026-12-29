@@ -1,7 +1,10 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
-/// Складной метр заставки: пять звеньев на шарнирах из сложенной пачки становятся домиком (Views/SplashView.swift).
-/// Здесь только геометрия, без экрана. Единица длины — нижнее звено, то есть ширина дома; ось y — вверх, начало
+/// Складной метр: на заставке пять звеньев из сложенной пачки становятся домиком (Views/SplashView.swift), на экранах входа тот же
+/// метр складывается в телефон, конверт и галочку (`RulerFigure`). Здесь только геометрия. Единица длины — нижнее звено, то есть ширина дома; ось y — вверх, начало
 /// координат — середина картинки, поэтому и пачка в начале, и дом в конце стоят по центру.
 enum FoldingRuler {
     struct Point: Equatable {
@@ -56,6 +59,117 @@ enum FoldingRuler {
     private static func eased(_ value: Double) -> Double {
         let time = min(max(value, 0), 1)
         return time < 0.5 ? 2 * time * time : 1 - 2 * (1 - time) * (1 - time)
+    }
+
+    /// Проём готового дома, по внутреннему краю звеньев: через него заставка открывает приложение.
+    static let opening: [Point] = {
+        let walls = Array(pose(at: 1).joints.prefix(5)), inset = width / 2
+        return walls.indices.map { index in
+            let before = walls[(index + 4) % 5], corner = walls[index], after = walls[(index + 1) % 5]
+            let first = inward(before, corner), second = inward(corner, after)
+            let share = inset / (1 + first.x * second.x + first.y * second.y)
+            return Point(x: corner.x + (first.x + second.x) * share, y: corner.y + (first.y + second.y) * share)
+        }
+    }()
+
+    /// Куда от стены внутрь дома: контур идёт по часовой стрелке.
+    private static func inward(_ from: Point, _ to: Point) -> Point {
+        let x = to.x - from.x, y = to.y - from.y, length = (x * x + y * y).squareRoot()
+        return Point(x: y / length, y: -x / length)
+    }
+}
+
+// MARK: - Фигуры на экранах входа
+
+/// Метр на экране, в точках: начало первого звена, ширина, длины и углы звеньев (градусы против часовой стрелки).
+struct RulerPose: Equatable {
+    var x: Double
+    var y: Double
+    var width: Double
+    var lengths: [Double]
+    var angles: [Double]
+
+    /// Концы звеньев по порядку; ось y — вниз.
+    var joints: [FoldingRuler.Point] {
+        var point = FoldingRuler.Point(x: x, y: y), out = [point]
+        for (length, angle) in zip(lengths, angles) {
+            point.x += length * cos(angle * .pi / 180)
+            point.y -= length * sin(angle * .pi / 180)
+            out.append(point)
+        }
+        return out
+    }
+
+    /// Одним рядом чисел: между двумя положениями метр складывает сама анимация.
+    var numbers: [Double] {
+        get { [x, y, width] + lengths + angles }
+        set {
+            guard newValue.count == numbers.count else { return }
+            (x, y, width) = (newValue[0], newValue[1], newValue[2])
+            lengths = Array(newValue[3..<3 + lengths.count])
+            angles = Array(newValue.suffix(angles.count))
+        }
+    }
+}
+
+/// Во что сложены пять звеньев.
+enum RulerFigure: Equatable {
+    case house, phone, letter, line, tick
+    /// Ровная линейка, раскрытая на столько звеньев; остальные лежат на последнем.
+    case opened(Int)
+
+    private var links: [(length: Double, angle: Double)] {
+        switch self {
+        case .house: return [(0.82, 90), (0.686, 43.2), (0.686, -43.2), (0.82, -90), (1, -180)]
+        case .phone: return [(1.14, 90), (0.29, 0), (0.29, 0), (1.14, -90), (0.58, -180)]
+        case .letter: return [(0.8, 90), (0.745, -33.7), (0.745, 33.7), (0.8, -90), (1.24, -180)]
+        case .line: return Array(repeating: (0.44, 0), count: 5)
+        case .tick: return [(0.36, -45), (0.36, -45), (0.5, 50), (0.5, 50), (0.5, 50)]
+        case .opened(let count):
+            var angle = 0.0
+            return (0..<5).map { index in
+                if index > 0, index >= count { angle += 180 }
+                return (0.44, angle)
+            }
+        }
+    }
+
+    /// Толщина звена в тех же долях; линейка на снимке тоньше.
+    private var thickness: Double { if case .opened = self { return 0.13 } else { return FoldingRuler.width } }
+
+    /// Не крупнее этой доли ширины экрана: телефон и конверт — значки, дом — главный.
+    private var most: Double {
+        switch self {
+        case .house: return 0.42
+        case .tick: return 0.385
+        case .line, .opened: return 1
+        case .phone, .letter: return 0.215
+        }
+    }
+
+    /// По центру места, целиком.
+    func pose(in place: CGRect) -> RulerPose {
+        let box = Self.box(links: shape), width = box.width + thickness, height = box.height + thickness
+        let share = self == .line ? 0.62 : 0.94
+        let base = min(place.width * share / width, place.height * 0.94 / height, place.width * most)
+        return pose(base: base, x: place.midX, y: place.midY)
+    }
+
+    /// `base` — точек в единице длины; x и y — середина фигуры.
+    func pose(base: Double, x: Double, y: Double) -> RulerPose {
+        let box = Self.box(links: shape)
+        return RulerPose(x: x - box.midX * base, y: y + box.midY * base, width: thickness * base, lengths: links.map { $0.length * base }, angles: links.map(\.angle))
+    }
+
+    /// Раскрытая линейка с первого звена стоит там, где будет вся.
+    private var shape: [(length: Double, angle: Double)] { if case .opened = self { return RulerFigure.line.links } else { return links } }
+
+    /// Поле фигуры по серединам звеньев; ось y — вверх.
+    private static func box(links: [(length: Double, angle: Double)]) -> CGRect {
+        let joints = RulerPose(x: 0, y: 0, width: 0, lengths: links.map(\.length), angles: links.map(\.angle)).joints
+        let left = joints.map(\.x).min() ?? 0, right = joints.map(\.x).max() ?? 0
+        let low = -(joints.map(\.y).max() ?? 0), high = -(joints.map(\.y).min() ?? 0)
+        return CGRect(x: left, y: low, width: right - left, height: high - low)
     }
 }
 

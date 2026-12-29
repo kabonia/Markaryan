@@ -693,7 +693,7 @@ struct ScanShutterButton: View {
             ZStack {
                 Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 4)
                     .frame(width: size + 14, height: size + 14)
-                    .glassSurface(in: MaketPlate(), tone: .dark)
+                    .glassSurface(in: Circle(), tone: .dark)
                 Circle().fill(Theme.fill).frame(width: size, height: size)
                 Text(title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 8)

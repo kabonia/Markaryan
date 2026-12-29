@@ -298,7 +298,7 @@ final class GLBBuilder {
             }
             color.w *= Double(material.transparency)
             if let value = Self.number(material.metalness.contents) { metallic = min(1, max(0, value)) }
-            if let value = Self.number(material.roughness.contents) { roughness = min(1, max(0, value)) }
+            if let value = Self.number(material.roughness.contents) ?? Self.tone(material.roughness.contents) { roughness = min(1, max(0, value)) }
             if material.isDoubleSided { entry["doubleSided"] = true }
             if material.lightingModel == .constant {
                 entry["extensions"] = ["KHR_materials_unlit": [String: Any]()]
@@ -314,6 +314,20 @@ final class GLBBuilder {
         materials.append(entry)
         materialIndex[key] = materials.count - 1
         return materials.count - 1
+    }
+
+    /// Матовость картинкой: в файл уходит её средний тон.
+    private static func tone(_ contents: Any?) -> Double? {
+        guard let image = (contents as? UIImage)?.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let drawn: Bool = pixel.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        return drawn ? Double(pixel[0]) / 255 : nil
     }
 
     private func texture(_ contents: Any?, property: SCNMaterialProperty) -> (index: Int, alpha: Bool)? {

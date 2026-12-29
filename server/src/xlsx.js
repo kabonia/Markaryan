@@ -8,16 +8,18 @@ const MAX_PART = 24 * 1024 * 1024;
 const MAX_TOTAL = 64 * 1024 * 1024;
 const MAX_COLUMN = 16_383; // XFD
 
+const damaged = () => new ApiError(400, 'Файл Excel повреждён или это не .xlsx.');
 function unzip(buffer) {
   let inflated = 0;
   let end = buffer.length - 22;
   while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end -= 1;
-  if (end < 0) throw new ApiError(400, 'Файл Excel повреждён или это не .xlsx.');
+  if (end < 0) throw damaged();
   const count = buffer.readUInt16LE(end + 10);
   let p = buffer.readUInt32LE(end + 16);
   const files = new Map();
   for (let i = 0; i < count; i += 1) {
-    if (buffer.readUInt32LE(p) !== 0x02014b50) break;
+    // Из файла пропал кусок или оглавление большого формата (ZIP64): адреса ведут мимо.
+    if (p + 46 > buffer.length || buffer.readUInt32LE(p) !== 0x02014b50) throw damaged();
     const method = buffer.readUInt16LE(p + 10);
     const size = buffer.readUInt32LE(p + 20);
     const nameLength = buffer.readUInt16LE(p + 28);
@@ -25,7 +27,7 @@ function unzip(buffer) {
     const comment = buffer.readUInt16LE(p + 32);
     const local = buffer.readUInt32LE(p + 42);
     const name = buffer.toString('utf8', p + 46, p + 46 + nameLength);
-    if (local + 30 > buffer.length) break;
+    if (local + 30 > buffer.length) throw damaged();
     const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
     const raw = buffer.subarray(start, start + size);
     let cached;
@@ -36,12 +38,12 @@ function unzip(buffer) {
         data = method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: MAX_PART }) : raw;
       } catch (error) {
         if (error?.code === 'ERR_BUFFER_TOO_LARGE' || error instanceof RangeError) throw new ApiError(413, 'Файл Excel слишком большой: разделите его на несколько.');
-        throw new ApiError(400, 'Файл Excel повреждён или это не .xlsx.');
+        throw damaged();
       }
       if (data.length > MAX_PART) throw new ApiError(413, 'Файл Excel слишком большой: разделите его на несколько.');
       inflated += data.length;
       if (inflated > MAX_TOTAL) throw new ApiError(413, 'Файл Excel слишком большой: разделите его на несколько.');
-      cached = data.toString('utf8');
+      cached = plain(data.toString('utf8'));
       return cached;
     });
     p += 46 + nameLength + extra + comment;
@@ -49,21 +51,33 @@ function unzip(buffer) {
   return files;
 }
 
-const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&');
+/** Программы на .NET пишут `<x:row>` вместо `<row>`: приставку корневого тега убираем у всех. */
+function plain(xml) {
+  const prefix = /^(?:[^<]|<[?!][^>]*>)*<([\w-]+:)/.exec(xml.slice(0, 2_000))?.[1];
+  return prefix ? xml.replaceAll(`<${prefix}`, '<').replaceAll(`</${prefix}`, '</') : xml;
+}
+
+const sign = (code) => { try { return String.fromCodePoint(code); } catch { return ''; } };
+const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => sign(Number(n)))
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => sign(Number.parseInt(n, 16))).replace(/&amp;/g, '&');
 const texts = (xml) => [...xml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((m) => decode(m[1])).join('');
+/** Атрибуты тега: программы пишут их в любом порядке. */
+const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1], decode(m[2] ?? m[3])]));
 const column = (ref) => [...ref.replace(/\d+/g, '')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
 
 /** All sheets of the workbook as text: «## Лист» and rows with cells separated by tabs. */
 export function xlsxToText(base64, maxChars = 120_000) {
   const files = unzip(Buffer.from(base64, 'base64'));
-  const shared = files.has('xl/sharedStrings.xml') ? [...files.get('xl/sharedStrings.xml')().matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => texts(m[1])) : [];
+  const shared = files.has('xl/sharedStrings.xml') ? [...files.get('xl/sharedStrings.xml')().matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map((m) => texts(m[1] ?? '')) : [];
   const workbook = files.has('xl/workbook.xml') ? files.get('xl/workbook.xml')() : '';
   const rels = files.has('xl/_rels/workbook.xml.rels') ? files.get('xl/_rels/workbook.xml.rels')() : '';
-  const targets = new Map([...rels.matchAll(/<Relationship[^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g)].map((m) => [m[1], m[2].replace(/^\/?(xl\/)?/, 'xl/')]));
-  let sheets = [...workbook.matchAll(/<sheet[^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g)].map((m) => ({ name: decode(m[1]), path: targets.get(m[2]) }));
-  if (!sheets.length) sheets = [...files.keys()].filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).map((path, i) => ({ name: `Лист ${i + 1}`, path }));
+  const targets = new Map([...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => attributes(m[0])).map((a) => [a.Id, String(a.Target ?? '').replace(/^\/?(xl\/)?/, 'xl/')]));
+  let sheets = [...workbook.matchAll(/<sheet\b[^>]*>/g)].map((m) => attributes(m[0])).map((a) => ({ name: a.name ?? '', path: targets.get(a['r:id']) }));
+  if (!sheets.some((sheet) => files.has(sheet.path))) sheets = [...files.keys()].filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).map((path, i) => ({ name: `Лист ${i + 1}`, path }));
   const out = [];
+  let size = 0;
   for (const sheet of sheets) {
+    if (size >= maxChars) break;
     if (!files.has(sheet.path)) continue;
     out.push(`## ${sheet.name}`);
     for (const row of files.get(sheet.path)().matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
@@ -83,9 +97,11 @@ export function xlsxToText(base64, maxChars = 120_000) {
         cells[index] = value.replace(/\s+/g, ' ').trim();
       }
       const line = Array.from(cells, (x) => x ?? '').join('\t').replace(/\t+$/, '');
-      if (line.trim()) out.push(line);
+      if (!line.trim()) continue;
+      out.push(line);
+      size += line.length + 1;
+      if (size >= maxChars) break;
     }
-    if (out.join('\n').length > maxChars) break;
   }
   const text = out.join('\n').slice(0, maxChars);
   if (!text.replace(/##.*$/gm, '').trim()) throw new ApiError(400, 'В файле Excel не нашлось данных.');

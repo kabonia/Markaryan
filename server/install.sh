@@ -42,23 +42,36 @@ if grep -q LISTEN <<<"$(ss -ltn '( sport = :443 )')"; then
   # 443 уже занят старым сервером: запускаем только приложение и добавляем маршруты в существующий веб‑сервер.
   docker compose up -d --build ai
   if systemctl is-active --quiet nginx 2>/dev/null; then
-    CONF="$(grep -rl "$DOMAIN\|sslip.io" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -1 || true)"
-    if [ -n "$CONF" ] && ! grep -q "artstroy-new" "$CONF"; then
-      cp "$CONF" "$CONF.bak-artstroy"
-      python3 - "$CONF" <<'PY'
-import sys,re
-p=sys.argv[1]; s=open(p).read()
-block='''
-    # artstroy-new: ИИ и hh.ru
-    location ~ ^/v1/(ai|hh|avito|market|auth/hh|auth/avito)/ {
+    NGINX_BLOCK=$(cat <<'NGINX'
+    # artstroy-new: приложение
+    location ~ ^/(v1|t|c|s|m|w|b|p|v|n)/|^/(verify|pay|support|privacy)(/|$) {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_buffering off;
         proxy_read_timeout 300s;
-        client_max_body_size 40m;
+        client_max_body_size 80m;
     }
-'''
+    location /g/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_read_timeout 4h;
+    }
+NGINX
+)
+    export NGINX_BLOCK
+    CONF="$(grep -Rl --exclude='*.bak-artstroy*' "$DOMAIN\|sslip.io" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -1 || true)"
+    [ -n "$CONF" ] || echo "⚠ Не нашёл в nginx сайт $DOMAIN — добавьте маршруты сами: server/README.md, «Если на домене уже работает другой сервер»."
+    if [ -n "$CONF" ] && ! grep -q "artstroy-new" "$CONF"; then
+      cp "$CONF" "$CONF.bak-artstroy"
+      python3 - "$CONF" <<'PY'
+import os,sys,re
+p=sys.argv[1]; s=open(p).read()
+block='\n'+os.environ['NGINX_BLOCK']+'\n'
 m=re.search(r'listen\s+[^;]*443[^;]*;',s)
 if not m: sys.exit("no 443 server block")
 s=s[:m.end()]+block+s[m.end():]
@@ -66,32 +79,33 @@ open(p,'w').write(s)
 PY
       nginx -t && systemctl reload nginx && ok "Маршруты добавлены в nginx ($CONF)"
     elif [ -n "$CONF" ] && grep -q "artstroy-new" "$CONF"; then
-      # Уже установлен: блок вставлялся один раз, поэтому старый предел тела (20m) поднимается здесь.
-      # Рендер по рецепту везёт кадр и до 8 образцов — больше 20 МБ nginx отвечал бы 413 до сервера.
+      # Уже установлен: прежний блок пропускал только часть адресов — заменяем его нынешним.
       if python3 - "$CONF" <<'PY'
-import sys,re
+import os,sys,re
 p=sys.argv[1]; s=open(p).read()
-m=re.search(r'# artstroy-new[^\n]*\n\s*location[^{]*\{[^}]*\}',s)
+if 'location /g/' in s: sys.exit(1)
+m=re.search(r'[ \t]*# artstroy-new[^\n]*\n\s*location[^{]*\{[^}]*\}',s)
 if not m: sys.exit(1)
-block=m.group(0)
-if re.search(r'client_max_body_size\s+40m;',block): sys.exit(1)
-if re.search(r'client_max_body_size\s+\S+;',block): new=re.sub(r'client_max_body_size\s+\S+;','client_max_body_size 40m;',block)
-else: new=block[:-1].rstrip()+'\n        client_max_body_size 40m;\n    }'
 open(p+'.bak-artstroy-body','w').write(s)
-open(p,'w').write(s[:m.start()]+new+s[m.end():])
+open(p,'w').write(s[:m.start()]+os.environ['NGINX_BLOCK']+s[m.end():])
 PY
       then
         if nginx -t; then
-          systemctl reload nginx && ok "nginx: предел тела запроса ИИ — 40 МБ ($CONF)"
+          systemctl reload nginx && ok "nginx: добавлены страницы ссылок и живое соединение ($CONF)"
         else
           cp "$CONF.bak-artstroy-body" "$CONF"
-          echo "⚠ nginx не принял правку — вернул как было. Поднимите client_max_body_size до 40m вручную (README.md)."
+          echo "⚠ nginx не принял правку — вернул как было. Замените блок artstroy-new вручную (README.md)."
         fi
       fi
     fi
   elif systemctl is-active --quiet caddy 2>/dev/null; then
     CF=/etc/caddy/Caddyfile
-    if ! grep -q "artstroy-new" "$CF"; then
+    if grep -q '@artstroy path /v1/ai/' "$CF"; then
+      # Уже установлен: прежняя строка пропускала только часть адресов.
+      cp "$CF" "$CF.bak-artstroy"
+      sed -i 's|@artstroy path .*|@artstroy path '"/v1/* /t/* /c/* /s/* /m/* /w/* /b/* /p/* /v/* /n/* /g/* /verify* /pay* /support* /privacy*"'|' "$CF"
+      caddy validate --config "$CF" >/dev/null && systemctl reload caddy && ok "Caddy: добавлены страницы ссылок"
+    elif ! grep -q "artstroy-new" "$CF"; then
       cp "$CF" "$CF.bak-artstroy"
       python3 - "$CF" "$DOMAIN" <<'PY'
 import sys
@@ -100,8 +114,8 @@ i=s.find(domain)
 if i<0: i=s.find('sslip.io')
 j=s.find('{',i)
 block='''
-	# artstroy-new: ИИ и hh.ru
-	@artstroy path /v1/ai/* /v1/hh/* /v1/auth/hh/* /v1/avito/* /v1/auth/avito/* /v1/market/*
+	# artstroy-new: приложение
+	@artstroy path /v1/* /t/* /c/* /s/* /m/* /w/* /b/* /p/* /v/* /n/* /g/* /verify* /pay* /support* /privacy*
 	handle @artstroy {
 		reverse_proxy 127.0.0.1:8080 {
 			flush_interval -1
@@ -114,7 +128,7 @@ PY
       caddy validate --config "$CF" >/dev/null && systemctl reload caddy && ok "Маршруты добавлены в Caddy"
     fi
   else
-    echo "⚠ Порт 443 занят программой, которую я не узнал. Нужно направить пути /v1/ai/, /v1/hh/, /v1/auth/hh/, /v1/avito/, /v1/auth/avito/, /v1/market/ на 127.0.0.1:8080 (пример в README.md)."
+    echo "⚠ Порт 443 занят программой, которую я не узнал. Нужно направить /v1/ и страницы ссылок на 127.0.0.1:8080 (пример в README.md)."
   fi
 else
   sed -i "s|^ai.example.ru {|$DOMAIN {|; s|^[a-z0-9.-]*sslip.io {|$DOMAIN {|" Caddyfile

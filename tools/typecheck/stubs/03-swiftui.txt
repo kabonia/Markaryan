@@ -322,7 +322,8 @@ struct Tab<Value, Content, Label> { }
 @MainActor @preconcurrency protocol TabContent<TabValue> { associatedtype TabValue: Hashable }
 struct TabRole: Hashable { static var search: TabRole { get } }
 extension Tab: TabContent where Value: Hashable { typealias TabValue = Value }
-extension TabContent { nonisolated func badge(_ n: Int) -> some TabContent<TabValue> }
+extension TabContent { nonisolated func badge(_ n: Int) -> some TabContent<TabValue>; nonisolated func defaultVisibility(_ v: Visibility, for placements: AdaptableTabBarPlacement...) -> some TabContent<TabValue> }
+struct AdaptableTabBarPlacement: Hashable { static var automatic: AdaptableTabBarPlacement { get }; static var tabBar: AdaptableTabBarPlacement { get }; static var sidebar: AdaptableTabBarPlacement { get } }
 extension Tab where Value: Hashable, Content: View, Label == DefaultTabLabel { init(_ t: LocalizedStringKey, systemImage: String, value: Value, @ViewBuilder content: () -> Content); @_disfavoredOverload init<S: StringProtocol>(_ t: S, systemImage: String, value: Value, @ViewBuilder content: () -> Content); init(_ t: LocalizedStringKey, systemImage: String, value: Value, role: TabRole?, @ViewBuilder content: () -> Content); @_disfavoredOverload init<S: StringProtocol>(_ t: S, systemImage: String, value: Value, role: TabRole?, @ViewBuilder content: () -> Content) }
 struct DefaultTabLabel: View { typealias Body = Never; var body: Never { get } }
 @resultBuilder struct TabContentBuilder<V: Hashable> { static func buildExpression<C: TabContent<V>>(_ c: C) -> C; static func buildBlock(_ c: any TabContent<V>...) -> _TabSet<V>; static func buildOptional(_ c: _TabSet<V>?) -> _TabSet<V> }

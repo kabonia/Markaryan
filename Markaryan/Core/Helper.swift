@@ -86,10 +86,18 @@ struct HelperMessage: Identifiable {
     /// Экраны, которые сейчас на экране (`helperScreen`), по порядку появления: закрыли лист или вернулись назад — помощник
     /// снова смотрит на экран под ним, а не на ушедший («Смотрю на: Профиль» после закрытия профиля).
     private var shownScreens = AssistantScreenStack()
+    /// Этот самый экран, пока его не закрыли: у «Кухни» на даче и в квартире название одно.
+    var screenVisit: UUID? { shownScreens.current?.id }
 
     /// Экран появился (`helperScreen`).
     func showScreen(_ id: UUID, title: String, details: String) {
         shownScreens.show(.init(id: id, title: title, details: details))
+        setScreen(title, details: details)
+    }
+
+    /// На экране что‑то поменялось: место в стопке прежнее. Ушедший экран не возвращается.
+    func refreshScreen(_ id: UUID, title: String, details: String) {
+        guard shownScreens.update(.init(id: id, title: title, details: details)) else { return }
         setScreen(title, details: details)
     }
 
@@ -293,34 +301,42 @@ struct HelperMessage: Identifiable {
         let asked = history.last?.id
         let turns = history.map { ClaudeTurn(role: $0.role == .user ? .user : .assistant, text: $0.text.isEmpty ? "Посмотри фото." : $0.text, image: $0.id == asked ? $0.image : nil) }
         messages.append(HelperMessage(role: .helper, text: ""))
-        let index = messages.count - 1
+        // По номеру реплики, а не по месту: переписку могли очистить и вернуть, пока шёл ответ.
+        let reply = messages[messages.count - 1].id
+        func change(_ edit: (inout HelperMessage) -> Void) {
+            if let index = messages.firstIndex(where: { $0.id == reply }) { edit(&messages[index]) }
+        }
+        var said = ""
         do {
-            for try await chunk in engine.stream(system: systemPrompt, turns: turns, maxTokens: 900) { messages[index].text += chunk }
-            if messages[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.emptyAnswer }
+            for try await chunk in engine.stream(system: systemPrompt, turns: turns, maxTokens: 900) {
+                said += chunk
+                change { $0.text = said }
+            }
+            if said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.emptyAnswer }
         } catch let error as NikaPayDeclined {
             // Бесплатные вопросы кончились, а тратить кредиты человек не стал: не сбой — без повтора и отчёта. Оператор бесплатный.
-            messages[index].text = error.localizedDescription
-            messages[index].offersOperator = true
+            change { ($0.text, $0.offersOperator) = (error.localizedDescription, true) }
             return
         } catch let error as AIConsentDeclined {
             // Нет согласия на обработку нейросетью: не сбой — без тихого повтора (он спросил бы снова), отчёта и извинений.
             // Оператору нейросеть не нужна: кнопка «Позвать оператора» остаётся.
-            messages[index].text = error.localizedDescription
-            messages[index].offersOperator = true
+            change { ($0.text, $0.offersOperator) = (error.localizedDescription, true) }
             return
         } catch {
             // Fix it ourselves first: one quiet retry without streaming.
             do {
-                messages[index].text = try await engine.complete(system: systemPrompt, turns: turns, maxTokens: 900)
+                said = try await engine.complete(system: systemPrompt, turns: turns, maxTokens: 900)
+                change { $0.text = said }
                 report(error, action: "Вопрос помощнику", autoFixed: true)
             } catch {
-                messages[index].text = apology(for: error, action: "Ответ помощника")
                 // Помощник не ответил — человек не должен остаться один: сразу кнопка «Позвать оператора».
-                messages[index].offersOperator = true
+                let sorry = apology(for: error, action: "Ответ помощника")
+                change { ($0.text, $0.offersOperator) = (sorry, true) }
                 report(error, action: "Вопрос помощнику", autoFixed: false)
                 return
             }
         }
+        guard let index = messages.firstIndex(where: { $0.id == reply }) else { return }
         perform(in: index)
         if speaks { speak(messages[index].text) }
     }
@@ -549,6 +565,8 @@ private struct HelperScreenModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { HelperCenter.shared.showScreen(id, title: title, details: details) }
+            // Загрузили файл, поменяли комнату — Ника знает об этом сразу, а не то, что было при открытии.
+            .onChange(of: title + "\u{0}" + details) { _, _ in HelperCenter.shared.refreshScreen(id, title: title, details: details) }
             .onDisappear { HelperCenter.shared.hideScreen(id) }
     }
 }
@@ -706,7 +724,7 @@ struct HelperChatContent: View {
         VStack(alignment: .leading, spacing: 10) {
             GradientIconTile("lifepreserver.fill", palette: .green, size: 56)
             Text("Чем помочь?").maketFont(30, .heavy, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
-            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Написать нам».")
+            Text("Помогу разобраться в приложении, оплате и кредитах. Не получится — позову оператора: он ответит здесь.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             // Пустой чат: что можно спросить — примеры ниже отправляются касанием, как набранный вопрос.
             if !helper.isThinking && !helper.suggestions.isEmpty {
@@ -811,6 +829,7 @@ struct HelperChatContent: View {
                     Button { self.image = nil; photo = nil } label: { Image(systemName: "xmark.circle.fill").accessibilityLabel("Очистить").foregroundStyle(Theme.muted).tapArea(14) }
                 }
             }
+            DictationProblem(voice: listener).frame(maxWidth: .infinity, alignment: .leading)
             HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Image(systemName: "photo").font(.headline).foregroundStyle(Theme.inkSecondary)
@@ -829,6 +848,8 @@ struct HelperChatContent: View {
                     Button {
                         let question = text; let picture = image
                         text = ""; image = nil; photo = nil
+                        // Поле уже пустое: остановленная диктовка не отправит вопрос второй раз.
+                        listener.stop()
                         Task { await helper.ask(question, image: picture) }
                     } label: {
                         Image(systemName: "arrow.up").font(.headline).foregroundStyle(Theme.onAccent)
@@ -866,7 +887,7 @@ struct HelperChatContent: View {
 }
 
 extension View {
-    /// Место экскурсии «Что где»: рамка этого элемента — вырез подсказки. Ставят шапка (`.object`) и лупа (`.search`); вкладкам
+    /// Место экскурсии «Что где»: рамка этого элемента — вырез подсказки. Ставит шар Ники в панели (`.search`); вкладкам
     /// нужна только на iPad (на iPhone их место знает панель).
     func tourSpot(_ place: AppTour.Place) -> some View {
         background {
@@ -915,7 +936,7 @@ struct HelperTourOverlay: View {
         }
     }
 
-    /// Где вырез: рамка, которую сообщил сам элемент, иначе — вкладка в панели или шар Ники над ней. Места на экране нет —
+    /// Где вырез: рамка, которую сообщил сам элемент, иначе — вкладка или шар Ники в панели. Места на экране нет —
     /// подсказка без выреза.
     private func spotlight(step: Int, in size: CGSize) -> Spot? {
         guard step >= 0, step < helper.tour.count else { return nil }
@@ -926,8 +947,7 @@ struct HelperTourOverlay: View {
         guard sizeClass != .regular else { return nil }
         switch place {
         case .tab(let tab): return FloatingTabBar.tabCenter(tab, in: size).map { Spot(center: $0, radius: 36) }
-        case .search: return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
-        case .object: return nil
+        case .search: return FloatingTabBar.tabCenter(AppTab.search.rawValue, in: size).map { Spot(center: $0, radius: 40) }
         }
     }
 
@@ -998,7 +1018,7 @@ struct HelperTourOverlay: View {
                     GradientIconTile("map.fill", palette: .green, size: 44)
                     Text("Показать, что где?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 }
-                Text("Шесть коротких подсказок — меньше минуты. Включить позже — в «Помощи» или попросите Нику.")
+                Text("Короткие подсказки — меньше минуты. Включить позже — в «Помощи» или попросите Нику.")
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     Spacer()
@@ -1018,17 +1038,25 @@ struct HelperTourOverlay: View {
                         .background(Theme.panelRaised, in: MaketPlate())
                 }
                 Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 14) {
-                    dots(step)
-                    Spacer()
-                    Button("Пропустить") { helper.endTour() }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                    Button { Haptics.selection(); helper.nextTourStep() } label: {
-                        accentCapsule(step + 1 < helper.tour.count ? "Далее" : "Понятно")
-                    }
-                    .buttonStyle(.pressScale)
+                // Крупный шрифт: точки уступают место кнопкам, а не режут их слова.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { dots(step); Spacer(minLength: 0); skip; next(step) }
+                    HStack(spacing: 14) { skip; Spacer(minLength: 0); next(step) }
+                    VStack(spacing: 8) { next(step); skip }.frame(maxWidth: .infinity)
                 }
             }
         }
+    }
+
+    private var skip: some View {
+        Button { helper.endTour() } label: {
+            Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+        }
+    }
+
+    private func next(_ step: Int) -> some View {
+        Button { Haptics.selection(); helper.nextTourStep() } label: { accentCapsule(step + 1 < helper.tour.count ? "Далее" : "Понятно") }
+            .buttonStyle(.pressScale)
     }
 
     private func dots(_ step: Int) -> some View {
@@ -1047,8 +1075,9 @@ struct HelperTourOverlay: View {
         Text(title.tr)
             .font(.subheadline.weight(.bold))
             .foregroundStyle(Theme.onAccent)
+            .lineLimit(1)
             .padding(.horizontal, 20)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .background(Theme.accentGradient, in: MaketPlate())
             .shadow(color: Theme.cardShadow, radius: 10, y: 5)
     }

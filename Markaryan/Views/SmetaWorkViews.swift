@@ -110,7 +110,7 @@ final class SmetaWorkspaceModel: ObservableObject {
     }
     /// «Техника и доставка» — деньги за аренду и рейсы, а не дни бригады (как DocCrewCard.grouped и график КП).
     static func scheduleWorks(_ r: DocEstimateResult) -> [ScheduleWork] {
-        r.sections.filter { $0.title != "Техника и доставка" }.flatMap(\.items).map {
+        r.sections.filter { DocEstimateResult.isCrewSection($0.title) }.flatMap(\.items).map {
             ScheduleWork(name: $0.name, section: $0.section, sum: $0.laborSum ?? ($0.price?.typical ?? 0) * $0.quantity)
         }
     }
@@ -398,21 +398,26 @@ struct DocDecoderView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 10) {
+        MaketButtonRow {
             if editing {
                 MaketButton(title: "Готово", icon: "checkmark", primary: true, fill: true) { typing = false; withAnimation(.snappy) { editing = false } }
             } else {
-                PasteButton(payloadType: String.self) { strings in
-                    guard let pasted = strings.first else { return }
-                    Task { @MainActor in withAnimation(.snappy) { text = String(pasted.prefix(200_000)); editing = false } }
-                }
-                .buttonBorderShape(.capsule).tint(Theme.rgb(0x3E4045))
-                MaketButton(title: own ? "Изменить текст" : "Написать", icon: "pencil", primary: false, fill: true) {
-                    withAnimation(.snappy) { editing = true }
-                    typing = true
-                }
+                // Своя кнопка, как «Вставить код»: системная в тёмной теме стояла пустой.
+                MaketButton(title: "Вставить", icon: "doc.on.clipboard", primary: false, fill: true) { paste() }
+                MaketButton(title: own ? "Изменить текст" : "Написать", icon: "pencil", primary: false, fill: true) { write() }
             }
         }
+    }
+
+    private func write() {
+        withAnimation(.snappy) { editing = true }
+        typing = true
+    }
+
+    /// В буфере пусто — открываем лист: на нём написано, что сюда вставляют.
+    private func paste() {
+        guard let pasted = UIPasteboard.general.string, !pasted.isEmpty else { Haptics.warning(); return write() }
+        withAnimation(.snappy) { text = String(pasted.prefix(200_000)) }
     }
 
     // MARK: Что за документ
@@ -586,7 +591,7 @@ struct SupplyPanel: View {
                                  palette: line.party == .client ? .blue : .amber, size: 36)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(line.input.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(CalculationEngine.format(line.input.quantity)) \(line.input.unit) × \(item?.price?.hasPrice == true ? CalculationEngine.money(line.input.unitPrice) : "нет цены".tr)\(Self.expert(item?.price))")
+                    Text("\(CalculationEngine.format(line.input.quantity)) \(line.input.unit) × \(item?.price?.hasPrice == true ? CalculationEngine.unitMoney(line.input.unitPrice) : "нет цены".tr)\(Self.expert(item?.price))")
                         .font(.footnote).foregroundStyle(Theme.muted)
                     Text(line.why.tr).font(.footnote).foregroundStyle(Theme.inkSecondary)
                 }
@@ -610,7 +615,7 @@ struct SupplyPanel: View {
                 GradientIconTile("truck.box.fill", palette: .orange, size: 36)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(CalculationEngine.format(item.quantity)) \(item.unit) × \(item.price?.hasPrice == true ? CalculationEngine.money(item.price?.typical ?? 0) : "нет цены".tr) · \("подрядчик".tr)\(Self.expert(item.price))")
+                    Text("\(CalculationEngine.format(item.quantity)) \(item.unit) × \(item.price?.hasPrice == true ? CalculationEngine.unitMoney(item.price?.typical ?? 0) : "нет цены".tr) · \("подрядчик".tr)\(Self.expert(item.price))")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 8)
@@ -687,13 +692,7 @@ struct ContractRiskView: View {
     }
     /// Проценты и дни в текстах: «0,1» по-русски, «0.1» по-английски; без разделителя тысяч.
     static func number(_ value: Double) -> String {
-        let f = NumberFormatter()
-        f.locale = AppLanguage.isRussian ? Locale(identifier: "ru_RU") : .current
-        f.numberStyle = .decimal
-        f.usesGroupingSeparator = false
-        f.minimumFractionDigits = 0
-        f.maximumFractionDigits = 2
-        return f.string(from: NSNumber(value: value)) ?? ContractSchedule.format(value)
+        NumberText.string(value, min: 0, max: 2, grouping: false, locale: AppLanguage.numbers)
     }
     /// Неустойка в день, %: до 0,1 — по 0,01; дальше крупнее — до 3 % в день.
     static let penaltyRates: [Double] = [0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.15, 0.2, 0.25, 0.3,

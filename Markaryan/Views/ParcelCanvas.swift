@@ -35,6 +35,8 @@ struct ParcelPicture: View {
         Canvas { context, size in
             guard plan.corners.count >= 2, size.width > 20, size.height > 20 else { return }
             let frame = ParcelFrame(plan.polygon, width: size.width, height: size.height, margin: margin)
+            var options = options
+            options.spares = spares
             let items = ParcelDrawing.items(plan, frame, words, options)
             // Расстояния и подпись выбранной постройки важнее остальных имён: места заняты ими.
             var taken = spares ? items.compactMap { item in isMinor(item) ? nil : box(item, context) } : []
@@ -150,13 +152,14 @@ struct ParcelCanvas: View {
         GeometryReader { geo in
             let shown = live
             let frame = ParcelFrame(shown.polygon, width: geo.size.width, height: geo.size.height, margin: 46)
+            let turned = shown.buildings.first { $0.id == selected }, knob = turned.map { rotorSpot($0, frame, geo.size) }
             ZStack {
-                ParcelPicture(plan: shown, options: .init(selected: selected, line: 15), margin: 46)
+                ParcelPicture(plan: shown, options: .init(selected: selected, line: 15, busy: knob.map { [Self.knob($0)] } ?? []), margin: 46)
                     .contentShape(Rectangle())
                     .onTapGesture { withAnimation(.snappy) { selected = nil } }
                 ForEach(shown.corners.indices, id: \.self) { side($0, shown, frame) }
                 ForEach(shown.buildings) { handle($0, frame) }
-                if let building = shown.buildings.first(where: { $0.id == selected }) { rotor(building, frame, geo.size) }
+                if let turned, let knob { rotor(turned, frame, knob) }
             }
             .coordinateSpace(.named(Self.space))
         }
@@ -247,16 +250,40 @@ struct ParcelCanvas: View {
         grabbed = nil
     }
 
-    /// Ручка поворота над постройкой; у края чертежа — под ней.
-    private func rotor(_ building: ParcelBuilding, _ frame: ParcelFrame, _ size: CGSize) -> some View {
+    /// Кружок ручки поворота с серединой в `at`.
+    private static func knob(_ at: CGPoint) -> CGRect { CGRect(x: at.x - 19, y: at.y - 19, width: 38, height: 38) }
+
+    /// Где стоит ручка поворота. Сразу над постройкой — другая (колодец у дома) — чуть дальше, если там свободно. Решаем по тому,
+    /// как постройка стоит, а не вертится: под пальцем ручка не прыгает.
+    private func rotorSpot(_ building: ParcelBuilding, _ frame: ParcelFrame, _ size: CGSize) -> CGPoint {
+        let others = plan.buildings.filter { $0.id != building.id }.map { other in
+            let points = other.footprint.map(frame.screen), xs = points.map(\.x), ys = points.map(\.y)
+            return CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
+        }
+        let still = plan.buildings.first { $0.id == building.id } ?? building
+        let away = [34.0, 58, 82].first { away in
+            let place = Self.knob(rotorSpot(still, frame, size, away: away))
+            return !others.contains { $0.intersects(place) }
+        }
+        return rotorSpot(building, frame, size, away: away ?? 34)
+    }
+
+    /// Над постройкой; у края чертежа — под ней.
+    private func rotorSpot(_ building: ParcelBuilding, _ frame: ParcelFrame, _ size: CGSize, away: Double) -> CGPoint {
         let center = frame.screen(building.center)
-        let reach = building.length / 2 * frame.scale + 34
+        let reach = building.length / 2 * frame.scale + away
         let a = building.angle * .pi / 180
         var at = CGPoint(x: center.x - sin(a) * reach, y: center.y - cos(a) * reach)
         let flipped = at.y < 22 || at.x < 22 || at.x > size.width - 22 || at.y > size.height - 22
         if flipped { at = CGPoint(x: 2 * center.x - at.x, y: 2 * center.y - at.y) }
         at.x = min(max(at.x, 24), max(24, size.width - 24))
         at.y = min(max(at.y, 24), max(24, size.height - 24))
+        return at
+    }
+
+    /// Ручка поворота.
+    private func rotor(_ building: ParcelBuilding, _ frame: ParcelFrame, _ at: CGPoint) -> some View {
+        let center = frame.screen(building.center)
         return Image(systemName: "arrow.triangle.2.circlepath")
             .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(Theme.onBar)

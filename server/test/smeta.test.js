@@ -110,7 +110,7 @@ test('whole job (old apps, no quote): triage, a doubtful sheet read twice, the p
       }
       if (name === 'price_audit') return { flags: [] };
       if (name === 'logistics') return { machines: [{ name: 'Автокран 25 т', unit: 'смена', quantity: 1, trips: 1, basis: 'монтаж перемычек' }], deliveries: [{ name: 'Доставка блоков манипулятором', unit: 'рейс', quantity: 1.2, basis: '31 м³ блоков' }], crewTools: ['вибратор'] };
-      if (name === 'audit') return { verdict: 'Не хватает перемычек', issues: [{ severity: 'warning', text: 'Нет перемычек' }], additions: [{ section: 'Стены', name: 'Монтаж перемычек', unit: 'шт', quantity: 6, basis: 'проёмы АР‑5' }] };
+      if (name === 'audit') return { verdict: 'Не хватает перемычек', issues: [{ severity: 'warning', text: 'Нет перемычек' }], additions: [{ kind: 'work', section: 'Стены', name: 'Монтаж перемычек', unit: 'шт', quantity: 6, basis: 'проёмы АР‑5' }, { kind: 'material', section: 'Стены', name: 'Пескобетон', unit: 'мешок', quantity: 12 }] };
       throw new Error(name);
     },
     prices: async ({ items }) => ({ items: items.map((it) => (it.kind === 'work' ? { typical: 1000, low: 800, high: 1500 } : { typical: 7000, low: 6500, high: 8000 })) }),
@@ -246,4 +246,33 @@ test('totals: delivery as a percent only when chosen; trips otherwise', async ()
   assert.equal(totals(sections, { deliveryMode: 'lines', deliveryPct: 0, contingencyPct: 0 }, extra).typical.delivery, 12_000);
   assert.equal(totals(sections, { deliveryMode: 'percent', deliveryPct: 5, contingencyPct: 0 }, { machines: p(30_000), delivery: p(0) }).typical.delivery, 10_000);
   assert.equal(totals(sections, { deliveryMode: 'lines', contingencyPct: 0 }, extra).typical.machines, 30_000);
+});
+
+test('поиск цен или нормы не ответили ни разу — смета останавливается, а не выдаётся с пустыми строками', async () => {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smeta-silent-'));
+  const smeta = await import('../src/smeta.js');
+  let noNorms = true;
+  smeta.setAgents({
+    json: async ({ name, messages }) => {
+      if (name === 'vor') return { items: [{ section: 'Полы', name: 'Стяжка', unit: 'м²', quantity: 20, how: 'table', confidence: 'high' }] };
+      if (name === 'vor_patch') return {};
+      if (name === 'norms' && !noNorms) return { works: [...messages[0].text.matchAll(/"id":"([^"]+)"/g)].map((m) => ({ id: m[1], laborName: 'Стяжка', materials: [], machines: [] })) };
+      throw new Error('занят');
+    },
+    prices: async () => { throw new Error('занят'); },
+  });
+  const run = async () => {
+    const job = { id: 'silent', status: 'running' };
+    await smeta.run(job, smeta.cleanInput({ city: 'Сочи', text: 'Стяжка\t20\tм²' }));
+    return job;
+  };
+  const first = await run();
+  assert.equal(first.status, 'failed');
+  assert.match(first.error, /без материалов/);
+  noNorms = false;
+  const second = await run();
+  assert.equal(second.status, 'failed');
+  assert.match(second.error, /Объёмы сохранены/);
+  smeta.setAgents();
 });

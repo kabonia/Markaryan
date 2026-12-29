@@ -27,4 +27,10 @@ struct WallTiling: Equatable {
         }
         return WallTiling(width: size.0, height: size.1, upTo: plan.ceilingHeight)
     }
+
+    /// Сколько плиток на стены комнаты, без запаса: проёмы — как в смете, только там, где есть облицовка.
+    func count(_ plan: FloorPlan, joint: Double = 0.002) -> Int {
+        let area = RoomMaterials.wallTiles(plan, tile: TileSize(width: width, length: height), joint: joint, height: upTo).reduce(0) { $0 + $1.area }
+        return Int((area / (width * height) - 1e-9).rounded(.up))
+    }
 }

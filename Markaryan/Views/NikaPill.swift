@@ -11,6 +11,8 @@ struct NikaStageView: View {
     let field: NikaPlacement.Field
     /// Насколько наша клавиатура закрывает окно снизу.
     let keyboard: CGFloat
+    /// Где встанет плашка — сразу, пока она ещё едет: слова страницы поднимаются над ней одним движением. nil — Ника не плашкой.
+    var stands: (CGRect?) -> Void = { _ in }
     @ObservedObject private var model = VoiceAssistantModel.shared
     @AppStorage(NikaFloatingOrb.onLeftKey) private var onLeft = false
     @AppStorage(NikaFloatingOrb.yKey) private var storedY: Double = -1
@@ -58,6 +60,10 @@ struct NikaStageView: View {
         .animation(.easeInOut(duration: 0.2), value: model.stage.visible)
         .accessibilityAction(.magicTap) { model.magicTap() }
         .onChange(of: size) { _, now in resized(now) }
+        .onChange(of: model.stage.visible && size == .pill ? box : nil, initial: true) { _, now in stands(now) }
+        // Плашку подняли рукой — её место не меняется, а кнопки страницы под ней другие.
+        .onChange(of: field) { _, _ in stands(model.stage.visible && size == .pill ? box : nil) }
+        .onDisappear { stands(nil) }
         .onChange(of: pillHeight, initial: true) { _, now in room(now) }
     }
 
@@ -116,7 +122,7 @@ struct NikaStageView: View {
                     .frame(width: box.width)
                     .transition(Self.words)
             } else {
-                NikaFit(height: $pillHeight, limit: max(box.height, pillHeight)) { NikaPill(space: space) }
+                NikaFit(height: $pillHeight, limit: box.height) { NikaPill(space: space) }
                     .frame(width: box.width)
                     .transition(Self.words)
             }
@@ -228,7 +234,7 @@ private struct NikaPill: View {
     var body: some View {
         let line = model.line, buttons = line.buttons
         VStack(spacing: 0) {
-            if type.isAccessibilitySize {
+            if type.isBig {
                 body(line).padding(.vertical, 12)
                 HStack(spacing: 10) { mic; cross }.frame(height: NikaPlacement.pill)
             } else {
@@ -242,6 +248,7 @@ private struct NikaPill: View {
                 .frame(minHeight: NikaPlacement.pill)
             }
             if !buttons.isEmpty {
+                if model.stage.ask == nil { NikaMadeList().padding(.horizontal, 14).padding(.bottom, 10) }
                 NikaAnswers(buttons: buttons, state: model.stage.ask?.state)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 12)
@@ -251,7 +258,7 @@ private struct NikaPill: View {
 
     /// Тело: шар и слова. Касание — развернуть.
     private func body(_ line: NikaCall.Line) -> some View {
-        let words = line.text { $0.tr }, big = type.isAccessibilitySize
+        let words = line.text { $0.tr }, big = type.isBig
         // Вопрос о деньгах и удалении и готовое дело («Записала 20 000 ₽») видны целиком, остальное — одной строкой.
         let whole = model.stage.ask != nil || !line.buttons.isEmpty
         return HStack(spacing: 10) {
@@ -298,15 +305,17 @@ private struct NikaPill: View {
 
     private var mic: some View {
         let on = model.stage.micOn
+        // В плашке уже есть жёлтая кнопка — микрофон светлым.
+        let bright = on && !model.line.buttons.contains(where: NikaAnswers.isMain)
         return Button {
             Haptics.tap()
             model.send(.mic)
         } label: {
             Image(systemName: on ? "mic.fill" : "mic.slash.fill")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(on ? Theme.onAccent : Theme.onHero)
+                .foregroundStyle(bright ? Theme.onAccent : Theme.onHero)
                 .frame(width: 48, height: 48)
-                .background(on ? Theme.fill : Theme.onHero.opacity(0.12), in: Circle())
+                .background(bright ? Theme.fill : Theme.onHero.opacity(0.12), in: Circle())
                 .frame(width: 48, height: NikaPlacement.pill)
                 .contentShape(Rectangle())
         }
@@ -378,6 +387,7 @@ struct NikaPanel: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 2)
                 .accessibilityHidden(true)
+            if model.stage.ask == nil { NikaMadeList().padding(.top, 10) }
             if !line.buttons.isEmpty {
                 NikaAnswers(buttons: line.buttons, state: model.stage.ask?.state).padding(.top, 14)
             } else if hints {
@@ -392,7 +402,7 @@ struct NikaPanel: View {
 
     /// Новичку — три примера: в первых трёх разговорах, пока он не заговорил. На самом крупном шрифте места им нет.
     private var hints: Bool {
-        calls <= NikaCall.hintedCalls && model.history.isEmpty && model.transcript.isEmpty && !type.isAccessibilitySize && model.stage.busy != .hearing
+        calls <= NikaCall.hintedCalls && model.history.isEmpty && model.transcript.isEmpty && !type.isBig && model.stage.busy != .hearing
     }
 
     private var examples: some View {
@@ -415,7 +425,8 @@ struct NikaPanel: View {
     static let starters = ["Открой приёмку", "Напомни завтра в 9 позвонить плиточнику", "Потратил 20 тысяч на плитку"]
 
     private var controls: some View {
-        let fold = control("Свернуть", "chevron.down", ink: Theme.onAccent, fill: Theme.fill) { model.send(.fold) }
+        // Панель бывает только на iPad, рядом с экраном: жёлтая кнопка там своя.
+        let fold = control("Свернуть", "chevron.down", ink: Theme.onHero, fill: Theme.onHero.opacity(0.12)) { model.send(.fold) }
         let chat = control("Чат", "bubble.left.fill", ink: Theme.onHero, fill: Theme.onHero.opacity(0.12)) { model.send(.chat) }
         let end = control("Завершить", "phone.down.fill", ink: .white, fill: Theme.Day.danger) { model.send(.close) }
         return ViewThatFits(in: .horizontal) {
@@ -469,14 +480,16 @@ struct NikaAnswers: View {
 
     private enum Kind { case main, danger, quiet }
 
-    private func kind(_ button: NikaCall.Button) -> Kind {
+    static func isMain(_ button: NikaCall.Button) -> Bool {
         switch button {
-        case .yes:
-            if case .erase? = state { return .danger }
-            return .main
-        case .topUp, .turnOnAI, .again, .allowMic, .read: return .main
-        default: return .quiet
+        case .yes, .topUp, .turnOnAI, .again, .allowMic, .read: return true
+        default: return false
         }
+    }
+
+    private func kind(_ button: NikaCall.Button) -> Kind {
+        if case .yes = button, case .erase? = state { return .danger }
+        return Self.isMain(button) ? .main : .quiet
     }
 
     private func face(_ button: NikaCall.Button, wide: Bool) -> some View {
@@ -498,6 +511,51 @@ struct NikaAnswers: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
+    }
+}
+
+// MARK: - Сделано несколько дел
+
+/// Каждое дело — строкой со своим «Отменить»: одна просьба могла поставить работу, список покупок и задачу.
+struct NikaMadeList: View {
+    /// Светлый лист переписки, а не графит.
+    var onSheet = false
+    @ObservedObject private var model = VoiceAssistantModel.shared
+    @State private var letters: [PersonLetter] = []
+    @State private var telling = false
+
+    var body: some View {
+        if !model.made.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(model.made) { row($0) }
+                if !model.madeLetters.isEmpty {
+                    MaketButton(title: "Отправить каждому", icon: "paperplane", fill: true) { letters = model.madeLetters; telling = true }.padding(.top, 6)
+                }
+            }
+            .sheet(isPresented: $telling) { LettersSheet(title: "Каждому своё", note: "Сообщения готовы: выберите, куда отправить", letters: letters) }
+        }
+    }
+
+    private func row(_ deed: VoiceAssistantModel.MadeDeed) -> some View {
+        let ink = onSheet ? Theme.ink : Theme.onHero, quiet = onSheet ? Theme.muted : Theme.onHeroMuted
+        return HStack(spacing: 10) {
+            Image(systemName: deed.undone ? "arrow.uturn.backward" : "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(deed.undone ? quiet : onSheet ? Theme.accent : Theme.fill)
+                .frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: deed.title).font(.subheadline.weight(.semibold)).foregroundStyle(deed.undone ? quiet : ink).strikethrough(deed.undone).lineLimit(2)
+                if !deed.detail.isEmpty { Text(verbatim: deed.detail).font(.footnote).foregroundStyle(quiet).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if model.canUndo(deed) {
+                Button { model.undoMade(deed.id) } label: {
+                    Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(onSheet ? Theme.accent : Theme.fill).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: "Отменить".tr + ": " + deed.title))
+            }
+        }
+        .frame(minHeight: 44)
     }
 }
 

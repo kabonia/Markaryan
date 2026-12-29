@@ -310,6 +310,12 @@ put("RoomLooks/\(bath.uuidString).jpg", "warm", at: t1 + 90_000)
 let dressed = FilesLibrary.scan(input, mark: mark)
 check(dressed.first { $0.key == chosen }.map { $0.room == bath && $0.objects.contains(flat) && $0.copies.contains { $0.data == .roomLook } } == true, "the design belongs to the room now")
 check(!dressed.contains { $0.data == .roomLook && $0.key == bath.uuidString }, "and the picture is shown once")
+// Рендер отделки лежит своим файлом: удалили его — вид комнаты на месте.
+put("RoomLooks/\(bath.uuidString)-finish.jpg", "tiles", at: t3 + 2)
+let finish = FilesLibrary.scan(input, mark: mark).first { $0.key == bath.uuidString + "-finish" }
+check(finish?.data == .roomLook && finish?.room == bath, "the finish render is its own picture")
+if let finish { FilesLibrary.delete(finish, title: "Ванная") }
+check(!exists("RoomLooks/\(bath.uuidString)-finish.jpg") && exists("RoomLooks/\(bath.uuidString).jpg"), "and it is deleted without the look")
 
 // MARK: Дата снимка из его данных
 

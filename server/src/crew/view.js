@@ -64,8 +64,10 @@ export function crewView(S, T, base, today, pending) {
   }
   function waits(item) { return item.state === 'todo' || item.state === 'back'; }
   function job(item) {
+    var shoot = waits(item) ? T.doneShoot : T.done;
     var late = due(item.to, item.toText, waits(item)), when = late || esc(item.when) || (item.toText ? fill(T.until, item.toText) : '');
-    return '<div class="card"><h3>' + esc(item.title) + '</h3><p class="sub">' + dots([esc(item.place), when]) + '</p>' + actions(item, 'done', T.done, T.redo) + '</div>';
+    return '<div class="card">' + (item.photo ? image('i', item.photo, T.before, 'shot') : '') + '<h3>' + esc(item.title) + '</h3><p class="sub">' + dots([esc(item.place), when]) + '</p>'
+      + (item.size ? '<p class="text">' + esc(item.size) + '</p>' : '') + actions(item, 'done', shoot, T.redo) + '</div>';
   }
   function fix(item) {
     var late = due(item.due, item.dueText, waits(item));
@@ -112,9 +114,20 @@ export function crewView(S, T, base, today, pending) {
     return '<details class="card sizes" data-key="sizes"><summary>' + icon('ruler') + '<span>' + esc(T.sizes) + '</span></summary>' + out + '</details>';
   }
 
+  /** Сегодня: идёт в эти дни, срок прошёл или вернули. Без дат — тоже сейчас. */
+  function now(item) { return item.state === 'back' || item.state === 'sent' || !(item.from || item.to) || (item.from || item.to) <= today; }
+  function part(list, wanted) { var out = [], i; for (i = 0; i < list.length; i += 1) if (now(list[i]) === wanted) out.push(list[i]); return out; }
+  /** Сначала — что сделать сегодня, остальное — ниже. Сегодня ничего нет — просто «Ваши работы». */
+  function works(list) {
+    var first = part(list, true), rest = part(list, false);
+    if (!first.length || !rest.length) return '<h2>' + esc(first.length ? T.todayJobs : T.works) + '</h2>' + folded(cards(list, job), 5, 'jobs');
+    return '<h2>' + esc(T.todayJobs) + '<b class="count">' + first.length + '</b></h2>' + folded(cards(first, job), 5, 'jobs') + '<h2>' + esc(T.nextJobs) + '</h2>' + folded(cards(rest, job), 3, 'jobs-next');
+  }
+
   var html = '', jobs = open(S.jobs), fixes = open(S.fixes), left = 0, i, row = '';
   for (i = 0; i < fixes.length; i += 1) if (fixes[i].state !== 'sent') left += 1;
-  html += '<section><h2>' + esc(T.works) + '</h2>' + (jobs.length ? folded(cards(jobs, job), 5, 'jobs') : (S.jobs.length ? '' : '<div class="card"><p class="text">' + esc(T.worksNone) + '</p></div>'))
+  if (S.notice) html += '<div class="card due"><div class="state wait">' + icon('alert') + '<p><b>' + br(S.notice) + '</b></p></div></div>';
+  html += '<section>' + (jobs.length ? works(jobs) : '<h2>' + esc(T.works) + '</h2>' + (S.jobs.length ? '' : '<div class="card"><p class="text">' + esc(T.worksNone) + '</p></div>'))
     + accepted(finished(S.jobs), 'jobs-done') + '</section>';
   if (S.fixes.length) {
     html += '<section><h2>' + esc(T.fixes) + (left ? '<b class="count">' + left + '</b>' : '') + '</h2>' + folded(cards(fixes, fix), 6, 'fixes') + accepted(finished(S.fixes), 'fixes-done') + '</section>';

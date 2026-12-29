@@ -133,6 +133,7 @@ extension ProStudioController {
 @MainActor
 extension TwinSceneController {
     func showNorth(_ on: Bool) {
+        honestShade = on
         if compass.isHidden == on { compass.isHidden = !on }
         guard on, let label = compass.childNodes.first(where: { $0.geometry is SCNText }), let text = label.geometry as? SCNText else { return }
         text.string = "Север".tr

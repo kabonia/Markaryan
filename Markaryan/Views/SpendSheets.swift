@@ -72,7 +72,7 @@ struct SpendForm: View {
         _sum = State(initialValue: isRest ? "" : MoneyText.field(abs(record?.amount ?? 0)))
         _what = State(initialValue: record?.what ?? "")
         _payee = State(initialValue: record?.payee ?? payee)
-        _payer = State(initialValue: record?.payer ?? "")
+        _payer = State(initialValue: record.map { $0.payer == MemberName.answer ? "" : $0.payer } ?? "")
         _date = State(initialValue: line == nil || isRest ? Date() : record?.date)
         _article = State(initialValue: article)
     }
@@ -119,7 +119,7 @@ struct SpendForm: View {
         } message: {
             Text("Её сумма уйдёт из «Потрачено».")
         }
-        .fullScreenCover(isPresented: $attaching, onDismiss: { if stillThere == nil { dismiss() } }) {
+        .fullScreenCover(isPresented: $attaching, onDismiss: attached) {
             if let line { NavigationStack { ReceiptScreen(attach: line.record.purchaseID) } }
         }
     }
@@ -206,6 +206,16 @@ struct SpendForm: View {
     /// Запись, как она лежит сейчас: чек могли приложить или удалить, пока окно открыто.
     private var stillThere: SpendRecord? { line.flatMap { line in line.origin == .record ? store.ledger.spend(line.record.id) : line.record } }
 
+    /// Приложили чек: сумма, день и магазин теперь с него — «Сохранить» не должно вернуть прежние.
+    private func attached() {
+        guard let old = line?.record, let now = stillThere else { return dismiss() }
+        guard now.receiptID != old.receiptID else { return }
+        sum = MoneyText.field(abs(now.amount))
+        date = now.date
+        if what == old.what { what = now.what }
+        if payee == old.payee { payee = now.payee }
+    }
+
     @ViewBuilder private var receipt: some View {
         if let id = stillThere?.receiptID, let found = store.ledger.receipt(id) {
             NavigationLink { ReceiptPage(id: id) } label: {
@@ -240,14 +250,15 @@ struct SpendForm: View {
         let text = what.trimmingCharacters(in: .whitespacesAndNewlines), who = payee.trimmingCharacters(in: .whitespacesAndNewlines)
         if let line, !isRest {
             var record = stillThere ?? line.record
+            let was = record.amount
             record.itemID = article
             record.amount = isRefund ? -amount : amount
             record.what = text
             record.payee = who
-            record.payer = payer
+            record.payer = store.payerName(payer)
             record.date = date
             // Сумму вписали руками: цены в списке закупки её больше не двигают.
-            if abs(record.amount - line.record.amount) >= 0.01, record.source == .shopping { record.source = .manual }
+            if abs(record.amount - was) >= 0.01, record.source == .shopping { record.source = .manual }
             store.changeMoney(undo: "Трата изменена") { $0.save(line, as: record) }
         } else {
             var record = SpendRecord(itemID: article, amount: amount, date: date, what: text, payee: who)

@@ -48,33 +48,131 @@ extension RoomSizesRecord {
     /// Бесплатный вариант дизайна в том виде, который человек уже выбрал: по нему сразу есть сумма. nil — вида не выбирали.
     func proposal(for plan: FloorPlan) -> DesignProposal? {
         guard let wish, !wish.isEmpty else { return nil }
-        let style = DesignStyle.all.first { $0.title == wish.style }
-        let named = wish.style.isEmpty ? "Современный" : wish.style
-        guard var made = OfflineDesigner.propose(plan: plan, style: named, purpose: name, wishes: wish.wishes) else { return nil }
-        if let style {
-            made.palette = style.palette
-            if let wall = style.palette.first { made.walls.color = wall }
-            if style.palette.count > 1 { made.floor.color = style.palette[1] }
-            made.renderPromptEnglish = style.english
-        }
-        func rename(_ place: String, _ title: String) {
-            for index in made.materials.indices where made.materials[index].where == place { made.materials[index].name = title }
-        }
-        if !wish.wall.isEmpty {
-            let paint = "Краска: " + wish.wall.lowercased()
-            made.walls = DesignFinish()
-            made.walls.material = paint
-            made.walls.color = wish.wallColor
-            made.walls.english = "smooth matte painted walls, colour " + wish.wallColor
-            rename("Стены", paint)
-        }
-        if !wish.floor.isEmpty {
-            made.floor.material = wish.floor
-            made.floor.details = ""
-            rename("Пол", wish.floor)
-        }
-        return made
+        return wish.design(for: plan, purpose: name)
     }
+
+    // MARK: Насколько верить размерам
+
+    enum Side: String, CaseIterable, Identifiable {
+        case length, width, height
+        var id: String { rawValue }
+        /// Русский ключ.
+        var title: String { self == .length ? "Длина" : self == .width ? "Ширина" : "Высота" }
+        /// Какой бывает у комнаты, м.
+        var range: ClosedRange<Double> { self == .height ? 1.8...8 : 0.8...50 }
+    }
+
+    func text(_ side: Side) -> String { side == .length ? length : side == .width ? width : height }
+    func metres(_ side: Side) -> Double { metres(text(side)) }
+
+    private mutating func set(_ side: Side, _ value: Double) {
+        let text = CalculationEngine.inputText((value * 100).rounded() / 100)
+        switch side {
+        case .length: length = text
+        case .width: width = text
+        case .height: height = text
+        }
+    }
+
+    func isChecked(_ side: Side) -> Bool { checked.contains(side.rawValue) }
+
+    /// На сколько мог ошибиться снимок, м: что честно сказал ИИ, а промолчал — по его уверенности. Масштаб поправили по измеренной
+    /// стороне или по мерке — остальные стали вдвое точнее. Измеренное самим человеком не ошибается.
+    func spread(_ side: Side) -> Double {
+        guard !isChecked(side) else { return 0 }
+        let value = metres(side)
+        let index = side == .length ? 0 : side == .width ? 1 : 2
+        let word = (reading?.confidence ?? "").lowercased()
+        let share = word.hasPrefix("выс") ? 0.05 : word.hasPrefix("низ") ? 0.12 : 0.08
+        var out = reading?.spread?[index] ?? value * share
+        // Ноль и доли сантиметра по фото не бывают, что бы ИИ ни ответил.
+        out = max(out, value * 0.015)
+        if tape != nil || yardSize != nil { out /= 2 }
+        return out
+    }
+
+    /// Точнее 3 % — можно строить план; грубее — проверить рулеткой.
+    func isSure(_ side: Side) -> Bool { metres(side) > 0 && spread(side) <= metres(side) * 0.03 + 1e-9 }
+
+    /// Что измерить в первую очередь: самый ненадёжный размер. nil — всё достаточно точно.
+    var weakest: Side? {
+        Side.allCases.filter { metres($0) > 0 && !isSure($0) }.max { spread($0) / metres($0) < spread($1) / metres($1) }
+    }
+
+    /// Измерили рулеткой. Снимок ошибается масштабом — сразу во всём, поэтому первая измеренная сторона поправляет и остальные (пока она
+    /// одна, исправленная опечатка поправит их заново); дальше каждая — только себя. Разошлось больше чем на треть — это ошибка не
+    /// масштаба: меняем одну сторону, масштаб ждёт следующей. false — такого размера у комнаты не бывает.
+    @discardableResult mutating func measured(_ side: Side, _ value: Double) -> Bool {
+        guard side.range.contains(value) else { return false }
+        if tape == nil || checked == [side.rawValue] {
+            // Сторона по снимку — такой она была бы без рулетки.
+            let seen = (side == .length ? reading?.length : side == .width ? reading?.width : reading?.height) ?? 0
+            let shot = (isChecked(side) ? seen * scale : metres(side)) / (tape ?? 1), want = shot > 0 ? value / shot : 0
+            let next = (0.7...1.4).contains(want) ? want : nil
+            if next != nil || tape != nil { rescale((next ?? 1) / (tape ?? 1), except: side) }
+            tape = next
+        }
+        set(side, value)
+        if !isChecked(side) { checked.append(side.rawValue) }
+        return true
+    }
+
+    /// «У меня дверь 2,10»: мерка другого размера — всё, что по ней мерили, меняется вместе с ней. Масштаб уже поправила рулетка —
+    /// второй раз его не трогаем. false — такой мерки не бывает.
+    @discardableResult mutating func measuredYard(_ value: Double) -> Bool {
+        guard let yard = reading?.yard, (0.05...4).contains(value) else { return false }
+        if tape == nil {
+            let factor = value / (yardSize ?? yard.metres)
+            guard (0.2...5).contains(factor) else { return false }
+            rescale(factor, except: nil)
+        }
+        yardSize = value
+        return true
+    }
+
+    private mutating func rescale(_ factor: Double, except own: Side?) {
+        for side in Side.allCases where side != own && !isChecked(side) && metres(side) > 0 { set(side, metres(side) * factor) }
+        if let placed = openings {
+            openings = placed.map { item in
+                var out = item
+                (out.offset, out.width, out.height, out.sill) = (item.offset * factor, item.width * factor, item.height * factor, item.sill * factor)
+                return out
+            }
+        } else {
+            let seen = reading?.openings
+            reading?.openings = seen?.map { item in
+                var out = item
+                (out.offset, out.width, out.height, out.sill) = (item.offset.map { $0 * factor }, item.width.map { $0 * factor }, item.height.map { $0 * factor }, item.sill.map { $0 * factor })
+                return out
+            }
+        }
+        scale *= factor
+    }
+
+    // MARK: Размеры на снимке
+
+    /// Число у линии снимка: стороны — какие сейчас в полях, остальное — с поправкой масштаба.
+    func value(_ mark: SizeMark) -> Double {
+        switch mark.what {
+        case .length: return metres(.length)
+        case .width: return metres(.width)
+        case .height: return metres(.height)
+        case .window, .door, .other: return mark.metres * scale
+        }
+    }
+
+    /// Сторона, которой верить так же, как этой линии; окну и двери — как самой ненадёжной стороне.
+    func isSure(_ mark: SizeMark) -> Bool {
+        switch mark.what {
+        case .length: return isSure(.length)
+        case .width: return isSure(.width)
+        case .height: return isSure(.height)
+        case .window, .door, .other: return weakest == nil
+        }
+    }
+
+    /// Линии этого снимка; длину и ширину без числа не показываем.
+    func marks(photo: Int) -> [SizeMark] { (reading?.marks ?? []).prefix(8).filter { $0.photo == photo && value($0) > 0.05 } }
 
     // MARK: Проёмы, которые увидел ИИ
 
@@ -151,6 +249,74 @@ extension RoomSizesRecord {
     }
 }
 
+// MARK: - Выбранный вид — в комнату
+
+extension RoomWish {
+    /// Комната в этом виде: отделка из примерки ложится в выбранный вариант, стиль — новым вариантом. nil — комната уже такая.
+    func wear(_ plan: FloorPlan) -> FloorPlan? {
+        guard !isEmpty else { return nil }
+        var room = plan
+        if style.isEmpty, var chosen = room.chosenProposal {
+            dress(&chosen)
+            chosen.editedAt = Date()
+            room.proposals[room.proposals.count - 1] = chosen
+        } else if let made = design(for: plan) {
+            room.proposals.append(made)
+        }
+        func look(_ design: DesignProposal?) -> [String] {
+            design.map { [style.isEmpty ? "" : $0.style, $0.walls.material, $0.walls.color, $0.walls.pattern, $0.floor.material, $0.floor.pattern, $0.ceiling.color] } ?? []
+        }
+        return look(room.chosenProposal) == look(plan.chosenProposal) ? nil : room
+    }
+
+    /// Бесплатный вариант встроенного дизайнера в этом виде.
+    func design(for plan: FloorPlan, purpose: String = "") -> DesignProposal? {
+        guard var made = OfflineDesigner.propose(plan: plan, style: style.isEmpty ? "Современный" : style, purpose: purpose, wishes: wishes) else { return nil }
+        if let known = DesignStyle.all.first(where: { $0.title == style }) {
+            made.palette = known.palette
+            if let wall = known.palette.first { made.walls.color = wall }
+            if known.palette.count > 1 { made.floor.color = known.palette[1] }
+            made.renderPromptEnglish = known.english
+        }
+        dress(&made)
+        return made
+    }
+
+    /// Стены, пол и потолок варианта — такие: название, цвет, рисунок для сметы и 3D, описание для картинок ИИ.
+    private func dress(_ design: inout DesignProposal) {
+        // Чего человек не назвал — из каталога, а нет и там — как было.
+        func put(_ path: WritableKeyPath<DesignProposal, DesignFinish>, _ place: String, _ name: String, _ color: String = "", pattern: String = "", english: String? = nil) {
+            let old = design[keyPath: path], known = pattern.isEmpty ? nil : Self.known(pattern, floor: place == "Пол")
+            var finish = DesignFinish()
+            finish.material = name.isEmpty ? known?.name ?? old.material : name
+            finish.color = color.isEmpty ? known?.hex ?? old.color : color
+            finish.english = english ?? known?.english ?? old.english
+            finish.pattern = pattern
+            design[keyPath: path] = finish
+            for index in design.materials.indices where design.materials[index].where == place { design.materials[index].name = finish.material }
+        }
+        if !wallPattern.isEmpty {
+            put(\.walls, "Стены", wall, wallColor, pattern: wallPattern)
+        } else if !wall.isEmpty {
+            put(\.walls, "Стены", "Краска: " + wall.lowercased(), wallColor, english: "smooth matte painted walls, colour " + wallColor)
+        }
+        if !floor.isEmpty || !floorPattern.isEmpty { put(\.floor, "Пол", floor, pattern: floorPattern) }
+        if !ceiling.isEmpty { put(\.ceiling, "Потолок", "Потолок: " + ceiling, ceilingColor, english: "smooth matte ceiling in \(ceilingColor) colour") }
+    }
+
+    /// Отделка из каталога или из «Моих материалов».
+    private static func known(_ pattern: String, floor: Bool) -> (name: String, hex: String, english: String)? {
+        #if canImport(UIKit)
+        guard floor else { return WallFinishCatalog.finish(pattern).map { ($0.name, $0.hex, $0.english) } }
+        if let own = UserMaterialFiles.material(pattern) { return (own.name, UserMaterialFiles.averageHex(pattern), "custom floor finish from a product photo (\(own.sizeText))") }
+        guard let item = FinishCatalog.floors.first(where: { $0.id == pattern }), let look = FinishNames.floors[pattern] else { return nil }
+        return (item.name, look.hex, look.english)
+        #else
+        return nil
+        #endif
+    }
+}
+
 #if canImport(UIKit)
 extension PhotoSizes {
     /// «Создать комнату»: план с окнами и дверями — в открытый объект, картинка «после» и вариант дизайна — к нему; запись
@@ -166,6 +332,10 @@ extension PhotoSizes {
         }
         // Размеры — оценка по фото: комната ждёт проверки рулеткой.
         plan = plan.measured(.photo)
+        // Длину или ширину человек измерил сам: эти стены уже сверены.
+        for (side, wall) in [(RoomSizesRecord.Side.length, 0), (.width, 1)] where record.isChecked(side) {
+            plan.measure?.checks.append(RoomMeasure.Check(wall: wall, length: record.metres(side), date: Date()))
+        }
         store.floorPlans.append(plan)
         store.track("photo_room_created")
         finish(id)

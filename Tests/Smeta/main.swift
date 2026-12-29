@@ -125,11 +125,22 @@ check(!demolition.contains("Нет гидроизоляции в мокрой з
       "только демонтаж: без гидроизоляции и затирки, вывоз отходов — это вывоз мусора: \(demolition)")
 check(checkTexts([EstimateCheckWork(section: "Плиточные работы", name: "Укладка плитки в санузле", unit: "м²", quantity: 12, hasPrice: true)])
       .contains("Нет гидроизоляции в мокрой зоне"), "«в санузле» — мокрая зона")
+let slab = EstimateCheckWork(section: "Фундамент", name: "Гидроизоляция фундамента", unit: "м²", quantity: 60, hasPrice: true)
+let bath = EstimateCheckWork(section: "Плиточные работы", name: "Укладка плитки в санузле", unit: "м²", quantity: 12, hasPrice: true)
+check(checkTexts([slab, bath]).contains("Нет гидроизоляции в мокрой зоне"), "гидроизоляция фундамента санузел не защищает")
+check(!checkTexts([slab, bath, EstimateCheckWork(section: "Санузел", name: "Обмазочная гидроизоляция пола", unit: "м²", quantity: 6, hasPrice: true)])
+      .contains("Нет гидроизоляции в мокрой зоне"), "своя гидроизоляция у санузла есть")
 check(!checkTexts([EstimateCheckWork(section: "Кухня", name: "Укладка плитки на фартук", unit: "м²", quantity: 3, hasPrice: true)])
       .contains("Нет гидроизоляции в мокрой зоне"), "фартук на кухне — не мокрая зона")
 check(!checkTexts([EstimateCheckWork(section: "Пол", name: "Устройство песчаной подушки", unit: "м³", quantity: 3, hasPrice: true),
                    EstimateCheckWork(section: "Крыльцо", name: "Укладка плитки", unit: "м²", quantity: 4, hasPrice: true)])
       .contains("Нет гидроизоляции в мокрой зоне"), "«подушка» — не душ")
+let canopy = checkTexts([EstimateCheckWork(section: "Металлокаркас", name: "Грунтовка и окраска металлоконструкций", unit: "м²", quantity: 19, hasPrice: true),
+                         EstimateCheckWork(section: "Техника и доставка", name: "Доставка «газелью»", unit: "рейс", quantity: 1, hasPrice: true),
+                         EstimateCheckWork(section: "Техника и доставка", name: "Доставка «газелью»", unit: "рейс", quantity: 1, hasPrice: true)])
+check(!canopy.contains("Покраска без шпаклёвки") && !canopy.contains { $0.hasPrefix("Возможный дубль") }, "навес: металл не шпаклюют, два рейса — не дубль: \(canopy)")
+check(checkTexts([EstimateCheckWork(section: "Комната", name: "Покраска стен", unit: "м²", quantity: 30, hasPrice: true)]).contains("Покраска без шпаклёвки"),
+      "стены под покраску шпаклюют")
 let linear = checkTexts([EstimateCheckWork(section: "Комната", name: "Покраска труб", unit: "м", quantity: 10, hasPrice: true),
                          EstimateCheckWork(section: "Комната", name: "Окраска радиаторов", unit: "шт", quantity: 3, hasPrice: true),
                          EstimateCheckWork(section: "Комната", name: "Штукатурка откосов", unit: "м", quantity: 6, hasPrice: true)])
@@ -407,5 +418,54 @@ again.save(draft, data: bytes)
 settle { DocDraftStore.load(newDraft) != nil }
 check(DocDraftStore.load(newDraft) == draft, "и дальше пишется как обычно")
 try? FileManager.default.removeItem(at: base)
+
+// «Сначала спросит»: два вопроса с готовыми ответами. ИИ не спросил — спрашиваем чьи материалы и что считать; о сказанном не спрашиваем.
+let asksNone = DocAsk.list(questions: [], answers: [], wish: "")
+check(asksNone.map(\.question) == ["Чьи материалы?", "Что считаем?"], "свои два вопроса: \(asksNone.map(\.question))")
+check(DocAsk.list(questions: [], answers: [], wish: "Посчитай только материалы").isEmpty, "сказал сам — не спрашиваем")
+for wish in ["Посчитай всё", "Price everything", "Calcula todo", "全部都算"] {
+    check(DocAsk.list(questions: [], answers: [], wish: wish).map(\.question) == ["Чьи материалы?"], "«\(wish)»: что считать, уже сказано")
+}
+for wish in ["Только материалы", "Materials only", "Solo materiales", "只算材料", "Только работы", "Labor only", "Solo mano de obra", "只算人工"] {
+    check(DocAsk.list(questions: [], answers: [], wish: wish).isEmpty, "«\(wish)»: спрашивать не о чем")
+}
+let asksServer = DocAsk.list(questions: ["Какого класса отделка?"], answers: [["Простая", "Дорогая"]], wish: "")
+check(asksServer.count == 2 && asksServer[0].answers.map(\.title) == ["Простая", "Дорогая"] && asksServer[1].question == "Чьи материалы?", "вопрос ИИ — первым")
+let asksOld = DocAsk.list(questions: ["Есть ли лифт?", "Чьи материалы?"], answers: [], wish: "")
+check(asksOld.count == 2 && asksOld.allSatisfy { $0.answers.isEmpty } && DocAsk.isDone(asksOld, [:]), "прежний сервер: ответов нет — отвечают голосом")
+check(!DocAsk.isDone(asksNone, ["Чьи материалы?": 0]) && DocAsk.isDone(asksNone, ["Чьи материалы?": 0, "Что считаем?": 1]), "ответили на все")
+check(DocAsk.words(asksNone, ["Чьи материалы?": 0, "Что считаем?": 1], tr: { $0 }) == "Материалы покупаю сам. Посчитай только работы, без материалов", "ответы — словами к заданию")
+check(DocAsk.words(asksNone, ["Чьи материалы?": 2, "Что считаем?": 0], tr: { $0 }).isEmpty, "«Не решил» и «Всё» задания не меняют")
+check(DocAsk.words(asksServer, ["Какого класса отделка?": 1], tr: { $0 }) == "Какого класса отделка? Дорогая", "ответ на вопрос ИИ — вместе с вопросом")
+
+// Архив проекта: берём то, что читаем, по порядку; служебное и вложенные архивы — мимо.
+let inside = ProjectZip.files(["Проект/", "Проект/АР 10.pdf", "Проект/АР 2.pdf", "__MACOSX/Проект/._АР 2.pdf", "Проект/.DS_Store", "Проект/~$смета.xlsx", "Проект/смета.xlsx", "Проект/модель.dwg", "внутри.zip"])
+check(inside == ["Проект/АР 2.pdf", "Проект/АР 10.pdf", "Проект/смета.xlsx"], "архив: \(inside)")
+let unread = ProjectZip.skipped(["Проект/", "Проект/АР 2.pdf", "__MACOSX/Проект/._АР 2.pdf", "Проект/~$смета.xlsx", "Проект/Смета.xls", "Проект/модель.dwg", "внутри.zip", "Thumbs.db"])
+check(unread == ["внутри.zip", "Проект/модель.dwg", "Проект/Смета.xls"], "чего в архиве не прочитали — скажем: \(unread)")
+check(ProjectZip.title("Проект/АР 2.pdf", 0) == "АР 2.pdf" && ProjectZip.title("\u{FFFD}\u{FFFD}.pdf", 2) == "Файл 3.pdf", "нечитаемое имя — номером")
+
+// «Откуда эта цифра»: лист назвал сервер — открываем его; не назвал — короткий документ ищем целиком, длинный — не обещаем.
+let sheetFiles = (1...12).map { URL(fileURLWithPath: "/p/\($0).jpg") }
+let known = DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [("АР", 3), ("АР", 40)], docs: [("АР", sheetFiles), ("КР", [])])
+check(known?.isKnown == true && known?.pages.map(\.sheet) == [3] && known?.pages.first?.file == sheetFiles[2], "назван лист 3")
+check(DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [], docs: [("АР", sheetFiles)]) == nil, "двенадцать листов подряд не читаем")
+let search = DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [], docs: [("АР", Array(sheetFiles.prefix(4)))])
+check(search?.isKnown == false && search?.pages.count == 4, "четыре листа — ищем сами")
+check(DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [("Другое", 1)], docs: []) == nil, "листов на iPhone нет")
+check(DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [("Спецификация", 3)], docs: [("Проект", sheetFiles), ("Спецификация", [])]) == nil, "строка из Excel не открывает лист PDF с тем же номером")
+let longName = "Проект  дома" + String(repeating: " раздел", count: 40)
+let clipped = String(longName.split(separator: " ").joined(separator: " ").prefix(120)).trimmingCharacters(in: .whitespaces)
+check(DocSheetSource(id: "1.1", name: "Кладка", unit: "м²", quantity: 60, refs: [(clipped, 2)], docs: [(longName, sheetFiles)])?.pages.map(\.sheet) == [2], "длинное имя сервер укорачивает — лист всё равно находится")
+
+// Имена документов не повторяются: по имени открывают лист. Голосовое без файлов — это сами работы.
+var shots: [String] = []
+for _ in 0..<3 { shots.append(DocDraft.numbered("Фото листа %lld", among: shots)) }
+shots.removeFirst()
+shots.append(DocDraft.numbered("Фото листа %lld", among: shots))
+check(shots == ["Фото листа 2", "Фото листа 3", "Фото листа 4"], "сняли три, убрали первый, сняли ещё: \(shots)")
+check(DocDraft.free("План", among: ["АР"]) == "План" && DocDraft.free("План", among: ["План", "План (2)"]) == "План (3)", "два файла с одним именем")
+check(DocDraft.heard("покрасить стены", text: "", wish: "", hasDocs: false) == ("покрасить стены", ""), "без файлов слова — это работы")
+check(DocDraft.heard("кухню не трогай", text: "Баня", wish: "Только материалы ", hasDocs: true) == ("Баня", "Только материалы. кухню не трогай"), "к файлам слова — задание")
 
 print("Smeta tests passed: \(passed)")

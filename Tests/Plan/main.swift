@@ -617,6 +617,15 @@ check(Set(FurnitureCatalog.all.map(\.id)).count == FurnitureCatalog.all.count, "
 
 let overlapping = [DesignFurniture(name: "Шкаф", kind: "storage", x: 2, y: 0.4, width: 1.8, depth: 0.6, rotation: 0), DesignFurniture(name: "Комод", kind: "storage", x: 2.3, y: 0.5, width: 1, depth: 0.45, rotation: 0)]
 check(LayoutCheck.issues(plan: bedroom, furniture: overlapping).contains { $0.kind == .overlap && $0.items == [0, 1] }, "A problem names the items it is about")
+for phrase in LayoutIssue.phrases {
+    let values = zip(["Стол «Дуб»", "0,7"], phrase.components(separatedBy: "%@").dropFirst()).map(\.0)
+    let note = LayoutIssue(kind: .outside, phrase: phrase, values: values).message, split = LayoutIssue.split(note)
+    check(!note.contains("%@") && split?.phrase == phrase && split?.values == values, "A saved note keeps its phrase and values: \(note)")
+}
+let wallNotes = LayoutCheck.issues(plan: bedroom, furniture: overlapping + wall)
+check(!wallNotes.isEmpty && wallNotes.allSatisfy { LayoutIssue.phrases.contains($0.phrase) }, "Every problem is a phrase of the catalogue")
+check((ai.layoutNotes + tooBig.layoutNotes + shrunk.layoutNotes).allSatisfy { LayoutIssue.split($0) != nil }, "Notes of the layout engine are phrases of the catalogue")
+check(LayoutIssue.split("Мебель стоит свободно") == nil, "A note of its own is not split")
 
 let viewport = PlanViewport(plan: bedroom, width: 400, height: 300, margin: 0)
 let corner = viewport.screen(PlanPoint(x: 4, y: 3))
@@ -737,7 +746,7 @@ let laidArea = floorTiles.pieces.reduce(0) { $0 + abs(PlanMath.signedArea2($1.po
 check(laidArea > 11.85 && laidArea <= 12 + 1e-9, "The tiles cover the floor less the joints: \(laidArea)")
 check(floorTiles.whole + floorTiles.cut == floorTiles.pieces.count && floorTiles.whole >= 20, "Whole and cut tiles: \(floorTiles.whole) + \(floorTiles.cut)")
 check((floorTiles.narrowestCut ?? 1) >= 0.2, "No sliver cuts: the narrowest is \(floorTiles.narrowestCut ?? 0) m")
-check(floorTiles.toBuy == Int((Double(floorTiles.pieces.count) * 1.1).rounded(.up)) && abs(floorTiles.buyArea - Double(floorTiles.toBuy) * 0.36) < 1e-9, "Tiles to buy with a 10 % reserve")
+check(floorTiles.toBuy == Int((Double(floorTiles.pieces.count) * 1.05).rounded(.up)) && abs(floorTiles.buyArea - Double(floorTiles.toBuy) * 0.36) < 1e-9, "Tiles to buy with a 5 % reserve")
 check(floorTiles.pieces.allSatisfy { $0.polygon.allSatisfy { p in p.x >= -1e-9 && p.x <= 4 + 1e-9 && p.y >= -1e-9 && p.y <= 3 + 1e-9 } }, "Tiles stay inside the room")
 let lTiles = TileLayout.floor(lShaped)
 let lArea = lTiles.pieces.reduce(0) { $0 + abs(PlanMath.signedArea2($1.polygon)) / 2 }
@@ -908,8 +917,8 @@ check(rmLine("Плитка", "Плитка 300×300 мм — пол") != nil, "�
 let rmFloorTile = rmLine("Плитка", "Плитка 300×300 мм — пол")!
 let rmTileArea: Double = rmFloorTile.quantity
 check(rmTileArea >= 3.15 && rmTileArea <= 4.2, "Плитки на пол — площадь с запасом")
-let rmWaterKg: Double = (3.0 + 7.0 * 0.3 + 4.8) * 1.5
-near(rmLine("Гидроизоляция", "Обмазочная")!.quantity, rmWaterKg, "Гидроизоляция: пол, заход 30 см, душевая зона", 0.001)
+let rmWaterKg: Double = (3.0 + 7.0 * 0.2 + 4.8) * 1.2 * 2 * 1.1
+near(rmLine("Гидроизоляция", "Обмазочная")!.quantity, rmWaterKg, "Гидроизоляция: пол, заход 20 см, душевая зона", 0.001)
 // Стены 7 × 2,5 − дверь 0,7 × 2,0 = 16,1 м²; × 1,7 кг/м² на мм × 15 мм = 410,55 кг; + 5 % запаса = 431,0775 кг.
 let rmPlasterKgExpected: Double = (7.0 * 2.5 - 1.4) * 1.7 * 15.0 * 1.05
 let rmPlaster = rmLine("Штукатурка стен по маякам", "Цементная")!
@@ -918,6 +927,7 @@ check(rmPlaster.wastePct == 5 && abs(rmPlaster.netQuantity - 410.55) < 0.001, "�
 // 431,0775 / 25 = 17,24 → 18 мешков (без запаса было 410,55 / 25 = 16,42 → 17).
 let rmPlasterKg: Double = (7.0 * 2.5 - 1.4) * 1.7 * 15.0 * 1.05
 let rmPlasterBags: Int = Int((rmPlasterKg / 25.0).rounded(.up))
+check(rmPlaster.norm.hasPrefix("17,0 кг/м² на 10 мм × 15 мм"), "Норма цементной штукатурки: \(rmPlaster.norm)")
 check(rmPlaster.packs == rmPlasterBags && rmPlasterBags == 18, "Мешки штукатурки")
 check((rmLine("Штукатурка стен по маякам", "Маяки")?.quantity ?? 0) >= 8, "Маяки по всем стенам")
 near(rmLine("Стяжка пола", "Пескобетон")!.quantity, 3.0 * 40 * 2.0, "Стяжка 40 мм", 0.001)

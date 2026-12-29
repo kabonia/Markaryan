@@ -288,6 +288,9 @@ check(book.begin("house:home:1-BBBBBB", mark: look, now: t0) == "house:home:1-AA
 check(book.begin("house:other:1-BBBBBB", mark: look, now: t0) == "house:other:1-BBBBBB", "another house")
 check(FrameKeyBook.place("house:h:0-9F2A1C") == "house:h:0" && FrameKeyBook.place("render:x:9F2A1C00") == "render"
       && FrameKeyBook.place("design:pres-1-2:3-0F2A1C") == "design:pres-1-2:3", "places")
+// Пять стилей одного фото: у каждого своё место, тот же стиль после перезапуска — прежним ключом.
+check(book.begin("photodesign:X:loft-AAAAAA", mark: look, now: t0) == "photodesign:X:loft-AAAAAA" && book.begin("photodesign:X:scandi-BBBBBB", mark: look, now: t0) == "photodesign:X:scandi-BBBBBB"
+      && book.begin("photodesign:X:loft-CCCCCC", mark: look, now: t0) == "photodesign:X:loft-AAAAAA", "a style of the photo design is asked again by its key")
 // У прогулки и 360° память своя: их ключи проходят как есть и в книгу не ложатся.
 let kept = book.entries.count
 check(book.begin("live360:k:p1-AAAAAA-f0", mark: look, now: t0) == "live360:k:p1-AAAAAA-f0" && book.begin("walk:w:k3-AAAAAA", mark: look, now: t0) == "walk:w:k3-AAAAAA"

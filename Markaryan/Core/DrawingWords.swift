@@ -312,7 +312,7 @@ enum DrawingWords {
         "Целых плиток": ("Whole tiles", "Piezas enteras", "整砖"),
         "Подрезанных": ("Cut tiles", "Piezas cortadas", "切割砖"),
         "Самая узкая подрезка, мм": ("Narrowest cut, mm", "Corte mínimo, mm", "最窄切割 mm"),
-        "Купить с запасом 10 %": ("To order incl. 10 %", "A pedir con 10 %", "含10%采购"),
+        "Купить с запасом 5 %": ("To order incl. 5 %", "A pedir con 5 %", "含5%采购"),
         "Расход плитки": ("Tile quantities", "Medición de baldosas", "瓷砖用量"),
         "Элемент фасада": ("Element", "Elemento", "部位"),
         "Материал отделки": ("Finish", "Acabado", "饰面材料"),

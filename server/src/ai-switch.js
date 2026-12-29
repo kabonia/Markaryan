@@ -55,7 +55,7 @@ export function featureOf(method, pathname) {
   if (ROUTES[pathname]) return ROUTES[pathname];
   if (/^\/v1\/ai\/smeta(?:\/[0-9a-f-]{36}\/start)?$/.test(pathname)) return 'smeta';
   if (pathname === '/v1/ai/house/scans') return 'houseScan';
-  // Экспорт в IFC/STEP (FreeCAD на сервере, сессия «CAD»): платная задача — тот же выключатель.
+  // Экспорт в IFC/STEP (FreeCAD на сервере): платная задача — тот же выключатель.
   if (/^\/v1\/(?:ai\/)?cad(?:\/|$)/.test(pathname)) return 'cadExport';
   if (/^\/v1\/photo3d(?:\/[0-9a-f-]{36}\/start)?$/.test(pathname)) return 'photo3d';
   if (/^\/v1\/media(?:\/[0-9a-f-]{36}\/start)?$/.test(pathname)) return 'media';

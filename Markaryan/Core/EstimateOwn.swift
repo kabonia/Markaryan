@@ -90,6 +90,15 @@ extension DocEstimateResult {
             result.sections[s].materials = sections[s].materials.moved(by: section.materials)
             result.sections[s].machines = sections[s].machines.moved(by: section.machines)
         }
+        // Организация стройки — процент от остальных строк: пересчитывается вслед за ними.
+        for s in sections.indices {
+            for w in sections[s].items.indices where result.sections[s].items[w].isPercent {
+                let work = sections[s].items[w], more = (change.works + change.materials + change.machines + change.trips) * (work.quantity / 100)
+                result.sections[s].items[w] = work.percentMoved(by: more)
+                result.sections[s].works = result.sections[s].works.moved(by: more)
+                change.works += more
+            }
+        }
         for i in materials.indices {
             let key = SmetaPriceKey.material(name: materials[i].name, unit: materials[i].unit)
             guard used.contains(key), let price = own[key] else { continue }
@@ -128,8 +137,8 @@ extension SmetaWorkspace {
 
     /// «Добавить»: своя строка. Без названия или суммы — false, добавлять нечего.
     @discardableResult
-    mutating func addOwn(_ name: String, sum: Double) -> Bool {
-        let line = SmetaOwnLine(name: name.trimmingCharacters(in: .whitespacesAndNewlines), sum: sum)
+    mutating func addOwn(_ name: String, sum: Double, hint: String? = nil) -> Bool {
+        let line = SmetaOwnLine(name: name.trimmingCharacters(in: .whitespacesAndNewlines), sum: sum, hint: hint)
         guard !line.name.isEmpty, line.isCounted else { return false }
         ownLines.append(line)
         return true
@@ -139,11 +148,26 @@ extension SmetaWorkspace {
     mutating func setOwn(_ id: UUID, name: String, sum: Double) {
         let line = SmetaOwnLine(id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), sum: sum)
         guard !line.name.isEmpty, line.isCounted else { return }
-        editOwn { rows in if let index = rows.firstIndex(where: { $0.line.id == id }) { rows[index].line = line } }
+        editOwn { rows in if let index = rows.firstIndex(where: { $0.line.id == id }) { (rows[index].line.name, rows[index].line.sum) = (line.name, line.sum) } }
     }
 
+    /// Своя строка с её местом и «считаем / не считаем»: чтобы вернуть одну её.
+    struct OwnRow { let line: SmetaOwnLine, state: ScopeState, index: Int }
+
     /// Убрать свою строку.
-    mutating func removeOwn(_ id: UUID) { editOwn { $0.removeAll { $0.line.id == id } } }
+    @discardableResult
+    mutating func removeOwn(_ id: UUID) -> OwnRow? {
+        guard let index = ownLines.firstIndex(where: { $0.id == id }) else { return nil }
+        let row = OwnRow(line: ownLines[index], state: scope.state(Self.ownKey(index, ownLines[index])), index: index)
+        editOwn { $0.remove(at: index) }
+        return row
+    }
+
+    /// Вернуть убранную строку на место; остальные правки сметы остаются.
+    mutating func putBackOwn(_ row: OwnRow) {
+        guard !ownLines.contains(where: { $0.id == row.line.id }) else { return }
+        editOwn { $0.insert((row.line, row.state), at: min(row.index, $0.count)) }
+    }
 
     /// Номера остальных строк сдвигаются, а их «не считаем» остаётся за ними: иначе убранное молча вернулось бы в итог.
     private mutating func editOwn(_ change: (inout [(line: SmetaOwnLine, state: ScopeState)]) -> Void) {
@@ -200,7 +224,7 @@ extension SmetaWorkspace {
     /// Что показать в «На что обратить внимание». В быстром расчёте ремонта материалы — на метр, вместе с затиркой, подложкой
     /// и лентой: о них не предупреждаем.
     func open(_ checks: [EstimateCheck], for result: DocEstimateResult) -> [EstimateCheck] {
-        open(checks).filter { !result.isGuidePrices || !$0.isConsumable }
+        open(checks).filter { check in (!result.isGuidePrices || !check.isConsumable) && (check.addition == nil || !ownLines.contains { $0.hint == check.addition }) }
     }
 }
 

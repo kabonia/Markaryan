@@ -18,7 +18,9 @@ import UIKit
         let startedAt: Date
         /// Сколько ракурсов рисуем сейчас.
         var total: Int
-        /// Готовые кадры — по мере выхода; сохранили в вариант — здесь пусто.
+        /// Сколько готово.
+        var done = 0
+        /// Готовые кадры, которые в вариант ещё не легли (кончилось место).
         var photos: [UIImage] = []
         /// Что делается — уже переведено.
         var stage: String
@@ -35,11 +37,22 @@ import UIKit
         let image: UIImage
         let exact: Bool
         var engine: String? = nil
+        /// Имя файла в папке варианта; nil — ещё не сохранён.
+        var file: String? = nil
     }
 
     /// Нарисованное, которое не удалось сохранить (кончилось место). Запустят снова, а комната та же — берём эти кадры:
     /// второй раз за них не платят.
     private var unsaved: [UUID: (look: String, frames: [Int: Frame])] = [:]
+
+    /// Свои образцы для рендеров — по комнатам. Узнанные лежат и на диске: за них заплачено.
+    @Published private(set) var samples: [UUID: [MaterialReference]] = [:]
+
+    func openSamples(_ room: UUID) { if samples[room] == nil { samples[room] = MaterialShelf.load(MaterialShelf.room(room)) } }
+    func putSamples(_ items: [MaterialReference], for room: UUID) {
+        samples[room] = items
+        MaterialShelf.save(items, to: MaterialShelf.room(room))
+    }
 
     func job(_ proposalID: UUID) -> Job? { jobs[proposalID] }
     func isRunning(_ proposalID: UUID) -> Bool { jobs[proposalID]?.isRunning == true || Self.onPlate(proposalID) }
@@ -65,12 +78,13 @@ import UIKit
     @discardableResult
     func start(planID: UUID, proposalID: UUID, shots: [Int] = [], samples: [MaterialReference] = [], store: AppStore,
                open: (@MainActor () -> Void)? = nil) -> Bool {
-        guard !isRunning(proposalID), let plan = store.planInAnyObject(planID),
+        guard !isRunning(proposalID), !ExampleHouse.shared.stops(.render), let plan = store.planInAnyObject(planID),
               let proposal = plan.proposals.first(where: { $0.id == proposalID }) else { return false }
         jobs[proposalID] = Job(planID: planID, startedAt: Date(), total: shots.isEmpty ? Self.limit : shots.count, stage: "Готовим вид комнаты…".tr)
         // Каждая картинка — свой запрос: дороже цены одной, показанной на кнопке, сервер не спишет.
         let place = AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID)
-        let launch = AILaunch(.render, price: BillingCenter.shared.price(.render, frames: 1), place: place)
+        let count = shots.isEmpty ? max(1, Self.shots(plan, proposal: proposal)) : shots.count
+        let launch = AILaunch(.render, price: BillingCenter.shared.price(.render, each: count), place: place)
         Task {
             let failure = await launch.run { await draw(proposal, plan: plan, wanted: shots, samples: samples, store: store, open: open) }
             jobs[proposalID]?.failure = failure
@@ -128,6 +142,8 @@ import UIKit
             await store.refreshAICapabilities(force: !store.photorealAvailable)
             guard store.photorealAvailable else { return "Сервер ИИ недоступен — проверьте интернет.".tr }
             for index in need {
+                // Снимок SceneKit занимает главный поток: между ракурсами отдаём его пальцу.
+                if !shots.isEmpty { try? await Task.sleep(for: .milliseconds(60)) }
                 guard let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: all[index]), RenderQuality.isUsable(sketch.beauty) else { continue }
                 shots.append(Shot(index: index, title: all[index].title, sketch: sketch))
             }
@@ -146,9 +162,12 @@ import UIKit
         // Всё заново — прежний опорный кадр не нужен: он тянул бы ИИ к старым материалам. Дорисовываем — наоборот, берём
         // движок и опору из готовых кадров: материалы и свет у всех ракурсов одни.
         let kept = (wanted.isEmpty ? [:] : Self.saved(original, store: store)).merging(paid) { _, new in new }
-        let outcomes = shots.isEmpty ? [:] : await paintAll(shots, original: original, proposal: proposal, plan: plan, kept: kept, samples: samples, store: store, started: started)
+        let painted = shots.isEmpty ? (outcomes: [:], frames: kept) : await paintAll(shots, original: original, proposal: proposal, plan: plan, kept: kept, samples: samples, store: store) { ready in
+            // Каждый кадр — сразу в вариант: закроют приложение — оплаченное не пропадёт, останется дорисовать остальные.
+            await self.keep(ready, all: all.map(\.title), pdf: nil, original: original, planID: plan.id, store: store, started: started)
+        }
 
-        let errors = shots.compactMap { outcomes[$0.index]?.error }
+        let outcomes = painted.outcomes, errors = shots.compactMap { outcomes[$0.index]?.error }
         guard !paid.isEmpty || outcomes.values.contains(where: { $0.image != nil }) else {
             // Ни одного кадра: прежние картинки остаются как были. Остановил сам человек — это не ошибка.
             if errors.allSatisfy({ ($0 as? RenderStop) == .cancelled || $0 is CancellationError }) {
@@ -167,25 +186,17 @@ import UIKit
             return nil
         }
 
-        // Новые кадры — на свои места, остальные ракурсы — какими были.
-        let fresh = paid.merging(outcomes.compactMapValues { outcome in
-            outcome.image.map { Frame(image: $0, exact: outcome.exact, engine: outcome.engine) }
-        }) { _, new in new }
-        let pictures: [(index: Int, title: String, frame: Frame)] = all.indices.compactMap { index in
-            (fresh[index] ?? kept[index]).map { (index, all[index].title, $0) }
-        }
         jobs[id]?.stage = "Собираем PDF…".tr
-        do {
-            let project = store.projectWorkspaces.first { $0.floorPlans.contains { $0.id == plan.id } }?.id ?? store.activeProjectID
-            let pdf = try await Self.pdf(plan: plan, proposal: proposal, pictures: pictures.map { (title: $0.title, image: $0.frame.image, exact: $0.frame.exact) },
-                                         projectName: store.objectName(project) ?? store.projectDisplayName)
-            try store.savePresentation(pdf: pdf, pictures: pictures.map { (title: $0.title, image: $0.frame.image) },
-                                       engine: fresh.values.compactMap(\.engine).first ?? original.presentation?.engine, proposalID: id, planID: plan.id,
-                                       marks: pictures.map { (shot: $0.index, exact: $0.frame.exact) }, shots: all.count, startedAt: started)
-        } catch {
-            unsaved[id] = (look, fresh)
+        let project = store.projectWorkspaces.first { $0.floorPlans.contains { $0.id == plan.id } }?.id ?? store.activeProjectID
+        let pictures = all.indices.compactMap { index in painted.frames[index].map { (title: all[index].title, image: $0.image, exact: $0.exact) } }
+        // PDF не собрался — картинки уже в варианте, а его соберёт «Отправить».
+        let pdf = try? await Self.pdf(plan: plan, proposal: proposal, pictures: pictures, projectName: store.objectName(project) ?? store.projectDisplayName)
+        let stored = await keep(painted.frames, all: all.map(\.title), pdf: pdf, original: original, planID: plan.id, store: store, started: started)
+        let homeless = stored.frames.filter { $0.value.file == nil }
+        if !homeless.isEmpty {
+            unsaved[id] = (look, homeless)
             LiveProgress.shared.finish(task, stage: "Рендеры не получились".tr, failed: true)
-            return error.localizedDescription
+            return stored.error?.localizedDescription ?? "ИИ не ответил.".tr
         }
         unsaved[id] = nil
         jobs[id]?.photos = []
@@ -198,10 +209,30 @@ import UIKit
         return errors.first?.localizedDescription ?? "ИИ не ответил.".tr
     }
 
+    /// Кадры — в вариант, каждый на своё место; возвращает их же с именами файлов. Не записались — прежняя папка цела.
+    private func keep(_ frames: [Int: Frame], all titles: [String], pdf: URL?, original: DesignProposal, planID: UUID, store: AppStore,
+                      started: Date) async -> (frames: [Int: Frame], error: Error?) {
+        guard exists(original.id, in: planID, store: store) else { return (frames, nil) }
+        let places = titles.indices.filter { frames[$0] != nil }
+        let shots = places.map { place -> PresentationFiles.Shot in
+            let frame = frames[place]!
+            return PresentationFiles.Shot(title: titles[place], shot: place, exact: frame.exact, file: frame.file) { frame.image.jpegData(compressionQuality: 0.93) }
+        }
+        do {
+            let record = try await store.savePresentation(pdf: pdf, pictures: shots, engine: places.compactMap { frames[$0]?.engine }.first ?? original.presentation?.engine,
+                                                          proposalID: original.id, planID: planID, shots: titles.count, startedAt: started)
+            var out = frames
+            for picture in record.pictures { if let place = picture.shot { out[place]?.file = picture.file } }
+            return (out, nil)
+        } catch {
+            return (frames, error)
+        }
+    }
+
     /// Нарисовать все ракурсы: первый кадр — один, он задаёт движок и опору, остальные — разом, уже по нему.
     private func paintAll(_ shots: [Shot], original: DesignProposal, proposal: DesignProposal, plan: FloorPlan, kept: [Int: Frame], samples: [MaterialReference],
-                          store: AppStore, started: Date) async -> [Int: Outcome] {
-        let id = original.id, task = Self.task(id)
+                          store: AppStore, save: ([Int: Frame]) async -> (frames: [Int: Frame], error: Error?)) async -> (outcomes: [Int: Outcome], frames: [Int: Frame]) {
+        let id = original.id, task = Self.task(id), started = jobs[id]?.startedAt ?? Date()
         let facts = await Self.facts(plan: plan, proposal: proposal, store: store)
         let products = await samples.preparedForRender(store)
         let job = RenderJobState.shared("design-" + id.uuidString)
@@ -217,26 +248,31 @@ import UIKit
             await Self.paint(shot, style: LockedShots.style(proposal), facts: facts, products: products, key: "design:pres-\(id.uuidString):\(shot.index)-\(run)", job: job, store: store)
         }
 
-        var outcomes: [Int: Outcome] = [:]
-        func report(_ index: Int, _ outcome: Outcome) {
+        var outcomes: [Int: Outcome] = [:], frames = kept
+        func report(_ index: Int, _ outcome: Outcome) async {
             outcomes[index] = outcome
-            if let image = outcome.image { jobs[id]?.photos.append(image) }
+            if let image = outcome.image {
+                frames[index] = Frame(image: image, exact: outcome.exact, engine: outcome.engine)
+                frames = await save(frames).frames
+                jobs[id]?.photos = frames.values.filter { $0.file == nil }.map(\.image)
+            }
             let done = outcomes.values.filter { $0.image != nil }.count, progress = Double(done) / Double(shots.count)
             let stage = String(format: "Готово фото: %lld из %lld".tr, done, shots.count)
             jobs[id]?.stage = stage
+            jobs[id]?.done = done
             LiveProgress.shared.update(task, stage: stage, progress: progress, step: done,
                                        remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 60))
         }
         var rest = shots
         if job.anchor(.interior) == nil {
             let first = rest.removeFirst()
-            report(first.index, await paint(first))
+            await report(first.index, await paint(first))
         }
         await withTaskGroup(of: (Int, Outcome).self) { group in
             for shot in rest { group.addTask { (shot.index, await paint(shot)) } }
-            for await (index, outcome) in group { report(index, outcome) }
+            for await (index, outcome) in group { await report(index, outcome) }
         }
-        return outcomes
+        return (outcomes, frames)
     }
 
     /// Вариант ещё на месте: пока рисуем, комнату или его могли удалить.
@@ -286,7 +322,7 @@ import UIKit
         var out: [Int: Frame] = [:]
         for (place, picture) in saved.pictures.enumerated() {
             guard let url = store.presentationFile(saved, picture.file), let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { continue }
-            out[picture.shot ?? place] = Frame(image: image, exact: picture.isExact)
+            out[picture.shot ?? place] = Frame(image: image, exact: picture.isExact, file: picture.file)
         }
         return out
     }
@@ -296,13 +332,16 @@ import UIKit
     /// PDF варианта: планы, картинки (сколько есть), спецификация и бюджет. Без единой картинки тоже собирается —
     /// «Отправить» → PDF до рендеров. `title` — русский ключ ракурса.
     static func pdf(plan: FloorPlan, proposal original: DesignProposal, pictures: [(title: String, image: UIImage, exact: Bool)], projectName: String) async throws -> URL {
-        let proposal = original.placed(in: plan)
-        let content = DesignPresentationContent(projectName: projectName, plan: plan, proposal: proposal, roomKind: RoomKind.detect(plan: plan, proposal: proposal),
-                                                measuredPlan: DrawingsPDF.planPicture(plan: plan, proposal: nil, furniture: false),
-                                                planImage: proposal.furniture.isEmpty ? nil : DrawingsPDF.planPicture(plan: plan, proposal: proposal, furniture: true),
-                                                engineering: DrawingsPDF.engineeringPicture(plan: plan, proposal: proposal), topRender: nil, isoRender: nil,
-                                                interiorPhotos: pictures.map { (title: $0.exact ? String(format: "%@ · вид из 3D".tr, $0.title.tr) : $0.title.tr, image: $0.image) })
-        // Листы с фото 2K — вне главного потока: экран не замирает.
-        return try await Task.detached(priority: .userInitiated) { try DesignPresentationPDF.render(content) }.value
+        let input = HouseBuildBox(value: pictures)
+        // Планы и листы с фото 2K — вне главного потока: экран не замирает.
+        return try await Task.detached(priority: .userInitiated) {
+            let proposal = original.placed(in: plan)
+            let content = DesignPresentationContent(projectName: projectName, plan: plan, proposal: proposal, roomKind: RoomKind.detect(plan: plan, proposal: proposal),
+                                                    measuredPlan: DrawingsPDF.planPicture(plan: plan, proposal: nil, furniture: false),
+                                                    planImage: proposal.furniture.isEmpty ? nil : DrawingsPDF.planPicture(plan: plan, proposal: proposal, furniture: true),
+                                                    engineering: DrawingsPDF.engineeringPicture(plan: plan, proposal: proposal), topRender: nil, isoRender: nil,
+                                                    interiorPhotos: input.value.map { (title: $0.exact ? String(format: "%@ · вид из 3D".tr, $0.title.tr) : $0.title.tr, image: $0.image) })
+            return try DesignPresentationPDF.render(content)
+        }.value
     }
 }

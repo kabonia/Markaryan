@@ -250,6 +250,11 @@ final class CADJobRunner: ObservableObject {
         } catch is CancellationError {
             return
         } catch CADExport.Failure.notFound(let text) {
+            if await CADJobCollector.stayed(book.building.first { $0.id == state.id }) {
+                job = nil
+                error = "Файл — в аккаунте. Войдите, и он придёт сюда".tr
+                return
+            }
             CADExport.remember(nil, for: key)
             book.gone(state.id)
             job = nil
@@ -297,6 +302,7 @@ enum CADJobCollector {
                     book.settle { archive($0, $1) }
                 }
             } catch CADExport.Failure.notFound {
+                if await stayed(record) { continue }
                 if remembers(record) { CADExport.remember(nil, for: record.key) }
                 book.gone(record.id)
             } catch {
@@ -306,6 +312,12 @@ enum CADJobCollector {
     }
 
     private static var refreshing = false
+
+    /// Сервер не знает задачу, потому что из аккаунта вышли — здесь или на другом телефоне. Файл в нём: заберём, когда войдут снова.
+    static func stayed(_ record: CADJobRecord?) async -> Bool {
+        guard await LoginCenter.shared.trustsGone() else { return true }
+        return record.map { LoginCenter.shared.stayed($0.createdAt) } ?? false
+    }
 
     /// Под этим планом помним именно эту задачу. Нет — там уже новая: её ключ запроса не трогаем, повтор после обрыва
     /// связи по нему вернёт её же.

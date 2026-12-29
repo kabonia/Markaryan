@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { config } from '../src/config.js';
 import * as openrouter from '../src/providers/openrouter.js';
@@ -27,6 +29,9 @@ function fakeOpenRouter() {
     if (text === 'NOCREDIT') { res.writeHead(402); res.end(JSON.stringify({ error: { code: 402, message: 'Insufficient credits' } })); return; }
     if (body.response_format?.type === 'json_schema' && body.response_format.json_schema.name === 'loose_only') {
       res.writeHead(400); res.end(JSON.stringify({ error: { code: 400, message: 'schema not supported' } })); return;
+    }
+    if (body.response_format && text === 'LONG') {
+      res.end(JSON.stringify({ model: body.model, choices: [{ finish_reason: 'length', message: { content: '{"lines":[{"name":"Стяжка"},{"name":"Штукатурка"},{"na' } }] })); return;
     }
     if (body.response_format) {
       res.end(JSON.stringify({ model: body.model, choices: [{ finish_reason: 'stop', message: { content: '```json\n{"title":"Студия","items":[{"name":"Диван"}]}\n```' } }] }));
@@ -109,6 +114,12 @@ test('OpenRouter through the server', async (t) => {
   assert.equal(call.body.response_format.json_schema.strict, true);
   assert.equal(call.body.response_format.json_schema.schema.properties.items.items.additionalProperties, false);
   assert.equal(call.body.max_tokens, 32000, 'reply budget on top of the reasoning');
+
+  // The answer hit the length limit: what arrived is kept, and the app is told that the tail is lost.
+  assert.equal(r.json.truncated, undefined);
+  r = await (await post('/v1/ai/json', { name: 'quote', schema, messages: [{ role: 'user', text: 'LONG' }] })).json();
+  assert.equal(r.json.truncated, true);
+  assert.deepEqual(r.json.lines.slice(0, 2).map((x) => x.name), ['Стяжка', 'Штукатурка']);
 
   // A route that rejects the schema: plain JSON is asked and repaired.
   r = await (await post('/v1/ai/json', { name: 'loose_only', schema, messages: [{ role: 'user', text: 'план' }] })).json();
@@ -216,4 +227,56 @@ test('потолок вызова: длина ответа по остатку �
   const before = sent.length;
   await assert.rejects(withCost(newMeter(0.005), () => openrouter.json(ask)), (e) => e.status === 413 && e.budget === true);
   assert.equal(sent.length, before);
+});
+
+test('чтение снимков: модель и размышление — по инструменту, запасная — своим запросом; оборванный ответ и отказ по схеме — к ней же', async (t) => {
+  const { read, readerOf } = await import('../src/photo-tools.js');
+  const { fetch } = globalThis, before = { ...config.openrouter };
+  const sent = [], replies = [];
+  globalThis.fetch = async (url, options) => {
+    sent.push(JSON.parse(options.body));
+    const { status = 200, content = '{"lines":[]}', ...finish } = replies.shift() || {};
+    return new Response(JSON.stringify(status === 200 ? { model: sent.at(-1).model, choices: [{ finish_reason: 'stop', ...finish, message: { content } }] } : { error: { message: 'bad schema' } }), { status });
+  };
+  t.after(() => { globalThis.fetch = fetch; Object.assign(config.openrouter, before); });
+  Object.assign(config.openrouter, { base: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-test', models: ['anthropic/claude-opus-5.5', 'google/gemini-4-carbon'], effort: 'high' });
+  const ask = { system: 's', schema: { type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } } } }, messages: [{ role: 'user', text: 'x', image: 'A'.repeat(200) }], model: 'google/gemini-4-carbon' };
+  const who = () => sent.splice(0).map((b) => [b.model.split('/')[1], b.reasoning.effort]);
+
+  // Ни OPENROUTER_EFFORT, ни модель, выбранная для дизайна, чтения не касаются; общей цепочки запасных нет.
+  const meta = {};
+  await read('quote', { ...ask, meta });
+  assert.equal(sent[0].models, undefined);
+  assert.deepEqual(sent[0].provider, { require_parameters: true });
+  assert.deepEqual(who(), [['claude-sonnet-5.6', 'low']]);
+  assert.equal(meta.model, 'anthropic/claude-sonnet-5.6');
+  for (const bad of [{ finish_reason: 'length', content: '{"lines":["a","b' }, { native_finish_reason: 'schema_enforcement_failed', content: '{"lines":["a"]}' }, { status: 400 }, { status: 503 }]) {
+    replies.push(bad, { content: '{"lines":["из запасной"]}' });
+    assert.deepEqual((await read('quote', { ...ask })).lines, ['из запасной'], JSON.stringify(bad));
+    assert.deepEqual(who(), [['claude-sonnet-5.6', 'low'], ['gpt-6.2-sol', 'low']]);
+  }
+  await read('count_result', { ...ask, second: true });
+  assert.deepEqual(who(), [['claude-sonnet-5.6', 'medium']], 'second look — the other model with its own effort');
+  // Другой шлюз: этих моделей в его списке нет — отвечает его собственная цепочка.
+  config.openrouter.base = 'https://gateway.example.com/v1';
+  assert.equal(readerOf('quote'), null);
+  await read('quote', { ...ask });
+  assert.equal(sent.splice(0)[0].model, 'google/gemini-4-carbon');
+});
+
+test('цена модели: надбавка за очень длинный запрос не в счёт — таких сервер не шлёт', async (t) => {
+  const { fetch } = globalThis, { base } = config.openrouter, { dataDir } = config;
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prices-'));
+  t.after(() => { globalThis.fetch = fetch; config.openrouter.base = base; openrouter.setModelPrices({}); fs.rmSync(config.dataDir, { recursive: true, force: true }); config.dataDir = dataDir; });
+  config.openrouter.base = 'https://openrouter.ai/api/v1';
+  const plain = { prompt: '0.000002', completion: '0.00001' };
+  const list = [
+    { id: 'openai/gpt-6.2-sol', pricing: { ...plain, overrides: [{ min_prompt_tokens: 272_000, prompt: '0.000004', completion: '0.000015' }] } },
+    { id: 'someone/steps', pricing: { ...plain, overrides: [{ min_prompt_tokens: 32_000, prompt: '0.000003', completion: '0.00002' }] } },
+    ...Array.from({ length: 10 }, (_, i) => ({ id: `x/${i}`, pricing: plain })),
+  ];
+  globalThis.fetch = async () => new Response(JSON.stringify({ data: list }), { status: 200 });
+  await openrouter.refreshPrices();
+  assert.deepEqual(openrouter.modelPrice('openai/gpt-6.2-sol'), { prompt: 2e-6, completion: 10e-6, request: 0 });
+  assert.deepEqual(openrouter.modelPrice('someone/steps'), { prompt: 3e-6, completion: 20e-6, request: 0 });
 });

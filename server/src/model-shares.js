@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import { folderLinks, linkMeta, newNonce, overflow, ownerTag, pageHeaders, seenScript, validId } from './link-kit.js';
-import { needRoom } from './guard.js';
+import { limiter, needRoom } from './guard.js';
 import * as modelPage from './model-page/page.js';
 import { describe, measure } from './model-page/glb.js';
 import { jpegSize } from './model-page/picture.js';
@@ -26,13 +26,11 @@ const TOO_BIG = 'Модель больше 80 МБ — отправьте фай
 const dir = () => path.join(config.dataDir, 'models');
 /** Ссылки этого вида для «Кто видит объект» (links.js). */
 export const links = folderLinks({ dir, file: 'meta.json', days: DAYS });
-const recent = new Map();
-const recentGLB = new Map();
+const recent = limiter({ max: 10, ms: 86_400_000 }), recentGLB = limiter({ max: MAX_GLB_PER_DAY, ms: 86_400_000 });
 /** Ответ потерялся в дороге, приложение отправило ту же модель ещё раз: ссылка остаётся одна (`хозяин:номер отправки` → ключ). */
 const sent = new Map();
 const capBytes = () => Number(process.env.MODEL_SHARE_CAP_MB || 3000) * 1024 * 1024;
 const publicURL = () => (process.env.PUBLIC_URL || '').replace(/\/$/, '');
-const today = (counts, installId, now) => (counts.get(installId) || []).filter((t) => now - t < 86_400_000);
 const at = (id, name) => path.join(dir(), id, name);
 
 /** Файл из запроса на диск, потоком: сначала во временный, готовый встаёт на место целиком. → { size, head } */
@@ -76,12 +74,10 @@ const KINDS = new Set(['room', 'home', 'house', 'item']);
  * квартира (`home`), дом или предмет, `size` — её размеры в метрах, `lang` — язык страницы, `draft` — номер отправки.
  */
 export async function create(installId, req, title, { object, lang, kind, size, draft } = {}) {
-  const now = Date.now();
-  const list = today(recent, installId, now);
   const attempt = /^[A-Za-z0-9-]{8,64}$/.test(String(draft ?? '')) ? `${ownerTag(installId)}:${draft}` : null;
   const made = () => (attempt && links.alive(sent.get(attempt)) ? sent.get(attempt) : null);
   const ready = (id) => ({ id, url: `${publicURL()}/m/${id}`, days: DAYS, until: links.until(links.raw(id)), accepts: ['glb', 'poster'] });
-  if (list.length >= 10 && !made()) throw new ApiError(429, 'Сегодня уже 10 ссылок на модели — попробуйте завтра.');
+  if (recent.full(installId) && !made()) throw new ApiError(429, 'Сегодня уже 10 ссылок на модели — попробуйте завтра.');
   const id = crypto.randomBytes(9).toString('base64url');
   const folder = path.join(dir(), id);
   fs.mkdirSync(folder, { recursive: true });
@@ -91,11 +87,10 @@ export async function create(installId, req, title, { object, lang, kind, size, 
     const twin = made();
     if (twin) { fs.rmSync(folder, { recursive: true, force: true }); return ready(twin); }
     // Владелец — хеш установки (не сам номер): GLB и снимок к ссылке может положить только тот, кто её создал.
-    fs.writeFileSync(at(id, 'meta.json'), JSON.stringify({ title: String(title ?? '').trim().slice(0, 120), size: got.size, createdAt: new Date().toISOString(), lang: languageOf(lang),
-      ...(KINDS.has(kind) ? { kind } : {}), ...(sizeOf(size) ? { metres: sizeOf(size) } : {}), ...linkMeta(installId, { object }) }));
+    links.add(id, { title: String(title ?? '').trim().slice(0, 120), size: got.size, createdAt: new Date().toISOString(), lang: languageOf(lang),
+      ...(KINDS.has(kind) ? { kind } : {}), ...(sizeOf(size) ? { metres: sizeOf(size) } : {}), ...linkMeta(installId, { object }) });
   } catch (error) { fs.rmSync(folder, { recursive: true, force: true }); throw error; }
-  // Счёт мог уйти вперёд, пока файл шёл: берём свежий.
-  recent.set(installId, [...today(recent, installId, now), now]);
+  recent.add(installId);
   if (attempt) { if (sent.size > 5000) sent.clear(); sent.set(attempt, id); }
   enforceCap();
   return ready(id);
@@ -112,10 +107,7 @@ function own(id, installId, once) {
 /** GLB к своей ссылке: проверка файла и размеры модели в метрах. Повтор заменяет прежний файл. */
 export async function glb(id, req, installId) {
   own(id, installId);
-  const now = Date.now();
-  const list = today(recentGLB, installId, now);
-  if (list.length >= MAX_GLB_PER_DAY) throw new ApiError(429, 'Сегодня уже 10 ссылок на модели — попробуйте завтра.');
-  list.push(now); recentGLB.set(installId, list);
+  if (!recentGLB.take(installId)) throw new ApiError(429, 'Сегодня уже 10 ссылок на модели — попробуйте завтра.');
   const fresh = at(id, `${crypto.randomBytes(4).toString('hex')}.new`);
   try {
     const { size } = await receive(req, fresh);
@@ -187,15 +179,22 @@ export function answer(found, headers = {}) {
 /** Просмотрщик для страницы: свой код, без чужих сайтов. */
 export const script = modelPage.script;
 
-/** Страница ссылки и её заголовки; ссылки нет — null. */
-export function open(id, nonce = newNonce()) {
+/** Что показать о модели — для своей страницы и для предложения заказчику (proposals.js); ссылки нет — null. */
+export function view(id) {
   const m = links.alive(id);
   if (!m) return null;
   const shot = file(id, 'jpg'), web = file(id, 'glb');
-  const body = modelPage.page({
-    id, title: m.title, lang: languageOf(m.lang), kind: m.kind, until: links.until(m), size: m.metres ?? null, usdz: m.size,
-    poster: shot ? jpegSize(fs.readFileSync(shot.path)) ?? {} : null, glb: web?.size ?? null, box: web ? m.glb?.box ?? null : null,
-  }, { base: publicURL(), nonce, seen: seenScript(`/m/${id}`, nonce) });
+  return { id, title: m.title, lang: languageOf(m.lang), kind: m.kind, until: links.until(m), size: m.metres ?? null, usdz: m.size,
+    poster: shot ? jpegSize(fs.readFileSync(shot.path)) ?? {} : null, glb: web?.size ?? null, box: web ? m.glb?.box ?? null : null };
+}
+/** Своя ли это живая ссылка: чужую модель к предложению не приложить. */
+export const isOwn = (id, installId) => links.alive(id)?.owner === ownerTag(installId);
+
+/** Страница ссылки и её заголовки; ссылки нет — null. */
+export function open(id, nonce = newNonce()) {
+  const model = view(id);
+  if (!model) return null;
+  const body = modelPage.page(model, { base: publicURL(), nonce, seen: seenScript(`/m/${id}`, nonce) });
   return { body, headers: pageHeaders(nonce) };
 }
 export const page = (id) => open(id)?.body ?? null;
@@ -218,4 +217,4 @@ export function enforceCap() {
 }
 
 /** Для тестов. */
-export function reset() { recent.clear(); recentGLB.clear(); sent.clear(); }
+export function reset() { recent.reset(); recentGLB.reset(); sent.clear(); }

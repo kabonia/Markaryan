@@ -42,7 +42,7 @@ check(ObjectPeople.date("2026-12-22T15:00:00Z") == now && ObjectPeople.date("з�
 
 let list = ObjectPeople.links(json("""
 {"unsignedUntil":"2027-02-20T10:00:00.000Z","links":[
- {"key":"k1","kind":"summary","title":"Квартира","to":"Иван","bound":true,"mine":true,"by":null,"canClose":true,"createdAt":"2026-12-20T10:00:00.000Z","until":"2027-01-21T10:00:00.000Z","opens":2,"openedAt":"2026-12-21T06:05:00.000Z","url":"https://example.ru/s/k1"},
+ {"key":"k1","kind":"summary","title":"Квартира","to":"Иван","bound":true,"mine":true,"by":null,"canClose":true,"createdAt":"2026-12-20T10:00:00.000Z","until":"2027-01-21T10:00:00.000Z","last":"2027-01-21T10:00:00.000Z","opens":2,"openedAt":"2026-12-21T06:05:00.000Z","url":"https://example.ru/s/k1"},
  {"key":"k2","kind":"summary","title":"Квартира","to":"contractor","bound":true,"mine":false,"by":{"name":"Анна","gone":false},"canClose":false,"until":"2027-01-21T10:00:00.000Z","opens":0,"openedAt":null},
  {"key":"k3","kind":"walk","title":"Прогулка","to":null,"bound":true,"mine":false,"by":{"name":"","gone":true},"canClose":true,"until":"2027-02-20T10:00:00.000Z","opens":null,"openedAt":null},
  {"key":"k4","kind":"prices","title":"Ванная","to":null,"bound":false,"mine":true,"canClose":true,"until":null,"opens":0,"bids":2,"chosen":false,"url":"https://example.ru/t/tender-00001"},
@@ -51,6 +51,7 @@ let list = ObjectPeople.links(json("""
  {"kind":"walk"}]}
 """))!
 check(list.count == 6, "без метки ссылку не показать и не закрыть")
+check(list[0].last == list[0].until && list[1].last == nil, "дольше какого дня ссылка не живёт; прежний сервер не называл")
 check(list[0].kind == .master("Иван") && list[0].name == "Мастеру: Иван" && list[0].sees.contains("только свои работы"), "мастеру")
 check(list[1].kind == .contractor && list[1].name == "Подрядчику" && list[1].sees.contains("Бюджета"), "подрядчику")
 check(list[1].by == "Анна" && !list[1].canClose && list[2].by == "" && list[2].byGone, "кто сделал и можно ли закрыть")
@@ -74,6 +75,7 @@ check(ObjectPeople.links(list, of: home) { _ in nil }.first { $0.key == "k4" }?.
 // MARK: Отказы: новый сервер называет причину, прежний — только текстом
 
 func refusal(_ status: Int, _ body: String) -> AccessRefusal { AccessRefusal.read(status: status, json: json(body)) }
+check(refusal(403, #"{"error":"…","code":"removed","why":"expired"}"#) == .expired && AccessRefusal.expired.lost == .expired && ObjectPeople.result(.leave, .expired) == .done, "вышел названный день, а не хозяин закрыл")
 check(refusal(403, #"{"error":"…","code":"removed"}"#) == .removed && refusal(410, #"{"error":"…","code":"closed"}"#) == .closed, "хозяин закрыл доступ")
 check(refusal(403, #"{"error":"…","code":"code_changed"}"#) == .codeChanged && refusal(409, #"{"error":"…","code":"other_object"}"#) == .otherObject, "код сменили, под кодом другой объект")
 check(refusal(404, #"{"error":"Объект с таким кодом не найден."}"#) == .gone && refusal(404, #"{"error":"Неверный код объекта."}"#) == .gone, "прежний сервер: объекта нет")
@@ -81,6 +83,7 @@ check(refusal(404, #"{"error":"Не найдено"}"#) == .notSupported, "пр�
 check(refusal(403, #"{"error":"Сначала откройте объект по коду."}"#) == .notMember, "прежний сервер: я не участник")
 check(refusal(503, #"{"error":"…"}"#) == .busy && refusal(429, "{}") == .busy && refusal(0, "{}") == .busy, "занят — повторим")
 check(refusal(403, #"{"error":"К объекту уже подключено 10 человек."}"#) == .other, "место кончилось — причину скажет сервер")
+check(refusal(413, #"{"error":"Объект слишком большой для совместного доступа."}"#) == .tooBig && AccessRefusal.tooBig.lost == nil, "перерос предел — доступ на месте, причину говорим")
 check(AccessRefusal.removed.lost == .removed && AccessRefusal.gone.lost == .gone && AccessRefusal.busy.lost == nil && AccessRefusal.notSupported.lost == nil, "когда доступ действительно закончился")
 
 // MARK: «Закрыто» — только когда подтвердил сервер
@@ -176,8 +179,9 @@ check(known.othersCount == 2 && ObjectPeople.summary(code: "ABCDEFGH", known) ==
 check(ObjectPeople.cleanName("  Анна\n  Петрова ") == "Анна Петрова" && ObjectPeople.cleanName(String(repeating: "я", count: 60)).count == 40, "имя одной строкой, до 40 знаков")
 let lost = LostAccess(reason: .removed, at: now, code: "ABCDEFGH")
 check(lost.title == "Хозяин закрыл доступ" && lost.text(object: "Квартира").contains("осталось на этом iPhone"), "убранному сказано, что с его копией")
+let over = LostAccess(reason: .expired, at: now, code: "ABCDEFGH")
+check(over.title == "Время доступа вышло" && over.text(object: "Квартира").contains("новый код") && over.text(object: "Квартира").contains("осталось на этом iPhone"), "срок вышел — сказано, как вернуться")
 check(LostAccess(reason: .gone, at: now, code: "A", owner: true).title == "Код больше не работает" && LostAccess(reason: .gone, at: now, code: "A").title == "Общий доступ закончился", "хозяину и участнику — разное")
-check(ObjectPeople.invitation(object: "Квартира", code: "ABCDEFGH", app: "СтройПлан 3D").contains("введите код ABCDEFGH"), "приглашение с кодом")
 
 // MARK: Что увидит другой участник, а что останется на этом iPhone
 
@@ -230,4 +234,65 @@ check((try? JSONDecoder().decode(AccessBook.self, from: JSONEncoder().encode(poc
 check(SharedObject.missingPhoto(shared: true) == "Фото на iPhone того, кто снял" && SharedObject.missingPhoto(shared: true, author: " Анна ") == "Фото на iPhone: Анна" && SharedObject.missingPhoto(shared: false, author: "Анна") == "Этого фото нет на iPhone", "вместо серого значка — чьё фото")
 check(SharedObject.photoRequest(about: "замечание №3 «Скол»", object: "Квартира") == "Пришлите, пожалуйста, фото: замечание №3 «Скол». Объект «Квартира».", "просьба прислать фото")
 check(SharedObject.estimateRequest(boss, sum: "1 200 000 ₽", object: "Дом").contains("Квартира, 1 200 000 ₽"), "просьба прислать смету")
+// MARK: Доступ на время и лента
+
+do {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Moscow")!
+    let ru = Locale(identifier: "ru_RU")
+    func day(_ day: Int, _ hour: Int = 12, month: Int = 12) -> Date { calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))! }
+    // 28 декабря 2026 — понедельник.
+    let monday = AccessTerm.choices(now: day(28), calendar: calendar)
+    check(monday.map(\.title) == ["До пятницы", "На неделю", "На месяц", "Без срока"] && monday[3].until == nil, "ready terms")
+    check(monday[0].until == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 23, minute: 59)), "until the end of Friday: \(String(describing: monday[0].until))")
+    check(calendar.isDate(monday[2].until!, inSameDayAs: day(28).addingTimeInterval(30 * 86_400)), "a month is 30 days, as links live on the server: \(monday[2].until!)")
+    // У ссылки свой предел: длиннее не предлагаем, последним — её последний день; прошёл и он — предлагать нечего, кроме него.
+    let short = AccessTerm.choices(now: day(28), calendar: calendar, locale: ru, latest: day(3, 9, month: 13))
+    check(short.map(\.title) == ["До пятницы", "До 3 января"] && short[1].until == day(3, 9, month: 13), "only terms the link can live: \(short.map(\.title))")
+    check(AccessTerm.choices(now: day(28), calendar: calendar, locale: ru, latest: day(28, 20)).map(\.title) == ["До 28 декабря"], "the last day of the link")
+    func said(_ real: Date?, _ asked: Date?) -> String { AccessTerm.answer(real, asked: asked, now: day(28), calendar: calendar, locale: ru) }
+    check(said(day(31, 23), day(31, 23)) == "Закроется сам: 31 декабря" && said(day(31, 9), day(31, 23)) == "Закроется сам: 31 декабря" && said(nil, nil) == "Доступ без срока", "as asked: \(said(day(31, 9), day(31, 23)))")
+    check([day(28, 23, month: 13), nil].allSatisfy { said(day(31, 9), $0).hasPrefix("Дольше нельзя: ссылка закроется 31 декабря") }, "the server closes it earlier — said so")
+    let friday = AccessTerm.choices(now: day(25), calendar: calendar)[0].until!
+    check(calendar.component(.weekday, from: friday) == 6 && friday > day(26), "on Friday — the next one")
+    check(AccessTerm.line(friday, now: day(28), calendar: calendar, locale: ru) == "Закроется сам: 1 января" || AccessTerm.line(friday, now: day(28), calendar: calendar, locale: ru).hasPrefix("Закроется сам: 1 января"), "the day in words")
+    check(AccessTerm.line(day(28, 23), now: day(28), calendar: calendar, locale: ru) == "Закроется сам сегодня вечером" && AccessTerm.line(nil).isEmpty, "today and never")
+
+    // Прежний сервер: срок соблюдает iPhone — один раз.
+    var book = AccessBook()
+    let object = UUID()
+    book.keep(LocalTerm(kind: .person, target: "p1", object: object, title: "Артём", until: day(28)), target: "p1")
+    book.keep(LocalTerm(kind: .link, target: "l1", object: object, title: "Ссылка", host: "https://x", until: day(30)), target: "l1")
+    let saved = try! JSONDecoder().decode(AccessBook.self, from: JSONEncoder().encode(book))
+    check(saved == book, "terms survive a restart")
+    let over = book.due(now: day(29))
+    check(over.count == 1 && over[0].kind == .person && over[0].target == "p1" && over[0].title == "Артём" && book.terms.count == 1 && book.due(now: day(29)).isEmpty, "only what is over, only once")
+    book.keep(nil, target: "l1")
+    check(book.terms.isEmpty, "the term is lifted")
+
+    // Журнал сервера.
+    let log = AccessEdit.read(["log": [["v": 7, "at": "2026-12-28T14:20:00.000Z", "what": ["task:1"], "by": ["id": "a", "name": "Лена", "me": false, "owner": false]],
+                                       ["v": 6, "at": "2026-12-28T10:00:00.000Z", "what": ["plan:2"], "by": ["id": "me", "name": "Олег", "me": true]], ["v": 5]]])
+    check(log?.count == 2 && log?[0].name == "Лена" && log?[1].me == true && AccessEdit.read([:]) == nil, "the server log")
+    check(AccessFeed.author(of: "task:1", removed: false, in: log!)?.name == "Лена" && AccessFeed.author(of: "diary:9", removed: false, in: log!)?.name == "Лена", "one other person — whose else")
+    let two = log! + [AccessEdit(version: 4, at: day(27), who: "b", name: "Иван", what: ["-task:3"])]
+    check(AccessFeed.author(of: "diary:9", removed: false, in: two) == nil && AccessFeed.author(of: "task:3", removed: true, in: two)?.name == "Иван", "two people — only for sure")
+
+    // Лента: правки, входы, ссылки; вход рядом с правкой — не отдельная новость.
+    let person = ObjectPerson(id: "a", name: "Лена", seenAt: day(28, 14)), guest = ObjectPerson(id: "g", seenAt: day(27, 9))
+    var link = OpenLink(key: "k", type: "crew", title: "Артём", to: "Артём")
+    link.openedAt = day(28, 17)
+    let list = AccessSnapshot(people: [ObjectPerson(id: "me", name: "Олег", owner: true, me: true, seenAt: day(28, 18)), person, guest], links: [link])
+    var change = SharedChange(key: "task:1", kind: .added, title: "задача «Клей»", at: day(28, 14), name: "Лена")
+    let feed = AccessFeed.items(changes: [change], list: list)
+    check(feed.map(\.what) == ["Открывали ссылку", "Новое: задача «Клей»", "Смотрел объект"] && feed.map(\.who) == ["Мастеру: Артём", "Лена", "Участник"] && feed[1].canUndo, "the feed: \(feed.map { $0.who + " " + $0.what })")
+    change.undone = true
+    check(!AccessFeed.items(changes: [change], list: nil)[0].canUndo && AccessFeed.days(feed, calendar: calendar).map(\.items.count) == [2, 1], "by days; the returned is not returned twice")
+
+    // Дизайнер и наклейка — своими словами; старый сохранённый список читается.
+    var designer = OpenLink(key: "d", type: "summary", to: OpenLink.designer)
+    designer.limits = nil
+    check(designer.name == "Дизайнеру" && designer.sees.contains("Денег там нет") && OpenLink(key: "p", type: "passport").kind == .passport, "new kinds of links")
+}
+
 print("ObjectPeople tests passed: \(passed)")

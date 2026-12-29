@@ -150,6 +150,7 @@ var failures = 0, passed = 0
     check(journal.take(), ["playback/moviePlayback", "on", "playback/spokenAudio", "on", "engine stopped", "playback/moviePlayback", "on"], "after her words the video goes on")
     try! sound.begin(.speech)
     try! sound.begin(.video)
+    settle()
     check(journal.take(), ["playback/spokenAudio", "on", "speech: stop", "playback/moviePlayback", "on"], "a new video silences her")
     sound.end(.video)
     settle()
@@ -157,6 +158,7 @@ var failures = 0, passed = 0
     // Звонок уступил ролику: прочитали вслух поверх него — звонок возвращается, только когда ролик закрыли.
     try! sound.begin(.call)
     try! sound.begin(.video)
+    settle()
     _ = journal.take()
     try! sound.begin(.speech)
     sound.end(.speech)
@@ -167,7 +169,9 @@ var failures = 0, passed = 0
     check(journal.take(), ["off", "call: take back"], "closing the video does")
     // Ролику звук не дали — он его и не ждёт.
     session.busy = true
-    check((try? sound.begin(.video)) == nil, "busy: the video is told so")
+    try! sound.begin(.video)
+    settle()
+    check(sound.current == nil, "busy: the video does not hold the sound")
     session.busy = false
     _ = journal.take()
     try! sound.begin(.speech)
@@ -175,6 +179,42 @@ var failures = 0, passed = 0
     settle()
     check(journal.take(), ["playback/spokenAudio", "on", "off"], "and her words end as usual")
     check(sound.current == nil, "nobody is left")
+
+    // Включение не держит экран: ни ролик, ни диктовка.
+    session.slow = 0.3
+    var from = Date()
+    try! sound.begin(.video)
+    check(Date().timeIntervalSince(from) < 0.1, "a video does not hold the screen")
+    sound.end(.video)
+    settle(0.8)
+    check(journal.take(), ["playback/moviePlayback", "on", "off"], "closed at once: switched on, then off")
+    from = Date()
+    Task { @MainActor in try? await sound.take(.dictation); journal.add("taken") }
+    settle(0.01)
+    check(Date().timeIntervalSince(from) < 0.1 && sound.current == .dictation, "dictation does not hold the screen")
+    settle(0.5)
+    check(journal.take(), ["record/measurement", "on", "taken"], "and is told when the sound is on")
+    // Закрыли, пока включался: звук не остаётся у закрытого экрана.
+    sound.end(.dictation)
+    settle(0.5)
+    Task { @MainActor in try? await sound.take(.dictation) }
+    settle(0.01)
+    sound.end(.dictation)
+    settle(0.8)
+    check(journal.take(), ["off", "record/measurement", "on", "off"], "closed while switching on")
+    check(sound.current == nil, "nobody holds the sound after that")
+    session.slow = 0
+    // Звонок уступил, а микрофон не дали: звук возвращается звонку.
+    try! sound.begin(.call)
+    _ = journal.take()
+    session.busy = true
+    Task { @MainActor in do { try await sound.take(.dictation) } catch { journal.add("refused") } }
+    settle()
+    session.busy = false
+    check(journal.take(), ["call: give", "record/measurement", "call: take back", "refused"], "busy: dictation is told so, the call goes on")
+    check(sound.current == .call, "and still owns the sound")
+    sound.end(.call)
+    settle()
 }
 MainActor.assumeIsolated { run() }
 

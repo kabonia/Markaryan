@@ -555,6 +555,14 @@ enum PlanFeatures {
         return result
     }
 
+    /// Уточнённые находки вместо показанных раньше (`shown`): нетронутые заменяются, исправленные человеком остаются,
+    /// убранные им не возвращаются.
+    static func updated(_ list: [PlanFeature], shown: [PlanFeature], by found: [PlanFeature]) -> [PlanFeature] {
+        let before = Dictionary(shown.map { ($0.id, $0) }) { first, _ in first }
+        let untouched = Set(list.filter { before[$0.id] == $0 }.map(\.id))
+        return merge(list.filter { !untouched.contains($0.id) }, adding: found.filter { before[$0.id] == nil || untouched.contains($0.id) })
+    }
+
     /// Метка человека (ручная или подтверждённая) и находка той же детали: метка остаётся — вид, название, заметка,
     /// источник, подтверждение, уверенность; размеры, которых у метки нет, — из находки (штук — если у метки одна).
     /// Находка лидара точнее точки касания на экране: её место, поворот и стена. «Проверить» снимается, только если

@@ -9,12 +9,15 @@ struct MaketDataAccountView: View {
     @ObservedObject private var consent = AIConsent.shared
     @ObservedObject private var access = ObjectAccessCenter.shared
     @ObservedObject private var server = ServerAccountCenter.shared
-    @StateObject private var export = AccountExport()
+    @ObservedObject private var export = AccountExport.shared
+    @Environment(\.openPlace) private var open
     @State private var size: Int64 = 0
     @State private var askAccount = false
     @State private var erasing = false
     @State private var serverLeft = false
     @State private var deleted = false
+    /// Стёрто только с iPhone: сервер не ответил.
+    @State private var phoneOnly = false
 
     private var object: UUID { store.activeProjectID ?? AppStore.looseWorkID }
 
@@ -42,28 +45,33 @@ struct MaketDataAccountView: View {
         .screenBackground()
         .pageTitle(Text("Данные и аккаунт"))
         .helperScreen("Данные и аккаунт")
-        .holdsScreen(export.working || erasing || server.state == .deleting)
+        .overlay { if erasing { ErasingCover() } }
+        .toolbar(erasing ? .hidden : .automatic, for: .navigationBar)
+        .holdsScreen(erasing)
+        .interactiveDismissDisabled(erasing)
         .task { size = await Task.detached(priority: .utility) { AccountData.size() }.value }
         .confirmationDialog("Удалить аккаунт?", isPresented: $askAccount, titleVisibility: .visible) {
             if export.archive == nil {
                 Button("Сначала выгрузить всё") { export.start(store) }
             }
+            if ServerAccount.otherPhones != nil { Button("Только выйти на этом iPhone") { open(.account) } }
             Button("Удалить всё", role: .destructive) { deleteAccount() }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Удалятся объекты, фото, сметы, кредиты и настройки — на этом iPhone и на сервере. Общие объекты закроются, ссылки перестанут открываться. Вернуть будет нельзя. Подписку отменяют в настройках App Store.")
+            Text(verbatim: [ServerAccount.otherPhones, "Удалятся объекты, фото, сметы, кредиты и настройки — на этом iPhone и на сервере. Общие объекты закроются, ссылки перестанут открываться. Вернуть будет нельзя. Подписку отменяют в настройках App Store.".tr]
+                .compactMap { $0 }.joined(separator: "\n"))
         }
         .alert("На сервере остались данные", isPresented: $serverLeft) {
             Button("Повторить") { deleteAccount() }
-            Button("Удалить только с iPhone", role: .destructive) { wipePhone() }
+            Button("Удалить только с iPhone", role: .destructive) { phoneOnly = true; wipePhone() }
             Button("Отмена", role: .cancel) { server.reset() }
         } message: {
             Text(verbatim: problem)
         }
-        .alert("Аккаунт удалён", isPresented: $deleted) {
+        .alert(Text(phoneOnly ? "Данные с iPhone сотрутся" : "Аккаунт удалён"), isPresented: $deleted) {
             Button("Закрыть приложение", role: .destructive) { exit(0) }
         } message: {
-            Text("Данные сотрутся при следующем запуске — приложение откроется как новое.")
+            Text(verbatim: "Данные сотрутся при следующем запуске — приложение откроется как новое.".tr + (phoneOnly ? "\n" + left : ""))
         }
     }
 
@@ -79,7 +87,8 @@ struct MaketDataAccountView: View {
 
     private var notes: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Объекты и файлы хранятся на этом iPhone и переезжают с его копией iCloud.")
+            Text(ObjectKeeper.shared.on ? "Комнаты, деньги, работы и команда — на iPhone и в вашем аккаунте. Фото, файлы, сметы, участок и «Мои мастера» — только на iPhone."
+                 : "Объекты и файлы хранятся на этом iPhone и переезжают с его копией iCloud.")
             Text("Фото уходят в ИИ только для вашей задачи — с ценой до запуска.")
         }
         .font(.subheadline).foregroundStyle(Theme.muted)
@@ -97,8 +106,8 @@ struct MaketDataAccountView: View {
                     MaketActionRowLabel(symbol: "externaldrive.badge.xmark", title: "Удалить с сервера", detail: "объекты на iPhone останутся", destructive: true, separator: true)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
-                MaketActionRow(symbol: "trash", title: "Удалить аккаунт", detail: erasing ? "Удаляем с сервера…" : "всё — с iPhone и с сервера",
-                               enabled: !erasing && !export.working, destructive: true, chevron: false) { askAccount = true }
+                MaketActionRow(symbol: "trash", title: "Удалить аккаунт", detail: "всё — с iPhone и с сервера",
+                               enabled: !export.working, destructive: true, chevron: false) { askAccount = true }
             }
         }
     }
@@ -108,9 +117,12 @@ struct MaketDataAccountView: View {
         return "Сервер не ответил.".tr
     }
 
+    /// Что будет с серверной частью, когда с iPhone всё сотрётся: аккаунт жив — в него можно войти снова, гостю поможет оператор.
+    private var left: String {
+        (LoginCenter.shared.me == nil ? "На сервере данные остались: удалить их поможет оператор." : "Аккаунт на сервере остался: войдите снова и удалите его.").tr
+    }
+
     private func deleteAccount() {
-        // Общие объекты и ссылки: закроются сейчас или при следующем запуске, даже если данные уже стёрты.
-        ObjectSync.farewell(store)
         erasing = true
         Task {
             let done = await server.erase()
@@ -120,15 +132,34 @@ struct MaketDataAccountView: View {
     }
 
     private func wipePhone() {
+        // Сервер не ответил: общие объекты и ссылки гостя закроются, когда ответит, — даже если на iPhone уже всё стёрто. В аккаунте те же
+        // объекты открыты и на других телефонах — их не трогаем.
+        if phoneOnly, LoginCenter.shared.me == nil { ObjectSync.farewell(store) }
         AccountData.scheduleWipe()
         deleted = true
     }
 }
 
+/// Ответа сервера ждут до полутора минут: пока он удаляет, экран занят — иначе о неудаче не узнать.
+private struct ErasingCover: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView().controlSize(.large)
+            Text("Удаляем с сервера…").font(.headline).foregroundStyle(Theme.ink)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .screenBackground()
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - «Выгрузить всё»
 
-/// Сборка архива: ход, «Отменить», готовый файл и чего в нём нет.
+/// Сборка архива: ход, «Отменить», готовый файл и чего в нём нет. Одна на приложение: окно можно закрыть, архив соберётся и без него.
 @MainActor final class AccountExport: ObservableObject {
+    static let shared = AccountExport()
+    /// Карточка архива на экране: о готовом она скажет сама.
+    var onScreen = false
     @Published private(set) var working = false
     @Published private(set) var progress = 0.0
     @Published private(set) var archive: URL?
@@ -150,17 +181,25 @@ struct MaketDataAccountView: View {
                 archive = made.url
                 warning = made.warning
                 made.warning == nil ? Haptics.success() : Haptics.warning()
+                if !onScreen { UndoCenter.shared.ready("Архив готов") { AppNavigator.shared.go(.privacy) } }
             } catch is CancellationError {
                 // Отменил сам человек.
             } catch {
-                trouble = "Не удалось собрать архив: ".tr + error.localizedDescription
+                let words = "Не удалось собрать архив: ".tr + error.localizedDescription
+                trouble = words
                 Haptics.warning()
+                if !onScreen { HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "account-export", title: "Архив не собрался".tr, text: words, buttons: [], at: Date())) }
             }
             working = false
         }
     }
 
     func cancel() { task?.cancel() }
+
+    /// Архив лежит во временной папке: «Место на iPhone» или сама iOS могли его убрать.
+    func dropGone() {
+        if let archive, !FileManager.default.fileExists(atPath: archive.path) { self.archive = nil }
+    }
 }
 
 private struct AccountExportCard: View {
@@ -184,6 +223,8 @@ private struct AccountExportCard: View {
             action
         }
         .padding(16).softCard(radius: 22)
+        .onAppear { export.onScreen = true; export.dropGone() }
+        .onDisappear { export.onScreen = false }
     }
 
     private func fateRow(_ fate: AccountArchive.Fate) -> some View {
@@ -233,11 +274,14 @@ struct ServerEraseView: View {
         .helperScreen("Удалить с сервера")
         .task { await server.look() }
         .onDisappear { server.reset() }
+        .toolbar(server.state == .deleting ? .hidden : .automatic, for: .navigationBar)
+        .holdsScreen(server.state == .deleting)
+        .interactiveDismissDisabled(server.state == .deleting)
         .confirmationDialog("Удалить с сервера?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { erase() }
             Button("Отмена", role: .cancel) {}
         } message: {
-            if case .ready(let account) = server.state { Text(verbatim: account.question) }
+            if case .ready(let account) = server.state { Text(verbatim: [ServerAccount.otherPhones, account.question].compactMap { $0 }.joined(separator: "\n")) }
         }
     }
 
@@ -259,7 +303,7 @@ struct ServerEraseView: View {
                 Text(verbatim: text).font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 MaketButtonRow {
                     MaketButton(title: "Повторить", icon: "arrow.clockwise") { Task { await server.look() } }
-                    MaketButton(title: "Написать оператору", icon: nil, primary: false) { open(.support) }
+                    MaketButton(title: "Написать нам", icon: nil, primary: false) { open(.support) }
                 }
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -297,11 +341,7 @@ struct ServerEraseView: View {
     }
 
     private func erase() {
-        Task {
-            guard await server.erase() else { return }
-            Haptics.success()
-            await BillingCenter.shared.refreshBalance()
-        }
+        Task { if await server.erase() { Haptics.success() } }
     }
 }
 
@@ -319,7 +359,7 @@ struct DataFactsView: View {
                     }
                     .padding(.horizontal, 14).softCard(radius: 22)
                 }
-                MaketActionGroup { PlaceRow(.whoSees, "eye.fill", "Кому видно", "люди и ссылки, закрыть доступ", clip: "team", last: true) }
+                MaketActionGroup { PlaceRow(.whoSees, "eye.fill", "Кто видит объект", "люди и ссылки, закрыть доступ", clip: "team", last: true) }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Город нужен для цен: выбираете сами или разрешаете определить. Точное место не сохраняем.")
                     Text("Камера — для скана, рулетки и съёмки. Фото уходит в ИИ только после нажатия кнопки.")

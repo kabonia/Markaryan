@@ -28,6 +28,7 @@ private struct HouseScanWalkView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var recorder = HouseScanRecorder()
+    @StateObject private var outline = HouseOutlineModel()
     @StateObject private var buzz = ScanBuzz()
     @ObservedObject private var center = HouseScanCenter.shared
     @ObservedObject private var billing = BillingCenter.shared
@@ -43,6 +44,9 @@ private struct HouseScanWalkView: View {
     @State private var savedForLater = false
     @State private var confirmCancel = false
     @State private var showParcel = false
+    @State private var hasParcel = false
+    /// Мало места, перегрев: свободное место iPhone считает не сразу — спрашиваем не при отрисовке.
+    @State private var issues: [String] = []
     @State private var showIntro = false
     @State private var showUses = false
     /// Спрашиваем сервер, принимает ли он сканы: до прогулки вокруг дома, а не после.
@@ -111,7 +115,7 @@ private struct HouseScanWalkView: View {
     /// Во время обхода и отправки экран не гаснет.
     private func keepAwake(_ value: Phase) {
         let isBusy: Bool = value == .scanning || value == .sending
-        UIApplication.shared.isIdleTimerDisabled = isBusy
+        ScreenAwake.hold("house-scan", isBusy)
     }
 
     /// Обойти дом можно: у iPhone есть датчик глубины, и сервер принимает сканы.
@@ -126,7 +130,7 @@ private struct HouseScanWalkView: View {
         ZStack {
             if showsCamera {
                 Color.black.ignoresSafeArea()
-                HouseARContainer(recorder: recorder).ignoresSafeArea().hidesAssistantOrb()
+                HouseARContainer(recorder: recorder, outline: outline).ignoresSafeArea().hidesAssistantOrb()
             } else {
                 MeshBackground()
             }
@@ -152,7 +156,7 @@ private struct HouseScanWalkView: View {
     }
 
     private func closed() {
-        UIApplication.shared.isIdleTimerDisabled = false
+        ScreenAwake.release("house-scan")
         // Скан, который не дошёл до сохранения (закрыли до отправки), не оставляет файлов.
         if HouseScanStore.state(of: recorder.folder) == nil { recorder.discard() }
     }
@@ -266,7 +270,7 @@ private struct HouseScanWalkView: View {
         // Прошлый обход, уходя с экрана, разрешает iPhone гаснуть — после него запрещаем снова.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(700))
-            if phase == .scanning { UIApplication.shared.isIdleTimerDisabled = true }
+            if phase == .scanning { ScreenAwake.hold("house-scan") }
         }
         store.track("house_scan_start")
     }
@@ -283,7 +287,7 @@ private struct HouseScanWalkView: View {
 
     private static let steps = [
         "Днём, лучше без яркого солнца: резкие тени мешают.",
-        "Первый круг — в 3–6 м от стен, камера на стены.",
+        "Первый круг — в 3–6 м от стен. Что снято, обводится золотом.",
         "Второй — подальше, камера на крышу.",
         "Третий — телефон к земле: рельеф, деревья, машины."
     ]
@@ -298,14 +302,14 @@ private struct HouseScanWalkView: View {
                     .accessibilityHidden(true)
                 Text("Обойдите дом с камерой — получите макет с размерами стен, окон и крыши.")
                     .font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
+                ForEach(issues, id: \.self) { issue in
                     Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.accentDeep)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 howTo
                 MaketActionGroup {
-                    MaketActionRow(symbol: "map", title: "Участок", detail: "по желанию: проверим, можно ли строить", value: ParcelStore.load(store.activeProjectID) == nil ? nil : "есть",
+                    MaketActionRow(symbol: "map", title: "Участок", detail: "по желанию: проверим, можно ли строить", value: hasParcel ? "есть" : nil,
                                    separator: true) { showParcel = true }
                     MaketActionRow(symbol: "questionmark.circle", title: "Что можно с макетом", detail: showUses ? "отделка, солнце, материалы, чертежи, смета" : "пять дел, каждое — без новой съёмки") {
                         withAnimation(.snappy) { showUses.toggle() }
@@ -319,6 +323,9 @@ private struct HouseScanWalkView: View {
         }
         .scrollIndicators(.hidden)
         .maketPinned { startBar }
+        // Отправили прошлый обход — места стало больше.
+        .task(id: center.unsent.count) { issues = await Task.detached { HouseScanPrecheck.issues() }.value }
+        .onChange(of: showParcel, initial: true) { _, open in if !open { hasParcel = ParcelStore.load(store.activeProjectID) != nil } }
     }
 
     private var howTo: some View {
@@ -492,6 +499,7 @@ private struct HouseScanWalkView: View {
                 .padding(.horizontal, 14).padding(.top, 6)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if !outline.outline.isEmpty { HouseDraftCard(outline: outline.outline, draft: outline.draft) }
                     scanSummary
                     Text("Измерили стену рулеткой? Впишите — сверим масштаб.").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -503,9 +511,9 @@ private struct HouseScanWalkView: View {
                         Text("Возьмите из техпаспорта — сверим с достроенной стороной.").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     if let error { Label(error.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger) }
-                    PrimaryButton(title: saving ? "Сохраняем…" : (controlText.isEmpty ? "Отправить без размера" : "Отправить"), icon: "icloud.and.arrow.up") { Task { await sendScan() } }
+                    PaidButton(title: saving ? "Сохраняем…" : (controlText.isEmpty ? "Отправить без размера" : "Отправить"), icon: "icloud.and.arrow.up", work: .houseOutside,
+                               primary: true, busy: saving) { Task { await sendScan() } }
                         .disabled(saving)
-                    PaidNote(kind: "houseScan")
                 }
                 .padding(20)
                 .softCard()
@@ -673,9 +681,10 @@ struct CoverageRing: View {
     }
 }
 
-/// Камера ARKit; с лидаром поверх видна растущая сетка — сразу понятно, что уже снято.
+/// Камера ARKit: стены, окна и скаты обводятся золотом (`HouseOutlineModel`) — сразу понятно, что уже снято.
 struct HouseARContainer: UIViewRepresentable {
     let recorder: HouseScanRecorder
+    let outline: HouseOutlineModel
 
     func makeUIView(context: Context) -> ARView {
         let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
@@ -684,10 +693,15 @@ struct HouseARContainer: UIViewRepresentable {
         view.session.delegate = recorder
         recorder.session = view.session
         view.session.run(HouseScanRecorder.configuration(), options: [.resetTracking, .removeExistingAnchors])
+        outline.attach(view, recorder)
         return view
     }
 
     func updateUIView(_ view: ARView, context: Context) {}
+    func makeCoordinator() -> HouseOutlineModel { outline }
 
-    static func dismantleUIView(_ view: ARView, coordinator: ()) { view.session.pause() }
+    static func dismantleUIView(_ view: ARView, coordinator: HouseOutlineModel) {
+        coordinator.detach()
+        view.session.pause()
+    }
 }

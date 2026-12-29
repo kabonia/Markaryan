@@ -46,7 +46,7 @@ enum SendItem {
     private var sources: [(source: DrawingSource, name: String)] {
         let house = store.objectKind == .house
         let whole = homes.map { home -> (source: DrawingSource, name: String) in
-            let source: DrawingSource = home.levels.count > 1 ? .apartment(home, house: house) : .layout(home.layout, home.name.tr)
+            let source: DrawingSource = home.levels.count > 1 || house ? .apartment(home, house: house) : .layout(home.layout, home.name.tr)
             return (source, home.name.tr)
         }
         return whole + singles.map { (.room($0, $0.chosenProposal), $0.name.tr) }
@@ -84,7 +84,7 @@ enum SendItem {
         let house = store.objectKind == .house, object = store.projectDisplayName
         var makes: [() async throws -> URL] = homes.map { home in
             {
-                if home.levels.count > 1 {
+                if home.levels.count > 1 || house {
                     return try await DrawingsPDF.renderAsync(levels: home, house: house, projectName: object, engineering: engineering, audience: audience)
                 }
                 return try await DrawingsPDF.renderAsync(apartment: home.layout, name: home.name, projectName: object, engineering: engineering, audience: audience)
@@ -139,22 +139,26 @@ enum SendItem {
         }
     }
 
-    /// Каждый этаж — своим чертежом: друг на друге их не прочитать.
     private func dxf() async throws -> [URL] {
         var urls: [URL] = []
-        for home in homes {
-            let levels = home.levels
-            for level in levels {
-                try Task.checkCancellation()
-                let title = levels.count > 1 ? home.name.tr + " · " + String(format: "Этаж %lld".tr, level + 1) : home.name
-                let layout = levels.count > 1 ? ApartmentLayout(home, level: level) : home.layout
-                urls.append(try await PlanDXF.fileAsync(apartment: layout, name: title))
-            }
-        }
+        for home in homes { urls += try await Self.dxf(home) }
         for plan in singles {
             try Task.checkCancellation()
             let design = plan.chosenProposal
             urls.append(try await PlanDXF.fileAsync(plan: plan, proposal: design, room: RoomKind.detect(plan: plan, proposal: design)))
+        }
+        return urls
+    }
+
+    /// Каждый этаж — своим чертежом: друг на друге их не прочитать.
+    static func dxf(_ home: Apartment) async throws -> [URL] {
+        let levels = home.levels
+        var urls: [URL] = []
+        for level in levels {
+            try Task.checkCancellation()
+            let title = levels.count > 1 ? home.name.tr + " · " + String(format: "Этаж %lld".tr, level + 1) : home.name
+            let layout = levels.count > 1 ? ApartmentLayout(home, level: level) : home.layout
+            urls.append(try await PlanDXF.fileAsync(apartment: layout, name: title))
         }
         return urls
     }
@@ -202,23 +206,23 @@ enum SendItem {
             switch page {
             case .assignee(let who): to = who
             case .contractor, .client: to = OpenLink.contractor
+            case .designer: to = recipient == .designer ? OpenLink.designer : nil
             case .owner, .master: to = nil
             }
             return try await ObjectPageLink.create(title: store.projectDisplayName, text: ObjectKit.text(store: store, audience: page),
-                                                   images: Array(ObjectKit.pictures(store: store).prefix(4)), to: to)
+                                                   images: try await ObjectKit.pictures(store: store), to: to)
         }
     }
 
     /// Кадры прогулки по выбранному: нарисованные ИИ, а где их нет — виды из 3D, бесплатно. Этажи и отдельные комнаты — подряд.
     private func walk() async throws -> (frames: [PhotoTourFrame], rooms: [String], drawn: Bool) {
         var frames: [PhotoTourFrame] = [], rooms: [String] = [], drawn = true
-        let layouts = Self.walkLayouts(homes: homes, singles: singles)
+        let parts = Self.walkParts(homes: homes, singles: singles, all: store.floorPlans)
         // На каждую часть — поровну кадров: иначе первая комната заняла бы всю ссылку.
-        let share = max(2, WalkShareLink.limit / max(1, layouts.count))
-        for layout in layouts where frames.count < WalkShareLink.limit {
+        let share = max(2, WalkShareLink.limit / max(1, parts.count))
+        for part in parts where frames.count < WalkShareLink.limit {
             try Task.checkCancellation()
-            let map = WalkMap(layout: layout)
-            guard let pack = await WalkShareLink.frames(map, bodies: layout.wallBodies()) else { continue }
+            guard let pack = await WalkShareLink.frames(part.map, bodies: part.bodies, house: part.house, level: part.level, only: part.room) else { continue }
             let count = min(share, pack.frames.count, WalkShareLink.limit - frames.count)
             // Хоть одна часть — виды из 3D: страница «прогулкой по дизайну» себя не назовёт.
             drawn = drawn && pack.drawn
@@ -228,6 +232,35 @@ enum SendItem {
         try Task.checkCancellation()
         guard !frames.isEmpty else { throw ClaudeError.api("Прогулка не собралась. Попробуйте ещё раз.".tr) }
         return (frames, rooms, drawn)
+    }
+
+    /// Что снимать для ссылки: этаж или одна его комната (`room`).
+    private struct WalkPart {
+        var map: WalkMap
+        var bodies: [WallBody]
+        var house: WalkHouse?
+        var level = 0
+        var room: UUID?
+    }
+
+    /// Этажи дома — вместе с домом, даже когда отправляют один: второй стоит на первом, а не на земле. `all` — все комнаты объекта.
+    private static func walkParts(homes: [Apartment], singles: [FloorPlan], all: [FloorPlan]) -> [WalkPart] {
+        var houses: [UUID: WalkHouse] = [:]
+        for home in Apartment.group(all) { houses[home.id] = WalkHouse(apartment: home) }
+        let floors = homes.flatMap { home -> [WalkPart] in
+            guard let house = houses[home.id] else { return [WalkPart(map: WalkMap(layout: home.layout), bodies: home.layout.wallBodies())] }
+            let levels = Set(home.levels)
+            return house.floors.filter { levels.contains($0.level) }.map { WalkPart(map: $0.map, bodies: $0.bodies, house: house, level: $0.level) }
+        }
+        return floors + singles.map { plan in
+            let layout = Apartment(id: plan.id, name: plan.name, rooms: [plan]).layout, map = WalkMap(layout: layout)
+            // Комната верхнего этажа — на своём месте в доме: за окном двор внизу. Есть кадры ИИ этой комнаты — берём их.
+            if let house = plan.apartmentID.flatMap({ houses[$0] }), let floor = house.floor(plan.level ?? 0), !house.isGround(floor.level),
+               !PhotoTourStore.exists(PhotoTourStore.key(map)) {
+                return WalkPart(map: floor.map, bodies: floor.bodies, house: house, level: floor.level, room: plan.id)
+            }
+            return WalkPart(map: map, bodies: layout.wallBodies())
+        }
     }
 
     nonisolated static func walkLayouts(homes: [Apartment], singles: [FloorPlan]) -> [ApartmentLayout] {
@@ -285,12 +318,15 @@ enum SendItem {
 
 /// Страница в браузере: размеры, материалы, этапы и задачи. Живёт 30 дней, закрыть раньше — «Кто видит объект».
 enum ObjectPageLink {
-    @MainActor static func create(title: String, text: String, images: [UIImage], to: String?) async throws -> URL {
+    @MainActor static func create(title: String, text: String, images: [UIImage], to: String?, until: Date? = nil) async throws -> URL {
         guard let base = AIServerConfig.marketURL else { throw ClaudeError.api("Нет связи с сервером.".tr) }
         var request = AIServerConfig.request(base, "v1/share", method: "POST", timeout: 60)
-        let pictures = images.prefix(4).compactMap { SupportCenter.jpeg($0)?.base64EncodedString() }
+        let shots = HouseBuildBox(value: Array(images.prefix(4)))
+        let pictures = try await SendRunner.background { shots.value.compactMap { SupportCenter.jpeg($0)?.base64EncodedString() } }
         var body: [String: Any] = ["title": title, "text": text, "images": pictures]
         if let to { body["to"] = to }
+        // Прежний сервер срока не знает: у ссылки останутся обычные 30 дней.
+        if let until { body["until"] = AccessTerm.text(until) }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: request) } catch let error as URLError {

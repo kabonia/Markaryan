@@ -111,6 +111,10 @@ struct RoomScanMiniMap: View {
         let id: UUID
         let number: Int
         let outline: [SIMD2<Float>]
+        /// Комната, которую снимают сейчас: окна, двери и мебель появляются на карте, как только их нашли.
+        var windows: [[SIMD2<Float>]] = []
+        var doors: [[SIMD2<Float>]] = []
+        var things: [[SIMD2<Float>]] = []
     }
     let rooms: [Room]
     let here: (position: SIMD2<Float>, heading: Float)?
@@ -133,7 +137,21 @@ struct RoomScanMiniMap: View {
                 for p in room.outline.dropFirst() { path.addLine(to: point(p)) }
                 path.closeSubpath()
                 context.fill(path, with: .color(Theme.fill.opacity(0.22)))
+                func shape(_ points: [SIMD2<Float>], closed: Bool) -> Path {
+                    var path = Path()
+                    path.addLines(points.map(point))
+                    if closed { path.closeSubpath() }
+                    return path
+                }
+                for thing in room.things where thing.count >= 3 {
+                    context.fill(shape(thing, closed: true), with: .color(.white.opacity(0.45)))
+                    context.stroke(shape(thing, closed: true), with: .color(.white.opacity(0.9)), lineWidth: 1)
+                }
                 context.stroke(path, with: .color(.white), lineWidth: 2)
+                for window in room.windows { context.stroke(shape(window, closed: false), with: .color(Theme.rgb(0x7CC7FF)), style: StrokeStyle(lineWidth: 4, lineCap: .round)) }
+                for door in room.doors { context.stroke(shape(door, closed: false), with: .color(Theme.fill), style: StrokeStyle(lineWidth: 4, lineCap: .round)) }
+                // Мебель и так видно; номер поверх неё только мешал бы.
+                guard room.things.isEmpty else { continue }
                 let c = room.outline.reduce(SIMD2<Float>(0, 0), +) / Float(room.outline.count)
                 context.draw(Text("\(room.number)").font(.caption2.weight(.semibold)).foregroundColor(.white), at: point(c))
             }

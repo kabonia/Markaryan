@@ -25,6 +25,11 @@ struct WalkHouse {
             let layout = ApartmentLayout(apartment, level: level)
             return Floor(level: level, map: WalkMap(layout: layout), bodies: layout.wallBodies())
         }
+        self.init(floors: built)
+    }
+
+    /// Этажи, уже разложенные в общих координатах (присланный дом).
+    init?(floors built: [Floor]) {
         let filled = built.filter { !$0.map.rooms.isEmpty }
         guard filled.count > 1 else { return nil }
         let stack = HouseStack(rooms: filled.flatMap { floor in floor.map.rooms.map { (level: floor.level, plan: $0.plan) } })
@@ -38,6 +43,16 @@ struct WalkHouse {
             map.addBlockers(segments)
             return Floor(level: floor.level, map: map, bodies: floor.bodies)
         }
+    }
+
+    private init(floors: [Floor], stack: HouseStack) {
+        self.floors = floors
+        self.stack = stack
+    }
+
+    /// Тот же дом, где этаж `level` такой, каким его видят сейчас: в прогулке могли перекрасить стены.
+    func with(_ map: WalkMap, on level: Int) -> WalkHouse {
+        WalkHouse(floors: floors.map { $0.level == level ? Floor(level: level, map: map, bodies: $0.bodies) : $0 }, stack: stack)
     }
 
     func floor(_ level: Int) -> Floor? { floors.first { $0.level == level } }
@@ -330,6 +345,8 @@ struct WalkFloorPanel: View {
     @Published private(set) var dark = 0.0
     private var models: [Int: WalkthroughModel] = [:]
     private var switching = false
+    /// Что выбрал человек: «С дизайном» или «Сейчас». На этаже без дизайна выбирать нечего.
+    private var design = true
 
     /// Тип объекта и этаж (nil — по комнатам: пример «Дом в соснах» — дом, иначе активный объект).
     private let setting: ObjectSetting?
@@ -394,6 +411,17 @@ struct WalkFloorPanel: View {
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard let self else { return }
             let next = self.model(for: target)
+            // Гуляем вместе — по лестнице идём с теми же людьми. Вечер, «Сейчас» и взгляд за телефоном — тоже с нами.
+            if let below = self.models[from] {
+                next.leave360()
+                next.company = below.company
+                if next.evening != below.evening { next.evening = below.evening }
+                if below.hasDesign { self.design = below.chosenDesign }
+                let after = next.hasDesign ? self.design : true
+                if next.after != after { next.after = after }
+                if next.gazeOn != below.gazeOn { next.gazeOn = below.gazeOn }
+                if below.has360 { next.userLeft360 = below.userLeft360 }
+            }
             next.enter(at: arrival, caption: caption)
             self.level = target
             try? await Task.sleep(nanoseconds: 150_000_000)
@@ -406,6 +434,9 @@ struct WalkFloorPanel: View {
 /// Экран прогулки по дому в несколько этажей.
 struct WalkHouseView: View {
     @StateObject private var session: WalkHouseSession
+
+    /// Присланный дом: сессию собрал тот, кто вошёл по ссылке.
+    init(session: WalkHouseSession) { _session = StateObject(wrappedValue: session) }
 
     init(house: WalkHouse, title: String, level: Int? = nil, setting: ObjectSetting? = nil, start: (level: Int, pose: WalkPose)? = nil) {
         _session = StateObject(wrappedValue: WalkHouseSession(house: house, title: title, level: level, setting: setting, start: start))

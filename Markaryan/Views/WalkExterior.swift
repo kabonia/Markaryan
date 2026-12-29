@@ -4,7 +4,7 @@ import SceneKit
 // MARK: - Улица в 3D‑прогулке: фасад, кровля, терраса с мебелью, двор с дорожкой, забором и деревьями.
 // Дом снаружи строится по тем же стенам, что и комнаты (WallBody): вышли через дверь — и это тот же дом.
 
-@MainActor enum WalkExteriorBuilder {
+enum WalkExteriorBuilder {
     struct Built {
         /// Всё, что видно с улицы: его одевает «Живой рендер 360°» улицы.
         let root: SCNNode
@@ -23,7 +23,7 @@ import SceneKit
     /// светили комнаты сквозь фасад. Бит 3 свободен: 0 — общий, 4 — потолки (`WalkthroughStage.ceilingBit`),
     /// 5…31 кроме 19 — комнаты (`WalkthroughStage.roomBitPool`), 19 — зритель 360°. Солнце, небо и общий свет — со всеми
     /// битами: фасад и участок днём освещены как раньше.
-    nonisolated static let exteriorBit = 1 << 3
+    static let exteriorBit = 1 << 3
 
     /// Этаж над первым: его комнаты и стены в общих координатах дома и отметка пола, м.
     struct Level {
@@ -98,14 +98,6 @@ import SceneKit
         return node
     }
 
-    /// Многоугольник плана — замкнутым контуром в путь (x, y плана).
-    private static func path(_ polygon: [PlanPoint], into path: UIBezierPath) {
-        guard let first = polygon.first else { return }
-        path.move(to: CGPoint(x: first.x, y: first.y))
-        for point in polygon.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
-        path.close()
-    }
-
     /// Полоса вдоль отрезка s–e: от near до far по направлению o (м).
     private static func quad(_ s: PlanPoint, _ e: PlanPoint, _ o: PlanPoint, _ near: Double, _ far: Double) -> [PlanPoint] {
         let a: PlanPoint = o * near
@@ -123,6 +115,7 @@ import SceneKit
         let size = CGSize(width: 256, height: 256)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.scale = 1
+        format.opaque = true
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
             UIColor(red: 0.2, green: 0.17, blue: 0.14, alpha: 1).setFill()
             context.fill(CGRect(origin: .zero, size: size))
@@ -132,7 +125,7 @@ import SceneKit
                 UIColor(red: 0.43 + shade, green: 0.31 + shade, blue: 0.21 + shade, alpha: 1).setFill()
                 context.fill(CGRect(x: CGFloat(index) * 32 + 2, y: 0, width: 28, height: 256))
                 UIColor(red: 0.3, green: 0.21, blue: 0.14, alpha: 0.35).setFill()
-                for _ in 0..<5 { context.fill(CGRect(x: CGFloat(index) * 32 + 4 + CGFloat(dice.next() * 22), y: 0, width: 1, height: 256)) }
+                for _ in 0..<5 { context.fill(CGRect(x: CGFloat(index) * 32 + 4 + CGFloat(dice.next() * 22), y: 0, width: 1, height: 256), blendMode: .normal) }
             }
         }
     }()
@@ -533,32 +526,13 @@ import SceneKit
             local(box(0.68, 0.07, 0.68, fascia, x: chimneyX, y: chimneyTop + 0.035, z: chimneyZ, chamfer: 0.01), "chimney")
         }
 
-        // 3. Газон участка.
+        // 3. Газон участка и луг за забором — одной плоскостью до горизонта, чуть ниже дороги и дорожек.
         let plot = site.plot
-        let lawnWidth = plot.maxX - plot.minX + 1, lawnDepth = plot.maxY - plot.minY + 1
-        // Трава в трёх масштабах (пятна, травинки, рельеф) и крупная неравномерность с полосами покоса вдоль выхода —
-        // не плоский цвет. UV газона — 0…1 на весь участок: шаг травы 3 м.
-        let lawnMaterial = GroundMaterials.grass(scaleX: Float(lawnWidth / 3), scaleY: Float(lawnDepth / 3),
-                                                 macro: ExteriorArt.lawnMacro(width: lawnWidth, depth: lawnDepth, stripesAlongU: abs(site.along.x) >= abs(site.along.y), seed: 811))
-        // Газон — с вырезом под домом (комнаты, стены, проёмы первого этажа): под полом — плита, а не трава.
-        let lawnPath = UIBezierPath(rect: CGRect(x: plot.minX - 0.5, y: plot.minY - 0.5, width: lawnWidth, height: lawnDepth))
-        func cutOut(_ polygon: [PlanPoint]) {
-            guard polygon.count >= 3 else { return }
-            Self.path(polygon, into: lawnPath)
-        }
-        for (index, room) in map.rooms.enumerated() {
-            cutOut(room.plan.floorPolygon.count >= 3 ? room.plan.floorPolygon : room.plan.outline)
-            let body = bodies.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? WallBody(plan: room.plan)
-            for piece in body.pieces { cutOut(piece.polygon) }
-            for gap in body.gaps { cutOut(gap.polygon) }
-        }
-        lawnPath.usesEvenOddFillRule = true
-        lawnPath.flatness = 0.02
-        let lawnShape = SCNShape(path: lawnPath, extrusionDepth: 0.02)
-        lawnShape.materials = [lawnMaterial]
-        let lawn = SCNNode(geometry: lawnShape)
-        lawn.eulerAngles.x = .pi / 2
-        lawn.position = SCNVector3(0, -0.06, 0)
+        let field = GroundMaterials.field(plot: SIMD4(Float(plot.minX), Float(plot.minY), Float(plot.maxX), Float(plot.maxY)))
+        GroundMaterials.lay(on: field.materials[0])
+        let lawn = SCNNode(geometry: field)
+        lawn.position.y = -0.07
+        lawn.castsShadow = false
         lawn.name = "lawn"
         root.addChildNode(lawn)
 
@@ -659,7 +633,7 @@ import SceneKit
         var step = 0
         while pathZ < site.frontReach - 0.5 {
             let wobble = step % 2 == 0 ? 0.04 : -0.04
-            // Плиты утоплены в газон: верх на 5 мм выше травы (−0,05), без «парящих» торцов.
+            // Плиты утоплены в газон: верх на 2,5 см выше травы (−0,07), без «парящих» торцов.
             put(box(1.0, 0.04, 0.52, pavingMaterial, x: wobble, y: -0.065, z: pathZ, chamfer: 0.012), "path")
             pathZ += 0.68
             step += 1
@@ -849,45 +823,84 @@ import SceneKit
     }
 }
 
-// MARK: - Земля: газон участка и земля вокруг
+// MARK: - Земля: газон участка и луг вокруг
 
-/// Трава для земли прогулки: три масштаба (пятна оттенков 0,2–0,6 м, травинки, карта нормалей) и крупная
-/// неравномерность поверх (`multiply`) с некратным шагом — не плоский цвет и без видимой сетки повторов.
+/// Трава прогулки, «Всего дома» и снятого дома: одна фотография в двух раскладках и пятна в три размера — повтор не виден.
 enum GroundMaterials {
-    /// `scale` — сколько раз 3‑метровая плитка травы повторяется на единицу UV поверхности: у SCNShape участка
-    /// (UV 0…1 на весь газон) — размер газона / 3, у SCNFloor (UV — метры) — 1/3.
-    static func grass(scale: Float) -> SCNMaterial { grass(scaleX: scale, scaleY: scale, macro: nil) }
+    /// Газон и луг за ним до горизонта: плоскость с раскладкой в метрах. `plot` (x0, z0, x1, z1) — стриженое, с полосами покоса;
+    /// дальше трава переходит в лесную землю.
+    static func field(plot: SIMD4<Float>) -> SCNGeometry {
+        let far: Float = 700, corners = [SIMD2(-far, -far), SIMD2(-far, far), SIMD2(far, far), SIMD2(far, -far)]
+        let field = SCNGeometry(sources: [SCNGeometrySource(vertices: corners.map { SCNVector3($0.x, 0, $0.y) }),
+                                          SCNGeometrySource(normals: corners.map { _ in SCNVector3(0, 1, 0) }),
+                                          SCNGeometrySource(textureCoordinates: corners.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })],
+                                elements: [SCNGeometryElement(indices: [0, 1, 2, 0, 2, 3] as [Int32], primitiveType: .triangles)])
+        let grass = paint()
+        grass.setValue(NSValue(scnVector4: SCNVector4(plot.x, plot.y, plot.z, plot.w)), forKey: "plot")
+        field.materials = [grass]
+        return field
+    }
 
-    /// Как `grass(scale:)`, но шаг по осям свой; `macro` — своя картинка неравномерности на всю поверхность
-    /// (UV 0…1, без повтора), например с полосами покоса; nil — бесшовный шум с некратным шагом.
-    static func grass(scaleX: Float, scaleY: Float, macro: UIImage?) -> SCNMaterial {
-        let m = SCNMaterial()
-        m.lightingModel = .physicallyBased
-        m.diffuse.contents = ExteriorArt.grass
-        m.normal.contents = ExteriorArt.grassNormal
-        m.normal.intensity = 0.5
-        m.roughness.contents = NSNumber(value: 0.96)
-        m.metalness.contents = NSNumber(value: 0)
-        let tile = SCNMatrix4MakeScale(max(0.01, scaleX), max(0.01, scaleY), 1)
-        for property in [m.diffuse, m.normal] {
+    /// Трава на бесконечном полу SceneKit — у дома без участка. Единица раскладки такого пола — около 25 м; `scale` — плиток по 3 м на метр.
+    static func grass(scale: Float) -> SCNMaterial {
+        let m = paint()
+        lay(on: m, unit: 75 * scale)
+        return m
+    }
+
+    /// Фотографии травы на свою раскладку: 1,9 м и повёрнутая 5,3 м. `unit` — метров в единице раскладки.
+    static func lay(_ grass: UIImage? = TwinArt.image("grass"), _ bumps: UIImage? = TwinArt.image("grass_n"), on m: SCNMaterial, unit: Float = 1) {
+        guard let grass else { return }
+        m.diffuse.contents = grass
+        m.multiply.contents = grass
+        m.normal.contents = bumps
+        m.normal.intensity = 0.8
+        let near = SCNMatrix4MakeScale(unit / 1.9, unit / 1.9, 1)
+        m.diffuse.contentsTransform = near
+        m.normal.contentsTransform = near
+        m.multiply.contentsTransform = SCNMatrix4Mult(SCNMatrix4MakeScale(unit / 5.3, unit / 5.3, 1), SCNMatrix4MakeRotation(0.64, 0, 0, 1))
+        for property in [m.diffuse, m.multiply, m.normal] {
             property.wrapS = .repeat
             property.wrapT = .repeat
             property.mipFilter = .linear
             property.maxAnisotropy = 8
-            property.contentsTransform = tile
         }
-        if let macro {
-            m.multiply.contents = macro
-            m.multiply.wrapS = .clamp
-            m.multiply.wrapT = .clamp
-        } else {
-            m.multiply.contents = ExteriorArt.grassMacro
-            m.multiply.wrapS = .repeat
-            m.multiply.wrapT = .repeat
-            // Некратно шагу травы: пятна не повторяются вместе с травинками.
-            m.multiply.contentsTransform = SCNMatrix4MakeScale(max(0.002, scaleX / 7.7), max(0.002, scaleY / 6.3), 1)
+    }
+
+    /// Сама трава. Места считаются по миру, а не по раскладке: пятна и полосы одинаковы на газоне и на снятом рельефе.
+    private static func paint() -> SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .physicallyBased
+        m.diffuse.contents = UIColor(red: 0.29, green: 0.46, blue: 0.18, alpha: 1)
+        m.multiply.contents = UIColor(red: 0.29, green: 0.46, blue: 0.18, alpha: 1)
+        m.roughness.contents = NSNumber(value: 0.95)
+        m.metalness.contents = NSNumber(value: 0)
+        m.shaderModifiers = [.surface: """
+        #pragma arguments
+        float4 plot;
+        #pragma body
+        float2 lawnAt = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xz;
+        float3 lawn = mix(_surface.diffuse.rgb, _surface.multiply.rgb, 0.45);
+        _surface.multiply = float4(1.0);
+        float lawnSpot[3];
+        for (int k = 0; k < 3; k++) {
+            float2 at = lawnAt * (k == 0 ? 0.11 : k == 1 ? 0.42 : 1.7) + float(k) * 7.0;
+            float2 cell = floor(at);
+            float2 part = fract(at);
+            part = part * part * (3.0 - 2.0 * part);
+            float a = dot(cell, float2(127.1, 311.7));
+            float4 h = fract(sin(float4(a, a + 127.1, a + 311.7, a + 438.8)) * 43758.5453);
+            lawnSpot[k] = mix(mix(h.x, h.y, part.x), mix(h.z, h.w, part.x), part.y);
         }
-        m.multiply.mipFilter = .linear
+        float2 lawnOut = max(plot.xy - lawnAt, lawnAt - plot.zw);
+        float wild = smoothstep(0.0, 5.0, max(lawnOut.x, lawnOut.y));
+        float stripe = smoothstep(0.42, 0.58, abs(fract(lawnAt.x / 2.6) - 0.5) * 2.0);
+        lawn *= mix(mix(0.92, 1.08, stripe), 1.0, wild);
+        lawn *= mix(float3(0.84, 0.88, 0.74), float3(1.1, 1.08, 0.92), lawnSpot[0]) * mix(0.86, 1.1, lawnSpot[1]) * mix(0.92, 1.06, lawnSpot[2]);
+        lawn *= mix(float3(1.6, 1.15, 1.0), float3(1.3, 0.92, 0.8), wild);
+        float3 lawnWood = mix(float3(0.1, 0.09, 0.045), float3(0.13, 0.16, 0.06), lawnSpot[1]) * (0.75 + 0.5 * lawnSpot[2]);
+        _surface.diffuse.rgb = mix(lawn, lawnWood, 0.42 * smoothstep(6.0, 30.0, max(lawnOut.x, lawnOut.y)));
+        """]
         return m
     }
 }
@@ -995,119 +1008,6 @@ private enum ExteriorArt {
                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return UIImage() }
         return UIImage(cgImage: image)
-    }
-
-    // MARK: Трава
-
-    /// Травинки: короткие штрихи пучками оттенков (один путь на оттенок — быстро), с повтором по краям.
-    private static func blades(_ context: CGContext, _ size: Int, count: Int, seed: UInt64, length: ClosedRange<Double>,
-                               tones: [(Double, Double, Double)], alpha: Double, width: Double) {
-        var dice = ExteriorDice(seed: seed)
-        let s = Double(size)
-        let paths = tones.map { _ in CGMutablePath() }
-        for _ in 0..<count {
-            let x = dice.next() * s, y = dice.next() * s
-            let tone = min(tones.count - 1, Int(dice.next() * Double(tones.count)))
-            let reach = dice.range(length.lowerBound, length.upperBound)
-            let lean = (dice.next() - 0.5) * reach * 0.7
-            for dx in [-s, 0, s] where x + dx > -16 && x + dx < s + 16 {
-                for dy in [-s, 0, s] where y + dy > -16 && y + dy < s + 16 {
-                    paths[tone].move(to: CGPoint(x: x + dx, y: y + dy))
-                    paths[tone].addLine(to: CGPoint(x: x + dx + lean, y: y + dy - reach))
-                }
-            }
-        }
-        context.setLineCap(.round)
-        context.setLineWidth(CGFloat(width))
-        for (index, path) in paths.enumerated() {
-            let c = tones[index]
-            context.setStrokeColor(color(c.0, c.1, c.2, alpha))
-            context.addPath(path)
-            context.strokePath()
-        }
-    }
-
-    /// Трава 1024² на 3 м: пятна оттенков (жёлто‑зелёные, сине‑зелёные, подсохшие), 20 тыс. травинок, тени у корней.
-    static let grass: UIImage = {
-        let size = 1024
-        return canvas(size) { context in
-            context.setFillColor(color(0.33, 0.47, 0.23))
-            context.fill(CGRect(x: 0, y: 0, width: size, height: size))
-            var dice = ExteriorDice(seed: 1207)
-            let patches: [(Double, Double, Double)] = [(0.42, 0.5, 0.2), (0.25, 0.41, 0.23), (0.45, 0.46, 0.27), (0.29, 0.45, 0.19), (0.36, 0.52, 0.24)]
-            for _ in 0..<54 {
-                let c = patches[Int(dice.next() * Double(patches.count)) % patches.count]
-                blotch(context, CGFloat(size), x: dice.next() * Double(size), y: dice.next() * Double(size), radius: dice.range(60, 200), c, alpha: dice.range(0.25, 0.45))
-            }
-            // Тени у корней: мелкие тёмные пятнышки.
-            context.setFillColor(color(0.16, 0.24, 0.11, 0.45))
-            for _ in 0..<3200 {
-                let r = dice.range(1, 3)
-                context.fillEllipse(in: CGRect(x: dice.next() * Double(size), y: dice.next() * Double(size), width: r, height: r))
-            }
-            blades(context, size, count: 12000, seed: 31, length: 4...11, tones: [(0.2, 0.32, 0.12), (0.25, 0.38, 0.15), (0.3, 0.44, 0.18), (0.24, 0.36, 0.17)], alpha: 0.6, width: 1.6)
-            blades(context, size, count: 8000, seed: 32, length: 3...9, tones: [(0.4, 0.55, 0.24), (0.46, 0.58, 0.27), (0.5, 0.56, 0.3), (0.36, 0.52, 0.22)], alpha: 0.55, width: 1.2)
-        }.image
-    }()
-
-    /// Рельеф травы 512² (тот же шаг 3 м): травинки — гребни.
-    static let grassNormal: UIImage = {
-        let size = 512
-        let field = canvas(size, luma: true) { context in
-            context.setFillColor(color(0.45, 0.45, 0.45))
-            context.fill(CGRect(x: 0, y: 0, width: size, height: size))
-            blades(context, size, count: 7000, seed: 33, length: 2...6, tones: [(0.75, 0.75, 0.75), (0.95, 0.95, 0.95), (0.6, 0.6, 0.6)], alpha: 0.8, width: 1.1)
-            blades(context, size, count: 2500, seed: 34, length: 2...5, tones: [(0.2, 0.2, 0.2)], alpha: 0.6, width: 1)
-        }
-        return normals(field.luma, size, strength: 2.4)
-    }()
-
-    /// Крупная неравномерность (multiply, бесшовно): светлее/темнее на ±10 %.
-    static let grassMacro: UIImage = {
-        let size = 256
-        return canvas(size) { context in
-            context.setFillColor(color(0.95, 0.95, 0.95))
-            context.fill(CGRect(x: 0, y: 0, width: size, height: size))
-            var dice = ExteriorDice(seed: 77)
-            for _ in 0..<46 {
-                let v = dice.range(0.84, 1.0)
-                blotch(context, CGFloat(size), x: dice.next() * Double(size), y: dice.next() * Double(size), radius: dice.range(18, 70), (v, v, v * 0.98), alpha: dice.range(0.4, 0.8))
-            }
-        }.image
-    }()
-
-    /// Неравномерность газона участка (multiply на весь газон, UV 0…1): пятна и полосы покоса 1,2 м поперёк `stripesAlongU`.
-    static func lawnMacro(width: Double, depth: Double, stripesAlongU: Bool, seed: UInt64) -> UIImage {
-        let size = 512
-        return canvas(size) { context in
-            context.setFillColor(color(0.95, 0.95, 0.95))
-            context.fill(CGRect(x: 0, y: 0, width: size, height: size))
-            // Полосы покоса: через одну светлее/темнее на ~4 %.
-            let span = stripesAlongU ? width : depth
-            let band = Double(size) * 1.2 / max(1.2, span)
-            var k = 0
-            var at = 0.0
-            while at < Double(size) {
-                if k % 2 == 1 {
-                    context.setFillColor(color(0.9, 0.9, 0.89, 0.9))
-                    let rect = stripesAlongU ? CGRect(x: at, y: 0, width: band, height: Double(size)) : CGRect(x: 0, y: at, width: Double(size), height: band)
-                    context.fill(rect)
-                }
-                at += band
-                k += 1
-            }
-            var dice = ExteriorDice(seed: seed)
-            for _ in 0..<40 {
-                let v = dice.range(0.82, 1.0)
-                let radius = dice.range(10, 46)
-                let center = (x: dice.next() * Double(size), y: dice.next() * Double(size))
-                let colors = [color(v, v, v * 0.97, dice.range(0.35, 0.7)), color(v, v, v * 0.97, 0)] as CFArray
-                if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: [0, 1]) {
-                    let c = CGPoint(x: center.x, y: center.y)
-                    context.drawRadialGradient(gradient, startCenter: c, startRadius: 0, endCenter: c, endRadius: CGFloat(radius), options: [])
-                }
-            }
-        }.image
     }
 
     // MARK: Листва, хвоя, кора
@@ -1237,7 +1137,7 @@ private enum ExteriorArt {
             context.setFillColor(color(0.08, 0.15, 0.1))
             context.fill(CGRect(x: 0, y: 0, width: size, height: size))
             var dice = ExteriorDice(seed: 5151)
-            let tones: [(Double, Double, Double)] = [(0.12, 0.22, 0.14), (0.16, 0.28, 0.17), (0.21, 0.34, 0.2), (0.27, 0.4, 0.24)]
+            let tones: [(Double, Double, Double)] = [(0.14, 0.25, 0.15), (0.2, 0.33, 0.19), (0.27, 0.41, 0.23), (0.35, 0.49, 0.28)]
             let paths = tones.map { _ in CGMutablePath() }
             for k in 0..<520 {
                 let tone = min(tones.count - 1, Int(Double(k) / 520 * Double(tones.count) + dice.next()))
@@ -1435,12 +1335,13 @@ private struct ExteriorMesh {
 
     var isEmpty: Bool { parts.allSatisfy(\.isEmpty) }
 
-    private mutating func vertex(_ p: V3, _ n: V3, u: Double, v: Double, shade: Double) {
+    /// `warm` — оттенок: у солнечных веток листва желтее, в тени кроны — синее.
+    private mutating func vertex(_ p: V3, _ n: V3, u: Double, v: Double, shade: Double, warm: Double = 0) {
         positions.append(SCNVector3(Float(p.x), Float(p.y), Float(p.z)))
         normals.append(SCNVector3(Float(n.x), Float(n.y), Float(n.z)))
         uvs.append(CGPoint(x: u, y: v))
-        let s = Float(max(0.05, min(1, shade)))
-        shades.append(contentsOf: [s, s, s * 0.98])
+        let s = max(0.05, min(1.15, shade))
+        shades.append(contentsOf: [Float(s * (1 + warm)), Float(s), Float(s * (0.98 - warm))])
     }
 
     /// Сетка (rows + 1) × (cols + 1) вершин, строки снизу вверх, столбцы — против часовой сверху: лицом наружу.
@@ -1454,10 +1355,9 @@ private struct ExteriorMesh {
         }
     }
 
-    /// Неровный ком листвы или хвои: эллипсоид `radii` с плавными буграми (сумма волн со своей фазой; у полюсов — ровно).
-    /// `core` — ось дерева: обращённое к ней — в тени кроны.
+    /// Неровный ком листвы (кусты и цветы): эллипсоид `radii` с плавными буграми (сумма волн со своей фазой; у полюсов — ровно).
     mutating func clump(_ part: Part, center c: V3, radii r: V3, seed: UInt64, rings: Int, segments: Int, bumps: Double,
-                        repeatU: Double = 3, repeatV: Double = 2, light: Double = 1, core: V3? = nil) {
+                        repeatU: Double = 3, repeatV: Double = 2, light: Double = 1) {
         guard rings >= 2, segments >= 3 else { return }
         var dice = ExteriorDice(seed: seed)
         let waves = (0..<5).map { _ in
@@ -1488,16 +1388,44 @@ private struct ExteriorMesh {
                 }
                 n = unit3(n, unit3(p - c))
                 if dot3(n, p - c) < 0 { n = -n }
-                var shade = light * (0.56 + 0.44 * (0.5 + 0.5 * n.y))
-                if let core {
-                    let side = V3(p.x - core.x, 0, p.z - core.z)
-                    let length = dot3(side, side).squareRoot()
-                    if length > 1e-6 { shade *= 0.76 + 0.24 * (0.5 + 0.5 * (n.x * side.x + n.z * side.z) / length) }
-                }
+                let shade = light * (0.56 + 0.44 * (0.5 + 0.5 * n.y))
                 vertex(p, n, u: Double(j) / Double(segments) * repeatU, v: Double(i) / Double(rings) * repeatV, shade: shade)
             }
         }
         quads(part, base: base, rows: rings, cols: segments)
+    }
+
+    /// Лапа листвы или хвои: звезда с рваным краем, середина приподнята, концы опущены. Из таких крона получается с просветами и
+    /// неровная по краю, а не из шаров. `face` — куда лапа смотрит, `along` — куда вытянута (в `stretch` раз), `notch` — вырезы между
+    /// зубцами: чем меньше, тем край ажурнее.
+    mutating func spray(_ part: Part, at c: V3, face: V3, along: V3, radius r: Double, stretch: Double, spikes: Int, notch: ClosedRange<Double> = 0.42...0.68,
+                        crown: V3, light: Double, dice: inout ExteriorDice) {
+        let up = unit3(face), across = unit3(cross3(up, along), V3(1, 0, 0)), ahead = cross3(across, up)
+        let warm = dice.range(-0.07, 0.09), shiftU = dice.next(), shiftV = dice.next()
+        let rim = (0..<spikes * 2).map { k -> (p: V3, u: Double, v: Double) in
+            let a = (Double(k) + dice.range(-0.3, 0.3)) * .pi / Double(spikes)
+            let reach = k % 2 == 0 ? dice.range(0.72, 1.2) : dice.range(notch.lowerBound, notch.upperBound)
+            let x = cos(a) * reach * stretch, y = sin(a) * reach
+            return (c + (ahead * x + across * y - up * (0.3 * reach * reach)) * r, x * r * 0.9 + shiftU, y * r * 0.9 + shiftV)
+        }
+        for side in [1.0, -1.0] {
+            let base = UInt32(positions.count), middle = c + up * (side > 0 ? r * 0.2 : r * -0.06)
+            /// Свет — как на круглой кроне, лапа его только ломает; изнанка и сердцевина темнее концов.
+            func lit(_ p: V3, tip: Double) -> (V3, Double) {
+                let n = unit3(unit3(p - crown) * 0.75 + up * (0.55 * side) + V3(0, 0.2, 0))
+                return (n, light * (side > 0 ? 1 : 0.62) * (0.62 + 0.3 * tip + 0.12 * n.y))
+            }
+            let heart = lit(middle, tip: 0)
+            vertex(middle, heart.0, u: shiftU, v: shiftV, shade: heart.1, warm: warm)
+            for point in rim {
+                let edge = lit(point.p, tip: 1)
+                vertex(point.p, edge.0, u: point.u, v: point.v, shade: edge.1, warm: warm)
+            }
+            for k in 0..<UInt32(rim.count) {
+                let a = base + 1 + k, b = base + 1 + (k + 1) % UInt32(rim.count)
+                parts[part.rawValue].append(contentsOf: side > 0 ? [base, a, b] : [base, b, a])
+            }
+        }
     }
 
     /// Ствол или ветка: трубка по ломаной `path` (снизу вверх) с радиусами `radii`; v — по длине (`metersPerV` м на повтор).
@@ -1554,14 +1482,13 @@ private struct ExteriorMesh {
 
     // MARK: Деревья
 
-    /// Дерево с основанием `base` высотой `height`, м. `lod`: 2 — рядом (ветки, 5–11 комков кроны), 1 — лес у участка,
+    /// Дерево с основанием `base` высотой `height`, м. `lod`: 2 — рядом (ветки, полсотни лап хвои или сотня — листвы), 1 — лес у участка,
     /// 0 — лес вдали: те же силуэты, в разы меньше вершин.
-    /// Сосна: голый ствол, вверху — рыжая кора, крона — в верхней трети из 5–9 плоских неровных лап на ветках.
-    /// Берёза: белый ствол с наклоном, узкая овальная крона до середины ствола. Клён: толстый ствол, три ветви, круглая крона.
+    /// Сосна: голый ствол, вверху — рыжая кора, крона ярусами в верхней половине. Берёза: белый ствол с наклоном, узкая
+    /// овальная крона из пониклых прядей. Клён: толстый ствол, три ветви, круглая крона. Листва и хвоя — лапами (`spray`).
     mutating func tree(_ kind: Tree, at base: V3, height h: Double, seed: UInt64, lod: Int) {
         var dice = ExteriorDice(seed: seed)
         let far = lod <= 0, near = lod >= 2
-        let rings = far ? 4 : near ? 8 : 6, segments = far ? 6 : near ? 12 : 9
         let leanX = dice.range(-1, 1), leanZ = dice.range(-1, 1), phase = dice.next() * 6.28
         let tint = dice.range(0.9, 1)
         switch kind {
@@ -1580,26 +1507,30 @@ private struct ExteriorMesh {
                 tube(.pineBark, path: [-0.1, 0.06 * h, 0.25 * h, split].map(axis), radii: [r0 * 1.35, r0 * 1.05, r0 * 0.95, r0 * 0.8], segments: 10, repeatU: 2, metersPerV: 1)
                 tube(.pineUpper, path: [split, 0.7 * h, 0.85 * h, 0.97 * h].map(axis), radii: [r0 * 0.8, r0 * 0.6, r0 * 0.42, 0.035], segments: 8, repeatU: 2, metersPerV: 0.8)
             }
-            let crownBase = h * dice.range(0.6, 0.68)
-            let crown = h * 0.15
-            let count = far ? 3 : near ? 5 + Int(dice.next() * 4.99) : 4 + Int(dice.next() * 2.99)
+            // Крона ярусами: на каждом — ветки по кругу с плоскими лапами хвои, шире всего — в нижней трети.
+            let crownBase = h * dice.range(0.55, 0.62), top = 0.96 * h, middle = axis(crownBase + (top - crownBase) * 0.45)
+            let tiers = far ? 5 : near ? 7 : 6, branches = far ? 2 : near ? 5 : 4, spikes = far ? 4 : near ? 8 : 6
             var angle = dice.next() * 6.28
-            for k in 0..<count {
-                let t = count == 1 ? 1 : Double(k) / Double(count - 1)
-                let y = crownBase + (0.94 * h - crownBase) * (0.08 + 0.84 * t)
-                let spread = crown * (1 - 0.6 * t) * dice.range(0.45, 1)
-                angle += 2.4 + dice.range(-0.4, 0.4)
-                let anchor = axis(y)
-                let center = anchor + V3(cos(angle) * spread, 0, sin(angle) * spread)
-                let wide = crown * dice.range(0.55, 0.85) * (1 - 0.35 * t)
-                clump(.needles, center: center, radii: V3(wide, crown * dice.range(0.28, 0.42), wide * dice.range(0.8, 1.1)), seed: seed &+ UInt64(k * 31 + 7),
-                      rings: rings, segments: segments, bumps: far ? 0.15 : 0.26, repeatU: 4, repeatV: 2, light: tint * dice.range(0.9, 1), core: anchor)
-                if near, spread > 0.3 {
-                    tube(.pineUpper, path: [axis(y - 0.45), center - V3(0, crown * 0.1, 0)], radii: [0.06 * h / 14, 0.025], segments: 5, metersPerV: 0.8, light: 0.85)
+            for k in 0..<tiers {
+                let t = Double(k) / Double(tiers - 1), y = crownBase + (top - crownBase) * t
+                let swell = t < 0.3 ? 0.72 + t : max(0.16, 1.02 - 0.86 * pow((t - 0.3) / 0.7, 1.4))
+                let wide = 0.16 * h * swell * (far ? 1.1 : 1)
+                for j in 0..<branches {
+                    angle += 6.28 / Double(branches) + dice.range(-0.35, 0.35)
+                    let reach = wide * dice.range(0.62, 1.08), out = V3(cos(angle), 0, sin(angle))
+                    let end = axis(y + dice.range(-0.02, 0.02) * h) + out * reach + V3(0, reach * 0.12, 0)
+                    let size = max(0.05 * h, wide * dice.range(0.42, 0.58)) * (far ? 1.3 : near ? 1 : 1.08)
+                    let face = V3(0, 1, 0) + out * dice.range(0.1, 0.5) + V3(dice.range(-0.2, 0.2), 0, dice.range(-0.2, 0.2))
+                    spray(.needles, at: end, face: face, along: out, radius: size, stretch: 1.25, spikes: spikes, crown: middle, light: tint * dice.range(0.8, 1.08), dice: &dice)
+                    guard near else { continue }
+                    tube(.pineUpper, path: [axis(y - reach * 0.25), end], radii: [0.045 * h / 14, 0.015], segments: 4, metersPerV: 0.8, light: 0.85)
+                    if j % 2 == 0, reach > 0.07 * h {
+                        spray(.needles, at: axis(y) + out * (reach * 0.42) + V3(0, reach * 0.16, 0), face: V3(0, 1, 0) + out * 0.2, along: out, radius: size * 0.8,
+                              stretch: 1.1, spikes: spikes - 1, crown: middle, light: tint * dice.range(0.62, 0.85), dice: &dice)
+                    }
                 }
             }
-            clump(.needles, center: axis(0.95 * h), radii: V3(crown * 0.45, crown * 0.32, crown * 0.45), seed: seed &+ 991,
-                  rings: rings, segments: segments, bumps: 0.2, repeatU: 3, repeatV: 2, light: tint, core: axis(0.9 * h))
+            spray(.needles, at: axis(top), face: V3(0, 1, 0), along: V3(1, 0, 0), radius: 0.055 * h, stretch: 1, spikes: spikes, crown: middle, light: tint, dice: &dice)
         case .birch:
             let bend = 0.5 * h / 12
             func axis(_ y: Double) -> V3 {
@@ -1609,22 +1540,19 @@ private struct ExteriorMesh {
             let r0 = 0.07 + 0.005 * h
             tube(.birchBark, path: [-0.1, 0.2 * h, 0.45 * h, 0.7 * h, 0.92 * h].map(axis), radii: [r0 * 1.25, r0, r0 * 0.8, r0 * 0.55, 0.03],
                  segments: far ? 5 : 9, metersPerV: 1)
-            let width = 0.2 * h
-            let count = far ? 3 : near ? 8 + Int(dice.next() * 3.99) : 5
-            var angle = dice.next() * 6.28
+            // Пониклые пряди: лапы вытянуты вниз, крона — неровным яйцом.
+            let count = far ? 16 : near ? 112 : 44, middle = axis(0.6 * h)
             for k in 0..<count {
-                let t = count == 1 ? 0.5 : Double(k) / Double(count - 1)
-                let y = 0.38 * h + 0.56 * h * t
-                let swell = sin(.pi * (0.18 + 0.72 * t))
-                angle += 2.4 + dice.range(-0.5, 0.5)
-                let spread = width * swell * dice.range(0.25, 0.8)
-                let anchor = axis(y)
-                let center = anchor + V3(cos(angle) * spread, -spread * 0.15, sin(angle) * spread)
-                clump(.birchLeaves, center: center, radii: V3(width * dice.range(0.42, 0.6), width * dice.range(0.5, 0.7), width * dice.range(0.42, 0.6)),
-                      seed: seed &+ UInt64(k * 37 + 3), rings: rings, segments: segments, bumps: far ? 0.2 : 0.32, repeatU: 3, repeatV: 2,
-                      light: tint * dice.range(0.92, 1), core: anchor)
-                if near, spread > 0.25 {
-                    tube(.birchBark, path: [axis(y - 0.9), center], radii: [0.045, 0.015], segments: 5, metersPerV: 0.6, light: 0.9)
+                let t = (Double(k) + 0.5) / Double(count), a = Double(k) * 2.39996 + dice.range(-0.4, 0.4)
+                let swell = sin(.pi * (0.12 + 0.8 * pow(1 - t, 0.85))), out = V3(cos(a), 0, sin(a))
+                let reach = 0.2 * h * swell * (k % 3 == 2 ? dice.range(0.2, 0.5) : dice.range(0.7, 1.1))
+                let y = 0.36 * h + 0.6 * h * t, size = h * (far ? 0.085 : near ? 0.036 : 0.05) * (0.7 + 0.5 * swell) * dice.range(0.75, 1.35)
+                let end = axis(y) + out * reach
+                spray(.birchLeaves, at: end, face: out + V3(dice.range(-0.4, 0.4), dice.range(0.1, 0.9), dice.range(-0.4, 0.4)), along: V3(0, -1, 0) + out * 0.35,
+                      radius: size, stretch: dice.range(1.3, 2), spikes: far ? 3 : near ? 4 + k % 3 : 4, notch: 0.24...0.7, crown: middle,
+                      light: tint * dice.range(k % 3 == 2 ? 0.6 : 0.8, 1.1), dice: &dice)
+                if near, k % 8 == 0, reach > 0.25 {
+                    tube(.birchBark, path: [axis(y - reach * 0.6), end], radii: [0.03, 0.01], segments: 4, metersPerV: 0.6, light: 0.9)
                 }
             }
         case .maple:
@@ -1633,7 +1561,7 @@ private struct ExteriorMesh {
                 return base + V3(leanX * 0.2 * t + 0.05 * sin(t * 4 + phase), y, leanZ * 0.2 * t)
             }
             let r0 = 0.12 + 0.01 * h
-            tube(.mapleBark, path: [-0.1, 0.15 * h, 0.36 * h].map(axis), radii: [r0 * 1.3, r0 * 1.05, r0 * 0.95], segments: far ? 5 : 10, repeatU: 2, metersPerV: 1)
+            tube(.mapleBark, path: [-0.1, 0.15 * h, (near ? 0.36 : 0.6) * h].map(axis), radii: [r0 * 1.3, r0 * 1.05, near ? r0 * 0.95 : r0 * 0.5], segments: far ? 5 : 10, repeatU: 2, metersPerV: 1)
             let start = dice.next() * 6.28
             let center = axis(0.64 * h)
             let reach = 0.3 * h
@@ -1645,16 +1573,17 @@ private struct ExteriorMesh {
                     tube(.mapleBark, path: [axis(0.34 * h), middle, end], radii: [r0 * 0.6, r0 * 0.42, 0.06], segments: 7, metersPerV: 0.8)
                 }
             }
-            let count = far ? 4 : near ? 11 : 7
+            // Круглая крона: снаружи — много мелких лап вразнобой, внутри — несколько тёмных, чтобы небо не светило насквозь.
+            let count = far ? 16 : near ? 112 : 44
             for k in 0..<count {
-                let y = min(0.98, -0.35 + 1.3 * (Double(k) + 0.5) / Double(count))
-                let ring = max(0, 1 - y * y).squareRoot()
-                let a = start + Double(k) * 2.39996
-                let direction = V3(cos(a) * ring, y * 0.8, sin(a) * ring)
-                let size = reach * dice.range(0.42, 0.55)
-                clump(.leaves, center: center + direction * (reach * dice.range(0.55, 0.75)), radii: V3(size, size * 0.85, size * dice.range(0.9, 1.1)),
-                      seed: seed &+ UInt64(k * 41 + 11), rings: rings, segments: segments, bumps: far ? 0.2 : 0.3, repeatU: 3, repeatV: 2,
-                      light: tint * dice.range(0.9, 1), core: center)
+                let inner = k % 6 == 5
+                let y = min(0.98, -0.5 + 1.47 * (Double(k) + 0.5) / Double(count)), ring = max(0, 1 - y * y).squareRoot()
+                let a = start + Double(k) * 2.39996, direction = V3(cos(a) * ring, y * 0.86, sin(a) * ring)
+                let size = reach * (far ? 0.42 : near ? 0.15 : 0.22) * dice.range(0.75, 1.35) * (inner ? 1.9 : 1)
+                let turned = direction + V3(dice.range(-0.55, 0.55), dice.range(-0.25, 0.55), dice.range(-0.55, 0.55))
+                spray(.leaves, at: center + direction * (reach * (inner ? 0.5 : dice.range(0.74, 1.08))), face: turned, along: V3(-sin(a), dice.range(-0.6, 0.2), cos(a)),
+                      radius: size, stretch: dice.range(1.2, 1.9), spikes: far ? 3 : near ? 4 + k % 3 : 4, notch: inner ? 0.6...0.8 : 0.24...0.7, crown: center - V3(0, reach * 0.2, 0),
+                      light: tint * (inner ? 0.55 : dice.range(0.78, 1.12)), dice: &dice)
             }
         }
     }
@@ -1716,7 +1645,7 @@ extension WalkExteriorBuilder {
     /// в гараж, за забором — тротуар, дорога с бордюрами и фонарями, участки соседей и сосновый лес до горизонта.
     /// Места — по зёрнам из плана (одинаково при каждом открытии); окна, двери, дорожка, терраса, въезд и точки
     /// осмотра остаются свободными; дом не задевается.
-    @MainActor struct Garden {
+    struct Garden {
         /// Полоса вдоль наружной стены первого этажа под клумбу: `maxHeight` — выше растения не будут (под окном — ниже подоконника).
         struct Span {
             let a: PlanPoint
@@ -2094,7 +2023,7 @@ extension WalkExteriorBuilder {
                 if let start = from { runs.append((start, length)) }
                 for run in runs where run.1 - run.0 >= 0.6 {
                     let s = a + unit * run.0, e = a + unit * run.1
-                    mesh.block(.mulch, WalkExteriorBuilder.quad(s, e, o, near, far), bottom: -0.065, top: -0.035, metersPerUV: 1.2)
+                    mesh.block(.mulch, WalkExteriorBuilder.quad(s, e, o, near, far), bottom: -0.09, top: -0.035, metersPerUV: 1.2)
                     let span = run.1 - run.0
                     let count = max(1, Int(span / 0.55))
                     for k in 0..<count {
@@ -2153,7 +2082,7 @@ extension WalkExteriorBuilder {
                 var u = piece.0
                 while u < piece.1 - 0.05 {
                     let next = min(piece.1, u + 3)
-                    mesh.block(.boxwood, front.rect(u, next, -0.58, -0.08), bottom: -0.06, top: 1.22, metersPerUV: 0.7)
+                    mesh.block(.boxwood, front.rect(u, next, -0.58, -0.08), bottom: -0.09, top: 1.22, metersPerUV: 0.7)
                     u = next
                 }
                 // Неровная подстриженная макушка: невысокие подушки по верху.

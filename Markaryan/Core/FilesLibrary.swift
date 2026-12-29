@@ -20,7 +20,7 @@ enum FileShelf: String, CaseIterable, Identifiable, Sendable {
         case .hidden: return "Скрытые работы"
         case .pictures: return "Рендеры"
         case .walks: return "Прогулки и ролики"
-        case .panoramas: return "Панорамы"
+        case .panoramas: return "Фото 360°"
         case .models: return "3D‑модели"
         case .checks: return "Проверки и расчёты"
         }
@@ -494,22 +494,24 @@ private struct Scanner {
         pictures += found
     }
 
-    /// «Комната с отделкой»: последний рендер комнаты лежит ещё и у неё.
+    /// Вид комнаты и рендер отделки лежат ещё и у неё.
     private mutating func roomLooks() {
         var taken = Set<String>()
         for object in input.objects {
             for room in object.rooms {
-                let url = base.appendingPathComponent("RoomLooks/\(room.id.uuidString).jpg")
-                guard existing(url) != nil else { continue }
-                let files = UserDataPaths.paths(.roomLook, key: room.id.uuidString)
-                // Рендер отделки ложится в «Мои файлы» в ту же минуту; картинка «Дизайна по фото» приходит в комнату позже.
-                if let index = twin(url, modified(url), taken: taken) ?? original(of: url) {
-                    taken.insert(pictures[index].id)
-                    place(index, room, object.id)
-                    pictures[index].copies.append(FileCopy(data: .roomLook, key: room.id.uuidString, files: files))
-                } else {
-                    pictures.append(FileEntry(kind: .picture, data: .roomLook, key: room.id.uuidString, title: room.name, date: modified(url),
-                                              objects: [object.id], room: room.id, preview: url, file: url, ai: true))
+                for key in UserDataPaths.roomLooks(room.id).prefix(2) {
+                    let url = base.appendingPathComponent("RoomLooks/\(key).jpg")
+                    guard existing(url) != nil else { continue }
+                    let files = UserDataPaths.paths(.roomLook, key: key)
+                    // Рендер отделки ложится в «Мои файлы» в ту же минуту; картинка «Дизайна по фото» приходит в комнату позже.
+                    if let index = twin(url, modified(url), taken: taken) ?? original(of: url) {
+                        taken.insert(pictures[index].id)
+                        place(index, room, object.id)
+                        pictures[index].copies.append(FileCopy(data: .roomLook, key: key, files: files))
+                    } else {
+                        pictures.append(FileEntry(kind: .picture, data: .roomLook, key: key, title: room.name, date: modified(url),
+                                                  objects: [object.id], room: room.id, preview: url, file: url, ai: true))
+                    }
                 }
             }
         }

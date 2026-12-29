@@ -29,6 +29,7 @@ struct DesignRequestSheet: View {
     @State private var example: RoomExample?
     @State private var tastes: [String] = []
     @State private var skipped: Set<String> = []
+    @StateObject private var task = AITask()
 
     private let purposes = ["Санузел", "Кухня", "Кухня‑гостиная", "Гостиная", "Спальня", "Детская", "Кабинет", "Прихожая", "Студия", "Терраса"]
     private var chosen: RoomKind? { RoomKind.keyword(purpose) }
@@ -36,6 +37,7 @@ struct DesignRequestSheet: View {
     private var styleName: String? { style?.title ?? example?.style }
 
     var body: some View {
+        let _ = task.now("Дизайн комнаты".tr, price: onlySimple ? .free : gate.price, blocked: submitReason, running: false) { asked() }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if !examples.isEmpty { exampleBlock }
@@ -45,9 +47,7 @@ struct DesignRequestSheet: View {
                     if let style, plan != nil, store.photorealAvailable { myRoom(style) }
                 }
                 DesignBlock(title: "Пожелания", value: "по желанию") {
-                    TextField((chosen == .bathroom ? "Например: душ вместо ванны, место под стиральную машину" : "Например: рабочее место у окна, кровать 180 см").tr,
-                              text: $wishes, axis: .vertical)
-                        .lineLimit(2...6).padding(14).fieldSurface()
+                    WishField(example: (chosen == .bathroom ? "Например: душ вместо ванны, место под стиральную машину" : "Например: рабочее место у окна, кровать 180 см").tr, text: $wishes)
                     if !tastes.isEmpty { tasteChips }
                 }
             }
@@ -57,21 +57,23 @@ struct DesignRequestSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
         .maketPinned { bottom }
-        .pageTitle("Сделать дизайн").helperScreen("Сделать дизайн")
+        .pageTitle("Сделать дизайн").helperScreen("Сделать дизайн", details: "Комната: \(purpose.isEmpty ? "не выбрана" : purpose). Стиль: \(styleName ?? "не выбран").")
+        .aiTask(task, words: $wishes)
         .windowBar { dismiss() }
         .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: style?.title ?? "Рендер") }
         .holdsScreen(styleName != nil || !wishes.isEmpty)
         .onAppear {
             if purpose.isEmpty, let kind = guess?.kind ?? suggested { purpose = kind.purposeTitle }
-            loadOwn()
+            Task { await loadOwn() }
             loadHints()
         }
-        .onReceive(previews.saved) { id in if id == plan?.id { withAnimation(.snappy) { loadOwn() } } }
+        .onReceive(previews.saved) { id in if id == plan?.id { Task { await loadOwn() } } }
     }
 
-    private func loadOwn() {
+    private func loadOwn() async {
         guard let plan else { return }
-        own = StylePreviews.all(plan.id)
+        let found = await StylePreviews.all(plan.id)
+        withAnimation(.snappy) { own = found }
     }
 
     private func loadHints() {
@@ -89,7 +91,7 @@ struct DesignRequestSheet: View {
         return DesignBlock(title: "Повторить стиль другой комнаты") {
             Button { pick(on ? nil : shown) } label: {
                 HStack(spacing: 14) {
-                    MaketRoomPicture(planID: shown.id).frame(width: 92, height: 68)
+                    MaketRoomPicture(planID: shown.id, maxPixel: 300).frame(width: 92, height: 68)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: String(format: "Как в комнате «%@»".tr, shown.name.tr)).font(.headline).foregroundStyle(Theme.ink)
@@ -176,27 +178,32 @@ struct DesignRequestSheet: View {
         let id = plan.map { StylePreviews.key($0.id, style.id) } ?? ""
         if let run = previews.runs[id] {
             AIWaitCard(.stylePreview, startedAt: run, picture: StylePicture.image(style.id))
-        } else if let image = own[style.id] {
-            Button { Haptics.tap(); viewing = PhotoSheetItem(image: image) } label: {
-                Image(uiImage: image).resizable().scaledToFit()
+        } else if let plan, let image = own[style.id] {
+            Button { Haptics.tap(); viewing = PhotoSheetItem(image: StylePreviews.whole(plan.id, style.id) ?? image) } label: {
+                Color.clear.aspectRatio(image.size, contentMode: .fit)
+                    .overlay { LocalThumbnail(url: StylePreviews.url(plan.id, style.id), maxPixel: 1200).id(ObjectIdentifier(image)) }
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
                     .overlay(alignment: .topLeading) { MaketTag("Ваша комната", kind: .photo).padding(10) }
                     .overlay(alignment: .bottomTrailing) { MadeByAIBadge().padding(10) }
             }
             .buttonStyle(PressScaleStyle(scale: 0.99))
             .accessibilityLabel(Text(verbatim: "Ваша комната".tr + ". " + style.title.tr))
+            if StylePreviews.isOld(plan, style.id) {
+                Text("Комнату поправили — на картинке она прежняя.").captionStyle().fixedSize(horizontal: false, vertical: true)
+                drawButton("Нарисовать заново", style)
+            }
         } else {
-            Button { Haptics.tap(); draw(style) } label: { SecondaryActionLabel(title: previewTitle, icon: "eye") }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                .disabled(!previews.runs.isEmpty)
+            drawButton("Показать мою комнату", style)
             Text("Одна картинка, чтобы примерить стиль. Около 30 секунд.").captionStyle()
         }
         if let failure = previews.failures[id] { DesignFailureCard(text: failure) { draw(style) } }
     }
 
-    private var previewTitle: String {
-        let name = "Показать мою комнату".tr, price = StudioRenderPricing.hd()
-        return price.isLoading ? name : name + " · " + price.text
+    private func drawButton(_ title: String, _ style: DesignStyle) -> some View {
+        let price = StudioRenderPricing.hd()
+        return Button { Haptics.tap(); draw(style) } label: { SecondaryActionLabel(title: price.isLoading ? title : title.tr + " · " + price.text, icon: "eye") }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .disabled(!previews.runs.isEmpty)
     }
 
     private func draw(_ style: DesignStyle) {
@@ -253,6 +260,21 @@ struct DesignRequestSheet: View {
         }
     }
 
+    /// То же самое голосом: Ника называет цену и начинает после «да».
+    private func asked() -> AssistantOutcome {
+        guard !onlySimple else { return AITask.started("Дизайн комнаты".tr) { submit(simple: true) } }
+        let gate = self.gate
+        switch gate.action {
+        case .run: return AITask.started("Дизайн комнаты".tr) { submit(simple: false) }
+        case .topUp:
+            press(gate)
+            return AssistantScreenText.failed("Не хватает кредитов".tr)
+        case .retry, .wait:
+            press(gate)
+            return AssistantScreenText.failed(gate.note ?? "Баланс ещё загружается — скажите ещё раз через пару секунд".tr)
+        }
+    }
+
     private func submit(simple: Bool) {
         guard submitReason == nil, let styleName else { return }
         let wanted = DesignTastes.wishes(wishes, example: example, tastes: tastes.filter { !skipped.contains($0) })
@@ -289,32 +311,46 @@ private extension View {
     /// Когда начали, по «<комната>-style-<стиль>».
     @Published private(set) var runs: [String: Date] = [:]
     @Published private(set) var failures: [String: String] = [:]
-    /// Ключ пробы, ответ на которую не дошёл (связь, срок): «Повторить» забирает ту же картинку без второй оплаты.
-    private var pending: [String: String] = [:]
+    /// Ключ пробы, ответ на которую не дошёл (связь, срок): «Повторить» забирает ту же картинку без второй оплаты. Комнату успели
+    /// поправить — картинка нужна другая.
+    private var pending: [String: (room: Date?, nonce: String)] = [:]
     /// Комната, у которой появилась картинка.
     let saved = PassthroughSubject<UUID, Never>()
 
-    static func key(_ plan: UUID, _ style: String) -> String { "\(plan.uuidString)-style-\(style)" }
+    nonisolated static func key(_ plan: UUID, _ style: String) -> String { "\(plan.uuidString)-style-\(style)" }
 
-    private static func url(_ plan: UUID, _ style: String) -> URL {
+    nonisolated static func url(_ plan: UUID, _ style: String) -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("RoomLooks", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent(key(plan, style) + ".jpg")
     }
 
-    static func all(_ plan: UUID) -> [String: UIImage] {
-        DesignStyle.all.reduce(into: [:]) { out, style in out[style.id] = UIImage(contentsOfFile: url(plan, style.id).path) }
+    /// Уменьшенные — для плиток стилей.
+    static func all(_ plan: UUID) async -> [String: UIImage] {
+        await Task.detached(priority: .userInitiated) {
+            HouseBuildBox(value: DesignStyle.all.reduce(into: [String: UIImage]()) { out, style in out[style.id] = RenderThumbnails.thumbnail(url(plan, style.id), maxPixel: 600) })
+        }.value.value
+    }
+
+    static func whole(_ plan: UUID, _ style: String) -> UIImage? { UIImage(contentsOfFile: url(plan, style).path) }
+
+    /// Комнату поправили после пробы.
+    static func isOld(_ plan: FloorPlan, _ style: String) -> Bool {
+        guard let edited = plan.editedAt, let file = try? FileManager.default.attributesOfItem(atPath: url(plan.id, style).path) else { return false }
+        return (file[.modificationDate] as? Date).map { $0 < edited } ?? false
     }
 
     /// Точный 3D‑вид от входа → картинка в стиле через общий конвейер. Стиль сначала ставится в 3D (отделка, цвета, мебель):
     /// ИИ добавляет только материалы и свет, а сверка линий сравнивает одно и то же.
     func draw(_ item: DesignStyle, plan: FloorPlan, store: AppStore) {
         let id = Self.key(plan.id, item.id)
-        guard runs[id] == nil else { return }
+        guard runs[id] == nil, !ExampleHouse.shared.stops(.render) else { return }
         runs[id] = Date()
         failures[id] = nil
-        let nonce = pending[id] ?? String(UUID().uuidString.prefix(8))
-        pending[id] = nonce
+        let nonce = pending[id].flatMap { $0.room == plan.editedAt ? $0.nonce : nil } ?? String(UUID().uuidString.prefix(8))
+        pending[id] = (plan.editedAt, nonce)
+        // Дороже цены на кнопке сервер не спишет, а спросит.
+        let launch = AILaunch(.render, price: StudioRenderPricing.hd().launch, place: AIPlace(title: plan.name, planID: plan.id))
         Task {
             defer { runs[id] = nil }
             let styled = DesignRequestSheet.styledProposal(item, plan: plan)
@@ -332,9 +368,12 @@ private extension View {
             let job = RenderJobState.shared("style-\(plan.id)-\(item.id)")
             job.begin(frames: 1)
             do {
-                let result = try await LockedShots.render(sketch, recipe: recipe, facts: Room3DBuilder.facts(plan: plan, proposal: styled),
-                                                          requestKey: "render:style-\(plan.id)-\(item.id):\(nonce)",
-                                                          library: .renders, useAnchor: false, job: job, store: store)
+                let look = recipe
+                let result = try await launch.run {
+                    try await LockedShots.render(sketch, recipe: look, facts: Room3DBuilder.facts(plan: plan, proposal: styled),
+                                                 requestKey: "render:style-\(plan.id)-\(item.id):\(nonce)",
+                                                 library: .renders, useAnchor: false, job: job, store: store)
+                }
                 pending[id] = nil
                 guard !result.fallback else {
                     // ИИ исказил комнату: её точный 3D‑вид за «комнату в этом стиле» не выдаём, кредиты сервер вернул.
@@ -342,7 +381,12 @@ private extension View {
                     Haptics.warning()
                     return
                 }
-                if let data = result.image.jpegData(compressionQuality: 0.88) { try? data.write(to: Self.url(plan.id, item.id), options: .atomic) }
+                guard let data = result.image.jpegData(compressionQuality: 0.88), (try? data.write(to: Self.url(plan.id, item.id), options: .atomic)) != nil else {
+                    pending[id] = (plan.editedAt, nonce)
+                    failures[id] = "Не хватает места на iPhone. Освободите немного и нажмите «Повторить»: картинка уже оплачена."
+                    Haptics.warning()
+                    return
+                }
                 Haptics.success()
                 saved.send(plan.id)
             } catch {

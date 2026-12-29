@@ -118,3 +118,21 @@ test('журнал ошибок не растёт без конца; счётч�
   const { days } = JSON.parse(fs.readFileSync(path.join(server.dir, 'consent.json'), 'utf8'));
   assert.ok(Object.keys(Object.values(days)[0]).length <= 40);
 });
+
+test('запись не вышла — повторяется через минуту, пока не получится: последняя, а не каждая', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(console, 'error', () => {});
+  const { surely } = await import('../src/files.js');
+  let full = true;
+  const done = [], write = (n) => () => { if (full) throw new Error('ENOSPC'); done.push(n); };
+  surely('job', write(1));
+  surely('job', write(2));
+  surely('other', () => done.push('рядом'));
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(done, ['рядом']);
+  full = false;
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(done, ['рядом', 2]);
+  t.mock.timers.tick(600_000);
+  assert.equal(done.length, 2);
+});

@@ -63,7 +63,7 @@ struct WarrantiesView: View {
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
             }
-            .frame(minHeight: 64).contentShape(Rectangle())
+            .padding(.vertical, 10).frame(minHeight: 64).contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .accessibilityElement(children: .combine)
@@ -126,7 +126,7 @@ private struct WarrantySheet: View {
                         MaketActionRowLabel(symbol: "envelope", title: "Сломалось — написать", detail: item.seller.isEmpty ? "письмо с датой и чеком".tr : item.seller, separator: true)
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
-                    MaketActionRow(symbol: "pencil", title: "Изменить", detail: "до \(item.end().formatted(date: .abbreviated, time: .omitted))", separator: true) { dismiss(); edit(item) }
+                    MaketActionRow(symbol: "pencil", title: "Изменить", detail: String(format: "до %@".tr, item.end().formatted(date: .abbreviated, time: .omitted)), separator: true) { dismiss(); edit(item) }
                     MaketActionRow(symbol: "trash", title: "Удалить", destructive: true, chevron: false) { remove() }
                 }
             }
@@ -135,11 +135,10 @@ private struct WarrantySheet: View {
     }
 
     private func remove() {
-        let store = self.store, item = self.item, object = store.activeProjectID
+        let store = self.store, item = self.item
         store.updateWorks { $0.warranties.removeAll { $0.id == item.id } }
         dismiss()
-        UndoCenter.shared.offer("Гарантия удалена".tr) {
-            guard store.activeProjectID == object else { return }
+        UndoCenter.shared.deleted("Гарантия удалена".tr) {
             store.updateWorks { book in if !book.warranties.contains(where: { $0.id == item.id }) { book.warranties.append(item) } }
         }
     }
@@ -214,9 +213,15 @@ private struct WarrantyForm: View {
 
 struct LeftoversSheet: View {
     let list: [Leftover]
+    /// «Вернул» и «Оставлю себе»; nil — только посмотреть.
+    var giveBack: ((Leftover) -> Void)? = nil
+    var keep: ((Leftover) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    /// Уже вернули или оставили — из окна уходят сразу.
+    @State private var gone: Set<UUID> = []
 
     var body: some View {
+        let list = self.list.filter { !gone.contains($0.id) }
         let total = Leftover.total(list)
         MaketFitSheet(guess: 460) {
             VStack(alignment: .leading, spacing: 14) {
@@ -239,17 +244,28 @@ struct LeftoversSheet: View {
                             Spacer(minLength: 8)
                             if let money = item.money { Text(verbatim: CalculationEngine.money(money)).font(.headline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.success) }
                         }
-                        .padding(.vertical, 12)
+                        .padding(.top, 12).padding(.bottom, giveBack == nil ? 12 : 6)
                         .accessibilityElement(children: .combine)
+                        if let giveBack, let keep {
+                            MaketButtonRow {
+                                MaketButton(title: "Вернул", icon: "arrow.uturn.backward", primary: false) { giveBack(item); leave(item, list) }
+                                MaketButton(title: "Оставлю себе", primary: false) { keep(item); leave(item, list) }
+                            }
+                            .padding(.bottom, 12)
+                        }
                         if item.id != list.last?.id { MWDivider() }
                     }
                 }
                 .padding(.horizontal, 14).softCard()
-                MWNote(text: "Купили больше, чем вышло по расчёту. Возвращают целые упаковки с чеком: обычно 14 дней, в крупных магазинах дольше. Правила спросите в магазине.")
+                MWNote(text: "Купили больше, чем вышло по расчёту. Возвращают целые упаковки с чеком: обычно 14 дней, в крупных магазинах дольше. Правила спросите в магазине. Напомним за три дня до срока.")
                 PrimaryButton(title: "Готово", icon: "checkmark") { dismiss() }
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }
+    }
+
+    private func leave(_ item: Leftover, _ list: [Leftover]) {
+        if list.count <= 1 { dismiss() } else { withAnimation(.snappy) { _ = gone.insert(item.id) } }
     }
 
     private func note(_ item: Leftover) -> String {

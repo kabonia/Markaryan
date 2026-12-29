@@ -298,7 +298,21 @@ struct PhotoSheetItem: Identifiable {
     static func toPhotos(_ image: UIImage) async -> Bool { await MediaSaver.save(images: [image]) }
 
     /// Файл для «Отправить» с подписью приложения; nil — не вышло записать.
-    static func file(_ image: UIImage, name: String) -> URL? {
+    static func file(_ image: UIImage, name: String) async -> URL? {
+        let box = HouseBuildBox(value: image)
+        return await Task.detached(priority: .userInitiated) { write(box.value, name: name) }.value
+    }
+
+    /// То же для сохранённых картинок, в прежнем порядке: чтение с диска — тоже в фоне.
+    static func files(_ pictures: [(url: URL, name: String)]) async -> [URL] {
+        await Task.detached(priority: .userInitiated) {
+            pictures.compactMap { picture in
+                autoreleasepool { UIImage(contentsOfFile: picture.url.path).flatMap { write($0, name: picture.name) } }
+            }
+        }.value
+    }
+
+    nonisolated private static func write(_ image: UIImage, name: String) -> URL? {
         guard let data = BrandGraphics.watermarked(image).jpegData(compressionQuality: 0.92) else { return nil }
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) \(Int(Date().timeIntervalSince1970)).jpg")

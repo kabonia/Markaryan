@@ -55,10 +55,33 @@ check(reading.lines[2].kind == "material", "unknown kind is a material")
 check(reading.lines[3].price == -10_000, "discount keeps its minus")
 check(reading.lines[4].price == 0 && reading.lines[4].quantity == 1, "impossible numbers are dropped, not crashed on")
 check(reading.possiblyMissing == ["Грунтовка"], "empty hints skipped")
+// Строки не сошлись с «Итого»: номера — по строкам ответа, нечитаемая (третья) из них выброшена.
+let uneven = QuoteCheckRecord(reading: decode(QuoteReading.self, raw.replacingOccurrences(of: #""possiblyMissing""#, with: #""mismatch":-1200,"differs":[0,2,3],"possiblyMissing""#)))
+check(uneven.gap == -1200 && uneven.doubtful == [0, 2], "a gap and its lines: \(uneven.gap ?? 0) \(uneven.doubtful)")
+check(QuoteCheckRecord(reading: reading).gap == nil && QuoteCheckRecord(reading: reading).doubtful.isEmpty, "an older server sends no gap")
+let taxed = decode(QuoteReading.self, #"{"total":120000,"mismatch":20000,"differs":[0],"lines":[{"name":"Работы","kind":"work","unit":"","quantity":1,"price":100000}]}"#)
+check(QuoteCheckRecord(reading: taxed).gap == nil && QuoteCheckRecord(reading: taxed).doubtful.isEmpty, "a tax on top is not a mistake")
+var written = QuoteCheckRecord(reading: uneven.reading)
+written.words = "Плитка\t10"
+let restored = decode(QuoteCheckRecord.self, String(decoding: try! JSONEncoder().encode(written), as: UTF8.self))
+check(restored?.reading?.mismatch == -1200 && restored?.words == "Плитка\t10", "the gap and the file text are kept")
 // Скидка минусом у количества («−1 × 10 000») уменьшает итог, а не прибавляется к нему.
 let minus = decode(QuoteReading.self, #"{"lines":[{"name":"Работы","kind":"work","unit":"","quantity":1,"price":50000},{"name":"Скидка","kind":"work","unit":"","quantity":-1,"price":10000},{"name":"Скидка 2","kind":"work","unit":"","quantity":"-2","price":"-500"}]}"#)!
 check(minus.lines.map(\.total) == [50_000, -10_000, -1_000] && near(QuoteCheckRecord(reading: minus).quoteTotal, 39_000), "a discount by quantity: \(minus.lines.map(\.total))")
 check(QuoteCheckRecord(reading: minus).askCount == 1, "a discount is not asked")
+// Вид работы и забытого — по‑русски, на каком бы языке ни была смета; прежние записи — без них.
+let foreign = decode(QuoteReading.self, #"{"lines":[{"name":"Tiling","kind":"work","unit":"sq m","quantity":28,"price":25,"what":"плитка"}],"possiblyMissing":[{"name":"Debris removal","what":"вывоз мусора"},{"name":" ","what":"уборка"},"Primer"]}"#)!
+check(foreign.lines[0].what == "плитка" && foreign.possiblyMissing == ["Debris removal", "Primer"] && foreign.missingWorks == ["вывоз мусора", ""], "kinds of works: \(foreign)")
+check(decode(QuoteReading.self, String(decoding: try! JSONEncoder().encode(foreign), as: UTF8.self)) == foreign && reading.lines[0].what == nil && reading.truncated == nil, "saved and opened again")
+// Прочитали не всё — говорим: ответ оборвался или строк меньше, чем «Итого».
+func partial(_ total: Double?, _ sum: Double, cut: Bool? = nil) -> String? {
+    QuoteCheckRecord(reading: QuoteReading(total: total, lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 1, price: sum)], possiblyMissing: [], truncated: cut)).partial
+}
+check(partial(100_000, 99_000) == nil && partial(nil, 99_000) == nil && partial(90_000, 99_000) == nil, "all lines are here")
+check(partial(120_000, 100_000) == nil && partial(122_000, 100_000) == nil, "tax on top is not a missing page")
+check(QuoteCheckRecord(reading: reading).partial != nil && QuoteCheckRecord(reading: minus).partial?.contains("не всё") == true, "no list of forgotten works — the answer was cut")
+check(partial(100_000, 70_000)?.contains("Итого") == true && partial(100_000, 100_000, cut: true)?.contains("не всё") == true, "a part of the quote is missing")
+check(decode(QuoteReading.self, #"{"lines":[],"possiblyMissing":[],"truncated":true}"#)?.truncated == true, "the server says the answer was cut")
 let bare = decode(QuoteReading.self, #"{"lines":[],"contractor":"","total":0}"#)!
 check(bare.contractor == nil && bare.total == nil && bare.lines.isEmpty, "empty answer")
 check(!QuoteReading.schema.isEmpty && !PhotoRoomReading.schema.isEmpty, "schemas are valid JSON")
@@ -151,12 +174,24 @@ for piece in ["Проверка сметы · ООО Ремонт", "В смет
 }
 check(!report.contains("Грунт"), "fair lines do not clutter the letter")
 // Письмо мастеру: вопросами, по пунктам, без обычных строк; мягче — другими словами о том же.
-let straight = small.letter(text, soft: false) ?? "", gentle = small.letter(text, soft: true) ?? ""
-for piece in ["1. Плитка: у вас 3000 ₽/м², по городу около 2000 ₽/м². Почему дороже?", "2. Кабель: что входит в эту цену?", "3. Входит ли это в цену: вывоз мусора?"] {
+let straight = small.letter(text) ?? "", gentle = small.letter(text, tone: .soft) ?? "", brief = small.letter(text, tone: .short) ?? ""
+for piece in ["1. Плитка: у вас 3000 ₽/м², по городу около 2000 ₽/м². Сделаем по 2100 ₽?", "2. Кабель: что входит в эту цену?", "3. Входит ли это в цену: вывоз мусора?"] {
     check(straight.contains(piece), "letter has «\(piece)»:\n\(straight)")
 }
-check(gentle.contains("Спасибо за подробную смету") && !gentle.contains("Почему дороже") && gentle.contains("2000 ₽/м²") && !straight.contains("Грунт"), "gentle letter:\n\(gentle)")
-check(QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 1, price: 1)])).letter(text, soft: true) == nil, "nothing to ask")
+check(gentle.contains("Спасибо за подробную смету") && !gentle.contains("Сделаем по") && gentle.contains("Получится по 2100 ₽?") && !straight.contains("Грунт"), "gentle letter:\n\(gentle)")
+check(QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 1, price: 1)])).letter(text, tone: .short) == nil, "nothing to ask")
+// Короче — без нумерации, но с теми же цифрами и вопросом о забытом.
+check(brief.count < straight.count && !brief.contains("1. ") && brief.contains("Плитка: у вас 3000 ₽/м², по городу 2000 ₽/м². Сделаем по 2100 ₽?") && brief.contains("вывоз мусора"), "short letter:\n\(brief)")
+// Три цены рядом: у мастера, по городу, хорошая. О какой цене просим — посередине между обычной и верхней, не выше цены мастера.
+let tileVerdict = small.ranked[0]
+check(near(tileVerdict.offer ?? 0, 2100) && near(tileVerdict.goodUnit ?? 0, 1800), "three prices: \(tileVerdict.offer ?? -1), \(tileVerdict.goodUnit ?? -1)")
+check(small.verdicts[1].offer == nil && small.verdicts[1].goodUnit == nil, "a fair price has nothing to ask for")
+for (price, typical, high) in [(900.0, 610.0, 750.0), (62.0, 50.0, 55.0), (12_340.0, 9_990.0, 10_500.0), (1_120.0, 1_000.0, 1_001.0)] {
+    var one = QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Работа", kind: "work", unit: "м²", quantity: 10, price: price)]))
+    one.merge([ask("Работа", "м²")], answer([row("Работа", typical, high: high)]), at: may)
+    let wish = one.verdicts[0].offer ?? 0
+    check(wish >= typical && wish < price && wish <= high, "asking \(wish) of \(price)")
+}
 func primer(_ name: String, _ amount: Double, _ price: Double = 120) -> QuoteLine { QuoteLine(name: name, kind: "work", unit: "м²", quantity: amount, price: price) }
 func doubled(_ lines: [QuoteLine]) -> Int { QuoteCheckRecord(reading: QuoteReading(lines: lines)).doubles.count }
 check(doubled([primer("Грунтовка стен", 46), primer("Стяжка", 46), primer("Грунтовка под штукатурку", 46)]) == 1, "the same thing twice")
@@ -252,13 +287,47 @@ var count = PhotoCountRecord(createdAt: may, editedAt: may, object: object, dete
                              parts: [.init(photo: "a.jpg", marks: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], counted: true), .init(photo: "b.jpg")])
 check(count.total == 3 && count.waiting == 1 && !count.isDraft, "total and waiting")
 check(count.headline(text) == "3 шт. · не посчитано снимков: 1" && count.title(text) == "Арматура", "list line: \(count.headline(text))")
+check(count.massKg == 0 && !count.report(text).contains("Диаметр") && count.pieces(Waybill(quantity: 1.5, unit: .ton, price: nil, line: "")) == nil
+      && count.pieces(Waybill(quantity: 5, unit: .piece, price: nil, line: "")) == 5, "no size chosen — no weight and no guesses about the waybill")
+count.sizes.take(CountSize.common(.rebar)[2], for: .rebar)
+check(count.pieces(Waybill(quantity: 1.5, unit: .ton, price: nil, line: "")) == 282, "1.5 t of 12 mm × 6 m bars")
+var cable = count
+cable.material = CountMaterial.other.rawValue
+check(cable.pieces(Waybill(quantity: 120, unit: .metre, price: nil, line: "")) == nil && cable.pieces(Waybill(quantity: 3, unit: .piece, price: nil, line: "")) == 3, "120 m of cable are not 20 pieces")
 let told = count.report(text)
 check(told.hasPrefix("Арматура\nКоличество: 3 шт., снимков: 2") && told.contains("Диаметр 12 мм") && told.contains("не посчитано снимков: 1"), "count in words: \(told)")
 check(near(count.totalLength, 18) && abs(count.massKg - 15.98) < 0.01 && count.cost == nil, "12 mm × 18 m of rebar: \(count.massKg)")
 count.sizes.price = "70 000"
 check(abs((count.cost ?? 0) - 1118.8) < 0.5, "cost per tonne: \(count.cost ?? 0)")
+// Номер на каждой: ряд за рядом слева направо, даже если пачку сняли под углом; сомнительные — отдельно, пока не ответили.
+let grid = (0..<20).map { (i: Int) -> CGPoint in
+    let column = Double(i % 5), line = Double(i / 5)
+    return CGPoint(x: 0.1 + 0.2 * column, y: 0.1 + 0.2 * line + 0.02 * column)
+}
+let mixedUp: [CGPoint] = grid.reversed().sorted { $0.x > $1.x }
+check(CountMarks.ordered(mixedUp) == grid, "marks are numbered row by row")
+check(abs(CountMarks.spacing(grid) - 0.2) < 0.01, "the usual gap between marks")
+let unsure = try! JSONDecoder().decode(CountAnswer.self, from: Data(#"{"points":[{"x":500,"y":100},{"x":100,"y":100},{"x":900,"y":110,"sure":false}],"kind":"pipe","objectName":"Трубы","note":""}"#.utf8))
+check(unsure.points.map(\.x) == [0.1, 0.5] && unsure.doubts.map(\.x) == [0.9], "doubtful marks wait for an answer")
+var steel = PhotoCountRecord(material: .pipe, sizes: .init(diameter: "57", length: "6", price: "260", shell: "3,5", ordered: "44"),
+                             parts: [.init(photo: "", marks: Array(repeating: 0.5, count: 80), doubts: [0.1, 0.1], counted: true)])
+check(steel.total == 40 && steel.doubtful == 1 && steel.totalLength == 240, "40 pipes, 240 m")
+check(abs(steel.metreKg - 4.62) < 0.02 && abs(steel.massKg - 1108) < 5, "57×3.5 weighs 4.62 kg/m: \(steel.metreKg)")
+check(steel.missing == 4 && steel.missingCost == 6240, "4 pipes short — 6240: \(String(describing: steel.missingCost))")
+steel.sizes.shell = ""
+check(steel.massKg == 0, "no wall thickness — no weight")
+steel.sizes.take(CountSize.common(.pipe)[4], for: .pipe)
+check(steel.sizes.shell == "3,5" && steel.sizes.has(CountSize.common(.pipe)[4], for: .pipe), "a common size fills both fields")
+check(steel.pieces(Waybill(quantity: 264, unit: .metre, price: nil, line: "")) == 44 && steel.pieces(Waybill(quantity: 1.22, unit: .ton, price: nil, line: "")) == 44, "metres and tons of the waybill become pieces")
+check(steel.price(Waybill(quantity: 1, unit: .metre, price: 260, line: "")) == 260 && steel.price(Waybill(quantity: 1, unit: .ton, price: 90_000, line: "")) == nil, "the price only when it is per metre")
+check(steel.claim(text)?.contains("Не хватает 4 шт. Это 6240 ₽.") == true, "a letter to the seller: \(steel.claim(text) ?? "")")
+let keptCount = try! JSONDecoder().decode(PhotoCountRecord.self, from: JSONEncoder().encode(steel))
+check(keptCount.parts == steel.parts && keptCount.sizes == steel.sizes, "doubts, wall and waybill are saved")
 let boards = PhotoCountRecord(material: .board, sizes: .init(price: "20000"), parts: [.init(photo: "", marks: [0, 0, 1, 1], counted: true)])
 check(near(boards.volume, 0.09) && near(boards.cost ?? 0, 1800) && boards.title(text) == "Доски", "boards by volume: \(boards.volume)")
+var pasted = steel
+pasted.sizes.ordered = "40817810099910004312"
+check(pasted.missing == nil && pasted.claim(text) == nil, "an account number is not a quantity")
 check(PhotoCountRecord(material: .other, customObject: "Гайки М12").title(text) == "Гайки М12" && PhotoCountRecord(material: .other).title(text) == "Предметы", "own name")
 var renamed = PhotoCountRecord(autoDetect: false, material: .pipe, detectedName: "Арматура", parts: [.init(photo: "", marks: [0, 0], counted: true)])
 check(renamed.title(text) == "Трубы", "the person chose another material — its name: \(renamed.title(text))")

@@ -40,7 +40,7 @@ struct EstimateScopeCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     TextField("Скажите или напишите: окна не надо", text: $typed, axis: .vertical).lineLimit(1...3).submitLabel(.done)
-                        .onSubmit { find(typed) }
+                        .submits($typed) { find(typed) }
                         .frame(minHeight: 48)
                     if !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && found == nil {
                         CircleGlassButton("magnifyingglass", label: "Найти в смете") { find(typed) }
@@ -48,7 +48,7 @@ struct EstimateScopeCard: View {
                 }
             }
             if let found { preview(found) }
-            if let problem = voice.problem { Text(problem).font(.subheadline).foregroundStyle(Theme.danger) }
+            DictationProblem(voice: voice)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: found)

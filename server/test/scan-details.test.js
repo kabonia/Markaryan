@@ -50,6 +50,7 @@ test('подсказка: каждый кадр с подписью, схема 
     'подиумы', 'пороги', 'плинтусы', 'рейки', 'уголки', 'стыки', 'стояки', 'радиаторы', 'вентрешётки', 'розетки', 'выключатели', 'точечные светильники', 'карнизы для штор']) {
     assert.match(built.system.toLowerCase(), new RegExp(word), word);
   }
+  assert.match(built.system, /вывод под свет — провод, патрон или лампочка без люстры — тоже lamp/);
   assert.match(built.system, /Мебель, технику, декор/);
   assert.doesNotMatch(built.system, /LANGUAGE/);
   assert.match(scan.prompt(scan.normalize({ frames: [frame('a')], language: 'zh' })).system, /LANGUAGE: write "title" and "note" in Simplified Chinese/);

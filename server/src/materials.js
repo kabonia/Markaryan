@@ -44,7 +44,7 @@ export async function identify(body) {
   const result = await ai.json({
     system: SYSTEM + languageNote(body.language),
     messages: [{ role: 'user', text: `${context || 'Помещение не указано.'}${body.fileName ? `\nФайл: ${String(body.fileName).slice(0, 120)}` : ''}${body.text ? `\nТекст из файла: ${String(body.text).slice(0, 4000)}` : ''}`, image: body.image }],
-    schema: SCHEMA, name: 'material', maxTokens: 3000, model: 'anthropic/claude-sonnet-5.5',
+    schema: SCHEMA, name: 'material', maxTokens: 3000, model: 'anthropic/claude-sonnet-5.5', anyModel: true,
   });
   const options = (list) => (Array.isArray(list) ? list : []).map((o) => ({ ru: String(o?.ru || '').slice(0, 80), en: String(o?.en || '').slice(0, 160) })).filter((o) => o.ru && o.en).slice(0, 6);
   const placements = options(result.placements);

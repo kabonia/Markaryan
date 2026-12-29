@@ -43,7 +43,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     static func whole(exterior: Bool) -> [StudioHousePreset] { exterior ? [.outside, .cutaway] : [.outside] }
 }
 
-/// Узлы «Весь дом»: этажи (комнаты целиком + фасад этажа), участок; строятся один раз, правленый этаж — заново.
+/// Узлы «Весь дом»: этажи (комнаты целиком + фасад этажа), участок; строятся один раз, правленый этаж — заново. Тяжёлая
+/// часть (комнаты, склейка геометрии, улица) — не на главном потоке: пока она идёт, на экране прежнее.
 @MainActor final class StudioHouseStage {
     /// Весь дом; сдвинут по высоте так, что пол активного этажа — на нуле сцены.
     let root = SCNNode()
@@ -58,9 +59,12 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     /// Рамка всех этажей на плане.
     private(set) var bounds = (minX: 0.0, minY: 0.0, maxX: 1.0, maxY: 1.0)
     private(set) var isBuilt = false
-    /// Этажи, правленные после постройки (их коробку — заново), и правка стен (фасады — заново).
-    var dirty: Set<Int> = []
-    var wallsDirty = false
+    /// Этажи, правленные после постройки, — с номером последней правки (их коробку — заново), и правка стен (фасады — заново).
+    private var dirty: [Int: Int] = [:]
+    private var wallsDirty = 0
+    private var edits = 0
+    /// Номер перестройки: опоздавшая не ложится поверх более новой.
+    private var rebuilds = 0
     /// «Снаружи» ещё раз — дом поворачивается на четверть.
     var turn = 0
     /// Фасады, кровли и участок — только у дома; квартира — этажи коробками, как разрез.
@@ -78,93 +82,103 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         return whole.levels.map { (level: $0, layout: ApartmentLayout(whole, level: $0)) }
     }
 
-    /// Построить весь дом. `chosen` — концепция каждой комнаты (id плана → id концепции), иначе последняя.
-    /// Тяжёлая часть (комнаты всех этажей, склейка геометрии) — не на главном потоке: экран не замирает, пока дом
-    /// собирается; потом узлы ставятся в сцену одним шагом.
-    func buildInBackground(plans: [FloorPlan], chosen: [UUID: UUID]) async {
-        let input = HouseBuildBox(value: (plans, chosen))
-        let made = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<[(Int, SCNNode)]> in
-            let layouts = StudioHouseStage.layouts(input.value.0)
-            let nodes = layouts.map { ($0.level, StudioHouseStage.floorNode($0.level, layout: $0.layout, chosen: input.value.1)) }
-            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда этаж уже рисуется.
-            SCNTransaction.flush()
-            return HouseBuildBox(value: nodes)
-        }.value
-        build(plans: plans, chosen: chosen, prebuilt: Dictionary(made.value, uniquingKeysWith: { a, _ in a }))
+    /// Собранное не на главном потоке: коробки этажей и улица вокруг дома.
+    private struct Made {
+        let layouts: [(level: Int, layout: ApartmentLayout)]
+        let stack: HouseStack
+        let floors: [(level: Int, node: SCNNode)]
+        let street: (site: WalkSite, built: WalkExteriorBuilder.Built)?
     }
 
-    func build(plans: [FloorPlan], chosen: [UUID: UUID], prebuilt: [Int: SCNNode] = [:]) {
-        floors.values.forEach { $0.removeFromParentNode() }
-        facades.removeAll()
-        cutMaterials.removeAll()
-        plotTrees.removeAll()
-        clearedFrom = nil
-        floors.removeAll()
-        site?.removeFromParentNode()
-        site = nil
-        let layouts = Self.layouts(plans)
-        stack = HouseStack(rooms: layouts.flatMap { entry in entry.layout.rooms.map { (level: entry.level, plan: $0.plan) } })
-        var box = (minX: Double.infinity, minY: Double.infinity, maxX: -Double.infinity, maxY: -Double.infinity)
-        for entry in layouts {
-            let b = entry.layout.rooms.map(\.plan.bounds)
-            box = (min(box.minX, b.map(\.minX).min() ?? box.minX), min(box.minY, b.map(\.minY).min() ?? box.minY),
-                   max(box.maxX, b.map(\.maxX).max() ?? box.maxX), max(box.maxY, b.map(\.maxY).max() ?? box.maxY))
-            let node = prebuilt[entry.level] ?? Self.floorNode(entry.level, layout: entry.layout, chosen: chosen)
-            node.position.y = Float(stack.elevation(entry.level))
-            root.addChildNode(node)
-            floors[entry.level] = node
-        }
-        if box.minX.isFinite { bounds = box }
-        buildExterior(layouts)
-        dirty.removeAll()
-        wallsDirty = false
+    /// `only` — какие этажи собирать (nil — все), `street` — собирать ли фасады, кровли и участок.
+    private func make(_ plans: [FloorPlan], chosen: [UUID: UUID], only: Set<Int>?, street: Bool) async -> Made {
+        let input = HouseBuildBox(value: plans)
+        return await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<Made> in
+            let layouts = StudioHouseStage.layouts(input.value)
+            let stack = HouseStack(rooms: layouts.flatMap { entry in entry.layout.rooms.map { (level: entry.level, plan: $0.plan) } })
+            let floors = layouts.filter { only?.contains($0.level) != false }
+                .map { (level: $0.level, node: StudioHouseStage.floorNode($0.level, layout: $0.layout, chosen: chosen)) }
+            let around = street ? StudioHouseStage.street(layouts, stack: stack) : nil
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда этаж уже рисуется,
+            // а у склеенных фасадов до этого нет материалов (срез разреза).
+            SCNTransaction.flush()
+            return HouseBuildBox(value: Made(layouts: layouts, stack: stack, floors: floors, street: around))
+        }.value.value
+    }
+
+    /// Построить весь дом. `chosen` — концепция каждой комнаты (id плана → id концепции), иначе последняя.
+    func buildInBackground(plans: [FloorPlan], chosen: [UUID: UUID]) async {
+        let edit = edits
+        let made = await make(plans, chosen: chosen, only: nil, street: exterior)
+        put(made, walls: true, edit: edit)
         isBuilt = true
     }
 
-    /// Перестроить правленые этажи (и фасады, если правили стены).
-    func refresh(plans: [FloorPlan], chosen: [UUID: UUID], keep active: Int?) {
-        guard isBuilt else { return }
-        let stale = dirty.filter { $0 != active }
-        guard !stale.isEmpty || wallsDirty else { return }
-        let layouts = Self.layouts(plans)
-        for entry in layouts where stale.contains(entry.level) {
-            let old = floors[entry.level]
-            let node = Self.floorNode(entry.level, layout: entry.layout, chosen: chosen)
-            if let old {
+    /// Этажи правили: их коробки (и фасады, если правили стены) перестроятся, когда понадобятся.
+    func edited(_ levels: [Int], walls: Bool) {
+        edits += 1
+        for level in levels { dirty[level] = edits }
+        if walls { wallsDirty = edits }
+    }
+
+    /// Перестроить правленые этажи (и фасады, если правили стены). false — нечего или пришёл более новый заказ.
+    func refresh(plans: [FloorPlan], chosen: [UUID: UUID], keep active: Int?) async -> Bool {
+        let stale = Set(dirty.keys.filter { $0 != active }), walls = wallsDirty > 0, edit = edits
+        guard isBuilt, !stale.isEmpty || walls else { return false }
+        rebuilds += 1
+        let mine = rebuilds
+        let made = await make(plans, chosen: chosen, only: stale, street: walls && exterior)
+        guard mine == rebuilds else { return false }
+        put(made, walls: walls, edit: edit)
+        return true
+    }
+
+    /// Собранное — в сцену, на место прежнего. Правки после `edit` остаются за следующей перестройкой.
+    private func put(_ made: Made, walls: Bool, edit: Int) {
+        stack = made.stack
+        let boxes = made.layouts.flatMap { $0.layout.rooms.map(\.plan.bounds) }
+        if let minX = boxes.map(\.minX).min(), let minY = boxes.map(\.minY).min(), let maxX = boxes.map(\.maxX).max(), let maxY = boxes.map(\.maxY).max() {
+            bounds = (minX, minY, maxX, maxY)
+        }
+        for (level, node) in made.floors {
+            node.position.y = Float(stack.elevation(level))
+            if let old = floors[level] {
                 node.position = old.position
                 node.opacity = old.opacity
                 node.isHidden = old.isHidden
                 old.removeFromParentNode()
             }
-            if let facade = facades[entry.level] { facade.removeFromParentNode(); node.addChildNode(facade) }
+            if let facade = facades[level] { node.addChildNode(facade) }
             root.addChildNode(node)
-            floors[entry.level] = node
-            dirty.remove(entry.level)
+            floors[level] = node
+            if (dirty[level] ?? 0) <= edit { dirty[level] = nil }
         }
-        if wallsDirty {
-            facades.values.forEach { $0.removeFromParentNode() }
-            facades.removeAll()
-            cutMaterials.removeAll()
-            site?.removeFromParentNode()
-            buildExterior(layouts)
-            wallsDirty = false
-        }
+        guard walls else { return }
+        if wallsDirty <= edit { wallsDirty = 0 }
+        facades.values.forEach { $0.removeFromParentNode() }
+        facades.removeAll()
+        cutMaterials.removeAll()
+        plotTrees.removeAll()
+        clearedFrom = nil
+        site?.removeFromParentNode()
+        site = nil
+        if let street = made.street { addStreet(street.built, site: street.site, levels: made.layouts.map(\.level)) }
     }
 
     /// Фасады этажей, плоские кровли и участок — тем же построителем, что улица прогулки.
-    private func buildExterior(_ layouts: [(level: Int, layout: ApartmentLayout)]) {
-        guard exterior, let ground = layouts.first else { return }
+    nonisolated private static func street(_ layouts: [(level: Int, layout: ApartmentLayout)], stack: HouseStack) -> (site: WalkSite, built: WalkExteriorBuilder.Built)? {
+        guard let ground = layouts.first else { return nil }
         let groundMap = WalkMap(layout: ground.layout)
-        guard let walkSite = WalkSite(map: groundMap) else { return }
+        guard let walkSite = WalkSite(map: groundMap) else { return nil }
         let upper = layouts.dropFirst().map { entry in
             WalkExteriorBuilder.Level(map: WalkMap(layout: entry.layout), bodies: entry.layout.wallBodies(), base: stack.elevation(entry.level))
         }
-        let built = WalkExteriorBuilder.build(map: groundMap, bodies: ground.layout.wallBodies(), site: walkSite, upper: Array(upper))
-        // Склейку фасадов этажей SceneKit доделывает у себя: до неё у склеенной геометрии нет материалов (срез разреза).
-        SCNTransaction.flush()
+        return (walkSite, WalkExteriorBuilder.build(map: groundMap, bodies: ground.layout.wallBodies(), site: walkSite, upper: Array(upper)))
+    }
+
+    private func addStreet(_ built: WalkExteriorBuilder.Built, site walkSite: WalkSite, levels: [Int]) {
         built.lamps.isHidden = true
-        for (index, facade) in built.floors.enumerated() where layouts.indices.contains(index) {
-            let level = layouts[index].level
+        for (level, facade) in zip(levels, built.floors) {
             facade.removeFromParentNode()
             facade.position.y = 0
             facade.name = "hfacade-\(level)"
@@ -172,11 +186,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             facades[level] = facade
         }
         built.root.name = "hsite"
-        // Лес, соседи, улица и фонари закрывали дом и висели в пустоте: вокруг — ровная плита газона и несколько деревьев.
-        let extra = ["tree-forest", "terrain-neighbour", "fence-neighbours", "path-street", "path-lampposts", "lamp-street"]
-        for name in extra {
-            while let node = built.root.childNode(withName: name, recursively: true) { node.removeFromParentNode() }
-        }
+        // Улица, забор и соседние участки — на месте; из деревьев — только те, что стоят за домом: остальные его закрывали.
         keepFewTrees(built.root, plot: walkSite)
         root.addChildNode(built.root)
         site = built.root
@@ -471,20 +481,24 @@ extension ProStudioController {
     /// «Весь дом»: дом в несколько этажей — или любой дом (у него фасады, кровля и участок, разрез — с одного этажа).
     var hasHouse: Bool { levels.count > 1 || setting.kind.hasExterior }
 
+    /// «Снаружи» есть: снятый дом или дом из своих комнат.
+    var hasOutside: Bool { twin != nil || setting.kind.hasExterior }
+
     /// Разрез «Весь дом»: у дома — «В разрезе» (фасады, участок, стены во всю высоту), у квартиры — «Внутри».
     var houseCutPreset: StudioHousePreset { setting.kind.hasExterior ? .cutaway : .inside }
 
     /// Дом в разрезе: комнаты этажа студии — стены во всю высоту без потолков (как у глаз, но сверху открыто).
     var dollhouse: Bool { wholeHouse && housePreset == .cutaway }
 
-    /// Концепции комнат, выбранные в студии (активный этаж), — их и показывает весь дом.
-    private var chosenProposals: [UUID: UUID] {
-        rooms.reduce(into: [UUID: UUID]()) { result, room in if let id = room.proposalID { result[room.id] = id } }
+    /// Концепции комнат, выбранные в студии (и на этажах, с которых ушли), — их и показывает весь дом.
+    var chosenProposals: [UUID: UUID] {
+        rooms.reduce(into: proposalChoices) { result, room in if let id = room.proposalID { result[room.id] = id } }
     }
 
     /// «Весь дом»: строится при первом входе (с подсказкой), дальше — мгновенно.
     func enterHouse(_ preset: StudioHousePreset = .outside) {
         guard hasHouse else { return }
+        if preset == .outside, setting.kind.hasExterior, liveHouse?() == true { return }
         if mode != .inside { mode = .inside }
         houseStage.exterior = setting.kind.hasExterior
         if !houseStage.isBuilt {
@@ -506,7 +520,6 @@ extension ProStudioController {
     }
 
     private func showHouse(_ preset: StudioHousePreset, animated: Bool) {
-        houseStage.refresh(plans: plans, chosen: chosenProposals, keep: preset == .outside ? nil : level)
         if preset == .outside {
             selection = nil
             // Снаружи касание этажа открывает разрез, а рулетка его перехватывала бы: при любом входе — снова «Выбор»
@@ -524,6 +537,16 @@ extension ProStudioController {
         applyLayers()
         if wasDollhouse != dollhouse { dollhouseChanged() }
         frameHouseAnimated(animated || preset != .outside)
+        refreshHouse()
+    }
+
+    /// Правленые этажи и фасады — заново, в фоне: до готовности на экране прежние.
+    private func refreshHouse() {
+        Task { @MainActor [weak self] in
+            guard let self, await self.houseStage.refresh(plans: self.plans, chosen: self.chosenProposals, keep: self.housePreset == .outside ? nil : self.level)
+            else { return }
+            self.applyHouse(animated: false)
+        }
     }
 
     /// Вошли в разрез или вышли из него: комнаты этажа — стены во всю высоту или по пояс (в фоне), фон — небо или студия.
@@ -552,6 +575,7 @@ extension ProStudioController {
     /// Ракурс «Весь дом»; «Снаружи» ещё раз — дом поворачивается.
     func setHousePreset(_ preset: StudioHousePreset) {
         guard wholeHouse else { enterHouse(preset); return }
+        if preset == .outside, setting.kind.hasExterior, liveHouse?() == true { return }
         // «Снаружи» или «В разрезе» ещё раз — дом поворачивается на четверть (другая сторона участка).
         if preset == housePreset, preset == .outside || preset == .cutaway { houseStage.turn = (houseStage.turn + 1) % 4 }
         showHouse(preset, animated: true)
@@ -567,17 +591,13 @@ extension ProStudioController {
     /// После смены этажа: правленый прежний этаж — заново, раскладка и кадр — под новый.
     func houseLevelChanged() {
         guard wholeHouse else { return }
-        houseStage.refresh(plans: plans, chosen: chosenProposals, keep: level)
         applyHouse(animated: true)
         frameHouseAnimated(true)
+        refreshHouse()
     }
 
     /// Правка в студии: коробка этажа (и фасады при правке стен) перестроятся, когда понадобятся.
-    func houseEdited(walls: Bool) {
-        guard houseStage.isBuilt else { return }
-        houseStage.dirty.insert(level)
-        if walls { houseStage.wallsDirty = true }
-    }
+    func houseEdited(walls: Bool) { houseStage.edited([level], walls: walls) }
 
     /// Видимость: «Снаружи» — дом целиком (этаж студии спрятан), разрез и «Сверху» — этаж студии и дом вокруг.
     func applyHouse(animated: Bool) {
@@ -634,6 +654,7 @@ extension ProStudioController {
         let eye = aim + direction * distance
         camera.simdPosition = eye
         camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: aim)))
+        framedPose = (eye, camera.simdOrientation)
         pivot = SCNVector3(aim.x, aim.y, aim.z)
         if let view {
             view.defaultCameraController.target = pivot

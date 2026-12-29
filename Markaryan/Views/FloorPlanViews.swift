@@ -210,8 +210,8 @@ enum FurnitureStyle {
         case "washer", "boiler": return Color(red: 0.62, green: 0.70, blue: 0.80)
         case "mirror", "towel", "accessory": return Color(red: 0.78, green: 0.80, blue: 0.82)
         case "pendant", "sconce", "floorlamp", "hiddenlight", "light": return Color(red: 0.95, green: 0.82, blue: 0.45)
-        case "sofa": return Color(red: 0.66, green: 0.68, blue: 0.71)
-        case "bed": return Color(red: 0.76, green: 0.74, blue: 0.70)
+        case "sofa": return Color(red: 0.55, green: 0.66, blue: 0.62)
+        case "bed": return Color(red: 0.72, green: 0.66, blue: 0.80)
         case "table", "desk": return Color(red: 0.80, green: 0.66, blue: 0.48)
         case "chair": return Color(red: 0.86, green: 0.76, blue: 0.62)
         case "storage": return Color(red: 0.70, green: 0.62, blue: 0.55)
@@ -392,8 +392,8 @@ extension FloorPlanCanvas {
     /// Янтарный «?» у колонны, размер которой скан видел не со всех сторон.
     private static let checkAmber = Color(red: 0.96, green: 0.72, blue: 0.25)
 
-    /// Колонны и пилоны: залиты цветом стен, круглая — кругом. В крупном плане рядом — мелкий размер в сантиметрах
-    /// («40×40», «⌀30») со стороны комнаты, а у колонны, которую стоит сверить рулеткой, — янтарный кружок «?».
+    /// Колонны и пилоны: залиты цветом стен, круглая — кругом. В крупном плане рядом — размер («40×40», «⌀30») со стороны комнаты,
+    /// если он там помещается, а у колонны, которую стоит сверить рулеткой, — янтарный кружок «?».
     func drawColumns(_ context: GraphicsContext, viewport: PlanViewport) {
         for column in plan.columns {
             context.fill(columnPath(column, viewport: viewport), with: .color(wall))
@@ -403,8 +403,14 @@ extension FloorPlanCanvas {
             let edge = viewport.screen(column.center + direction * reach)
             let gap = 3.0
             let at = CGPoint(x: edge.x + direction.x * gap, y: edge.y + direction.y * gap)
-            let label = Text(Self.columnSize(column)).font(.system(size: 7.5, weight: .semibold).monospacedDigit()).foregroundColor(dim)
-            context.draw(label, at: at, anchor: Self.anchor(for: direction))
+            let size = Self.columnSize(column), side = Self.anchor(for: direction)
+            let box = CGSize(width: CGFloat(size.count) * 7.4 + 6, height: 17)
+            let corner = CGPoint(x: at.x - box.width * side.x, y: at.y - box.height * side.y)
+            // Подпись целиком в комнате: на стене её не прочитать.
+            let inside = [(0.0, 0.0), (1, 0), (0, 1), (1, 1)].allSatisfy { x, y in
+                plan.contains(viewport.plan(x: corner.x + box.width * x, y: corner.y + box.height * y))
+            }
+            if inside { context.draw(Text(verbatim: size).font(Self.label.monospacedDigit()).foregroundColor(dim), at: at, anchor: side) }
             if column.needsCheck { drawCheckBadge(context, column: column, viewport: viewport) }
         }
     }
@@ -445,11 +451,12 @@ extension FloorPlanCanvas {
         return direction.y > 0 ? .top : .bottom
     }
 
-    /// «40×40» у прямоугольной, «⌀30» у круглой — сантиметрами, как меряют рулеткой.
+    /// «40×40» у прямоугольной, «⌀30» у круглой — сантиметрами, как меряют рулеткой; у кого футы — дюймами: «16×16″».
     static func columnSize(_ column: PlanColumn) -> String {
-        let width = Int((column.width * 100).rounded())
-        if column.shape == .round { return "⌀\(width)" }
-        return "\(width)×\(Int((column.depth * 100).rounded()))"
+        let unit = Units.imperial ? 0.0254 : 0.01, mark = Units.imperial ? "″" : ""
+        let width = Int((column.width / unit).rounded())
+        if column.shape == .round { return "⌀\(width)" + mark }
+        return "\(width)×\(Int((column.depth / unit).rounded()))" + mark
     }
 
     /// Маленький янтарный кружок «?» на правом верхнем углу колонны.

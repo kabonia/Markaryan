@@ -63,5 +63,32 @@ let odd = #"{"corners":[{"x":0,"y":0},{"x":9,"y":0},{"x":9,"y":9}],"buildings":[
 let read = try JSONDecoder().decode(ParcelPlan.self, from: Data(odd.utf8))
 check(read.corners.count == 3 && read.buildings.isEmpty, "незнакомая постройка")
 
+// Куда поставить: место по нормам и причины с числами.
+do {
+    var yard = ParcelPlan(corners: [ParcelPoint(0, 0), ParcelPoint(60, 0), ParcelPoint(60, 70), ParcelPoint(0, 70)], anchor: GeoPoint(lat: 55.75, lon: 37.62))
+    yard.setSide(0, .street)
+    yard.buildings = [ParcelBuilding(kind: .house, x: 30, y: 25, width: 10, length: 12), ParcelBuilding(kind: .well, x: 30, y: 45, width: 1, length: 1)]
+    let spot = ParcelSun.Place()
+    func gap(_ a: ParcelBuilding, _ kind: SiteBuilding.Kind) -> Double { GeoMath.distance(between: a.footprint, and: yard.buildings.first { $0.kind == kind }!.footprint) }
+    let glass = ParcelAdvice.best(ParcelBuilding(.greenhouse), in: yard, spot)!
+    check(ParcelRules.fits(glass.building, in: yard) && !glass.tight, "теплица по нормам")
+    check(glass.reasons.first?.format == "солнце %@ ч в день", "теплице — про солнце")
+    let sunny = ParcelSun.map(yard, .summer, spot)!
+    check((sunny.hours(over: glass.building.footprint) ?? 0) > sunny.longest - 2.6, "теплица на солнце")
+    let bath = ParcelAdvice.best(ParcelBuilding(.bathhouse), in: yard, spot)!
+    check(gap(bath.building, .house) >= 8 - ParcelRules.slack, "баня не ближе восьми метров от дома: \(gap(bath.building, .house))")
+    check(bath.reasons.contains { $0.format == "до дома %@ — советуют от %@" }, "баня: причина с числом")
+    let septic = ParcelAdvice.best(ParcelBuilding(.septic), in: yard, spot)!
+    check(gap(septic.building, .house) >= 5 - ParcelRules.slack && septic.reasons.contains { $0.format.contains("до улицы") }, "септик: от дома и к улице")
+    // Колодец в середине небольшого участка: пятидесяти метров до септика нет — место честно «тесное».
+    check(septic.tight == (gap(septic.building, .well) < 50 - ParcelRules.slack), "септик и колодец")
+    // Крошечный участок: бане места нет.
+    let tiny = ParcelPlan(corners: [ParcelPoint(0, 0), ParcelPoint(5, 0), ParcelPoint(5, 5), ParcelPoint(0, 5)])
+    check(ParcelAdvice.best(ParcelBuilding(.bathhouse), in: tiny, spot) == nil, "не помещается — так и говорим")
+    let begin = Date()
+    _ = ParcelAdvice.best(ParcelBuilding(.greenhouse), in: yard, spot)
+    check(Date().timeIntervalSince(begin) < 3, "совет не дольше трёх секунд")
+}
+
 print(failed == 0 ? "ParcelSun: всё верно, карта \(Int(took * 1000)) мс" : "ParcelSun: ошибок \(failed)")
 exit(failed == 0 ? 0 : 1)

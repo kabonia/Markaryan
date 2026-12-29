@@ -31,7 +31,7 @@ struct WalkShot {
 }
 
 struct WalkMap {
-    let rooms: [WalkRoom]
+    private(set) var rooms: [WalkRoom]
     /// Стены и окна — сквозь них не пройти. Двери и проёмы открыты. Дом добавляет ограждения проёмов лестниц (`addBlockers`).
     var blockers: [(PlanPoint, PlanPoint)]
     /// Двери и проёмы каждой комнаты.
@@ -83,6 +83,13 @@ struct WalkMap {
     /// Ещё преграды: ограждение проёма над лестницей, перила — сквозь них не пройти, как сквозь стену.
     mutating func addBlockers(_ segments: [(PlanPoint, PlanPoint)]) {
         blockers += segments.filter { $0.0.distance(to: $0.1) > 1e-6 }
+    }
+
+    /// Та же комната с другой отделкой: стены и проёмы прежние, маршрут и преграды не меняются.
+    mutating func refinish(_ room: Int, plan: FloorPlan) {
+        guard rooms.indices.contains(room), rooms[room].id == plan.id else { return }
+        let old = rooms[room]
+        rooms[room] = WalkRoom(id: old.id, name: old.name, plan: plan, label: old.label)
     }
 
     // MARK: Ходьба
@@ -172,10 +179,19 @@ struct WalkMap {
     }
 
     /// Кадры тура: в каждой комнате — от входа к середине с медленной панорамой; одна комната — два ракурса.
-    func tour() -> [WalkShot] {
-        var shots = tourOrder().map { shot(room: $0.room, door: $0.door, corner: 0) }
+    func tour() -> [WalkShot] { shots(pastDoor: false) }
+
+    private func shots(pastDoor: Bool) -> [WalkShot] {
+        var shots = tourOrder().map { shot(room: $0.room, door: $0.door, corner: 0, pastDoor: pastDoor) }
         if rooms.count == 1 { shots.append(shot(room: 0, door: nil, corner: 1)) }
         return shots
+    }
+
+    /// Тур для показа: после входа — комнаты, ради которых идут смотреть, служебные (`last`) — в конце. Кадр начинается за
+    /// распахнутой дверью, а не рядом с ней: полотно закрывало бы полкомнаты.
+    func showing(last: (WalkRoom) -> Bool) -> [WalkShot] {
+        let all = shots(pastDoor: true), rest = all.dropFirst()
+        return Array(all.prefix(1)) + rest.filter { !last(rooms[$0.room]) } + rest.filter { last(rooms[$0.room]) }
     }
 
     /// Точка в углу комнаты, откуда видно больше всего: углы габарита, сдвинутые к середине.
@@ -190,7 +206,7 @@ struct WalkMap {
         return ordered.max { $0.distance(to: ordered[0]) < $1.distance(to: ordered[0]) } ?? ordered[0]
     }
 
-    func shot(room i: Int, door: PlanSegment?, corner index: Int) -> WalkShot {
+    func shot(room i: Int, door: PlanSegment?, corner index: Int, pastDoor: Bool = false) -> WalkShot {
         let room = rooms[i], center = room.label
         var start = corner(i, index: index)
         if let door, index == 0 {
@@ -198,8 +214,9 @@ struct WalkMap {
             var n = PlanPoint(x: -(door.end.y - door.start.y), y: door.end.x - door.start.x)
             n = n * (1 / max(1e-9, n.length))
             if !room.plan.contains(m + n * 0.3) { n = n * -1 }
-            let atDoor = m + n * 0.6
-            if room.plan.contains(atDoor), clearance(atDoor) >= WalkMap.radius * 0.9 { start = atDoor }
+            func free(_ p: PlanPoint) -> Bool { room.plan.contains(p) && clearance(p) >= WalkMap.radius * 0.9 }
+            let atDoor = m + n * 0.6, past = m + n * 1.05
+            if pastDoor, free(past), past.distance(to: center) > 1.2 { start = past } else if free(atDoor) { start = atDoor }
         }
         let toCenter = center - start, distance = toCenter.length
         let base = distance > 0.2 ? atan2(toCenter.y, toCenter.x) : 0

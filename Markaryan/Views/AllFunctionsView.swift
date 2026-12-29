@@ -1,14 +1,19 @@
 import SwiftUI
 
-// MARK: - «Все функции»: один каталог с ценами, шагами и роликами
-// Имена, места и цены — Core/AppCatalog, поиск — Core/AppSearch, «Что мне сейчас нужно?» — Core/FunctionAdvice.
-// Касание плитки: у функции есть три шага — карточка с шагами, ценой и «Попробовать»; нет — сразу её экран.
+// MARK: - «Все функции»: живые карточки по семи разделам
+// Разделы и картинки — Core/LiveCatalog, имена, места и цены — Core/AppCatalog, поиск — Core/AppSearch, «Что мне сейчас нужно?» —
+// Core/FunctionAdvice. Касание карточки: у платной и той, где есть чему научить, — большая картинка, цена и «Начать»; иначе сразу её экран.
 
 struct AllFunctionsView: View {
+    /// С какого раздела открыть: «Измерить: ещё 9» на «Главной».
+    static var wish: LiveSection?
+
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
     @State private var query = ""
-    @State private var filter = Filter.all
+    @State private var section: LiveSection?
+    /// Разделы, где развернули остальное.
+    @State private var unfolded: Set<LiveSection> = []
     @State private var card: AppFunction?
     @State private var advising = AllFunctionsView.startsAdvising
     /// Что открыть, когда окно карточки или подбора закроется.
@@ -21,24 +26,27 @@ struct AllFunctionsView: View {
     private static let startsAdvising = false
     #endif
 
-    private enum Filter: Hashable {
-        case all, free, section(AppFunction.Section)
-    }
-
     private var pro: Bool { RoomScanView.lidarAvailable }
     private var asked: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                FunctionSearchField(text: $query)
-                if asked.isEmpty { catalog } else { found }
+            LazyVStack(alignment: .leading, spacing: 22) {
+                if asked.isEmpty {
+                    ForEach(LiveSection.allCases) { part in block(part).id(part) }
+                    last
+                } else {
+                    VStack(alignment: .leading, spacing: 14) { found }
+                }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 92)
+            .scrollTargetLayout()
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 92)
             .readableWidth()
         }
+        .scrollPosition(id: $section, anchor: .top)
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .top, spacing: 0) { top }
         .screenBackground()
         .pageTitle("Все функции")
         .helperScreen("Все функции")
@@ -48,6 +56,13 @@ struct AllFunctionsView: View {
         .sheet(isPresented: $advising, onDismiss: go) {
             FunctionAdviceSheet(pro: pro) { next = $0; advising = false }
         }
+        .task {
+            guard let wish = Self.wish else { return }
+            Self.wish = nil
+            // Разделы ещё не разложены — прокрутка с первого кадра промахнётся.
+            try? await Task.sleep(for: .milliseconds(60))
+            section = wish
+        }
     }
 
     private func go() {
@@ -56,86 +71,82 @@ struct AllFunctionsView: View {
         open(place)
     }
 
-    /// Есть чему научить — карточка с шагами, иначе сразу экран.
+    /// Есть чему научить — карточка с картинкой и ценой, иначе сразу экран.
     private func pick(_ item: AppFunction) {
         Haptics.tap()
-        if item.lesson == nil { open(item.spot) } else { card = item }
+        if item.lesson == nil && item.isFree { open(item.spot) } else { card = item }
+    }
+
+    /// Поиск и разделы — всегда под рукой.
+    private var top: some View {
+        VStack(spacing: 10) {
+            FunctionSearchField(text: $query).padding(.horizontal, 20).readableWidth()
+            if asked.isEmpty { LiveSectionChips(section: $section) }
+        }
+        .padding(.vertical, 8)
+        .background { Theme.background.ignoresSafeArea(edges: .top) }
     }
 
     // MARK: По разделам
 
-    @ViewBuilder private var catalog: some View {
-        chips
-        if filter == .all { advice }
-        switch filter {
-        case .all:
-            ForEach(AppFunction.Section.allCases) { part in
-                SectionHeader(part.title, actionTitle: "Что для чего") { withAnimation(.snappy) { filter = .section(part) } }.padding(.top, 8)
-                grid(AppCatalog.items(part, pro: pro))
+    private func block(_ part: LiveSection) -> some View {
+        let rest = LiveCatalog.rest(part)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: part.name).maketFont(28, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            LiveGrid(cards: LiveCatalog.cards(part), whole: store.wholeTitle, example: false) { card in
+                if let item = AppCatalog.function(card.place) { pick(item) }
             }
-        // Раздел — строками: у каждой функции сказано, зачем она.
-        case .free: rows(AppFunction.Section.allCases.flatMap { AppCatalog.items($0, pro: pro) }.filter(\.isFree))
-        case .section(let part): rows(AppCatalog.items(part, pro: pro))
-        }
-        if filter == .all {
-            MaketActionGroup {
-                MaketActionRow(symbol: "play.rectangle", title: "Смотреть все ролики", detail: String(format: "%lld подряд, без звука".tr, AppCatalog.reel(pro: pro).count),
-                               clip: "reel") { open(.clips()) }
-            }
-            .padding(.top, 8)
-        }
-    }
-
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("Все", .all)
-                chip("Бесплатные", .free)
-                ForEach(AppFunction.Section.allCases) { part in chip(part.title, .section(part)) }
-            }
-            .padding(.horizontal, 20)
-        }
-        .padding(.horizontal, -20)
-    }
-
-    private func chip(_ title: String, _ value: Filter) -> some View {
-        GlassChip(title, selected: filter == value) { withAnimation(.snappy) { filter = value } }
-    }
-
-    private var advice: some View {
-        Button { Haptics.tap(); advising = true } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Что мне сейчас нужно?").font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("Два вопроса — три функции").font(.subheadline).foregroundStyle(Theme.muted)
+            if !rest.isEmpty {
+                if unfolded.contains(part) {
+                    rows(rest)
+                } else {
+                    Button { Haptics.tap(); withAnimation(.snappy) { _ = unfolded.insert(part) } } label: {
+                        SecondaryActionLabel(title: String(format: "Ещё в разделе: %lld".tr, rest.count), icon: "chevron.down")
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.headline.weight(.semibold)).foregroundStyle(Theme.accent).accessibilityHidden(true)
             }
-            .padding(16)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
-    private func grid(_ items: [AppFunction]) -> some View {
-        FunctionGrid(items: items, whole: store.wholeTitle, pro: pro, pick: pick)
+    private var last: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "questionmark.circle", title: "Что мне сейчас нужно?", detail: "два вопроса — три функции", clip: "magic") { advising = true }
+            MaketActionRow(symbol: "play.rectangle", title: "Смотреть все ролики", detail: String(format: "%lld подряд, без звука".tr, AppCatalog.reel(pro: pro).count),
+                           clip: "reel") { open(.clips()) }
+        }
     }
 
     // MARK: Нашли по слову
 
     @ViewBuilder private var found: some View {
-        let result = AppSearch.shared.functions(asked)
-        if result.items.isEmpty {
+        let result = AppSearch.shared.functions(asked), sums = AppSearch.shared.calculators(asked).items
+        if result.items.isEmpty, sums.isEmpty {
             MaketEmptyState.nothingFound(query)
             Text("Частые дела").sectionTitleStyle().padding(.top, 8)
-            grid(AppSearch.popular.compactMap { AppCatalog.function($0) })
+            LiveGrid(cards: AppSearch.popular.compactMap { LiveCatalog.card($0) }, whole: store.wholeTitle, example: false) { card in
+                if let item = AppCatalog.function(card.place) { pick(item) }
+            }
         } else {
-            if result.similar { Text("Точно такого нет. Похожее:").captionStyle() }
-            rows(result.items)
+            // Сами слова сказаны о калькуляторе, а функции лишь похожи — калькуляторы первыми.
+            if result.match != .exact { calculators(sums) }
+            if !result.items.isEmpty {
+                if result.similar { Text("Точно такого нет. Похожее:").captionStyle() }
+                rows(result.items)
+            }
+            if result.match == .exact { calculators(sums) }
+        }
+    }
+
+    @ViewBuilder private func calculators(_ kinds: [CalculationKind]) -> some View {
+        if !kinds.isEmpty {
+            SectionHeader("Калькуляторы")
+            MaketActionGroup {
+                ForEach(kinds, id: \.self) { kind in
+                    PlaceRow(.calculator(kind.rawValue), kind.icon, kind.title, kind.summary, last: kind == kinds.last)
+                }
+            }
         }
     }
 
@@ -149,6 +160,108 @@ struct AllFunctionsView: View {
     }
 }
 
+/// Разделы в ряд: касание прокручивает к разделу, прокрутка сама отмечает, где вы.
+struct LiveSectionChips: View {
+    @Binding var section: LiveSection?
+
+    var body: some View {
+        ScrollViewReader { line in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(LiveSection.allCases) { part in
+                        GlassChip(part.name, selected: part == (section ?? .measure)) { go(part) }.id(part)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            // На iPad колонка уже экрана: ряд уходит за неё, а не обрывается посреди плашки.
+            .scrollClipDisabled()
+            .onChange(of: section) { _, now in withAnimation(.snappy) { line.scrollTo(now ?? .measure, anchor: .center) } }
+        }
+        .readableWidth()
+    }
+
+    /// Раздел, в котором уже стоим, — к его началу: то же значение прокрутку не двинет.
+    private func go(_ part: LiveSection) {
+        guard section == part else { return withAnimation(.easeInOut(duration: 0.45)) { section = part } }
+        section = nil
+        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.45)) { section = part } }
+    }
+}
+
+// MARK: - Живая карточка
+
+/// Картинка функции на всю отведённую площадь: ролик или снимок.
+struct LiveFace: View {
+    let face: LiveCard.Face
+    var playing = true
+
+    var body: some View {
+        switch face {
+        case .clip(let name): MaketShelfClipFace(name: name, playing: playing)
+        case .photo(let name): CarouselPhoto(name: name, maxPixel: 900)
+        }
+    }
+}
+
+/// Карточки функций по две в ряд, на iPad — до четырёх, ряды полные. `example` — под именем то, что уже готово в примере.
+struct LiveGrid: View {
+    let cards: [LiveCard]
+    let whole: String
+    let example: Bool
+    let pick: (LiveCard) -> Void
+    @Environment(\.horizontalSizeClass) private var width
+    @ScaledMetric(relativeTo: .headline) private var tall: CGFloat = 172
+
+    var body: some View {
+        if width == .regular {
+            VStack(spacing: 12) {
+                ForEach(rows, id: \.first?.id) { row in HStack(spacing: 12) { buttons(row) } }
+            }
+        } else {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) { buttons(cards) }
+        }
+    }
+
+    private func buttons(_ cards: [LiveCard]) -> some View {
+        ForEach(cards) { card in
+            Button { pick(card) } label: { face(card) }.buttonStyle(PressScaleStyle(scale: 0.96))
+        }
+    }
+
+    /// Поровну: десять — 4, 3 и 3, шесть — 3 и 3.
+    private var rows: [[LiveCard]] {
+        let count = (cards.count + 3) / 4
+        return (0..<count).map { Array(cards[(($0 * cards.count + count - 1) / count)..<((($0 + 1) * cards.count + count - 1) / count)]) }
+    }
+
+    private func face(_ card: LiveCard) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        let item = AppCatalog.function(card.place)
+        let title = item?.shownTitle(whole: whole).tr ?? ""
+        return Color.clear.frame(maxWidth: .infinity).frame(height: min(tall, 260))
+            .overlay { LiveFace(face: card.face) }
+            .clipped()
+            .overlay {
+                LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.4), .init(color: Color.black.opacity(0.86), location: 1)], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title).font(.headline.weight(.semibold)).foregroundStyle(Theme.onScene)
+                        .lineLimit(title.wordLines).minimumScaleFactor(0.75)
+                    if example { Text(card.value.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sceneAccent).lineLimit(1).minimumScaleFactor(0.7) }
+                }
+                .multilineTextAlignment(.leading)
+                .padding(14)
+            }
+            // Самоцвета нет — функция бесплатная; на примере бесплатно всё.
+            .overlay(alignment: .topTrailing) { if !example, let item { CreditBadge(item: item).padding(10) } }
+            .clipShape(shape).contentShape(shape)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(Text((example ? card.line : item?.note ?? "").tr))
+    }
+}
+
 extension AppFunction {
     /// Три шага функции — из её ролика; у вкладок, списков и настроек их нет.
     var lesson: ShowcaseItem? { showcase.flatMap { id in ShowcaseItem.all.first { $0.id == id } } }
@@ -156,45 +269,7 @@ extension AppFunction {
     var isFree: Bool { price == nil }
 }
 
-// MARK: - Сетка
-
-/// Плитки функций по четыре в ряд: ролик, имя, цена. На крупном шрифте — по две, на iPad — по шесть.
-private struct FunctionGrid: View {
-    let items: [AppFunction]
-    let whole: String
-    let pro: Bool
-    let pick: (AppFunction) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.horizontalSizeClass) private var width
-
-    private var perRow: Int { typeSize > .xLarge ? 2 : (width == .regular ? 6 : 4) }
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9, alignment: .top), count: perRow), spacing: 16) {
-            ForEach(items) { item in
-                Button { pick(item) } label: { cell(item) }.buttonStyle(PressScaleStyle(scale: 0.95))
-            }
-        }
-    }
-
-    private func cell(_ item: AppFunction) -> some View {
-        let title = item.shownTitle(whole: whole).tr
-        return VStack(spacing: 0) {
-            FunctionPicture(item: item, radius: 20)
-            VStack(spacing: 2) {
-                Text(title).maketFont(13, .semibold, relativeTo: .footnote).tracking(-0.3).foregroundStyle(Theme.ink)
-                    .lineLimit(title.wordLines == 1 ? 1 : 3).minimumScaleFactor(0.8)
-                FunctionPriceWord(item: item, needsPro: item.needsPro && !pro)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.top, 7).padding(.horizontal, -3)
-        }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(Text(item.note.tr))
-    }
-}
+// MARK: - Картинка и цена
 
 /// Кадр функции квадратом; нет ролика — значок.
 private struct FunctionPicture: View {
@@ -213,95 +288,61 @@ private struct FunctionPicture: View {
     }
 }
 
-/// Цена функции одним словом под именем: «бесплатно» — тихо, кредиты — жёлтым.
-private struct FunctionPriceWord: View {
-    let item: AppFunction
-    let needsPro: Bool
-    @ObservedObject private var billing = BillingCenter.shared
-    @ObservedObject private var features = AIFeatures.shared
-
-    var body: some View {
-        let (text, paid) = word
-        Text(verbatim: text).font(.caption.weight(.semibold)).foregroundStyle(paid ? Theme.accent : Theme.muted)
-            .lineLimit(2).minimumScaleFactor(0.75)
-    }
-
-    private var word: (String, Bool) {
-        if needsPro { return ("нужен iPhone Pro".tr, false) }
-        if item.isOff { return ("временно не работает".tr, false) }
-        if item.isPricedAtLaunch { return ("за кредиты".tr, true) }
-        guard let work = item.work else { return ("бесплатно".tr, false) }
-        switch billing.price(work) {
-        case .free: return ("бесплатно".tr, false)
-        case .loading, .failed, .atLaunch: return ("за кредиты".tr, true)
-        case let price: return (price.text, true)
-        }
-    }
-}
-
 // MARK: - Карточка функции
 
-/// Что это, сколько стоит и три шага. Снизу — «Попробовать» и ролик.
+/// Большая живая картинка, что это, сколько стоит и «Начать».
 private struct FunctionCard: View {
     let item: AppFunction
     /// Русский ключ.
     let title: String
     let needsPro: Bool
     let open: (AppPlace) -> Void
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var features = AIFeatures.shared
+
+    private var face: LiveCard.Face { LiveCatalog.card(item.spot)?.face ?? .clip(item.clip ?? "magic") }
+    /// «Начать · 4 кредита» — цена уже на кнопке, второй раз её не пишем.
+    private var start: String { billing.priced("Начать", item) }
 
     var body: some View {
         MaketFitSheet(guess: 620) {
             VStack(spacing: 14) {
-                FunctionPicture(item: item, radius: 38, playing: true).frame(width: 148, height: 148)
+                Color.clear.frame(height: 300)
+                    .overlay { picture }
+                    .background(Theme.panel)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+                    .accessibilityHidden(true)
                 VStack(spacing: 4) {
-                    Text(title.tr).maketFont(30, .semibold, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
+                    Text(title.tr).maketFont(32, .semibold, relativeTo: .largeTitle).tracking(-1).foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
-                    Text(item.note.tr).font(.body).foregroundStyle(Theme.muted)
+                    Text(item.note.tr).font(.title3).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     if needsPro { MaketTag("нужен iPhone Pro", kind: .quiet) }
-                    FunctionPriceTag(item: item)
+                    if start == "Начать".tr { FunctionPriceTag(item: item) }
                 }
-                if let lesson = item.lesson { FunctionSteps(steps: lesson.steps) }
                 if item.price != nil {
                     Text("Не получится — кредиты вернутся").font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 }
-                VStack(spacing: 8) {
-                    PrimaryButton(title: "Попробовать", icon: "arrow.right") { open(item.spot) }
-                    if let clip = item.showcase {
-                        Button { Haptics.tap(); open(.clips(clip)) } label: { SecondaryActionLabel(title: "Посмотреть ролик", icon: "play.fill") }
-                            .buttonStyle(PressScaleStyle(scale: 0.98))
-                    }
-                }
+                Button { Haptics.tap(); open(item.spot) } label: { MaketButtonFace(title: start) }.buttonStyle(PressScaleStyle(scale: 0.98))
+                if let clip = item.showcase { MaketLink("Как это работает") { open(.clips(clip)) } }
             }
-            .padding(.horizontal, 20).padding(.top, 30).padding(.bottom, 16)
+            .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 16)
             .readableWidth(560)
         }
         .presentationDragIndicator(.visible)
         .helperScreen(title)
     }
-}
 
-/// Шаги функции строками: номер в жёлтом круге и что сделать.
-struct FunctionSteps: View {
-    let steps: [String]
-
-    var body: some View {
-        MaketActionGroup {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                HStack(spacing: 14) {
-                    Text(verbatim: String(index + 1)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                        .frame(width: 30, height: 30).background(Theme.accentTint, in: Circle())
-                    Text(step.tr).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 13)
-                .overlay(alignment: .bottom) { if index < steps.count - 1 { Rectangle().fill(Theme.hairline).frame(height: 1) } }
-                .accessibilityElement(children: .combine)
-            }
+    /// Ролик-значок (192 точки) во всю ширину размылся бы: берём похожий крупный, а нет его — значок в свою величину.
+    @ViewBuilder private var picture: some View {
+        if case .clip(let name) = face {
+            let small = "shelf-" + name, large = LiveClips.large(small)
+            if large == small { MaketShelfClipFace(name: name).frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous)) } else { MaketClipPicture(clip: large) }
+        } else {
+            LiveFace(face: face)
         }
     }
 }
@@ -493,14 +534,15 @@ private struct AllFunctionsRow: View {
 }
 
 /// Поле «Найти функцию» над каталогом.
-private struct FunctionSearchField: View {
+struct FunctionSearchField: View {
     @Binding var text: String
+    var prompt: LocalizedStringKey = "Найти функцию"
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.headline).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            TextField("Найти функцию", text: $text)
+            TextField(prompt, text: $text)
                 .font(.body).foregroundStyle(Theme.ink).tint(Theme.accent)
                 .focused($focused).submitLabel(.search).autocorrectionDisabled()
             if !text.isEmpty {

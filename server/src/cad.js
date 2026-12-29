@@ -14,6 +14,7 @@ import { unavailable } from './ai-switch.js';
 import * as billing from './billing.js';
 import { record, owner } from './costs.js';
 import { endings } from './endings.js';
+import { surely } from './files.js';
 
 export const PLAN_VERSIONS = [1];
 export const FORMATS = {
@@ -22,7 +23,7 @@ export const FORMATS = {
   csv: { file: 'cutting.csv', type: 'text/csv; charset=utf-8' }, // раскрой навеса/фермы
 };
 export const CANOPY_SHAPES = ['vault', 'gable', 'shed', 'flat'];
-/** Вид оплаты и строки costs.log: экспорт плана — cadExport, навес/ферма с раскроем — cadTruss (цены — «Финдир»). */
+/** Вид оплаты и строки costs.log: экспорт плана — cadExport, навес/ферма с раскроем — cadTruss (цены — billing.js). */
 export const billingKind = (summary) => (summary?.type === 'canopy' ? 'cadTruss' : 'cadExport');
 const ID = /^[0-9a-f-]{36}$/;
 const DAY = 86_400_000;
@@ -212,7 +213,7 @@ export function findByKey(installId, requestKey, now = Date.now()) {
 }
 
 /** Новая задача: { plan, formats: ['ifc','step'], requestKey? }. Кредиты списывает вызывающий (index.js) до create; при ошибке — возврат там же.
- *  Навес/ферма — всегда IFC + STEP + раскрой (csv): так его и оценил «Финдир» (одна цена за всё). */
+ *  Навес/ферма — всегда IFC + STEP + раскрой (csv): одна цена за всё. */
 export function create(body, installId, { credits = 0, op = null } = {}) {
   const requestKey = requestKeyOf(body);
   const summary = inspect(body?.plan);
@@ -295,16 +296,16 @@ export function resume() {
     const meta = tryLoad(id);
     if (!meta || !['queued', 'processing'].includes(meta.status)) continue;
     if (enabled()) {
-      if (meta.status === 'processing') { meta.status = 'queued'; save(meta); }
-      enqueue(id);
+      surely(`cad-jobs/${id}`, () => { if (meta.status === 'processing' && tryLoad(id)) save({ ...meta, status: 'queued' }); enqueue(id); });
     } else if (accepting()) {
-      if (meta.status === 'processing') { meta.status = 'queued'; save(meta); } // копим очередь до появления обработчика
+      if (meta.status === 'processing') update(id, { status: 'queued' }); // копим очередь до появления обработчика
     } else {
       // Обработчик выключен насовсем: оплаченные задачи не должны висеть — неудача и возврат кредитов.
-      const failed = update(id, { status: 'failed', progress: null, message: 'Экспорт сейчас недоступен. Кредиты возвращены.', finishedAt: new Date().toISOString() });
+      const end = { status: 'failed', progress: null, message: 'Экспорт сейчас недоступен. Кредиты возвращены.', finishedAt: new Date().toISOString() };
+      const failed = update(id, end);
       if (failed && !failed.refunded) {
         try { onFailure?.(failed); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
-        update(id, { refunded: true });
+        update(id, { ...end, refunded: true });
       }
     }
   }
@@ -338,7 +339,7 @@ function update(id, patch) {
   const meta = tryLoad(id);
   if (!meta) return null;
   Object.assign(meta, patch);
-  save(meta);
+  surely(`cad-jobs/${id}`, () => { if (tryLoad(id)) save(meta); });
   return meta;
 }
 
@@ -384,28 +385,34 @@ function next() {
     finished = true;
     clearTimeout(timer);
     const seconds = Math.round((Date.now() - started) / 100) / 10;
-    let result = null;
-    try { result = JSON.parse(fs.readFileSync(path.join(out, 'result.json'), 'utf8')); } catch { /* нет результата */ }
-    const files = meta.formats.every((f) => fs.existsSync(path.join(out, FORMATS[f].file)));
-    if (!tryLoad(id)) {
-      // Задачу удалили, пока она шла: с ней — и то, что обработчик успел записать.
-      fs.rmSync(dir(id), { recursive: true, force: true });
-    } else if (code === 0 && result && files) {
-      const done = update(id, { status: 'ready', progress: 1, message: 'Файл готов', result, readyAt: new Date().toISOString(), seconds });
-      try { onDone?.(done, true); } catch { /* учёт не ломает выдачу */ }
-      console.log(`[cad] ${id} готов за ${seconds} с (CPU ${result.cpuSeconds} с): ${meta.formats.join('+')}`);
-    } else {
-      const reason = failure || (signal === 'SIGXCPU' || code === 152 ? 'превышен лимит процессорного времени' : code === 137 || signal === 'SIGKILL' ? 'не хватило памяти сервера' : 'ошибка обработки');
-      const failed = update(id, { status: 'failed', progress: null, message: `Не удалось собрать файл: ${reason}. Кредиты возвращены.`, finishedAt: new Date().toISOString(), seconds });
-      if (failed && !failed.refunded) {
-        try { onFailure?.(failed); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
-        try { onDone?.(failed, false); } catch { /* учёт не ломает выдачу */ }
-        update(id, { refunded: true });
+    try {
+      let result = null;
+      try { result = JSON.parse(fs.readFileSync(path.join(out, 'result.json'), 'utf8')); } catch { /* нет результата */ }
+      const files = meta.formats.every((f) => fs.existsSync(path.join(out, FORMATS[f].file)));
+      if (!tryLoad(id)) {
+        // Задачу удалили, пока она шла: с ней — и то, что обработчик успел записать.
+        fs.rmSync(dir(id), { recursive: true, force: true });
+      } else if (code === 0 && result && files) {
+        const done = update(id, { status: 'ready', progress: 1, message: 'Файл готов', result, readyAt: new Date().toISOString(), seconds });
+        try { onDone?.(done, true); } catch { /* учёт не ломает выдачу */ }
+        console.log(`[cad] ${id} готов за ${seconds} с (CPU ${result.cpuSeconds} с): ${meta.formats.join('+')}`);
+      } else {
+        const reason = failure || (signal === 'SIGXCPU' || code === 152 ? 'превышен лимит процессорного времени' : code === 137 || signal === 'SIGKILL' ? 'не хватило памяти сервера' : 'ошибка обработки');
+        const end = { status: 'failed', progress: null, message: `Не удалось собрать файл: ${reason}. Кредиты возвращены.`, finishedAt: new Date().toISOString(), seconds };
+        const failed = update(id, end);
+        if (failed && !failed.refunded) {
+          try { onFailure?.(failed); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
+          try { onDone?.(failed, false); } catch { /* учёт не ломает выдачу */ }
+          update(id, { ...end, refunded: true });
+        }
+        console.warn(`[cad] ${id}: код ${code} ${signal || ''}, ${reason}\n${tail.split('\n').slice(-8).join('\n')}`);
       }
-      console.warn(`[cad] ${id}: код ${code} ${signal || ''}, ${reason}\n${tail.split('\n').slice(-8).join('\n')}`);
+    } catch (error) {
+      console.error(`[cad] ${id}:`, error);
+    } finally {
+      running = null;
+      setImmediate(next);
     }
-    running = null;
-    setImmediate(next);
   };
   child.on('close', finish);
   child.on('error', (error) => { failure = `обработчик не запустился (${error.code || error.message})`; finish(-1); });
@@ -425,7 +432,7 @@ function costLine(meta, ok) {
   record({ kind: meta.billingKind || BILLING_KIND, ok, cpuSec, peakMb: meta.result?.peakMemoryMB ?? null, usd: cpuSec * CPU_USD_PER_SEC(),
     credits: ok ? meta.credits || 0 : 0, calls: 0, seconds: meta.seconds, ref: meta.id, ...(meta.installId ? { who: owner(meta.installId) } : {}) });
 }
-/** Цена в кредитах: billing.PRICES.cadExport (ставит «Анализ» по расчёту «Финдира»); до этого — 0 (бесплатно). */
+/** Цена в кредитах: billing.PRICES.cadExport; не задана — 0 (бесплатно). */
 export const priceFor = (summary) => billing.price(billingKind(summary), { rooms: summary?.rooms || 0, levels: summary?.levels || 1 });
 
 /** Один раз при старте сервера: возврат кредитов при сбое (refund из index.js), учёт CPU, очередь после перезапуска. */
@@ -435,7 +442,7 @@ export function start({ refund }) {
     done: (meta, ok) => costLine(meta, ok),
   });
   resume();
-  setInterval(() => cleanup(), 6 * 3600_000).unref();
+  setInterval(() => { try { cleanup(); } catch (error) { console.warn('[cad] уборка', error.message); } }, 6 * 3600_000).unref();
 }
 
 const CAD_PATH = /^\/v1\/ai\/cad\/(quote|jobs)(?:\/([0-9a-f-]{36}))?(?:\/(?:model|cutting)\.(ifc|step|csv))?$/;

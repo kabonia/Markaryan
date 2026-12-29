@@ -22,6 +22,9 @@ import simd
     let nodes: [SCNNode]
     private(set) var current: Live360Cube?
     var isActive: Bool { saved != nil }
+    /// Объектив сцены сейчас у зрителя: фото показывается как есть. На время снимка сцены (`liveScene`) он его возвращает.
+    var holdsCamera: Bool { isActive && !suspended }
+    private var suspended = false
     /// Идёт переход между точками.
     var isHopping: Bool { hopState != nil }
 
@@ -88,6 +91,8 @@ import simd
         var mask = -1
         var fringe: CGFloat = 0
         var grain: CGFloat = 0
+        var saturation: CGFloat = 1
+        var contrast: CGFloat = 0
 
         init(_ node: SCNNode) {
             transform = node.simdWorldTransform
@@ -103,6 +108,8 @@ import simd
             mask = c.categoryBitMask
             fringe = c.colorFringeStrength
             grain = c.grainIntensity
+            saturation = c.saturation
+            contrast = c.contrast
         }
 
         /// Эффекты камеры — как были (положение не трогаем).
@@ -118,6 +125,8 @@ import simd
             c.categoryBitMask = mask
             c.colorFringeStrength = fringe
             c.grainIntensity = grain
+            c.saturation = saturation
+            c.contrast = contrast
         }
 
         /// Режим зрителя: фото как есть — без HDR, затенения, свечения, виньетки и цветокоррекции; видны только узлы 360°.
@@ -132,6 +141,8 @@ import simd
             c.wantsDepthOfField = false
             c.colorFringeStrength = 0
             c.grainIntensity = 0
+            c.saturation = 1
+            c.contrast = 0
             c.categoryBitMask = Live360Viewer.overlayBit
         }
     }
@@ -250,8 +261,10 @@ import simd
         let overlayHidden = overlay.isHidden
         overlay.isHidden = true
         saved.applySettings(to: camera)
+        suspended = true
         return { [weak self] in
             guard let self, self.isActive else { return }
+            self.suspended = false
             live.applySettings(to: self.camera)
             self.overlay.isHidden = overlayHidden
         }
@@ -502,6 +515,8 @@ import simd
         var copies: [ObjectIdentifier: SCNMaterial] = [:]
         for source in nodes {
             let copy = source.clone()
+            // Тени на полу — прозрачные накладки: в переходе прозрачности нет, и они легли бы чёрным.
+            copy.childNodes(passingTest: { node, _ in node.name == StudioRealism.overlay }).forEach { $0.removeFromParentNode() }
             root.addChildNode(copy)
             copy.simdWorldTransform = source.simdWorldTransform
             copy.enumerateHierarchy { node, _ in

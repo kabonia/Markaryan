@@ -33,6 +33,9 @@ enum SurfaceCaptureOutcome: Equatable {
     @Published var outcome: Result<SurfaceCaptureOutcome, Error>?
     /// Камера остановилась с ошибкой: внизу — «Заново».
     @Published private(set) var failed = false
+    /// Прежнее место не находится дольше восьми секунд — вместо «Отменить» встаёт «Заново».
+    @Published private(set) var isLost = false
+    private var search: Task<Void, Never>?
     var arView: ARView?
     private var readinessTimer: AnyCancellable?
     private var anchors: [AnchorEntity] = []
@@ -90,7 +93,7 @@ enum SurfaceCaptureOutcome: Equatable {
         status = step?.prompt ?? status
     }
     func restart() { reset(); if let arView { start(arView) } }
-    func stop() { readinessTimer?.cancel(); readinessTimer = nil; arView?.session.pause() }
+    func stop() { readinessTimer?.cancel(); readinessTimer = nil; seek(false); arView?.session.pause() }
 
     func centerHit() -> P3? {
         guard trackingNormal, let view = arView else { return nil }
@@ -180,16 +183,34 @@ enum SurfaceCaptureOutcome: Equatable {
         case .limited(.relocalizing): normal = false; message = "Наведите камеру туда, где уже отмечали, — продолжим с того же места"
         default: normal = false; message = "Осмотритесь камерой вокруг — она ищет пол и стены"
         }
+        let seeks: Bool
+        if case .limited(.relocalizing) = camera.trackingState { seeks = true } else { seeks = false }
         Task { @MainActor in
             self.trackingNormal = normal
             if let message { self.status = message; self.ready = false } else if let step = self.step { self.status = self.progressText(step) }
+            self.seek(seeks)
+        }
+    }
+    private func seek(_ on: Bool) {
+        search?.cancel()
+        search = nil
+        if isLost { isLost = false }
+        guard on else { return }
+        search = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.isLost = true }
         }
     }
     nonisolated func sessionWasInterrupted(_ session: ARSession) {
         Task { @MainActor in self.ready = false; self.trackingNormal = false }
     }
+    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+        Task { @MainActor in if self.allPoints.isEmpty, self.readinessTimer != nil { self.restart() } }
+    }
     /// Позвонили или свернули приложение: точки остаются, камера ищет прежнее место — как в «Рулетке».
-    nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+    nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool {
+        Thread.isMainThread ? MainActor.assumeIsolated { !allPoints.isEmpty } : true
+    }
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         let message = error.localizedDescription
         Task { @MainActor in
@@ -210,13 +231,16 @@ struct SurfaceCaptureCamera: UIViewRepresentable {
 }
 
 struct SurfaceCaptureView: View {
+    /// Откуда открыли: сюда вернёмся из «Настроек».
+    let place: AppPlace
     let onDone: (SurfaceCaptureOutcome) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: SurfaceCaptureModel
     @State private var confirmClose = false
     private var cameraOn: Bool { model.supported && model.permission }
 
-    init(kind: SurfaceShapeKind, onDone: @escaping (SurfaceCaptureOutcome) -> Void) {
+    init(kind: SurfaceShapeKind, place: AppPlace, onDone: @escaping (SurfaceCaptureOutcome) -> Void) {
+        self.place = place
         self.onDone = onDone
         _model = StateObject(wrappedValue: SurfaceCaptureModel(kind: kind))
     }
@@ -283,7 +307,7 @@ struct SurfaceCaptureView: View {
                                 text: "Приложение подскажет, куда навести: края, несколько точек по дуге, верх. Дугу, купол или шатёр оно подберёт само.",
                                 button: model.denied ? "Открыть настройки" : "Включить камеру", icon: "camera") {
                     guard model.denied else { model.requestAccess(); return }
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    MaketCamera.openSettings(from: place)
                 }
                 if model.denied { Text("Разрешите камеру в «Настройках» — потом продолжим отсюда же.").captionStyle() }
                 Text("Камера ничего не записывает. Перед закупкой проверьте размеры рулеткой.").captionStyle()
@@ -323,7 +347,11 @@ struct SurfaceCaptureView: View {
                 redo
             case nil:
                 HStack(spacing: 8) {
-                    CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.allPoints.isEmpty) { model.undo() }
+                    if model.isLost {
+                        CameraStripButton(symbol: "arrow.counterclockwise", title: "Заново") { model.restart() }
+                    } else {
+                        CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.allPoints.isEmpty) { model.undo() }
+                    }
                     PrimaryButton(title: "Добавить точку", icon: "plus") { model.addPoint() }
                         .disabled(!model.ready || model.finished)
                     if let step = model.step, step.maxPoints > step.minPoints {

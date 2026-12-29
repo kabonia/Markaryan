@@ -84,6 +84,8 @@ struct PhotoTourScreen: View {
     @State private var linking = false
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
+    /// Кадры сжимаются для отправки.
+    @State private var packing = false
     @State private var note: String?
 
     var body: some View {
@@ -115,6 +117,7 @@ struct PhotoTourScreen: View {
         .ignoresSafeArea()
         .overlay { hud }
         .overlay { if let exporting { filming(exporting) } }
+        .overlay { if packing { ProgressView().tint(Theme.onScene).padding(20).background(Theme.darkGlass, in: Circle()).accessibilityLabel("Готовим кадры…") } }
         .statusBarHidden()
         .onAppear { if reduceMotion { autoplay = false } }
         .task(id: autoplay) { await walkOn() }
@@ -280,8 +283,8 @@ struct PhotoTourScreen: View {
         note = nil
         exporting = 0
         // Съёмка идёт минуты: погасший экран обрывает запись видео.
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { exporting = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        ScreenAwake.hold("photo-tour")
+        defer { exporting = nil; ScreenAwake.release("photo-tour") }
         do {
             let url = try await PhotoTourVideo.render(frames: frames, map: map, vertical: vertical, title: title) { exporting = $0 }
             Haptics.success()
@@ -310,11 +313,11 @@ struct PhotoTourScreen: View {
     }
 
     private func shareFrames() {
-        let safe = title.replacingOccurrences(of: "/", with: "-")
-        shareImages = frames.enumerated().compactMap { index, frame -> URL? in
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \(index + 1).jpg")
-            guard let data = frame.image.jpegData(compressionQuality: 0.92), (try? data.write(to: url)) != nil else { return nil }
-            return url
+        guard !packing else { return }
+        packing = true
+        Task {
+            shareImages = await PhotoTourStore.files(frames, title: title)
+            packing = false
         }
     }
 }
@@ -454,6 +457,18 @@ enum PhotoTourStore {
             return SavedWalk(key: name, title: info?.title ?? "Прогулка".tr, date: info?.createdAt ?? made ?? .distantPast, frames: meta.count, rooms: info?.rooms ?? [])
         }
         .sorted { $0.date > $1.date }
+    }
+
+    /// Кадры файлами — для «Поделиться». Сжимаем вне главного потока.
+    static func files(_ frames: [PhotoTourFrame], title: String) async -> [URL] {
+        let input = HouseBuildBox(value: frames.map(\.image)), safe = title.replacingOccurrences(of: "/", with: "-")
+        return await Task.detached(priority: .userInitiated) {
+            input.value.enumerated().compactMap { index, image -> URL? in
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe) — \(index + 1).jpg")
+                guard let data = image.jpegData(compressionQuality: 0.92), (try? data.write(to: url)) != nil else { return nil }
+                return url
+            }
+        }.value
     }
 
     static func cover(_ walk: SavedWalk) async -> UIImage? {
@@ -626,12 +641,12 @@ enum MyFiles {
         return url
     }
 
-    private static func fileName(_ title: String, ext: String) -> String {
+    private static func fileName(_ title: String, ext: String, mark: String? = nil) -> String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd HH-mm-ss"
         let safe = String(title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").prefix(60))
-        return "\(format.string(from: Date())) \(safe) \(UUID().uuidString.prefix(4)).\(ext)"
+        return "\(format.string(from: Date())) \(safe) \(mark ?? String(UUID().uuidString.prefix(4))).\(ext)"
     }
 
     private static func announce() {
@@ -648,14 +663,18 @@ enum MyFiles {
         return url
     }
 
-    /// Готовый файл (видео) — копией в «Мои файлы».
+    /// Готовый файл (видео) — копией в «Мои файлы». `mark` — по ней его найдут, чтобы не делать второй раз.
     @discardableResult
-    static func add(file source: URL, to section: Section, title: String) -> URL? {
-        let url = folder(section).appendingPathComponent(fileName(title, ext: source.pathExtension.isEmpty ? "mp4" : source.pathExtension))
+    static func add(file source: URL, to section: Section, title: String, mark: String? = nil) -> URL? {
+        let url = folder(section).appendingPathComponent(fileName(title, ext: source.pathExtension.isEmpty ? "mp4" : source.pathExtension, mark: mark))
         guard (try? FileManager.default.copyItem(at: source, to: url)) != nil else { return nil }
         DataLedger.record(.myFile, key: MyFileKey.from(url))
         announce()
         return url
+    }
+
+    static func find(_ mark: String, in section: Section) -> URL? {
+        (try? FileManager.default.contentsOfDirectory(at: folder(section), includingPropertiesForKeys: nil))?.first { $0.deletingPathExtension().lastPathComponent.hasSuffix(" " + mark) }
     }
 
     static func items() -> [Item] {

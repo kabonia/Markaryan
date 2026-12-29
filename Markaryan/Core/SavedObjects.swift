@@ -6,6 +6,8 @@ import Foundation
 
 enum SavedObjects {
     static let key = "projectWorkspaces"
+    /// Поля единственного объекта у прежних версий: по файлу на поле.
+    static let single = ["passport", "checklistDone", "diary", "milestones", "budgetItems", "projectPhotos", "projectTasks", "floorPlans"]
 
     /// Одна запись. Не прочиталась (например, после обновления формата) — сохраняем копию, чтобы следующая запись не стёрла данные
     /// насовсем; их можно восстановить.

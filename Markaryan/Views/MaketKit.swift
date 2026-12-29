@@ -611,12 +611,29 @@ struct MaketIconTile: View {
     }
 }
 
+/// Картинка и карточка под ней. На телефоне карточка во всю ширину прячет её край, на широком экране уже экрана — картинка идёт до низа.
+struct MaketOverPicture<Picture: View, Card: View>: View {
+    @ViewBuilder let picture: Picture
+    @ViewBuilder let card: Card
+    @Environment(\.horizontalSizeClass) private var width
+
+    var body: some View {
+        if width == .regular {
+            ZStack(alignment: .bottom) { picture.ignoresSafeArea(edges: .bottom); card }
+        } else {
+            VStack(spacing: 0) { picture; card }
+        }
+    }
+}
+
 /// Плашка внизу экрана, где сверху во всю ширину сцена, фото или камера: слова и кнопки — на ней.
 /// Высота — по содержимому; на самом крупном шрифте не выше `limit`, дальше прокрутка.
 struct MaketFloor<Content: View>: View {
     var limit: CGFloat = .infinity
     let content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Высота слов: плашка не выше их.
+    @State private var tall: CGFloat?
 
     init(limit: CGFloat = .infinity, @ViewBuilder content: () -> Content) {
         self.limit = limit
@@ -625,8 +642,12 @@ struct MaketFloor<Content: View>: View {
 
     var body: some View {
         Group {
-            if typeSize.isAccessibilitySize, limit < .infinity {
-                ScrollView { words }.frame(height: limit)
+            if typeSize.isBig, limit < .infinity {
+                ScrollView {
+                    words.background { GeometryReader { box in Color.clear.onChange(of: box.size.height, initial: true) { _, now in tall = now } } }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(limit, tall ?? limit))
             } else {
                 words.fixedSize(horizontal: false, vertical: true)
             }
@@ -671,30 +692,5 @@ struct MaketIconTiles<Content: View>: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize > .xxLarge ? 2 : 4), spacing: 8) { content }
             .buttonStyle(PressScaleStyle(scale: 0.96))
-    }
-}
-
-/// Кредиты точками: одна точка — один кредит, через цвет — порции по одному дизайну. Кредитов больше, чем места, — точка стоит дороже.
-struct CreditDots: View {
-    let count: Int
-    /// Сколько кредитов в порции: цена дизайна комнаты.
-    var portion = 7
-    var columns = 24
-    var rows = 5
-
-    private var worth: Int { max(1, Int((Double(count) / Double(columns * rows)).rounded(.up))) }
-
-    var body: some View {
-        let dots = min(columns * rows, Int((Double(count) / Double(worth)).rounded(.up))), lines = max(1, Int((Double(dots) / Double(columns)).rounded(.up)))
-        Canvas { context, size in
-            let step = size.width / CGFloat(columns), side = step * 0.68
-            for index in 0..<dots {
-                let box = CGRect(x: CGFloat(index % columns) * step + (step - side) / 2, y: CGFloat(index / columns) * step + (step - side) / 2, width: side, height: side)
-                let pale = portion > 0 && (index * worth / portion) % 2 == 1
-                context.fill(Path(ellipseIn: box), with: .color(pale ? Theme.fill.opacity(0.45) : Theme.fill))
-            }
-        }
-        .aspectRatio(CGFloat(columns) / CGFloat(lines), contentMode: .fit)
-        .accessibilityHidden(true)
     }
 }

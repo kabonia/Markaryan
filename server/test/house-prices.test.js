@@ -44,8 +44,19 @@ test('GET /v1/house/prices — без токена, на пустой и стр�
   // Дом и навес в одном месте считаются по одной области — через маршрут, как спрашивает приложение.
   for (const [address, body] of [['/v1/house/estimate', { length: 10, width: 8 }], ['/v1/metal/estimate', { type: 'canopy', length: 6, width: 4, height: 2.7 }]]) {
     const work = async (place) => (await server.api(null, 'POST', address, { ...body, ...place })).body.sections[0].items[0].price.regional;
-    assert.deepEqual([await work({ city: 'Химки', region: 'Московская область' }), await work({ city: 'Химки' })], [0.9, 0.7], address);
+    assert.deepEqual([await work({ city: 'Химки', region: 'Московская область' }), await work({ city: 'Химки' })], [0.95, 0.8], address);
   }
+});
+
+test('GET /v1/house/prices/materials — только настоящие цены города, по списку из сметы', async (t) => {
+  const server = await startServer(t, { files: { 'house-prices/sochi.json': book('Сочи', 43.59, 39.72, 14) } });
+  const ask = async (query) => (await server.api(null, 'GET', `/v1/house/prices/materials${query}`)).body;
+  const sochi = encodeURIComponent('Сочи');
+  assert.deepEqual(await ask(`?city=${sochi}&codes=brick,laminate,w_brick,nothing,brick`),
+    { city: 'Сочи', updatedAt: '2026-12-14T03:00:00.000Z', items: [{ code: 'brick', name: 'Кирпич керамический рядовой полнотелый', unit: 'шт', typical: 900, low: 800 }] });
+  assert.deepEqual((await ask(`?city=${encodeURIComponent('Омск')}&codes=brick`)).items, [], 'чужие и средние цены за «подешевело» не выдаём');
+  assert.equal((await ask(`?city=${encodeURIComponent('Адлер')}&lat=43.43&lon=39.92&codes=brick`)).items.length, 1, 'соседний город');
+  assert.deepEqual((await ask('')).items, []);
 });
 
 // ---------- служба: кусок update.sh на подставных systemctl и папках ----------

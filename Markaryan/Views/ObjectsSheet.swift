@@ -28,7 +28,7 @@ struct ObjectsSheet: View {
         .maketPinned {
             MaketButtonRow {
                 MaketButton(title: "Новый", icon: "plus", fill: true) { open(.newObject) }
-                MaketButton(title: "По коду", icon: "qrcode", primary: false, fill: true) { open(.joinByCode) }
+                MaketButton(title: "Открыть по коду", icon: "qrcode", primary: false, fill: true) { open(.joinByCode) }
             }
         }
         .helperScreen("Мои объекты")
@@ -56,8 +56,6 @@ struct ObjectsSheet: View {
 
     // MARK: Ниже списка
 
-    private var archivedCount: Int { store.objects.filter { archive.contains($0.id) && !archive.isTrashed($0.id) && $0.id != store.activeProjectID }.count }
-
     /// «объектов: 2 · записей: 1».
     private var removedLine: String {
         let objects = archive.trashed.isEmpty ? nil : String(format: "объектов: %lld".tr, archive.trashed.count)
@@ -66,7 +64,7 @@ struct ObjectsSheet: View {
     }
 
     private var actions: some View {
-        let archived = archivedCount
+        let archived = store.archivedCount
         return MaketActionGroup {
             MaketActionRow(symbol: "tray", title: "Без объекта", detail: looseLine, value: store.inObject ? nil : "Сейчас", valueKind: .accent,
                            separator: true) { workLoose() }
@@ -107,7 +105,7 @@ struct ObjectLine {
     /// Сколько пройдено, 0…1.
     let share: Double
 
-    @MainActor init(_ object: ProjectWorkspace, _ store: AppStore) {
+    @MainActor init(_ object: ProjectWorkspace, _ store: AppStore, stage named: Bool = true) {
         let path = MaketPath.of(object, store: store), all = MaketStage.allCases.count
         var parts: [String] = []
         if path.area >= 0.5 { parts.append(Units.area(path.area, digits: 0)) }
@@ -115,10 +113,10 @@ struct ObjectLine {
             parts.append("пока пусто".tr)
             share = 0
         } else if let stage = path.current {
-            parts.append(String(format: "этап %lld из %lld".tr, stage.number, all))
+            if named { parts.append(String(format: "этап %lld из %lld".tr, stage.number, all)) }
             share = Double(stage.number - 1) / Double(all)
         } else {
-            parts.append("все этапы пройдены".tr)
+            if named { parts.append("все этапы пройдены".tr) }
             share = 1
         }
         text = parts.joined(separator: " · ")
@@ -131,6 +129,8 @@ struct ObjectCard: View {
     var isOpen = false
     /// «Ждут вас» — только в «Моих объектах»; в архиве они ни к чему.
     var full = true
+    /// Номер этапа; в паспорте рядом «Что сейчас делают» — там он спорил бы с выбором человека.
+    var stage = true
     @EnvironmentObject private var store: AppStore
     /// Крупный шрифт — выше карточка: имя не залезает под кнопки сверху.
     @ScaledMetric(relativeTo: .title2) private var tall: CGFloat = 172
@@ -141,7 +141,7 @@ struct ObjectCard: View {
     }
 
     var body: some View {
-        let line = ObjectLine(object, store), waiting = self.waiting
+        let line = ObjectLine(object, store, stage: stage), waiting = self.waiting
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         Color.clear.frame(height: min(tall, 260))
             .overlay { ObjectCover(object: object) }
@@ -151,7 +151,7 @@ struct ObjectCard: View {
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: object.displayName).maketFont(24, .semibold, relativeTo: .title2).tracking(-0.7).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(verbatim: line.text).font(.subheadline).opacity(0.85).lineLimit(1).minimumScaleFactor(0.8)
+                    if !line.text.isEmpty { Text(verbatim: line.text).font(.subheadline).opacity(0.85).lineLimit(1).minimumScaleFactor(0.8) }
                     if full {
                         GeometryReader { box in
                             Capsule().fill(Theme.onScene.opacity(0.3))
@@ -199,12 +199,12 @@ struct ObjectCover: View {
         Color.clear.overlay {
             if let photo {
                 LocalThumbnail(url: photo, maxPixel: 1000)
-            } else if object.kind == .house {
-                Image("house-day").resizable().scaledToFill()
             } else if !layout.isEmpty {
                 MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false, showsSizes: false,
                                insets: EdgeInsets(top: 10, leading: 60, bottom: 34, trailing: 24))
                     .background(Theme.heroPanel).environment(\.colorScheme, .dark)
+            } else if object.kind == .house {
+                Image("house-day").resizable().scaledToFill()
             } else {
                 Image("room-before").resizable().scaledToFill()
             }
@@ -217,161 +217,159 @@ struct ObjectCover: View {
 
 // MARK: - «Новый объект»
 
-/// Шаг «Моих объектов»: что строим, название и адрес. Название уже подставлено — создать можно одним касанием. Пустой безымянный
-/// объект получает имя, второй не заводится; дальше — «Дом», «С чего начнём?».
+/// «Что строим?» — четыре картинки: нажали — объект уже есть, и можно начинать. Название подставлено, этаж, адрес и площадь
+/// спросит паспорт или впишет обмер. Хотите назвать сразу — тихая строка внизу. Пустой безымянный объект получает имя, второй не
+/// заводится; дальше — «Объекты», а у участка — сразу его план.
 struct NewObjectPage: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.windowTop) private var windowTop
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
     @State private var name = ""
     @State private var address = ""
-    @State private var kind = ProjectKind.apartment
-    /// Тип выбрали пальцем: слова в названии его больше не меняют.
-    @State private var chosen = false
-    @State private var floor = 0
+    @State private var naming = false
+    /// Уже создаём: второе касание второй объект не заведёт.
+    @State private var made = false
     @FocusState private var typing: Bool
-    /// Ширина подписей «Название» и «Адрес»: растёт вместе со шрифтом.
-    @ScaledMetric(relativeTo: .body) private var label: CGFloat = 86
-    /// Последний выбранный тип — предвыбран в следующий раз.
-    @AppStorage("newObject.kind") private var lastKind = ""
+
+    /// Что строим: участок — это дом без дома, сначала нужен план земли.
+    private struct Choice: Identifiable {
+        let id: String
+        let title: String
+        let usual: String
+        let picture: String
+        let kind: ProjectKind
+        var opens: AppPlace = .tab(.objects)
+    }
+    private static let choices: [Choice] = [
+        Choice(id: "apartment", title: "Квартира", usual: "Моя квартира", picture: "home-living", kind: .apartment),
+        Choice(id: "house", title: "Дом", usual: "Мой дом", picture: "house-lit", kind: .house),
+        Choice(id: "plot", title: "Участок", usual: "Мой участок", picture: "new-plot", kind: .house, opens: .parcel),
+        Choice(id: "premises", title: "Помещение", usual: "Моё помещение", picture: "home-shop", kind: .premises),
+    ]
 
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Имя по умолчанию: «Моя квартира», второе — «Моя квартира 2».
-    private var usual: String {
-        let base = (kind == .house ? "Мой дом" : kind == .premises ? "Моё помещение" : "Моя квартира").tr
-        let taken = Set(store.objects.map { $0.passport.name.lowercased() })
-        guard taken.contains(base.lowercased()) else { return base }
-        return (2...99).lazy.map { base + " \($0)" }.first { !taken.contains($0.lowercased()) } ?? base
-    }
-
-    private var picture: String { kind == .house ? "house-lit" : kind == .premises ? "home-shop" : "home-living" }
-
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                hero
-                VStack(spacing: 10) {
-                    PillSegmented(selection: Binding(get: { kind }, set: { kind = $0; chosen = true }),
-                                  segments: ProjectKind.allCases.map { PillSegment($0.title, value: $0, icon: $0 == .house ? "house" : $0 == .premises ? "storefront" : "building.2") },
-                                  style: .neutral, tall: true)
-                    row("Название") {
-                        TextField(usual, text: $name).focused($typing).submitLabel(.done)
-                            .onChange(of: name) { _, _ in guess() }
-                    }
-                    if kind.inBuilding { storey }
-                    row("Адрес") {
-                        TextField("по желанию", text: $address).focused($typing).submitLabel(.done).textContentType(.fullStreetAddress)
-                            .onChange(of: address) { _, _ in guess() }
-                    }
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Что строим?").maketFont(31, .semibold, relativeTo: .largeTitle).tracking(-0.9).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text("Нажмите картинку. Остальное спросим потом.").font(.body).foregroundStyle(Theme.inkSecondary)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
-                .readableWidth()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, windowTop ? 4 : 64)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: type.isBig ? 1 : 2), spacing: 12) {
+                    ForEach(Self.choices) { card($0) }
+                }
+                if naming { fields } else {
+                    Button { Haptics.tap(); withAnimation(.snappy) { naming = true }; typing = true } label: {
+                        Text("Сначала ввести название").font(.headline.weight(.semibold)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .padding(.horizontal, 20).padding(.bottom, 24)
+            .readableWidth()
         }
-        .ignoresSafeArea(.container, edges: .top)
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
-        .maketPinned { PrimaryButton(title: "Создать", icon: "plus") { create() } }
         .overlay(alignment: .topLeading) {
             // В окне крестик уже стоит в полосе сверху: второй не нужен.
-            if !windowTop { CircleGlassButton("xmark", label: "Закрыть", tone: .photo) { dismiss() }.padding(.leading, 16).padding(.top, 14) }
+            if !windowTop { CircleGlassButton("xmark", label: "Закрыть") { dismiss() }.padding(.leading, 16).padding(.top, 14) }
         }
         .toolbar(windowTop ? .automatic : .hidden, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .helperScreen("Новый объект")
-        .onAppear { if let saved = ProjectKind(rawValue: lastKind), !chosen { kind = saved } }
         // Название или адрес уже введены — ссылка или голос окно не закроют.
-        .holdsScreen(!name.isEmpty || !address.isEmpty)
+        .holdsScreen(!made && (!name.isEmpty || !address.isEmpty))
     }
 
-    /// Снимок того, что строим; слова — на нём.
-    private var hero: some View {
-        frame
-            .overlay {
-                Image(picture).resizable().scaledToFill().id(picture).transition(.opacity)
-            }
-            .clipped()
-            .overlay {
-                LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0), location: 0.3),
-                                       .init(color: Theme.background.opacity(0), location: 0.45), .init(color: Theme.background, location: 0.98)], startPoint: .top, endPoint: .bottom)
-            }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 5) {
-                    Text("Что строим?").maketFont(31, .semibold, relativeTo: .largeTitle).tracking(-0.9).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                    Text(verbatim: "От этого зависят советы, чертежи и прогулка".tr.held).font(.body).foregroundStyle(Theme.inkSecondary)
+    private func card(_ choice: Choice) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return Button { create(choice) } label: {
+            // Окно на iPad ниже телефона: все четыре картинки должны быть видны сразу.
+            Color.clear.aspectRatio(type.isBig ? 1.9 : UIDevice.current.userInterfaceIdiom == .pad ? 1.4 : 0.92, contentMode: .fit)
+                .overlay { picture(choice.picture) }
+                .clipped()
+                .overlay { LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.45), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    Text(choice.title.tr).maketFont(21, .semibold, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.onScene).lineLimit(1).minimumScaleFactor(0.7).padding(16)
                 }
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 28).padding(.bottom, 18)
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: picture)
-            .accessibilityElement(children: .combine)
+                .clipShape(shape).contentShape(shape)
+                .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .disabled(made)
+        .accessibilityHint(Text("Создать и начать"))
     }
 
-    /// На iPad окно невысокое: снимок ниже, чтобы выбор и название были видны сразу.
-    @ViewBuilder private var frame: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            Color.clear.frame(maxWidth: .infinity).frame(height: 250)
-        } else {
-            Color.clear.aspectRatio(390 / 356, contentMode: .fit)
+    /// Своего снимка участка в приложении нет: трава и колышки разметки — рисунком.
+    @ViewBuilder private func picture(_ name: String) -> some View {
+        if name == "new-plot" { NewPlotPicture() } else { Image(name).resizable().scaledToFill() }
+    }
+
+    private var fields: some View {
+        VStack(spacing: 10) {
+            field(TextField("Название", text: $name).focused($typing).submitLabel(.done))
+            field(TextField("Адрес — по желанию", text: $address).submitLabel(.done).textContentType(.fullStreetAddress))
+            Text("Теперь нажмите картинку — объект появится с этим названием.").captionStyle().frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func row<Field: View>(_ title: String, @ViewBuilder field: () -> Field) -> some View {
-        HStack(spacing: 14) {
-            Text(title.tr).font(.body).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7).frame(width: label, alignment: .leading)
-            field().font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-        }
-        .padding(.horizontal, 20).frame(minHeight: 60)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    private func field(_ content: some View) -> some View {
+        content.font(.body.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 20).frame(minHeight: 60)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
-    private var storey: some View {
-        HStack(spacing: 14) {
-            Text("Этаж").font(.body).foregroundStyle(Theme.muted)
-            Spacer()
-            step("minus", "Этаж ниже") { floor = max(0, floor - 1) }.disabled(floor == 0).opacity(floor == 0 ? 0.4 : 1)
-            Text(verbatim: floor == 0 ? "—" : "\(floor)").font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).frame(minWidth: 34)
-            step("plus", "Этаж выше") { floor = min(99, floor + 1) }
-        }
-        .padding(.leading, 20).padding(.trailing, 8).frame(minHeight: 60)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    /// Имя по умолчанию: «Моя квартира», второе — «Моя квартира 2».
+    private func usual(_ choice: Choice) -> String {
+        let base = choice.usual.tr, taken = Set(store.objects.map { $0.passport.name.lowercased() })
+        guard taken.contains(base.lowercased()) else { return base }
+        return (2...99).lazy.map { base + " \($0)" }.first { !taken.contains($0.lowercased()) } ?? base
     }
 
-    private func step(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.selection(); action() } label: {
-            Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44)
-                .background(Theme.panelRaised, in: Circle()).contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.92))
-        .accessibilityLabel(Text(label.tr))
-    }
-
-    /// «Дача в Хосте» — это дом: подскажут слова, пока тип не выбрали сами.
-    private func guess() {
-        guard !chosen, let hint = ProjectKindDetector.textHint(name + " " + address), hint != kind else { return }
-        withAnimation(.snappy) { kind = hint }
-    }
-
-    private func create() {
-        lastKind = kind.rawValue
-        let storey = floor > 0 && kind.inBuilding ? floor : nil
-        let form = (name: clean.isEmpty ? usual : clean, address: address, kind: kind)
+    private func create(_ choice: Choice) {
+        guard !made else { return }
+        made = true
+        let form = (name: clean.isEmpty ? usual(choice) : clean, address: address)
         Haptics.success()
-        // Форма больше не «занята»: навигатор сможет закрыть окно.
-        name = ""; address = ""
         DispatchQueue.main.async {
-            store.startObject(name: form.name, address: form.address, kind: form.kind, floor: storey)
-            AppNavigator.shared.go(.tab(.home))
+            store.startObject(name: form.name, address: form.address, kind: choice.kind, floor: nil)
+            AppNavigator.shared.go(choice.opens)
         }
+    }
+}
+
+/// Участок: трава, дорожка света и колышки со шнуром.
+private struct NewPlotPicture: View {
+    var body: some View {
+        Canvas { context, size in
+            let whole = CGRect(origin: .zero, size: size)
+            context.fill(Path(whole), with: .linearGradient(Gradient(colors: [Theme.rgb(0xA9C7E8), Theme.rgb(0xDCE7EE)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * 0.4)))
+            let ground = CGRect(x: 0, y: size.height * 0.36, width: size.width, height: size.height * 0.64)
+            context.fill(Path(ground), with: .linearGradient(Gradient(colors: [Theme.rgb(0x9DB66E), Theme.rgb(0x6E8F45)]), startPoint: CGPoint(x: 0, y: ground.minY), endPoint: CGPoint(x: 0, y: ground.maxY)))
+            // Контур в перспективе: дальняя сторона короче.
+            let corners = [CGPoint(x: 0.3, y: 0.46), CGPoint(x: 0.72, y: 0.46), CGPoint(x: 0.9, y: 0.72), CGPoint(x: 0.1, y: 0.72)].map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+            var line = Path()
+            line.addLines(corners)
+            line.closeSubpath()
+            context.fill(line, with: .color(Theme.rgb(0xFFFFFF).opacity(0.14)))
+            context.stroke(line, with: .color(Theme.rgb(0xFFC400)), style: StrokeStyle(lineWidth: 3, dash: [9, 5]))
+            for point in corners {
+                let tall = size.height * (point.y / size.height) * 0.13
+                context.fill(Path(CGRect(x: point.x - 3, y: point.y - tall, width: 6, height: tall)), with: .color(Theme.rgb(0x7A5230)))
+                context.fill(Path(CGRect(x: point.x - 4, y: point.y - tall, width: 8, height: 6)), with: .color(Theme.rgb(0xFFC400)))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
 // MARK: - Файл копии
 
 extension View {
-    /// «Открыть файл копии»: выбор файла .smetapro и восстановление объекта; потом — «Дом».
+    /// «Открыть файл копии»: выбор файла .smetapro и восстановление объекта; потом — «Объекты».
     func opensBackupFile(_ shown: Binding<Bool>) -> some View { modifier(BackupFileOpener(shown: shown)) }
 }
 
@@ -386,8 +384,8 @@ private struct BackupFileOpener: ViewModifier {
             guard case .success(let url) = result else { return }
             Task {
                 let open = url.startAccessingSecurityScopedResource()
-                // Сначала закрыть окно: восстановленный объект открывается на «Доме».
-                await AppNavigator.shared.go(.tab(.home)).value
+                // Сначала закрыть окно: восстановленный объект открывается в «Объектах».
+                await AppNavigator.shared.go(.tab(.objects)).value
                 await store.restoreBackupFile(url)
                 if open { url.stopAccessingSecurityScopedResource() }
             }

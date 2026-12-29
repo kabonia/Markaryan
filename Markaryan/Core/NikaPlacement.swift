@@ -41,8 +41,10 @@ enum NikaPlacement {
     /// Выше плашку не утащить: там «Назад» и имя экрана.
     static let navigation: CGFloat = 60
 
-    /// Плашка высотой `height`. `y` — куда её или шар поставил человек: середина, доля высоты 0…1; меньше нуля — не двигали.
-    static func pill(height: CGFloat = pill, y stored: Double = -1, onLeft: Bool = false, in field: Field) -> CGRect {
+    /// Плашка высотой `height`, но не выше экрана: список дел крупным шрифтом прокручивается. `y` — куда её или шар поставил человек:
+    /// середина, доля высоты 0…1; меньше нуля — не двигали.
+    static func pill(height wanted: CGFloat = pill, y stored: Double = -1, onLeft: Bool = false, in field: Field) -> CGRect {
+        let height = min(wanted, max(pill, field.size.height - field.top - field.bottom - gap * 2))
         if let room = field.room {
             return CGRect(x: room.minX, y: room.minY, width: min(room.width, pillWidest), height: height)
         }
@@ -69,12 +71,14 @@ enum NikaPlacement {
         return rest.maxY - min(pill.minY, rest.minY) + gap
     }
 
-    /// Панель звонка — внизу, поверх вкладок: ненадолго, пока говорят.
+    /// Панель звонка — внизу, поверх вкладок: ненадолго, пока говорят. На широком экране встаёт над закреплённой кнопкой, если есть куда.
     static func panel(height: CGFloat, onLeft: Bool = false, in field: Field) -> CGRect {
         let width = min(field.size.width - panelMargin * 2, panelWidest)
         let x = field.wide ? (onLeft ? panelMargin * 2 : field.size.width - panelMargin * 2 - width) : (field.size.width - width) / 2
         let tall = min(height, field.size.height - field.top - field.bottom - 120)
-        return CGRect(x: x, y: field.size.height - panelMargin - tall, width: width, height: tall)
+        let box = CGRect(x: x, y: field.size.height - panelMargin - tall, width: width, height: tall)
+        guard field.wide, let button = field.pinned.filter({ box.intersects($0) }).map(\.minY).min(), button - gap - tall >= field.top + navigation else { return box }
+        return CGRect(x: x, y: button - gap - tall, width: width, height: tall)
     }
 
     /// Переписка: по содержимому, до 70 % экрана; с клавиатурой — над ней.

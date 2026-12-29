@@ -32,10 +32,12 @@ import SwiftUI
     var top: Entry? { stack.last }
 
     /// Инструмент с таким именем есть у верхнего экрана.
-    func handles(_ name: String) -> Bool { top?.tools.contains { $0.name == name } ?? false }
+    func handles(_ name: String) -> Bool { AITaskDesk.shared.handles(name) || top?.tools.contains { $0.name == name } ?? false }
 
     /// Выполнить действие верхним экраном.
     func perform(_ action: AssistantAction) async -> AssistantOutcome? {
+        // Задание и запуск функции с кнопкой ИИ — они есть на любом экране, где такая кнопка.
+        if AITaskDesk.shared.handles(action.name) { return AITaskDesk.shared.perform(action) }
         guard let top, top.tools.contains(where: { $0.name == action.name }) else { return nil }
         return await top.handle(action)
     }

@@ -14,6 +14,13 @@ func file(_ path: String) -> String {
     return (try? String(contentsOfFile: path, encoding: .utf8)) ?? (try? String(contentsOf: near, encoding: .utf8)) ?? ""
 }
 
+/// Перевод строки; у слов об устройстве — «iPhone» или «iPad» — берём телефонный.
+func unit(_ language: Any?) -> String? {
+    let entry = language as? [String: Any]
+    let phone = ((entry?["variations"] as? [String: Any])?["device"] as? [String: Any])?["other"] as? [String: Any]
+    return ((entry?["stringUnit"] ?? phone?["stringUnit"]) as? [String: Any])?["value"] as? String
+}
+
 /// Перевод из каталога строк приложения: язык → ключ → значение.
 let catalog: [String: [String: String]] = {
     var out: [String: [String: String]] = ["en": [:], "es": [:], "zh-Hans": [:]]
@@ -21,7 +28,7 @@ let catalog: [String: [String: String]] = {
           let strings = json["strings"] as? [String: Any] else { return out }
     for (key, entry) in strings {
         guard let languages = (entry as? [String: Any])?["localizations"] as? [String: Any] else { continue }
-        for language in out.keys { out[language]?[key] = ((languages[language] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String }
+        for language in out.keys { out[language]?[key] = unit(languages[language]) }
     }
     return out
 }()
@@ -61,6 +68,7 @@ for text in ["Открой смету", "Open the estimate", "Remove the rug in 
 /// Одна и та же просьба: вид команды и числа — те же, слова человека — на его языке.
 func alike(_ a: AssistantCommand, _ b: AssistantCommand) -> Bool {
     switch (a, b) {
+    case (.ask(let x), .ask(let y)): return !x.isEmpty && !y.isEmpty
     case (.task(let x), .task(let y)), (.note(let x), .note(let y)): return !x.isEmpty && !y.isEmpty
     case (.spend(let x, let p), .spend(let y, let q)): return x == y && p == q
     case (.stores(let x), .stores(let y)): return (x == nil) == (y == nil)
@@ -87,16 +95,20 @@ func alike(_ a: NikaDeed?, _ b: NikaDeed?) -> Bool {
     case (.remark(let x, _)?, .remark(let y, _)?): return !x.isEmpty && !y.isEmpty
     case (.buy(let x)?, .buy(let y)?): return x.map(\.count) == y.map(\.count) && x.map(\.unit) == y.map(\.unit)
     case (.reach(let x)?, .reach(let y)?): return x.role == y.role && x.trade == y.trade && x.message == y.message && (x.text == nil) == (y.text == nil)
+    case (.like(let x, let r, let s)?, .like(let y, let q, let t)?): return !x.isEmpty && !y.isEmpty && (r == nil) == (q == nil) && s == t
+    case (.photo(let x)?, .photo(let y)?), (.recall(let x)?, .recall(let y)?): return !x.isEmpty && !y.isEmpty
     default: return false
     }
 }
+/// Комнаты образца — на языке приложения, как их и видит человек.
+func rooms(_ phrase: String, _ language: String) -> [String] { phrase.contains("как в") ? ["Ванная", "Спальня"].map { language == "ru" ? $0 : catalog[language]?[$0] ?? $0 } : [] }
 for (group, phrases) in NikaExamples.all + [("offline", NikaExamples.offline)] {
     for phrase in phrases {
         for studio in group == "studio" ? [true] : [false, true] {
-            let russian = plan(phrase, "ru", studio: studio)
+            let russian = plan(phrase, "ru", studio: studio, rooms: rooms(phrase, "ru"))
             for language in ["en", "es", "zh-Hans"] {
                 guard let said = catalog[language]?[phrase] else { check(false, "«\(phrase)» has no \(language) translation"); continue }
-                let own = plan(said, language, studio: studio), title = "[\(language)\(studio ? ", studio" : "")] «\(said)» = «\(phrase)»"
+                let own = plan(said, language, studio: studio, rooms: rooms(phrase, language)), title = "[\(language)\(studio ? ", studio" : "")] «\(said)» = «\(phrase)»"
                 check(own.steps.count == russian.steps.count && zip(own.steps, russian.steps).allSatisfy { alike($0.command, $1.command) && alike($0.deed, $1.deed) },
                       "\(title): \(own.steps.map { "\($0.command) \($0.deed.map { "\($0)" } ?? "")" }) instead of \(russian.steps.map { "\($0.command) \($0.deed.map { "\($0)" } ?? "")" })")
                 check(own.confidence >= 0.5 || russian.confidence < 0.5, "\(title): understood without a network")

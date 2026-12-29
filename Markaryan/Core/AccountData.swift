@@ -52,7 +52,7 @@ enum AccountData {
             if copy.skipped > 0 { cut.append(object.displayName) }
             // Акты приёмки — теми же PDF, что подписывают с мастером.
             for act in object.works?.acts ?? [] {
-                guard let made = AcceptanceActPDF.make(act: act, store: store, object: object), let own = take(made, into: parts) else { continue }
+                guard let made = await AcceptanceActPDF.make(act: act, store: store, object: object), let own = take(made, into: parts) else { continue }
                 acts.append(AccountArchive.Item(source: own, folder: .acts, object: object.displayName, title: act.room.isEmpty ? "Весь объект".tr : act.room, date: act.date))
             }
         }
