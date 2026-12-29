@@ -152,12 +152,17 @@ private struct SiteDaySheet: View {
     private var report: DailyReport? { store.objectWorks.reports.first { Calendar.current.isDate($0.date, inSameDayAs: day) } }
 
     var body: some View {
-        let people = store.onSite(day), photos = photos
+        let people = store.onSite(day), photos = photos, plan = store.sitePlan(day)
         MaketFitSheet {
             VStack(alignment: .leading, spacing: 14) {
-                WindowHeader(title: isToday ? "Сегодня на объекте" : String(format: "По графику на %@".tr, day.mwShort))
-                if people.isEmpty, photos.isEmpty, report == nil { Text("По графику ничего не назначено").captionStyle() }
+                WindowHeader(title: isToday ? "Сегодня и завтра" : String(format: "По графику на %@".tr, day.mwShort), note: SiteWords.pace(plan))
+                if people.isEmpty, photos.isEmpty, report == nil, plan.today.isEmpty { Text(isToday ? "Сегодня на объекте никого" : "По графику ничего не назначено").captionStyle() }
                 if !people.isEmpty { OnSiteCard(people: people) { id in editing = store.objectWorks.schedule.first { $0.id == id } } }
+                if !plan.today.isEmpty { SiteRows(rows: plan.today) }
+                if isToday {
+                    SectionHeader("К завтра")
+                    if plan.tomorrow.isEmpty { Text("Готовить ничего не нужно").captionStyle() } else { SiteRows(rows: plan.tomorrow) }
+                }
                 if !photos.isEmpty { WorksPhotos(ids: photos, columns: 4, height: 80, limit: 4) }
                 if let report {
                     MaketActionGroup { PlaceRow(.report(report.id), "doc.text", "Отчёт за день", [report.author, report.summary].filter { !$0.isEmpty }.joined(separator: " · "), last: true) }
@@ -185,6 +190,61 @@ private struct SiteDaySheet: View {
             guard let taken = photo.takenAt, !Calendar.current.isDate(taken, inSameDayAs: day) else { return }
             UndoCenter.shared.saved(String(format: "Фото сохранено: снято %@".tr, taken.mwShort), button: "Открыть") { AppNavigator.shared.open(.files) }
         } catch { HelperCenter.shared.failed(error) }
+    }
+}
+
+/// Доставки, сушка и дела к завтра: строка — само дело, под ней — что сделать.
+private struct SiteRows: View {
+    let rows: [SitePlan.Row]
+
+    var body: some View {
+        MWListCard {
+            ForEach(rows) { row in
+                PlaceLink(place: place(row)) { face(row) }.buttonStyle(PressScaleStyle(scale: 0.98))
+                if row.id != rows.last?.id { MWDivider() }
+            }
+        }
+    }
+
+    private func place(_ row: SitePlan.Row) -> AppPlace {
+        guard let id = row.target else { return .schedule }
+        return row.kind == .task ? .task(id) : .work(id)
+    }
+
+    private func face(_ row: SitePlan.Row) -> some View {
+        let note = row.note.isEmpty ? "" : row.date.map { String(format: row.note.tr, WorksWaiting.day($0)) } ?? row.note.tr
+        return MWRow(title: row.title, subtitle: [row.who, note].filter { !$0.isEmpty }.joined(separator: " · "), subtitleTint: row.kind == .prep ? Theme.warning : Theme.muted) {
+            MWCircleIcon(symbol: symbol(row.kind))
+        } trailing: { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
+    }
+
+    private func symbol(_ kind: SitePlan.Row.Kind) -> String {
+        switch kind {
+        case .work: return "hammer"
+        case .event: return "shippingbox"
+        case .task: return "checklist"
+        case .dry: return "hourglass"
+        case .prep: return "exclamationmark"
+        case .check: return "checkmark.shield"
+        }
+    }
+}
+
+/// «Идём по плану · до конца 6 недель» — одной строкой над днём.
+enum SiteWords {
+    @MainActor static func pace(_ plan: SitePlan) -> String {
+        guard let weeks = plan.weeksLeft else { return "" }
+        let late = plan.late > 0 ? String(format: "Отстаём на %@".tr, ScheduleWords.days(plan.late)) : "Идём по плану".tr
+        let word = ShoppingText.plural(weeks, "неделя", "недели", "недель").tr
+        return late + ". " + String(format: "До конца %@".tr, "\(weeks) " + word)
+    }
+}
+
+extension AppStore {
+    /// Этот день и следующий глазами хозяина.
+    func sitePlan(_ day: Date = Date()) -> SitePlan {
+        let now = Calendar.current.isDateInToday(day) ? Date() : day
+        return SitePlan(objectWorks, tasks: projectTasks.map { ($0.id, $0.title.tr, $0.assignee, $0.dueDate, $0.status == .done) }, now: now)
     }
 }
 

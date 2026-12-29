@@ -92,6 +92,7 @@ import UserNotifications
                 ReminderPlan.short(object.workspace, cap: MoneyGauge.cap(limit: store.budgetLimit(for: object.workspace.id), planned: object.workspace.budgetPlanned), now: now)
             }
         }
+        if canPlace, let call = WeatherWatch.shared.call, call.at > now { out.append(call.reminder { WeatherWatch.day($0) }) }
         return out
     }
 
@@ -157,7 +158,7 @@ import UserNotifications
 
     private static func signature(_ reminder: Reminder) -> String {
         let parts = ["\(reminder.date.timeIntervalSince1970)", reminder.title, reminder.body, reminder.link?.url.absoluteString ?? "", reminder.phone ?? "",
-                     "\(NotifyPrefs.quiet)", "\(NotifyPrefs.discreet)", TimeZone.current.identifier]
+                     "\(NotifyPrefs.quiet)", "\(NotifyPrefs.discreet)", TimeZone.current.identifier, reminder.category ?? "", "\(reminder.info.sorted { $0.key < $1.key })"]
         return parts.joined(separator: "|")
     }
 
@@ -165,7 +166,8 @@ import UserNotifications
         let content = UNMutableNotificationContent()
         content.title = reminder.title
         content.body = reminder.body
-        var info: [String: String] = [:]
+        var info = reminder.info
+        if let category = reminder.category { content.categoryIdentifier = category }
         if let link = reminder.link { info[ResultAddress.notificationKey] = link.url.absoluteString }
         // Позвонить можно прямо из уведомления — номер есть у «Перезвонить» и «Приедет».
         if let phone = reminder.phone, PhoneRU.telURL(phone) != nil {

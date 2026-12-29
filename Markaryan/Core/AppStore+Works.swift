@@ -239,9 +239,33 @@ extension AppStore {
 
     @discardableResult
     func signAct(_ act: RoomAcceptanceAct, by signer: ActSigner, png: Data) -> RoomAcceptanceAct {
-        var signed = act
-        updateWorks { signed = $0.sign(act, by: signer, png: png) }
+        var next = act
+        // Предложенную сумму не меняли — значит, с ней согласны: в подписанном акте она стоит числом.
+        if !next.isSigned, next.hold == nil { next.hold = suggestedHold(next) }
+        var signed = next
+        updateWorks { signed = $0.sign(next, by: signer, png: png) }
+        // Подписали оба — удержание встаёт в платёж само.
+        if signed.signedByBoth, let hold = signed.hold, hold > 0 { holdPayment(hold, act: signed) }
         return signed
+    }
+
+    /// Ближайший неоплаченный платёж мастера этого акта.
+    func actPayment(_ act: RoomAcceptanceAct) -> PaymentLine? {
+        paymentLines.filter(\.isOpen).first { !act.executor.isEmpty && ContractorKit.same($0.stage.payee, act.executor) }
+    }
+
+    /// Сколько предложить удержать: по открытым замечаниям акта и платежу; платежа нет — не выдумываем.
+    func suggestedHold(_ act: RoomAcceptanceAct) -> Double? {
+        guard let line = actPayment(act), let full = zip(paymentStages, PaymentStage.amounts(paymentStages, total: paymentContractSum)).first(where: { $0.0.id == line.stage.id })?.1 else { return nil }
+        let ids = Set(act.remarkIDs)
+        return ActHold.suggested(objectWorks.remarks.filter { ids.contains($0.id) }, payment: full)
+    }
+
+    private func holdPayment(_ sum: Double, act: RoomAcceptanceAct) {
+        guard let line = actPayment(act), let full = zip(paymentStages, PaymentStage.amounts(paymentStages, total: paymentContractSum)).first(where: { $0.0.id == line.stage.id })?.1, full > 0 else { return }
+        // Уже удержано больше — человек решил сам.
+        updatePayment(line.stage.id) { $0.hold = max($0.hold, min(100, sum / full * 100)) }
+        attachAct(act.id, to: line.stage.id)
     }
 
     /// Обновить неподписанный акт по нынешним проверкам и замечаниям — при любом входе в него.

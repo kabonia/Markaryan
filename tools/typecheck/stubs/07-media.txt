@@ -22,6 +22,7 @@ func CVPixelBufferGetWidthOfPlane(_ b: CVPixelBuffer, _ plane: Int) -> Int
 func CVPixelBufferGetHeightOfPlane(_ b: CVPixelBuffer, _ plane: Int) -> Int
 func CVPixelBufferGetBytesPerRowOfPlane(_ b: CVPixelBuffer, _ plane: Int) -> Int
 var kCVPixelFormatType_32BGRA: OSType { get }
+var kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: OSType { get }
 var kCVPixelFormatType_DepthFloat32: OSType { get }
 var kCVPixelFormatType_OneComponent8: OSType { get }
 var kCVPixelFormatType_OneComponent16Half: OSType { get }
@@ -78,6 +79,9 @@ class AVAssetWriterInput: NSObject { convenience init(mediaType: AVMediaType, ou
 class AVAssetWriterInputPixelBufferAdaptor: NSObject { init(assetWriterInput: AVAssetWriterInput, sourcePixelBufferAttributes: [String: Any]? = nil); var assetWriterInput: AVAssetWriterInput { get }; var sourcePixelBufferAttributes: [String: any Sendable]? { get }; var pixelBufferPool: CVPixelBufferPool? { get }; func append(_ b: CVPixelBuffer, withPresentationTime: CMTime) -> Bool }
 class CMFormatDescription { }
 class CMSampleBuffer { }
+func CMSampleBufferGetImageBuffer(_ s: CMSampleBuffer) -> CVImageBuffer?
+func CMSampleBufferGetPresentationTimeStamp(_ s: CMSampleBuffer) -> CMTime
+func CMTimeGetSeconds(_ t: CMTime) -> Double
 typealias CMPersistentTrackID = Int32
 var kCMPersistentTrackID_Invalid: CMPersistentTrackID { get }
 @frozen struct CMTimeRange: Equatable, Hashable, Sendable { init(); init(start: CMTime, duration: CMTime); init(start: CMTime, end: CMTime); var start: CMTime; var duration: CMTime; var end: CMTime { get }; var isValid: Bool { get }; var isEmpty: Bool { get }; func containsTime(_ t: CMTime) -> Bool; static let zero: CMTimeRange; static let invalid: CMTimeRange }

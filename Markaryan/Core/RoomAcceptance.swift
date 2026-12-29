@@ -72,6 +72,87 @@ struct AcceptancePoint: Hashable, Identifiable {
     ]
 }
 
+extension AcceptancePoint {
+    /// Одно действие — крупно, как скажет человек рядом. Русский ключ.
+    var ask: String {
+        switch id {
+        case "walls": return "Проведите ладонью по стенам"
+        case "tile": return "Постучите по плитке"
+        case "floor": return "Пройдитесь по всему полу"
+        case "ceiling": return "Посмотрите на потолок"
+        case "skirting": return "Осмотрите плинтусы и углы"
+        case "doors": return "Откройте и закройте двери"
+        case "windows": return "Откройте и закройте окна"
+        case "light": return "Включите весь свет"
+        case "sockets": return "Вставьте зарядку в розетки"
+        case "heating": return "Потрогайте батареи"
+        case "water": return "Откройте воду"
+        case "drain": return "Слейте полную раковину"
+        case "vent": return "Приложите лист к вытяжке"
+        case "waterproof": return "Попросите фото гидроизоляции"
+        case "papers": return "Соберите документы"
+        default: return title
+        }
+    }
+
+    /// Сколько ждать, с: вода течёт, а мы засекаем.
+    var seconds: Int? { id == "water" ? 300 : nil }
+
+    /// Ролик `shelf-<имя>` — что проверяем; своего нет — значок.
+    var clip: String? {
+        switch id {
+        case "walls": return "plaster"
+        case "tile": return "tiles"
+        case "floor": return "screed"
+        case "papers": return "docs"
+        case "skirting": return "ruler"
+        default: return nil
+        }
+    }
+
+    var symbol: String {
+        switch id {
+        case "walls": return "hand.raised"
+        case "tile": return "square.grid.2x2"
+        case "floor": return "shoeprints.fill"
+        case "ceiling": return "arrow.up"
+        case "skirting": return "square.bottomhalf.filled"
+        case "doors": return "door.left.hand.open"
+        case "windows": return "window.vertical.open"
+        case "light": return "lightbulb"
+        case "sockets": return "powerplug"
+        case "heating": return "thermometer.medium"
+        case "water": return "spigot"
+        case "drain": return "drop"
+        case "vent": return "wind"
+        case "waterproof": return "photo.on.rectangle"
+        case "papers": return "doc.text"
+        default: return "checkmark"
+        }
+    }
+}
+
+extension RoomAcceptance {
+    /// Какую проверку показать после этой: сначала следующие по списку, потом пропущенные раньше. nil — список пройден.
+    func next(after id: String?) -> Point? {
+        let at = id.flatMap { id in points.firstIndex { $0.id == id } } ?? -1
+        return points.dropFirst(at + 1).first { $0.state == .empty } ?? points.prefix(max(0, at)).first { $0.state == .empty }
+    }
+}
+
+/// Сколько удержать до исправления: доля платежа за каждое замечание. Это предложение приложения — договариваются люди.
+enum ActHold {
+    /// Мелочь — 1 %, исправить — 5 %, «не принимать» — весь платёж; остальное вместе — не больше трети.
+    static func suggested(_ remarks: [Remark], payment: Double) -> Double? {
+        let open = remarks.filter { !$0.isClosed }
+        guard payment > 0, !open.isEmpty else { return nil }
+        if open.contains(where: { $0.severity == .reject }) { return payment.rounded() }
+        let share = min(0.3, open.reduce(0) { $0 + ($1.severity == .minor ? 0.01 : 0.05) })
+        let step: Double = payment >= 100_000 ? 500 : 100
+        return min(payment, max(step, (payment * share / step).rounded() * step))
+    }
+}
+
 // MARK: Проверка
 
 /// Мм или дюймы — по переключателю «м / ft» (Units.imperial), числа — как у Units.length.
@@ -221,9 +302,17 @@ extension AcceptanceCheck {
 
 /// Ответ поиска дефектов по фото.
 struct DefectReading: Codable {
-    struct Defect: Codable, Hashable { var title: String; var severity: String; var norm: String?; var fix: String?; var x: Double?; var y: Double? }
+    struct Defect: Codable, Hashable { var title: String; var severity: String; var norm: String?; var fix: String?; var x: Double?; var y: Double?
+        /// Рамка вокруг дефекта: ширина и высота, тоже от 0 до 1000; старый ответ — без неё.
+        var w: Double? = nil
+        var h: Double? = nil
+        /// Номер снимка с 0, когда искали сразу на нескольких.
+        var photo: Int? = nil }
     var defects: [Defect]
     var summary: String?
+
+    /// Найденное на одном снимке из нескольких.
+    func on(_ photo: Int) -> DefectReading { DefectReading(defects: defects.filter { ($0.photo ?? 0) == photo }, summary: summary) }
 }
 
 extension Remark.Severity {
@@ -779,7 +868,7 @@ extension RoomAcceptanceAct {
     /// Человек в этом акте ещё ничего не сделал: ни подписи, ни своих слов. Такой не храним и в «Ждёт вас» не ставим.
     var isDraft: Bool {
         guard !isSigned else { return false }
-        return verdictIsAuto && (autoWorks.map { $0 == works } ?? true) && (autoExecutor.map { $0 == executor } ?? true)
+        return hold == nil && verdictIsAuto && (autoWorks.map { $0 == works } ?? true) && (autoExecutor.map { $0 == executor } ?? true)
     }
 
     /// Пустой черновик: его создала прошлая версия одним касанием комнаты. У её актов не записано, чьи в них слова, — со

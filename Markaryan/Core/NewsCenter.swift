@@ -75,6 +75,7 @@ import UserNotifications
         ledger.opened = Date()
         look(store, silently: true)
         save()
+        await WeatherWatch.shared.refresh(store)
         ReminderCenter.rebuild(store)
         // Точка отсчёта «с этого дня»: без неё первый ответ сервера был бы пустым уже в фоне.
         if ledger.mark == nil, ledger.asksFeed(now: Date()) {

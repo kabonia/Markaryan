@@ -41,6 +41,10 @@ enum BackgroundRefresh {
         let work = Task { @MainActor in
             await NewsCenter.shared.check()
             await PriceWatcher.shared.check(background: true)
+            // Прогноз для работ на улице: помешает дождь — напоминание встанет на вечер накануне.
+            let store = AppStore.main()
+            await WeatherWatch.shared.refresh(store)
+            await ReminderCenter.rebuildNow(store)
             schedule(waiting: NewsCenter.shared.isWaiting)
             finish(!Task.isCancelled)
         }

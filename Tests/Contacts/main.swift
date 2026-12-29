@@ -301,4 +301,13 @@ var renamed = handle
 renamed.name = "Пётр Иванов"
 check(ContactChange(old: handle, new: renamed).concerns(contact: nil, phone: nil, telegram: "@petr"), "без номера — по Telegram")
 
+// MARK: «Скажите, что сломалось»
+check(Trouble.find("Под раковиной капает вода")?.trade == .plumber && Trouble.find("Под раковиной капает вода")?.urgent == true, "течёт — сантехник, и сначала вода")
+check(Trouble.find("искрит розетка")?.trade == .electrician && Trouble.find("искрит розетка")?.first.contains("автомат") == true, "искрит — электрик")
+check(Trouble.find("Розетка не работает")?.urgent == false, "не работает — не срочно")
+check(Trouble.find("пахнет газом")?.first.contains("104") == true, "газ — служба, а не мастер")
+check(Trouble.find("батарея холодная")?.trade == .heating && Trouble.find("дверь не закрывается")?.trade == .doors, "батарея и дверь")
+check(Trouble.find("the sink is leaking")?.trade == .plumber && Trouble.find("漏水了")?.trade == .plumber, "на других языках")
+check(Trouble.find("хочу что‑нибудь") == nil, "не поняли — не угадываем")
+
 print("Contacts tests passed: \(passed)")

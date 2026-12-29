@@ -94,6 +94,19 @@ struct ObjectWorks: Codable, Equatable {
 }
 
 extension ObjectWorks {
+    /// Работу отметили готовой — запомнить когда; отметку сняли — забыть. Зовёт `AppStore.updateWorks`, со старой книгой.
+    mutating func stampDone(from old: ObjectWorks?, now: Date = Date()) {
+        let before = Dictionary((old?.schedule ?? []).map { ($0.id, $0.status) }, uniquingKeysWith: { first, _ in first })
+        for index in schedule.indices {
+            let item = schedule[index]
+            if item.status != .done {
+                if item.doneAt != nil { schedule[index].doneAt = nil }
+            } else if item.doneAt == nil, let was = before[item.id], was != .done {
+                schedule[index].doneAt = now
+            }
+        }
+    }
+
     /// Хранить нечего: ни записей, ни выданного номера. Единственное замечание удалили — номер всё равно помним: он уже мог
     /// уйти мастеру.
     var isBlank: Bool { isEmpty && lastNumber == 0 }
@@ -168,6 +181,10 @@ struct WorkItem: Codable, Identifiable, Equatable {
     var source: String = ""
     /// Что уже готово к началу (`WorkPrep.rawValue`): материал, мастер, место. Новые слова старая версия не теряет.
     var prep: [String] = []
+    /// Когда на самом деле закончили: отсюда сохнет стяжка, клей или краска (Drying.swift). nil — отметили в прежней версии.
+    var doneAt: Date?
+    /// Сколько сохнет, дней, — если человек поправил по мешку; nil — обычный срок по названию работы.
+    var dryDays: Int?
 
     init(id: UUID = UUID(), title: String, place: String = "", start: Date, end: Date, status: Status = .waiting,
          progress: Double = 0, kind: Kind = .work, note: String = "", assigneeID: UUID? = nil, assignee: String = "", source: String = "") {
@@ -191,10 +208,12 @@ struct WorkItem: Codable, Identifiable, Equatable {
         assignee = (try? c.decodeIfPresent(String.self, forKey: .assignee)) ?? ""
         source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? ""
         prep = (try? c.decodeIfPresent([String].self, forKey: .prep)) ?? []
+        doneAt = (try? c.decodeIfPresent(Date.self, forKey: .doneAt)) ?? nil
+        dryDays = (try? c.decodeIfPresent(Int.self, forKey: .dryDays)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, place, start, end, status, progress, kind, note, assigneeID, assignee, source, prep
+        case id, title, place, start, end, status, progress, kind, note, assigneeID, assignee, source, prep, doneAt, dryDays
     }
 
     func has(_ thing: WorkPrep) -> Bool { prep.contains(thing.rawValue) }
@@ -456,6 +475,8 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
     /// Подписали «Не принято»: в день подписи оставалось неисправленное замечание «Не принимать». Комната после такого
     /// акта не принята — исправят, и нужен новый.
     var refused = false
+    /// Сколько удержать из оплаты до исправления замечаний, ₽; nil — не решали: приложение предлагает само (`ActHold`).
+    var hold: Double?
     /// Подписи — PNG штриха пальцем.
     var ownerSignature: Data?
     var ownerSignedAt: Date?
@@ -484,6 +505,7 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
         autoExecutor = (try? c.decodeIfPresent(String.self, forKey: .autoExecutor)) ?? nil
         lines = (try? c.decodeIfPresent([ActLine].self, forKey: .lines)) ?? nil
         refused = (try? c.decodeIfPresent(Bool.self, forKey: .refused)) ?? false
+        hold = (try? c.decodeIfPresent(Double.self, forKey: .hold)) ?? nil
         ownerSignature = try? c.decodeIfPresent(Data.self, forKey: .ownerSignature)
         ownerSignedAt = try? c.decodeIfPresent(Date.self, forKey: .ownerSignedAt)
         executorSignature = try? c.decodeIfPresent(Data.self, forKey: .executorSignature)
@@ -492,7 +514,7 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, roomID, room, date, works, executor, executorID, checked, passed, remarkIDs, verdict
-        case autoVerdict, autoWorks, autoExecutor, lines, refused
+        case autoVerdict, autoWorks, autoExecutor, lines, refused, hold
         case ownerSignature, ownerSignedAt, executorSignature, executorSignedAt
     }
 

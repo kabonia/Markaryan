@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // «Стройка без обмана»: тендер по точной смете — предложения подрядчиков, выбор, рейтинг по замерам приёмки.
 
@@ -118,6 +119,25 @@ struct VerifiedContractor: Codable, Identifiable, Hashable {
     var rating: TenderRating
     var contractorUrl: String?
     var listedAt: String?
+    /// Когда свободен («2027-01-12») и цена «от» — как написал сам мастер; прежний сервер не присылает.
+    var freeFrom: String?
+    var priceFrom: Double?
+    var priceUnit: String?
+    /// Работы, которые заказчики приняли и согласились показать: сам мастер фото сюда не добавляет.
+    var works: [ContractorWork]?
+}
+
+/// Принятая работа из каталога: было, стало, сколько длилась и сколько стоила.
+struct ContractorWork: Codable, Hashable {
+    var title: String
+    var city: String?
+    var days: Int?
+    var price: Double?
+    var checks: Int?
+    var ok: Int?
+    var at: String?
+    var before: String?
+    var after: String?
 }
 
 /// Новый тендер: сколько строк ушло из скольких (больше 80 сервер не берёт).
@@ -467,18 +487,32 @@ enum TenderLoadResult { case found, missing, failed }
     /// `items` — проверки числами (kind, deviationMm, toleranceMm) или «defect»: по ним сервер сам считает «в норме»,
     /// и только такая приёмка идёт в открытый каталог. Пусто — как раньше, одними итогами.
     /// `publish` — заказчик согласился показать итог на странице подрядчика; без него приёмка идёт только в рейтинг.
-    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int, items: [[String: Any]] = [], publish: Bool = false) async -> TenderRating? {
+    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int, items: [[String: Any]] = [], publish: Bool = false, work: ShownWork? = nil) async -> TenderRating? {
         error = nil
         do {
             var body: [String: Any] = ["checks": checks, "ok": ok, "defects": defects]
             if !items.isEmpty { body["items"] = items }
             if publish { body["publish"] = true }
+            if publish, let work { body["work"] = work.json }
             let data = try await request("v1/tenders/\(tender.id)/review", method: "POST", body: body)
+            if publish, let work { await sendPhotos(of: work, tender: tender.id) }
             struct Answer: Decodable { var rating: TenderRating? }
             if let winner = tender.winner { UserDefaults.standard.set(winner, forKey: "tenderReviewed.\(tender.id)") }
             _ = await load(tender.id)
             return try? JSONDecoder().decode(Answer.self, from: data).rating
         } catch { self.error = error.localizedDescription; return nil }
+    }
+
+    /// «Было» и «стало» принятой работы — в карточку мастера. Не ушли — приёмка всё равно записана.
+    private func sendPhotos(of work: ShownWork, tender id: String) async {
+        for (side, url) in [("before", work.before), ("after", work.after)] {
+            guard let url, let base = AIServerConfig.baseURL else { continue }
+            let data = await Task.detached(priority: .utility) { UIImage(contentsOfFile: url.path).flatMap { ServerAIClient.jpeg($0, maxSide: 1400, quality: 0.75) } }.value
+            guard let data, data.count <= 1_500_000 else { continue }
+            var ask = AIServerConfig.request(base, "v1/tenders/\(id)/work/\(side)", method: "PUT", contentType: "image/jpeg")
+            ask.httpBody = data
+            _ = try? await URLSession.shared.data(for: ask)
+        }
     }
 
     /// Сколько ждёт сервер после выбора подрядчика, если не прислал срок сам (`reviewFrom`): 7 суток.

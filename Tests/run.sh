@@ -8,7 +8,7 @@ PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swif
 # Объект целиком (комнаты, работы, деньги, закупка): модели — из ProjectModels.swift и CommercialProposal.swift без экранной части.
 { echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanProjectModels.swift"
 { echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
-OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShopPrices.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/WorkContract.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $CORE/CrewLink.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
+OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShopPrices.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/WorkContract.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ScheduleShift.swift $CORE/Drying.swift $CORE/WorkWeather.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $CORE/CrewLink.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
 # Кредиты, «Оплаченные» и удаление: один набор на несколько блоков.
 CREDIT_FILES="$CORE/StoreFiles.swift $CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift"
 
@@ -79,7 +79,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StoreFiles.swift" "$CORE/PlanSketc
 # сводка квартиры, трубы и провода в стене. Задача объекта и отметка правки комнаты — из ProjectModels.swift без экранной части.
 { echo 'import Foundation'; awk '/^enum ProjectTaskStatus/,/^}/; /^struct ProjectTask:/,/^}/; /^enum LossyDecoding/,/^}/; /^extension ProjectTask /,/^}/; /^enum PlanChange/,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanTaskModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/WallLens.swift" "$CORE/MorningBrief.swift" "$CORE/HandsFree.swift" "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallTiling.swift" "$CORE/FurnitureShop.swift" "$CORE/StoreFiles.swift" "$CORE/PaidArchive.swift" "$CORE/DesignArchive.swift" "$CORE/RoomTaste.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/WallLens.swift" "$CORE/MorningBrief.swift" "$CORE/HandsFree.swift" "$CORE/HandsFreeAsk.swift" "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallTiling.swift" "$CORE/FurnitureShop.swift" "$CORE/StoreFiles.swift" "$CORE/PaidArchive.swift" "$CORE/DesignArchive.swift" "$CORE/RoomTaste.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
 "$OUT/markaryan-room-tests"
 # Комната у двоих: слияние объекта с двух телефонов (ProjectModels.swift без импортов экрана, график платежей — из
 # CommercialProposal.swift): оплаченный вариант дизайна и рендеры не пропадают, удалённый вариант не возвращается.
@@ -87,7 +87,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/WallLens.swift" "$CORE/MorningBrie
 SYNC_FILES=""; for file in AcceptanceMeasure CrewLink WorkContract WorksSync WorksPlan WorksWaiting ObjectStages RoomAcceptance RemarkFlow ObjectPurchase MoneyLedger BudgetSources ShopPrices ShoppingList; do [ -f "$CORE/$file.swift" ] && SYNC_FILES="$SYNC_FILES $CORE/$file.swift"; done
 { echo 'import Foundation'; echo 'extension String { var tr: String { self }; var trNumbers: String { self } }'; echo 'enum AppLanguage { static let isRussian = true }'; echo 'enum Units { static let imperial = false }'; sed '/^import /d' "$CORE/ProjectModels.swift"; awk '/^struct PaymentStage/,/^}/; /^extension PaymentStage/,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanWorkspaceModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/WallLens.swift" "$CORE/MorningBrief.swift" "$CORE/HandsFree.swift" "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMove.swift" "$CORE/FurnitureShop.swift" "$CORE/ProjectKind.swift" "$CORE/ObjectWorks.swift" "$CORE/ObjectMoney.swift" "$CORE/StudioPriceBook.swift" $SYNC_FILES "$OUT/MarkaryanWorkspaceModels.swift" Tests/Room/Sync/main.swift Tests/Room/Sync/Move.swift -o "$OUT/markaryan-room-sync-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/WallLens.swift" "$CORE/MorningBrief.swift" "$CORE/HandsFree.swift" "$CORE/HandsFreeAsk.swift" "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMove.swift" "$CORE/FurnitureShop.swift" "$CORE/ProjectKind.swift" "$CORE/ObjectWorks.swift" "$CORE/ObjectMoney.swift" "$CORE/StudioPriceBook.swift" $SYNC_FILES "$OUT/MarkaryanWorkspaceModels.swift" Tests/Room/Sync/main.swift Tests/Room/Sync/Move.swift -o "$OUT/markaryan-room-sync-tests"
 "$OUT/markaryan-room-sync-tests"
 # Pro-экспорт (CAD): стены комнат → стены здания для plan.json — общие стены, наружные, частичные перекрытия.
 # shellcheck disable=SC2086
@@ -160,6 +160,7 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 # Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
 NIKA="$CORE/AppPlaces.swift $CORE/ParcelAsk.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
 NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaLook.swift $CORE/FingerPath.swift $CORE/NikaPocket.swift $CORE/NikaTongues.swift"
+NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/TaskPhrase.swift $CORE/TaskSplit.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
@@ -439,7 +440,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" Tests/ProjectKi
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectKind.swift" "$CORE/WindowView.swift" Tests/Window/main.swift -o "$OUT/markaryan-window-tests"
 "$OUT/markaryan-window-tests"
 # Мастера и магазины: телефоны и ссылки, специальности по работам, книга контактов, запрос мастеру без цены рынка, ИНН, итог разговора (Craftsmen).
-swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
+swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" "$CORE/TroubleFinder.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
 "$OUT/markaryan-contacts-tests"
 # Объект целиком: задачи со своим часом, журнал, команда и «Работы» двух участников, копия, шаблон и файл объекта; когда
 # напомнить о задаче, запрос цен до отправки.
@@ -452,7 +453,7 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 "$OUT/markaryan-acceptance-tests"
 # «Работы и приёмка»: старые сохранения, проверка → замечание → акт → подписи, путь замечания, этапы объекта, «Ждёт вас»,
 # график, скан после ремонта и слияние двух участников (Fixtures/works-284.json записан кодом прошлой версии).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/MasterFacts.swift" "$CORE/ScheduleShift.swift" "$CORE/ScheduleRush.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/MasterFacts.swift" "$CORE/ScheduleShift.swift" "$CORE/Drying.swift" "$CORE/WorkWeather.swift" "$CORE/SitePlan.swift" "$CORE/CrewPulse.swift" "$CORE/ScheduleRush.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
 "$OUT/markaryan-works-tests"
 # «Ссылка мастеру»: ответы из браузера — записями объекта ровно один раз, что видит мастер, два телефона. Тело ссылки
 # пишет приложение, принимает и отвечает на него настоящий код сервера (server/src/crew.js).
@@ -471,7 +472,7 @@ swiftc -swift-version 5 -O "$CORE/ModelLink.swift" Tests/ModelLink/main.swift -o
 "$OUT/markaryan-model-link-tests"
 # «Договор с мастером»: сумма словами, заполнение из сметы и графика, платежи и сроки, черновик → отправлен → подписан, связь с
 # «Платежами», слияние двух телефонов, паспорта только на iPhone, текст документа на четырёх языках по каталогу приложения.
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/WorkContractFiles.swift" Tests/WorkContract/Stubs.swift Tests/WorkContract/main.swift -o "$OUT/markaryan-contract-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/ContractCheck.swift" "$CORE/WorkContractFiles.swift" Tests/WorkContract/Stubs.swift Tests/WorkContract/main.swift -o "$OUT/markaryan-contract-tests"
 "$OUT/markaryan-contract-tests"
 # Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; мастеру — только своё; что обещано до создания кода.
 swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" "$CORE/ObjectAccess.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
@@ -589,6 +590,7 @@ swiftc -swift-version 5 -O "$OUT/MarkaryanTender.swift" "$CORE/TenderHonest.swif
 # дня и советы. Новости, пока приложение закрыто: ответ сервера, прежний сервер, повтор, мастера, запасное «наверное, готово».
 NOTIFY_FILES="$CORE/DayReport.swift $CORE/MorningBrief.swift $CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
 NOTIFY_FILES="$CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/Leftovers.swift $CORE/MoneyForecast.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
+NOTIFY_FILES="$CORE/ResultAddress.swift $CORE/NotifyPrefs.swift $CORE/TaskMoments.swift $CORE/ReminderPlan.swift $CORE/AmountWords.swift $CORE/WorkContractFiles.swift $CORE/WorkContractText.swift $CORE/NikaTips.swift $CORE/NewsRules.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES $HOME_FILES $NOTIFY_FILES Tests/Reminders/main.swift -o "$OUT/markaryan-reminder-tests"
 "$OUT/markaryan-reminder-tests"

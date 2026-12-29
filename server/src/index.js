@@ -1010,6 +1010,13 @@ async function handle(req, res) {
       return html(res, tenders.unlistPage(unlistPath[1], verify, lang));
     } catch (error) { return failedPage(req, res, error, lang); }
   }
+  const jobPhoto = /^\/c\/([A-Za-z0-9_-]{12})\/w\/([A-Za-z0-9_-]{12}-(?:before|after)\.jpg)$/.exec(url.pathname);
+  if (jobPhoto && (req.method === 'GET' || req.method === 'HEAD')) {
+    const data = tenders.workPhoto(jobPhoto[1], jobPhoto[2]);
+    if (!data) return send(res, 404, { error: 'Не найдено' });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': data.length, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, noarchive' });
+    return res.end(data);
+  }
   const contractorPath = /^\/c\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (req.method === 'GET' && contractorPath) {
     const { lang, headers } = pageLanguage(req, url);
@@ -1227,6 +1234,8 @@ async function handle(req, res) {
     return send(res, 200, tenders.choose(installId, tenderApi[1], String(bidId ?? ''), appLanguage(req)));
   }
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 16 * 1024)));
+  const workPhoto = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})\/work\/(before|after)$/.exec(url.pathname);
+  if (workPhoto && req.method === 'PUT') return send(res, 200, tenders.addWorkPhoto(installId, workPhoto[1], workPhoto[2], await readRaw(req, 1_500_000)));
   if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
   // Каталог «Проверено замерами»: подрядчики города, которые сами согласились, с рейтингом по замерам приёмки.
   if (req.method === 'GET' && url.pathname === '/v1/contractors') {

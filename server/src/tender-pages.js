@@ -81,6 +81,7 @@ ${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : '
 <label style="margin-top:12px">${esc(T.comment)}<textarea name="comment" rows="3" maxlength="1500">${esc(values.comment ?? '')}</textarea></label></div>
 <h2>${esc(T.trades)}</h2><div class="card"><div class="chips">${chips}</div></div>
 <div class="card"><label class="check"><input type="checkbox" name="listed" value="1"${values.listed ? ' checked' : ''}><span>${esc(T.listed)}</span></label>
+<div class="fields" style="margin-top:10px">${field('free', T.freeFrom, 'type="date"', at)}${field('from', T.priceFrom, 'inputmode="numeric" maxlength="9" autocomplete="off"', at)}${field('per', T.priceUnit, `maxlength="12" placeholder="${lang === 'ru' ? 'м²' : 'm²'}" autocomplete="off"`, at)}</div>
 <p class="muted" style="margin-top:10px">${esc(byCall ? T.listedByCall : T.listedByCode)}</p></div>
 <button>${esc(mine ? T.sendNew : T.send)}</button></form>
 ${extra}${mine ? `<a class="quiet button" href="${address}?new=1">${esc(T.another)}</a>
@@ -133,13 +134,15 @@ export const closedPage = (lang) => sheet(lang, { title: words(lang).closed, ove
 export const errorPage = (lang, error, { form = false } = {}) => sheet(lang, { title: words(lang).failed, over: APP[lang], heading: words(lang).failed, langs: form ? false : undefined, body: `<div class="card"><p>${esc(errorText(lang, error))}</p></div>${form ? `<a class="second button" href="javascript:history.back()">${esc(words(lang).back)}</a>` : ''}` });
 
 /** Рейтинг мастера по замерам приёмки: только приёмки, которые заказчик разрешил показать. */
-export function ratingPage(lang, { cid, name, company, rating, listed, shown, byCall }) {
+export function ratingPage(lang, { cid, name, company, rating, listed, shown, byCall, works = [] }) {
   const T = words(lang), share = rating?.share == null ? '—' : `${Math.round(rating.share * 100)} %`;
   const catalog = listed ? `<div class="card muted">${esc(fill(T.inCatalog, day(lang, listed.at, true)))}${listed.city ? ` · ${esc(listed.city)}` : ''}.</div>` : '';
   const leave = listed ? `<form class="card" method="post" action="/c/${esc(cid)}/unlist?lang=${lang}"><b>${esc(T.you)}</b><p class="muted">${esc(byCall ? T.youCall : T.youCode)}</p><label>${esc(T.phone)}<input name="phone" type="tel" inputmode="tel" maxlength="24" required></label><button class="second" style="margin-top:12px">${esc(byCall ? T.ask : T.getCode)}</button></form>` : '';
   const list = shown.slice(-10).reverse().map((x) => `<div class="row"><div class="name">${esc(x.city || T.object)}<span>${esc(day(lang, x.at, true))}</span></div><div>${esc(fill(T.ofChecks, x.ok, x.checks))}</div></div>`).join('');
+  // Только то, что показали заказчики после приёмки: сам мастер фото сюда не добавляет.
+  const jobs = works.map((w) => `<div class="card"><b>${esc(w.title)}</b><p class="muted">${esc([w.city, w.days ? fill(T.worksDays, w.days) : '', w.price ? money(lang, w.price) : ''].filter(Boolean).join(' · '))}</p>${[w.before, w.after].filter(Boolean).map((src) => `<img src="${esc(src)}" alt="" loading="lazy" style="width:48%;margin:8px 1% 0;border-radius:10px">`).join('')}</div>`).join('');
   const about = rating ? `${count(lang, rating.checks, T.checks)} ${count(lang, rating.objects, T.objects)} · ${fill(T.defects, rating.defects)}.` : T.noneYet;
   return sheet(lang, { title: `${name} — ${T.rating}`, over: T.rating, heading: name, under: company || '',
     body: `<div class="card"><div class="total">${esc(fill(T.inNorm, share))}</div><p class="muted">${esc(`${about} ${T.measured}`)}</p></div>
-${catalog}${list ? `<div class="card">${list}</div>` : ''}${leave}` });
+${catalog}${jobs ? `<h2>${esc(T.worksTitle)}</h2>${jobs}` : ''}${list ? `<div class="card">${list}</div>` : ''}${leave}` });
 }

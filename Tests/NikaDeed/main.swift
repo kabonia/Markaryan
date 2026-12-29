@@ -265,6 +265,16 @@ check(task("Николаю показать образцы").person == 1 && task
 check(task("Спросить про балкон").due == nil && task("завтра").title == "Завтра" && task("завтра").due == nil && task("  ").title.isEmpty, "no date, a bare date, nothing")
 check(task("Олегу забрать", ["Олег Иванов", "Олег, маляр"]).person == nil, "two of them — nobody")
 
+// One phrase, several people: everyone gets their own part.
+func parts(_ text: String, _ list: [String] = ["Артём", "Самвел", "Лена"]) -> [TaskPhrase] { TaskPhrase.split(text, people: list, now: now, calendar: calendar) }
+let two = parts("Артём завтра плитка, а Самвел пусть привезёт клей")
+check(two.map(\.person) == [0, 1] && two.map(\.title) == ["Плитка", "Привезёт клей"], "two people: \(two)")
+check(two.count == 2 && two[0].due != nil && two[0].due == two[1].due, "the day is shared when only one was named")
+check(parts("Артём, доложи пол. Лена, выбери свет в пятницу").map(\.person) == [0, 2], "split by sentences")
+check(parts("Артём встретит Самвела у подъезда").isEmpty, "a person inside the deed is not a second addressee")
+check(parts("Купить клей").isEmpty && parts("Артём, доложи пол").isEmpty && parts("Артём плитка, а Самвел").isEmpty, "one person or nobody: not a split")
+check(parts("Артёму доложить пол, Самвелу привезти клей").map(\.title) == ["Доложить пол", "Привезти клей"], "dative case")
+
 print("passed \(passed)")
 if failed > 0 { // MARK: «Как в спальне», фото словами, что решили
 

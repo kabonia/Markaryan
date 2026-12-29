@@ -14,18 +14,22 @@ struct WorksTeamMaketView: View {
     @State private var shown: UUID?
 
     var body: some View {
-        let today = store.onSite()
+        let pulses = store.crewPulses, waits = pulses.filter { $0.state == .waitsYou }.count
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if store.projectTeam.isEmpty {
                     MaketEmptyState(clip: "team", title: "Кто делает ремонт?", text: "Добавьте мастера, прораба, дизайнера или магазин: позвонить и отправить чертежи можно будет в одно касание.")
                 } else {
-                    if !today.isEmpty {
-                        SectionHeader("Сегодня на объекте")
-                        OnSiteCard(people: today)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: TeamWords.head(waits)).maketFont(34, .semibold, relativeTo: .largeTitle).tracking(-1).foregroundStyle(waits > 0 ? Theme.danger : Theme.ink).accessibilityAddTraits(.isHeader)
+                        Text(verbatim: String(format: "работают сейчас: %lld".tr, pulses.filter { $0.state == .working || $0.state == .late }.count)).font(.subheadline).foregroundStyle(Theme.muted)
                     }
-                    if !today.isEmpty { SectionHeader("Все", note: "\(store.projectTeam.count)") }
-                    people(today)
+                    MWListCard {
+                        ForEach(pulses) { pulse in
+                            row(pulse)
+                            if pulse.id != pulses.last?.id { MWDivider() }
+                        }
+                    }
                 }
                 MaketActionGroup {
                     PlaceRow(.findMaster, "phone", "Найти мастера", "свои, рядом и на площадках", clip: "crew", last: store.activeProjectID == nil)
@@ -56,46 +60,86 @@ struct WorksTeamMaketView: View {
         Button { open(.findMaster) } label: { Label("Мои мастера и магазины", systemImage: "person.crop.rectangle.stack") }
     }
 
-    /// Люди карточками по двое: касание — карточка человека, трубка — звонок.
-    private func people(_ today: [OnSitePerson]) -> some View {
-        let here = Set(today.compactMap(\.memberID))
-        return TilePairs(items: store.projectTeam) { member in
-            Button { Haptics.tap(); shown = member.id } label: { card(member, here: here.contains(member.id)) }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                .overlay(alignment: .topTrailing) {
-                    if let phone = member.phone, !phone.isEmpty {
-                        Button { Haptics.tap(); ContactActions.call(name: member.name, phone: phone, contactID: member.contactID) } label: {
-                            Image(systemName: "phone.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                                .frame(width: 44, height: 44).background(Theme.panelRaised, in: Circle())
-                        }
-                        .buttonStyle(PressScaleStyle(scale: 0.92)).padding(10)
-                        .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, member.name)))
+    /// Человек, что делает и как идёт. Касание — карточка, «ждёт вас» — сразу к делу, трубка — звонок.
+    private func row(_ pulse: CrewPulse) -> some View {
+        let member = store.projectTeam.first { $0.id == pulse.id }
+        return HStack(spacing: 10) {
+            Button { Haptics.tap(); shown = pulse.id } label: {
+                HStack(spacing: 12) {
+                    MWAvatar(name: pulse.name, size: 52)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: pulse.name).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text(verbatim: TeamWords.doing(pulse, role: member.map(TeamWords.role) ?? "")).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+                        Text(pulse.tag.tr).font(.footnote.weight(.semibold)).foregroundStyle(TeamWords.ink(pulse.state)).padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(TeamWords.tint(pulse.state), in: Capsule())
                     }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-        }
-    }
-
-    private func card(_ member: ObjectTeamMember, here: Bool) -> some View {
-        let duties = store.duties(of: member), count = duties.remarks.count + duties.works.count + duties.tasks.count
-        return VStack(spacing: 4) {
-            MWAvatar(name: member.name, size: 78).padding(.bottom, 6)
-            Text(verbatim: member.name).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-            Text(verbatim: TeamWords.role(member)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-            if here || count > 0 {
-                Text(verbatim: here ? "на объекте".tr : String(format: "дел: %lld".tr, count)).font(.footnote.weight(.semibold)).foregroundStyle(here ? Theme.onAccent : Theme.inkSecondary)
-                    .padding(.horizontal, 11).padding(.vertical, 5).background(here ? Theme.fill : Theme.panelRaised, in: Capsule()).padding(.top, 5)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .accessibilityElement(children: .combine)
+            if pulse.state == .waitsYou, let target = pulse.target {
+                MaketButton(title: "Решить", icon: nil) { open(AppPlace(target)) }
+            }
+            if let phone = member?.phone, !phone.isEmpty {
+                Button { Haptics.tap(); ContactActions.call(name: pulse.name, phone: phone, contactID: member?.contactID) } label: {
+                    Image(systemName: "phone.fill").font(.headline).foregroundStyle(Theme.ink).frame(width: 48, height: 48).quietPlate()
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.92))
+                .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, pulse.name)))
             }
         }
-        .multilineTextAlignment(.center)
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .softCard()
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .padding(.vertical, 10)
+    }
+}
+
+extension AppStore {
+    /// Команда глазами хозяина: кто ждёт — первым.
+    var crewPulses: [CrewPulse] {
+        let works = objectWorks
+        return CrewPulse.sorted(projectTeam.map { member in
+            let own = projectTasks.filter { ContractorKit.same($0.assignee, member.name) }.map { (id: $0.id, title: $0.title.tr, done: $0.status == .done, going: $0.status == .inProgress) }
+            return CrewPulse.make(id: member.id, name: member.name, works: works, tasks: own)
+        })
     }
 }
 
 enum TeamWords {
+    /// «Один ждёт вас», «Ждут вас: 3», «Никто не ждёт».
+    static func head(_ waits: Int) -> String {
+        if waits == 0 { return "Никто вас не ждёт".tr }
+        return waits == 1 ? "Один ждёт вас".tr : String(format: "Ждут вас: %lld".tr, waits)
+    }
+
+    /// «Паркет — гостиная, сделано 60 %», «сдал, примите: Плитка», «Плитка с 12 янв.»; дел нет — роль.
+    static func doing(_ pulse: CrewPulse, role: String) -> String {
+        if pulse.state == .idle { return role }
+        if !pulse.reason.isEmpty { return pulse.reason.tr + ": " + pulse.subject }
+        if let share = pulse.progress, share > 0 { return pulse.subject + ", " + String(format: "готово %lld %%".tr, Int((share * 100).rounded())) }
+        guard let date = pulse.date else { return pulse.subject }
+        return pulse.subject + ", " + String(format: (pulse.state == .waits ? "с %@" : "до %@").tr, WorksWaiting.day(date))
+    }
+
+    static func ink(_ state: CrewPulse.State) -> Color {
+        switch state {
+        case .waitsYou: return Theme.onAccent
+        case .late: return Theme.danger
+        case .working, .done: return Theme.success
+        case .waits, .idle: return Theme.inkSecondary
+        }
+    }
+
+    static func tint(_ state: CrewPulse.State) -> Color {
+        switch state {
+        case .waitsYou: return Theme.fill
+        case .late: return Theme.dangerTint
+        case .working, .done: return Theme.successTint
+        case .waits, .idle: return Theme.panelRaised
+        }
+    }
+
     static func role(_ member: ObjectTeamMember) -> String { ContactRole(rawValue: member.role)?.title.tr ?? member.role }
     static func phone(_ member: ObjectTeamMember) -> String { member.phone.map { PhoneRU.normalize($0).map(PhoneRU.display) ?? $0 } ?? "" }
 }
@@ -178,6 +222,7 @@ struct TeamMemberPage: View {
                 facts(member)
                 topics(member)
                 deals(member)
+                MemberWorks(member: member)
                 duties(member)
                 if let note = member.note, !note.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -326,6 +371,25 @@ struct TeamMemberPage: View {
     private func remove(_ member: ObjectTeamMember) {
         dismiss()
         TeamRemoval.remove(member.id, store: store)
+    }
+}
+
+/// «Его работы»: сделанное в ваших объектах — было, стало и сколько заняло.
+private struct MemberWorks: View {
+    let member: ObjectTeamMember
+    @EnvironmentObject private var store: AppStore
+    @State private var shown: MasterCard?
+
+    var body: some View {
+        let works = store.pastWorks(contactID: member.contactID, name: member.name, phone: member.phone), pictures = works.filter { $0.after != nil }
+        if !works.isEmpty {
+            MaketActionGroup {
+                MaketActionRow(symbol: "photo.stack", title: "Его работы", detail: pictures.isEmpty ? "сделано в ваших объектах" : "было и стало, сколько заняло", value: "\(works.count)", clip: "photo") {
+                    shown = MasterCard(id: member.id.uuidString, name: member.name, own: works)
+                }
+            }
+            .sheet(item: $shown) { MasterWorksSheet(card: $0) }
+        }
     }
 }
 

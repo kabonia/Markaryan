@@ -90,6 +90,8 @@ struct ContractDocument: Equatable {
         var blocks: [Block]
         /// Где этот раздел правят; nil — слова общие для всех договоров.
         var step: WorkContract.Step?
+        /// Те же пункты обычными словами: номер пункта → что вы обещаете. Свои строки человека пересказывать незачем.
+        var plain: [String: String] = [:]
         var id: Int { number }
     }
 
@@ -275,7 +277,11 @@ extension ContractDocument {
                     return .table(table)
                 }
             }
-            sections.append(Section(number: number, title: title.tr, blocks: numbered, step: step))
+            var section = Section(number: number, title: title.tr, blocks: numbered, step: step)
+            for index in 1...max(1, clause) where clause > 0 {
+                if let text = ContractPlain.words(section: number, clause: index, contract, format) { section.plain["\(number).\(index)"] = ContractFormat.typeset(text) }
+            }
+            sections.append(section)
         }
         func say(_ text: String) -> Block { .clause(number: "", text: text) }
 
@@ -452,5 +458,82 @@ extension ContractDocument {
             if !clean(passport.address).isEmpty { lines.append(String(format: "Адрес регистрации: %@".tr, clean(passport.address))) }
         }
         return Party(role: role.tr, name: party.legalName ?? blank, lines: lines.map(ContractFormat.typeset))
+    }
+}
+
+// MARK: - Каждый пункт обычными словами
+
+/// Что значит пункт для хозяина — одной‑двумя фразами. Порядок пунктов — как в `ContractDocument.make`: поменяли там — поменяйте здесь
+/// (тест сверяет, что у каждого общего пункта есть слова).
+enum ContractPlain {
+    static func words(section: Int, clause: Int, _ contract: WorkContract, _ format: ContractFormat) -> String? {
+        switch section {
+        case 1: return pick(clause, ["Мастер делает только то, что в списке. Вы принимаете и платите.",
+                                     "Приведёт помощников — за их работу отвечает сам.",
+                                     "Сделал лишнее без вашего согласия — платить за это не нужно.",
+                                     "Делать нужно ровно и по нормам: их и проверяют на приёмке."])
+        case 2: return money(clause, contract, format)
+        case 3: return pick(clause, ["По этим дням видно, опоздал мастер или нет.",
+                                     "Задержали деньги или материалы вы — срок сдвигается, мастер не виноват.",
+                                     "«Не успеваю» — ещё не новый срок. Новый — только с вашим письменным «да»."])
+        case 4: return site(clause, contract)
+        case 5:
+            if clause == 3 { return String(format: "Мастер сказал «готово» — у вас есть %@, чтобы прийти и проверить.".tr, format.days(3)) }
+            if clause == 4 { return String(format: "Нашли недоделку — исправит бесплатно за %@. Не исправил — можно заплатить меньше.".tr, format.days(contract.fixDays)) }
+            return pick(clause, ["Подпись пальцем на телефоне — настоящая подпись.", "Трубы и провода вы увидите до того, как их закроют. Фото останутся у вас."])
+        case 6: return clause == 1 ? String(format: "Отвалится плитка или треснет шов в эти %@ — переделает бесплатно.".tr, format.months(contract.warrantyMonths))
+            : pick(clause, ["", "Сломали сами или чинил кто‑то другой — гарантии нет."])
+        case 7:
+            guard clause == 1 else { return pick(clause, ["", "Что‑то забыли записать — закон всё равно вас защищает."]) }
+            guard contract.penaltyPercent > 0, contract.price > 0 else { return "Сумма за опоздание не названа: получить её будет сложнее.".tr }
+            return String(format: "Опоздал на день — минус %1$@ из оплаты. Больше %2$@ удержать нельзя.".tr, format.money(contract.penaltyPerDay), format.money(contract.penaltyLimit))
+        case 8: return pick(clause, ["Передумали — расстаться можно в любой день. Платите только за сделанное.",
+                                     "Не пришёл вовремя или явно не успевает — можно взять другого.",
+                                     "Не платите дольше 10 дней после напоминания — мастер может уйти.",
+                                     "Расстались — посчитали сделанное. Лишний аванс, ключи и материалы возвращаются вам."])
+        case 9:
+            let own = contract.extra.split(whereSeparator: \.isNewline).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+            return pick(clause - own, ["Договорились в переписке — это считается.", "Сначала пробуете решить миром, потом суд.",
+                                       "Паспорт и телефон друг друга никому не показываете.", "Работает со дня подписи. По одному экземпляру каждому.",
+                                       "О чём не написали, решает закон о подряде."])
+        default: return nil
+        }
+    }
+
+    private static func pick(_ clause: Int, _ words: [String]) -> String? {
+        guard words.indices.contains(clause - 1), !words[clause - 1].isEmpty else { return nil }
+        return words[clause - 1].tr
+    }
+
+    private static func money(_ clause: Int, _ contract: WorkContract, _ format: ContractFormat) -> String? {
+        switch clause {
+        case 1: return "Посреди ремонта цена не вырастет: только если вы оба это подпишете.".tr
+        case 2:
+            switch contract.materials {
+            case .owner: return "Платите за работу. Плитку, клей и краску покупаете сами.".tr
+            case .included: return "Материалы уже в этой цене: отдельно за них не платите.".tr
+            case .receipts: return "За материалы платите отдельно и только по чекам.".tr
+            }
+        case 3:
+            guard let first = contract.payments.first, contract.payments.count > 1 else { return "Платите после приёмки, а не вперёд.".tr }
+            return String(format: "Вперёд отдаёте %@, остальное — когда сделано.".tr, format.money(contract.amounts.first ?? 0) + " (" + format.number(first.percent.rounded()) + "\u{00A0}%)")
+        case 4: return "Берите чек или расписку: так видно, что вы заплатили.".tr
+        default: return nil
+        }
+    }
+
+    private static func site(_ clause: Int, _ contract: WorkContract) -> String? {
+        switch clause {
+        case 1:
+            switch contract.materials {
+            case .owner: return "Мастер заранее говорит, что купить. Остатки — ваши.".tr
+            case .included: return "Материалы покупает мастер и отвечает, если они плохие. Чеки можно попросить.".tr
+            case .receipts: return "Мастер покупает по вашему списку и отдаёт чеки. Остатки — ваши.".tr
+            }
+        case 2: return (contract.waste == .master ? "Мусор мастер вывозит сам, за это доплачивать не нужно." : "Мусор мастер складывает в мешки, вывозите вы.").tr
+        case 3: return "Залил соседей или поцарапал лифт — платит мастер.".tr
+        case 4: return "Приехать и посмотреть можно в любой день.".tr
+        default: return nil
+        }
     }
 }

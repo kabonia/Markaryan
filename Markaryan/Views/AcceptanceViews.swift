@@ -459,13 +459,17 @@ struct FlatnessScanView: View {
 // MARK: Дефекты по фото
 
 enum DefectFinder {
-    static func find(_ image: UIImage, room: String) async throws -> DefectReading {
+    static func find(_ image: UIImage, room: String) async throws -> DefectReading { try await find([image], room: room) }
+
+    /// До четырёх снимков одной стены — один запрос по цене одного фото.
+    static func find(_ images: [UIImage], room: String) async throws -> DefectReading {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Проверка по фото работает через сервер приложения.") }
         let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
         {"type":"object","properties":{"summary":{"type":"string"},
           "defects":{"type":"array","items":{"type":"object","properties":{
             "title":{"type":"string"},"severity":{"type":"string","enum":["критично","существенно","косметика"]},
-            "norm":{"type":"string"},"fix":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"}},"required":["title","severity"]}}},
+            "norm":{"type":"string"},"fix":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},
+            "photo":{"type":"integer"}},"required":["title","severity"]}}},
           "required":["defects"]}
         """#.utf8))) as? [String: Any] ?? [:]
         let system = """
@@ -473,11 +477,19 @@ enum DefectFinder {
         неровные и разной ширины швы плитки, перепад между плитками, сколы, трещины, отслоения, пузыри, пятна, подтёки краски,
         щели у плинтуса и наличников, царапины и сколы на окнах и дверях, перекос дверей, следы протечек, плесень.
         Для каждого: короткое название, серьёзность, норма (СП 71.13330.2017, ГОСТ 30674 окна, ГОСТ 475 двери — пункт, если уверен),
-        как исправить, и точка на фото x,y от 0 до 1000. Не выдумывай: нет дефектов — пустой список. summary — одним предложением.
+        как исправить, номер фото photo с 0, центр дефекта на этом фото x,y от 0 до 1000 и размер рамки вокруг него w,h в тех же единицах.
+        Один дефект на соседних фото — один раз. Пустоту под плиткой на фото не видно — о ней не пиши. Не выдумывай: нет дефектов — пустой список. summary — одним предложением.
         """
-        let data = try await ServerAIClient(base: base).structured(system: system, turns: [ClaudeTurn(role: .user, text: "Помещение: \(room). Найди дефекты.", image: image)],
+        let data = try await ServerAIClient(base: base).structured(system: system, turns: Self.turns(images, room),
                                                                    toolName: "defects", toolDescription: "Дефекты на фото", schema: schema, maxTokens: 4000)
         return try JSONDecoder().decode(DefectReading.self, from: data)
+    }
+
+    private static func turns(_ images: [UIImage], _ room: String) -> [ClaudeTurn] {
+        guard images.count > 1 else { return [ClaudeTurn(role: .user, text: "Помещение: \(room). Найди дефекты.", image: images.first)] }
+        return images.prefix(4).enumerated().map { index, image in
+            ClaudeTurn(role: .user, text: index == images.count - 1 ? "Помещение: \(room). Фото \(index). Найди дефекты на всех фото." : "Фото \(index).", image: image)
+        }
     }
 
     /// Фото с номерами дефектов.
@@ -490,10 +502,20 @@ enum DefectFinder {
             let r = max(18, image.size.width / 40)
             for (i, d) in defects.enumerated() {
                 guard let x = d.x, let y = d.y else { continue }
-                let p = CGPoint(x: x / 1000 * image.size.width, y: y / 1000 * image.size.height)
+                var p = CGPoint(x: x / 1000 * image.size.width, y: y / 1000 * image.size.height)
                 // Цифра читается на любом фото: критично — белая на красном, существенно — чёрная на жёлтом, мелочь — белая на графите.
                 let major = d.severity == "существенно"
                 let color: UIColor = d.severity == "критично" ? UIColor(Theme.Day.danger) : major ? Brand.markFill : Brand.markInk
+                // Рамка вокруг места, чтобы сразу видеть, о чём речь; номер — в её углу.
+                if let w = d.w, let h = d.h, w > 0, h > 0 {
+                    let box = CGRect(x: (x - w / 2) / 1000 * image.size.width, y: (y - h / 2) / 1000 * image.size.height, width: w / 1000 * image.size.width, height: h / 1000 * image.size.height)
+                        .insetBy(dx: -r * 0.4, dy: -r * 0.4).intersection(CGRect(origin: .zero, size: image.size))
+                    let frame = UIBezierPath(roundedRect: box, cornerRadius: r / 2)
+                    frame.lineWidth = r / 4
+                    (d.severity == "существенно" ? Brand.markFill : UIColor(Theme.Day.danger)).setStroke()
+                    frame.stroke()
+                    p = CGPoint(x: min(max(box.minX, r), image.size.width - r), y: min(max(box.minY, r), image.size.height - r))
+                }
                 color.setStroke(); color.withAlphaComponent(0.85).setFill()
                 let circle = UIBezierPath(ovalIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
                 circle.lineWidth = r / 5; circle.fill()

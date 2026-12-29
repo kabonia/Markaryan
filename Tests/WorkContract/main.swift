@@ -693,4 +693,69 @@ do {
     check(book.draft(for: "Игорь")?.number == 4 && book.draft(for: "")?.number == 4, "пустой черновик подойдёт")
 }
 
+// MARK: Пункты обычными словами
+
+do {
+    var talk = WorkContract.sample(now: now, calendar: utc, dayOff: dayOff)
+    talk.extra = "Ключи отдаёт соседка"
+    let page = ContractDocument.make(talk, format: russian)
+    for section in page.sections {
+        let numbers = section.blocks.compactMap { block -> String? in if case .clause(let number, _) = block { return number }; return nil }
+        let missing = numbers.filter { section.plain[$0] == nil }
+        check(missing == (section.number == 9 ? ["9.1"] : []), "у каждого общего пункта есть простые слова: \(section.title) \(missing)")
+    }
+    check(page.sections[6].plain["7.1"]?.contains("Опоздал на день") == true && page.sections[8].plain["9.2"]?.replacingOccurrences(of: "\u{00A0}", with: " ") == "Договорились в переписке — это считается.", "слова стоят у своих пунктов")
+}
+
+// MARK: Срок по договору
+
+do {
+    var deal = WorkContract.sample(now: now, calendar: utc, dayOff: dayOff)
+    deal.masterID = UUID(); deal.finish = now; deal.price = 100_000; deal.penaltyPercent = 1; deal.penaltyCap = 5
+    var works = ObjectWorks()
+    var tile = WorkItem(title: "Плитка", start: now - 9 * 86_400, end: now, status: .inProgress, progress: 0.6, assigneeID: deal.masterID)
+    works.schedule = [tile]
+    check(deal.watch(works, now: now, calendar: utc) == nil, "не подписан — не следим")
+    deal.markSigned(on: now - 9 * 86_400, copy: nil, now: now)
+    check(deal.watch(works, now: now, calendar: utc) == .init(left: 0, progress: 0.6, penalty: 0, capped: false), "срок сегодня")
+    check(deal.watch(works, now: now + 3 * 86_400, calendar: utc)?.penalty == 3000, "три дня опоздания")
+    check(deal.watch(works, now: now + 30 * 86_400, calendar: utc) == .init(left: -30, progress: 0.6, penalty: 5000, capped: true), "дальше предела неустойка не растёт")
+    check(deal.watch(works, now: now - 10 * 86_400, calendar: utc) == nil, "до срока далеко")
+    tile.status = .done; works.schedule = [tile]
+    check(deal.watch(works, now: now + 3 * 86_400, calendar: utc) == nil, "всё сделано — вопросов нет")
+    deal.held = 3000
+    deal.extend(by: 3, now: now + 5 * 86_400, calendar: utc)
+    check(deal.held == nil && deal.deadline == utc.startOfDay(for: now + 8 * 86_400) && deal.finish == now, "продлили — от сегодняшнего дня, сам документ прежний")
+    let back = try! JSONDecoder().decode(WorkContract.self, from: JSONEncoder().encode(deal))
+    check(back.deadline == deal.deadline && deal.copy(number: 9, now: now).extended == nil, "новый срок хранится, в копию не идёт")
+}
+
+// MARK: Чужой договор
+
+do {
+    let bad = ContractCheck("""
+    ДОГОВОР ПОДРЯДА № 7
+    Иванов И. И., далее Подрядчик, и Петров П. П., далее Заказчик, заключили договор о следующем.
+    1.1. Подрядчик выполняет ремонт квартиры по списку работ.
+    2.1. Стоимость работ ориентировочная и может быть увели-
+    чена Подрядчиком в ходе ремонта.
+    2.2. Заказчик вносит аванс в размере 70 (семьдесят) процентов до начала работ. Аванс не возвращается.
+    3.1. Дополнительные работы, выполненные Подрядчиком, оплачиваются Заказчиком в полном объёме.
+    4.1. Если Заказчик не подписал акт в течение 2 дней, работы считаются принятыми.
+    5.1. За просрочку оплаты Заказчик уплачивает пени 1 % в день.
+    6.1. Гарантия на работы составляет 3 месяца.
+    """.components(separatedBy: "\n"))
+    let risks = Set(bad.findings.map(\.risk))
+    check(bad.isContract && risks == [.advance, .advanceLost, .priceMoves, .noDeadline, .shortWarranty, .extraPaid, .silentAccept, .ownerPenalty], "опасные места: \(risks)")
+    check(bad.findings.first?.risk == .advance && bad.findings.first?.value == "70 %" && bad.findings.last?.risk == .shortWarranty, "самое дорогое — первым")
+    check(bad.clauses.contains { $0.hasPrefix("2.1.") && $0.contains("увеличена") }, "перенос склеен")
+    check(bad.risks(of: bad.findings[0].clause!).map(\.risk).contains(.advanceLost), "два места в одном пункте")
+    check(bad.letter { $0 }.contains("8. "), "письмо — по пунктам")
+    let own = ContractDocument.make(.sample(now: now, calendar: utc, dayOff: dayOff), format: russian)
+    let good = ContractCheck([own.title, own.preamble] + own.sections.flatMap { section in section.blocks.flatMap { block -> [String] in
+        switch block { case .clause(let n, let t): return [n + ". " + t]; case .table(let t): return t.rows.map { $0.joined(separator: " ") } } } })
+    check(good.isContract && good.findings.isEmpty, "наш собственный договор — без опасных мест: \(good.findings)")
+    check(!ContractCheck(["Молоко 2 л", "Хлеб"]).isContract, "чек — не договор")
+}
+
 print("WorkContract tests passed: \(passed)")

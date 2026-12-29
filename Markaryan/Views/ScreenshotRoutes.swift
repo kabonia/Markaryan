@@ -1038,6 +1038,9 @@ struct MaketA2Route: View {
                 case "docs": NavigationStack { DocumentsView() }
                 case "plan": PlaceRoute(place: .schedule)
                 case "deadline": NavigationStack { DeadlinePage() }
+                case "guide": NavigationStack { AcceptanceGuide(placeID: store.floorPlans.first?.id) }
+                case "contract-check": NavigationStack { ContractCheckView() }
+                case "show-video": RemoteShowSheet(name: "Олег", phone: "+79990000000")
                 case "plan-work": PlaceRoute(place: store.objectWorks.schedule.first { $0.status == .waiting }.map { .work($0.id) } ?? .schedule)
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "leftovers": LeftoversSheet(list: Self.leftovers)

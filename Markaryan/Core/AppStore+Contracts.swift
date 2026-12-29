@@ -358,6 +358,53 @@ extension AppStore {
         }
     }
 
+    // MARK: Срок вышел
+
+    /// Продлили: новый срок — от сегодняшнего дня, удержанное за опоздание снимается. Возвращает, как отменить.
+    @discardableResult
+    func extendContract(_ id: UUID, by days: Int) -> (() -> Void)? {
+        guard var contract = objectWorks.contract(id) else { return nil }
+        let before = contract, line = contract.held == nil ? nil : penaltyLine(contract), hold = line?.stage.hold
+        if contract.held != nil { dropPenalty(contract) }
+        contract.extend(by: days)
+        keepContract(contract)
+        return { [weak self] in
+            self?.keepContract(before)
+            if let line, let hold { self?.updatePayment(line.stage.id) { $0.hold = hold } }
+        }
+    }
+
+    /// Удержать неустойку: записываем в договор и уменьшаем ближайший неоплаченный платёж этого мастера. Возвращает, как отменить.
+    @discardableResult
+    func holdPenalty(_ id: UUID, amount: Double) -> (() -> Void)? {
+        guard var contract = objectWorks.contract(id), amount > 0 else { return nil }
+        let before = contract, line = penaltyLine(contract), hold = line?.stage.hold
+        if let line, let full = penaltyBase(line.stage.id), full > 0 {
+            updatePayment(line.stage.id) { $0.hold = min(100, $0.hold + amount / full * 100) }
+        }
+        contract.held = amount
+        keepContract(contract)
+        return { [weak self] in
+            self?.keepContract(before)
+            if let line, let hold { self?.updatePayment(line.stage.id) { $0.hold = hold } }
+        }
+    }
+
+    /// Ближайший неоплаченный платёж по этому договору или этому мастеру.
+    func penaltyLine(_ contract: WorkContract) -> PaymentLine? {
+        let open = paymentLines.filter(\.isOpen)
+        return open.first { contract.posted.contains($0.stage.id) } ?? open.first { ContractorKit.same($0.stage.payee, contract.master.name) }
+    }
+
+    private func penaltyBase(_ id: UUID) -> Double? {
+        zip(paymentStages, PaymentStage.amounts(paymentStages, total: paymentContractSum)).first { $0.0.id == id }?.1
+    }
+
+    private func dropPenalty(_ contract: WorkContract) {
+        guard let held = contract.held, let line = penaltyLine(contract), let full = penaltyBase(line.stage.id), full > 0 else { return }
+        updatePayment(line.stage.id) { $0.hold = max(0, $0.hold - held / full * 100) }
+    }
+
     /// «по договору № 1» — подпись этапа в разделе «Платежи»; nil — этап ни к какому договору не относится.
     func contractLabel(ofPayment id: UUID) -> String? {
         objectWorks.contracts.first { $0.posted.contains(id) }.map { String(format: "по договору № %lld".tr, $0.number) }

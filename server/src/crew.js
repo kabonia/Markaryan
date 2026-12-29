@@ -20,6 +20,7 @@ import { ApiError } from './util.js';
 import { cleanJpeg } from './crew/jpeg.js';
 import { days, language } from './crew/texts.js';
 import * as pages from './crew/page.js';
+import * as speech from './crew/translate.js';
 
 const DAY = 86_400_000;
 export const IDLE_DAYS = 60;
@@ -92,6 +93,8 @@ const note = (link) => ({
   owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt), closesAt: link.closesAt ? Date.parse(link.closesAt) : 0,
   bytes: sizeOf(link), title: [link.content.name, link.content.title].filter(Boolean).join(' · '),
   waiting: link.events.filter((e) => !e.got && e.kind !== 'undo').length, cameAt: link.cameAt || '',
+  /** Есть незабранные слова мастера на другом языке. */
+  foreign: Boolean(link.pick && link.pick !== link.content.lang && link.events.some((e) => !e.got && !e.own && (e.text || e.needs))),
 });
 
 /** Указатель ссылок: чья и сколько занимает. С диска собирается один раз, дальше меняется вместе с записями. */
@@ -242,7 +245,7 @@ function content(body, old) {
     title: line(body?.title, 120), name: line(body?.name, 80), lang: body?.lang === undefined && old ? old.lang : language(body?.lang),
     jobs: list(body?.jobs, 80).map((j) => ({
       id: uuid(j?.id), kind: j?.kind === 'task' ? 'task' : 'work', title: line(j?.title, 160), place: line(j?.place, 80),
-      from: day(j?.from), to: day(j?.to), state: stateFrom(j?.state), note: words(j?.note, 500),
+      from: day(j?.from), to: day(j?.to), state: stateFrom(j?.state), note: words(j?.note, 500), size: line(j?.size, 200), photo: picture(j?.photo),
     })).filter((j) => j.id && j.title),
     fixes: list(body?.fixes, 120).map((f) => ({
       id: uuid(f?.id), number: count(f?.number, 100_000), title: line(f?.title, 200), room: line(f?.room, 80), place: line(f?.place, 120),
@@ -251,6 +254,8 @@ function content(body, old) {
     })).filter((f) => f.id && f.title),
     rooms: list(body?.rooms, 40).map((r) => ({ name: line(r?.name, 80), line: line(r?.line, 200), photo: picture(r?.photo) })).filter((r) => r.name || r.line),
     materials: list(body?.materials, 120).map((m) => line(m, 200)).filter(Boolean),
+    /** Важное сверху страницы: «Срок по договору — 12 января». */
+    notice: words(body?.notice, 300),
     // До какого номера приложение учло ответы, когда собирало это содержимое, и какие отчёты хозяин уже посмотрел.
     seen: count(body?.seen), looked: count(body?.looked),
   };
@@ -259,7 +264,7 @@ function content(body, old) {
   return next;
 }
 const picture = (value) => { const id = String(value ?? '').toLowerCase(); return PICTURE.test(id) ? id : ''; };
-const wanted = (c) => [...new Set([...c.fixes.flatMap((f) => [f.photo, f.back]), ...c.rooms.map((r) => r.photo)].filter(Boolean))];
+const wanted = (c) => [...new Set([...c.jobs.map((j) => j.photo), ...c.fixes.flatMap((f) => [f.photo, f.back]), ...c.rooms.map((r) => r.photo)].filter(Boolean))];
 
 /** Ссылка глазами приложения. */
 function summary(link) {
@@ -271,7 +276,9 @@ function summary(link) {
   };
 }
 const eventForApp = (link, e) => ({
-  n: e.n, id: e.id, kind: e.kind, at: e.at, job: e.job || null, fix: e.fix || null, title: e.title || '', text: e.text || '', needs: e.needs || '',
+  n: e.n, id: e.id, kind: e.kind, at: e.at, job: e.job || null, fix: e.fix || null, title: e.title || '', text: e.own?.text || e.text || '', needs: e.own?.needs || e.needs || '',
+  // Мастер писал на своём языке: рядом с переводом — его слова.
+  ...(e.own ? { said: [e.text, e.needs].filter(Boolean).join('\n') } : {}),
   photos: e.photos.map((id) => ({ id, bytes: link.photos[id]?.bytes || 0, gone: !link.photos[id] })),
 });
 const answer = (link) => ({ link: summary(link), need: wanted(link.content).filter((id) => !link.pictures[id]) });
@@ -492,16 +499,72 @@ function stateNow(link, key, id, base) {
   return base;
 }
 
+/** Язык мастера: выбрал сам — он, нет — язык ссылки. */
+const spoken = (link) => link.pick || link.content.lang;
+/** Строка на языке мастера; перевода ещё нет — как написал хозяин. */
+const sayer = (link) => (link.pick && link.pick !== link.content.lang ? (text) => (text && link.said?.[link.pick]?.[text]) || text : (text) => text);
+/** Всё, что на странице написал хозяин. */
+const written = (c) => [...new Set([c.notice, ...c.jobs.flatMap((j) => [j.title, j.place, j.note, j.size]), ...c.fixes.flatMap((f) => [f.title, f.room, f.place, f.detail, f.note]),
+  ...c.rooms.flatMap((r) => [r.name, r.line]), ...c.materials].filter(Boolean))];
+
+/** Перевести то, чего на языке мастера ещё нет. Повтор и новая правка хозяина переводят только новое. */
+async function translateFor(id) {
+  const link = open(id);
+  if (!link?.pick || link.pick === link.content.lang) return;
+  const lang = link.pick, have = link.said?.[lang] || {}, all = written(link.content), missing = all.filter((text) => !have[text]).slice(0, 200);
+  if (!missing.length) return;
+  const done = await speech.translate(missing, lang);
+  // Пока переводили, хозяин мог поправить страницу: берём свежую запись и храним только то, что на ней есть.
+  const fresh = open(id);
+  if (!fresh) return;
+  const next = { ...(fresh.said?.[lang] || {}) };
+  missing.forEach((text, i) => { if (done[i]) next[text] = done[i]; });
+  const alive = new Set(written(fresh.content));
+  fresh.said = { [lang]: Object.fromEntries(Object.entries(next).filter(([text]) => alive.has(text))) };
+  save(fresh);
+}
+
+/** Слова мастера — на язык хозяина, до того как приложение их заберёт. Не вышло — уйдут как есть. */
+async function translateBack(id) {
+  const link = open(id);
+  if (!link?.pick || link.pick === link.content.lang) return;
+  const waiting = link.events.filter((e) => !e.own && !e.got && (e.text || e.needs)).slice(-20);
+  if (!waiting.length) return;
+  const done = await speech.translate(waiting.flatMap((e) => [e.text || '-', e.needs || '-']), link.content.lang);
+  const fresh = open(id);
+  if (!fresh) return;
+  waiting.forEach((e, i) => {
+    const event = fresh.events.find((x) => x.n === e.n), text = done[i * 2], needs = done[i * 2 + 1];
+    // Мастер написал на языке хозяина — перевод тот же, и второй строки не нужно.
+    if (event && (e.text ? text : needs) && (text !== e.text || (e.needs && needs !== e.needs))) event.own = { text: e.text ? text : '', needs: e.needs ? needs || e.needs : '' };
+  });
+  save(fresh);
+}
+const within = (work, ms) => Promise.race([work.catch((error) => console.warn('[crew] перевод:', error.message)), new Promise((done) => { setTimeout(done, ms).unref?.(); })]);
+
+/** Мастер выбрал язык. Слова страницы и задачи переводим до ответа: откроется сразу на нём. */
+async function choose(link, lang) {
+  if (!speech.known(lang)) throw new ApiError(400, 'Такого языка нет.', { code: 'bad' });
+  if (!(await speech.prepare(lang))) throw new ApiError(503, 'Сейчас не переводится. Попробуйте позже.', { code: 'busy', retryable: true });
+  const fresh = open(link.id);
+  if (!fresh) throw closedError();
+  fresh.pick = lang;
+  save(fresh);
+  await within(translateFor(link.id), 25_000);
+  return { ok: true };
+}
+
 /** Всё, что нужно странице. Без ключа, номеров установки и того, чего мастеру видеть не нужно. */
 function stateOf(link) {
-  const c = link.content;
+  const c = link.content, say = sayer(link), lang = spoken(link);
   const shown = (id) => (id && link.pictures[id] ? id : '');
   const jobs = c.jobs.map((j) => ({
-    id: j.id, title: j.title, place: j.place, when: j.from ? days(c.lang, j.from, j.to) : '', to: j.to, toText: days(c.lang, '', j.to), state: stateNow(link, 'job', j.id, j.state), note: j.note,
+    id: j.id, title: say(j.title), place: say(j.place), when: j.from ? days(lang, j.from, j.to) : '', from: j.from, to: j.to, toText: days(lang, '', j.to), state: stateNow(link, 'job', j.id, j.state), note: say(j.note),
+    size: say(j.size || ''), photo: shown(j.photo),
   }));
   const fixes = c.fixes.map((f) => ({
-    id: f.id, number: f.number, title: f.title, where: [f.room, f.place].filter(Boolean).join(', '), detail: f.detail, due: f.due, dueText: days(c.lang, '', f.due),
-    state: stateNow(link, 'fix', f.id, f.state), note: f.note, photo: shown(f.photo), back: shown(f.back),
+    id: f.id, number: f.number, title: say(f.title), where: [say(f.room), say(f.place)].filter(Boolean).join(', '), detail: say(f.detail), due: f.due, dueText: days(lang, '', f.due),
+    state: stateNow(link, 'fix', f.id, f.state), note: say(f.note), photo: shown(f.photo), back: shown(f.back),
   }));
   const level = (e) => {
     if (e.job || e.fix) { const item = (e.job ? jobs : fixes).find((x) => x.id === (e.job || e.fix)); if (item?.state === 'done') return 3; }
@@ -512,7 +575,7 @@ function stateOf(link) {
   const undone = (e) => (e.kind === 'done' || e.kind === 'fixed') && link.events.some((u) => u.kind === 'undo' && u.n > e.n && (u.job || u.fix) === (e.job || e.fix));
   const sent = link.events.filter((e) => e.kind !== 'undo' && !undone(e)).slice(-40).reverse()
     .map((e) => ({ id: e.id, kind: e.kind, title: e.title || '', text: e.text || '', needs: e.needs || '', at: Date.parse(e.at), photos: e.photos.map((p) => (link.photos[p] ? p : '')), level: level(e) }));
-  return { lang: c.lang, title: c.title, name: c.name, jobs, fixes, rooms: c.rooms.map((r) => ({ ...r, photo: shown(r.photo) })), materials: c.materials, sent, max: LIMITS.photos, keep: PHOTO_DAYS };
+  return { lang, base: c.lang, title: c.title, name: c.name, notice: say(c.notice || ''), jobs, fixes, rooms: c.rooms.map((r) => ({ name: say(r.name), line: say(r.line), photo: shown(r.photo) })), materials: c.materials.map(say), sent, max: LIMITS.photos, keep: PHOTO_DAYS };
 }
 
 /** Страница открылась в настоящем браузере: превью в мессенджерах скриптов не запускает и сюда не приходит. */
@@ -628,7 +691,7 @@ export async function route(req, res, url, { ip = '', readBody, readRaw }) {
     res.end();
     return true;
   }
-  const [, id, action = '', name = ''] = /^\/b\/([^/]{1,64})(?:\/(hello|send|p|i)(?:\/([0-9a-zA-Z-]{8,64})(?:\.jpg)?)?)?$/.exec(url.pathname) || [];
+  const [, id, action = '', name = ''] = /^\/b\/([^/]{1,64})(?:\/(hello|send|lang|p|i)(?:\/([0-9a-zA-Z-]{8,64})(?:\.jpg)?)?)?$/.exec(url.pathname) || [];
   const now = Date.now();
   // Неизвестные ключи — со счётом.
   const link = id && open(id, now);
@@ -648,7 +711,16 @@ export async function route(req, res, url, { ip = '', readBody, readRaw }) {
   if (req.method === 'POST') {
     calm(`post:${ip}`, 900, 600_000, now);
     calm(`link:${id}`, 400, 600_000, now);
-    if (action === 'hello') return json(res, hello(link, now));
+    if (action === 'hello') {
+      // Хозяин дописал новое — переводим, пока мастер смотрит на прежнее.
+      if (link.pick) await within(translateFor(link.id), 12_000);
+      return json(res, hello(open(id) || fail(closedError()), Date.now()));
+    }
+    if (action === 'lang') {
+      calm(`lang:${id}`, 20, 600_000, now);
+      const body = await readBody(req, 1024);
+      return json(res, await choose(link, String(body?.lang ?? '')));
+    }
     if (action === 'p' && name) {
       // Слишком большое — говорим сразу, не дожидаясь всего файла.
       if (Number(req.headers['content-length']) > MAX_PHOTO) throw new ApiError(413, 'Слишком большое фото.', { code: 'big' });
@@ -677,7 +749,13 @@ export async function api(req, res, url, { installId, ip = '', send: reply, read
     if (req.method === 'GET') return reply(res, 200, all(installId));
     if (req.method === 'POST') return reply(res, 200, create(installId, await readBody(req, 512 * 1024), ip));
   }
-  if (at === '/v1/crew/sync' && req.method === 'POST') return reply(res, 200, sync(installId, await readBody(req, 64 * 1024)));
+  if (at === '/v1/crew/sync' && req.method === 'POST') {
+    const body = await readBody(req, 64 * 1024), owner = ownerOf(installId);
+    // Слова мастера на чужом языке — перевести до ответа; не успели — уйдут как есть.
+    const foreign = list(body?.links, LIMITS.links * 2).map((l) => String(l?.id ?? '')).filter((id) => known().get(id)?.owner === owner && known().get(id)?.foreign);
+    if (foreign.length) await within(Promise.all(foreign.map(translateBack)), 9_000);
+    return reply(res, 200, sync(installId, body));
+  }
   const [, id, part, name] = /^\/v1\/crew\/([A-Za-z0-9]{22})(?:\/(pictures|photos)\/([0-9a-zA-Z-]{8,64}))?$/.exec(at) || [];
   if (id && !part && req.method === 'PUT') return reply(res, 200, update(installId, id, await readBody(req, 512 * 1024)));
   if (id && !part && req.method === 'DELETE') return reply(res, 200, close(installId, id, url.searchParams.get('through')));

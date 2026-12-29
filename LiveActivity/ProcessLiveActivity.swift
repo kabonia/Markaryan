@@ -11,6 +11,7 @@ struct SmetaProWidgets: WidgetBundle {
         ProcessLiveActivity()
         BudgetLiveActivity()
         ShoppingLiveActivity()
+        HandsFreeLiveActivity()
         QuickActionsWidget()
     }
 }

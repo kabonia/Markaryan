@@ -233,6 +233,7 @@ enum NotifyCategories {
         let show = UNNotificationAction(identifier: "shop.near.list", title: "Показать список".tr, options: [.foreground])
         let route = UNNotificationAction(identifier: routeAction, title: "Маршрут".tr, options: [.foreground])
         all.insert(UNNotificationCategory(identifier: near, actions: [show, route], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: NotifyKind.deliveries.title.tr, options: []))
+        for one in WorkActions.categories() { all.insert(one) }
         UNUserNotificationCenter.current().setNotificationCategories(all)
     }
 }
