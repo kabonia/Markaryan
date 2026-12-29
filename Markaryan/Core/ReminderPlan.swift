@@ -143,7 +143,8 @@ enum ReminderPlan {
         return works.contracts.flatMap { contract -> [Reminder] in
             guard contract.held == nil, let deadline = contract.deadline, let watch = contract.watch(works, now: now, ahead: 60, calendar: calendar) else { return [] }
             let who = contract.master.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return [0, 1].compactMap { after in
+            let days: [Int] = [0, 1]
+            return days.compactMap { (after: Int) -> Reminder? in
                 guard let day = calendar.date(byAdding: .day, value: after, to: calendar.startOfDay(for: deadline)),
                       let moment = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day) else { return nil }
                 let title = after == 0 ? "Сегодня срок по договору" : "Срок по договору вышел вчера"

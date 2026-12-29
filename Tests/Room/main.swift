@@ -974,6 +974,26 @@ do {
     check(run.isLast && !run.finished, "последний")
     run.apply(.next, now: now)
     check(run.finished, "закончили")
+
+    // Вопросы на ходу.
+    same(HandsFree.question("какой шов делать"), .joint, "шов")
+    same(HandsFree.question("сколько осталось"), .left, "сколько осталось")
+    same(HandsFree.question("а что дальше"), .then, "что дальше — вопрос")
+    check(HandsFree.question("дальше") == nil && HandsFree.question("повтори") == nil, "команда — не вопрос")
+    same(HandsFree.question("How much water"), .water, "по‑английски")
+    same(HandsFree.question("сколько плиток нужно"), .count, "плитки")
+    check(HandsFree.isAsking("какой клей взять") && !HandsFree.isAsking("принеси ведро"), "незнакомый вопрос узнаём")
+    var ask = HandsFreeRun(HandsFree.guide("tiles")!)
+    ask.apply(.timer, now: now)
+    same(HandsFree.answer(.left, ask, now: now.addingTimeInterval(50), tr: { $0 }), "Осталось 2 мин 10 с. После этого шагов: 4.", "время и шаги")
+    same(HandsFree.answer(.then, ask, tr: { $0 }), "Потом: Дать постоять.", "что потом")
+    same(HandsFree.answer(.whichStep, ask, tr: { $0 }), "Шаг 1 из 5: Замесить клей.", "какой шаг")
+    check(HandsFree.answer(.count, ask, tr: { $0 }).hasPrefix("Сколько нужно, не знаю"), "не знаем — не выдумываем")
+    check(HandsFree.answer(.count, ask, facts: .init(room: "Санузел", tile: (30, 60), tiles: 64), tr: { $0 }).contains("64 плиток 30 на 60"), "плитка из комнаты")
+    same(HandsFree.answer(.joint, HandsFreeRun(HandsFree.guide("paint")!), tr: { $0 }), "В этом деле швов нет.", "у краски швов нет")
+    ask.apply(.next, now: now)
+    let kept = try! JSONDecoder().decode(HandsFreeSaved.self, from: JSONEncoder().encode(ask.saved))
+    check(kept.run()?.index == 1 && kept.run(now: Date().addingTimeInterval(7 * 3600)) == nil, "продолжаем с того же шага, но не вчерашнее")
 }
 
 print("Room tests passed: \(passed)")
