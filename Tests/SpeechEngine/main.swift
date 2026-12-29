@@ -71,6 +71,9 @@ func play(_ seconds: Double, _ script: [(at: Double, run: (SpeechPlayer, Int) ->
         guard let status = try? engine.renderOffline(1_024, to: buffer), status == .success else { continue }
         sound += Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
     }
+    // Итог приходит из очереди плеера: на занятой машине — позже последнего звука.
+    let limit = Date().addingTimeInterval(10)
+    while log.lines.last?.hasPrefix("finished") != true, Date() < limit { usleep(2_000) }
     engine.stop()
     return (sound, log.lines)
 }

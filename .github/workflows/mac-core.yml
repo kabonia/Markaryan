@@ -1,0 +1,26 @@
+name: Тесты ядра на Mac
+on:
+  push:
+    branches: ['shots/core']
+permissions:
+  contents: read
+concurrency:
+  group: mac-core
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Тесты
+        run: |
+          python3 tools/check-tests.py 2 Money SpeechEngine > tests.log 2>&1 || { grep -E "КРАСНЫЙ|error:|FAIL|Fatal error" tests.log | awk '!seen[$0]++' | head -40 | while IFS= read -r l; do echo "::error::${l:0:700}"; done; tail -60 tests.log; exit 1; }
+          tail -3 tests.log
+      - name: Плеер голоса на занятой машине, двенадцать раз
+        run: |
+          swiftc -swift-version 5 -O Markaryan/Core/SpeechAudio.swift Markaryan/Core/SpeechPlayer.swift Tests/SpeechEngine/main.swift -o /tmp/voice
+          for i in $(seq 1 8); do (while :; do :; done) & echo $! >> /tmp/busy; done
+          bad=0; for i in $(seq 1 12); do /tmp/voice > /tmp/v.log 2>&1 || { bad=$((bad+1)); grep FAIL /tmp/v.log | head -3 | while IFS= read -r l; do echo "::warning::$l"; done; }; done
+          kill $(cat /tmp/busy) 2>/dev/null || true
+          echo "::notice::сорвалось $bad из 12"; [ $bad = 0 ]
