@@ -88,6 +88,39 @@ check(UserName.shown(own: " ", signer: "") == nil && UserName.letter(own: "", si
 same(UserName.letter(own: "«ирина»", signer: ""), "И", "буква на плитке")
 same(UserName.clean("  Анна \n Мария "), "Анна Мария", "без лишних пробелов")
 
+// MARK: Картинка профиля
+
+check(ProfileFace(nil) == .ready("helmet") && ProfileFace("чужое") == .start, "ничего не выбрали — каска")
+for face in [ProfileFace.letter, .photo] + ProfileFace.ready.map({ .ready($0) }) { check(ProfileFace(face.stored) == face && !face.title.isEmpty, "выбор переживает запуск: \(face.stored)") }
+same(Set(ProfileFace.ready.map { ProfileFace.ready($0).title }).count, ProfileFace.ready.count, "у каждой картинки своё имя для VoiceOver")
+do {
+    let near = { (a: Double, b: Double) in abs(a - b) < 1e-6 }
+    /// Круг накрыт целиком: пустого края нет.
+    let covers = { (crop: FaceCrop) -> Bool in
+        let box = crop.frame(100)
+        return box.minX <= 1e-6 && box.minY <= 1e-6 && box.maxX >= 100 - 1e-6 && box.maxY >= 100 - 1e-6
+    }
+    var tall = FaceCrop(width: 3000, height: 4000)
+    check(covers(tall) && near(tall.frame(100).width, 100) && tall.frame(100).minY > -100.0 / 6 - 1e-6, "портрет: видна верхняя часть, короткая сторона — ровно круг")
+    tall.move(5, -9)
+    check(covers(tall) && near(tall.frame(100).maxY, 100), "за край снимка не уходим")
+    // Приближаем под пальцем: точка снимка остаётся на месте.
+    var wide = FaceCrop(width: 4000, height: 3000)
+    let before = wide.frame(1), at = (x: 0.2, y: -0.1)
+    let spot = ((0.5 + at.x - before.minX) / before.width, (0.5 + at.y - before.minY) / before.height)
+    wide.zoom(to: 2.5, atX: at.x, atY: at.y)
+    let after = wide.frame(1)
+    check(near((0.5 + at.x - after.minX) / after.width, spot.0) && near((0.5 + at.y - after.minY) / after.height, spot.1), "приближаем там, где пальцы")
+    wide.zoom(to: 99); check(wide.zoom == FaceCrop.closest && covers(wide), "ближе предела — нет")
+    wide.zoom(to: 0.1); check(wide.zoom == 1 && covers(wide), "дальше целого снимка — нет")
+    // Лицо маленькое и сбоку: встаёт на середину и занимает полкруга.
+    let found = FaceCrop(width: 3000, height: 4000, face: CGRect(x: 0.6, y: 0.2, width: 0.12, height: 0.12)), box = found.frame(1)
+    check(covers(found) && near(box.minX + 0.66 * box.width, 0.5) && abs(box.minY + 0.26 * box.height - 0.5) < 0.06 && near(0.12 * box.height, 0.5), "круг сам встал по лицу")
+    let huge = FaceCrop(width: 1000, height: 1000, face: CGRect(x: 0, y: 0, width: 1, height: 1))
+    check(huge.zoom == 1 && covers(huge), "лицо во весь кадр — снимок целиком")
+    check(covers(FaceCrop(width: 3000, height: 4000, face: CGRect(x: 0, y: 0, width: 0.1, height: 0.1))), "лицо в углу — края всё равно нет")
+}
+
 // MARK: Помощь
 
 check(HelpContent.questions.allSatisfy { ($0.place == nil) == ($0.button == nil) && !$0.answer.contains("→") && $0.answer.count <= 160 }, "у места есть кнопка, адресов вместо кнопок нет")

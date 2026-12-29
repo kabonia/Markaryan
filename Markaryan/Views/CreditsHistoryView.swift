@@ -378,7 +378,10 @@ struct CreditsSummaryCard: View {
     }
 
     @ViewBuilder private var cells: some View {
-        cell(balance.map { "\($0)" } ?? "…", "на балансе")
+        HStack(alignment: .top, spacing: 8) {
+            CreditGem(size: 30)
+            cell(balance.map { "\($0)" } ?? "…", "на балансе")
+        }
         cell("\(month.spent)", captions.spent)
         cell(month.returned > 0 ? "+\(month.returned)" : "0", captions.returned)
     }
@@ -460,7 +463,11 @@ struct CreditOperationRow: View {
 
     private var amountText: some View {
         let (text, color) = amount
-        return Text(text).font(.headline).monospacedDigit().foregroundStyle(color).lineLimit(1).fixedSize()
+        return Group {
+            if let gem = CreditAmount(text, size: 17, look: .plain, ink: color) { gem } else {
+                Text(text).font(.headline).monospacedDigit().foregroundStyle(color).lineLimit(1).fixedSize()
+            }
+        }
     }
 
     private var amount: (String, Color) {
@@ -515,10 +522,7 @@ struct AIActionRow: View {
                         .strikethrough(entry.undone, color: Theme.muted)
                         .lineLimit(2)
                     Spacer(minLength: 4)
-                    if let credits = entry.credits {
-                        Text(verbatim: "−" + CreditsText.count(credits)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                            .foregroundStyle(Theme.ink).lineLimit(1).fixedSize()
-                    }
+                    if let credits = entry.credits { CreditAmount(short: "−\(credits)", words: "−" + CreditsText.count(credits), size: 16, look: .plain, ink: Theme.ink) }
                 }
                 if let said = entry.said {
                     Text(verbatim: "«\(said)»").font(.subheadline).italic().foregroundStyle(Theme.muted).lineLimit(3)

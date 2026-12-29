@@ -22,6 +22,7 @@ extension AppFunction {
         case "quoteCheck": return .quoteCheck
         case "count": return .photoCount
         case "helper": return .question
+        case "yard": return .yardBuild
         default: return nil
         }
     }

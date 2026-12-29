@@ -161,7 +161,7 @@ enum AppGuide {
         p("contracts", .objects, "Договор с мастером", "Contract with your contractor", "Документы", "сроки, цена и платежи по этапам",
           "договор, договоры, договор подряда, договор на ремонт, добавить договор, составить договор, подписать договор, contract, contracts, make a contract"),
         p("wallSticker", .objects, "Наклейка на щиток", "Panel sticker", "Паспорт объекта", "код на дверцу: что внутри стен",
-          "наклейка на щиток, наклейка на щит, код на щиток, qr код, что внутри стен, наклейка для мастера, panel sticker, qr code, what is inside the walls"),
+          "наклейка на щиток, наклейка на щит, код на щиток, qr код, наклейка для мастера, panel sticker, qr code, what is inside the walls"),
         p("diary", .objects, "Дневник", "Diary", "Паспорт объекта", "договорённости с датой",
           "дневник ремонта, журнал, журнал решений, журнал работ, заметки, договоренности, diary, journal, log, notes"),
         p("houseYard", .search, "Дом и участок", "House and yard", "Измерить", "участок в 3D, фасад и дом снаружи",
@@ -190,10 +190,10 @@ enum AppGuide {
         p("studio", .objects, "3D‑студия", "3D studio", "", "кнопка «Открыть в 3D»: мебель, стены и отделка",
           "студия, редактор, редактор комнаты, studio, 3d editor", studioWord: true),
         p("liveHouse", .objects, "Дом вживую", "Live house", "", "фасад и погода",
-          "живая студия, дом в 3д, дом зимой, дом осенью, live house, house in seasons", studioWord: true),
+          "живая студия, дом зимой, дом осенью, live house, house in seasons", studioWord: true),
         p("buildWords", .objects, "Построить словами", "Build by words", "", "баня, беседка, бассейн",
           "построить баню, поставить беседку, построить постройку, build a sauna, build by words", studioWord: true),
-        p("wallLens", .objects, "Что внутри стены", "Inside the wall", "", "лупа по фото",
+        p("wallLens", .objects, "Что внутри стены", "Inside the wall", "", "по фото до отделки",
           "заглянуть в стену, лупа, что в стене, look inside the wall, inside the wall"),
         p("xray", .objects, "Рентген дома", "House X‑ray", "", "провода и трубы сквозь стены",
           "рентген, прозрачный дом, провода в стенах, трубы в стенах, покажи рентген, x ray, xray, house x ray, see through walls", studioWord: true),
@@ -326,7 +326,9 @@ enum AppGuide {
     ]
 
     private static let profile: [Place] = [
-        p("credits", .profile, "Кредиты", "Credits", "", "плитка справа вверху: остаток, пакеты, все цены",
+        p("profileFace", .profile, "Ваше фото", "Your photo", "", "картинка профиля",
+          "аватар, аватарка, фото профиля, сменить фото профиля, моё фото, поменять аватар, avatar, profile photo, profile picture, change my avatar"),
+        p("credits", .profile, "Кредиты", "Credits", "", "значок справа вверху: остаток, пакеты, все цены",
           "баланс, пополнить, пополнить баланс, купить кредиты, сколько у меня кредитов, сколько осталось кредитов, сколько кредитов, остаток кредитов, "
             + "пакеты, подписка, тариф, тарифы, цены функций, восстановить покупки, balance, top up, top up balance, buy credits, subscription, plans, pricing, "
             + "how many credits do i have"),
@@ -681,7 +683,7 @@ extension AppGuide {
         "schedule": .schedule, "remarks": .remarks, "newRemark": .newRemark(), "level": .level, "checklists": .checklists, "reports": .reports, "team": .team, "invite": .invite,
         "whoSees": .whoSees, "tasks": .tasks, "findMaster": .findMaster,
         // Профиль
-        "credits": .credits, "creditsHistory": .creditsHistory, "requisites": .requisites, "settings": .settings, "city": .city, "notifications": .notifications, "nikaSettings": .nikaSettings,
+        "profileFace": .profileFace, "credits": .credits, "creditsHistory": .creditsHistory, "requisites": .requisites, "settings": .settings, "city": .city, "notifications": .notifications, "nikaSettings": .nikaSettings,
         "help": .help, "support": .support, "myFiles": .myFiles, "privacy": .privacy, "account": .account, "aiConsent": .aiConsent, "about": .about,
     ]
 }

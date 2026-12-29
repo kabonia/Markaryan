@@ -388,10 +388,29 @@ same([1, 3].map { CreditsText.missing($0) }, ["Не хватает 1 креди�
 AppLanguage.code = "ru"
 same(CreditsText.estimate(approx: 30, max: 36), "≈ 30 кредитов, не больше 36", "ожидаемая и наибольшая")
 
+// MARK: Рядом с самоцветом слово лишнее
+
+/// На любом языке: что написали `count`, `from`, `upTo`, то и узнали.
+func shortWords() {
+    for n in [1, 2, 4, 5, 11, 18, 21, 100, 1500] {
+        same(CreditsText.short(CreditsText.count(n)) ?? "", "\(n)", "\(AppLanguage.code): \(CreditsText.count(n))")
+        for words in [CreditsText.from(n), CreditsText.upTo(n)] { check(CreditsText.short(words)?.contains("\(n)") == true && CreditsText.short(words)!.count < words.count, "\(AppLanguage.code): \(words)") }
+        same(CreditsText.short("−" + CreditsText.count(n)) ?? "", "−\(n)", "списали")
+        let button = CreditsText.priced("Сделать".tr + " · " + CreditsText.count(n))
+        check(button?.title == "Сделать".tr && button?.price == "\(n)" && button?.words == CreditsText.count(n), "\(AppLanguage.code): цена на кнопке \(n)")
+    }
+}
+shortWords()
+same(CreditsText.short("от 18 кредитов") ?? "", "от 18", "от")
+same(CreditsText.short("до 7 кредитов") ?? "", "до 7", "до")
+for words in ["бесплатно", "из пакета", "7 кредитов ≈ 83 ₽", "≈ 30 кредитов, не больше 36", "5 кредит", "4 комнаты", "", "кредиты", "99999999999999999999 кредитов"] { check(CreditsText.short(words) == nil, "остаётся словами: \(words)") }
+check(CreditsText.priced("Дом на Лесной · 4 комнаты") == nil && CreditsText.priced("Начать") == nil, "не цена — кнопка как была")
+same(CreditsText.priced("Кухня · Сделать · от 18 кредитов")?.title ?? "", "Кухня · Сделать", "цена — только в конце")
+
 await consentTests()
 await launchTests()
 check(!catalog.isEmpty, "каталог переводов прочитан")
-for language in ["en", "es", "zh-Hans"] { AppLanguage.code = language; words() }
+for language in ["en", "es", "zh-Hans"] { AppLanguage.code = language; words(); shortWords() }
 AppLanguage.code = "en"
 same(plain(new.price(.planPhoto).text), "7 credits", "по‑английски")
 // MARK: «Удалить с сервера»

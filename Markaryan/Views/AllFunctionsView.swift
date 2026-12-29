@@ -214,6 +214,8 @@ struct LiveGrid: View {
                 .multilineTextAlignment(.leading)
                 .padding(14)
             }
+            // Самоцвета нет — функция бесплатная; на примере бесплатно всё.
+            .overlay(alignment: .topTrailing) { if !example, let item { CreditBadge(item: item).padding(10) } }
             .clipShape(shape).contentShape(shape)
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text((example ? card.line : item?.note ?? "").tr))
@@ -255,8 +257,11 @@ private struct FunctionCard: View {
     let title: String
     let needsPro: Bool
     let open: (AppPlace) -> Void
+    @ObservedObject private var billing = BillingCenter.shared
 
     private var face: LiveCard.Face { LiveCatalog.card(item.spot)?.face ?? .clip(item.clip ?? "magic") }
+    /// «Начать · 4 кредита» — цена уже на кнопке, второй раз её не пишем.
+    private var start: String { billing.priced("Начать", item) }
 
     var body: some View {
         MaketFitSheet(guess: 620) {
@@ -274,12 +279,12 @@ private struct FunctionCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     if needsPro { MaketTag("нужен iPhone Pro", kind: .quiet) }
-                    FunctionPriceTag(item: item)
+                    if start == "Начать".tr { FunctionPriceTag(item: item) }
                 }
                 if item.price != nil {
                     Text("Не получится — кредиты вернутся").font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 }
-                PrimaryButton(title: "Начать", icon: "arrow.right") { open(item.spot) }
+                Button { Haptics.tap(); open(item.spot) } label: { MaketButtonFace(title: start) }.buttonStyle(PressScaleStyle(scale: 0.98))
                 if let clip = item.showcase { MaketLink("Как это работает") { open(.clips(clip)) } }
             }
             .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 16)

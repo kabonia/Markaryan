@@ -80,7 +80,7 @@ enum ScreenshotRoute {
         "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
         "smeta-object": .estimate, "smeta-parts": .estimateNetworks, "smeta-docs": .estimateDocs, "smeta-house": .houseEstimate, "smeta-metal": .metalEstimate,
         "smeta-proposal": .proposal, "smeta-calcs": .calculators, "smeta-tiles": .calculator("tiles"), "smeta-prices": .priceSources, "smeta-pricelist": .priceList,
-        "maket-profile": .profile, "credits": .credits, "settings": .settings, "notifications": .notifications, "data-account": .privacy,
+        "maket-profile": .profile, "face": .profileFace, "credits": .credits, "settings": .settings, "notifications": .notifications, "data-account": .privacy,
         "requisites": .requisites, "join-code": .joinByCode, "help": .help, "write-us": .support, "siri": .siri, "about-app": .about, "ai-consent": .aiConsent,
         "repair-path": .repairPath, "passport": .passport, "wall-sticker": .wallSticker,
         "maket-spending": .spending, "maket-receipts": .receipts, "maket-pay": .payments, "maket-shopping": .shopping,
@@ -1016,7 +1016,7 @@ struct MaketA2Route: View {
         "found": .tab(.search), "nothing": .tab(.search), "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
         "inbox": .inbox, "pile": .pile, "spending": .spending, "payments": .payments, "receipts": .receipts, "shopping": .shopping,
         "team": .team, "invite": .invite, "who-sees": .whoSees, "sticker": .wallSticker, "remarks": .remarks, "reports": .reports, "schedule": .schedule, "tasks": .tasks, "acceptance": .acceptance, "find-master": .findMaster,
-        "profile": .profile, "credits": .credits, "settings": .settings, "help": .help, "about": .about, "checklists": .checklists, "diary": .diary, "contracts": .contracts,
+        "profile": .profile, "face": .profileFace, "credits": .credits, "settings": .settings, "help": .help, "about": .about, "checklists": .checklists, "diary": .diary, "contracts": .contracts,
         "house-yard": .houseYard, "facade": .facade, "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
         "warranties": .warranties, "together": .contributions, "plaster": .calculator("plaster"), "slab": .calculator("slab"), "house-estimate": .houseEstimate, "canopy": .metalEstimate,
     ]
@@ -1276,7 +1276,8 @@ struct HomeLookRoute: View {
         defaults.set("Анна", forKey: MaketUserName.key)
         defaults.set(state == "simple", forKey: HomeSimple.key)
         HomeDemo.hour = ["morning": 8, "day": 13, "evening": 21][state]
-        if state == "peek" { HomeDemo.open = 3; return }
+        // «look-story-3» — четвёртый экран «Главной».
+        if state.hasPrefix("story-") { HomeDemo.open = Int(state.dropFirst(6)); return }
         let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом на Лесной", address: "")) : store.createProject(name: "Дом на Лесной", address: "")
         guard var workspace = store.workspaceSnapshot(id) else { return }
         workspace.passport.name = "Дом на Лесной"

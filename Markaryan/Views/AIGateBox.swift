@@ -95,7 +95,10 @@ struct AIGateBox: View {
     }
 
     private func priceText(_ gate: AIGate) -> some View {
-        Text(verbatim: gate.price.text(rate: billing.rate)).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+        HStack(alignment: .center, spacing: 7) {
+            if gate.price.credits != nil { CreditGem(size: 24) }
+            Text(verbatim: gate.price.text(rate: billing.rate)).font(.title3.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+        }
     }
 
     @ViewBuilder private func noteText(_ gate: AIGate) -> some View {
@@ -218,7 +221,7 @@ struct PaidButton: View {
     }
 }
 
-/// «4 кредита» — жёлтая, «бесплатно» — чёрная, пока грузится — тихая.
+/// Самоцвет с числом, «бесплатно» — чёрная, пока грузится — тихая.
 struct AIPriceTag: View {
     @ObservedObject private var billing = BillingCenter.shared
     private let work: AIWork

@@ -57,12 +57,12 @@ MainActor.assumeIsolated {
         .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .clips(), .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
         .scanRoom, .planPhoto, .roomBySize, .drawRoom, .outlineFloor, .roomByPhotos, .readyRoom, .importRoom, .houseOutside, .houseFromRooms,
         .ruler, .area, .bubbleLevel, .inbox, .level, .parcel, .houseYard, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
-        .studioRoom(a), .xray, .yardScan, .walk, .walkRoom(a), .movie, .clientVideo, .item3D, .pile, .drawings, .networks, .openings, .cad, .spending,
+        .studioRoom(a), .liveHouse, .buildWords, .xray, .yardScan, .wallLens, .exampleResult("ruler"), .walk, .walkRoom(a), .movie, .clientVideo, .item3D, .pile, .drawings, .networks, .openings, .cad, .spending,
         .estimate, .estimateNetworks, .savedEstimate("1"), .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest("1"), .quoteCheck, .shopping, .compareShops, .barcode,
         .stores, .receipts, .scanReceipt, .payments, .payment(a), .warranties, .contributions, .calculators, .calculator("tiles"), .myCalculations, .calculation(a),
         .countPhoto, .priceSources, .priceList, .proposal, .schedule, .work(a), .remarks, .remark(a), .newRemark(), .acceptance, .acceptRoom(a), .act(a),
         .comparePlan, .reports, .report(a), .team, .invite, .crewLink(a), .whoSees, .tasks, .task(a), .findMaster, .contact(a), .diary, .passport, .wallSticker, .checklists, .objects, .object(a),
-        .library(a), .objectCard(a), .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .credits, .creditsHistory, .requisites,
+        .library(a), .objectCard(a), .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .profileFace, .credits, .creditsHistory, .requisites,
         .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket("1"), .myFiles, .siri, .privacy, .aiConsent, .about, .offline, .space, .nikaHome, .nikaLog, .morning, .handsFree, .nika, .process("x")]
     for place in all {
         check(AppTab.bar.contains(place.home), "\(place) — родная вкладка есть в панели")

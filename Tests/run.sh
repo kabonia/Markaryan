@@ -276,7 +276,7 @@ swiftc -swift-version 5 -O "$CORE/SignIn.swift" "$CORE/PhoneCountries.swift" "$C
 "$OUT/markaryan-sign-in-tests"
 # Первый запуск: кому показать знакомство, что советовать на этом iPhone, код приглашения, экскурсия, уведомления и тихие часы,
 # частые вопросы «Помощи», имена в архиве «Выгрузить всё».
-swiftc -swift-version 5 -O "$CORE/FirstRun.swift" "$CORE/OnboardingGoal.swift" "$CORE/AIWork.swift" "$CORE/AppTour.swift" "$CORE/NotifyPrefs.swift" "$CORE/AccountArchive.swift" "$CORE/DataFacts.swift" "$CORE/HelpContent.swift" "$CORE/UserName.swift" Tests/Credits/Stubs.swift Tests/FirstRun/main.swift -o "$OUT/markaryan-first-run-tests"
+swiftc -swift-version 5 -O "$CORE/FirstRun.swift" "$CORE/OnboardingGoal.swift" "$CORE/AIWork.swift" "$CORE/AppTour.swift" "$CORE/NotifyPrefs.swift" "$CORE/AccountArchive.swift" "$CORE/DataFacts.swift" "$CORE/HelpContent.swift" "$CORE/UserName.swift" "$CORE/ProfileFace.swift" Tests/Credits/Stubs.swift Tests/FirstRun/main.swift -o "$OUT/markaryan-first-run-tests"
 "$OUT/markaryan-first-run-tests"
 # «Подписки и кредиты»: загрузка → загружено или «не удалось» с «Повторить», встроенный список ID, итог «Восстановить покупки».
 swiftc -swift-version 5 -O "$CORE/StoreOffers.swift" Tests/StoreOffers/main.swift -o "$OUT/markaryan-store-offers-tests"
@@ -593,7 +593,7 @@ swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES $HOME_FILES $NOTIFY_FILES Test
 "$OUT/markaryan-news-tests"
 # Поиск обычными словами и список всех функций: «сколько стоит ремонт», «чертёж», «приемка» без «ё», опечатки, языки, ролики.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AIWork.swift" "$CORE/FirstRun.swift" "$CORE/AppCatalogPrices.swift" "$CORE/AppSearch.swift" "$CORE/FunctionAdvice.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AIWork.swift" "$CORE/FirstRun.swift" "$CORE/AppCatalogPrices.swift" "$CORE/AppSearch.swift" "$CORE/FunctionAdvice.swift" "$CORE/LiveCatalog.swift" "$CORE/HomeHouse.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
 "$OUT/markaryan-search-tests"
 # Записи объекта: поиск по своему («Олегу», «чек Леруа») и перенос сделанного «Без объекта» в объект с «Отменить».
 # shellcheck disable=SC2086

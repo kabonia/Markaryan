@@ -151,7 +151,7 @@ private struct StoryPage: View {
     let go: (HomeShow) -> Void
     let open: () -> Void
     let more: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -189,7 +189,7 @@ private struct StoryPage: View {
             Text(verbatim: story.note.tr.held).font(.title3).foregroundStyle(Theme.onScene.opacity(0.82))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6).padding(.bottom, 16)
-            Button(action: open) { MaketButtonFace(title: story.button, kind: .primary) }
+            Button(action: open) { MaketButtonFace(title: billing.priced(story.button, AppCatalog.function(story.place)), kind: .primary) }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
             Button(action: more) {
                 HStack(spacing: 7) {

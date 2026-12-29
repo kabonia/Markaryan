@@ -172,6 +172,8 @@ enum VNRequestTextRecognitionLevel: Int { case accurate, fast }
 class VNRecognizedText: NSObject { var string: String { get }; var confidence: Float { get } }
 class VNRecognizedTextObservation: VNRectangleObservation { func topCandidates(_ maxCandidateCount: Int) -> [VNRecognizedText] }
 class VNRecognizeTextRequest: VNImageBasedRequest { var recognitionLevel: VNRequestTextRecognitionLevel; var recognitionLanguages: [String]; var usesLanguageCorrection: Bool; var minimumTextHeight: Float; var results: [VNRecognizedTextObservation]? { get } }
+class VNFaceObservation: VNDetectedObjectObservation { var roll: NSNumber? { get }; var yaw: NSNumber? { get }; var pitch: NSNumber? { get }; var faceCaptureQuality: Float? { get } }
+class VNDetectFaceRectanglesRequest: VNImageBasedRequest { init(); var results: [VNFaceObservation]? { get } }
 class VNClassificationObservation: VNObservation { var identifier: String { get } }
 class VNClassifyImageRequest: VNImageBasedRequest { init(); var results: [VNClassificationObservation]? { get } }
 class VNImageAlignmentObservation: VNObservation {}

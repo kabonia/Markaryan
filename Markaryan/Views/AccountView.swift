@@ -83,7 +83,7 @@ struct AccountView: View {
     @ViewBuilder private func signedIn(_ me: LoginPerson) -> some View {
         PlaceLink(place: .requisites) {
             HStack(spacing: 14) {
-                MaketAvatarTile(letter: UserName.letter(own: me.name, signer: "") ?? "", size: 64)
+                ProfileFaceTile(letter: UserName.letter(own: me.name, signer: "") ?? "", size: 64)
                 Text(verbatim: me.name.isEmpty ? "Как к вам обращаться?".tr : me.name).maketFont(27, .semibold, relativeTo: .title).tracking(-0.8)
                     .foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)

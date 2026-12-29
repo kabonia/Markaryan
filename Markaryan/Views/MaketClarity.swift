@@ -853,8 +853,10 @@ struct MaketActionRowLabel: View {
 
     @ViewBuilder private var trailing: some View {
         if let value, !value.isEmpty, !off, valueKind == .success || valueKind == .assistant {
-            // Цена словами: «бесплатно» — чёрная метка, «4 кредита» — жёлтая.
+            // «бесплатно» — чёрная метка, цена — самоцвет с числом.
             MaketTag(value, kind: valueKind == .success ? .dark : .action)
+        } else if let value, let amount = CreditAmount(value, size: 16, look: .plain, ink: off ? Theme.faint : Theme.ink) {
+            amount
         } else if let value, !value.isEmpty {
             Text(value.tr)
                 .font(.subheadline.weight(.semibold))

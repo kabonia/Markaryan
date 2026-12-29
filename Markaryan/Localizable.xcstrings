@@ -64816,7 +64816,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Casa a partir de habitaciones"
+            "value": "Casa por habitaciones"
           }
         },
         "zh-Hans": {
@@ -118338,7 +118338,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En qué se gastaron los créditos"
+            "value": "Gasto de créditos"
           }
         },
         "zh-Hans": {
@@ -213442,7 +213442,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Presupuesto a partir de documentos"
+            "value": "Presupuesto por documentos"
           }
         },
         "zh-Hans": {
@@ -352907,19 +352907,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There is no space left on this iPhone. Free some up and try again."
+            "value": "Your iPhone is out of space. Free some up and try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No queda espacio en el iPhone. Libera espacio e inténtalo de nuevo."
+            "value": "Tu iPhone no tiene espacio. Libera un poco e inténtalo de nuevo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iPhone 空间不足。请清理后重试。"
+            "value": "iPhone 存储空间不足。请清理后重试。"
           }
         }
       }
@@ -363562,7 +363562,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisar el presupuesto del profesional"
+            "value": "Revisar un presupuesto"
           }
         },
         "zh-Hans": {
@@ -494317,7 +494317,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Construir con palabras"
+            "value": "Construir hablando"
           }
         },
         "zh-Hans": {
@@ -494949,29 +494949,6 @@
         }
       }
     },
-    "живая студия, дом в 3д, дом зимой, дом осенью, live house, house in seasons": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "live studio, house in 3d, house in winter, live house, house in seasons"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "estudio en vivo, casa en 3d, casa en invierno, live house"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "实景工作室, 三维房屋, 冬天的房子, live house"
-          }
-        }
-      }
-    },
     "заглянуть в стену, лупа, что в стене, look inside the wall, inside the wall": {
       "extractionState": "manual",
       "localizations": {
@@ -495290,29 +495267,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "用放大镜看装修前的照片"
-          }
-        }
-      }
-    },
-    "лупа по фото": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "photo lens"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "lupa"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片放大镜"
           }
         }
       }
@@ -496118,6 +496072,650 @@
           "stringUnit": {
             "state": "translated",
             "value": "大声朗读，双手自由"
+          }
+        }
+      }
+    },
+    "живая студия, дом зимой, дом осенью, live house, house in seasons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "live studio, house in winter, live house, house in seasons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "estudio en vivo, casa en invierno, live house"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实景工作室, 冬天的房子, live house"
+          }
+        }
+      }
+    },
+    "по фото до отделки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from photos before finishing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con fotos previas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用装修前的照片"
+          }
+        }
+      }
+    },
+    "от %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 起"
+          }
+        }
+      }
+    },
+    "до %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up to %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hasta %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld"
+          }
+        }
+      }
+    },
+    "Буква имени": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Initial"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicial"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "姓名首字母"
+          }
+        }
+      }
+    },
+    "Каска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hard hat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全帽"
+          }
+        }
+      }
+    },
+    "Девушка в каске": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woman in a hard hat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mujer con casco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴安全帽的女士"
+          }
+        }
+      }
+    },
+    "Мужчина с бородой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Man with a beard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hombre con barba"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留胡子的男士"
+          }
+        }
+      }
+    },
+    "Дизайнер в очках": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Designer in glasses"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseñadora con gafas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴眼镜的设计师"
+          }
+        }
+      }
+    },
+    "Прораб с усами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foreman with a moustache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encargado con bigote"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留小胡子的工长"
+          }
+        }
+      }
+    },
+    "Рыжая мастерица": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red-haired craftswoman"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artesana pelirroja"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "红发女工匠"
+          }
+        }
+      }
+    },
+    "Молодой строитель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Young builder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joven constructor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年轻建筑工"
+          }
+        }
+      }
+    },
+    "Дама в очках": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lady in glasses"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Señora con gafas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴眼镜的女士"
+          }
+        }
+      }
+    },
+    "Бобёр в каске": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beaver in a hard hat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Castor con casco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴安全帽的海狸"
+          }
+        }
+      }
+    },
+    "Кот в каске": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cat in a hard hat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gato con casco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴安全帽的猫"
+          }
+        }
+      }
+    },
+    "Лиса в шарфе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fox in a scarf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zorro con bufanda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "围围巾的狐狸"
+          }
+        }
+      }
+    },
+    "Енот в очках": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raccoon in goggles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapache con gafas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴护目镜的浣熊"
+          }
+        }
+      }
+    },
+    "Пёс в каске": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dog in a hard hat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perro con casco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴安全帽的狗"
+          }
+        }
+      }
+    },
+    "Проведите вверх или вниз, чтобы приблизить или отдалить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe up or down to zoom in or out"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza arriba o abajo para acercar o alejar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下轻扫可放大或缩小"
+          }
+        }
+      }
+    },
+    "Фото остаётся только на этом iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo stays on this iPhone only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto se queda solo en este iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片只保存在这台 iPhone 上"
+          }
+        }
+      }
+    },
+    "Или готовая картинка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or a ready picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O una imagen lista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "或选择现成头像"
+          }
+        }
+      }
+    },
+    "Ближе или дальше": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closer or farther"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más cerca o más lejos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放大或缩小"
+          }
+        }
+      }
+    },
+    "Подвиньте фото пальцем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the photo with your finger"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueve la foto con el dedo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指移动照片"
+          }
+        }
+      }
+    },
+    "Фото не сохранилось": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo not saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto no se guardó"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片未保存"
+          }
+        }
+      }
+    },
+    "Сменить фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换照片"
+          }
+        }
+      }
+    },
+    "картинка профиля": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "profile picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "imagen del perfil"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人资料图片"
+          }
+        }
+      }
+    },
+    "значок справа вверху: остаток, пакеты, все цены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the icon at the top right: balance, packs, all prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el icono arriba a la derecha: saldo, paquetes, precios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上角图标：余额、套餐、全部价格"
+          }
+        }
+      }
+    },
+    "аватар, аватарка, фото профиля, сменить фото профиля, моё фото, поменять аватар, avatar, profile photo, profile picture, change my avatar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "avatar, profile photo, profile picture, change my avatar, my photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "avatar, foto de perfil, cambiar foto de perfil, mi foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "头像, 个人照片, 更换头像, 我的照片"
           }
         }
       }

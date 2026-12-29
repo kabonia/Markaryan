@@ -673,28 +673,3 @@ struct MaketIconTiles<Content: View>: View {
             .buttonStyle(PressScaleStyle(scale: 0.96))
     }
 }
-
-/// Кредиты точками: одна точка — один кредит, через цвет — порции по одному дизайну. Кредитов больше, чем места, — точка стоит дороже.
-struct CreditDots: View {
-    let count: Int
-    /// Сколько кредитов в порции: цена дизайна комнаты.
-    var portion = 7
-    var columns = 24
-    var rows = 5
-
-    private var worth: Int { max(1, Int((Double(count) / Double(columns * rows)).rounded(.up))) }
-
-    var body: some View {
-        let dots = min(columns * rows, Int((Double(count) / Double(worth)).rounded(.up))), lines = max(1, Int((Double(dots) / Double(columns)).rounded(.up)))
-        Canvas { context, size in
-            let step = size.width / CGFloat(columns), side = step * 0.68
-            for index in 0..<dots {
-                let box = CGRect(x: CGFloat(index % columns) * step + (step - side) / 2, y: CGFloat(index / columns) * step + (step - side) / 2, width: side, height: side)
-                let pale = portion > 0 && (index * worth / portion) % 2 == 1
-                context.fill(Path(ellipseIn: box), with: .color(pale ? Theme.fill.opacity(0.45) : Theme.fill))
-            }
-        }
-        .aspectRatio(CGFloat(columns) / CGFloat(lines), contentMode: .fit)
-        .accessibilityHidden(true)
-    }
-}

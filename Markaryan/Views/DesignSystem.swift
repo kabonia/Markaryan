@@ -449,7 +449,8 @@ private struct MaketRulerTicks: Shape {
 // MARK: - Метки и цена
 
 /// Метка на картинке и в карточке. `.dark` — «бесплатно» (днём чёрная, вечером светлая), `.photo` — на картинке («Смета»,
-/// «В 3D»: графит в обеих темах), `.action` — цена и «ИИ» (жёлтая с чёрным), `.quiet` — тихая, `.danger` — красная.
+/// «В 3D»: графит в обеих темах), `.action` — «Выбран» и «новый» (жёлтая с чёрным), `.quiet` — тихая, `.danger` — красная.
+/// Цена в кредитах («4 кредита») — самоцвет с числом: слова превращает в него сама метка.
 struct MaketTag: View {
     enum Kind { case dark, photo, action, quiet, danger }
 
@@ -471,8 +472,13 @@ struct MaketTag: View {
     }
 
     var body: some View {
+        Group { if let amount = CreditAmount(title.tr, size: large ? 17 : 15) { amount } else { words } }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var words: some View {
         let font: Font = large || price ? .subheadline : .footnote
-        HStack(spacing: 5) {
+        return HStack(spacing: 5) {
             if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
             Text(title.tr).font(font.weight(.semibold)).lineLimit(1)
         }
@@ -481,7 +487,6 @@ struct MaketTag: View {
         .frame(minHeight: large ? 34 : (price ? 28 : 26))
         .background(fill, in: MaketPlate(limit: large ? 10 : Theme.Radius.tag))
         .fixedSize()
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var ink: Color {
@@ -505,7 +510,7 @@ struct MaketTag: View {
     }
 }
 
-/// Цена словами: чёрная метка «бесплатно» или жёлтая «4 кредита». `credits` — nil или 0 — бесплатно.
+/// Цена: чёрная метка «бесплатно» или самоцвет с числом. `credits` — nil или 0 — бесплатно.
 struct MaketPriceTag: View {
     let credits: Int?
     var large = false
@@ -1087,6 +1092,9 @@ struct MaketButtonFace: View {
     /// Внутри `MaketButtonRow` все кнопки одной высоты, а надпись 17.
     @Environment(\.maketButtonRow) private var inRow
 
+    /// «Сделать · 4 кредита»: цена стоит самоцветом с числом, словами её скажет VoiceOver.
+    private var priced: (title: String, price: String, words: String)? { CreditsText.priced(title.tr) }
+
     private var fills: Bool { wide || inRow }
     private var size: CGFloat { wide && !inRow ? 18 : 17 }
 
@@ -1118,15 +1126,25 @@ struct MaketButtonFace: View {
                 Image(systemName: icon).maketFont(size * scale, .semibold).accessibilityHidden(true)
             }
             words(scale).lineLimit(1)
+            cost(scale)
         }
     }
 
     private var wrapped: some View {
-        words(0.85).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
+        HStack(spacing: 7) {
+            words(0.85).lineLimit((priced?.title ?? title.tr).wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
+            cost(0.85)
+        }
     }
 
     private func words(_ scale: CGFloat) -> some View {
-        Text(title.tr).maketFont(size * scale, .semibold).tracking(-0.2)
+        Text(verbatim: priced?.title ?? title.tr).maketFont(size * scale, .semibold).tracking(-0.2)
+    }
+
+    @ViewBuilder private func cost(_ scale: CGFloat) -> some View {
+        if let priced {
+            CreditAmount(short: priced.price, words: priced.words, size: size * scale * 0.94, look: kind == .primary ? .plate : .plain).padding(.leading, 3)
+        }
     }
 }
 

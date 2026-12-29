@@ -269,24 +269,43 @@ private struct CreditsScreen: View {
 
 // MARK: - Остаток
 
-/// Число по центру, на что его хватит, и сами кредиты точками. Нет связи — прежний остаток с пометкой и одно «Повторить» на весь экран.
+/// Самоцвет, число и на что его хватит. Нет связи — прежний остаток с пометкой и одно «Повторить» на весь экран.
 struct CreditsBalanceCard: View {
     var missing: Int? = nil
     @ObservedObject private var billing = BillingCenter.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Самоцвет изредка поворачивается, как монета на ребре.
+    @State private var turned = false
 
     var body: some View {
         VStack(spacing: 6) {
+            if billing.me?.enabled != false { gem }
             number
             ForEach(lines, id: \.self) { line in
                 Text(verbatim: line).font(.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            if billing.me?.enabled != false, let credits = billing.shownCredits, credits > 0 { CreditDots(count: credits).padding(.top, 10) }
             if billing.serverFailed { offline }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
+    }
+
+    private var gem: some View {
+        CreditGem(size: 116)
+            .rotation3DEffect(.degrees(turned ? 360 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+            .background { Circle().fill(Theme.fill.opacity(0.3)).frame(width: 150, height: 150).blur(radius: 44) }
+            .padding(.top, 6)
+            .task {
+                guard !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(turned ? 7 : 2.4))
+                    guard !Task.isCancelled else { return }
+                    turned = false
+                    withAnimation(.easeInOut(duration: 1.1)) { turned = true }
+                }
+            }
     }
 
     @ViewBuilder private var number: some View {
@@ -364,7 +383,7 @@ private struct CreditsOffersWait: View {
     }
 }
 
-/// Набор: число, «кредитов», цена и сколько выходит за один.
+/// Набор: самоцвет с числом, цена и сколько выходит за один.
 private struct CreditsPackCard: View {
     let offer: CreditOffer
     let picked: Bool
@@ -375,8 +394,12 @@ private struct CreditsPackCard: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         Button(action: pick) {
             VStack(spacing: 2) {
-                Text(verbatim: "\(offer.credits ?? 0)").maketFont(27, .semibold, relativeTo: .title, digits: true)
-                Text(verbatim: CreditsText.word(offer.credits ?? 0)).font(.footnote.weight(.semibold))
+                HStack(spacing: 5) {
+                    CreditGem(size: 22)
+                    Text(verbatim: "\(offer.credits ?? 0)").maketFont(27, .semibold, relativeTo: .title, digits: true).tracking(-0.8)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: CreditsText.count(offer.credits ?? 0)))
                 Text(verbatim: offer.shown).font(.headline.weight(.semibold)).padding(.top, 8)
                 if let each = offer.each { Text(verbatim: each).font(.footnote).multilineTextAlignment(.center).foregroundStyle(picked ? Theme.accentDeep : Theme.muted) }
             }
@@ -547,8 +570,8 @@ private struct CreditsPriceList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(AIWork.priceList) { work in
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { words(work).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 6); AIPriceTag(work) }
-                    VStack(alignment: .leading, spacing: 6) { words(work); AIPriceTag(work) }
+                    HStack(spacing: 10) { words(work).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 6); price(work) }
+                    VStack(alignment: .leading, spacing: 6) { words(work); price(work) }
                 }
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -559,6 +582,11 @@ private struct CreditsPriceList: View {
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
         }
+    }
+
+    /// В списке плашка ни к чему: самоцвет и число.
+    @ViewBuilder private func price(_ work: AIWork) -> some View {
+        if let amount = CreditAmount(billing.price(work).text, size: 17, look: .plain, ink: Theme.ink) { amount } else { AIPriceTag(work) }
     }
 
     private func words(_ work: AIWork) -> some View {

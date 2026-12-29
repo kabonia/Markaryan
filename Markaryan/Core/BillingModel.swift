@@ -218,6 +218,23 @@ enum CreditsText {
         return String(format: "≈ %@, не больше %lld".tr, count(approx), top)
     }
 
+    /// Рядом со значком кредитов слово лишнее: «4 кредита» → «4», «от 18 кредитов» → «от 18», «−7 кредитов» → «−7». Узнаёт только
+    /// то, что написали функции выше, на любом языке; прочее — nil, и текст остаётся словами.
+    static func short(_ text: String) -> String? {
+        guard let first = text.firstIndex(where: \.isNumber), let n = Int(text[first...].prefix(while: \.isNumber)) else { return nil }
+        if text == from(n) { return AppLanguage.isRussian ? "от \(n)" : String(format: "от %lld".tr, n) }
+        if text == upTo(n) { return AppLanguage.isRussian ? "до \(n)" : String(format: "до %lld".tr, n) }
+        for sign in ["", "≈ ", "−", "+"] where text == sign + count(n) { return sign + "\(n)" }
+        return nil
+    }
+
+    /// Кнопка «Сделать · 4 кредита» → «Сделать», «4» и слова для VoiceOver. nil — цены на кнопке нет.
+    static func priced(_ title: String) -> (title: String, price: String, words: String)? {
+        guard let dot = title.range(of: " · ", options: .backwards) else { return nil }
+        let words = String(title[dot.upperBound...])
+        return short(words).map { (String(title[..<dot.lowerBound]), $0, words) }
+    }
+
     /// Только слово под числом баланса: «кредит», «кредита», «кредитов».
     static func word(_ n: Int) -> String {
         if AppLanguage.isRussian { return plural(n, "кредит", "кредита", "кредитов") }

@@ -347,10 +347,11 @@ extension View {
 
 // MARK: - Баланс в шапке
 
-/// Кредиты в шапке вкладок: одно число в тихой капсуле, слово говорит VoiceOver. Пока баланс грузится —
-/// «…»; без сервера оплаты или с выключенной оплатой — не показывается. Сама экран не открывает: её кладут в
-/// `PlaceLink(place: .credits)`.
+/// Кредиты в шапке вкладок: самоцвет и число, слово говорит VoiceOver. Пока баланс грузится — «…»; без сервера оплаты или
+/// с выключенной оплатой — не показывается. Сама экран не открывает: её кладут в `PlaceLink(place: .credits)`.
 struct BalanceChip: View {
+    /// Под шапкой снимок: плашка тёмная и чуть прозрачная.
+    var over = false
     @ObservedObject private var billing = BillingCenter.shared
 
     /// Сервер оплаты есть в сборке (адрес читается из файла — один раз).
@@ -359,16 +360,18 @@ struct BalanceChip: View {
     var body: some View {
         if Self.hasServer && billing.me?.enabled != false {
             let credits = billing.shownCredits
-            Text(verbatim: credits.map { $0.formatted() } ?? "…")
-                .maketFont(17, .semibold, relativeTo: .headline, digits: true)
-                .contentTransition(.numericText())
-                .animation(.snappy, value: credits)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.horizontal, 15)
-                .frame(minWidth: 54, minHeight: MaketRound.side)
-                .background(Theme.panelRaised, in: MaketRound())
+            HStack(spacing: 7) {
+                CreditGem(size: 24)
+                Text(verbatim: credits.map { $0.formatted() } ?? "…")
+                    .maketFont(17, .semibold, relativeTo: .headline, digits: true)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: credits)
+                    .foregroundStyle(over ? Theme.onScene : Theme.ink)
+                    .lineLimit(1)
+            }
+                .padding(.leading, 10).padding(.trailing, 15)
+                .frame(minHeight: MaketRound.side)
+                .background(over ? Theme.photoTag.opacity(0.66) : Theme.panelRaised, in: MaketRound())
                 .fixedSize()
                 .contentShape(Rectangle())
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -389,7 +392,7 @@ struct BalanceChip: View {
 
 // MARK: - Плитка профиля в шапке
 
-/// Кружок профиля в шапке (слева): буква имени или значок человека. Красная цифра — новые ответы поддержки. Касание
+/// Картинка профиля в шапке (слева): готовая, своё фото или буква имени. Красная цифра — новые ответы поддержки. Касание
 /// открывает профиль: на iPhone — окно, на iPad — раздел боковой панели.
 struct AvatarButton: View {
     var size: CGFloat = 44
@@ -404,7 +407,7 @@ struct AvatarButton: View {
             Haptics.tap()
             AppNavigator.shared.open(.profile)
         } label: {
-            MaketAvatarTile(letter: initial, size: size)
+            ProfileFaceTile(letter: initial, size: size)
                 .overlay(alignment: .topTrailing) { MaketCountBadge(count: unread).offset(x: 6, y: -6) }
                 .contentShape(Rectangle())
                 .tapArea(max(0, (44 - size) / 2))
@@ -417,27 +420,6 @@ struct AvatarButton: View {
 
     /// Первая буква имени — то же имя, что в «Профиле» и приветствии (`UserName`); имени нет — значок человека.
     private var initial: String { UserName.letter(own: name, signer: company.profile.signerName) ?? "" }
-}
-
-/// Кружок с буквой имени (без имени — значок человека): шапка вкладок, профиль, меню. Жёлтый с чёрной буквой в обоих видах.
-struct MaketAvatarTile: View {
-    let letter: String
-    var size: CGFloat = 44
-
-    var body: some View {
-        ZStack {
-            Circle().fill(Theme.fill)
-            Group {
-                if letter.isEmpty {
-                    Image(systemName: "person.fill").font(.system(size: size * 0.42, weight: .semibold))
-                } else {
-                    Text(verbatim: letter).font(.system(size: size * 0.42, weight: .semibold))
-                }
-            }
-            .foregroundStyle(Theme.onAccent)
-        }
-        .frame(width: size, height: size)
-    }
 }
 
 // MARK: - Имя помощника в подписях
@@ -482,19 +464,23 @@ extension AppTab {
     }
 }
 
-/// Шапка вкладки стоит над прокруткой: слева плитка профиля, в середине — приветствие или имя вкладки. На «Деньгах» и «Мастерах»
-/// под именем мелко открытый объект ⌄: касание меняет его, не уходя со вкладки. Ставит шапку `.tabRoot(_:)`, настраивать нечего.
+/// Шапка вкладки стоит над прокруткой: слева картинка профиля, в середине — приветствие или имя вкладки, справа кредиты. На «Деньгах»
+/// и «Мастерах» под именем мелко открытый объект ⌄: касание меняет его, не уходя со вкладки. Ставит шапку `.tabRoot(_:)`, настраивать нечего.
 struct MaketTabHeader: View {
     let tab: AppTab
-    /// Под шапкой сцена во весь экран: слов в ней нет, только профиль.
+    /// Под шапкой сцена во весь экран: слов в ней нет, только профиль и кредиты.
     var bare = false
     @EnvironmentObject private var store: AppStore
     @AppStorage(MaketUserName.key) private var userName = ""
 
     var body: some View {
         HStack(spacing: 12) {
-            // Края одной ширины — слова стоят ровно посередине.
-            AvatarButton().frame(minWidth: 60, alignment: .leading)
+            AvatarButton()
+            Spacer(minLength: 0)
+            PlaceLink(place: .credits) { BalanceChip(over: bare) }.buttonStyle(PressScaleStyle(scale: 0.96))
+        }
+        // Слова стоят ровно посередине экрана, а не посередине остатка: поля с обеих сторон — по ширине кредитов.
+        .overlay {
             Group {
                 if let object {
                     Button { Haptics.tap(); AppNavigator.shared.open(.objects) } label: { words(object) }
@@ -504,11 +490,7 @@ struct MaketTabHeader: View {
                     words(nil).opacity(bare ? 0 : 1).accessibilityHidden(bare)
                 }
             }
-            .frame(maxWidth: .infinity)
-            Group {
-                if tab == .search { PlaceLink(place: .credits) { BalanceChip() }.buttonStyle(PressScaleStyle(scale: 0.96)) } else { Color.clear.frame(width: 1, height: 1) }
-            }
-            .frame(minWidth: 60, alignment: .trailing)
+            .padding(.horizontal, BalanceChip.hasServer ? 98 : 60)
         }
         .frame(minHeight: 54)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -540,8 +522,12 @@ struct MaketTabHeader: View {
 
     private func words(_ object: String?) -> some View {
         VStack(spacing: 1) {
-            Text(verbatim: tab == .home ? greeting : tab.name).maketFont(19.5, .semibold, relativeTo: .title3).tracking(-0.6)
-                .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+            // «Доброе утро, Константин» не помещается — остаётся «Доброе утро».
+            ViewThatFits(in: .horizontal) {
+                title(tab == .home ? greeting : tab.name)
+                title(tab == .home ? greeting : tab.name, 0.85)
+                title(tab == .home ? greeting.split(separator: ",").first.map(String.init) ?? greeting : tab.name, 0.85).minimumScaleFactor(0.7)
+            }
             if let object {
                 HStack(spacing: 4) {
                     Text(verbatim: object).font(.footnote.weight(.medium)).lineLimit(1).truncationMode(.tail)
@@ -554,6 +540,10 @@ struct MaketTabHeader: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func title(_ text: String, _ scale: CGFloat = 1) -> some View {
+        Text(verbatim: text).maketFont(19.5 * scale, .semibold, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(1)
     }
 }
 

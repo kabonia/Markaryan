@@ -17,8 +17,14 @@ struct CreditsPlanner: View {
         ScrollView {
             VStack(spacing: 16) {
                 VStack(spacing: 4) {
-                    Text(verbatim: CreditsText.count(plan.total)).maketFont(36, .regular, relativeTo: .largeTitle, digits: true).tracking(-1.2)
-                        .foregroundStyle(Theme.ink).contentTransition(.numericText()).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 10) {
+                        CreditGem(size: 40)
+                        Text(verbatim: "\(plan.total)").maketFont(44, .semibold, relativeTo: .largeTitle, digits: true).tracking(-1.4).contentTransition(.numericText())
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: CreditsText.count(plan.total)))
+                    .accessibilityAddTraits(.isHeader)
                     Text(verbatim: note(missing)).font(.subheadline).foregroundStyle(missing > 0 ? Theme.danger : Theme.muted)
                 }
                 .frame(maxWidth: .infinity)
@@ -60,7 +66,7 @@ struct CreditsPlanner: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(line.work.title.tr).font(.headline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(verbatim: CreditsText.count(line.price)).font(.subheadline).foregroundStyle(Theme.muted)
+                CreditAmount(short: "\(line.price)", words: CreditsText.count(line.price), look: .plain, ink: Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             step("minus", line, by: -1, off: line.count == 0)

@@ -188,6 +188,7 @@ struct PlaceScreen: View {
         case .sendTo(let member): return AnyView(ExportSendSheet(planID: nil, member: member, embedded: true))
         case .sendFile(let name): return AnyView(ExportSendSheet(planID: nil, place: SendFormat(rawValue: name).map(SendPlace.document) ?? .object, embedded: true))
         case .profile: return AnyView(MaketProfileView())
+        case .profileFace: return AnyView(ProfileFaceView())
         case .credits: return AnyView(BillingView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
         case .requisites: return AnyView(ProposalProfileView())
