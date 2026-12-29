@@ -70,7 +70,7 @@ struct FrameLine: Equatable, Sendable {
     func y(_ x: Double, width: Int) -> Double { middle + slope * (x - Double(width) / 2) }
 }
 
-enum EdgeFinder {
+enum ShelfFinder {
     /// Край рядом с серединой кадра. `level` — наклон настоящего горизонта в этом кадре (телефон держат не совсем прямо):
     /// ищем вокруг него, в пределах `reach`. nil — ясной прямой нет.
     static func find(_ patch: LumaPatch, level: Double = 0, reach: Double = 0.22) -> FrameLine? {
@@ -156,7 +156,7 @@ enum EdgeFinder {
     }
 }
 
-extension EdgeFinder {
+extension ShelfFinder {
     /// Самый длинный кусок без больших разрывов: край полки, а не случайные точки по всему кадру.
     fileprivate static func run(_ places: [Int], gap: Int) -> (from: Int, to: Int) {
         guard let first = places.first else { return (0, 0) }

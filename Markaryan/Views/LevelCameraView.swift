@@ -3,7 +3,7 @@ import ARKit
 import RealityKit
 
 // MARK: - «Уровень» камерой: навёл на полку — видно, какой край поднять и на сколько
-// Край полки ищет `EdgeFinder` в самом кадре, наклон считается по стене, на которой она висит (Core/LevelCamera.swift). Точность
+// Край полки ищет `ShelfFinder` в самом кадре, наклон считается по стене, на которой она висит (Core/LevelCamera.swift). Точность
 // камеры грубее телефона, приложенного к полке, — экран так и говорит, а «ровно» подтверждает зелёным, толчком и щелчком.
 
 @MainActor final class ShelfLooker: ObservableObject {
@@ -79,7 +79,7 @@ import RealityKit
         guard let patch = LumaPatch(source: UnsafePointer(light), width: CVPixelBufferGetWidthOfPlane(buffer, 0), height: CVPixelBufferGetHeightOfPlane(buffer, 0),
                                     row: CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), turn: camera.turn) else { return nil }
         let level = camera.level(wall: wall.normal, across: patch.width, down: patch.height)
-        guard let line = EdgeFinder.find(patch, level: level) else { return nil }
+        guard let line = ShelfFinder.find(patch, level: level) else { return nil }
         return ShelfTilt(line, camera: camera, across: patch.width, down: patch.height, normal: wall.normal, distance: wall.distance)
     }
 

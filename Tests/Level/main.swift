@@ -554,7 +554,7 @@ func shelf(_ camera: FrameCamera, tilt: Double, wide: Double = 0.45, plain: Bool
 func measured(_ camera: FrameCamera, _ tilt: Double) -> ShelfTilt? {
     let patch = shelf(camera, tilt: tilt)
     let level = camera.level(wall: facingWall, across: patch.width, down: patch.height)
-    return EdgeFinder.find(patch, level: level).flatMap { ShelfTilt($0, camera: camera, across: patch.width, down: patch.height, normal: facingWall, distance: 2) }
+    return ShelfFinder.find(patch, level: level).flatMap { ShelfTilt($0, camera: camera, across: patch.width, down: patch.height, normal: facingWall, distance: 2) }
 }
 for turn in [LumaPatch.Turn.right, .none, .left, .half] {
     check(camera(turn: turn).turn == turn, "четверть \(turn) узнали по весу")
@@ -573,7 +573,7 @@ for (yaw, pitch, roll) in [(18.0, 0.0, 0.0), (-20.0, 12.0, 0.0), (10.0, -10.0, 6
 let crooked = measured(camera(), 1.5)!
 check(crooked.low == .left && near(crooked.length, 0.9, 0.1), "левый ниже, видно \(crooked.length) м")
 check(near(crooked.rise, 0.0236, 0.003), "на 2 см: \(crooked.rise)")
-check(EdgeFinder.find(shelf(camera(), tilt: 0, plain: true)) == nil, "гладкая стена — прямой нет, не выдумываем")
+check(ShelfFinder.find(shelf(camera(), tilt: 0, plain: true)) == nil, "гладкая стена — прямой нет, не выдумываем")
 
 // Кадр камеры лежит на боку: пересчёт в прямой кадр и обратно сходится с лучами.
 var raw = [UInt8](repeating: 90, count: 400 * 300)
