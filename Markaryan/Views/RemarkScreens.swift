@@ -144,6 +144,7 @@ struct RemarksListView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlace) private var open
     @State private var filter: Filter = .all
+    @State private var finding = false
 
     private var all: [Remark] { store.objectWorks.remarks.sorted { $0.number < $1.number } }
 
@@ -160,6 +161,11 @@ struct RemarksListView: View {
                     MaketEmptyState(clip: "remarks", title: "Замечаний нет", text: "Сфотографируйте, что не так: замечание получит номер, мастера и срок.")
                 } else {
                     chips(all: all.count, open: left - check.count, check: check.count, closed: closed.count)
+                    if pinned > 0, RemarkCameraView.suits(store) {
+                        MaketActionGroup {
+                            MaketActionRow(symbol: "mappin.and.ellipse", title: "Найти метки камерой", detail: String(format: "поднимите телефон: меток на стенах %lld".tr, pinned)) { finding = true }
+                        }
+                    }
                     if filter == .all || filter == .check { section("Проверьте", note: "мастер исправил".tr, check) }
                     if filter == .all || filter == .open {
                         unsentSection(unsent)
@@ -183,6 +189,7 @@ struct RemarksListView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Замечания")
+        .fullScreenCover(isPresented: $finding) { RemarkFinderView() }
     }
 
     /// Выбрали отбор, в котором пусто.
@@ -201,6 +208,9 @@ struct RemarksListView: View {
             .disabled(store.objectWorks.checks.isEmpty && store.objectWorks.remarks.isEmpty)
         Button { self.open(.acceptance) } label: { Label("Приёмка", systemImage: "checkmark.shield") }
     }
+
+    /// Метки, которые видно камерой: открытые и со стеной.
+    private var pinned: Int { all.filter { $0.wall != nil && !$0.isClosed && !$0.awaitsCheck }.count }
 
     private func chips(all: Int, open: Int, check: Int, closed: Int) -> some View {
         MWChips(selection: $filter, items: [(.all, String(format: "Все · %lld".tr, all)),
@@ -374,6 +384,10 @@ struct RemarkEditor: View {
     /// Только что снято камерой: дата съёмки — сейчас.
     @State private var shot: UIImage?
     @State private var camera = false
+    /// Камера, которая сама узнаёт комнату и стену.
+    @State private var smartCamera = false
+    /// Место записала камера: её слова человек ещё не менял.
+    @State private var found = false
     @State private var adding = false
     /// Что было написано до диктовки: распознанное дописываем к нему.
     @State private var typed = ""
@@ -409,6 +423,7 @@ struct RemarkEditor: View {
             .interactiveDismissDisabled(changed)
         }
         .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
+        .fullScreenCover(isPresented: $smartCamera) { RemarkCameraView(room: draft.roomID, done: take) }
         .onChange(of: shot) { _, image in
             guard let image else { return }
             shot = nil
@@ -435,10 +450,28 @@ struct RemarkEditor: View {
             guard CameraAccess.ready else { start = draft; return }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
-                camera = true
+                if RemarkCameraView.suits(store) { smartCamera = true } else { camera = true }
             }
         }
         start = draft
+    }
+
+    /// Снимок с местом: комната, стена и сантиметры уже записаны — осталось сказать, что не так.
+    private func take(_ shot: RemarkShot) {
+        photo = PickedPhoto(image: shot.image, takenAt: Date())
+        if let id = shot.room, let plan = store.floorPlans.first(where: { $0.id == id }) { room(id, plan.name.tr) }
+        if let wall = shot.wall { draft.wall = wall }
+        draft.spot = shot.spot
+        if !shot.place.isEmpty {
+            draft.place = shot.place
+            found = true
+        }
+        guard VoiceCommandRecognizer.allowed else { return }
+        // Камера ещё закрывается; говорить можно сразу, как видна форма.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            if !voice.listening, draft.title == start.title { dictate() }
+        }
     }
 
     // MARK: Фото
@@ -513,11 +546,14 @@ struct RemarkEditor: View {
                 chip(store.acceptancePlace(nil).name, on: draft.roomID == nil) { room(nil, "") }
             }
             TextField("Место, например: пол у ванны", text: $draft.place).padding(14).frame(minHeight: 52).fieldSurface()
+            if found, let wall = draft.wall {
+                Label(String(format: "Записала камера: %@".tr, MaketWalls.title(wall)), systemImage: "mappin.and.ellipse").font(.subheadline).foregroundStyle(Theme.muted)
+            }
         }
     }
 
     private func room(_ id: UUID?, _ name: String) {
-        if draft.roomID != id { draft.wall = nil }
+        if draft.roomID != id { draft.wall = nil; draft.spot = nil }
         draft.roomID = id
         draft.room = name
         // Мастера ещё не выбрали — предложим того, кто работал в этой комнате.
@@ -660,6 +696,8 @@ struct RemarkDetailView: View {
     @State private var closing = false
     @State private var closeCamera = false
     @State private var closeLibrary = false
+    /// Найти место этого замечания камерой.
+    @State private var finding = false
     @State private var closePhoto: UIImage?
     @State private var item: PhotosPickerItem?
 
@@ -678,6 +716,7 @@ struct RemarkDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 RemarkCompare(remark: remark)
                 if remark.beforePhoto == nil && !remark.isClosed { addBefore(remark) }
+                RemarkFixCard(remark: remark) { judged($0) }
                 details(remark)
                 answer(remark)
                 path(remark)
@@ -702,6 +741,7 @@ struct RemarkDetailView: View {
             Text("Останется в истории замечания и в акте.")
         }
         .fullScreenCover(isPresented: $closeCamera) { CameraCaptureView(image: $closePhoto).ignoresSafeArea() }
+        .fullScreenCover(isPresented: $finding) { RemarkFinderView(room: remark.roomID) }
         .photosPicker(isPresented: $closeLibrary, selection: $item, matching: .images)
         .onChange(of: item) { _, picked in
             guard let picked else { return }
@@ -747,6 +787,9 @@ struct RemarkDetailView: View {
             }
             let spot = [store.roomName(of: remark), remark.place].filter { !$0.isEmpty }.joined(separator: ", ")
             if !spot.isEmpty { fact("mappin.and.ellipse", spot) }
+            if remark.wall != nil, remark.roomID != nil, !remark.isClosed, RemarkCameraView.suits(store) {
+                Button("Показать место камерой") { finding = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+            }
             fact("person", remark.assignee.isEmpty ? "Мастер не выбран".tr : remark.assignee)
             if let due = remark.due {
                 fact("calendar", (remark.overdue ? String(format: "срок был %@".tr, due.mwShort) : String(format: "исправить до %@".tr, due.mwShort)), alarm: remark.overdue)
@@ -857,6 +900,19 @@ struct RemarkDetailView: View {
         case .accept: accept()
         case .close: closing = true
         case .giveBack, .reopen: returning = step
+        }
+    }
+
+    /// Два фото сравнили: точно исправлено — замечание закрылось само, «Отменить» вернёт на проверку.
+    private func judged(_ verdict: FixVerdict) {
+        var closed = false
+        store.changeRemark(remarkID) { closed = $0.judge(verdict) }
+        guard closed else { Haptics.warning(); return }
+        Haptics.success()
+        let id = remarkID, object = store.activeProjectID
+        UndoCenter.shared.offer("Исправлено — замечание закрылось") { [store] in
+            guard store.activeProjectID == object else { return }
+            store.changeRemark(id) { $0.undoAccept() }
         }
     }
 

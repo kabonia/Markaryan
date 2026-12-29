@@ -218,6 +218,8 @@ struct AssistantContext: Equatable, Sendable {
     var assistantName = ""
     /// Приложение умеет дела (`NikaDeed`): их инструменты уходят на сервер. Без признака сервер вернул бы действие, которое некому сделать.
     var deeds = false
+    /// Открытый калькулятор (`CalculationKind.rawValue`): «а если толщина пятнадцать?» — про него.
+    var calculator: String?
     /// Что человек сказал: «где нельзя сверлить на кухне» — комната и слой схемы нужны и тогда, когда экран открывает ответ сервера.
     var said = ""
 
@@ -1393,7 +1395,7 @@ private enum AssistantRules {
         if let early = studioEarly(w, state), let segment = studioDone(early, 0.9) { return segment }
         if let id = featureA(w) { return done(.openFeature(id), 0.9) }
         if let scanned = AssistantRules.scan(w, studioActive: state.studioActive) { return done(scanned, 0.9) }
-        if let calc = calculator(w) { return done(calc.0, calc.1) }
+        if let calc = calculator(w) ?? ctx.calculator.flatMap({ recount(w, open: $0) }) { return done(calc.0, calc.1) }
         // Вид и привязки, единицы, листы, снимок, комнаты, каталог, «отрази», «подними на 1,2 м» — раньше предметов по названию.
         switch studioScreen(w, ctx, state) {
         case .commands(let commands, let confidence)?: if let segment = studioDone(commands, confidence) { return segment }
@@ -1707,7 +1709,29 @@ private enum AssistantRules {
         ("selfLeveling", ["selfleveling"]),
     ]
 
+    /// Дорожка, отмостка, площадка: та же плита, только тоньше.
+    static let pathWords = ["дорожк", "отмостк", "площадк", "тротуар", "walkway", "driveway", "patio"]
+    /// Обычная толщина дорожки, мм: человек её не назвал — считаем с ней и говорим об этом вслух.
+    static let pathThickness = 100.0
+
+    static func paved(_ w: AssistantWords) -> Bool { w.has(pathWords) && w.has(["бетон", "залит", "залив", "concrete", "cement", "цемент"]) }
+
+    /// «А если толщина пятнадцать?», «а при ширине два метра»: новый размер для открытого калькулятора, остальные — прежние.
+    static func recount(_ w: AssistantWords, open kind: String) -> (AssistantCommand, Double)? {
+        guard let fields = calcFields[kind], !w.has(addVerbs) else { return nil }
+        let units = Dictionary(fields.map { ($0.key, $0.unit) }, uniquingKeysWith: { a, _ in a })
+        var values: [String: Double] = [:]
+        for q in AssistantText.quantities(w.t) {
+            guard q.second == nil, let label = q.label, let unit = units[label], values[label] == nil else { return nil }
+            values[label] = convert(q.value, from: q.unit, to: unit, kind: kind, key: label)
+        }
+        values = values.filter { $0.value > 0 }
+        guard !values.isEmpty, w.t.count <= 10 else { return nil }
+        return (.calculator(kind: kind, values: values), 0.85)
+    }
+
     static func calcKind(_ w: AssistantWords) -> String? {
+        if paved(w) { return "slab" }
         for (kind, stems) in calcKinds {
             if kind == "piles" { if w.word(["свая", "сваи", "свай", "сваю", "сваями", "сваях", "pile", "piles"]) { return kind } else { continue } }
             if kind == "strip" { if w.has(["ленточн", "strip"]) || w.has(["лент"]) && w.has(["фундамент", "foundation"]) { return kind } else { continue } }
@@ -1846,6 +1870,7 @@ private enum AssistantRules {
             if let field { put(field.key, q.value, q.unit) }
         }
         values = values.filter { $0.value > 0 }
+        if kind == "slab", paved(w), values["length"] != nil, values["thickness"] == nil { values["thickness"] = pathThickness }
         return (.calculator(kind: kind, values: values), hasVerb || !values.isEmpty ? 0.9 : 0.75)
     }
 

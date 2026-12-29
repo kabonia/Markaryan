@@ -1053,6 +1053,22 @@ struct MaketA2Route: View {
                 case "pile-truck": NavigationStack { PileView(shape: .truck, checking: true) }
                 case "pile-long": NavigationStack { PileView(shape: .long) }
                 case "pile-pit": NavigationStack { PileView(shape: .pit) }
+                case "pile-shot":
+                    let ring = (0..<24).map { P2(x: 2.1 * cos(Double($0) / 12 * .pi), z: 2 * sin(Double($0) / 12 * .pi)) }
+                    NavigationStack {
+                        PileView(shot: .shot(toe: ring, volume: 4.2, height: 1.3, pit: false) ?? .start(.round),
+                                 bill: PileBill(isOn: true, ordered: 5, price: 1800, line: "Песок речной 5 м³ 1 800 9 000"))
+                    }
+                case "photoscan-item": NavigationStack { PhotoModelView(item: PhotoScanStore.sampleItem()) }
+                case "similar":
+                    let chair = PhotoScanStore.sampleItem()
+                    NavigationStack { SimilarGoodsView(id: chair.id, title: chair.title, box: ItemBox(PhotoScanStore.chair), picture: nil) }
+                case "level-camera":
+                    VStack(spacing: 14) {
+                        ShelfAnswer(shown: .init(degrees: 1.2, rise: 0.021, length: 1, low: .right, isLevel: false))
+                        ShelfAnswer(shown: .init(degrees: 0.1, rise: 0.001, length: 1, low: .left, isLevel: true))
+                    }
+                    .padding(16).frame(maxHeight: .infinity).background(Color(white: 0.45).ignoresSafeArea())
                 case "shoot-item": ShootGuide(kind: .item) {}
                 case "shoot-heap": ShootGuide(kind: .heap) {}
                 case "prices": NavigationStack { WorksPriceListView() }

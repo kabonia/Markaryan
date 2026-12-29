@@ -206,4 +206,5 @@ class PhotogrammetrySession { static var isSupported: Bool { get }; convenience 
 
 // Системный звук
 typealias SystemSoundID = UInt32
+func AudioServicesPlaySystemSound(_ inSystemSoundID: SystemSoundID)
 func AudioServicesPlayAlertSound(_ inSystemSoundID: SystemSoundID)

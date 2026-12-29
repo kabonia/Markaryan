@@ -31,8 +31,12 @@ swiftc -swift-version 5 -O "$CORE/SelfTestLog.swift" "$CORE/MaketFit.swift" "$CO
 "$OUT/markaryan-launch-tests"
 
 # Строительный уровень: режим сам и без дрожания, углы и нужный уклон, что поднять, сглаживание, настройка в два положения.
-swiftc -swift-version 5 -O "$CORE/LevelMath.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
+swiftc -swift-version 5 -O "$CORE/LevelMath.swift" "$CORE/LevelCamera.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
 "$OUT/markaryan-level-tests"
+
+# Комната в камере: план ложится на стены, которые видит телефон; место на стене, метки, что построено не там.
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/RoomWalls.swift" "$CORE/PlanLocator.swift" Tests/PlanLocator/main.swift -o "$OUT/markaryan-plan-locator-tests"
+"$OUT/markaryan-plan-locator-tests"
 
 # Поверхности любой формы: свод, полукруг, купол, конус, шатёр, волна, контур; арочный навес и листы по дуге.
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceShapes/main.swift -o "$OUT/markaryan-surface-tests"
@@ -194,7 +198,7 @@ swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands
 "$OUT/markaryan-nikawish-tests"
 
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" "$CORE/ScreenText.swift" "$CORE/BuiltImpact.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
@@ -231,6 +235,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/Furn
 # сохранённые сметы без документов, куда ведёт «Смета», размеры комнаты для калькуляторов.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnHands.swift" "$CORE/RoomPriceSpots.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" "$CORE/CalculatorPicture.swift" "$CORE/CostTower.swift" "$CORE/RoomWalls.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" "$CORE/CalculatorPicture.swift" "$CORE/CalculatorVoice.swift" "$CORE/ScreenText.swift" "$CORE/CostTower.swift" "$CORE/RoomWalls.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
 "$OUT/markaryan-repair-quote-tests"
 # Тот же расчёт, сохранённый сметой: суммы, «от и до», «что надо, что не надо». Модели — без экранной части, как в ScopeDoc.
 { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^extension StudioEstimate \{/{f=1} f' "$CORE/CommercialProposal.swift"; awk '/^extension RepairQuote \{/{f=1} f' "$CORE/RepairQuote+App.swift"; } > "$OUT/MarkaryanQuoteDoc.swift"
@@ -401,7 +406,7 @@ swiftc -swift-version 5 -O "$CORE/StudioRules.swift" "$CORE/StudioStand.swift" T
 # комнаты; старые записи, черновики, повтор с тем же ключом, архив. Строки рынка (название, вилка цен, ссылки) описаны рядом
 # с экраном сметы — берём только их, без самого экрана.
 sed -n '/^struct MarketEstimateSource/,/^\/\/\/ What goes to the price search/p' Markaryan/Views/MarketEstimateView.swift > "$OUT/MarketEstimateRows.swift"
-SAVED_FILES="$CORE/Calculator.swift $CREDIT_FILES $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/QuoteCompare.swift $CORE/PhotoCount.swift"
+SAVED_FILES="$CORE/Calculator.swift $CREDIT_FILES $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/QuoteCompare.swift $CORE/PhotoCount.swift $CORE/Waybill.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $SAVED_FILES "$OUT/MarketEstimateRows.swift" Tests/SavedResults/main.swift -o "$OUT/markaryan-saved-results-tests"
 "$OUT/markaryan-saved-results-tests"
@@ -514,6 +519,11 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 "$OUT/markaryan-livehouse-tests"
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/SocketAdvice.swift" "$CORE/LineLoad.swift" "$CORE/PanelPhoto.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/HomePowerTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
+# «Спроси перед дрелью»: снимок стены на самой стене, обведённые провода, куда отступить — и ни одного «можно».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/WallProbe.swift" Tests/WallProbe/main.swift -o "$OUT/markaryan-wall-probe-tests"
+"$OUT/markaryan-wall-probe-tests"
+
 # Сумма под схемой сетей = «Электрика» и «Сантехника» в «Сколько стоит ремонт».
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/RepairPrice/main.swift -o "$OUT/markaryan-engineering-price-tests"
@@ -550,7 +560,7 @@ swiftc -swift-version 5 -O "$CORE/BuildSketch.swift" "$CORE/HouseStages.swift" "
 "$OUT/markaryan-build-sketch-tests"
 
 # «Сколько кубов в куче» без скана: откос, вал, кузов, яма, сверка с накладной — и то же тело, что считает скан.
-swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/PileCount.swift" "$CORE/PileLive.swift" "$CORE/Waybill.swift" "$CORE/ItemBox.swift" "$CORE/ScreenText.swift" "$CORE/SimilarGoods.swift" Tests/Pile/main.swift -o "$OUT/markaryan-pile-tests"
 "$OUT/markaryan-pile-tests"
 
 # «Кто что делал»: чужие правки после обмена — чьи, что именно и «Вернуть», пока запись не трогали.

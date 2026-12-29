@@ -23,6 +23,12 @@ struct LevelView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.colorScheme) private var scheme
+    /// Навести на полку камерой, не прикладывая телефон.
+    @State private var looking = false
+
+    /// Ровно: зелёный весь экран — видно со стремянки и краем глаза.
+    private var isGreen: Bool { model.face.isLevel && model.face.fits && model.sensor == .live && model.tuning == nil }
 
     /// `slope` — открыть сразу с нужным уклоном (труба, душ); без него — «Ровно».
     init(slope: LevelSlope = .level, onFlatness: (() -> Void)? = nil, onRecord: ((LevelReading) -> Void)? = nil,
@@ -36,12 +42,18 @@ struct LevelView: View {
 
     var body: some View {
         ZStack {
+            Theme.Day.success.ignoresSafeArea().opacity(isGreen ? 1 : 0).accessibilityHidden(true)
             LevelTurned(turn: model.turn) { size in page(size) }
+                .environment(\.colorScheme, isGreen ? .dark : scheme)
                 .accessibilityHidden(panel != nil)
             if let panel { card(panel) }
         }
         .animation(calm ? nil : .easeOut(duration: 0.2), value: model.turn)
         .animation(calm ? nil : .easeOut(duration: 0.2), value: panel)
+        .animation(.easeOut(duration: 0.18), value: isGreen)
+        // Камера сама держит экран включённым: свой датчик будим, когда она уже закрылась.
+        .fullScreenCover(isPresented: $looking, onDismiss: { model.setActive(true) }) { LevelCameraView() }
+        .onChange(of: looking) { _, on in if on { model.setActive(false) } }
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
@@ -144,6 +156,7 @@ struct LevelView: View {
     private func modes(row: Bool) -> some View {
         HStack(spacing: 2) {
             ForEach(LevelMode.allCases, id: \.self) { mode in modeButton(mode, row: row) }
+            if CameraStage.isSupported || model.isDemo { cameraButton(row: row) }
         }
         .padding(5)
         .frame(maxWidth: 620)
@@ -177,6 +190,24 @@ struct LevelView: View {
         .accessibilityValue(Text(verbatim: locked ? "Закреплён".tr : ""))
         .accessibilityHint(Text(locked ? "Коснитесь, чтобы режим снова выбирался сам" : "Коснитесь, чтобы закрепить режим"))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Полка уже висит, до неё не дотянуться: наклон покажет камера.
+    private func cameraButton(row: Bool) -> some View {
+        let layout = row ? AnyLayout(HStackLayout(spacing: 7)) : AnyLayout(VStackLayout(spacing: 2))
+        return Button { Haptics.tap(); looking = true } label: {
+            layout {
+                Image(systemName: "camera.viewfinder").font(.system(size: 18, weight: .semibold)).frame(height: 22).accessibilityHidden(true)
+                Text("Камерой").font((row ? Font.subheadline : Font.footnote).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(Theme.onBar)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: row ? 44 : 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Уровень камерой"))
+        .accessibilityHint(Text("Наведите на полку — покажет, какой край поднять"))
     }
 
     private var soundButton: some View {

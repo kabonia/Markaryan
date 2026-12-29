@@ -1392,9 +1392,15 @@ import os
             return .made(Made(outcome: result, did: .shown, undo: result.undoable ? .studio : nil, name: result.title))
         case .calculator(let kind, let values):
             guard let calc = CalculationKind(rawValue: kind) else { return .failed("Такого калькулятора нет".tr) }
+            let named = values.mapValues(Self.number)
+            // Он уже открыт: меняем размер в нём, остальные остаются — и сразу новый ответ.
+            if CalculatorView.open == calc, !values.isEmpty, let outcome = await recount(calc, values) {
+                return .made(Made(outcome: outcome, did: .shown))
+            }
+            let answer = CalculatorVoice.answer(calc, named: named)
             send(.opening(AppGuide.opening("Калькуляторы") { $0.tr }))
-            bus.presentCalculator(calc, values: values.mapValues(Self.number))
-            return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: .shown))
+            bus.presentCalculator(calc, values: CalculatorVoice.inputs(calc, named))
+            return .made(Made(outcome: AssistantOutcome(title: answer ?? done ?? "", detail: nil, ok: true, undoable: false), did: .shown))
         case .contact(let role, let trade, let message):
             return reach(NikaReach(name: nil, role: role, trade: trade, message: message, text: nil))
         case .stores:
@@ -1775,6 +1781,16 @@ import os
         text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
     }
 
+    /// Новые размеры — в открытый калькулятор; ответ — последним.
+    private func recount(_ kind: CalculationKind, _ values: [String: Double]) async -> AssistantOutcome? {
+        var last: AssistantOutcome?
+        for field in kind.fields {
+            guard let value = values[field.id] else { continue }
+            last = await AssistantScreens.shared.perform(AssistantAction("calc.set", args: ["field": .string(field.id), "value": .number(value)]))
+        }
+        return last?.ok == true ? last : nil
+    }
+
     private func context() -> AssistantContext {
         let plans = store?.floorPlans.map(\.name) ?? []
         let objects = store?.listedObjects.map(\.displayName) ?? []
@@ -1784,6 +1800,7 @@ import os
                                        english: !AppLanguage.isRussian,
                                        features: AppGuide.names(whole: store?.objectKind.wholeTitle) { $0.tr })
         context.imperial = Units.imperial
+        context.calculator = CalculatorView.open?.rawValue
         context.deeds = true
         context.said = journalSaid
         context.assistantName = AssistantMemory.shared.name

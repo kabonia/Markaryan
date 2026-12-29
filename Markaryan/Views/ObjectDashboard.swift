@@ -146,6 +146,11 @@ enum ObjectDashboard {
     /// Запуск уже идёт (ждём разрешений): второе касание микрофона не ставит второй отвод звука — с ним приложение падало.
     private var starting = false
 
+    /// Микрофон и речь уже разрешены: диктовку можно начать самим, не вызывая системных вопросов.
+    static var allowed: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
+    }
+
     func start() async {
         guard !listening, !starting else { return }
         #if DEBUG

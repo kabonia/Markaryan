@@ -210,6 +210,7 @@ struct RoomTimeView: View {
     /// Ролик: снимки сменяются сами от первого до последнего.
     @State private var playing = false
     @State private var lens = false
+    @State private var twoPhotos = false
     /// Весь ролик — секунд десять, но не дольше трёх на снимок.
     private static let film = 10.0
 
@@ -254,7 +255,19 @@ struct RoomTimeView: View {
         .background { Theme.background.ignoresSafeArea() }
         .task(id: playing) { await play(shots.count) }
         .fullScreenCover(isPresented: $lens) {
-            if let pair = store.wallLens(plan.id) { RoomWallLens(room: plan.name.tr, opened: pair.open, now: pair.now) }
+            let opened = store.openWallPhotos(plan.id), pair = store.wallLens(plan.id)
+            // Стоим у стены — лупа прямо на ней; два снимка — если камеры нет или смотрят издалека.
+            if CameraStage.isSupported, !twoPhotos, !opened.isEmpty { WallLensLive(photos: opened, pair: pair == nil ? nil : { reopen() }) }
+            else if let pair { RoomWallLens(room: plan.name.tr, opened: pair.open, now: pair.now) }
+        }
+    }
+
+    /// Лупу на стене закрыли ради двух снимков: их окно — когда уйдёт первое.
+    private func reopen() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            twoPhotos = true
+            lens = true
         }
     }
 
@@ -320,8 +333,8 @@ struct RoomTimeView: View {
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if shots.count > 1 {
                 MaketButtonRow {
-                    if store.wallLens(plan.id) != nil {
-                        MaketButton(title: "Заглянуть в стену", icon: "magnifyingglass", primary: false, fill: true) { playing = false; lens = true }
+                    if store.wallLens(plan.id) != nil || (CameraStage.isSupported && !store.openWallPhotos(plan.id).isEmpty) {
+                        MaketButton(title: "Заглянуть в стену", icon: "magnifyingglass", primary: false, fill: true) { playing = false; twoPhotos = false; lens = true }
                     }
                     MaketButton(title: playing ? "Стоп" : "Ролик", icon: playing ? "stop.fill" : "play.fill", primary: false, fill: true) { playing.toggle() }
                 }

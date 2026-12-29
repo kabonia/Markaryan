@@ -148,6 +148,42 @@ extension ImportedModels {
 
 /// Своя модель — в комнату: в её дизайн, в настоящем размере и на свободное место.
 @MainActor enum ModelToRoom {
+    /// Снятая вещь — в «Мои модели», чтобы её можно было ставить: размеры настоящие, спрашивать нечего. Второй раз — та же модель.
+    static func adopt(_ item: PhotoScanItem, title: String) async throws -> ImportedModels.Meta {
+        let note = PhotoScanStore.folder(item.id).appendingPathComponent("room.txt"), model = PhotoScanStore.model(item.id)
+        if let key = try? String(contentsOf: note, encoding: .utf8), let ready = ImportedModels.meta(key), changed(note) > changed(model) { return ready }
+        // В свою папку: рядом с моделью лежат сотни кадров съёмки, комнате они не нужны.
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("room-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let copy = temp.appendingPathComponent("model.usdz")
+        try FileManager.default.copyItem(at: model, to: copy)
+        let loaded = try await Task.detached(priority: .userInitiated) { () throws -> HouseBuildBox<SCNScene> in
+            let scene = try ImportedModels.load(copy)
+            SCNTransaction.flush()
+            return HouseBuildBox(value: scene)
+        }.value
+        let made = ImportedModels.normalized(loaded.value, unit: 1, tilt: 0, turn: 0)
+        let meta = try ImportedModels.store(from: copy, name: title.tr, unit: 1, tilt: 0, turn: 0, mount: .floor, preview: made.node, size: made.size)
+        try? meta.key.write(to: note, atomically: true, encoding: .utf8)
+        return meta
+    }
+
+    private static func changed(_ url: URL) -> Date {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+    }
+
+    /// Встанет ли вещь в комнату: nil — встанет, иначе — что мешает.
+    static func trouble(_ meta: ImportedModels.Meta, in plan: FloorPlan) -> String? {
+        guard meta.mount == .floor else { return nil }
+        let piece = DesignFurniture(name: meta.name, kind: meta.mount.kind, x: 0, y: 0, width: meta.width, depth: meta.depth, rotation: 0, height: meta.height)
+        if plan.ceilingHeight > 1.5, meta.height > plan.ceilingHeight { return "Выше потолка".tr }
+        let own = plan.chosenProposal?.furniture ?? ProStudioController.scannedFurniture(plan)
+        let all = own + [FurnitureEditor.placeNew(piece, plan: plan, furniture: own)]
+        guard LayoutCheck.issues(plan: plan, furniture: all).contains(where: { $0.items.contains(all.count - 1) }) else { return nil }
+        return "Свободного места нет — придётся что‑то сдвинуть".tr
+    }
+
     /// false — комнаты больше нет.
     static func place(_ meta: ImportedModels.Meta, in planID: UUID, store: AppStore) -> Bool {
         guard var plan = store.floorPlans.first(where: { $0.id == planID }) else { return false }
@@ -182,6 +218,8 @@ private struct ModelRoomPicker: View {
     let meta: ImportedModels.Meta
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    /// Комната → что мешает; пустая строка — встанет.
+    @State private var fits: [UUID: String] = [:]
 
     var body: some View {
         NavigationStack {
@@ -192,7 +230,7 @@ private struct ModelRoomPicker: View {
                     } else {
                         MaketActionGroup {
                             ForEach(store.floorPlans) { plan in
-                                MaketActionRow(symbol: "square.split.bottomrightquarter", title: plan.name.tr, detail: Units.area(plan.area), separator: plan.id != store.floorPlans.last?.id, clip: "apartment") {
+                                MaketActionRow(symbol: "square.split.bottomrightquarter", title: plan.name.tr, detail: detail(plan), separator: plan.id != store.floorPlans.last?.id, clip: "apartment") {
                                     if ModelToRoom.place(meta, in: plan.id, store: store) { Haptics.success(); go(.studioRoom(plan.id)) }
                                 }
                             }
@@ -206,6 +244,17 @@ private struct ModelRoomPicker: View {
             .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.medium, .large])
+        .task {
+            for plan in store.floorPlans {
+                fits[plan.id] = ModelToRoom.trouble(meta, in: plan) ?? ""
+                await Task.yield()
+            }
+        }
+    }
+
+    private func detail(_ plan: FloorPlan) -> String {
+        guard let trouble = fits[plan.id] else { return Units.area(plan.area) }
+        return Units.area(plan.area) + " · " + (trouble.isEmpty ? "встанет".tr : trouble)
     }
 
     /// Навигатор сам закроет этот лист и откроет студию, когда он уйдёт.
@@ -783,6 +832,9 @@ struct PhotoCaptureView: View {
     @EnvironmentObject private var store: AppStore
     @StateObject private var model: PhotoCaptureModel
     @StateObject private var buzz = ScanBuzz()
+    @StateObject private var orbit = OrbitTrail()
+    /// «Ещё круг»: сколько раз попросили — после каждого кольцо начинается заново.
+    @State private var rounds = 0
     @State private var confirmClose = false
     /// Крестик во время съёмки, когда кадры уже есть.
     @State private var confirmDiscard = false
@@ -831,6 +883,7 @@ struct PhotoCaptureView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: feedback(s.feedback))
                 .onChange(of: feedback(s.feedback)) { _, tip in if let tip { buzz.feel(tip, warning: true) } }
                 .onChange(of: s.userCompletedScanPass) { _, whole in if whole { buzz.feel("круг", warning: false, done: true) } }
+                .onChange(of: s.state == .capturing, initial: true) { _, on in if on, !model.area { orbit.start() } else { orbit.stop() } }
             }
             switch model.phase {
             case .processing(let f): processing(f)
@@ -874,7 +927,12 @@ struct PhotoCaptureView: View {
                 if case .capture = model.phase { model.rebuild() }
             } else if model.session == nil, case .capture = model.phase { model.start() }
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; orbit.stop() }
+    }
+
+    /// Вещь обошли кругом и кадров хватает: собирать можно без вопросов.
+    private func isClosed(_ s: ObjectCaptureSession) -> Bool {
+        !model.area && !s.isPaused && s.numberOfShotsTaken >= 20 && (s.userCompletedScanPass || orbit.trail.isClosed)
     }
 
     /// Камера на экране (а не светлая сборка или ошибка) — элементы управления на тёмном стекле.
@@ -907,7 +965,12 @@ struct PhotoCaptureView: View {
             case .detecting:
                 Text("Подгоните рамку под предмет — потяните за края.").modifier(CaptureHint())
                 captureButton("Начать скан предмета") { s.startCapturing() }
+            case .capturing where isClosed(s):
+                RingClosedCard(again: { orbit.reset(); rounds += 1; s.beginNewScanPass() }, build: { if s.state == .capturing { s.finish() } }).id(rounds)
             case .capturing:
+                if !model.area {
+                    TrailRing(trail: orbit.trail, size: 96).padding(10).background(Theme.darkGlass, in: Circle())
+                }
                 Group {
                     if s.isPaused { Text("Пауза. Продолжите с уже снятого места, чтобы кадры перекрывались.") }
                     else if s.userCompletedScanPass { Text("Круг пройден. Ещё круг выше или ниже — модель будет точнее.") }
@@ -1045,6 +1108,9 @@ private struct CaptureHint: ViewModifier {
     private let overlay = SCNNode()
     private(set) var vertices: [P3] = []
     private(set) var triangles: [(Int, Int, Int)] = []
+    /// Рамка вокруг вещи: длина, ширина и высота.
+    private(set) var box: ItemBox?
+    private var sizes: SCNNode?
     @Published var points: [P3] = []
     @Published var heap: MeshMeasure.Heap?
     @Published var heapMissed = false
@@ -1076,6 +1142,8 @@ private struct CaptureHint: ViewModifier {
                 }
             }
             (vertices, triangles) = Self.geometry(of: root)
+            box = ItemBox(vertices)
+            sizes = nil
             overlay.name = "overlay"
             root.addChildNode(overlay)
         }
@@ -1121,6 +1189,28 @@ private struct CaptureHint: ViewModifier {
             }
         }
         return (verts, tris)
+    }
+
+    /// Рамка с размерами: на виду, пока модель смотрят; мерить и считать она мешала бы.
+    func showFrame(_ on: Bool) {
+        if on, sizes == nil, let box, let root = scene?.rootNode {
+            let made = ItemFrame.node(box)
+            root.addChildNode(made)
+            sizes = made
+        }
+        sizes?.isHidden = !on
+    }
+
+    /// Картинка модели без рамки — в ссылку, магазину и ИИ.
+    func clean() -> UIImage? {
+        let shown = sizes.map { !$0.isHidden } ?? false
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        sizes?.isHidden = true
+        SCNTransaction.commit()
+        SCNTransaction.flush()
+        defer { if shown { sizes?.isHidden = false } }
+        return view?.snapshot()
     }
 
     // Замер: точки и отрезки.
@@ -1262,6 +1352,11 @@ struct PhotoModelView: View {
     let item: PhotoScanItem
     var onChange: () -> Void
     @StateObject private var controller: PhotoModelController
+    /// Похожие вещи: снимок делаем в момент нажатия.
+    @State private var similar: SimilarShot?
+    private struct SimilarShot: Identifiable, Hashable { let id = UUID(); let image: UIImage? }
+    @State private var adopting = false
+    @State private var pileBill = PileBill()
     @State private var tool: Tool
     private let demoTap: P3?
     @State private var arURL: URL?
@@ -1332,7 +1427,8 @@ struct PhotoModelView: View {
                     PillSegment("Замер", value: Tool.measure, icon: "ruler"),
                     PillSegment("Объём", value: Tool.volume, icon: "cube.transparent")
                 ], style: .neutral)
-                .onChange(of: tool) { _, _ in controller.clear() }
+                .onChange(of: tool, initial: true) { _, now in controller.clear(); controller.showFrame(now == .look && !item.area) }
+                .onChange(of: controller.revision) { _, _ in controller.showFrame(tool == .look && !item.area) }
                 toolCard.animation(.spring(response: 0.35, dampingFraction: 0.85), value: controller.points.count)
                 actions
                 if styling { AIWaitCard(.render, stage: "Рисуем…", place: .here) }
@@ -1389,6 +1485,7 @@ struct PhotoModelView: View {
             }
         }
         .sheet(item: $placing) { ModelRoomPicker(meta: $0) }
+        .navigationDestination(item: $similar) { SimilarGoodsView(id: item.id, title: title, box: controller.box, picture: $0.image) }
         .fullScreenCover(isPresented: $rebuilding) {
             PhotoCaptureView(rebuild: item) { _ in
                 controller.reload(url: PhotoScanStore.model(item.id))
@@ -1415,6 +1512,7 @@ struct PhotoModelView: View {
     @ViewBuilder private var toolCard: some View {
         switch tool {
         case .look:
+            if isThing, let box = controller.box { ItemSizeRow(box: box) }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Крутите одним пальцем, приближайте двумя.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("«Замер» — касайтесь точек на модели. «Объём» — коснитесь кучи: границу найдём сами.").font(.subheadline).foregroundStyle(Theme.muted)
@@ -1424,7 +1522,22 @@ struct PhotoModelView: View {
             measureCard
         case .volume:
             volumeCard
-            if controller.heap != nil { PileHaul(volume: hauled, loosened: controller.pit) }
+            if let heap = controller.heap {
+                PileHaul(volume: hauled, loosened: controller.pit)
+                if !controller.pit { bill(heap) }
+            }
+        }
+    }
+
+    /// Сверка с накладной по снятой модели: кубы — с самой точной съёмки.
+    @ViewBuilder private func bill(_ heap: MeshMeasure.Heap) -> some View {
+        let material = PileMaterial.at(materialIndex), tolerance = PileCount.cameraTolerance
+        PileBillCard(bill: $pileBill, counted: heap.volume, tolerance: tolerance, material: material)
+        if let gap = pileBill.shortage(counted: heap.volume, tolerance: tolerance) {
+            ShareLink(item: pileBill.letter(gap, material: material, counted: heap.volume, byCamera: true)) {
+                MaketButtonFace(title: "Написать продавцу", icon: "paperplane", kind: .primary)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
         }
     }
 
@@ -1556,13 +1669,25 @@ struct PhotoModelView: View {
     /// Есть исходник до правки руками — можно вернуть модель, какой она была.
     private var hasOriginal: Bool { FileManager.default.fileExists(atPath: PhotoScanStore.original(item.id).path) }
 
+    /// Мебель, техника, деталь: её ставят в комнату и ищут похожую. Двор и кучу — отправляют.
+    private var isThing: Bool { !item.area && tool != .volume && controller.heap == nil }
+
     /// На виду — три дела; остальное строками в «Ещё».
     private var actions: some View {
         VStack(spacing: 10) {
-            PrimaryButton(title: "Отправить ссылку", icon: "link") { shareLink() }
-            HStack(spacing: 10) {
-                MaketButton(title: "Примерить у себя", icon: nil, primary: false, fill: true) { arURL = PhotoScanStore.model(item.id) }
-                MaketButton(title: "Править", icon: nil, primary: false, fill: true) { editing = true }
+            if isThing {
+                PrimaryButton(title: adopting ? "Готовим модель…" : "Поставить в комнату", icon: "square.and.arrow.down.on.square") { adopt() }.disabled(adopting)
+                HStack(spacing: 10) {
+                    MaketButton(title: "Найти похожие", icon: nil, primary: false, fill: true) { similar = SimilarShot(image: controller.clean()) }
+                    MaketButton(title: "Примерить у себя", icon: nil, primary: false, fill: true) { arURL = PhotoScanStore.model(item.id) }
+                }
+                MaketButton(title: "Отправить ссылку", icon: "link", primary: false, fill: true) { shareLink() }
+            } else {
+                PrimaryButton(title: "Отправить ссылку", icon: "link") { shareLink() }
+                HStack(spacing: 10) {
+                    MaketButton(title: "Примерить у себя", icon: nil, primary: false, fill: true) { arURL = PhotoScanStore.model(item.id) }
+                    MaketButton(title: "Править", icon: nil, primary: false, fill: true) { editing = true }
+                }
             }
             Text("По ссылке модель откроется на любом телефоне без приложения, 30 дней.")
                 .font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -1573,7 +1698,11 @@ struct PhotoModelView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Ещё")
             MaketActionGroup {
-                MaketActionRow(symbol: "square.and.arrow.down.on.square", title: "Поставить в комнату", detail: "в настоящем размере", separator: true, clip: "studio") { toRoom = ModelImportDraft(url: PhotoScanStore.model(item.id)) }
+                if isThing {
+                    MaketActionRow(symbol: "eraser", title: "Править", detail: "стереть лишнее вокруг", separator: true) { editing = true }
+                } else {
+                    MaketActionRow(symbol: "square.and.arrow.down.on.square", title: "Поставить в комнату", detail: "в настоящем размере", separator: true, clip: "studio") { toRoom = ModelImportDraft(url: PhotoScanStore.model(item.id)) }
+                }
                 Menu { formats } label: {
                     MaketActionRowLabel(symbol: "doc", title: preparing ? "Готовим файл…" : "Отправить файлом", detail: "для SketchUp, печати, сайтов", separator: true, clip: "send")
                 }
@@ -1600,6 +1729,17 @@ struct PhotoModelView: View {
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("Собрать модель заново по ним будет нельзя. Сама модель останется.")
+        }
+    }
+
+    /// Два шага: «Поставить в комнату» → комната. Размеры у снятой вещи настоящие, спрашивать про них нечего.
+    private func adopt() {
+        guard !adopting else { return }
+        adopting = true
+        note = nil
+        Task {
+            defer { adopting = false }
+            do { placing = try await ModelToRoom.adopt(item, title: title) } catch { note = error.localizedDescription }
         }
     }
 
@@ -1653,6 +1793,8 @@ struct PhotoModelView: View {
     }
 
     private func restyle(_ look: String) async {
+        controller.showFrame(false)
+        defer { controller.showFrame(tool == .look && !item.area) }
         guard let view = controller.view, let full = LockedShots.snapshot(view) else { return }
         styling = true; note = nil; styledTime = nil
         defer { styling = false }
@@ -1724,7 +1866,7 @@ struct PhotoModelView: View {
     /// Ссылка на модель: вертится в любом браузере; ход отправки, повтор и «Отправить» — в окне ModelLinkSheet.
     private func shareLink() {
         note = nil
-        linkGoods = ModelGoods(title: title, kind: item.area ? .house : .item, model: PhotoScanStore.model(item.id), poster: controller.view?.snapshot())
+        linkGoods = ModelGoods(title: title, kind: item.area ? .house : .item, model: PhotoScanStore.model(item.id), poster: controller.clean())
     }
 
     /// Вернуть модель до правки руками.
@@ -1786,6 +1928,42 @@ extension PhotoScanStore {
         g.materials = [s, m]
         let scene = SCNScene()
         scene.rootNode.addChildNode(SCNNode(geometry: g))
+        _ = scene.write(to: model(id), options: nil, delegate: nil, progressHandler: nil)
+        save(item)
+        return item
+    }
+
+    /// Кресло из брусков: сиденье, спинка, подлокотники — 78 × 82 × 74 см.
+    static let chairParts: [(size: SIMD3<Double>, at: SIMD3<Double>)] = [
+        (SIMD3(0.78, 0.30, 0.82), SIMD3(0, 0.27, 0)), (SIMD3(0.78, 0.44, 0.16), SIMD3(0, 0.52, -0.33)),
+        (SIMD3(0.12, 0.20, 0.82), SIMD3(-0.33, 0.52, 0)), (SIMD3(0.12, 0.20, 0.82), SIMD3(0.33, 0.52, 0)), (SIMD3(0.70, 0.12, 0.74), SIMD3(0, 0.06, 0)),
+    ]
+    static var chair: [P3] {
+        chairParts.flatMap { part in
+            [-0.5, 0.5].flatMap { x in [-0.5, 0.5].flatMap { y in [-0.5, 0.5].map { z in P3(x: part.at.x + part.size.x * x, y: part.at.y + part.size.y * y, z: part.at.z + part.size.z * z) } } }
+        }
+    }
+
+    /// Демо для снимков экрана: кресло с рамкой и похожие вещи.
+    static func sampleItem() -> PhotoScanItem {
+        let id = UUID(uuidString: "00000000-0000-0000-0000-00000000D3D1")!
+        let item = PhotoScanItem(id: id, title: "Кресло", area: false, createdAt: Date())
+        SimilarNote(name: "Кресло мягкое, серое", goods: [
+            SimilarGood(title: "Кресло Осло, серый велюр", url: "https://hoff.ru/", price: 21_990, shop: "Hoff", width: 80, depth: 82, height: 76),
+            SimilarGood(title: "Кресло Норд", url: "https://www.divan.ru/", price: 18_400, shop: "Divan.ru", width: 76, depth: 80, height: 82),
+            SimilarGood(title: "Кресло для отдыха", url: "https://www.ozon.ru/", price: 14_900, shop: "Ozon"),
+        ], city: "Москва").save(id)
+        guard !FileManager.default.fileExists(atPath: model(id).path) else { return item }
+        let scene = SCNScene(), cloth = SCNMaterial()
+        cloth.diffuse.contents = UIColor(red: 0.55, green: 0.57, blue: 0.60, alpha: 1)
+        cloth.roughness.contents = 0.9
+        for part in chairParts {
+            let box = SCNBox(width: CGFloat(part.size.x), height: CGFloat(part.size.y), length: CGFloat(part.size.z), chamferRadius: 0.03)
+            box.firstMaterial = cloth
+            let node = SCNNode(geometry: box)
+            node.simdPosition = SIMD3<Float>(Float(part.at.x), Float(part.at.y), Float(part.at.z))
+            scene.rootNode.addChildNode(node)
+        }
         _ = scene.write(to: model(id), options: nil, delegate: nil, progressHandler: nil)
         save(item)
         return item

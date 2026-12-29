@@ -358,6 +358,9 @@ struct ProjectPhoto: Codable, Identifiable {
     /// Когда снято: камерой — сейчас, из галереи — дата самого снимка (`PhotoDate`) или та, что назвал человек. nil — неизвестно:
     /// тогда `createdAt` — это когда добавили.
     var takenAt: Date? = nil
+    /// Провода и трубы, которые человек обвёл пальцем на фото до отделки: каждая линия — подряд x и y, доли снимка (`PhotoTrace`).
+    var cables: [[Double]]? = nil
+    var pipes: [[Double]]? = nil
 
     /// День фото: в списке, отчёте и акте.
     var date: Date { takenAt ?? createdAt }

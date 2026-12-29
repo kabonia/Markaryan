@@ -74,6 +74,8 @@ extension AppStore {
         updateWorks { book in
             for index in book.remarks.indices where book.remarks[index].roomID == room {
                 book.remarks[index].wall = book.remarks[index].wall.flatMap { walls[$0] }
+                // Стены больше нет — и точки на ней тоже.
+                if book.remarks[index].wall == nil { book.remarks[index].spot = nil }
             }
         }
     }

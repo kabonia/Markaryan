@@ -714,5 +714,19 @@ do {
     check(boxes.allSatisfy { $0.x >= 60 && $0.x <= 240 && $0.y >= 15 && $0.y <= 185 }, "все внутри картинки")
 }
 
+// Калькулятор голосом: ответ, а не «открыла калькулятор».
+ScreenText.localize = { $0 }
+ScreenText.russian = { true }
+let path = ["length": "10", "width": "1,5", "thickness": "100"]
+check(CalculatorVoice.answer(.slab, named: path) == "1,5 куба при толщине 10 см. С запасом — 1,65 куба.", "дорожка: \(CalculatorVoice.answer(.slab, named: path) ?? "нет")")
+check(CalculatorVoice.answer(.slab, values: ["length": "10", "width": "1,5", "thickness": "150", "reserve": "10"])?.hasPrefix("2,25 куба при толщине 15 см.") == true, "а если толщина пятнадцать")
+check(CalculatorVoice.answer(.slab, named: ["length": "10"]) == nil, "ширины не назвали — не выдумываем")
+check(CalculatorVoice.answer(.plaster, named: ["area": "50"])?.hasPrefix("16 мешков при толщине 10 мм.") == true, "штукатурка без чужих проёмов: \(CalculatorVoice.answer(.plaster, named: ["area": "50"]) ?? "нет")")
+check(CalculatorVoice.answer(.wallpaper, named: ["perimeter": "16"]) == nil, "обоям нужна высота")
+check([1, 2, 5, 11, 21, 22.5].map { CalculatorVoice.cubes($0) } == ["1 куб", "2 куба", "5 кубов", "11 кубов", "21 куб", "22,5 куба"], "кубы словами")
+if let bags = try? CalculationEngine.calculate(.plaster, values: ["area": "50", "openings": "0", "thickness": "10", "consumption": "0,85", "package": "30", "reserve": "10"]) {
+    check(CalculatorVoice.weight(.plaster, ["package": "30"], bags) == 480, "16 мешков по 30 кг — 480 кг: \(String(describing: CalculatorVoice.weight(.plaster, ["package": "30"], bags)))")
+}
+
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")
