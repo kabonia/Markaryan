@@ -189,6 +189,12 @@ enum AppGuide {
     private static let design: [Place] = [
         p("studio", .objects, "3D‑студия", "3D studio", "", "кнопка «Открыть в 3D»: мебель, стены и отделка",
           "студия, редактор, редактор комнаты, studio, 3d editor", studioWord: true),
+        p("liveHouse", .objects, "Дом вживую", "Live house", "", "фасад и погода",
+          "живая студия, дом в 3д, дом зимой, дом осенью, live house, house in seasons", studioWord: true),
+        p("buildWords", .objects, "Построить словами", "Build by words", "", "баня, беседка, бассейн",
+          "построить баню, поставить беседку, построить постройку, build a sauna, build by words", studioWord: true),
+        p("wallLens", .objects, "Что внутри стены", "Inside the wall", "", "лупа по фото",
+          "заглянуть в стену, лупа, что в стене, look inside the wall, inside the wall"),
         p("xray", .objects, "Рентген дома", "House X‑ray", "", "провода и трубы сквозь стены",
           "рентген, прозрачный дом, провода в стенах, трубы в стенах, покажи рентген, x ray, xray, house x ray, see through walls", studioWord: true),
         p("yardScan", .objects, "Снять двор", "Scan the yard", "", "обойти участок вдоль забора",
@@ -667,7 +673,7 @@ extension AppGuide {
         "importRoom": .importRoom, "area": .area, "bubbleLevel": .bubbleLevel, "pile": .pile, "files": .files, "documents": .documents, "contracts": .contracts, "passport": .passport, "wallSticker": .wallSticker, "houseYard": .houseYard, "diary": .diary,
         "send": .send, "cad": .cad, "newObject": .newObject, "joinByCode": .joinByCode, "archive": .archive, "morning": .morning, "handsFree": .handsFree, "example": .example, "allFunctions": .allFunctions,
         // Дизайн
-        "xray": .xray, "yardScan": .yardScan, "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "drawings": .drawings,
+        "liveHouse": .liveHouse, "buildWords": .buildWords, "wallLens": .wallLens, "xray": .xray, "yardScan": .yardScan, "pictures": .pictures, "furniture": .furniture, "openings": .openings, "variants": .variants, "ideas": .ideas, "drawings": .drawings,
         // Деньги
         "spending": .spending, "estimate": .estimate, "payments": .payments, "comparePrices": .comparePrices, "compareShops": .compareShops, "barcode": .barcode, "stores": .stores,
         "priceSources": .priceSources, "myCalculations": .myCalculations, "priceList": .priceList, "proposal": .proposal,

@@ -486,6 +486,8 @@ extension AppTab {
 /// под именем мелко открытый объект ⌄: касание меняет его, не уходя со вкладки. Ставит шапку `.tabRoot(_:)`, настраивать нечего.
 struct MaketTabHeader: View {
     let tab: AppTab
+    /// Под шапкой сцена во весь экран: слов в ней нет, только профиль.
+    var bare = false
     @EnvironmentObject private var store: AppStore
     @AppStorage(MaketUserName.key) private var userName = ""
 
@@ -499,7 +501,7 @@ struct MaketTabHeader: View {
                         .buttonStyle(PressScaleStyle(scale: 0.98))
                         .accessibilityHint(Text("Выбрать объект"))
                 } else {
-                    words(nil)
+                    words(nil).opacity(bare ? 0 : 1).accessibilityHidden(bare)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -568,7 +570,7 @@ private struct TabRootChrome: ViewModifier {
         content
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
-                MaketTabHeader(tab: tab)
+                MaketTabHeader(tab: tab, bare: overPhoto)
                     .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 8)
                     .readableWidth()
                     .frame(maxWidth: .infinity)

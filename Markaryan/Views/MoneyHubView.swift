@@ -89,7 +89,8 @@ struct MoneyHubView: View {
         case .empty:
             TabStart(title: "Сколько будет стоить ремонт?", note: "2 минуты, бесплатно", button: "Посчитать", action: { open(.price) },
                      second: "Записать трату", also: { sheet = .ask })
-                .padding(.top, 116).padding(.bottom, 22)
+                .padding(.top, 34).padding(.bottom, 8)
+            ExampleHint(places: [.price, .quoteCheck, .scanReceipt, .payments])
         case .estimate:
             estimated
             record

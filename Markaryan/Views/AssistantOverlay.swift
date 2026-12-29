@@ -64,6 +64,8 @@ final class AssistantOverlayHost: UIHostingController<AnyView> {
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         guard var source = appTop else { return .default }
+        // «Главная» — тёмные сцены до самого верха; любое окно поверх решает само.
+        if source.presentingViewController == nil, !HeaderPhoto.shared.tabs.isEmpty { return .lightContent }
         while let child = source.childForStatusBarStyle { source = child }
         return source.preferredStatusBarStyle
     }
@@ -263,6 +265,11 @@ struct NikaPinnedRoom: View {
     }
 
     // MARK: Окна приложения
+
+    /// Под часами сменился фон («Главная»): белые они или чёрные, решают окна поверх приложения.
+    func refreshStatusBar() {
+        window?.windowScene?.windows.forEach { $0.rootViewController?.setNeedsStatusBarAppearanceUpdate() }
+    }
 
     /// Верхний экран приложения (не окна Ники).
     func appTopController() -> UIViewController? {

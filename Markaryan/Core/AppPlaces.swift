@@ -44,6 +44,8 @@ enum AppPlace: Hashable, Sendable {
     case materialsRoom(UUID), priceRoom(UUID), drawingsRoom(UUID), networksRoom(UUID)
     case room(UUID, RoomTab? = nil), wall(UUID, Int), apartment(UUID), house(String), allRooms, objectMap, repairPath, stage(Int)
     case files, file(String), documents, contracts, contract(UUID), passport, wallSticker, diary, parcel, houseYard, example, allFunctions
+    /// Готовый результат функции на примере «Дом в соснах»: ключ её места.
+    case exampleResult(String)
     /// «Смотреть все ролики»: с чего начать — id примера (`AppFunction.showcase`); страница, поэтому «Назад» из функции ведёт на тот же ролик.
     case clips(String? = nil)
     // Измерить и добавить комнату. `bubbleLevel` — «Уровень» (горизонт), `level` в «Работах» — «Ровность стен».
@@ -52,8 +54,8 @@ enum AppPlace: Hashable, Sendable {
     // Дизайн
     case designPhoto, tryFinish, facade, pictures, materials, furniture, openings, variants, ideas
     case studio, studioRoom(UUID), walk, walkRoom(UUID), movie, clientVideo, drawings, networks
-    /// Живая студия: «Рентген дома» и «Снять двор».
-    case xray, yardScan
+    /// Живая студия: дом на участке, «Построить словами», «Рентген дома» и «Снять двор». `wallLens` — «Что внутри стены».
+    case liveHouse, buildWords, xray, yardScan, wallLens
     // Деньги. `estimateNetworks` — «Что вошло» сметы, сразу «Электрика» и «Сантехника»: сюда ведёт «В смету» со схемы.
     case spending, estimate, estimateNetworks, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
     case shopping, compareShops, barcode, stores, receipts, scanReceipt, payments, payment(UUID)
@@ -90,7 +92,7 @@ extension AppPlace {
         case .tab(let tab): return (tab, .tab)
         // Во весь экран: камера и 3D (обложки уже висят на RootView)
         case .scanRoom, .outlineFloor, .houseOutside, .ruler, .area, .process: return (.home, .cover)
-        case .studio, .studioRoom, .walk, .walkRoom, .xray, .yardScan: return (.objects, .cover)
+        case .studio, .studioRoom, .walk, .walkRoom, .liveHouse, .buildWords, .xray, .yardScan: return (.objects, .cover)
         // Окна
         case .inbox, .offline, .objects, .objectCard, .library, .archive, .trash, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
             return (.home, .window)
@@ -98,7 +100,7 @@ extension AppPlace {
              .myFiles, .siri, .privacy, .aiConsent, .about, .space, .nikaHome, .nikaLog: return (.home, .window)
         case .newRemark: return (.works, .window)
         // Страницы. Начатое — над «Объектами», примерить и попробовать — над «Главной».
-        case .pictures, .materials, .furniture, .openings, .variants, .movie, .clientVideo, .drawings, .networks: return (.objects, .page)
+        case .pictures, .materials, .furniture, .openings, .variants, .movie, .clientVideo, .drawings, .networks, .wallLens: return (.objects, .page)
         case .spending, .estimate, .estimateNetworks, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
              .shopping, .compareShops, .barcode, .stores, .receipts, .scanReceipt, .payments, .payment, .warranties, .contributions, .calculators, .calculator, .myCalculations,
              .calculation, .countPhoto, .priceSources, .priceList, .proposal: return (.money, .page)
@@ -107,7 +109,7 @@ extension AppPlace {
         case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom, .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage,
              .files, .file, .documents, .contracts, .contract, .passport, .wallSticker, .diary, .parcel, .houseYard, .houseFromRooms, .object, .roomDesign, .designPrice,
              .roomMaterials, .wholeFlat: return (.objects, .page)
-        case .designPhoto, .tryFinish, .facade, .ideas, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos, .readyRoom,
+        case .designPhoto, .tryFinish, .facade, .ideas, .example, .exampleResult, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos, .readyRoom,
              .importRoom, .bubbleLevel, .item3D, .pile, .cameraAccess, .nika, .morning, .handsFree, .feature: return (.home, .page)
         }
     }

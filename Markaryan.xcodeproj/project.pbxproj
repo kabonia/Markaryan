@@ -118,6 +118,7 @@
 		C34E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C44E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg */; };
 		C3347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg */; };
 		C3497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C4497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 */; };
+		C1C033987749D132DFC68DD3 /* Markaryan/DemoRenders/live-room.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C2C033987749D132DFC68DD3 /* Markaryan/DemoRenders/live-room.mp4 */; };
 		C30CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */; };
 		C31F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */; };
 		C300BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C400BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg */; };
@@ -135,6 +136,21 @@
 		C39481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */; };
 		C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */; };
 		C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */; };
+		C17C5CC05C82D98DDDA2A204 /* Markaryan/DemoRenders/live-xray.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C27C5CC05C82D98DDDA2A204 /* Markaryan/DemoRenders/live-xray.jpg */; };
+		C1D423B7B221F842548E45F6 /* Markaryan/DemoRenders/live-winter.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2D423B7B221F842548E45F6 /* Markaryan/DemoRenders/live-winter.jpg */; };
+		C1AE7E2B7D090BB585349D89 /* Markaryan/DemoRenders/live-water.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2AE7E2B7D090BB585349D89 /* Markaryan/DemoRenders/live-water.jpg */; };
+		C1607F2845342E5683B7ABAA /* Markaryan/DemoRenders/live-wall.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2607F2845342E5683B7ABAA /* Markaryan/DemoRenders/live-wall.jpg */; };
+		C17A7F2D1AF0187A944E3B6F /* Markaryan/DemoRenders/live-wall-done.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C27A7F2D1AF0187A944E3B6F /* Markaryan/DemoRenders/live-wall-done.jpg */; };
+		C125EBC6646CD7AE337CA4E7 /* Markaryan/DemoRenders/live-scan.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C225EBC6646CD7AE337CA4E7 /* Markaryan/DemoRenders/live-scan.jpg */; };
+		C1E3C72416BC24ACAC687E6B /* Markaryan/DemoRenders/live-room.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2E3C72416BC24ACAC687E6B /* Markaryan/DemoRenders/live-room.jpg */; };
+		C171663BE6E8CBD334777B66 /* Markaryan/DemoRenders/live-rain.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C271663BE6E8CBD334777B66 /* Markaryan/DemoRenders/live-rain.jpg */; };
+		C1B7AF1C384C0401B47F25E9 /* Markaryan/DemoRenders/live-power.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2B7AF1C384C0401B47F25E9 /* Markaryan/DemoRenders/live-power.jpg */; };
+		C1F86874B54C5B11C74CF8E6 /* Markaryan/DemoRenders/live-play.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2F86874B54C5B11C74CF8E6 /* Markaryan/DemoRenders/live-play.jpg */; };
+		C1C00B94973094C7B063AA39 /* Markaryan/DemoRenders/live-home.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2C00B94973094C7B063AA39 /* Markaryan/DemoRenders/live-home.jpg */; };
+		C1CF8A54C312E638F009B32A /* Markaryan/DemoRenders/live-gazebo.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2CF8A54C312E638F009B32A /* Markaryan/DemoRenders/live-gazebo.jpg */; };
+		C121FBED87DB68576736D945 /* Markaryan/DemoRenders/live-before.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C221FBED87DB68576736D945 /* Markaryan/DemoRenders/live-before.jpg */; };
+		C10B404B572A11ADD221CA6D /* Markaryan/DemoRenders/live-bath.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C20B404B572A11ADD221CA6D /* Markaryan/DemoRenders/live-bath.jpg */; };
+		C18FA286CFF4A085A203AA8A /* Markaryan/DemoRenders/live-autumn.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C28FA286CFF4A085A203AA8A /* Markaryan/DemoRenders/live-autumn.jpg */; };
 		B72EB39EA365C7BD28A1E8C4 /* Markaryan/DemoRenders/howto.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */; };
 		8DEB4A22BEC2CEA8B0F49932 /* Markaryan/DemoRenders/tile-scan.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 75821262552A9DD4AFCA9B2A /* Markaryan/DemoRenders/tile-scan.mp4 */; };
 		4D485184BE7F06D8846F8E8C /* Markaryan/DemoRenders/tile-plan.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 054BEBB6D9289E5BEAA55DFB /* Markaryan/DemoRenders/tile-plan.mp4 */; };
@@ -593,6 +609,11 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C194A636529E6E5701538D4E /* Markaryan/Views/ExampleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C294A636529E6E5701538D4E /* Markaryan/Views/ExampleView.swift */; };
+		C172E53E4DD9934580B98897 /* Markaryan/Views/WallLensPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C272E53E4DD9934580B98897 /* Markaryan/Views/WallLensPlace.swift */; };
+		C12112009CB68CDCC1A932EC /* Markaryan/Views/HomeStories.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22112009CB68CDCC1A932EC /* Markaryan/Views/HomeStories.swift */; };
+		C14CEAC6FE20AB4129F9AB73 /* Markaryan/Core/ExampleHouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24CEAC6FE20AB4129F9AB73 /* Markaryan/Core/ExampleHouse.swift */; };
+		C1E2BFD82E2DE35E6D3F2424 /* Markaryan/Core/LiveCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E2BFD82E2DE35E6D3F2424 /* Markaryan/Core/LiveCatalog.swift */; };
 		C15A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */; };
 		C17798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */; };
 		C1A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */; };
@@ -1459,6 +1480,11 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C294A636529E6E5701538D4E /* Markaryan/Views/ExampleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ExampleView.swift; sourceTree = "<group>"; };
+		C272E53E4DD9934580B98897 /* Markaryan/Views/WallLensPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WallLensPlace.swift; sourceTree = "<group>"; };
+		C22112009CB68CDCC1A932EC /* Markaryan/Views/HomeStories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeStories.swift; sourceTree = "<group>"; };
+		C24CEAC6FE20AB4129F9AB73 /* Markaryan/Core/ExampleHouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ExampleHouse.swift; sourceTree = "<group>"; };
+		C2E2BFD82E2DE35E6D3F2424 /* Markaryan/Core/LiveCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveCatalog.swift; sourceTree = "<group>"; };
 		C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/YardScanView.swift; sourceTree = "<group>"; };
 		C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveHouseView.swift; sourceTree = "<group>"; };
 		C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveHouse.swift; sourceTree = "<group>"; };
@@ -1898,6 +1924,7 @@
 		C44E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-concrete.jpg; sourceTree = "<group>"; };
 		C4347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/texture-aged.jpg; sourceTree = "<group>"; };
 		C4497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house.mp4; sourceTree = "<group>"; };
+		C2C033987749D132DFC68DD3 /* Markaryan/DemoRenders/live-room.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-room.mp4; sourceTree = "<group>"; };
 		C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-walnut.jpg; sourceTree = "<group>"; };
 		C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-tile-white.jpg; sourceTree = "<group>"; };
 		C400BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/FinishSwatches/floor-tile-checker.jpg; sourceTree = "<group>"; };
@@ -1915,6 +1942,21 @@
 		C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-walk.mp4; sourceTree = "<group>"; };
 		C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-2.jpg; sourceTree = "<group>"; };
 		C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-1.jpg; sourceTree = "<group>"; };
+		C27C5CC05C82D98DDDA2A204 /* Markaryan/DemoRenders/live-xray.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-xray.jpg; sourceTree = "<group>"; };
+		C2D423B7B221F842548E45F6 /* Markaryan/DemoRenders/live-winter.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-winter.jpg; sourceTree = "<group>"; };
+		C2AE7E2B7D090BB585349D89 /* Markaryan/DemoRenders/live-water.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-water.jpg; sourceTree = "<group>"; };
+		C2607F2845342E5683B7ABAA /* Markaryan/DemoRenders/live-wall.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-wall.jpg; sourceTree = "<group>"; };
+		C27A7F2D1AF0187A944E3B6F /* Markaryan/DemoRenders/live-wall-done.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-wall-done.jpg; sourceTree = "<group>"; };
+		C225EBC6646CD7AE337CA4E7 /* Markaryan/DemoRenders/live-scan.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-scan.jpg; sourceTree = "<group>"; };
+		C2E3C72416BC24ACAC687E6B /* Markaryan/DemoRenders/live-room.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-room.jpg; sourceTree = "<group>"; };
+		C271663BE6E8CBD334777B66 /* Markaryan/DemoRenders/live-rain.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-rain.jpg; sourceTree = "<group>"; };
+		C2B7AF1C384C0401B47F25E9 /* Markaryan/DemoRenders/live-power.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-power.jpg; sourceTree = "<group>"; };
+		C2F86874B54C5B11C74CF8E6 /* Markaryan/DemoRenders/live-play.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-play.jpg; sourceTree = "<group>"; };
+		C2C00B94973094C7B063AA39 /* Markaryan/DemoRenders/live-home.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-home.jpg; sourceTree = "<group>"; };
+		C2CF8A54C312E638F009B32A /* Markaryan/DemoRenders/live-gazebo.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-gazebo.jpg; sourceTree = "<group>"; };
+		C221FBED87DB68576736D945 /* Markaryan/DemoRenders/live-before.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-before.jpg; sourceTree = "<group>"; };
+		C20B404B572A11ADD221CA6D /* Markaryan/DemoRenders/live-bath.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-bath.jpg; sourceTree = "<group>"; };
+		C28FA286CFF4A085A203AA8A /* Markaryan/DemoRenders/live-autumn.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/live-autumn.jpg; sourceTree = "<group>"; };
 		3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/howto.mp4; sourceTree = "<group>"; };
 		75821262552A9DD4AFCA9B2A /* Markaryan/DemoRenders/tile-scan.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-scan.mp4; sourceTree = "<group>"; };
 		054BEBB6D9289E5BEAA55DFB /* Markaryan/DemoRenders/tile-plan.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-plan.mp4; sourceTree = "<group>"; };
@@ -2432,6 +2474,11 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C294A636529E6E5701538D4E /* Markaryan/Views/ExampleView.swift */,
+				C272E53E4DD9934580B98897 /* Markaryan/Views/WallLensPlace.swift */,
+				C22112009CB68CDCC1A932EC /* Markaryan/Views/HomeStories.swift */,
+				C24CEAC6FE20AB4129F9AB73 /* Markaryan/Core/ExampleHouse.swift */,
+				C2E2BFD82E2DE35E6D3F2424 /* Markaryan/Core/LiveCatalog.swift */,
 				C25A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift */,
 				C27798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift */,
 				C2A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift */,
@@ -2933,6 +2980,7 @@
 				C44E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg */,
 				C4347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg */,
 				C4497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 */,
+				C2C033987749D132DFC68DD3 /* Markaryan/DemoRenders/live-room.mp4 */,
 				C40CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg */,
 				C41F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg */,
 				C400BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg */,
@@ -2950,6 +2998,21 @@
 				C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */,
 				C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */,
 				C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */,
+				C27C5CC05C82D98DDDA2A204 /* Markaryan/DemoRenders/live-xray.jpg */,
+				C2D423B7B221F842548E45F6 /* Markaryan/DemoRenders/live-winter.jpg */,
+				C2AE7E2B7D090BB585349D89 /* Markaryan/DemoRenders/live-water.jpg */,
+				C2607F2845342E5683B7ABAA /* Markaryan/DemoRenders/live-wall.jpg */,
+				C27A7F2D1AF0187A944E3B6F /* Markaryan/DemoRenders/live-wall-done.jpg */,
+				C225EBC6646CD7AE337CA4E7 /* Markaryan/DemoRenders/live-scan.jpg */,
+				C2E3C72416BC24ACAC687E6B /* Markaryan/DemoRenders/live-room.jpg */,
+				C271663BE6E8CBD334777B66 /* Markaryan/DemoRenders/live-rain.jpg */,
+				C2B7AF1C384C0401B47F25E9 /* Markaryan/DemoRenders/live-power.jpg */,
+				C2F86874B54C5B11C74CF8E6 /* Markaryan/DemoRenders/live-play.jpg */,
+				C2C00B94973094C7B063AA39 /* Markaryan/DemoRenders/live-home.jpg */,
+				C2CF8A54C312E638F009B32A /* Markaryan/DemoRenders/live-gazebo.jpg */,
+				C221FBED87DB68576736D945 /* Markaryan/DemoRenders/live-before.jpg */,
+				C20B404B572A11ADD221CA6D /* Markaryan/DemoRenders/live-bath.jpg */,
+				C28FA286CFF4A085A203AA8A /* Markaryan/DemoRenders/live-autumn.jpg */,
 				3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */,
 				75821262552A9DD4AFCA9B2A /* Markaryan/DemoRenders/tile-scan.mp4 */,
 				054BEBB6D9289E5BEAA55DFB /* Markaryan/DemoRenders/tile-plan.mp4 */,
@@ -3209,6 +3272,7 @@
 				C34E9C19CDF29F1372E32210 /* Markaryan/FinishSwatches/texture-concrete.jpg in Resources */,
 				C3347276B74BB390BD012679 /* Markaryan/FinishSwatches/texture-aged.jpg in Resources */,
 				C3497F767ED93233909DBD21 /* Markaryan/DemoRenders/demo-house.mp4 in Resources */,
+				C1C033987749D132DFC68DD3 /* Markaryan/DemoRenders/live-room.mp4 in Resources */,
 				C30CF3281010F3753A2AA60D /* Markaryan/FinishSwatches/floor-walnut.jpg in Resources */,
 				C31F82FB1BC2423B4223E526 /* Markaryan/FinishSwatches/floor-tile-white.jpg in Resources */,
 				C300BC328BC13A3F5E7BF46C /* Markaryan/FinishSwatches/floor-tile-checker.jpg in Resources */,
@@ -3226,6 +3290,21 @@
 				C39481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 in Resources */,
 				C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */,
 				C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */,
+				C17C5CC05C82D98DDDA2A204 /* Markaryan/DemoRenders/live-xray.jpg in Resources */,
+				C1D423B7B221F842548E45F6 /* Markaryan/DemoRenders/live-winter.jpg in Resources */,
+				C1AE7E2B7D090BB585349D89 /* Markaryan/DemoRenders/live-water.jpg in Resources */,
+				C1607F2845342E5683B7ABAA /* Markaryan/DemoRenders/live-wall.jpg in Resources */,
+				C17A7F2D1AF0187A944E3B6F /* Markaryan/DemoRenders/live-wall-done.jpg in Resources */,
+				C125EBC6646CD7AE337CA4E7 /* Markaryan/DemoRenders/live-scan.jpg in Resources */,
+				C1E3C72416BC24ACAC687E6B /* Markaryan/DemoRenders/live-room.jpg in Resources */,
+				C171663BE6E8CBD334777B66 /* Markaryan/DemoRenders/live-rain.jpg in Resources */,
+				C1B7AF1C384C0401B47F25E9 /* Markaryan/DemoRenders/live-power.jpg in Resources */,
+				C1F86874B54C5B11C74CF8E6 /* Markaryan/DemoRenders/live-play.jpg in Resources */,
+				C1C00B94973094C7B063AA39 /* Markaryan/DemoRenders/live-home.jpg in Resources */,
+				C1CF8A54C312E638F009B32A /* Markaryan/DemoRenders/live-gazebo.jpg in Resources */,
+				C121FBED87DB68576736D945 /* Markaryan/DemoRenders/live-before.jpg in Resources */,
+				C10B404B572A11ADD221CA6D /* Markaryan/DemoRenders/live-bath.jpg in Resources */,
+				C18FA286CFF4A085A203AA8A /* Markaryan/DemoRenders/live-autumn.jpg in Resources */,
 				B72EB39EA365C7BD28A1E8C4 /* Markaryan/DemoRenders/howto.mp4 in Resources */,
 				8DEB4A22BEC2CEA8B0F49932 /* Markaryan/DemoRenders/tile-scan.mp4 in Resources */,
 				4D485184BE7F06D8846F8E8C /* Markaryan/DemoRenders/tile-plan.mp4 in Resources */,
@@ -3814,6 +3893,11 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C194A636529E6E5701538D4E /* Markaryan/Views/ExampleView.swift in Sources */,
+				C172E53E4DD9934580B98897 /* Markaryan/Views/WallLensPlace.swift in Sources */,
+				C12112009CB68CDCC1A932EC /* Markaryan/Views/HomeStories.swift in Sources */,
+				C14CEAC6FE20AB4129F9AB73 /* Markaryan/Core/ExampleHouse.swift in Sources */,
+				C1E2BFD82E2DE35E6D3F2424 /* Markaryan/Core/LiveCatalog.swift in Sources */,
 				C15A1B3C3053DB31CA995B50 /* Markaryan/Views/YardScanView.swift in Sources */,
 				C17798F88792327B56FFAAE9 /* Markaryan/Views/LiveHouseView.swift in Sources */,
 				C1A52CA0CB2A4644F0760C8E /* Markaryan/Core/LiveHouse.swift in Sources */,

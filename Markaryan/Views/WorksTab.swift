@@ -31,7 +31,8 @@ struct WorksTabView: View {
                 if start == .master, items.isEmpty {
                     TabStart(title: "Кто делает ремонт?", note: "Здесь будет видно, что уже сделано", button: "Добавить мастера", action: { adding = true },
                              second: "Найти мастера", also: { open(.findMaster) })
-                        .padding(.top, 116).padding(.bottom, 22)
+                        .padding(.top, 34).padding(.bottom, 8)
+                    ExampleHint(places: [.schedule, .remarks, .acceptance, .contracts])
                 } else {
                     site.maketAppear(1)
                     if !items.isEmpty { waiting(items).maketAppear(2) }

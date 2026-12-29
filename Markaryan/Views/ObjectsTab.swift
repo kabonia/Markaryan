@@ -1,7 +1,8 @@
 import SwiftUI
 
 // MARK: - Вкладка «Объекты»: всё, что вы начали
-// Сверху карточки объектов, под ними — где остановились и «Продолжить», ниже комнаты: у каждой одно дело или «Готово». Остальное —
+// Сверху карточки объектов, под ними — где остановились и «Продолжить», ниже комнаты: у каждой одно дело или «Готово». Последним —
+// «Пример», где всё уже сделано (ExampleView.swift). Остальное —
 // за «Ещё». Какое дело у комнаты, решает ядро (`RoomStep`), здесь только показываем.
 
 struct ObjectsTabView: View {
@@ -12,6 +13,8 @@ struct ObjectsTabView: View {
     @State private var more = false
     /// Скан дома снят, но на сервер не ушёл.
     @State private var unsentScans = 0
+    /// У дома есть комнаты, а двор ещё не снят.
+    @State private var needsYard = false
 
     var body: some View {
         ScrollView {
@@ -24,6 +27,7 @@ struct ObjectsTabView: View {
                     if store.isActiveObjectBlank { empty } else { content }
                     MoreRow(note: "документы, фото, чертежи") { more = true }
                 }
+                ExampleShelf()
             }
             .tabRootColumn()
         }
@@ -39,12 +43,15 @@ struct ObjectsTabView: View {
         // Этап «Закупка» и «пуст ли объект» знают о покупках только отсюда: список лежит файлом.
         .task(id: store.activeProjectID) { await purchases.refresh(store) }
         .task { await countScans() }
+        .task(id: YardKey(object: store.activeProjectID, rooms: store.floorPlans.count)) { needsYard = store.lacksYard }
         .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in unsentScans = HouseScanStore.pending().count }
         #if DEBUG
         .onAppear { if HomeDemo.sheet == "more" { HomeDemo.sheet = nil; more = true } }
         #endif
         .sheet(isPresented: $more) { MoreSheet(title: "Ещё по объекту", items: moreItems, rare: rareItems) }
     }
+
+    private struct YardKey: Equatable { let object: UUID?, rooms: Int }
 
     private func countScans() async {
         unsentScans = HouseScanStore.pending().count
@@ -53,19 +60,19 @@ struct ObjectsTabView: View {
 
     // MARK: Пусто
 
+    /// Ещё ничего нет: одно жёлтое дело, ниже — пример, где всё уже сделано.
     private var fresh: some View {
-        VStack(spacing: 22) {
-            TabStart(title: "Здесь будет всё, что вы начали", note: "Комнаты, квартиры и дома", button: "Снять первую комнату",
-                     action: { open(AppPlace(FirstRun.advised(.this))) }, second: "Посмотреть готовый дом", also: { open(.example) })
+        VStack(spacing: 4) {
+            StartCard(title: "Снять свою комнату", note: "она появится здесь") { open(AppPlace(FirstRun.advised(.this))) }
             MaketLink("Меня пригласили или есть копия") { open(.joinByCode) }
         }
-        .padding(.top, 116)
     }
 
     private var empty: some View {
-        TabStart(title: "Здесь пока пусто", note: "Снимите комнату — всё остальное начнётся с неё", button: "Снять первую комнату",
-                 action: { open(AppPlace(FirstRun.advised(.this))) }, second: "Другие способы", also: { open(.addRoom) })
-            .padding(.top, 26).padding(.bottom, 12)
+        VStack(spacing: 4) {
+            StartCard(title: "Снять первую комнату", note: "всё остальное начнётся с неё") { open(AppPlace(FirstRun.advised(.this))) }
+            MaketLink("Другие способы") { open(.addRoom) }
+        }
     }
 
     // MARK: Начатое
@@ -109,6 +116,9 @@ struct ObjectsTabView: View {
             }
             ForEach(houses.prefix(2)) { house in
                 row("Дом снаружи".tr, house.subtitle ?? house.title.tr, "Открыть", .house(house.itemID)) { MaketShelfClipFace(name: "housescan") }
+            }
+            if needsYard {
+                row("Двор и участок".tr, "обойдите забор — двор появится в 3D".tr, "Снять", .yardScan) { CarouselPhoto(name: "live-scan", maxPixel: 300) }
             }
             if pictures > 0 {
                 row("Картинки в новом стиле".tr, String(format: "готово: %lld".tr, pictures), "Открыть", .pictures) { MaketShelfClipFace(name: "render") }
@@ -278,6 +288,43 @@ private struct ObjectCards: View {
         let rooms = object.floorPlans.isEmpty ? nil : PlanCounts.rooms(object.floorPlans.count)
         let stage = path.current.map { $0.title.tr.lowercased() } ?? "всё готово".tr
         return [rooms, stage].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension AppStore {
+    /// Дом без двора: комнаты есть, а участок не снят и не начерчен.
+    var lacksYard: Bool {
+        guard objectKind.hasExterior, !floorPlans.isEmpty else { return false }
+        return !Set(floorPlans.map { $0.apartmentID ?? $0.id }).contains { LiveHouseStore.yard($0) != nil }
+    }
+}
+
+// MARK: - С чего начать
+
+/// Жёлтая карточка во всю ширину: одно дело и что из него выйдет.
+private struct StartCard: View {
+    let title: LocalizedStringKey
+    let note: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).maketFont(22, .semibold, relativeTo: .title2).tracking(-0.5)
+                    Text(note).font(.body)
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.title3.weight(.semibold)).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 20).padding(.vertical, 18)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 }
 

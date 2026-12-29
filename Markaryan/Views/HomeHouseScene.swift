@@ -1,8 +1,8 @@
 import SwiftUI
 
-// MARK: - Дом с окнами: живая картинка «Главной» и ролик за каждым окном
+// MARK: - Дом с окнами: первый экран «Главной»
 // Дом один и тот же у новичка и в разгар ремонта. Живёт по часам телефона: вечером окна загораются по одному, днём светится то, у
-// которого сейчас огонёк. Где на снимке окна и время суток — Core/HomeHouse.swift.
+// которого сейчас огонёк. За каждым окном — свой экран историй (`HomeShow.windows`). Где на снимке окна — Core/HomeHouse.swift.
 
 /// Контуры стёкол поверх снимка.
 private struct PanesShape: Shape {
@@ -34,16 +34,15 @@ private struct HouseScene: View {
     let zoom: Int?
     /// Свет вечером чуть дышит: с каждым шагом огонька — то темнее, то ярче.
     let dim: Bool
-    /// Насколько поднять снимок: в карточке пониже сразу видно окна, а не сосны.
-    let lift: Double
     let onPane: (Int) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { box in
-            let k = box.size.width / 390 * 0.37
-            let shift = CGPoint(x: -box.size.width / 39, y: -lift * k)
+            // Снимок закрывает экран по ширине и верхние две трети по высоте; окна — в верхней половине, над словами.
+            let k = max(box.size.width / HomePanes.width * 1.1, box.size.height * 0.64 / HomePanes.height)
+            let shift = CGPoint(x: (box.size.width - HomePanes.width * k) * 0.62, y: min(0, box.size.height * 0.4 - 580 * k))
             picture(k)
                 .scaleEffect(zoom == nil ? 1 : 4.4, anchor: anchor)
                 .offset(x: shift.x + pull(k, box.size, shift).width, y: shift.y + pull(k, box.size, shift).height)
@@ -159,25 +158,22 @@ private struct TiltShift<Content: View>: View {
     private func limit(_ value: Double, _ most: Double) -> Double { min(max(value, -most), most) }
 }
 
-// MARK: - Верх «Главной»
+// MARK: - Весь экран
 
-/// Дом во всю ширину под шапкой (на светлой теме и на iPad — карточкой). Огонёк обходит окна по очереди, под домом — что за ними.
+/// Дом во весь экран. Огонёк обходит окна по очереди; касание окна подлетает к нему и открывает его экран.
 struct HomeHouse: View {
     /// Окно, к которому подлетели.
     let zoom: Int?
-    /// Страница на экране, и поверх неё ничего не открыто.
+    /// Экран на виду, и поверх него ничего не открыто.
     let active: Bool
-    /// Нажали на окно или на плашку с его названием.
     let open: (Int) -> Void
 
-    @Environment(\.heroBleeds) private var bleeds
-    @Environment(\.heroShort) private var short
-    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var time = HomeHouse.now
     @State private var lit: Set<Int> = []
-    @State private var spot = HomeWindow.first
+    /// С большого окна посередине огонёк начинает.
+    @State private var spot = 2
     @State private var dim = false
 
     /// Время суток сейчас.
@@ -188,65 +184,21 @@ struct HomeHouse: View {
         return HouseTime(hour: Calendar.current.component(.hour, from: .now))
     }
 
-    /// Высота на экране шириной 390 и на сколько поднят снимок.
-    private var frame: (tall: CGFloat, lift: Double) {
-        if bleeds { return short ? (336, 100) : (392, 0) }
-        return width == .regular ? (270, 200) : (320, 140)
-    }
-
     var body: some View {
-        Color.clear
-            .aspectRatio(390 / frame.tall, contentMode: .fit)
-            .overlay {
-                TiltShift(active: active && zoom == nil) {
-                    HouseScene(time: time, lit: lit, spot: spot, zoom: zoom, dim: dim, lift: frame.lift) { pane in
-                        spot = pane
-                        open(pane)
-                    }
-                }
+        TiltShift(active: active && zoom == nil) {
+            HouseScene(time: time, lit: lit, spot: spot, zoom: zoom, dim: dim) { pane in
+                Haptics.tap()
+                spot = pane
+                open(pane)
             }
-            .overlay { shade.allowsHitTesting(false) }
-            .overlay(alignment: .bottom) { chip }
-            .clipShape(RoundedRectangle(cornerRadius: bleeds ? 0 : Theme.Radius.hero, style: .continuous))
-            .task(id: active) { if active { await live() } }
-            .onDisappear { lit = [] }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text("Дом с окнами: что умеет приложение"))
-            .accessibilityChildren {
-                VStack { ForEach(HomeWindow.all.indices, id: \.self) { index in Button(HomeWindow.all[index].title.tr) { open(index) } } }
-            }
-    }
-
-    @ViewBuilder private var shade: some View {
-        if bleeds {
-            ZStack {
-                LinearGradient(stops: [.init(color: Color.black.opacity(0.62), location: 0), .init(color: Color.black.opacity(0), location: 0.32)],
-                               startPoint: .top, endPoint: .bottom)
-                LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.62), .init(color: Theme.background, location: 0.985)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-        } else {
-            LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0.6), .init(color: Color.black.opacity(0.5), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
         }
-    }
-
-    /// Как называется окно с огоньком; касание открывает его.
-    private var chip: some View {
-        Button { open(spot) } label: {
-            HStack(spacing: 10) {
-                Circle().fill(Theme.sceneAccent).frame(width: 9, height: 9)
-                Text(HomeWindow.all[spot].title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.onScene).lineLimit(1)
-                    .id(spot)
-                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 7)), removal: .identity))
-            }
-            .padding(.horizontal, 20).frame(minHeight: 46)
-            .background(Theme.photoTag.opacity(0.85), in: Capsule())
-            .contentShape(Capsule())
+        .task(id: active) { if active { await live() } }
+        .onDisappear { lit = [] }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Дом с окнами: что умеет приложение"))
+        .accessibilityChildren {
+            VStack { ForEach(HomeShow.windows.indices, id: \.self) { index in Button(HomeShow.windows[index].title.tr) { open(index) } } }
         }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
-        .opacity(zoom == nil ? 1 : 0)
-        .padding(.bottom, bleeds ? 26 : 16).padding(.horizontal, 16)
     }
 
     // MARK: Живёт
@@ -277,127 +229,5 @@ struct HomeHouse: View {
     private func pause(_ ms: Int) async -> Bool {
         try? await Task.sleep(for: .milliseconds(ms))
         return !Task.isCancelled
-    }
-}
-
-// MARK: - Что за окнами
-
-/// Девять окон — девять функций: по одной за каждым. Порядок — номера окон на снимке (`HomePanes.panes`).
-struct HomeWindow {
-    let spot: AppPlace
-    let clip: String
-    /// Русские ключи.
-    let title: String
-    let note: String
-
-    static let all: [HomeWindow] = [
-        HomeWindow(spot: .scanRoom, clip: "home-walk", title: "Снять комнату", note: "План и размеры камерой за 2 минуты"),
-        HomeWindow(spot: .scanReceipt, clip: "home-receipt", title: "Проверить чек", note: "Сняли чек, трата записалась сама"),
-        HomeWindow(spot: .designPhoto, clip: "clip-design", title: "Новый дизайн", note: "Ваша комната в другом стиле"),
-        HomeWindow(spot: .walk, clip: "home-living", title: "Прогулка по дому", note: "Пройтись ещё до ремонта"),
-        HomeWindow(spot: .price, clip: "home-smeta", title: "Цена ремонта", note: "Работы и материалы по вашим размерам"),
-        HomeWindow(spot: .ruler, clip: "home-tape", title: "Рулетка", note: "Длина и высота камерой"),
-        HomeWindow(spot: .findMaster, clip: "home-crew", title: "Найти мастера", note: "Сравнить цены и позвать"),
-        HomeWindow(spot: .contracts, clip: "home-contract", title: "Договор", note: "Составить и подписать с мастером"),
-        HomeWindow(spot: .shopping, clip: "home-cart", title: "Закупка", note: "Что купить и где дешевле"),
-    ]
-
-    /// С какого окна огонёк начинает.
-    static let first = 2
-
-    /// Живые карточки под домом: окно и короткое «что я получу».
-    static let cards: [(window: Int, title: String)] = [(2, "Увидеть ремонт"), (4, "Узнать цену"), (6, "Найти мастера"), (5, "Измерить")]
-}
-
-/// Ролик функции на всю отведённую площадь.
-struct HomeWindowClip: View {
-    let clip: String
-    var pixels = 700
-
-    var body: some View {
-        if clip.hasPrefix("clip-") {
-            TileClipView(clip) { CarouselPhoto(name: LiveClips.poster(for: clip), maxPixel: pixels) }.accessibilityHidden(true)
-        } else {
-            MaketClipPicture(clip: clip)
-        }
-    }
-}
-
-/// Какое окно открыто.
-struct HomePeek: Identifiable, Equatable {
-    let window: Int
-    var id: Int { window }
-}
-
-/// Ролик за окном во весь экран: что это, «Попробовать» и следующее окно.
-struct HomePeekView: View {
-    /// Закрыть; место — если нажали «Попробовать».
-    let close: (AppPlace?) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var window: Int
-    @State private var shown = false
-
-    init(start: HomePeek, close: @escaping (AppPlace?) -> Void) {
-        self.close = close
-        _window = State(initialValue: start.window)
-    }
-
-    private var item: HomeWindow { HomeWindow.all[window] }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            GeometryReader { box in
-                HomeWindowClip(clip: item.clip, pixels: 1200).frame(width: box.size.width, height: box.size.height).clipped()
-                    .overlay {
-                        LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0.62), .init(color: Theme.background, location: 0.99)],
-                                       startPoint: .top, endPoint: .bottom)
-                    }
-            }
-            .ignoresSafeArea(edges: .top)
-            .id(window)
-            .transition(.opacity)
-            words
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) {
-            CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { leave(nil) }.padding(.trailing, 20).padding(.top, 8)
-        }
-        .background { Theme.background.ignoresSafeArea() }
-        .opacity(shown ? 1 : 0)
-        .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { shown = true } }
-        .accessibilityAction(.escape) { leave(nil) }
-    }
-
-    private var words: some View {
-        VStack(spacing: 18) {
-            VStack(spacing: 6) {
-                Text(item.title.tr).maketFont(34, .semibold, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text(verbatim: item.note.tr.held).font(.title3).foregroundStyle(Theme.inkSecondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 10) {
-                Button { Haptics.tap(); leave(item.spot) } label: { MaketButtonFace(title: "Попробовать", kind: .primary) }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                Button { Haptics.tap(); step() } label: { MaketButtonFace(title: "Следующее окно", kind: .second) }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-            }
-        }
-        .padding(.horizontal, 20).padding(.bottom, 12)
-        .readableWidth(560)
-    }
-
-    private func step() {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { window = (window + 1) % HomeWindow.all.count }
-    }
-
-    private func leave(_ place: AppPlace?) {
-        withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) { shown = false }
-        Task {
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 200))
-            close(place)
-        }
     }
 }

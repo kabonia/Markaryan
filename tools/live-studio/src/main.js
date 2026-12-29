@@ -300,7 +300,7 @@ H.rooms.forEach(r => { if (LIVE.state?.floors?.[r.id]) r.touched = true; }); if 
 if (tier >= 3) G.uSoft.value = 0; if (tier >= 4) G.uPom.value = 0;
 Promise.all(load).then(() => {
   setPBR(true, floors()); setTime(time, true); save(); first = false; $('#ld').classList.add('off'); const p = HOME(); cam.position.set(...p[0]); C.target.set(...p[1]); G.uC.value.set(CX, CZ); G.uR.value = 0;
-  const s = performance.now(), go = LIVE.open; anim.push(n => { const u = Math.max(0, n - s) / 3000; G.uR.value = u < 1 ? Math.pow(u, 1.5) * 80 * Math.max(1, K) : 200; if (u >= 1) { if (LIVE.only) return false; if (go === 'xray') setX(true); else if (go === 'scan') wave(yardCard); else if (go) command(go); else if (LIVE.hint) say(t('Крутите пальцем. Нажмите стену, окно или траву.')); } return u < 1; });
+  const s = performance.now(), go = LIVE.open; anim.push(n => { const u = Math.max(0, n - s) / 3000; G.uR.value = u < 1 ? Math.pow(u, 1.5) * 80 * Math.max(1, K) : 200; if (u >= 1) { if (LIVE.only) return false; if (go === 'xray') setX(true); else if (go === 'scan') wave(yardCard); else if (go === 'build') { say(t('Скажите, что построить. Например: баня из бревна')); $('#mic').classList.add('call'); setTimeout(() => $('#mic').classList.remove('call'), 6000); } else if (go) command(go); else if (LIVE.hint) say(t('Крутите пальцем. Нажмите стену, окно или траву.')); } return u < 1; });
   if (LIVE.only) setX(true);
   requestAnimationFrame(tick);
 }).catch(e => ask('fail', { text: String(e) }));
