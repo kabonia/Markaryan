@@ -481,7 +481,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 "$OUT/markaryan-engineering-tests"
 # «Спроси перед дрелью»: снимок стены на самой стене, обведённые провода, куда отступить — и ни одного «можно».
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/ScreenText.swift" "$CORE/WallGuide.swift" "$CORE/WallProbe.swift" Tests/WallProbe/main.swift -o "$OUT/markaryan-wall-probe-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/PanelStrip.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/WallProbe.swift" Tests/WallProbe/main.swift -o "$OUT/markaryan-wall-probe-tests"
 "$OUT/markaryan-wall-probe-tests"
 
 # Сумма под схемой сетей = «Электрика» и «Сантехника» в «Сколько стоит ремонт».

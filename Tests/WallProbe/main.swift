@@ -38,9 +38,12 @@ let stored = try! JSONDecoder().decode(PhotoOnWall.self, from: JSONEncoder().enc
 check(stored == photo, "место снимка сохраняется")
 
 // Дрожащая линия пальцем — два прямых куска.
-let shaky = (0...40).map { i -> CGPoint in at(0.3 + 0.001 * Double(i % 3), Double(i) / 50) } + (1...20).map { i -> CGPoint in at(0.3 + Double(i) / 40, 0.8 + 0.001 * Double(i % 2)) }
+let down: [CGPoint] = (0...40).map { i in at(0.3 + 0.001 * Double(i % 3), Double(i) / 50) }
+let aside: [CGPoint] = (1...20).map { i in at(0.3 + Double(i) / 40, 0.8 + 0.001 * Double(i % 2)) }
+let shaky: [CGPoint] = down + aside
 let tidy = PhotoTrace.smooth(shaky)
-check(tidy.count == 3 && near(Double(tidy[1].x), 0.3, 0.02) && near(Double(tidy[1].y), 0.8, 0.02), "линия выпрямилась: \(tidy)")
+let bend = tidy.count == 3 ? tidy[1] : .zero
+check(near(Double(bend.x), 0.3, 0.02) && near(Double(bend.y), 0.8, 0.02), "линия выпрямилась: \(tidy)")
 let trace = PhotoTrace(cable: false, points: tidy)
 check(trace.points.count == 3 && !trace.cable, "и сохранилась точками")
 
