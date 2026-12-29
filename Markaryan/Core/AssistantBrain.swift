@@ -907,8 +907,7 @@ enum AssistantToolCatalog {
             AssistantTool("global.stores", "Строительные магазины рядом с объектом", args: ["query": "string? — что искать: «магазин плитки»"]),
             AssistantTool("global.support", "Поддержка приложения: чат или живой оператор", args: ["operator": "bool? — позвать оператора"]),
             AssistantTool("global.tour", "Экскурсия по приложению"),
-            AssistantTool("global.point", "Показать пальцем, куда нажать: на экране светится кнопка за кнопкой. На «как …» и «где …» о приложении — это, а не рассказ и не открытие",
-                          args: ["place": "string — место: то же имя, что для «открыть»"]),
+            AssistantTool("global.point", "Показать пальцем, куда нажать, — на «как …» и «где …» о приложении", args: ["name": "string — место, как в «открыть»"]),
             // «Закройся» и «сверни» — о помощнике. Без этих слов здесь ближайшее по смыслу действие — открыть вкладку.
             AssistantTool("global.cancel", "Замолчать или убрать себя с экрана: «стоп», «сверни», «закройся», «не мешай». Вкладку для этого не открывай"),
         ]
@@ -1806,19 +1805,22 @@ enum AssistantLimits {
         return out
     }
 
-    /// Инструменты без повторов имён (первый выигрывает), не больше 90 и ~14000 знаков JSON.
+    /// Уступают место инструментам самого экрана, когда всё не входит: эти просьбы телефон понимает и без сервера.
+    static let spare: Set<String> = ["global.point", "global.tour", "global.photo", "global.recall", "global.like", "global.work"]
+
+    /// Инструменты без повторов имён (первый выигрывает), не больше 90 и ~14000 знаков JSON; порядок прежний.
     static func tools(_ list: [AssistantTool]) -> [AssistantTool] {
-        var out: [AssistantTool] = []
-        var names = Set<String>()
-        var total = 0
-        for tool in list where !tool.name.isEmpty && !names.contains(tool.name) {
-            let size = estimate(tool)
-            guard out.count < toolCount, total + size <= toolCharacters else { continue }
-            names.insert(tool.name)
-            total += size
-            out.append(tool)
+        var names = Set<String>(), kept = Set<String>(), total = 0
+        let unique = list.filter { !$0.name.isEmpty && names.insert($0.name).inserted }
+        for last in [false, true] {
+            for tool in unique where spare.contains(tool.name) == last {
+                let size = estimate(tool)
+                guard kept.count < toolCount, total + size <= toolCharacters else { continue }
+                kept.insert(tool.name)
+                total += size
+            }
         }
-        return out
+        return unique.filter { kept.contains($0.name) }
     }
 
     /// Примерный размер инструмента в JSON (имя, описание, аргументы, кавычки и скобки).

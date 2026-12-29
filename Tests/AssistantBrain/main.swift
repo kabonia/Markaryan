@@ -90,7 +90,7 @@ let allStudio: Set<String> = ["mode", "add", "deleteSelected", "duplicateSelecte
                               "listItems", "listDetails", "open", "viewPref", "units", "mirrorItem", "elevateItem", "renameRoom", "addRoom",
                               "deleteRoom", "searchCatalog", "aspect"]
 let allGlobal: Set<String> = ["openTab", "openFeature", "openRoom", "openStudio", "scan", "calculator", "openDemo", "budget", "spend", "task", "note", "objectKind",
-                              "contact", "stores", "support", "tour", "cancel"]
+                              "contact", "stores", "support", "tour", "point", "cancel"]
 
 // MARK: Каталог: формат и полнота
 
@@ -100,7 +100,7 @@ let studioTools = AssistantToolCatalog.studio
 var doing = context
 doing.deeds = true
 let deedTools = AssistantToolCatalog.global(context: doing).filter { tool in !globalTools.contains { $0.name == tool.name } }.map(\.name)
-check(Set(deedTools) == ["global.move", "global.mark", "global.remark", "global.buy"], "deeds: \(deedTools)")
+check(Set(deedTools) == ["global.move", "global.mark", "global.remark", "global.buy", "global.work", "global.like", "global.photo", "global.recall"], "deeds: \(deedTools)")
 check(globalTools.first { $0.name == "global.task" }?.args.keys.sorted() == ["text"] && AssistantToolCatalog.global(context: doing).first { $0.name == "global.task" }?.args.keys.sorted() == ["text", "when", "who"],
       "a due date and a person only when the app can keep them")
 let allTools = globalTools + studioTools
@@ -130,6 +130,7 @@ func sample(_ tool: AssistantTool, _ arg: String, _ text: String) -> AssistantVa
     if text.hasPrefix("int") { return .number(ints[arg] ?? 2) }
     if text.hasPrefix("number") { return .number(numbers[arg] ?? 1) }
     if tool.name == "studio.replaceItem", arg == "kind" { return .string("кресло") }
+    if tool.name == "global.point" { return .string("Чеки") }
     // «Открыть в разделе «Деньги»: Смета; …» — место из списка в описании.
     if arg == "place" { return .string(tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ").components(separatedBy: ";")[0]) }
     if let value = strings[arg] { return .string(value) }
@@ -171,6 +172,12 @@ let listedPlaces = placeTools.flatMap { tool -> [String] in
 check(Set(listedPlaces) == Set(AppGuide.places.filter { !AssistantToolCatalog.ownTools.contains($0.id) }.map(\.ru)) && Set(listedPlaces).count == listedPlaces.count,
       "every place is listed once, nothing is lost")
 for name in listedPlaces { check(mapped("global.openHome", ["place": .string(name)]) == AppGuide.command(AppGuide.place(named: name)?.id ?? "?"), "«\(name)» opens by its name") }
+// Не входит всё — уступают редкие просьбы, а не последние в списке; порядок прежний.
+let heavy = (0..<12).map { AssistantTool("screen.t\($0)", String(repeating: "д", count: 1_040)) }
+let squeezed = AssistantLimits.tools([AssistantTool("global.point", String(repeating: "п", count: 900))] + heavy + [AssistantTool("global.tour", "Экскурсия"), AssistantTool("studio.undo", "Вернуть")])
+check(squeezed.map(\.name) == heavy.map(\.name) + ["global.tour", "studio.undo"], "rare tools give way: \(squeezed.map(\.name))")
+check(mapped("global.point", ["name": .string("Чеки")]) == .point("receipt") && mapped("global.point", ["name": .string("Настройки")]) == .openFeature("settings"), "point: a route or just open: \(String(describing: mapped("global.point", ["name": .string("Чеки")])))")
+
 // Сервер режет описание до 400 знаков, аргумент — до 240: обрезанное Ника не увидит.
 for tool in allTools {
     check(tool.description.count <= AssistantLimits.toolDescription, "\(tool.name): description is \(tool.description.count)")

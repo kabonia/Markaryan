@@ -117,8 +117,10 @@ for language in languages {
         check(AssistantActionMapper.feature(tr(place.ru), context) == place.id, "\(language): «\(tr(place.ru))» → \(AssistantActionMapper.feature(tr(place.ru), context) ?? "nil")")
     }
     // Каталог с инструментами самого большого экрана («Правка плана» — 1 461) должен войти в 14 000 знаков.
+    // Редкие просьбы (`spare`) там уступают место: их телефон понимает сам.
     let size = (tools + AssistantToolCatalog.studio).reduce(0) { $0 + AssistantLimits.estimate($1) }
-    check(size <= AssistantLimits.toolCharacters - 1_500, "\(language): the catalog is \(size)")
+    let needed = (tools + AssistantToolCatalog.studio).filter { !AssistantLimits.spare.contains($0.name) }.reduce(0) { $0 + AssistantLimits.estimate($1) }
+    check(size <= AssistantLimits.toolCharacters && needed <= AssistantLimits.toolCharacters - 1_500, "\(language): the catalog is \(size), needed \(needed)")
     print("\(language): tools \(size)")
 
     let layout = AppGuide.layout(tr)
