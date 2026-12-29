@@ -56,7 +56,9 @@ extension CalculationKind {
         case .tiles: numbers = ["area": surface == .floor ? s.floor : s.wallsNet]
         case .laminate: numbers = ["area": s.floor, "perimeter": s.perimeter, "doors": s.doorsWidth]
         case .skirting: numbers = ["perimeter": s.perimeter, "doors": s.doorsWidth]
-        case .waterproofing: numbers = ["area": s.floor, "perimeter": s.perimeter]
+        case .waterproofing:
+            let shower = RoomWorks.suggested(for: RoomKind.detect(plan: plan, proposal: plan.chosenProposal)).showerZone
+            numbers = ["area": s.floor, "perimeter": s.perimeter, "shower": shower ? RoomMaterials.showerWalls : 0]
         // Проёмы калькулятор вычитает сам.
         case .plaster, .paint, .drywall: numbers = ["area": s.wallsGross, "openings": s.openings]
         case .primer: numbers = ["area": s.wallsNet]
@@ -72,7 +74,7 @@ extension CalculationKind {
         case .electricPoints:
             let design = plan.chosenProposal
             let electric = ElectricPlanner.plan(for: plan, proposal: design, room: RoomKind.detect(plan: plan, proposal: design))
-            numbers = ["sockets": Double(electric.sockets.count), "switches": Double(electric.switches.count), "lights": Double(electric.lights.count)]
+            numbers = ["sockets": Double(electric.sockets.count + electric.unplaced.count), "switches": Double(electric.switches.count), "lights": Double(electric.lights.count)]
         case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .roof, .insulation, .fence, .archRoof: return nil
         }
         // Комната без размеров — подставлять нечего.
@@ -110,10 +112,12 @@ enum TileCalc {
     /// Запас на подрезку, %: прямо и по диагонали.
     static let straight = 10.0, diagonal = 25.0
 
-    /// Затирка, кг: чем мельче плитка, тем больше швов. `area` — площадь укладки без запаса, м².
-    static func groutKg(area: Double, size: Size, reserve: Double) -> Double {
+    /// Плитка и шов, на которые считаем затирку, мм.
+    static let thickness = 9.0, joint = 2.0
+
+    /// Затирка, кг, — как в материалах комнаты, запас 10 % уже внутри. `area` — площадь укладки без запаса, м².
+    static func groutKg(area: Double, size: Size) -> Double {
         guard area > 0, size.width > 0, size.height > 0 else { return 0 }
-        let perM2 = 0.012 * (size.width + size.height) / (size.width * size.height) * 100
-        return (area * (1 + max(0, reserve) / 100) * perM2 * 10).rounded() / 10
+        return (area * RoomMaterials.groutRate(widthMM: size.width * 10, lengthMM: size.height * 10, thicknessMM: thickness, jointMM: joint) * 10).rounded() / 10
     }
 }

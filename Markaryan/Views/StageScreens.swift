@@ -78,7 +78,8 @@ private struct StageOffers: View {
     }
 }
 
-/// «Путь ремонта» — шесть этапов сверху вниз одной нитью: пройденные с галочкой, текущий — карточкой с одной жёлтой кнопкой.
+/// «Путь ремонта» — шесть этапов сверху вниз одной нитью: пройденные с галочкой, текущий — карточкой: что дальше.
+/// Дальше — одна жёлтая кнопка внизу.
 struct RepairPathView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
@@ -105,6 +106,8 @@ struct RepairPathView: View {
             .readableWidth()
         }
         .screenBackground()
+        // Один шаг дальше — всегда на виду, на каком бы этапе ни остановились глазами.
+        .modifier(PinnedWhen(on: path.current != nil) { if let stage = path.current { next(stage) } })
         .pageTitle("Путь ремонта")
         .task { await PurchaseFacts.shared.refresh(store) }
         .helperScreen("Путь ремонта")
@@ -133,12 +136,16 @@ struct RepairPathView: View {
                 if !step.detail.isEmpty { Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: step.button, icon: "arrow.right") { open(step.open) }
             StageOffers(stage: stage, offers: path.offers(stage))
         }
         .padding(14)
         .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .padding(.vertical, 4)
+    }
+
+    private func next(_ stage: MaketStage) -> some View {
+        let step = NextStep.stage(NextStep.Facts.active(store), at: stage)
+        return PrimaryButton(title: step.button, icon: "arrow.right") { open(step.open) }
     }
 
     private func row(_ stage: MaketStage, _ path: MaketPath) -> some View {
@@ -280,7 +287,7 @@ struct StageScreenView: View {
         case .obmer: return Deal(title: path.rooms == 0 ? "Добавить первую комнату" : "Добавить комнату", icon: "plus", place: .addRoom)
         case .dizain:
             let left = store.floorPlans.contains { $0.proposals.isEmpty }
-            return left ? Deal(title: step.title, icon: "sparkles", place: step.open) : Deal(title: "Открыть дизайн", icon: "sofa", place: .tab(.design))
+            return left ? Deal(title: step.title, icon: "sparkles", place: step.open) : Deal(title: "Открыть дизайн", icon: "sofa", place: store.floorPlans.first { !$0.proposals.isEmpty }.map { .room($0.id, .design) } ?? .addRoom)
         case .smeta:
             return path.isDone(.smeta) ? Deal(title: "Открыть смету", icon: "doc.text", place: .estimate)
                 // Туда же, куда «Дальше» на «Доме» и кнопка комнаты: есть комнаты — сразу сумма по ним, нет — «Что считаем?».
@@ -455,17 +462,17 @@ struct StageScreenView: View {
         MaketActionGroup {
             switch stage {
             case .obmer:
-                PlaceRow(.roomBySize, "ruler", "Ввести размеры", "по рулетке, бесплатно", clip: "ruler")
+                PlaceRow(.roomBySize, "ruler", "По размерам", "по рулетке, бесплатно", clip: "ruler")
                 PlaceRow(.allRooms, "square.grid.2x2", "Все комнаты", "найти, сравнить, удалить", clip: "apartment", last: true)
             case .dizain:
-                PlaceRow(.studio, "cube", "3D‑студия", "расставить мебель и отделку", clip: "studio")
+                PlaceRow(store.floorPlans.last.map { .studioRoom($0.id) } ?? .studio, "cube", "3D‑студия", "расставить мебель и отделку", clip: "studio")
                 PlaceRow(.tryFinish, "paintbrush", "Примерить отделку", "на фото или на своей стене", clip: "finish", last: true)
             case .smeta:
-                PlaceRow(.spending, "chart.bar", "Статьи и траты", "сколько посчитали и потратили", clip: "calc")
+                PlaceRow(.spending, "chart.bar", "На что ушло", "сколько посчитали и потратили", clip: "calc")
                 PlaceRow(.sendFile("smeta"), "square.and.arrow.up", "Отправить смету", "файлом или ссылкой", clip: "send", last: true)
             case .zakupka:
                 PlaceRow(.compareShops, "building.2", "Сравнить магазины", "где список дешевле", clip: "bag")
-                PlaceRow(.scanReceipt, "qrcode.viewfinder", "Чек в траты", "снять или отсканировать", clip: "receipt", last: true)
+                PlaceRow(.scanReceipt, "qrcode.viewfinder", "Снять чек", "снять или отсканировать", clip: "receipt", last: true)
             case .remont:
                 PlaceRow(.schedule, "calendar", "График", "что и когда делают", clip: "cal")
                 PlaceRow(.tasks, "checklist", "Задачи", "кому и к какому дню", clip: "crew", last: true)
@@ -565,8 +572,8 @@ struct MaketOfflineBanner: View {
     }
 
     /// В «Настройки» — с памятью, откуда ушли: iOS после смены доступа обычно закрывает приложение (`ReturnPlace`).
-    static func openSettings(from place: AppPlace? = nil) {
-        ReturnPlace.save(place ?? wish)
+    static func openSettings(from place: AppPlace) {
+        ReturnPlace.save(place)
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
 }
@@ -666,7 +673,7 @@ struct MaketCameraView: View {
                 .padding(18)
                 .softCard(radius: 26)
                 Text(String(format: "Вернётесь — откроем «%@»".tr, MaketCamera.wishTitle.tr)).font(.subheadline).foregroundStyle(Theme.muted)
-                MaketButton(title: "Открыть настройки", icon: "gearshape", fill: true) { MaketCamera.openSettings() }
+                MaketButton(title: "Открыть настройки", icon: "gearshape", fill: true) { MaketCamera.openSettings(from: MaketCamera.wish) }
                 MaketButton(title: "По размерам", icon: "ruler", primary: false, fill: true, action: manual)
             }
             .padding(20)

@@ -190,9 +190,10 @@ struct WalkPaySheet: View {
     private var gets: [String] {
         switch kind {
         case .film: ["Фильм: камера сама проходит по комнатам с вашим дизайном. Показать семье или клиенту, на телевизоре, в объявлении.",
-                     "Оплата один раз: смотреть, сохранять и отправлять ссылкой — бесплатно. Вертикальное видео для телефона — тоже."]
+                     price.pay == .free ? "Смотреть, сохранять и отправлять ссылкой — тоже бесплатно."
+                         : "Оплата один раз: смотреть, сохранять и отправлять ссылкой — бесплатно. Вертикальное видео для телефона — тоже."]
         case .rooms, .street: ["Стоите в точке и смотрите вокруг, как на фото. Джойстиком идёте от точки к точке.",
-                               "Оплата один раз: потом открывается сразу и бесплатно."]
+                               price.pay == .free ? "Потом открывается сразу — тоже бесплатно." : "Оплата один раз: потом открывается сразу и бесплатно."]
         case .shot: ["ИИ нарисует то, что вы сейчас видите, как фотографию — по вашей 3D‑модели.",
                      "Картинка сохранится в «Фото и файлы»."]
         }
@@ -234,6 +235,10 @@ struct WalkWaysSheet: View {
     var onRooms360: (() -> Void)? = nil
     var onStreet360: (() -> Void)? = nil
     var onVideo: (() -> Void)? = nil
+    /// Взгляд поворачивается вместе с телефоном.
+    var gaze: Binding<Bool>? = nil
+    var onBare: (() -> Void)? = nil
+    var onTogether: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     /// «8 точек обзора».
@@ -247,6 +252,20 @@ struct WalkWaysSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Виды прогулки")
                 walk
+                if let onBare {
+                    card("На месте", active: false) {
+                        priceLine("Бесплатно", "")
+                        Text("Стоите в голом бетоне — дом встаёт на настоящие стены. Ходите по нему ногами.").captionStyle()
+                        action("Поставить дом на место", "arkit", main: false) { onBare() }
+                    }
+                }
+                if let onTogether {
+                    card("Гулять вместе", active: false) {
+                        priceLine("Бесплатно", "")
+                        Text("Близкие, мастер или дизайнер ходят по дому со своих телефонов. Видно и слышно друг друга.").captionStyle()
+                        action("Позвать", "person.2.fill", main: false) { onTogether() }
+                    }
+                }
                 photo360
                 video
             }
@@ -265,6 +284,10 @@ struct WalkWaysSheet: View {
             Text("Идёте куда угодно. Картинка — как в игре.").captionStyle()
             if let evening, !in360 {
                 PillSegmented(selection: evening, segments: [PillSegment("День", value: false, icon: "sun.max.fill"), PillSegment("Вечер", value: true, icon: "moon.stars.fill")], style: .neutral)
+            }
+            if let gaze {
+                Toggle(isOn: gaze) { Text("Поворачиваю телефон — поворачивается взгляд").font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                    .tint(Theme.fill)
             }
             if in360, let onModel { action("Перейти в 3D", "cube", main: false) { onModel() } }
         }

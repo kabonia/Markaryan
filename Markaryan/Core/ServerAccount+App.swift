@@ -23,8 +23,9 @@ final class ServerAccountCenter: ObservableObject {
         state = .deleting
         do {
             _ = try await ask("v1/account/delete", confirm: true)
-            LastBalance.forget()
             state = .deleted
+            // Аккаунта больше нет: профиль — гостя, и новые объекты туда не уходят.
+            Task { if LoginCenter.shared.me == nil { await BillingCenter.shared.changedPerson() } else { await LoginCenter.shared.left(erased: true) } }
             return true
         } catch {
             state = .failed(Self.text(error))
@@ -51,5 +52,13 @@ final class ServerAccountCenter: ObservableObject {
 
     private static func text(_ error: Error) -> String {
         error is URLError ? "Нет связи с сервером. Проверьте интернет и повторите.".tr : error.localizedDescription
+    }
+}
+
+extension ServerAccount {
+    /// Удаляется аккаунт целиком, а открыт он не только здесь; один телефон или гость — nil. Уже переведено.
+    @MainActor static var otherPhones: String? {
+        guard let phones = LoginCenter.shared.me?.phones, phones > 1 else { return nil }
+        return String(format: "Аккаунт открыт на %lld телефонах: вход и кредиты пропадут на всех.".tr, phones)
     }
 }

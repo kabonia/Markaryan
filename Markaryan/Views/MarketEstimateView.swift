@@ -168,7 +168,7 @@ enum CrewScopes {
     static func from(doc: DocEstimateResult, title: String) -> [WorkScope] {
         var works: [Work] = []
         // «Техника и доставка» — аренда и рейсы, не работа мастера (как в `DocCrewCard`): её сумма не цена работы.
-        for section in doc.sections where section.title != "Техника и доставка" {
+        for section in doc.sections where DocEstimateResult.isCrewSection(section.title) {
             for work in section.items {
                 works.append(Work(line: ScopeLine(name: work.name, quantity: work.quantity, unit: work.unit), labor: work.laborSum ?? 0,
                                   guide: doc.isGuidePrices || work.price?.estimated == true))
@@ -357,7 +357,7 @@ struct WhoToCallCard: View {
 
     func search(_ design: UUID, plan: FloorPlan, store: AppStore, asks: [MarketEstimateRequestItem], price: AIPrice) {
         let city = store.priceCity.city
-        guard searching[design] == nil, !city.isEmpty else { return }
+        guard searching[design] == nil, !city.isEmpty, !ExampleHouse.shared.stops(.materialPrices) else { return }
         guard let base = AIServerConfig.marketURL else {
             failures[design] = SavedFailure("Поиск цен работает через сервер приложения — он не подключён в этой сборке.")
             return
@@ -459,9 +459,9 @@ struct MarketEstimateView: View {
     // MARK: До поиска
 
     @ViewBuilder private var intro: some View {
-        Text("Найдём цены материалов и работ этой комнаты в магазинах и у мастеров вашего города — со ссылками. Бесплатная сумма комнаты остаётся в «Смете».")
+        Text("Найдём цены материалов и работ в вашем городе, со ссылками. Бесплатная сумма — в «Смете».")
             .font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-        PriceCityRow()
+        PriceCityRow(note: store.priceCity.isChosen ? nil : "цены ищем в нём".tr)
         errorLabel
     }
 
@@ -489,9 +489,8 @@ struct MarketEstimateView: View {
                                  reference: rows.filter { $0.kind == "work" }.reduce(0) { $0 + $1.total })
         VStack(alignment: .leading, spacing: 8) {
             // Свежие цены — новым платным поиском: сама цена не обновляется.
-            MaketButton(title: loading ? "Ищем цены…" : "Найти свежие цены", icon: "arrow.clockwise", primary: false, fill: true) { search() }
+            PaidButton(title: loading ? "Ищем цены…" : "Найти свежие цены", icon: "arrow.clockwise", work: .materialPrices, items: asks.count, busy: loading) { search() }
                 .maketDisabled(loading ? "Обычно до минуты" : store.priceCity.searchBlock)
-            PaidNote(kind: "priceEstimate25", items: asks.count)
             errorLabel
         }
         Text("Обычная цена — середина найденных предложений. Материалы — с запасом 10 %.").captionStyle()
@@ -502,12 +501,9 @@ struct MarketEstimateView: View {
             ShareLink(item: shareText(estimate)) { MaketButtonFace(title: "Отправить", icon: "paperplane.fill") }.buttonStyle(PressScaleStyle(scale: 0.98))
         } else if !loading {
             VStack(spacing: 8) {
-                PaidNote(kind: "priceEstimate25", items: asks.count)
-                PrimaryButton(title: "Найти цены", icon: "magnifyingglass") { search() }
+                PaidButton(title: "Найти цены", icon: "magnifyingglass", work: .materialPrices, items: asks.count, primary: true) { search() }
+                    .nikaOrbAvoids()
                     .maketDisabled(store.priceCity.searchBlock, dims: false)
-                if store.priceCity.searchBlock != nil {
-                    PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.semibold)).maketWordLink() }.frame(minHeight: 44)
-                }
             }
         }
     }
@@ -547,7 +543,7 @@ struct MarketEstimateView: View {
         var lines: [String] = ["Цена этого дизайна".tr + " · " + plan.name.tr, String(format: "Цены города: %@".tr, estimate.city), ""]
         for row in rows where row.hasPrice {
             let volume = CalculationEngine.format(row.quantity ?? 0) + " " + (row.unit ?? "").tr
-            let unitPrice = CalculationEngine.money(row.typical ?? 0)
+            let unitPrice = CalculationEngine.unitMoney(row.typical ?? 0)
             lines.append(row.name.tr + ": " + volume + " × " + unitPrice + " = " + CalculationEngine.money(row.total))
         }
         var sum = "Итого".tr + ": " + CalculationEngine.money(total)
@@ -584,7 +580,7 @@ struct MarketEstimateRowCard: View {
 
     /// «12 м² × 1 200 ₽».
     private var unitPrice: String {
-        CalculationEngine.format(row.quantity ?? 0) + " " + (row.unit ?? "").tr + " × " + MoneyText.full(row.typical ?? 0)
+        CalculationEngine.format(row.quantity ?? 0) + " " + (row.unit ?? "").tr + " × " + CalculationEngine.unitMoney(row.typical ?? 0)
     }
 
     /// Одна работа строки — задание мастеру: объём без цены, найденная цена — только для вас.

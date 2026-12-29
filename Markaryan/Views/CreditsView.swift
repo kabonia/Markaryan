@@ -7,7 +7,7 @@ import StoreKit
 // Правило App Store 3.1.1: в приложении только покупки через Apple, на оплату в других местах не ссылаемся.
 
 /// Имя прежнее: его зовут все «Пополнить». Открыт по‑старому (`NavigationLink`, лист) — сам заводит страницу места, чтобы
-/// «На что ушли» и «Написать оператору» открывались внутри, а не закрывали всё, что под ним.
+/// «На что ушли кредиты» и «Написать нам» открывались внутри, а не закрывали всё, что под ним.
 struct BillingView: View {
     /// Сколько кредитов не хватило там, откуда пришли: строка сверху и набор, которого хватит.
     var missing: Int? = nil
@@ -81,7 +81,7 @@ private struct CreditsScreen: View {
         .holdsScreen(billing.busy)
         .task { await billing.refresh() }
         // Закрыли экран — прошлый итог больше не новость; «кредиты придут сами» досылается и без экрана.
-        .onDisappear { if !billing.busy, billing.outcome != .onItsWay { billing.outcome = nil } }
+        .onDisappear { if !billing.busy, billing.outcome?.stays != true { billing.outcome = nil } }
         .confirmationDialog("Выключить автопродление?", isPresented: $autopayOff, titleVisibility: .visible) {
             Button("Выключить", role: .destructive) { Task { await billing.setAutopay(false) } }
             Button("Отмена", role: .cancel) {}
@@ -159,7 +159,7 @@ private struct CreditsScreen: View {
 
     /// Наборы в ряд; на крупном шрифте — столбиком, иначе цена рвётся.
     @ViewBuilder private func packs(_ shelf: CreditShelf) -> some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 8))
+        let layout = typeSize.isBig ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             ForEach(shelf.packs) { offer in
                 CreditsPackCard(offer: offer, picked: selected?.id == offer.id, best: shelf.best?.id == offer.id, pick: { pick(offer) })
@@ -179,7 +179,7 @@ private struct CreditsScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             Label { Text(verbatim: PaymentNote.russia).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "info.circle.fill") }
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            MaketLink("Спросить оператора") { open(.support) }
+            MaketLink("Написать нам") { open(.support) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .softCard(fill: Theme.panelRaised)
@@ -222,7 +222,7 @@ private struct CreditsScreen: View {
                 CreditsFold(title: "Ваши пакеты", detail: "тратятся раньше кредитов", clip: "box", symbol: "shippingbox.fill", open: $showPacks) { CreditsPackList(units: units) }
             }
             MaketActionGroup {
-                PlaceRow(.creditsHistory, "clock.arrow.circlepath", "На что ушли", "списания, возвраты и покупки", last: !sells)
+                PlaceRow(.creditsHistory, "clock.arrow.circlepath", "На что ушли кредиты", "списания, возвраты и покупки", last: !sells)
                 if sells {
                     MaketActionRow(symbol: "arrow.clockwise", title: "Восстановить покупки", detail: "если меняли iPhone или Apple ID",
                                    enabled: !billing.busy, chevron: false) { Task { await billing.restore() } }
@@ -269,24 +269,43 @@ private struct CreditsScreen: View {
 
 // MARK: - Остаток
 
-/// Число по центру, на что его хватит, и сами кредиты точками. Нет связи — прежний остаток с пометкой и одно «Повторить» на весь экран.
+/// Самоцвет, число и на что его хватит. Нет связи — прежний остаток с пометкой и одно «Повторить» на весь экран.
 struct CreditsBalanceCard: View {
     var missing: Int? = nil
     @ObservedObject private var billing = BillingCenter.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Самоцвет изредка поворачивается, как монета на ребре.
+    @State private var turned = false
 
     var body: some View {
         VStack(spacing: 6) {
+            if billing.me?.enabled != false { gem }
             number
             ForEach(lines, id: \.self) { line in
                 Text(verbatim: line).font(.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            if billing.me?.enabled != false, let credits = billing.shownCredits, credits > 0 { CreditDots(count: credits).padding(.top, 10) }
             if billing.serverFailed { offline }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
+    }
+
+    private var gem: some View {
+        CreditGem(size: 116)
+            .rotation3DEffect(.degrees(turned ? 360 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+            .background { Circle().fill(Theme.fill.opacity(0.3)).frame(width: 150, height: 150).blur(radius: 44) }
+            .padding(.top, 6)
+            .task {
+                guard !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(turned ? 7 : 2.4))
+                    guard !Task.isCancelled else { return }
+                    turned = false
+                    withAnimation(.easeInOut(duration: 1.1)) { turned = true }
+                }
+            }
     }
 
     @ViewBuilder private var number: some View {
@@ -364,7 +383,7 @@ private struct CreditsOffersWait: View {
     }
 }
 
-/// Набор: число, «кредитов», цена и сколько выходит за один.
+/// Набор: самоцвет с числом, цена и сколько выходит за один.
 private struct CreditsPackCard: View {
     let offer: CreditOffer
     let picked: Bool
@@ -375,8 +394,12 @@ private struct CreditsPackCard: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         Button(action: pick) {
             VStack(spacing: 2) {
-                Text(verbatim: "\(offer.credits ?? 0)").maketFont(27, .semibold, relativeTo: .title, digits: true)
-                Text(verbatim: CreditsText.word(offer.credits ?? 0)).font(.footnote.weight(.semibold))
+                HStack(spacing: 5) {
+                    CreditGem(size: 22)
+                    Text(verbatim: "\(offer.credits ?? 0)").maketFont(27, .semibold, relativeTo: .title, digits: true).tracking(-0.8)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: CreditsText.count(offer.credits ?? 0)))
                 Text(verbatim: offer.shown).font(.headline.weight(.semibold)).padding(.top, 8)
                 if let each = offer.each { Text(verbatim: each).font(.footnote).multilineTextAlignment(.center).foregroundStyle(picked ? Theme.accentDeep : Theme.muted) }
             }
@@ -450,7 +473,7 @@ private struct CreditsOutcomeCard: View {
     let missing: Int?
     let back: () -> Void
     @ObservedObject private var billing = BillingCenter.shared
-    @Environment(\.openPlace) private var open
+    @State private var writing = false
 
     private var symbol: String {
         switch outcome.tone {
@@ -475,7 +498,7 @@ private struct CreditsOutcomeCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: outcome.title).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
-                    Text(verbatim: outcome.detail(russia: billing.russia)).font(.body).foregroundStyle(Theme.inkSecondary)
+                    Text(verbatim: outcome.detail(russia: billing.russia, signedIn: LoginCenter.shared.me != nil)).font(.body).foregroundStyle(Theme.inkSecondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -484,6 +507,7 @@ private struct CreditsOutcomeCard: View {
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .softCard()
         .onAppear { UIAccessibility.post(notification: .screenChanged, argument: nil) }
+        .sheet(isPresented: $writing) { NavigationStack { SupportComposeView(topic: outcome.letter.topic, feature: "Кредиты", text: outcome.letter.text) } }
     }
 
     @ViewBuilder private var buttons: some View {
@@ -494,7 +518,7 @@ private struct CreditsOutcomeCard: View {
             .disabled(billing.resending)
         }
         if outcome.needsOperator {
-            Button { Haptics.tap(); open(.support) } label: { SecondaryActionLabel(title: "Написать оператору", icon: "bubble.left") }
+            Button { Haptics.tap(); writing = true } label: { SecondaryActionLabel(title: "Написать нам", icon: "bubble.left") }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         }
         if outcome.paid {
@@ -547,8 +571,8 @@ private struct CreditsPriceList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(AIWork.priceList) { work in
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { words(work).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 6); AIPriceTag(work) }
-                    VStack(alignment: .leading, spacing: 6) { words(work); AIPriceTag(work) }
+                    HStack(spacing: 10) { words(work).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 6); price(work) }
+                    VStack(alignment: .leading, spacing: 6) { words(work); price(work) }
                 }
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -559,6 +583,11 @@ private struct CreditsPriceList: View {
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
         }
+    }
+
+    /// В списке плашка ни к чему: самоцвет и число.
+    @ViewBuilder private func price(_ work: AIWork) -> some View {
+        if let amount = CreditAmount(billing.price(work).text, size: 17, look: .plain, ink: Theme.ink) { amount } else { AIPriceTag(work) }
     }
 
     private func words(_ work: AIWork) -> some View {

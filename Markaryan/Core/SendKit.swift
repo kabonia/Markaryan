@@ -238,7 +238,7 @@ enum SendKit {
             switch recipient.money {
             case .none, .payments: return "там цены — только себе"
             case .prices: return context.docEstimate ? nil : "появится, когда будет смета по документам"
-            case .all: return context.hasPrices ? nil : "появится, когда будет смета"
+            case .all: return context.hasPrices ? nil : "появится, когда в смете будут цены"
             }
         case .act:
             return context.hiddenPhotos == 0 ? "появится, когда снимете трубы и провода до закрытия стен" : nil
@@ -401,16 +401,18 @@ enum SendLink: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Что откроется (ключ каталога строк): платежи по договору видят только те, кто его подписал. Прогулку ИИ ещё не
-    /// рисовали — показываем виды из 3D: кредиты за них не нужны.
+    /// Что откроется (ключ каталога строк): платежи по договору видят только те, кто его подписал, чужие работы и задачи — те, кто
+    /// строит. Прогулку ИИ ещё не рисовали — показываем виды из 3D: кредиты за них не нужны.
     func note(for recipient: SendRecipient, in context: SendContext) -> String {
         switch self {
         case .walk: return context.walks == 0 ? "виды из 3D · бесплатно" : "пройти по комнатам в браузере, 60 дней"
         case .model: return "модель откроется в браузере, 30 дней"
         case .page:
-            switch recipient.money {
-            case .prices, .payments: return "размеры, материалы, этапы и платежи по договору — в браузере, 30 дней"
-            case .all, .none: return "размеры, материалы и этапы без цен — в браузере, 30 дней"
+            switch recipient.kit {
+            case .client: return "размеры, материалы, этапы и платежи по договору — в браузере, 30 дней"
+            case .contractor: return "размеры, работы, задачи и платежи по договору — в браузере, 30 дней"
+            case .designer: return "размеры, материалы и этапы без цен — в браузере, 30 дней"
+            case .owner, .master, .assignee: return "размеры, работы и задачи без цен — в браузере, 30 дней"
             }
         }
     }

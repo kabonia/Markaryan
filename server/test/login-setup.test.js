@@ -51,10 +51,10 @@ test('login-setup.sh: синтаксис и shellcheck', (t) => {
 });
 
 test('почта и СМС: ключи с любыми знаками — в настройках, остальное цело, на экране ключей нет, пробы ушли', async (t) => {
-  const r = await run(t, ['', 're_a|b&c/d', ' code@x.test ', '', 'https://sms.test/v1/messages?a=1&b=2', '{"to":"{phone}","text":"{text}"}', 'X-Api-Key', 'k&|"1', 'me@x.test', '+374 91 234-567']);
+  const r = await run(t, ['', 're_a|b&c/d', ' code@x.test ', '', 'https://sms.test/v1/messages?a=1&b=2', '{"to":"{phone}","text":"{text}"}', 'X-Api-Key', 'k&|"1', '12-ab.apps.googleusercontent.com', 'me@x.test', '+374 91 234-567']);
   assert.equal(r.code, 0, r.out);
   assert.equal(r.env, 'APP_TOKEN=tok\nLAST=1\nMAIL_PROVIDER=resend\nRESEND_API_KEY=re_a|b&c/d\nMAIL_FROM=СтройПлан 3D <code@x.test>\nSMS_PROVIDER=http\nSMS_URL=https://sms.test/v1/messages?a=1&b=2\n'
-    + 'SMS_BODY={"to":"{phone}","text":"{text}"}\nSMS_CONTENT_TYPE=application/json\nSMS_HEADER=X-Api-Key: k&|"1\n');
+    + 'SMS_BODY={"to":"{phone}","text":"{text}"}\nSMS_CONTENT_TYPE=application/json\nSMS_HEADER=X-Api-Key: k&|"1\nGOOGLE_CLIENT_ID=12-ab.apps.googleusercontent.com\n');
   assert.deepEqual([r.mode, r.restarted, r.copies.length], [0o600, true, 1]);
   assert.ok(!r.out.includes('re_a') && !r.out.includes('k&|'), r.out);
   assert.deepEqual(r.asked, [{ email: 'me@x.test' }, { phone: '+37491234567' }].map((body) => ({ url: '/v1/login/code', token: 'tok', body: body.phone ? { ...body, via: 'sms' } : body })));
@@ -62,14 +62,14 @@ test('почта и СМС: ключи с любыми знаками — в н�
 });
 
 test('BulkGate: номер и ключ приложения, проба на номер', async (t) => {
-  const r = await run(t, ['', '', '12 345', 'tk&|1', '+7 900 123-45-67']);
+  const r = await run(t, ['', '', '12 345', 'tk&|1', 'не номер', '+7 900 123-45-67']);
   assert.equal(r.env, 'APP_TOKEN=tok\nMAIL_PROVIDER=none\nLAST=1\nSMS_PROVIDER=bulkgate\nBULKGATE_ID=12345\nBULKGATE_TOKEN=tk&|1\n');
   assert.ok(!r.out.includes('tk&|1'));
   assert.deepEqual(r.asked.map((a) => a.body), [{ phone: '+79001234567', via: 'sms' }]);
 });
 
 test('Dexatel: один ключ на почту и СМС — остальных сервисов не спрашиваем; чужой ключ не записан; можно взять только почту', async (t) => {
-  const both = await run(t, ['dx&|1', 'Dexatel', 'StroyPlan', '', 'BuildPlan WA', 'me@x.test', '+374 91 234-567', '+374 91 234-568']);
+  const both = await run(t, ['dx&|1', 'Dexatel', 'StroyPlan', '', 'BuildPlan WA', '', 'me@x.test', '+374 91 234-567', '+374 91 234-568']);
   assert.equal(both.code, 0, both.out);
   assert.equal(both.env, 'APP_TOKEN=tok\nLAST=1\nSMS_PROVIDER=dexatel\nDEXATEL_SENDER=Dexatel\nMAIL_PROVIDER=dexatel\nDEXATEL_MAIL_SENDER=StroyPlan\nDEXATEL_TELEGRAM=1\nDEXATEL_WHATSAPP_SENDER=BuildPlan WA\nDEXATEL_KEY=dx&|1\n');
   assert.deepEqual([both.keys, both.asked.map((a) => a.body)], [['dx&|1'], [{ email: 'me@x.test' }, { phone: '+37491234567', via: 'sms' }, { phone: '+37491234568', via: 'telegram' }]]);
@@ -90,7 +90,7 @@ test('Dexatel: один ключ на почту и СМС — остальны�
 });
 
 test('сервис отказал — причина человеку; всё пропустили — ничего не изменилось; прежний сервер — сначала обновить', async (t) => {
-  const refused = await run(t, ['', 're_1', 'code@x.test', '', '', 'me@x.test'], { reply: { error: 'Письмо сейчас не отправляется. Попробуйте позже.' } });
+  const refused = await run(t, ['', 're_1', 'code@x.test', '', '', '', 'me@x.test'], { reply: { error: 'Письмо сейчас не отправляется. Попробуйте позже.' } });
   assert.match(refused.out, /НЕ ОТПРАВИЛОСЬ: Письмо сейчас не отправляется[^\n]*\nЧто ответил сервис:\n\[mail\] поставщик не принял письмо \(403\)/);
   const skipped = await run(t, ['', '', '', '']);
   assert.deepEqual([skipped.env, skipped.restarted], ['APP_TOKEN=tok\nMAIL_PROVIDER=none\nSMS_PROVIDER=none\nLAST=1\n', false]);

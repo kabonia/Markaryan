@@ -137,7 +137,7 @@ private struct NikaChatHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if !type.isAccessibilitySize { NikaOrb(size: 36, isOff: consent.record?.granted == false) }
+            if !type.isBig { NikaOrb(size: 36, isOff: consent.record?.granted == false) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: memory.name)
                     .maketFont(18, .semibold, relativeTo: .headline)
@@ -325,6 +325,7 @@ private struct NikaTalk: View {
     @ViewBuilder private var status: some View {
         let line = model.line, words = line.text { $0.tr }
         if model.showsPlan { NikaPlanCard() }
+        if model.stage.ask == nil { NikaMadeList(onSheet: true) }
         if !line.buttons.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 if model.stage.ask == nil {
@@ -476,6 +477,8 @@ private struct NikaComposer: View {
 
     /// Вопрос с фото платный: цена и «Пополнить» — на самой кнопке, до отправки.
     private var gate: AIGate { billing.gate(.photoQuestion, online: network.online) }
+    /// Ждём ответа на прежний вопрос: новый отправится после него, набранное остаётся в поле.
+    private var waiting: Bool { model.stage.busy == .thinking }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -535,8 +538,8 @@ private struct NikaComposer: View {
                 model.ask(said, photo: photo)
             }
         }
-        .disabled(!gate.enabled)
-        .opacity(gate.enabled ? 1 : 0.5)
+        .disabled(!gate.enabled || waiting)
+        .opacity(gate.enabled && !waiting ? 1 : 0.5)
     }
 
     private var field: some View {
@@ -546,7 +549,8 @@ private struct NikaComposer: View {
             .foregroundStyle(Theme.ink)
             .focused($focused)
             .submitLabel(.send)
-            .onSubmit(send)
+            // Вопрос с фото платный: его отправляет своя кнопка с ценой.
+            .submits($draft.text) { if draft.photo == nil { send() } }
             .padding(.horizontal, 18)
             .padding(.vertical, 13)
             .frame(minHeight: 52)
@@ -563,27 +567,28 @@ private struct NikaComposer: View {
     }
 
     private var speak: some View {
-        action("Говорить", "mic.fill") {
+        // Пока Ника ждёт ответа, жёлтый — ответ, а не «Говорить».
+        action("Говорить", "mic.fill", quiet: model.stage.ask != nil) {
             focused = false
             model.send(.talk)
         }
         .accessibilityHint(Text("Сказать голосом"))
     }
 
-    private var sendButton: some View { action("Отправить", "paperplane.fill", send) }
+    private var sendButton: some View { action("Отправить", "paperplane.fill", send).disabled(waiting).opacity(waiting ? 0.5 : 1) }
 
-    private func action(_ title: LocalizedStringKey, _ icon: String, _ run: @escaping () -> Void) -> some View { plate(Text(title), icon, run) }
+    private func action(_ title: LocalizedStringKey, _ icon: String, quiet: Bool = false, _ run: @escaping () -> Void) -> some View { plate(Text(title), icon, quiet: quiet, run) }
 
-    private func plate(_ title: Text, _ icon: String?, _ run: @escaping () -> Void) -> some View {
+    private func plate(_ title: Text, _ icon: String?, quiet: Bool = false, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
                 title.maketFont(17, .semibold, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(Theme.onAccent)
+            .foregroundStyle(quiet ? Theme.ink : Theme.onAccent)
             .padding(.horizontal, 18)
             .frame(minHeight: 50)
-            .background(Theme.fill, in: MaketPlate())
+            .background(quiet ? Theme.panelRaised : Theme.fill, in: MaketPlate())
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -598,7 +603,7 @@ private struct NikaComposer: View {
     }
 
     private func send() {
-        guard !draft.blank else { return }
+        guard !draft.blank, !waiting else { return }
         Haptics.tap()
         let said = draft.text
         draft.text = ""

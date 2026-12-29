@@ -53,6 +53,8 @@ struct NikaStage: Equatable, Sendable {
         case saved
         /// Только ответила, на виду число: «412 000 ₽».
         case told
+        /// Несколько дел за одну просьбу: список с «Отменить» у каждого — его успевают прочитать.
+        case many
     }
 
     /// Почему Ники не видно или она молчит: пройдёт само — вернётся сама.
@@ -321,8 +323,9 @@ struct NikaStage: Equatable, Sendable {
             if busy == .thinking { busySince = now }
             var keep = Self.shownSeconds
             if did == .told { keep = Self.toldSeconds }
-            if undo { keep = NikaCall.undoSeconds }
-            news = News(state: .done(text, detail: detail, undo: undo, show: show), at: now, until: now + keep)
+            if undo { keep = did == .many ? NikaCall.manySeconds : NikaCall.undoSeconds }
+            let state: NikaCall.State = did == .many ? .deeds(text, detail: detail) : .done(text, detail: detail, undo: undo, show: show)
+            news = News(state: state, at: now, until: now + keep)
             return did == .shown || did == .saved && size == .panel ? resize(.pill) : []
         case .question(let state):
             ask = Ask(state: state, at: now)
@@ -454,6 +457,7 @@ struct NikaStage: Equatable, Sendable {
     /// Человек заговорил — прежний итог уходит; «Отменить» остаётся свои десять секунд.
     private mutating func dropNews() {
         if case .done(_, _, let undo, _)? = news?.state, undo { return }
+        if case .deeds? = news?.state { return }
         news = nil
     }
 

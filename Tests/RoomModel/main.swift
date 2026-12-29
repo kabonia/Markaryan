@@ -343,6 +343,32 @@ let lookNorth = shot(spots[0], yaw: .pi / 2, pitch: 0)
 check(RoomModelCoverage.compute(room: room, views: eastAll.map { views[$0] }, camera: lookNorth.cameraToWorld).hint == .wallRight,
       "подсказка при взгляде на север: стена x = 0 справа")
 check(partly.hint == .wallBehind, "подсказка: \(String(describing: partly.hint))")
+// Телефон держат вертикально: своя ось x камеры смотрит вниз, а подсказка и стрелка — те же.
+func upright(_ m: [Float]) -> [Float] {
+    // Поворот вокруг взгляда: «вправо» по датчику становится «вниз» по экрану.
+    let x = [m[0], m[1], m[2]], y = [m[4], m[5], m[6]]
+    return [-y[0], -y[1], -y[2], 0, x[0], x[1], x[2], 0, m[8], m[9], m[10], 0, m[12], m[13], m[14], 1]
+}
+let portrait = RoomModelCoverage.compute(room: room, views: eastAll.map { views[$0] }, camera: upright(lookNorth.cameraToWorld))
+check(portrait.hint == .wallRight, "вертикальный телефон: \(String(describing: portrait.hint))")
+check(!partly.worst.isEmpty && partly.worst.count <= partly.missing.count && fully.target == nil && fully.worst.isEmpty, "самое большое место: \(partly.worst.count) из \(partly.missing.count)")
+if let target = partly.target {
+    let side = ScanArrow.aim(camera: lookNorth.cameraToWorld, target: target), stood = ScanArrow.aim(camera: upright(lookNorth.cameraToWorld), target: target)
+    check(side.map { abs($0.angle) < 0.35 && !$0.inView } == true && side.map { abs($0.angle - (stood?.angle ?? 9)) < 1e-3 } == true, "стрелка вправо: \(String(describing: side))")
+    let back = ScanArrow.aim(camera: lookEast.cameraToWorld, target: target)
+    check(back.map { !$0.inView && $0.turn > 2 && min(abs($0.angle), abs(abs($0.angle) - .pi)) < 1e-6 } == true, "место позади — в сторону: \(String(describing: back))")
+} else { check(false, "нет места для стрелки") }
+// Стрелка: прямо — место в кадре, выше и ниже — вверх и вниз, слева — влево.
+let still: [Float] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.5, 0, 1]
+check(ScanArrow.aim(camera: still, target: V3(0.2, 1.4, -3))?.inView == true, "место в кадре")
+let above = ScanArrow.aim(camera: still, target: V3(0, 4.5, -2)), below = ScanArrow.aim(camera: still, target: V3(0, -1.5, -2)), left = ScanArrow.aim(camera: still, target: V3(-3, 1.5, 0))
+check(above.map { abs($0.angle + .pi / 2) < 1e-6 } == true && below.map { abs($0.angle - .pi / 2) < 1e-6 } == true, "вверх и вниз: \(String(describing: above)) \(String(describing: below))")
+check(left.map { abs(abs($0.angle) - .pi) < 1e-6 } == true, "влево: \(String(describing: left))")
+check(ScanArrow.aim(camera: still, target: V3(0, 1.5, 0)) == nil && ScanArrow.aim(camera: [], target: V3(0, 0, 0)) == nil, "стоим на месте")
+if let above, let left {
+    check(abs(remainder(left.eased(from: above).angle - above.angle, 2 * .pi)) < .pi / 2 - 0.1, "стрелка поворачивается плавно")
+    check(left.eased(from: nil) == left, "первая стрелка — сразу на месте")
+}
 check(fully.walls > partly.walls, "покрытие стен: \(partly.walls) → \(fully.walls)")
 // Отметки «доснять»: на неснятой стене x = 0 они есть, после полной съёмки их почти нет; стена за шкафом — не пропуск.
 check(partly.missing.contains { $0.center.x < 0.01 && !$0.person }, "нет отметок на неснятой стене")

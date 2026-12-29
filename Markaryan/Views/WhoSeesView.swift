@@ -58,6 +58,7 @@ struct WhoSeesView: View {
             .hidesFloatingTabBar()
             .helperScreen("Кто видит объект")
             .task(id: id) { await access.load(id, store: store) }
+            .onDisappear { access.refused[id] = nil }
             .onChange(of: network.online) { _, online in if online { reload() } }
             .onChange(of: phase) { _, now in if now == .active { reload() } }
             .sheet(isPresented: $inviting) { ObjectInviteSheet(object: id) }
@@ -113,8 +114,12 @@ struct WhoSeesView: View {
                             delete: { ask(.deleteCopy) })
         }
         if let news { WhoSeesNote(text: news, symbol: "checkmark.circle.fill", tint: Theme.success) }
-        if let text = access.refused ?? problem {
+        if let text = problem ?? access.refused[id] {
             WhoSeesNote(text: text, symbol: "exclamationmark.triangle.fill", tint: Theme.danger)
+        }
+        if code != nil, let text = access.stuck[id] {
+            WhoSeesNote(text: Phrases.line(["Правки не уходят".tr, text]), symbol: "exclamationmark.icloud.fill", tint: Theme.warning,
+                        actionTitle: "Повторить", action: { Task { await ObjectSync.refresh(store, object: id, force: true) } })
         }
         if access.trouble[id] != nil, let list = known {
             let stale = network.online ? "Список не обновился. Показан прежний: %@." : "Нет связи. Показан прежний список: %@."
@@ -183,6 +188,7 @@ struct WhoSeesView: View {
         let links = list.links.filter(\.bound)
         let loose = list.links.filter { !$0.bound }
         hero(list, links: links.count)
+        feed
         if code != nil {
             if isOwner { meCard(list) }
             people(list)
@@ -214,9 +220,44 @@ struct WhoSeesView: View {
             } else if list.linksKnown == true {
                 Text("Открытых ссылок нет").font(.subheadline).foregroundStyle(Theme.muted)
             }
+            if code != nil, let at = ObjectSync.syncedAt(id) {
+                Text(String(format: "Обновлено: %@".tr, ObjectPeople.when(at))).font(.subheadline).foregroundStyle(Theme.muted)
+            }
         }
         .maketHero()
         .accessibilityElement(children: .combine)
+    }
+
+    /// «Кто что делал»: сколько событий сегодня — строкой, лента — за ней.
+    @ViewBuilder private var feed: some View {
+        let items = AccessFeedView.items(id, store: store)
+        if !items.isEmpty {
+            let today = items.filter { Calendar.current.isDateInToday($0.at) }.count
+            MaketActionGroup {
+                NavigationLink { AccessFeedView(object: id) } label: {
+                    MaketActionRowLabel(symbol: "clock.arrow.circlepath", title: "Кто что делал",
+                                        detail: today > 0 ? String(format: "сегодня: %lld".tr, today) : items[0].who + " · " + ObjectPeople.when(items[0].at))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+        }
+    }
+
+    /// Срок доступа: поставить, продлить, снять.
+    private func limit(_ work: @escaping () async throws -> ObjectAccessCenter.TermResult, _ until: Date?) {
+        forgetNotes()
+        Task {
+            do {
+                switch try await work() {
+                case .server(let real): news = AccessTerm.answer(real, asked: until)
+                case .phone: news = until == nil ? "Доступ без срока".tr : "Сервер пока не закрывает сам: в этот день доступ закроет ваш iPhone, когда откроете приложение.".tr
+                }
+                Haptics.success()
+            } catch {
+                problem = String(format: "Срок не сменился: %@".tr, error.localizedDescription)
+                Haptics.warning()
+            }
+        }
     }
 
     // MARK: Люди
@@ -267,7 +308,9 @@ struct WhoSeesView: View {
         return WhoSeesPersonRow(person: person, closing: closing, sending: closing.map(isSending) ?? false,
                                 close: isOwner && !person.me ? { ask(.person(person)) } : nil,
                                 keep: closing.flatMap(keeping),
-                                rename: person.me ? { startNaming() } : nil)
+                                rename: person.me ? { startNaming() } : nil,
+                                until: person.until ?? access.localTerm(person.id), phoneOnly: access.localTerm(person.id) != nil,
+                                limit: isOwner && !person.me ? { until in limit({ try await access.limit(person, until: until, in: id) }, until) } : nil)
     }
 
     // MARK: Ссылки
@@ -290,7 +333,9 @@ struct WhoSeesView: View {
         return WhoSeesLinkRow(link: link, closing: closing, sending: closing.map(isSending) ?? false,
                               close: link.canClose ? { ask(.link(link)) } : nil,
                               keep: closing.flatMap(keeping),
-                              open: page.map { url in { openURL(url) } })
+                              open: page.map { url in { openURL(url) } },
+                              phoneTerm: access.localTerm(link.key),
+                              limit: link.canClose && link.kind != .prices ? { until in limit({ try await access.limit(link, until: until, in: id) }, until) } : nil)
     }
 
     /// «Не закрывать» — у того, что закрываем по одному; у «закрыть всем» она одна, внизу.
@@ -375,6 +420,13 @@ struct WhoSeesView: View {
             }
             quiet("Закрыть доступ другим может только хозяин.".tr)
         }
+    }
+
+    /// Новое действие: сказанное о прежнем больше ни к чему.
+    private func forgetNotes() {
+        news = nil
+        problem = nil
+        access.refused[id] = nil
     }
 
     private func goBack() { if let back { back() } else { dismiss() } }
@@ -464,8 +516,7 @@ struct WhoSeesView: View {
 
     /// «Закрыто» — только когда сервер подтвердил; иначе в списке уже стоит «Закроем, когда появится связь».
     private func act(_ work: @escaping () async -> ClosingResult, done text: String) {
-        news = nil
-        problem = nil
+        forgetNotes()
         Task {
             switch await work() {
             case .done:
@@ -484,8 +535,7 @@ struct WhoSeesView: View {
     }
 
     private func changeCode() {
-        news = nil
-        problem = nil
+        forgetNotes()
         changingCode = true
         Task {
             defer { changingCode = false }
@@ -530,6 +580,9 @@ private struct WhoSeesPersonRow: View {
     let close: (() -> Void)?
     let keep: (() -> Void)?
     let rename: (() -> Void)?
+    var until: Date?
+    var phoneOnly = false
+    var limit: ((Date?) -> Void)?
 
     private var title: String {
         guard person.me else { return person.owner && person.name.isEmpty ? "Хозяин".tr : person.shownName }
@@ -559,6 +612,7 @@ private struct WhoSeesPersonRow: View {
                 if closing != nil {
                     WhoSeesWaiting(sending: sending, keep: keep)
                 } else if let close {
+                    if let limit { AccessTermMenu(until: until, phoneOnly: phoneOnly, set: limit) }
                     Button { Haptics.tap(); close() } label: { MaketButtonFace(title: "Закрыть доступ", kind: .second, wide: false) }
                         .buttonStyle(PressScaleStyle(scale: 0.97))
                         .accessibilityLabel(Text(String(format: "Закрыть доступ: %@".tr, title)))
@@ -579,15 +633,20 @@ private struct WhoSeesLinkRow: View {
     let close: (() -> Void)?
     let keep: (() -> Void)?
     let open: (() -> Void)?
+    /// Срок, который соблюдает этот iPhone.
+    var phoneTerm: Date?
+    var limit: ((Date?) -> Void)?
 
     private var clip: String {
         switch link.kind {
         case .master, .crew: return "crew"
         case .walk: return "tour"
+        case .vote: return "variants"
         case .model: return "photo3d"
         case .prices: return "quotecheck"
+        case .proposal: return "smeta"
         case .estimate: return "smeta"
-        case .contractor, .summary, .other: return "docs"
+        case .contractor, .designer, .passport, .summary, .other: return "docs"
         }
     }
 
@@ -612,6 +671,8 @@ private struct WhoSeesLinkRow: View {
                 if closing != nil {
                     WhoSeesWaiting(sending: sending, keep: keep)
                 } else {
+                    // Общий срок вида (30 дней) уже написан выше: здесь — только если срок поставил хозяин или его нет.
+                    if let limit { AccessTermMenu(until: phoneTerm, phoneOnly: phoneTerm != nil, latest: link.last, set: limit) }
                     buttons
                 }
             }
@@ -816,7 +877,7 @@ struct ObjectInviteSheet: View {
 
     @ViewBuilder private var mainButton: some View {
         if let code {
-            ShareLink(item: ObjectPeople.invitation(object: objectName, code: code, app: Brand.name)) {
+            ShareLink(item: ObjectCode.invitation(object: objectName, code: code, app: Brand.name)) {
                 MaketButtonFace(title: "Отправить код", icon: "paperplane.fill")
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))

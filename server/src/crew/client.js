@@ -17,7 +17,7 @@
 
   var LINK = '/b/' + location.pathname.split('/')[2];
   // Хозяин смотрит, что увидит мастер: ничего не отправляем и «открывал» не отмечаем.
-  var PREVIEW = /[?&]see=1(&|$)/.test(location.search);
+  var PREVIEW = /[?&]see=1(&|$)/.test(location.search) || location.hash === '#own';
   var MAX = S.max || 10, SIDE = 1600;
 
   function esc(value) { return String(value).replace(/[&<>"'`]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -370,12 +370,13 @@
     show(d, focus);
   }
   function show(d, focus) {
-    var main = d.kind === 'report' ? T.toOwner : (d.kind === 'done' ? T.done : T.fixed), hint = d.kind === 'fixed' ? T.resultHint : (d.kind === 'done' ? T.doneHint : ''), out;
+    var main = d.kind === 'report' ? T.toOwner : (d.kind === 'done' ? T.done : T.fixed), hint = d.kind === 'fixed' ? T.resultHint : (d.kind === 'done' ? T.doneHint : ''), out, source = d.kind === 'report' ? null : find(d.kind === 'done' ? S.jobs : S.fixes, d.item), was = (source && source.photo) || '';
     composing = d;
     back = W.pageYOffset || 0;
     out = '<button type="button" class="gone" data-act="close">' + icon('back') + esc(T.back) + '</button>' + (d.title ? '<p class="you">' + esc(main) + '</p>' : '')
-      + '<h1 tabindex="-1" id="head">' + esc(d.title || main) + '</h1>' + (d.where ? '<p class="sub">' + esc(d.where) + '</p>' : '') + (hint ? '<p class="hint">' + esc(hint) + '</p>' : '')
-      + '<div class="two"><label class="pickup" id="shoot"><input type="file" accept="image/*" capture="environment" id="camera">' + icon('camera') + esc(d.kind === 'fixed' ? T.shootResult : T.shoot) + '</label>'
+      + '<h1 tabindex="-1" id="head">' + esc(d.title || main) + '</h1>' + (d.where ? '<p class="sub">' + esc(d.where) + '</p>' : '')
+      + (was ? '<div class="was"><img src="' + LINK + '/i/' + was + '.jpg" alt=""><span class="tag">' + esc(T.before) + '</span></div><p class="hint">' + esc(T.sameSpot) + '</p>' : '') + (hint ? '<p class="hint">' + esc(hint) + '</p>' : '')
+      + '<div class="two"><label class="pickup" id="shoot"><input type="file" accept="image/*" capture="environment" id="camera">' + icon('camera') + esc(d.kind === 'report' ? T.shoot : T.shootResult) + '</label>'
       + '<label class="pickup"><input type="file" accept="image/*" multiple id="gallery">' + icon('gallery') + esc(T.gallery) + '</label></div>'
       + '<p class="hint" id="say" aria-live="polite"></p><div class="strip" id="strip"></div>'
       + '<label class="field"><span>' + esc(d.kind === 'report' ? T.whatDone : T.note) + '</span><textarea id="text" rows="3" maxlength="2000" placeholder="' + (d.kind === 'report' ? esc(T.whatDoneSample) : '') + '"></textarea></label>'
@@ -411,8 +412,8 @@
     if (!d || !go) return;
     wait = pendingFor(d) > 0;
     ready = d.kind !== 'report' || filled(d);
-    first = d.kind === 'fixed' ? !d.photos.length : (d.kind === 'report' && !filled(d));
-    go.textContent = wait ? T.preparing : (d.kind === 'fixed' && !d.photos.length ? T.sendPlain : T.send);
+    first = d.kind === 'report' ? !filled(d) : !d.photos.length;
+    go.textContent = wait ? T.preparing : (d.kind !== 'report' && !d.photos.length ? T.sendPlain : T.send);
     go.disabled = wait || !ready;
     go.className = 'btn' + (first ? '' : ' main');
     shoot.className = 'pickup' + (first ? ' main' : '');
@@ -521,7 +522,18 @@
     if (act === 'again') { trouble = ''; tries = 0; each(queue, function (q) { q.bad = false; q.again = 0; }); clearTimeout(timer); pump(); }
     if (act === 'drop') each(queue, function (q) { if (q.id === id) { queue = without(queue, q); drop(q); forgetPhotos(q.photos); refresh(); } });
     if (act === 'undo') undo(id);
+    if (act === 'lang') speak(id);
   });
+  /** Другой язык: сервер переводит и помнит его за этой ссылкой; страница открывается уже на нём. */
+  function speak(lang) {
+    var box = el('langsay');
+    if (lang === S.lang || PREVIEW) return;
+    if (box) box.textContent = T.changing;
+    call('/lang', JSON.stringify({ lang: lang }), 'application/json', null, function (status, data) {
+      if (status === 200 && data && data.ok) { location.reload(); return; }
+      if (box) box.textContent = data && data.code === 'closed' ? T.closedTitle : T.noLanguage;
+    });
+  }
   function undo(id) {
     var job = find(S.jobs, id), fix = find(S.fixes, id), item;
     if (PREVIEW) { toast(T.preview); return; }

@@ -184,12 +184,12 @@ test('настройки голоса отвергнуты: тем же голо
 test('звук по мере готовности: первый кусок — сразу, все слышат с начала, лимит — один раз', async () => {
   calls.length = 0;
   const parts = [MP3(6, 300), MP3(7, 300), MP3(8, 300)];
-  script = (call) => flow(call, [20, parts[0]], [350, parts[1]], [350, parts[2]]);
+  script = (call) => flow(call, [20, parts[0]], [1_000, parts[1]], [1_000, parts[2]]);
   const input = ask('Ответ по кускам, чтобы послушать.');
   let counted = 0;
   const at = Date.now();
   const speech = await tts.open(input, { beforeSynthesis: () => { counted += 1; } });
-  assert.ok(Date.now() - at < 330, `первый звук через ${Date.now() - at} мс`);
+  assert.ok(Date.now() - at < 950, `первый звук через ${Date.now() - at} мс`);
   assert.equal(speech.cached, false);
   // Тот же текст, пока готовится (связь оборвалась, повтор): тот же звук с начала, второй раз не платим.
   await wait(400);

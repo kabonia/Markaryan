@@ -11,6 +11,7 @@ const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reinstall-'));
 const billing = await import('../src/billing.js');
 const payments = await import('../src/payments.js');
+const people = await import('../src/people.js');
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const DAY = 86_400_000;
 const file = () => path.join(config.dataDir, 'billing.json');
@@ -94,6 +95,25 @@ test('два устройства одного человека: тариф ви
   // Новая покупка — тому устройству, где её сделали.
   payments.applyNotice(tx(phone, 'd-4', { productId: 'smetapro.business.monthly2', expiresDate: Date.now() + 91 * DAY }));
   assert.equal(credits(phone), 470);
+});
+
+test('вышли из аккаунта: подписка остаётся ему, пока её не восстановят на этом телефоне', () => {
+  fresh();
+  const [phone, second] = [ID(40), ID(41)], mail = { kind: 'email', value: 'anna@mail.ru', shown: 'an•••@mail.ru' };
+  open(phone, [tx(phone, 'l-1')]);
+  people.enter(phone, mail);
+  people.enter(second, mail);
+  const account = people.idFor(phone);
+  people.leave(phone);
+  const guest = people.idFor(phone);
+  open(guest, [tx(phone, 'l-1')]);
+  payments.applyNotice(renewal(phone, 'l-2'));
+  open(guest, [renewal(phone, 'l-2')]);
+  assert.deepEqual([credits(account), credits(guest), billing.me(guest).plan.id], [210, 0, 'pro']);
+  // Восстановили здесь: вместе с подпиской — и период, которого в аккаунте ещё не видели.
+  open(guest, [renewal(phone, 'l-2')], { attested: true, here: true });
+  payments.applyNotice(renewal(phone, 'l-3', 2));
+  assert.deepEqual([credits(account), credits(guest)], [110, 200]);
 });
 
 test('продление пришло, пока приложение не открывали: кредиты — на ту установку, где человек сейчас', async () => {

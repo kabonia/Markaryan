@@ -22,8 +22,8 @@ struct FrameKeyBook: Codable, Equatable, Sendable {
     /// Сервер держит кадр три часа после того, как он готов; запас — на часы и дорогу.
     static let window: TimeInterval = (2 * 60 + 50) * 60
     static let limit = 80
-    /// Отдельный рендер, рендеры комнаты, картинки дома.
-    private static let kinds = ["render:", "design:", "house:"]
+    /// Отдельный рендер, рендеры комнаты, картинки дома, дизайн по фото.
+    private static let kinds = ["render:", "design:", "house:", "photodesign:"]
     /// Бесплатная перерисовка — ключ оплаченного кадра с этим хвостом.
     static let redraw = ":r1"
 

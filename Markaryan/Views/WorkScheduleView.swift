@@ -17,6 +17,8 @@ struct WorkScheduleView: View {
     var savesSettings = true
     /// Открыт листом: «Готово» в углу.
     var showsClose = false
+    /// «Не вошло: электрика» — каких работ в сроке нет (уже переведено).
+    var missing: String? = nil
 
     @State private var crew = 2
     @State private var start = Date()
@@ -61,6 +63,9 @@ struct WorkScheduleView: View {
             Text(title).font(.title2.weight(.semibold)).tracking(-0.6).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text(subtitle.map { String(format: "Вариант «%@»".tr, $0) } ?? "Этапы ремонта по смете: что за чем и сколько ждать".tr)
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if let missing {
+                Text(verbatim: missing).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -158,9 +163,9 @@ struct WorkScheduleSummaryCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Срок ремонта по смете".tr).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
-            Text(String(format: "≈ %lld нед.".tr, schedule.weeks)).maketFont(40, .semibold, relativeTo: .largeTitle).tracking(-1)
+            Text(String(format: "%lld–%lld нед.".tr, schedule.weeks, schedule.weeksLate)).maketFont(40, .semibold, relativeTo: .largeTitle).tracking(-1)
                 .foregroundStyle(.white).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-            Text(WorkScheduleView.range(schedule.start, schedule.end)).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
+            Text(String(format: "Готово: %@".tr, WorkScheduleView.range(schedule.end, schedule.endLate))).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
             HStack {
                 Text(String(format: "Бригада: %lld чел.".tr, schedule.crewSize))
                 Spacer(minLength: 8)

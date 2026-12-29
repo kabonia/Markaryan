@@ -6,7 +6,7 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { pipeline } from 'node:stream';
 import { config } from './config.js';
-import { ApiError, appLanguage, languageNote, publicMessage, errorBody } from './util.js';
+import { ApiError, appLanguage, languageNote, publicMessage, errorBody, sleep } from './util.js';
 import { sectionNames } from './section-names.js';
 import { esc, languageOf, pageLanguage, shell } from './page-kit.js';
 import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, consumeUncounted, refundUncounted, consumeAnswerVoice, refundAnswerVoice, remaining, perMinuteLimits } from './limits.js';
@@ -14,9 +14,9 @@ import * as billing from './billing.js';
 import * as payments from './payments.js';
 import { payPage, donePage } from './paypage.js';
 import * as ai from './ai.js';
-import { imageEngines, legacyEditEngines, precisePrompt, preferredEngines, renderChoices, renderWithFallback, resolveEngines } from './providers/images.js';
+import { engineCost, frameEngines, imageEngines, legacyEditEngines, precisePrompt, renderChoices, renderWithFallback } from './providers/images.js';
 import { alignRoles, composeRecipePrompt, normalizeRecipe, MAX_FACTS, MAX_ROLES } from './render-rules.js';
-import { designChoices, modelOrder, modelPrice } from './providers/openrouter.js';
+import { designChoices, modelOrder, modelPrice, offers } from './providers/openrouter.js';
 import * as pricing from './pricing.js';
 import * as hh from './hh.js';
 import * as avito from './avito.js';
@@ -40,12 +40,17 @@ import * as dexatel from './dexatel.js';
 import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
+import * as voteShares from './vote-shares.js';
+import * as together from './together.js';
+import * as proposals from './proposals.js';
 import * as links from './links.js';
+import * as passport from './passport.js';
 import { closedPage } from './link-kit.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
 import * as materials from './materials.js';
+import * as photoTools from './photo-tools.js';
 import * as roof from './roof.js';
 import * as houseScans from './house-scans.js';
 import * as houseWorker from './house-worker.js';
@@ -55,6 +60,7 @@ import * as assistant from './assistant.js';
 import * as tts from './tts.js';
 import * as freePhrases from './free-phrases.js';
 import * as answerVoice from './answer-voice.js';
+import * as voiceAhead from './voice-ahead.js';
 import * as scanDetails from './scanDetails.js';
 import * as aiSwitch from './ai-switch.js';
 import * as guard from './guard.js';
@@ -140,8 +146,14 @@ function cleanMessages(list, { maxChars = 120_000, maxImages = 4 } = {}) {
 }
 /** Пожелания к рендеру — по‑английски (модели картинок понимают его лучше). Подсказка своя: этим путём чат не заменить. */
 const TRANSLATE_WISHES = "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.";
+const WISHES_MS = 5_000;
 /** Дизайн‑концепция и план по картинке стоят как дизайн, даже с приложенной картинкой; остальное с фото — разбор фото. */
 const DESIGN_TOOLS = new Set(['design_proposal', 'floor_plan']);
+/** Инструменты без снимка со своей моделью: выбранная для дизайна их не касается. `out` — обычный ответ в токенах, для цены. */
+const TOOL_MODELS = {
+  yard_model: { model: 'anthropic/claude-sonnet-5.6', effort: 'medium', out: 6_900, timeoutMs: 100_000, spare: { model: 'anthropic/claude-opus-5.5', effort: 'medium', timeoutMs: 95_000 } },
+};
+const ownModel = (name) => (Object.hasOwn(TOOL_MODELS, name) && ai.activeProviders()[0] === 'openrouter' && offers(TOOL_MODELS[name].model) ? TOOL_MODELS[name] : null);
 
 // ---------- цена по размеру задачи ----------
 /** Номер сборки приложения из User-Agent («Markaryan/133 CFNetwork/… Darwin/…»); 0 — неизвестно. */
@@ -181,7 +193,7 @@ function sized(req, kind, task, base = {}, { always = false } = {}) {
  */
 export const FRAME_TASK = { promptChars: 6_000, references: 3 };
 /**
- * Перерисовки кадра после проверки геометрии на iPhone («…:a2», «…:a3» после оплаченного «…:a1» того же кадра) — за счёт
+ * Перерисовки кадра или фото после проверки геометрии на iPhone («…:a2», «…:a3» после оплаченного «…:a1» того же кадра) — за счёт
  * сервера: ИИ ошибся не по вине человека. Цена на экране — только кадры, без запаса на перерисовки (раньше одиночный
  * кадр показывался вдвое дороже). FREE_REDRAWS=off — перерисовки снова платные (приложение тогда показывает запас).
  */
@@ -233,7 +245,7 @@ function dearerThanPaid(first, units) {
 const sameFrame = (first, frameHash) => !first?.frame || first.frame === frameHash;
 /** Перерисовка по просьбе человека несёт цену и кадр оплаченного рендера: её попытки не дороже и того же кадра. */
 function carriedPaid(installId, key) {
-  const base = userRedrawBase(key);
+  const base = userRedrawBase(key) || /^(.+):a[23]$/.exec(key)?.[1];
   const paid = base ? cachedRender(installId, `${base}:a1`) : null;
   return paid && Number.isFinite(Number(paid.paidCredits)) ? { paidCredits: Number(paid.paidCredits), ...(paid.frame ? { frame: paid.frame } : {}) } : {};
 }
@@ -316,13 +328,24 @@ export function pricingTable(installId, { attested = true } = {}) {
     userRedrawHours: RENDER_CACHE_MS / 3_600_000,
     defaultModel: primary, json: design,
     vision: typical('vision', primary, { chars: 4_000, images: 1 }),
+    // Чтение снимка — по инструменту и числу фото (место в списке — от одного до четырёх); `vision` — сборкам, которые списка не знают.
+    photoTools: Object.fromEntries(photoTools.names().map((name) => {
+      const { model, out } = photoTools.readerOf(name);
+      const kind = DESIGN_TOOLS.has(name) ? 'json' : 'vision';
+      return [name, [1, 2, 3, 4].map((images) => pricing.creditsForUsd(kind, pricing.textUsd(modelPrice(model), { chars: 2_500, images, out })))];
+    })),
+    // Инструменты без снимка со своей моделью; остальные — `json`.
+    tools: Object.fromEntries(Object.keys(TOOL_MODELS).filter(ownModel).map((name) => {
+      const { model, out } = ownModel(name);
+      return [name, pricing.creditsForUsd('json', pricing.textUsd(modelPrice(model), { chars: 6_000, images: 0, out }))];
+    })),
     chat: typical('chat', primary, { chars: 6_000, images: 0 }),
     priceEstimate25: pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(25)),
     // «До N» по числу позиций: место в списке — сколько позиций (0…40, больше за запрос не ищем).
     priceEstimateBy: Array.from({ length: 41 }, (_, n) => (n ? pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(n)) : 0)),
     // Смета по документам — по числу позиций, а не по листам: «от» (короткий перечень на 10 позиций) и оценка перед
     // запуском (POST /v1/ai/smeta {quote: true}) — приложение показывает позиции и цену до списания.
-    smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true,
+    smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true, smetaWish: true,
     gpu: { rubPerMin: pricing.GPU_RUB_PER_MIN, photo3dBaseMin: 3, photo3dMinPerImage: 0.17, walkRubPerFrame: 0.5, walkRubPerTask: 1.5 },
   };
 }
@@ -531,12 +554,15 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   // в журнал расходов (overspend). Согласие человека (maxCredits) держит и доплату.
   const agreed = maxCredits === undefined || maxCredits === null ? Infinity : Math.max(0, Number(maxCredits) || 0);
   const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, Math.min(units.cap, agreed) - paid.credits)) : 0;
-  // Ответ пришёл, но в нём ничего нет (empty-answers.js): возвращается всё, расход ИИ — за счёт сервера.
+  // «Не получится — кредиты вернутся»: ответ пустой, оборванный или не по форме — возвращается всё, расход ИИ за счёт сервера.
+  // Сбой, оплаченный пакетом (или бесплатный), — так же.
   let whole = false;
-  const run = async () => { try { return await fn(); } catch (error) { whole = Boolean(error?.empty) && billing.takeEmpty(installId); throw error; } };
+  const onServer = (ok) => {
+    if (!ok && paid.credits > 0 && track.usd > 0) whole = billing.takeFailure(installId);
+    return paid.free || (!ok && (whole || !(paid.credits > 0)));
+  };
   try {
-    // Сбой, оплаченный пакетом (или бесплатный), возвращается целиком — его расход за счёт сервера.
-    const result = await metered(bk, paid.credits, run, { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && (whole || !(paid.credits > 0))), track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: onServer, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
     // Дробь кредита, уже переплаченная раньше (acc.carry), засчитывается в эту операцию — её тоже учитываем.
     const carryBefore = billing.carryOf(installId);
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
@@ -554,7 +580,7 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
     if (whole) error.costUsd = 0;
     const back = refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
     markRefunded(error, paid);
-    if (error?.empty) error.refundedCredits = back;
+    if (paid.credits > 0) Object.assign(error, { refundedCredits: back, paidCredits: paid.credits });
     throw error;
   }
 }
@@ -601,13 +627,14 @@ async function followUp(installId, parentKey, key, fn) {
 /**
  * Второй заход за пустым дизайном (`parentKey` — ключ оплаченного первого, billing.claimRedo): без списания, повтор тем же
  * ключом — тот же ответ. null — права нет: дальше это обычный платный запрос, и без согласия на цену он не спишет.
+ * `look` — вторая проверка снимка.
  */
-async function redo(installId, kind, parentKey, key, units, fn) {
+async function redo(installId, kind, parentKey, key, units, fn, { look = false } = {}) {
   if (typeof parentKey !== 'string' || !parentKey || parentKey.length > 300) return null;
   const id = typeof key === 'string' && key && key.length <= 300 ? `${installId}\n${kind}\n${key}` : null;
   const kept = id ? keptAnswer(id) : null;
   if (kept) return kept;
-  const claim = billing.claimRedo(installId, kind, parentKey);
+  const claim = billing.claimRedo(installId, kind, parentKey, { look });
   if (!claim) return null;
   const held = billing.holdFree(installId, kind, claim.budgetUsd);
   const answer = metered(kind, 0, fn, { budgetUsd: claim.budgetUsd, installId, free: true, units, ref: parentKey, paidBy: 'redraw' })
@@ -776,7 +803,7 @@ const erasures = guard.limiter({ max: 20, ms: 3_600_000 }), accountLooksFrom = g
 
 const DAY_MS = 86_400_000;
 /** Запросы, от которых на сервере остаётся новое: с одного адреса — столько в сутки на все установки вместе. */
-const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/objects', 'POST /v1/photo3d', 'POST /v1/media']);
+const CREATES = new Set(['POST /v1/support/tickets', 'POST /v1/share', 'PUT /v1/share/model', 'POST /v1/share/walk', 'POST /v1/share/vote', 'POST /v1/share/together', 'POST /v1/share/passport', 'POST /v1/share/proposal', 'POST /v1/objects', 'POST /v1/tenders', 'POST /v1/photo3d', 'POST /v1/media']);
 const NEW_PER_ADDRESS = () => Number(process.env.NEW_PER_ADDRESS_PER_DAY || 300);
 /** У мобильного оператора за одним адресом — сотни людей: подтверждённым приложениям предел впятеро больше. */
 const perAddress = (times) => Object.fromEntries([...CREATES].map((route) => [route, guard.limiter({ max: () => NEW_PER_ADDRESS() * times, ms: DAY_MS })]));
@@ -784,7 +811,7 @@ const created = perAddress(1), createdGenuine = perAddress(5);
 /** Загрузка без длины в заголовке: больше самой большой не примем ни на одном маршруте. */
 const MAX_UPLOAD = 80 * 1024 * 1024;
 /** Сюда приходят файлы, которые остаются на диске. */
-const STORES = /^\/v1\/(?:share|objects|photo3d|media|ai\/(?:smeta|house\/scans))(?:\/|$)/;
+const STORES = /^\/v1\/(?:share|objects|tenders|photo3d|media|ai\/(?:smeta|house\/scans))(?:\/|$)/;
 /** Адреса с ключом владельца сервера: неверных попыток в час — столько. */
 const OWNER_KEY = /^\/v1\/(?:auth\/(?:hh|avito)\/start|(?:hh|avito)\/(?:status|vacancies)|market\/(?:resumes|owner)|admin\/)/;
 const wrongKeys = guard.limiter({ max: 10, ms: 3_600_000 });
@@ -838,6 +865,12 @@ async function handle(req, res) {
     const q = (name) => url.searchParams.get(name);
     return send(res, 200, house.priceSource({ city: q('city'), region: q('region'), lat: Number.parseFloat(q('lat')), lon: Number.parseFloat(q('lon')) }));
   }
+  // «Смета сама следит за ценами»: нынешние цены города на материалы из сметы. Собраны раз в неделю, бесплатно.
+  if (req.method === 'GET' && url.pathname === '/v1/house/prices/materials') {
+    if (!openCalls.take(clientIP(req))) throw tooOften('через минуту');
+    const q = (name) => url.searchParams.get(name);
+    return send(res, 200, house.materialPrices({ city: q('city'), region: q('region'), lat: Number.parseFloat(q('lat')), lon: Number.parseFloat(q('lon')), codes: String(q('codes') || '').split(',') }));
+  }
   // Солнечные панели по скатам дома из 3D‑обмера: PVGIS, бесплатно.
   if (req.method === 'POST' && url.pathname === '/v1/house/solar') return send(res, 200, await solar.solar(await readBody(req, 64 * 1024), clientIP(req)));
   if (req.method === 'POST' && url.pathname === '/v1/metal/estimate') {
@@ -854,9 +887,10 @@ async function handle(req, res) {
   if (req.method === 'GET' && (url.pathname === '/v1/market/resumes' || url.pathname === '/v1/market/owner')) return handleResumeSearch(req, res, url);
   if (url.pathname.startsWith('/v1/auth/avito/') || url.pathname.startsWith('/v1/avito/')) return handleMarket(req, res, url, avito, 'avito', 'Avito');
   // Страницу ссылки открыл человек (шлёт сама страница): хозяин видит «открывали вчера».
-  const openedPath = /^\/([swmt])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
+  const openedPath = /^\/([swmtvpn])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
   if (req.method === 'POST' && openedPath) {
     links.opened(openedPath[1], openedPath[2], req.headers['user-agent']);
+    if (openedPath[1] === 'p') proposals.noted(openedPath[2]);
     res.writeHead(204);
     return res.end();
   }
@@ -895,6 +929,57 @@ async function handle(req, res) {
     res.writeHead(200, page.headers);
     return res.end(page.body);
   }
+  // «Пусть выберет семья»: варианты лентой и сердечки, без приложения.
+  const votePath = /^\/v\/([A-Za-z0-9_-]{12})(?:\/(\d)\.jpg)?$/.exec(url.pathname);
+  if (req.method === 'GET' && votePath) {
+    if (votePath[2] !== undefined) {
+      const picture = voteShares.image(votePath[1], votePath[2]);
+      if (!picture) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
+      return res.end(picture);
+    }
+    const page = voteShares.open(votePath[1]);
+    if (!page) return closedLink(req, res, 'v', votePath[1]);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
+  }
+  const likePath = /^\/v\/([A-Za-z0-9_-]{12})\/like$/.exec(url.pathname);
+  if (req.method === 'POST' && likePath) {
+    if (!openCalls.take(clientIP(req))) throw tooOften('через минуту');
+    return send(res, 200, voteShares.vote(likePath[1], await readBody(req, 4096)));
+  }
+  // «Гуляем вместе»: приглашение открывает приложение.
+  const togetherPath = /^\/g\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && togetherPath) {
+    const page = together.open(togetherPath[1]);
+    if (!page) return html(res, closedPage(req, false), 404);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
+  }
+  // Предложение заказчику: комната в 3D, цена, сроки и подпись пальцем — в браузере, без приложения.
+  const proposalPath = /^\/p\/([A-Za-z0-9_-]{12})(?:\/(room\.jpg|sign\.png|copy\.pdf|look|sign))?$/.exec(url.pathname);
+  if (proposalPath) {
+    const [, id, name] = proposalPath;
+    if (req.method === 'POST' && name === 'look') {
+      proposals.look(id, await readBody(req, 2048), clientIP(req));
+      res.writeHead(204);
+      return res.end();
+    }
+    if (req.method === 'POST' && name === 'sign') return send(res, 200, proposals.sign(id, await readBody(req, 260_000), clientIP(req)));
+    if (req.method === 'GET' && name) {
+      const found = proposals.file(id, name);
+      if (!found) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': found.type, 'Content-Length': found.body.length, 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(found.body);
+    }
+    if (req.method === 'GET') {
+      const { lang, headers } = pageLanguage(req, url, proposals.language(id));
+      const page = proposals.open(id, lang);
+      if (!page) return closedLink(req, res, 'p', id);
+      res.writeHead(200, { ...page.headers, ...headers });
+      return res.end(page.body);
+    }
+  }
   // Сводка объекта для подрядчика: открывается в браузере без приложения.
   const sharePath = /^\/s\/([A-Za-z0-9_-]{12})(?:\/([0-3])\.jpg)?$/.exec(url.pathname);
   if (req.method === 'GET' && sharePath) {
@@ -908,9 +993,30 @@ async function handle(req, res) {
     const page = shares.page(sharePath[1], lang);
     return page ? html(res, page, 200, headers) : closedLink(req, res, 's', sharePath[1]);
   }
+  // «Наклейка на щиток»: что внутри стен и чем отделано — мастер наводит телефон на код.
+  const passportPath = /^\/n\/([A-Za-z0-9_-]{12})(?:\/([0-9a-f-]{8,40})\.jpg)?$/.exec(url.pathname);
+  if (req.method === 'GET' && passportPath) {
+    if (passportPath[2]) {
+      const picture = passport.image(passportPath[1], passportPath[2]);
+      if (!picture) return send(res, 404, { error: 'Не найдено' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
+      return res.end(picture);
+    }
+    const { lang, headers } = pageLanguage(req, url, passport.languageOf(passportPath[1]));
+    const page = passport.page(passportPath[1], lang);
+    return page ? html(res, page, 200, headers) : closedLink(req, res, 'n', passportPath[1]);
+  }
   // «Ссылка мастеру»: его работы и замечания, фото, «Готово» — в браузере телефона, без приложения.
   if (await crew.route(req, res, url, { ip: clientIP(req), readBody, readRaw })) return;
   // Тендер по точной смете: страница для подрядчика и его предложение (браузер, без приложения), рейтинг по замерам.
+  const tenderImage = /^\/t\/([A-Za-z0-9_-]{12})\/p\/(\d)$/.exec(url.pathname);
+  if (tenderImage && req.method === 'GET') {
+    let picture;
+    try { picture = tenders.picture(tenderImage[1], Number(tenderImage[2])); } catch (error) { return failedPage(req, res, error, pageLanguage(req, url, tenders.languageOf(tenderImage[1])).lang); }
+    // `no-cache`: запрос закрыли — картинка не остаётся жить в чужом кэше.
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, no-cache', 'X-Robots-Tag': 'noindex, nofollow, noarchive', ...PAGE_HEADERS });
+    return res.end(picture);
+  }
   const tenderPath = /^\/t\/([A-Za-z0-9_-]{12})(\/code)?$/.exec(url.pathname);
   if (tenderPath && (req.method === 'POST' || (req.method === 'GET' && !tenderPath[2]))) return tenderPage(req, res, url, tenderPath[1], Boolean(tenderPath[2]));
   // Код из SMS для каталога «Проверено замерами» (запись или удаление) и запрос кода на удаление со страницы рейтинга.
@@ -926,6 +1032,13 @@ async function handle(req, res) {
       if (verify.asked) support.notice('📋 Мастер просит убрать его из каталога: /support/admin/catalog');
       return html(res, tenders.unlistPage(unlistPath[1], verify, lang));
     } catch (error) { return failedPage(req, res, error, lang); }
+  }
+  const jobPhoto = /^\/c\/([A-Za-z0-9_-]{12})\/w\/([A-Za-z0-9_-]{12}-(?:before|after)\.jpg)$/.exec(url.pathname);
+  if (jobPhoto && (req.method === 'GET' || req.method === 'HEAD')) {
+    const data = tenders.workPhoto(jobPhoto[1], jobPhoto[2]);
+    if (!data) return send(res, 404, { error: 'Не найдено' });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': data.length, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, noarchive' });
+    return res.end(data);
   }
   const contractorPath = /^\/c\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (req.method === 'GET' && contractorPath) {
@@ -1067,6 +1180,8 @@ async function handle(req, res) {
   const about = { object: req.headers['x-object-id'], lang: languageOf(req.headers['x-app-language']) };
   if (req.method === 'GET' && url.pathname === '/v1/share/links') return send(res, 200, links.list(installId, { object: url.searchParams.get('object'), code: url.searchParams.get('code') }));
   if (req.method === 'POST' && url.pathname === '/v1/share/links/close') return send(res, 200, links.close(installId, await readBody(req, 4096)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/links/until') return send(res, 200, links.limit(installId, await readBody(req, 4096)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/passport') return send(res, 200, passport.publish(installId, await readBody(req, 40_000_000), about));
   if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000), about));
   // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом GLB (им модель вертится в любом браузере) и снимок JPEG.
   if (req.method === 'PUT' && url.pathname === '/v1/share/model') {
@@ -1079,21 +1194,40 @@ async function handle(req, res) {
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
   if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
   if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000), about));
+  if (req.method === 'POST' && url.pathname === '/v1/share/vote') return send(res, 200, voteShares.create(installId, await readBody(req, 11_000_000), about));
+  const voteResult = /^\/v1\/share\/vote\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && voteResult) return send(res, 200, voteShares.result(installId, voteResult[1]));
+  if (req.method === 'POST' && url.pathname === '/v1/share/together') return send(res, 200, together.create(installId, await readBody(req, 6_000_000), ip));
+  const togetherPlans = /^\/v1\/share\/together\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
+  if (req.method === 'GET' && togetherPlans) {
+    const found = together.plans(togetherPlans[1]);
+    return found ? send(res, 200, found) : send(res, 410, { error: 'Эта прогулка уже закончилась. Попросите новую ссылку.' });
+  }
+  // Предложение заказчику ссылкой: отправить, узнать, что с ним, положить копию PDF с двумя подписями.
+  if (req.method === 'POST' && url.pathname === '/v1/share/proposal') {
+    const made = proposals.create(installId, await readBody(req, 2_600_000), about);
+    return send(res, 200, { ...made, key: links.keyOf('proposal', made.id) });
+  }
+  if (req.method === 'GET' && url.pathname === '/v1/share/proposals') return send(res, 200, proposals.all(installId));
+  const offerPath = /^\/v1\/share\/proposal\/([A-Za-z0-9_-]{12})(\/copy)?$/.exec(url.pathname);
+  if (req.method === 'GET' && offerPath && !offerPath[2]) return send(res, 200, proposals.status(installId, offerPath[1]));
+  if (req.method === 'PUT' && offerPath?.[2]) return send(res, 200, proposals.copy(installId, offerPath[1], await readRaw(req, 8 * 1024 * 1024)));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Ссылка мастеру: создать, обновить, забрать ответы и фото, закрыть.
   if (url.pathname === '/v1/crew' || url.pathname.startsWith('/v1/crew/')) return crew.api(req, res, url, { installId, ip, send, readBody, readRaw });
   // Совместный доступ к объекту по коду.
   if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000), people.isWallet(installId) ? { max: 100 } : {}));
   const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})$/.exec(url.pathname);
-  if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1]));
+  if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1], url.searchParams.get('since')));
   if (objectPath && req.method === 'PUT') return send(res, 200, objectSync.put(installId, objectPath[1], await readBody(req, 6_000_000)));
   // Кто видит объект: список людей, своё имя; хозяин — закрыть доступ одному, сменить код, закрыть всем.
-  const accessPath = /^\/v1\/objects\/([A-Z0-9]{8})\/(people|name|remove|code|leave)$/.exec(url.pathname);
+  const accessPath = /^\/v1\/objects\/([A-Z0-9]{8})\/(people|name|remove|until|code|leave)$/.exec(url.pathname);
   if (accessPath && req.method === 'GET' && accessPath[2] === 'people') return send(res, 200, objectSync.people(installId, accessPath[1]));
   if (accessPath && req.method === 'POST' && accessPath[2] !== 'people') {
     const [, code, action] = accessPath;
     if (action === 'name') return send(res, 200, objectSync.rename(installId, code, await readBody(req, 4096)));
     if (action === 'remove') return send(res, 200, objectSync.remove(installId, code, await readBody(req, 4096)));
+    if (action === 'until') return send(res, 200, objectSync.limit(installId, code, await readBody(req, 4096)));
     if (action === 'code') return send(res, 200, objectSync.renew(installId, code));
     return send(res, 200, objectSync.leave(installId, code));
   }
@@ -1110,6 +1244,9 @@ async function handle(req, res) {
   }
   if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024), about));
   if (req.method === 'GET' && url.pathname === '/v1/tenders') return send(res, 200, tenders.list(installId, appLanguage(req)));
+  // План и фото к запросу: по одной картинке, повтор заменяет.
+  const tenderPicture = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})\/pictures\/(\d)$/.exec(url.pathname);
+  if (tenderPicture && req.method === 'PUT') return send(res, 200, tenders.addPicture(installId, tenderPicture[1], Number(tenderPicture[2]), await readRaw(req, tenders.MAX_PICTURE_BYTES)));
   const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review|close))?$/.exec(url.pathname);
   if (tenderApi && req.method === 'GET' && !tenderApi[2]) return send(res, 200, tenders.get(installId, tenderApi[1], appLanguage(req)));
   if (tenderApi && req.method === 'DELETE' && !tenderApi[2]) return send(res, 200, tenders.remove(installId, tenderApi[1]));
@@ -1120,6 +1257,8 @@ async function handle(req, res) {
     return send(res, 200, tenders.choose(installId, tenderApi[1], String(bidId ?? ''), appLanguage(req)));
   }
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 16 * 1024)));
+  const workPhoto = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})\/work\/(before|after)$/.exec(url.pathname);
+  if (workPhoto && req.method === 'PUT') return send(res, 200, tenders.addWorkPhoto(installId, workPhoto[1], workPhoto[2], await readRaw(req, 1_500_000)));
   if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
   // Каталог «Проверено замерами»: подрядчики города, которые сами согласились, с рейтингом по замерам приёмки.
   if (req.method === 'GET' && url.pathname === '/v1/contractors') {
@@ -1166,6 +1305,9 @@ async function handle(req, res) {
   if (url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
 
   if (req.method === 'GET' && url.pathname === '/v1/ai/capabilities') {
+    // Приложение открыли или включают микрофон — напомнить модели подсказку Ники заранее (assistant.js, «прогрев»). Ответ этого не ждёт.
+    const cold = aiSwitch.off('assistant') ? null : assistant.coldHead(installId, appLanguage(req) || 'ru');
+    if (cold) metered('assistantWarm', 0, () => ai.warm(cold), { free: true, paidBy: 'free' }).catch((error) => console.warn('[assistant] прогрев:', error.message));
     const providers = ai.activeProviders();
     const engines = imageEngines().map(({ id, title }) => ({ id, title }));
     return send(res, 200, {
@@ -1184,6 +1326,8 @@ async function handle(req, res) {
       recipe: 1,
       // Голосовой помощник с действиями, живая озвучка его ответов, детали отделки по кадрам скана.
       assistant: providers.length > 0, tts: tts.available(), scanDetails: providers.length > 0,
+      // Вторая проверка счёта и дефектов другой моделью (/v1/ai/json, `second` и `parentKey`) — без списания.
+      secondLook: photoTools.names().length > 0,
       // Метки голоса помощника (женский, мужской) для языка приложения: сменился — телефон не играет прежние готовые фразы.
       voice: tts.labels(appLanguage(req)),
     });
@@ -1200,8 +1344,9 @@ async function handle(req, res) {
       if (pages > billing.SMETA_MAX_PAGES) throw new ApiError(400, `Не больше ${billing.SMETA_MAX_PAGES} листов в одной смете — разделите проект на части.`);
       if (input?.quote === true) {
         // Оценка бесплатна: сортировка листов — за счёт сервера, её держит дневной лимит.
+        if (typeof input.from === 'string') guard.needRoom(60 * 1024 * 1024); // документы прежней оценки лягут под новым номером
         limitConsume('smetaQuote', installId, ip);
-        try { return send(res, 200, smetaView(smeta.quote(input, installId), installId)); } catch (error) { limitRefund('smetaQuote', installId, ip); throw error; }
+        try { return send(res, 200, smetaView(smeta.quote(input, installId, { lang: appLanguage(req) }), installId)); } catch (error) { limitRefund('smetaQuote', installId, ip); throw error; }
       }
       // Text and Excel are paid by size too: every 6 000 characters count as a sheet.
       const textChars = String(input?.text || '').length + docs.reduce((t, d) => t + String(d?.text || '').length + (typeof d?.xlsx === 'string' ? (() => { try { return xlsxToText(d.xlsx).length; } catch { return 0; } })() : 0), 0);
@@ -1285,7 +1430,7 @@ async function handle(req, res) {
   }
   if (req.method !== 'POST') return send(res, 405, { error: 'Метод не поддерживается.' });
   // Рендер по рецепту везёт до 8 образцов рядом с кадром — ему тело побольше; помощнику и озвучке хватает малого.
-  const BODY_LIMITS = { '/v1/ai/image-edit': Math.max(config.maxBodyBytes, 32 * 1024 * 1024), '/v1/ai/assistant': 512 * 1024, '/v1/ai/tts': 64 * 1024 };
+  const BODY_LIMITS = { '/v1/ai/image-edit': Math.max(config.maxBodyBytes, 32 * 1024 * 1024), '/v1/ai/assistant': 1536 * 1024, '/v1/ai/tts': 64 * 1024 };
   const body = await readBody(req, BODY_LIMITS[url.pathname] ?? config.maxBodyBytes);
   // Язык ответа ИИ — как у приложения (X-App-Language); по умолчанию — русский.
   const lang = appLanguage(req);
@@ -1302,7 +1447,10 @@ async function handle(req, res) {
       const wishes = cleanMessages(body.messages, { maxChars: 2_000, maxImages: 0 }).slice(-1);
       limitConsume('prompt', installId, ip);
       try {
-        const text = await metered('helper', 0, () => ai.chat({ system: TRANSLATE_WISHES, messages: wishes, maxTokens: 400, tier: 'helper' }), { installId, free: true, paidBy: 'free' });
+        const translated = metered('helper', 0, () => ai.chat({ system: TRANSLATE_WISHES, messages: wishes, maxTokens: 400, tier: 'helper' }), { installId, free: true, paidBy: 'free' });
+        translated.catch(() => {});
+        // Рендер ждёт перевод: переводчик занят — уходят исходные слова, движок понимает и их.
+        const text = await Promise.race([translated, sleep(WISHES_MS).then(() => wishes[0]?.text ?? '')]);
         return send(res, 200, { text });
       } catch (error) { limitRefund('prompt', installId, ip); throw error; }
     }
@@ -1373,13 +1521,25 @@ async function handle(req, res) {
     // вместо 29 с, Opus 5.5 за 34 с вместо 58 с, без ошибок расстановки и почти так же подробно (13–14 предметов против 15–16).
     const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
     const maxTokens = Math.min(16_000, Number(body.maxTokens) || 8000);
-    const units = sized(req, kind, { ...answering(model), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
-    const ask = async () => requireContent(name, await ai.json({
-      system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
-      maxTokens, model, meta, ...(effort ? { effort } : {}),
-    }), lang);
-    const result = (DESIGN_TOOLS.has(name) ? await redo(installId, kind, body.parentKey, body.requestKey, units, ask) : null)
-      ?? await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: billing.TOOL_FEATURES[name] }, ask);
+    // Снимки читают свои модели (photo-tools.js), а не выбранная для дизайна, — по ним и цена.
+    const reader = photoTools.readerOf(name), own = reader || ownModel(name);
+    const units = sized(req, kind, { ...(own ? { model: own.model, price: modelPrice(own.model), out: own.out } : answering(model)), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
+    // Бюджет — и на чтение запасной моделью, если первое не сошлось; сверх цены платит сервер.
+    if (own && units?.v2) units.budgetCredits = 3 * units.credits;
+    // `second` — независимая вторая проверка оплаченного снимка (`parentKey` — его ключ): другая модель, без списания.
+    const look = body.second === true;
+    if (look && !reader) throw new ApiError(400, 'Второй проверки для этого снимка нет.');
+    const ask = async () => {
+      const answer = requireContent(name, await photoTools.read(name, {
+        system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, description: String(body.description || '').slice(0, 2_000),
+        maxTokens, model, meta, lang, second: look, ...(effort ? { effort } : {}), ...(own && !reader ? { model: own.model, effort: own.effort, timeoutMs: own.timeoutMs, spare: own.spare, exact: true } : {}),
+      }), lang);
+      // Ответ упёрся в предел длины: хвост потерян, приложение скажет об этом и попросит разделить снимок.
+      return meta.truncated && answer && typeof answer === 'object' ? Object.assign(answer, { truncated: true }) : answer;
+    };
+    const again = DESIGN_TOOLS.has(name) || look ? await redo(installId, kind, body.parentKey, body.requestKey, units, ask, { look }) : null;
+    if (look && !again && billing.enabled()) throw new ApiError(409, 'Вторая проверка этого снимка сейчас недоступна. Кредиты не списаны.');
+    const result = again ?? await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: billing.TOOL_FEATURES[name] }, ask);
     return send(res, 200, { json: result, model: meta.model || meta.provider || null });
   }
 
@@ -1403,13 +1563,17 @@ async function handle(req, res) {
     // Второй круг (доклад о сделанном после действий в приложении) — часть той же фразы: одно списание на фразу.
     // Приложение шлёт parentKey — requestKey первого круга; бесплатно только если тот отвечен в последние 30 минут, один раз.
     // Повтор второго круга тем же ключом (оборвалась связь) — тот же ответ, а не новый вопрос.
-    const follow = await followUp(installId, body.parentKey, input.requestKey, () => assistant.ask(input, built));
+    // Фраза готова раньше всего ответа — голос начинает готовиться сразу (voice-ahead.js).
+    const onSay = aiSwitch.off('tts') ? undefined
+      : (say) => voiceAhead.start(installId, say, { language: input.language, listening: input.capabilities.includes('ignore') });
+    const answer = () => assistant.ask(input, built, { installId, onSay });
+    const follow = await followUp(installId, body.parentKey, input.requestKey, answer);
     if (follow) return send(res, 200, { ...follow, ...questionsLeft(installId, attested) });
     // Рядом говорят без конца (телевизор): на фразу, про которую неясно, к Нике ли она, молчим сами — без ИИ и без списаний.
     if (input.capabilities.includes('ignore') && billing.tooNoisy(installId)) return send(res, 200, { ...assistant.silence(input), ...questionsLeft(installId, attested) });
     const receipt = {};
     const reply = await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey, receipt, maxCredits: body.maxCredits,
-      voice: (answer) => answer?.addressed !== false }, () => assistant.ask(input, built));
+      voice: (said) => said?.addressed !== false }, answer);
     // Говорили не с Никой (люди рядом, телевизор): она промолчала — вопрос не считается.
     if (reply?.addressed !== false) billing.addressed(installId);
     else if (receipt.op) billing.unanswered(installId, receipt.op, receipt.usd);
@@ -1422,7 +1586,9 @@ async function handle(req, res) {
   // уже озвученной (free-phrases.js). Расход пишется в data/costs.log.
   if (url.pathname === '/v1/ai/tts') {
     const input = tts.normalize(body);
-    const hit = tts.cachedVoice(input);
+    // Фраза ответа, которую начали готовить заранее, считается сейчас — как любая новая.
+    const early = voiceAhead.claim(installId, input);
+    const hit = early ? null : tts.cachedVoice(input);
     if (hit) return sendAudio(res, hit);
     let taken = null, counted = null; // чем посчитали фразу: free — вне счёта, answer — запас ответа, day — дневной лимит
     const beforeSynthesis = () => {
@@ -1446,8 +1612,9 @@ async function handle(req, res) {
     };
     try {
       // Расход на голос пишется к вопросу, на который он отвечает; остальные фразы и сбой — расход сервера.
+      if (early) { beforeSynthesis(); early.paid = Boolean(taken?.paid); }
       const ready = await metered('tts', 0, async () => {
-        const speech = await tts.open(input, { beforeSynthesis });
+        const speech = await tts.open(input, early ? {} : { beforeSynthesis });
         if (body.stream === true && config.tts.stream && speech.live) { await streamAudio(res, speech); return null; }
         return { ...speech, audio: await speech.whole };
       }, { installId, free: (ok) => !ok || !taken?.paid, paidBy: () => (taken?.paid ? 'credits' : 'free') });
@@ -1455,6 +1622,7 @@ async function handle(req, res) {
       return ready ? sendAudio(res, ready) : undefined;
     } catch (error) {
       giveBack();
+      if (!counted) voiceAhead.forgetInstall(installId); // голос не положен (лимит) — и заранее его не готовим
       throw error;
     }
   }
@@ -1480,15 +1648,17 @@ async function handle(req, res) {
   }
 
   if (url.pathname === '/v1/ai/image-edit') {
-    // "auto" (or nothing) — the engines in order with fallback, `prefer` (the model picked on the «Дизайн» step) first;
-    // an engine id — only that one (comparing engines).
-    const requested = typeof body.engine === 'string' ? body.engine : 'auto';
-    const engines = requested === 'auto' ? preferredEngines(body.prefer) : resolveEngines(requested);
-    if (engines.length === 0) throw new ApiError(400, 'Этот генератор не подключён на сервере.');
-    if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
     // Рецепт (новые версии): правила для ИИ собираются здесь из рецепта и фактов сцены — замок геометрии, без бликов,
     // что за окном, роли образцов с номерами картинок. Без рецепта — прежняя инструкция приложения + precisePrompt.
     const recipe = normalizeRecipe(body.recipe);
+    // Настоящий снимок, а не 3D‑эскиз: фото комнаты или дома, скан, правка готового рендера — свои движки.
+    const photo = !recipe || recipe.feature === 'scan' || recipe.feature === 'room-edit';
+    // "auto" (or nothing) — the engines in order with fallback, `prefer` (the model picked on the «Дизайн» step) first;
+    // an engine id — only that one (comparing engines), or first with a recipe (the engine of this house).
+    const requested = (typeof body.engine === 'string' && body.engine) || 'auto';
+    const engines = frameEngines({ requested, prefer: body.prefer, recipe: Boolean(recipe), photo });
+    if (engines.length === 0) throw new ApiError(400, 'Этот генератор не подключён на сервере.');
+    if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
     const valid = (r) => typeof r === 'string' && r.length > 1000;
     const sent = Array.isArray(body.references) ? body.references : [];
     let references, prompt;
@@ -1511,6 +1681,12 @@ async function handle(req, res) {
     // По размеру: движок, который рисует первым, разрешение (4K — у панорамы 360°), длина инструкции и образцы.
     const resolution = params.resolution || config.images.resolution;
     const units = sized(req, 'imageEdit', { model: engines[0].model, resolution, promptChars: params.prompt.length, references: references.length });
+    // Бюджет расхода на ИИ — на три первых движка очереди вместе: подстраховка и запасной дороже первого рисуют и при пустом
+    // балансе (иначе — 413 вместо кадра). Разницу берёт на себя сервер, но не больше второй цены кадра.
+    if (units?.v2) {
+      const three = engines.slice(0, 3).reduce((usd, engine) => usd + engineCost(engine, resolution), 0);
+      units.budgetCredits = Math.max(units.credits, Math.min(2 * units.credits, billing.creditsFor(three)));
+    }
     if (recipe && units?.v2) {
       // Кадр по рецепту не дороже цены, которую приложение показало на кнопке. Приложение показывает цену первого
       // движка сервера (defaultEngine), а дом может быть закреплён за другим (кадр «строгой» сверки или запасной движок
@@ -1519,9 +1695,6 @@ async function handle(req, res) {
       const prices = [imageEngines()[0]?.id, requested === 'auto' ? null : requested]
         .filter(Boolean).map((id) => frameCredits(id, resolution));
       if (prices.length > 0) {
-        // Бюджет расхода на ИИ — по цене движка, который рисует (без потолка): иначе закреплённый дорогой движок при малом
-        // остатке на балансе не поместился бы в бюджет и кадр не рисовался бы вовсе (413). Разницу берёт на себя сервер.
-        units.budgetCredits = units.credits;
         units.cap = Math.min(...prices);
         units.credits = Math.min(units.credits, units.cap);
       }
@@ -1531,7 +1704,7 @@ async function handle(req, res) {
     const answer = await keyedRender(installId, body.requestKey, async () => {
       const draw = () => renderWithFallback(engines, params);
       const frame = frameHashOf(body.image);
-      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units, { frame, attested });
+      const free = units?.v2 && freeRedraw(installId, body.requestKey, units, { frame, attested });
       // «Перерисовать бесплатно» без права на неё (прошло больше 3 часов, уже перерисовывали, лимит суток) — не списываем
       // молча: приложение показало «бесплатно», новую цену человек увидит на кнопке «Рендер HD».
       // Платные функции остановлены (расход больше оплаты, лимит тестовых покупок) — эта причина, а не «уже использована».
@@ -1572,11 +1745,10 @@ async function handle(req, res) {
 
   if (url.pathname === '/v1/ai/image') {
     const prompt = String(body.prompt || '').slice(0, 3000);
-    const first = preferredEngines(body.prefer)[0];
-    const units = sized(req, 'image', { model: first?.model || 'unknown', resolution: config.images.resolution, promptChars: prompt.length, references: -1 });
+    const engines = frameEngines({ prefer: body.prefer });
+    const units = sized(req, 'image', { model: engines[0]?.model || 'unknown', resolution: config.images.resolution, promptChars: prompt.length, references: -1 });
     const answer = await paidCall({ kind: 'image', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits }, async () => {
       // The photoreal engines draw best (the one picked in the app first); Kandinsky or Alice AI ART when none is set up or all fail.
-      const engines = preferredEngines(body.prefer);
       if (engines.length > 0) {
         try {
           const { image, engine } = await renderWithFallback(engines, { prompt, aspectRatio: aspectRatio(body.aspectRatio) });
@@ -1800,6 +1972,16 @@ async function handlePartners(req, res, url) {
   return send(res, 404, { error: 'Не найдено' });
 }
 
+// Сбой в фоне не рвёт ответы остальным. Неожиданная ошибка — перезапуск с чистого листа, но не из‑за полного диска: сервер вышел
+// бы на тот же диск и падал бы по кругу.
+process.on('unhandledRejection', (error) => console.error('[crash]', error));
+process.on('uncaughtException', (error) => {
+  console.error('[crash]', error);
+  if (!['ENOSPC', 'EDQUOT', 'EIO'].includes(error?.code)) process.exit(1);
+});
+/** Продолжить прерванное перезапуском: сбой одного раздела не мешает серверу подняться. */
+const wake = (name, fn) => { try { return fn(); } catch (error) { console.error(`[${name}] запуск`, error); return null; } };
+
 const server = http.createServer((req, res) => {
   handle(req, res).catch((failure) => {
     const error = failure instanceof URIError ? new ApiError(400, 'Неверный адрес.') : failure; // «%E0%A4» в адресе
@@ -1812,7 +1994,7 @@ const server = http.createServer((req, res) => {
 });
 // ЮKassa autopay of plans: checked every hour.
 // Очередь CAD после перезапуска, возврат кредитов при сбое обработчика, уборка старых заданий.
-cad.start({ refund });
+wake('cad', () => cad.start({ refund }));
 // Вызовы ИИ, прерванные перезапуском: вернуть списанное — до приёма запросов.
 try { const n = billing.recoverInterrupted(); if (n) console.log(`[billing] после перезапуска: возвращено незавершённых списаний — ${n}`); } catch (error) { console.error('[billing] recover', error.message); }
 // Удаление данных, прерванное перезапуском, — закончить; адреса в журнале прежних версий — отпечатками.
@@ -1824,18 +2006,20 @@ server.headersTimeout = 60_000;
 // бы запрос в соединение, которое сервер в ту же секунду закрыл, и человек увидел бы ошибку связи.
 server.keepAliveTimeout = 130_000;
 dexatel.look(); // WhatsApp: утверждён ли текст сообщения
+// Живая связь «Гуляем вместе»: других постоянных соединений у сервера нет.
+server.on('upgrade', (req, socket) => { socket.on('error', () => socket.destroy()); if (!together.upgrade(req, socket)) socket.destroy(); });
 server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
 // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
-houseScans.resume();
+wake('house', () => houseScans.resume());
 // Сметы, которые считались во время перезапуска: продолжить; нельзя — вернуть кредиты.
 try { const r = smeta.resume(); if (r.resumed || r.refunded) console.log(`[smeta] после перезапуска: продолжено ${r.resumed}, возвращено ${r.refunded}`); } catch (error) { console.error('[smeta] resume', error.message); }
 support.onErase((installId) => erase.run(installId, { memory: forgetAnswers }));
 support.startPolling();
 // Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
 photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
-photo3d.resume();
+wake('photo3d', () => photo3d.resume());
 media.onFailure((job) => refund(job.kind, job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));
-media.resume();
+wake('media', () => media.resume());
 // Уборка по расписанию: сбой одной уборки (файл удалён параллельно и т. п.) не роняет сервер — ждёт следующего раза.
 const every = (ms, name, fn) => setInterval(() => {
   try { Promise.resolve(fn()).catch((error) => console.warn(`[${name}]`, error.message)); } catch (error) { console.warn(`[${name}]`, error.message); }
@@ -1845,10 +2029,14 @@ every(6 * 3600_000, 'photo3d', () => photo3d.sweep());
 every(6 * 3600_000, 'house-scans', () => houseScans.cleanup());
 every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
+every(6 * 3600_000, 'vote-shares', () => voteShares.enforceCap());
 every(24 * 3600_000, 'shares', () => shares.cleanup());
+every(24 * 3600_000, 'proposals', () => proposals.cleanup());
+every(6 * 3600_000, 'proposals', () => proposals.enforceCap());
 every(3 * 3600_000, 'crew', () => crew.sweep());
 every(24 * 3600_000, 'objects', () => objectSync.cleanup(Date.now(), people.isWallet));
 every(24 * 3600_000, 'tenders', () => tenders.cleanup());
+every(6 * 3600_000, 'tender-pictures', () => tenders.capPictures());
 every(24 * 3600_000, 'attest', () => attest.cleanup());
 every(24 * 3600_000, 'support', () => support.cleanup());
 every(24 * 3600_000, 'billing', () => billing.dropEmpty());

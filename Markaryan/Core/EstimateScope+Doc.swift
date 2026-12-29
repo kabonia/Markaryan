@@ -46,9 +46,31 @@ struct ScopedEstimate: Equatable {
     }
 }
 
+extension DocWork {
+    /// Процент от остальных строк сметы («Организация стройки»). Своя цена — уже просто сумма.
+    var isPercent: Bool { unit == "%" && section == DocEstimateResult.organizationTitle && quantity > 0 && price?.own != true }
+
+    /// Остальные строки изменились — процент вслед за ними.
+    func percentMoved(by change: ScopeAmount) -> DocWork {
+        guard change != .zero, let was = price else { return self }
+        var copy = self
+        copy.price?.low = max(was.low + change.low / quantity, 0)
+        copy.price?.typical = max(was.typical + change.typical / quantity, 0)
+        copy.price?.high = max(was.high + change.high / quantity, 0)
+        let sum = EstimateScopeMath.kop(max((laborSum ?? was.typical * quantity) + change.typical, 0))
+        copy.laborSum = sum
+        copy.sum = sum
+        return copy
+    }
+}
+
 extension DocEstimateResult {
     /// Раздел аренды и рейсов: его строки — не работы.
     static let logisticsTitle = "Техника и доставка"
+    /// Прораб, накладные и прибыль подрядчика — процент, а не дни бригады.
+    static let organizationTitle = "Организация стройки"
+    /// Раздел с работами мастеров: его делят по специальностям и ставят в график.
+    static func isCrewSection(_ title: String) -> Bool { title != logisticsTitle && title != organizationTitle }
 
     static func scopeKey(_ work: DocWork) -> String { ScopeKey.of(id: work.id, name: work.name) }
 
@@ -77,6 +99,8 @@ extension DocEstimateResult {
                 for m in w.materials { item.materials += m.amount }
                 for m in w.machines { item.machines += m.amount }
                 item.added = w.added == true
+                item.own = section.title == Self.ownTitle
+                if w.isPercent { item.percent = w.quantity }
                 if logistics {
                     lines.append(items.count)
                     let name = SmetaMatch.normalize(w.name)
@@ -110,6 +134,7 @@ extension DocEstimateResult {
         if tax.netMaterials && !materialsNetOfVAT { tax.netMaterials = false }
         base.tax = tax
         base.vatRate = rate
+        base.deliveryByTrips = options?.deliveryAsPercent == false
         return base
     }
 
@@ -140,10 +165,13 @@ extension DocEstimateResult {
         var subtracted = Set<String>()
         r.sections = sections.compactMap { section in
             let kept = section.items.filter { !out.contains(Self.scopeKey($0)) }
-            if kept.count == section.items.count { return section }
             if kept.isEmpty { return nil }
+            if kept.count == section.items.count && !kept.contains(where: \.isPercent) { return section }
             var s = section
-            s.items = kept
+            s.items = kept.map { work in
+                guard work.isPercent, let line = items.first(where: { $0.key == Self.scopeKey(work) }) else { return work }
+                return work.percentMoved(by: .zero - EstimateScopeMath.percentCut(line, items, out))
+            }
             if let removed = outcome.removed[section.title], subtracted.insert(section.title).inserted {
                 s.works = minus(section.works, removed.works)
                 s.materials = minus(section.materials, removed.materials)

@@ -74,10 +74,14 @@ final class FrameCourier: NSObject, URLSessionDataDelegate {
     private static func body(_ file: String) -> URL { folder.appendingPathComponent(file + ".json") }
     private static func answer(_ file: String) -> URL { folder.appendingPathComponent(file + ".answer") }
 
+    /// На главной очереди: пока `handOver` раздаёт список, его файлы на месте.
     private static func erase(_ files: [String]) {
-        for file in files {
-            try? FileManager.default.removeItem(at: body(file))
-            try? FileManager.default.removeItem(at: answer(file))
+        guard !files.isEmpty else { return }
+        DispatchQueue.main.async {
+            for file in files {
+                try? FileManager.default.removeItem(at: body(file))
+                try? FileManager.default.removeItem(at: answer(file))
+            }
         }
     }
 
@@ -159,8 +163,11 @@ final class FrameCourier: NSObject, URLSessionDataDelegate {
         BackgroundAI.askForNotificationsOnce()
         let now = Date()
         for (parcel, start) in zip(waiting, FrameQueue.starts(count: waiting.count, pace: pace)) {
+            // Файла нет — фоновая отправка закрыла бы приложение.
+            let body = Self.body(parcel.file)
+            guard FileManager.default.isReadableFile(atPath: body.path) else { continue }
             let request = AIServerConfig.request(base, Self.path, method: "POST", timeout: 330, accept: "application/json")
-            let task = session.uploadTask(with: request, fromFile: Self.body(parcel.file))
+            let task = session.uploadTask(with: request, fromFile: body)
             task.taskDescription = parcel.key
             if start > 0 { task.earliestBeginDate = now.addingTimeInterval(start) }
             _ = edit { $0.mark(parcel.key, .sent, at: now) }

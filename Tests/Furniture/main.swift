@@ -180,6 +180,13 @@ print("«Дом в соснах»: \(villa.count) предметов, \(total) �
 heaviest.sort { $0.0 > $1.0 }
 print("Каталог: деталей \(details) → команд \(sceneNodes); тяжёлые: " + heaviest.prefix(6).map { "\($0.1) \($0.0)" }.joined(separator: ", "))
 
+// Подвесная тумба — низко, под экраном; шкаф и полка — на высоте глаз. В 3D, в мелочах и на плане отметка одна.
+for (name, base) in [("Подвесная ТВ‑тумба 2400", 0.15), ("Навесной комод", 0.15), ("Подвесная консоль", 0.15), ("Навесной шкаф", 1.3), ("Полка", 1.3), ("Пенал", 0.25), ("Тумба", 0)] {
+    let thing = DesignFurniture(name: name, kind: "storage", x: 1, y: 1, width: 1.2, depth: 0.4, rotation: 0, height: 0.4, color: "#FFFFFF")
+    let bottom = LivedIn.storage(thing, ceiling: 2.7).base
+    check(bottom == base && thing.mountBase == base, "\(name): низ \(bottom)")
+}
+
 if CommandLine.arguments.count > 1 { Pictures.write(to: CommandLine.arguments[1]) }
 print("\(failed == 0 ? "PASS" : "FAILED"): furniture models \(passed) checks, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

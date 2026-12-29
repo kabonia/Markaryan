@@ -47,7 +47,7 @@ import UIKit
 
     /// Нет ни одной комнаты, а просят её дизайн, 3D или прогулку: спросить про «Добавить комнату», чужой пример не показывать.
     func needsRoom(_ place: AppPlace) -> Bool {
-        nav.latestRoom == nil && ([.studio, .walk].contains(place) || nav.named(place) == .addRoom && place != .addRoom)
+        nav.latestRoom == nil && ([.studio, .walk, .liveHouse, .yardScan, .buildWords, .xray].contains(place) || nav.named(place) == .addRoom && place != .addRoom)
     }
 
     func open(_ wanted: AppPlace) async -> Opened {

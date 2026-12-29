@@ -40,6 +40,9 @@ enum PanelStrip {
         return out
     }
 
+    /// Автоматы, у которых на корпусе написан номинал («C16»): ввод и линии. На реле напряжения и УЗО такой надписи нет.
+    static func breakers(_ panel: EngPanel) -> [Item] { items(panel).filter { $0.kind == .main || $0.circuit != nil } }
+
     /// По рейкам: на рейке не больше `perRow` модулей, аппарат пополам не делится.
     static func rows(_ items: [Item], perRow: Int = 12) -> [[Item]] {
         var rows: [[Item]] = []

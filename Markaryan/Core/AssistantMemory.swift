@@ -148,13 +148,18 @@ import Combine
         return remember
     }
 
-    /// Забыть один факт (смахивание в списке).
+    /// Забыть один факт (× в списке); «Отменить» возвращает его на место.
     func remove(id: String) {
-        memory.facts.removeAll { String(describing: $0.id) == id }
+        guard let index = memory.facts.firstIndex(where: { String(describing: $0.id) == id }) else { return }
+        let fact = memory.facts.remove(at: index)
         save()
+        UndoCenter.shared.offer("Забыто") { [self] in
+            memory.facts.putBack(fact, at: index)
+            save()
+        }
     }
 
-    /// «Забыть всё»: факты, кэш голоса и нить текущего разговора. Имя помощника и обращение остаются.
+    /// «Стереть всё»: факты, кэш голоса, разговоры и журнал «Что сделала Ника». Имя помощника и обращение остаются.
     func clear() {
         memory = AssistantMemoryStore()
         // Через ту же очередь, что и запись: отложенное сохранение не вернёт стёртый файл.

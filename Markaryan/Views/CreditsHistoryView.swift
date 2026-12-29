@@ -8,7 +8,6 @@ import SwiftUI
 struct CreditsHistoryView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var billing = BillingCenter.shared
-    @ObservedObject private var tasks = TaskCenter.shared
     /// «Что делал ИИ»: журнал действий помощника на этом iPhone.
     @ObservedObject private var aiLog = AIActionLog.shared
     @State private var filter: CreditFilter = .all
@@ -23,8 +22,6 @@ struct CreditsHistoryView: View {
     @State private var deleting: PaidArchiveItem?
     /// «Списались, а результата нет?» — обращение к оператору с темой «оплатил, но не получил».
     @State private var complain = false
-    /// Чью строку смотрели последней — эту функцию и подставляем в обращение.
-    @State private var lastSeen: String?
     /// Оплаченный дизайн вернуть можно в любой объект: их несколько — спрашиваем, в какой.
     @State private var returning: PaidArchiveItem?
     @Environment(\.openPlace) private var openPlace
@@ -54,9 +51,9 @@ struct CreditsHistoryView: View {
             .readableWidth(720)
         }
         .screenBackground(mesh: false)
-        .pageTitle("На что ушли")
-        .sheet(isPresented: $complain) { NavigationStack { SupportComposeView(topic: "paid", feature: lastSeen ?? "Кредиты") } }
-        .helperScreen("На что ушли")
+        .pageTitle("На что ушли кредиты")
+        .sheet(isPresented: $complain) { NavigationStack { SupportComposeView(topic: "paid", feature: lost ?? "Кредиты") } }
+        .helperScreen("На что ушли кредиты")
         .task { await start() }
         .refreshable { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: MyFiles.changed)) { _ in reloadLocal() }
@@ -71,7 +68,7 @@ struct CreditsHistoryView: View {
             Text("Файл удалится с устройства. Кредиты за него не вернутся.")
         }
         .confirmationDialog("В какой объект вернуть комнату?", isPresented: returnBinding, titleVisibility: .visible) {
-            ForEach(store.objects) { object in
+            ForEach(store.listedObjects) { object in
                 Button(object.displayName) { if let item = returning { giveBack(item, to: object.id) } }
             }
             Button("Отмена", role: .cancel) {}
@@ -144,9 +141,9 @@ struct CreditsHistoryView: View {
     // MARK: История
 
     @ViewBuilder private var historySection: some View {
-        if filter == .all || filter == .running { runningNow }
+        if filter == .all || filter == .running { RunningNow() }
         if filter == .ai {
-            InfoNote(text: "Что Ника сделала по вашей просьбе. Журнал хранится только на этом iPhone 90 дней; «Забыть всё» в настройках Ники стирает его.")
+            InfoNote(text: "Что Ника сделала по вашей просьбе. Журнал хранится только на этом iPhone 90 дней; «Стереть всё» в «Голосе Ники» стирает и его.")
             operationsList
         } else {
             serverHistory
@@ -160,37 +157,43 @@ struct CreditsHistoryView: View {
         case .failed(let message) where billing.history.isEmpty:
             errorState(message)
         default:
+            if case .failed = billing.historyLoad {
+                retryRow("Не обновилось, показано прежнее") { await billing.loadHistory() }
+            }
             operationsList
         }
     }
 
-    /// Задачи на этом iPhone, которые идут прямо сейчас (TaskCenter): ход и «Открыть».
-    @ViewBuilder private var runningNow: some View {
-        let running = tasks.running
-        if !running.isEmpty {
-            SectionHeader("Идёт сейчас")
-            VStack(spacing: 10) {
-                ForEach(running) { item in
-                    RunningTaskRow(item: item) {
-                        // «Кредиты» — окно: сначала закрыть его, потом открыть экран задачи.
-                        Task { if await AppNavigator.shared.closeWindows() { tasks.open(item.id) } }
-                    }
-                }
-            }
+    /// Сервер не ответил, а показанное остаётся.
+    private func retryRow(_ text: String, again: @escaping () async -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "wifi.exclamationmark").font(.headline).foregroundStyle(Theme.warning).accessibilityHidden(true)
+            Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            MaketLink("Повторить", chevron: false) { Task { await again() } }
+        }
+        .padding(14).softCard(fill: Theme.warningTint)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Дальше по истории: колесо на экране — страницы идут одна за другой, пока не кончатся.
+    @ViewBuilder private var nextPage: some View {
+        if billing.historyMoreFailed {
+            retryRow("Не загрузилось") { await billing.loadMoreHistory() }
+        } else {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+                .task(id: billing.historyNext) { await billing.loadMoreHistory() }
         }
     }
 
     @ViewBuilder private var operationsList: some View {
         let shown = billing.history.filter { filter.matches($0) }
         let actions = filter.showsAIActions ? aiLog.entries : []
+        let hasMore = billing.historyNext != nil && filter != .ai
+        let found = matches
         if shown.isEmpty && actions.isEmpty {
-            if billing.historyNext != nil, filter != .ai {
-                // Подходящие операции могут быть дальше: догружаем, а не говорим «пусто».
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20)
-                    .task(id: billing.historyNext) { await billing.loadMoreHistory() }
-            } else {
-                emptyState
-            }
+            // Подходящие операции могут быть дальше: догружаем, а не говорим «пусто».
+            if hasMore { nextPage } else { emptyState }
         } else {
             // Сервер отдал не всё — действия ИИ старше последней загруженной операции подождут её дня.
             let loadedUntil = billing.historyNext != nil ? billing.history.last?.date : nil
@@ -202,8 +205,7 @@ struct CreditsHistoryView: View {
                         if index > 0 { Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 70) }
                         switch row {
                         case .operation(let op):
-                            CreditOperationRow(op: op, result: result(for: op)) { open(op) }
-                                .onAppear { if op.id == shown.last?.id { Task { await billing.loadMoreHistory() } } }
+                            CreditOperationRow(op: op, result: result(for: op, found)) { open(op) }
                         case .action(let entry):
                             AIActionRow(entry: entry, canUndo: aiLog.canUndo(entry)) { undo(entry) }
                         }
@@ -211,14 +213,14 @@ struct CreditsHistoryView: View {
                 }
                 .softCard()
             }
-            if billing.historyLoadingMore && filter != .ai {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
-            }
+            if hasMore { nextPage }
         }
     }
 
-    private func undo(_ entry: AIActionEntry) {
-        if aiLog.undo(entry.id) { Haptics.success() } else { Haptics.warning() }
+    private func undo(_ entry: AIActionEntry) -> Bool {
+        let done = aiLog.undo(entry.id)
+        if done { Haptics.success() } else { Haptics.warning() }
+        return done
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -240,12 +242,12 @@ struct CreditsHistoryView: View {
     // MARK: «Открыть»
 
     /// Есть ли что открыть: результат на месте (файл, смета, комната, архив), нечего (покупка, сбой) или результат удалён.
-    private func result(for op: CreditOperation) -> CreditOperationRow.Result {
+    private func result(for op: CreditOperation, _ found: [String: CreditLocalFile]) -> CreditOperationRow.Result {
         guard op.isSpend, op.state != .failed, op.state != .running else { return .none }
         if savedFile(op) != nil { return .open }
         if archived(op) != nil { return .open }
         switch CreditHistory.target(op) {
-        case .file: return matches[op.id] != nil ? .open : .missing
+        case .file: return found[op.id] != nil ? .open : .missing
         case .smeta(let id): return DocEstimateCenter.shared.hasResult(id) ? .open : .missing
         case .room:
             // Комната записана при запуске, но её больше нет.
@@ -254,6 +256,15 @@ struct CreditsHistoryView: View {
         case .helper, .receipts, .estimates, .quotes, .remarks, .parcel: return .open
         case .none: return .none
         }
+    }
+
+    /// О чём писать оператору: последняя работа, за которую списали, а получить нечего.
+    private var lost: String? {
+        let found = matches
+        return billing.history.first { op in
+            op.isSpend && (op.net > 0 || op.paidByPack)
+                && (op.state == .failed || op.state == .partlyRefunded || result(for: op, found) == .missing)
+        }.map { $0.work?.title ?? CreditHistory.title($0) }
     }
 
     /// Сохранённый разбор (проверка сметы, счёт, размеры, цены): строка истории знает его номер.
@@ -268,7 +279,6 @@ struct CreditsHistoryView: View {
 
     private func open(_ op: CreditOperation) {
         Haptics.tap()
-        lastSeen = CreditHistory.title(op)
         if let key = savedFile(op) { ResultOpener.open(ResultAddress(.saved, id: key)); return }
         switch CreditHistory.target(op) {
         case .file:
@@ -326,9 +336,11 @@ struct CreditsHistoryView: View {
 
     /// Комната ещё есть в каком‑то объекте — вариант вернётся в неё; нет — спросить объект, если их несколько.
     private func giveBack(_ item: PaidArchiveItem) {
-        let home = DesignArchive.room(item).flatMap { room in store.projectWorkspaces.first { $0.floorPlans.contains { $0.id == room.id } } }
+        let home = DesignArchive.room(item).flatMap { room in
+            store.projectWorkspaces.first { !store.isRemoved($0.id) && $0.floorPlans.contains { $0.id == room.id } }
+        }
         if let home { giveBack(item, to: home.id); return }
-        if store.objects.count > 1 { returning = item } else { giveBack(item, to: store.activeProjectID) }
+        if store.listedObjects.count > 1 { returning = item } else { giveBack(item, to: store.activeProjectID) }
     }
 
     private func giveBack(_ item: PaidArchiveItem, to object: UUID?) {
@@ -365,12 +377,13 @@ struct CreditsSummaryCard: View {
     let month: (spent: Int, returned: Int)
     /// «потрачено в декабре», «вернули в декабре» — русские ключи.
     let captions: (spent: String, returned: String)
+    @ScaledMetric(relativeTo: .footnote) private var narrow: CGFloat = 88
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 16) { cells.fixedSize(horizontal: true, vertical: false); Spacer(minLength: 0) }
             // Три числа рядом: подписи — в две строки. Крупный шрифт — столбиком.
-            HStack(alignment: .top, spacing: 10) { cells.frame(minWidth: 92, maxWidth: .infinity, alignment: .leading) }
+            HStack(alignment: .top, spacing: 10) { cells.frame(minWidth: 0, idealWidth: narrow, maxWidth: .infinity, alignment: .leading) }
             VStack(alignment: .leading, spacing: 12) { cells }
         }
         .maketHero(padding: 18)
@@ -378,15 +391,18 @@ struct CreditsSummaryCard: View {
     }
 
     @ViewBuilder private var cells: some View {
-        cell(balance.map { "\($0)" } ?? "…", "на балансе")
+        HStack(alignment: .top, spacing: 8) {
+            CreditGem(size: 30)
+            cell(balance.map { "\($0)" } ?? "…", "на балансе")
+        }
         cell("\(month.spent)", captions.spent)
         cell(month.returned > 0 ? "+\(month.returned)" : "0", captions.returned)
     }
 
     private func cell(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: value).maketFont(27, .semibold, relativeTo: .title, digits: true).foregroundStyle(Theme.onHero)
-            Text(caption.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
+            Text(verbatim: value).maketFont(27, .semibold, relativeTo: .title, digits: true).foregroundStyle(Theme.onHero).lineLimit(1).minimumScaleFactor(0.6)
+            Text(caption.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -460,7 +476,11 @@ struct CreditOperationRow: View {
 
     private var amountText: some View {
         let (text, color) = amount
-        return Text(text).font(.headline).monospacedDigit().foregroundStyle(color).lineLimit(1).fixedSize()
+        return Group {
+            if let gem = CreditAmount(text, size: 17, look: .plain, ink: color) { gem } else {
+                Text(text).font(.headline).monospacedDigit().foregroundStyle(color).lineLimit(1).fixedSize()
+            }
+        }
     }
 
     private var amount: (String, Color) {
@@ -502,7 +522,9 @@ struct CreditOperationRow: View {
 struct AIActionRow: View {
     let entry: AIActionEntry
     var canUndo = false
-    var onUndo: () -> Void = {}
+    /// false — возвращать нечего: запись с тех пор поправили руками.
+    var onUndo: () -> Bool = { false }
+    @State private var gone = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -515,10 +537,7 @@ struct AIActionRow: View {
                         .strikethrough(entry.undone, color: Theme.muted)
                         .lineLimit(2)
                     Spacer(minLength: 4)
-                    if let credits = entry.credits {
-                        Text(verbatim: "−" + CreditsText.count(credits)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                            .foregroundStyle(Theme.ink).lineLimit(1).fixedSize()
-                    }
+                    if let credits = entry.credits { CreditAmount(short: "−\(credits)", words: "−" + CreditsText.count(credits), size: 16, look: .plain, ink: Theme.ink) }
                 }
                 if let said = entry.said {
                     Text(verbatim: "«\(said)»").font(.subheadline).italic().foregroundStyle(Theme.muted).lineLimit(3)
@@ -545,8 +564,8 @@ struct AIActionRow: View {
                 StatusTag("Не получилось", kind: .warning, icon: "exclamationmark")
             }
             Spacer(minLength: 4)
-            if canUndo {
-                Button(action: onUndo) {
+            if canUndo, !gone {
+                Button { gone = !onUndo() } label: {
                     Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 14).frame(minHeight: 44).quietPlate()
                 }
@@ -554,6 +573,7 @@ struct AIActionRow: View {
                 .accessibilityHint(Text("Вернуть как было"))
             }
         }
+        if gone { Text("Это уже поменяли — возвращать нечего").font(.subheadline).foregroundStyle(Theme.muted) }
         if !entry.ok, let detail = entry.detail {
             Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.muted)
         }
@@ -561,6 +581,26 @@ struct AIActionRow: View {
 }
 
 // MARK: - Идёт сейчас (TaskCenter)
+
+/// Задачи этого iPhone: ход и «Открыть». Отдельно от списка — он не собирается заново на каждый шаг задачи.
+private struct RunningNow: View {
+    @ObservedObject private var tasks = TaskCenter.shared
+
+    var body: some View {
+        let running = tasks.running
+        if !running.isEmpty {
+            SectionHeader("Идёт сейчас")
+            VStack(spacing: 10) {
+                ForEach(running) { item in
+                    RunningTaskRow(item: item) {
+                        // «Кредиты» — окно: сначала закрыть его, потом открыть экран задачи.
+                        Task { if await AppNavigator.shared.closeWindows() { tasks.open(item.id) } }
+                    }
+                }
+            }
+        }
+    }
+}
 
 private struct RunningTaskRow: View {
     let item: TaskCenter.Item
@@ -627,7 +667,7 @@ private struct PaidArchiveRow: View {
                 HStack(spacing: 12) {
                     preview
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink)
+                        Text(verbatim: item.shownTitle).font(.headline).foregroundStyle(Theme.ink)
                         Text(subtitle).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     .multilineTextAlignment(.leading)
@@ -647,7 +687,7 @@ private struct PaidArchiveRow: View {
                 Text("Ещё").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).frame(minHeight: 44).quietPlate()
             }
-            .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + item.title.tr))
+            .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + item.shownTitle))
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .task(id: item.id) { thumb = await Self.thumbnail(item) }

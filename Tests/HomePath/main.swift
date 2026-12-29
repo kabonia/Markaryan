@@ -293,6 +293,12 @@ source.payments = paying.waitingPayments
 same(source.payments.map(\.paid), [true, false], "оплачено — по трате, а не по статье")
 same(source.payments.map(\.amount), [CalculationEngine.money(40_000), CalculationEngine.money(60_000)], "суммы — доли договора")
 same(urgent().map(\.open), [.payment(rest.id)], "ждёт только неоплаченный")
+paying.paymentStages?[1].hold = 10
+paying.paymentStages?[1].penalty = 5_000
+same(paying.waitingPayments[1].amount, CalculationEngine.money(49_500), "сколько отдать сейчас: без неустойки и удержанного")
+same(paying.paymentAmounts, [40_000, 55_000], "неустойка — не к оплате")
+paying.paymentStages?[1].penalty = 60_000
+same(paying.waitingPayments.map(\.paid), [true, true], "весь платёж ушёл на неустойку — платить нечего")
 source = WaitingSource()
 source.purchase = WaitingSource.Purchase(left: 2, reminder: day(0))
 same(urgent().map(\.open), [.shopping], "напоминание о закупке")
@@ -320,6 +326,13 @@ signed.schedule = [job("Ламинат", -5, -1, .done, place: "Гостиная
 states = RoomWorkState.all(plans: house, tasks: [], works: signed)
 same(states[wc.id], .accepted, "акт подписан — «принята»")
 same(states[hall.id], .done, "по графику готово")
+// График, собранный из сметы, места не называет: «Электрика» — работа всех комнат.
+var fromEstimate = ObjectWorks(), wiring = job("Электрика", -1, 3, .inProgress)
+wiring.source = "electrical"
+fromEstimate.schedule = [wiring]
+check(RoomWorkState.all(plans: house, tasks: [], works: fromEstimate).values.allSatisfy { $0 == .inProgress }, "работа из сметы — про все комнаты")
+fromEstimate.schedule = [job("Замок в подвале", -1, 3, .inProgress)]
+check(RoomWorkState.all(plans: house, tasks: [], works: fromEstimate).values.allSatisfy { $0 == .notStarted }, "вписанная вручную без комнаты — ничья")
 same(RoomTasks.tasks(of: wc.id, plans: house, tasks: [ProjectTask(title: "Залить пол"), ProjectTask(title: "Сантехника", notes: "САНУЗЕЛ")]).map(\.title),
      ["Сантехника"], "дела комнаты — по названию и заметкам")
 let small = room("Зал")
@@ -337,9 +350,13 @@ func named(_ place: Int, _ title: String) -> Bool { !RoomTasks.tasks(of: rare[pl
 check(!named(0, "Гарантия на окна") && !named(1, "Подвести воду к мойке") && !named(2, "Усилить балку"), "похожее слово — не комната")
 check(named(0, "Ворота в гараже") && named(1, "Свет в подвале") && named(2, "Утеплить балкон") && named(3, "Плитка в санузле"), "падежи комнат")
 
-// Плитки «Дома»: где идёт работа — первой, принятая — последней.
-same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).first, one.id, "первой — где работают")
-same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).last, hall.id, "принятая — в конце")
+// «Объекты»: первой — комната, с которой работали последней; принятая — последней.
+let steps: [UUID: RoomStep] = [hall.id: .accepted]
+same(RoomStep.queue(house, steps: steps).map(\.id).last, hall.id, "принятая — в конце")
+var touched = house
+let lastOpen = touched.lastIndex { $0.id != hall.id }!
+touched[lastOpen].editedAt = now
+same(RoomStep.queue(touched, steps: steps).map(\.id).first, touched[lastOpen].id, "первой — с которой работали последней")
 
 // MARK: Трубы и провода
 

@@ -70,7 +70,7 @@ test('один запрос убирает всё, что относится к 
   await made(OTHER, 'GET', `/v1/objects/${mine.code}`);
   const theirs = await made(OTHER, 'POST', '/v1/objects', { workspace: { id: 'W2', name: 'Чужая квартира' } });
   await made(ME, 'GET', `/v1/objects/${theirs.code}`);
-  await made(ME, 'PUT', `/v1/objects/${theirs.code}`, { baseVersion: 1, workspace: { id: 'W2', name: 'Чужая квартира' } });
+  await made(ME, 'PUT', `/v1/objects/${theirs.code}`, { baseVersion: 1, workspace: { id: 'W2', name: 'Чужая квартира', budget: 5 } });
   const share = await made(ME, 'POST', '/v1/share', { title: 'Секретная дача', text: 'Комнаты', images: [jpeg().toString('base64')] });
   const theirShare = await made(OTHER, 'POST', '/v1/share', { title: 'Чужая', text: 'Комнаты' });
   const walk = await made(ME, 'POST', '/v1/share/walk', { title: 'Секретная дача', frames: [1, 2].map(() => ({ image: jpeg().toString('base64'), room: 'Кухня' })) });

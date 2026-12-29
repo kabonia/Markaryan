@@ -20,6 +20,7 @@ import { ApiError } from './util.js';
 import { cleanJpeg } from './crew/jpeg.js';
 import { days, language } from './crew/texts.js';
 import * as pages from './crew/page.js';
+import * as speech from './crew/translate.js';
 
 const DAY = 86_400_000;
 export const IDLE_DAYS = 60;
@@ -89,10 +90,14 @@ function erase(id) {
 
 const sizeOf = (link) => [...Object.values(link.photos), ...Object.values(link.pictures)].reduce((sum, file) => sum + (file.bytes || 0), 0);
 const note = (link) => ({
-  owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt),
+  owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt), closesAt: link.closesAt ? Date.parse(link.closesAt) : 0,
   bytes: sizeOf(link), title: [link.content.name, link.content.title].filter(Boolean).join(' · '),
   waiting: link.events.filter((e) => !e.got && e.kind !== 'undo').length, cameAt: link.cameAt || '',
+  /** Есть незабранные слова мастера на другом языке. */
+  foreign: Boolean(link.pick && link.pick !== link.content.lang && link.events.some(untold)),
 });
+/** Слова мастера ещё не переведены: не вышло с трёх раз — уходят как есть. */
+const untold = (e) => !e.got && !e.own && !e.same && (e.tried || 0) < 3 && Boolean(e.text || e.needs);
 
 /** Указатель ссылок: чья и сколько занимает. С диска собирается один раз, дальше меняется вместе с записями. */
 let index = null;
@@ -110,12 +115,17 @@ function known() {
   return index;
 }
 const expired = (touchedAt, now) => !(now - touchedAt <= IDLE_DAYS * DAY);
+/** День, до которого пустил хозяин, прошёл. */
+const due = (n, now) => Boolean(n.closesAt) && now >= n.closesAt;
 
 /** Живая ссылка или null: неверный ключ, закрыта, срок вышел. */
 function open(id, now = Date.now()) {
   const found = KEY.test(String(id)) ? known().get(id) : null;
   if (!found || found.closed || expired(found.touchedAt, now)) return null;
-  return load(id);
+  const link = load(id);
+  // Срок вышел — закрываем сами; что мастер успел прислать, приложение ещё заберёт.
+  if (link && due(found, now)) { shutLink(link, now); return null; }
+  return link;
 }
 /** Своя ссылка установки; чужая и закрытая — одно и то же «нет». */
 function own(owner, id, now) {
@@ -127,7 +137,7 @@ function leftover(owner, id) {
   const found = KEY.test(String(id)) ? known().get(id) : null;
   return found?.closed && found.owner === owner ? load(id) : null;
 }
-const ownIds = (owner, now) => [...known()].filter(([, n]) => n.owner === owner && !n.closed && !expired(n.touchedAt, now)).map(([id]) => id);
+const ownIds = (owner, now) => [...known()].filter(([, n]) => n.owner === owner && !n.closed && !expired(n.touchedAt, now) && !due(n, now)).map(([id]) => id);
 
 // ---------- частота ----------
 
@@ -237,7 +247,7 @@ function content(body, old) {
     title: line(body?.title, 120), name: line(body?.name, 80), lang: body?.lang === undefined && old ? old.lang : language(body?.lang),
     jobs: list(body?.jobs, 80).map((j) => ({
       id: uuid(j?.id), kind: j?.kind === 'task' ? 'task' : 'work', title: line(j?.title, 160), place: line(j?.place, 80),
-      from: day(j?.from), to: day(j?.to), state: stateFrom(j?.state), note: words(j?.note, 500),
+      from: day(j?.from), to: day(j?.to), state: stateFrom(j?.state), note: words(j?.note, 500), size: line(j?.size, 200), photo: picture(j?.photo),
     })).filter((j) => j.id && j.title),
     fixes: list(body?.fixes, 120).map((f) => ({
       id: uuid(f?.id), number: count(f?.number, 100_000), title: line(f?.title, 200), room: line(f?.room, 80), place: line(f?.place, 120),
@@ -246,15 +256,19 @@ function content(body, old) {
     })).filter((f) => f.id && f.title),
     rooms: list(body?.rooms, 40).map((r) => ({ name: line(r?.name, 80), line: line(r?.line, 200), photo: picture(r?.photo) })).filter((r) => r.name || r.line),
     materials: list(body?.materials, 120).map((m) => line(m, 200)).filter(Boolean),
+    /** Важное сверху страницы: «Срок по договору — 12 января». */
+    notice: words(body?.notice, 300),
     // До какого номера приложение учло ответы, когда собирало это содержимое, и какие отчёты хозяин уже посмотрел.
     seen: count(body?.seen), looked: count(body?.looked),
   };
+  // Обновляет другой телефон хозяина: фото «было» на нём нет — оставляем прежние.
+  if (body?.keepPhotos === true) for (const job of next.jobs) job.photo ||= old?.jobs?.find((j) => j.id === job.id)?.photo || '';
   if (!next.title) next.title = old?.title || '';
   if (!next.name) next.name = old?.name || '';
   return next;
 }
 const picture = (value) => { const id = String(value ?? '').toLowerCase(); return PICTURE.test(id) ? id : ''; };
-const wanted = (c) => [...new Set([...c.fixes.flatMap((f) => [f.photo, f.back]), ...c.rooms.map((r) => r.photo)].filter(Boolean))];
+const wanted = (c) => [...new Set([...c.jobs.map((j) => j.photo), ...c.fixes.flatMap((f) => [f.photo, f.back]), ...c.rooms.map((r) => r.photo)].filter(Boolean))];
 
 /** Ссылка глазами приложения. */
 function summary(link) {
@@ -262,11 +276,13 @@ function summary(link) {
     id: link.id, url: `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/b/${link.id}`, object: link.object, master: link.master,
     title: link.content.title, name: link.content.name, lang: link.content.lang, createdAt: link.createdAt,
     openedAt: link.opened?.last || null, firstOpenedAt: link.opened?.first || null, opens: link.opened?.count || 0,
-    last: link.last, saved: link.acked, until: iso(Date.parse(link.touchedAt) + IDLE_DAYS * DAY),
+    last: link.last, saved: link.acked, until: iso(Date.parse(link.touchedAt) + IDLE_DAYS * DAY), closesAt: link.closesAt || null,
   };
 }
 const eventForApp = (link, e) => ({
-  n: e.n, id: e.id, kind: e.kind, at: e.at, job: e.job || null, fix: e.fix || null, title: e.title || '', text: e.text || '', needs: e.needs || '',
+  n: e.n, id: e.id, kind: e.kind, at: e.at, job: e.job || null, fix: e.fix || null, title: e.title || '', text: e.own?.text || e.text || '', needs: e.own?.needs || e.needs || '',
+  // Мастер писал на своём языке: рядом с переводом — его слова.
+  ...(e.own ? { said: [e.text, e.needs].filter(Boolean).join('\n') } : {}),
   photos: e.photos.map((id) => ({ id, bytes: link.photos[id]?.bytes || 0, gone: !link.photos[id] })),
 });
 const answer = (link) => ({ link: summary(link), need: wanted(link.content).filter((id) => !link.pictures[id]) });
@@ -439,28 +455,35 @@ export function forgetInstall(installId, { dry = false } = {}) {
 /** Закрыть сразу, без вопросов: содержимое и доставленное удаляются, незабранные ответы ждут приложение ещё PHOTO_DAYS. */
 function shut(id, now = Date.now()) {
   const link = open(id, now);
-  if (!link) return;
+  if (link) shutLink(link, now);
+}
+function shutLink(link, now) {
+  const { id } = link;
   const left = link.events.filter((e) => !e.got);
   if (!left.length) { erase(id); return; }
   const keep = new Set(left.flatMap((e) => e.photos));
   forgetPhotos(link, Object.keys(link.photos).filter((p) => !keep.has(p)));
   for (const old of Object.keys(link.pictures)) fs.rmSync(pictureFile(id, old), { force: true });
-  save({ ...link, content: content({}, { ...link.content, title: '', name: '' }), events: left, pictures: {}, closedAt: iso(now) });
+  save({ ...link, said: undefined, content: content({}, { ...link.content, title: '', name: '' }), events: left, pictures: {}, closedAt: iso(now) });
 }
 
 /**
  * Ссылки этого вида для списка «Кто видит объект» — по одной записи, как у остальных ссылок: номера, чья и о чём, жива ли,
- * закрыть. Срока‑числа нет (`until` — null): ссылка живёт, пока приложение за ней приходит.
+ * закрыть. Хозяин не назвал день — срока нет (`until` — null): ссылка живёт, пока приложение за ней приходит.
  */
 export const links = {
   ids: () => [...known().keys()],
   raw: (id) => { const link = load(id); return link && { owner: link.owner, object: link.object, createdAt: link.createdAt, ...(link.closedAt ? { closedAt: link.closedAt } : {}) }; },
   alive: (id) => {
     const link = open(id);
-    return link && { owner: link.owner, object: link.object, title: link.content.title, to: link.content.name, createdAt: link.createdAt, opens: link.opened?.count || 0, openedAt: link.opened?.last || null };
+    return link && { owner: link.owner, object: link.object, title: link.content.title, to: link.content.name, createdAt: link.createdAt, opens: link.opened?.count || 0, openedAt: link.opened?.last || null, closesAt: link.closesAt || null };
   },
   closed: (id) => Boolean(known().get(id)?.closed),
-  until: () => null,
+  until: (meta) => meta?.closesAt || null,
+  limit(id, closesAt) {
+    const link = open(id);
+    if (link) save({ ...link, closesAt: closesAt || undefined });
+  },
   // Открытия считает сама страница (hello).
   opened() {},
   close: (id) => shut(id),
@@ -480,16 +503,88 @@ function stateNow(link, key, id, base) {
   return base;
 }
 
+/** Язык мастера: выбрал сам — он, нет — язык ссылки. */
+const spoken = (link) => link.pick || link.content.lang;
+/** Строка на языке мастера; перевода ещё нет — как написал хозяин. */
+const sayer = (link) => (link.pick && link.pick !== link.content.lang ? (text) => (text && link.said?.[link.pick]?.[text]) || text : (text) => text);
+/** Всё, что на странице написал хозяин. */
+const written = (c) => [...new Set([c.notice, ...c.jobs.flatMap((j) => [j.title, j.place, j.note, j.size]), ...c.fixes.flatMap((f) => [f.title, f.room, f.place, f.detail, f.note]),
+  ...c.rooms.flatMap((r) => [r.name, r.line]), ...c.materials].filter(Boolean))];
+
+/** Перевести то, чего на языке мастера ещё нет. Повтор и новая правка хозяина переводят только новое. */
+function translateFor(id) {
+  const key = `${id}:${open(id)?.pick ?? ''}`;
+  if (!translating.has(key)) translating.set(key, translateNow(id).finally(() => translating.delete(key)));
+  return translating.get(key);
+}
+/** Перевод ещё идёт, а страницу открыли снова — ждём его же, а не заказываем второй. */
+const translating = new Map();
+/** Знаков перевода в сутки на одну ссылку: предел всего сервера одна ссылка не выберет. */
+const LINK_CHARS = 60_000;
+async function translateNow(id) {
+  const link = open(id);
+  if (!link?.pick || link.pick === link.content.lang) return;
+  const lang = link.pick, have = link.said?.[lang] || {}, all = written(link.content), missing = all.filter((text) => !have[text]).slice(0, 200);
+  if (!missing.length) return;
+  const size = missing.join('').length, day = today(link, Date.now());
+  if ((day.words || 0) + size > LINK_CHARS) return;
+  day.words = (day.words || 0) + size;
+  save(link);
+  const done = await speech.translate(missing, lang);
+  // Пока переводили, хозяин мог поправить страницу: берём свежую запись и храним только то, что на ней есть.
+  const fresh = open(id);
+  if (fresh?.pick !== lang) return;
+  const next = { ...(fresh.said?.[lang] || {}) };
+  missing.forEach((text, i) => { if (done[i]) next[text] = done[i]; });
+  const alive = new Set(written(fresh.content));
+  fresh.said = { [lang]: Object.fromEntries(Object.entries(next).filter(([text]) => alive.has(text))) };
+  save(fresh);
+}
+
+/** Слова мастера — на язык хозяина, до того как приложение их заберёт. Не вышло — уйдут как есть. */
+async function translateBack(id) {
+  const link = open(id);
+  if (!link?.pick || link.pick === link.content.lang) return;
+  const waiting = link.events.filter(untold).slice(-20);
+  if (!waiting.length) return;
+  const done = await speech.translate(waiting.flatMap((e) => [e.text || '-', e.needs || '-']), link.content.lang);
+  const fresh = open(id);
+  if (!fresh) return;
+  waiting.forEach((e, i) => {
+    const event = fresh.events.find((x) => x.n === e.n), text = done[i * 2], needs = done[i * 2 + 1];
+    // Мастер написал на языке хозяина — перевод тот же, и второй строки не нужно.
+    if (!event) return;
+    if (!(e.text ? text : needs)) event.tried = (event.tried || 0) + 1;
+    else if (text !== e.text || (e.needs && needs !== e.needs)) event.own = { text: e.text ? text : '', needs: e.needs ? needs || e.needs : '' };
+    else event.same = true;
+  });
+  save(fresh);
+}
+const within = (work, ms) => Promise.race([work.catch((error) => console.warn('[crew] перевод:', error.message)), new Promise((done) => { setTimeout(done, ms).unref?.(); })]);
+
+/** Мастер выбрал язык. Слова страницы и задачи переводим до ответа: откроется сразу на нём. */
+async function choose(link, lang) {
+  if (!speech.known(lang)) throw new ApiError(400, 'Такого языка нет.', { code: 'bad' });
+  if (!(await speech.prepare(lang))) throw new ApiError(503, 'Сейчас не переводится. Попробуйте позже.', { code: 'busy', retryable: true });
+  const fresh = open(link.id);
+  if (!fresh) throw closedError();
+  fresh.pick = lang;
+  save(fresh);
+  await within(translateFor(link.id), 25_000);
+  return { ok: true };
+}
+
 /** Всё, что нужно странице. Без ключа, номеров установки и того, чего мастеру видеть не нужно. */
 function stateOf(link) {
-  const c = link.content;
+  const c = link.content, say = sayer(link), lang = spoken(link);
   const shown = (id) => (id && link.pictures[id] ? id : '');
   const jobs = c.jobs.map((j) => ({
-    id: j.id, title: j.title, place: j.place, when: j.from ? days(c.lang, j.from, j.to) : '', to: j.to, toText: days(c.lang, '', j.to), state: stateNow(link, 'job', j.id, j.state), note: j.note,
+    id: j.id, title: say(j.title), place: say(j.place), when: j.from ? days(lang, j.from, j.to) : '', from: j.from, to: j.to, toText: days(lang, '', j.to), state: stateNow(link, 'job', j.id, j.state), note: say(j.note),
+    size: say(j.size || ''), photo: shown(j.photo),
   }));
   const fixes = c.fixes.map((f) => ({
-    id: f.id, number: f.number, title: f.title, where: [f.room, f.place].filter(Boolean).join(', '), detail: f.detail, due: f.due, dueText: days(c.lang, '', f.due),
-    state: stateNow(link, 'fix', f.id, f.state), note: f.note, photo: shown(f.photo), back: shown(f.back),
+    id: f.id, number: f.number, title: say(f.title), where: [say(f.room), say(f.place)].filter(Boolean).join(', '), detail: say(f.detail), due: f.due, dueText: days(lang, '', f.due),
+    state: stateNow(link, 'fix', f.id, f.state), note: say(f.note), photo: shown(f.photo), back: shown(f.back),
   }));
   const level = (e) => {
     if (e.job || e.fix) { const item = (e.job ? jobs : fixes).find((x) => x.id === (e.job || e.fix)); if (item?.state === 'done') return 3; }
@@ -500,7 +595,7 @@ function stateOf(link) {
   const undone = (e) => (e.kind === 'done' || e.kind === 'fixed') && link.events.some((u) => u.kind === 'undo' && u.n > e.n && (u.job || u.fix) === (e.job || e.fix));
   const sent = link.events.filter((e) => e.kind !== 'undo' && !undone(e)).slice(-40).reverse()
     .map((e) => ({ id: e.id, kind: e.kind, title: e.title || '', text: e.text || '', needs: e.needs || '', at: Date.parse(e.at), photos: e.photos.map((p) => (link.photos[p] ? p : '')), level: level(e) }));
-  return { lang: c.lang, title: c.title, name: c.name, jobs, fixes, rooms: c.rooms.map((r) => ({ ...r, photo: shown(r.photo) })), materials: c.materials, sent, max: LIMITS.photos, keep: PHOTO_DAYS };
+  return { lang, base: c.lang, title: c.title, name: c.name, notice: say(c.notice || ''), jobs, fixes, rooms: c.rooms.map((r) => ({ name: say(r.name), line: say(r.line), photo: shown(r.photo) })), materials: c.materials.map(say), sent, max: LIMITS.photos, keep: PHOTO_DAYS };
 }
 
 /** Страница открылась в настоящем браузере: превью в мессенджерах скриптов не запускает и сюда не приходит. */
@@ -616,7 +711,7 @@ export async function route(req, res, url, { ip = '', readBody, readRaw }) {
     res.end();
     return true;
   }
-  const [, id, action = '', name = ''] = /^\/b\/([^/]{1,64})(?:\/(hello|send|p|i)(?:\/([0-9a-zA-Z-]{8,64})(?:\.jpg)?)?)?$/.exec(url.pathname) || [];
+  const [, id, action = '', name = ''] = /^\/b\/([^/]{1,64})(?:\/(hello|send|lang|p|i)(?:\/([0-9a-zA-Z-]{8,64})(?:\.jpg)?)?)?$/.exec(url.pathname) || [];
   const now = Date.now();
   // Неизвестные ключи — со счётом.
   const link = id && open(id, now);
@@ -636,7 +731,19 @@ export async function route(req, res, url, { ip = '', readBody, readRaw }) {
   if (req.method === 'POST') {
     calm(`post:${ip}`, 900, 600_000, now);
     calm(`link:${id}`, 400, 600_000, now);
-    if (action === 'hello') return json(res, hello(link, now));
+    if (action === 'hello') {
+      // Хозяин дописал новое — переводим, пока мастер смотрит на прежнее.
+      if (link.pick) {
+        speech.prepare(link.pick).catch(() => {});
+        await within(translateFor(link.id), 12_000);
+      }
+      return json(res, hello(open(id) || fail(closedError()), Date.now()));
+    }
+    if (action === 'lang') {
+      calm(`lang:${id}`, 20, 600_000, now);
+      const body = await readBody(req, 1024);
+      return json(res, await choose(link, String(body?.lang ?? '')));
+    }
     if (action === 'p' && name) {
       // Слишком большое — говорим сразу, не дожидаясь всего файла.
       if (Number(req.headers['content-length']) > MAX_PHOTO) throw new ApiError(413, 'Слишком большое фото.', { code: 'big' });
@@ -665,7 +772,13 @@ export async function api(req, res, url, { installId, ip = '', send: reply, read
     if (req.method === 'GET') return reply(res, 200, all(installId));
     if (req.method === 'POST') return reply(res, 200, create(installId, await readBody(req, 512 * 1024), ip));
   }
-  if (at === '/v1/crew/sync' && req.method === 'POST') return reply(res, 200, sync(installId, await readBody(req, 64 * 1024)));
+  if (at === '/v1/crew/sync' && req.method === 'POST') {
+    const body = await readBody(req, 64 * 1024), owner = ownerOf(installId);
+    // Слова мастера на чужом языке — перевести до ответа; не успели — уйдут как есть.
+    const foreign = list(body?.links, LIMITS.links * 2).map((l) => String(l?.id ?? '')).filter((id) => known().get(id)?.owner === owner && known().get(id)?.foreign);
+    if (foreign.length) await within(Promise.all(foreign.map(translateBack)), 9_000);
+    return reply(res, 200, sync(installId, body));
+  }
   const [, id, part, name] = /^\/v1\/crew\/([A-Za-z0-9]{22})(?:\/(pictures|photos)\/([0-9a-zA-Z-]{8,64}))?$/.exec(at) || [];
   if (id && !part && req.method === 'PUT') return reply(res, 200, update(installId, id, await readBody(req, 512 * 1024)));
   if (id && !part && req.method === 'DELETE') return reply(res, 200, close(installId, id, url.searchParams.get('through')));
@@ -696,6 +809,7 @@ export function sweep(now = Date.now()) {
       try { if (now - fs.statSync(folder(id)).mtimeMs > DAY) erase(id); } catch { /* уже нет */ }
       continue;
     }
+    if (!link.closedAt && due(note(link), now)) { shutLink(link, now); done.links += 1; continue; }
     if (expired(Date.parse(link.touchedAt), now) || (link.closedAt && now - Date.parse(link.closedAt) > PHOTO_DAYS * DAY)) { erase(id); done.links += 1; continue; }
     const old = link.events.filter((e) => e.got && now - Date.parse(e.got) > PHOTO_DAYS * DAY).flatMap((e) => e.photos);
     for (const [name, info] of Object.entries(link.photos)) if (!info.n && now - Date.parse(info.at) > 3 * DAY) old.push(name);

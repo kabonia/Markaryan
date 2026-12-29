@@ -60,6 +60,16 @@ struct UserFurniture: Codable, Identifiable, Hashable {
         return saved
     }
 
+    /// Предмет, который человек описал сам: вид из каталога, свой размер, цвет и фото. Бесплатно.
+    @discardableResult
+    func add(name: String, kind: String, width: Double, depth: Double, height: Double, color: String?, photo: UIImage?) -> UserFurniture {
+        let saved = UserFurniture(name: name, english: "", kind: kind, width: width, depth: depth, height: height, color: color, material: nil,
+                                  photo: photo.flatMap { FurniturePhotos.save($0, title: name, english: "") }, source: nil)
+        items.insert(saved, at: 0)
+        save()
+        return saved
+    }
+
     /// Убрать из списка; в комнатах, где предмет уже стоит, он остаётся. Возвращает место — для «Отменить».
     func remove(_ id: UUID) -> Int? {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }

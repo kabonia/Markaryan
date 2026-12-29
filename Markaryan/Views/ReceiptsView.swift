@@ -163,17 +163,17 @@ struct ReceiptPage: View {
 
     @ViewBuilder private func photo(_ row: ReceiptRow) -> some View {
         if let photo = row.receipt.photoID {
-            let isHere = store.projectPhotos.contains { $0.id == photo }
-            Button { viewing = true } label: {
-                ProjectPhotoByID(id: photo, maxPixel: 1200, about: String(format: "чек за %@".tr, row.date.moneyDay))
-                    .frame(maxWidth: .infinity).frame(height: 300)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            let face = ProjectPhotoByID(id: photo, maxPixel: 1200, about: String(format: "чек за %@".tr, row.date.moneyDay))
+                .frame(maxWidth: .infinity).frame(height: 300)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            if store.projectPhotos.contains(where: { $0.id == photo }) {
+                Button { viewing = true } label: { face }
+                    .buttonStyle(PressScaleStyle(scale: 0.99))
+                    .accessibilityLabel(Text("Фото чека"))
+            } else {
+                // Снимка на этом iPhone нет — внутри своя кнопка «Попросить прислать».
+                face
             }
-            .buttonStyle(PressScaleStyle(scale: 0.99))
-            // Снимка на этом iPhone нет — внутри своя кнопка «Попросить прислать».
-            .allowsHitTesting(true)
-            .disabled(!isHere)
-            .accessibilityLabel(Text("Фото чека"))
         }
     }
 
@@ -232,7 +232,7 @@ private struct ReceiptFileSheet: View {
     @State private var isSame = false
     @State private var isOther = false
 
-    private var twin: SpendPurchase? { receipt.total > 0 ? store.recordedPurchase(total: receipt.total, date: receipt.date) : nil }
+    private var twin: SpendPurchase? { receipt.total > 0 ? store.recordedPurchase(total: receipt.total, date: receipt.date, items: receipt.items) : nil }
 
     private var target: MoneyLedger.ReceiptTarget? {
         if isSame, let twin { return .purchase(twin.id) }

@@ -238,4 +238,60 @@ let rows = ReelScriptBuilder.rows(big, language: .ru)
 check(rows.count == 5 && rows.last?.title == "Прочее", "четыре раздела и «Прочее»: \(rows.map(\.title))")
 check(rows.last?.amount == "5,1\(nb)млн\(nb)₽", "«Прочее» — сумма остальных: \(rows.last?.amount ?? "")")
 
+// 14. Испанский и китайский: своими словами, без русских, субтитры укладываются в строку.
+for language in [ReelLanguage.es, .zh] {
+    let made = ReelScriptBuilder.build(facts: ReelFacts.pineHouse(.en), stills: stills(5), options: ReelOptions(language: language))
+    check(made.scenes.allSatisfy { !ReelText.hasCyrillic($0.narration) && !$0.narration.isEmpty }, "\(language): рассказ есть и без кириллицы")
+    check(made.duration >= 15 && made.duration <= 45, "\(language): длина \(made.duration)")
+    checkTiming(made, "\(language)")
+}
+check(ReelText.captionChunks("外立面和庭院：这就是房子建成后的样子。露台、灯光和花园，都已提前规划。", lineLimit: 28).allSatisfy { $0.allSatisfy { $0.count <= 16 } }, "китайские строки не длиннее кадра")
+check(ReelText.spokenMoney(1_000_000, currency: "₽", language: .es) == "1 millón de rublos" && ReelText.spokenMoney(850_000, currency: "₽", language: .zh) == "85万卢布", "суммы голосом")
+check(ReelLanguage.app("zh-Hans") == .zh && ReelLanguage.app("es") == .es && ReelLanguage.app("fr") == .en, "язык приложения → язык ролика")
+
+// 15. Рассказ о самой комнате и свои слова.
+var known = ReelStill(id: "k", title: "Кухня", kind: .interior)
+known.note = ReelRoomNote(area: 12.4, floor: "Дуб натуральный", walls: "Шалфей", things: ["Диван", "Стол"])
+let told = ReelScriptBuilder.build(facts: demo, stills: [stills(1)[0], known, stills(3)[2], stills(4)[3]], options: ReelOptions())
+let aboutKitchen = told.scenes.first { $0.key == "image-k" }?.narration ?? ""
+check(aboutKitchen == "Кухня, 12 квадратных метров. Пол — дуб натуральный, стены — шалфей.", "рассказ о кухне: \(aboutKitchen)")
+var own = ReelOptions()
+own.words = ["image-k": "Здесь мы завтракаем", "title": ""]
+let said = ReelScriptBuilder.build(facts: demo, stills: [stills(1)[0], known, stills(3)[2]], options: own)
+check(said.scenes.first { $0.key == "image-k" }?.narration == "Здесь мы завтракаем", "свои слова")
+check(said.scenes[0].narration.isEmpty && said.scenes[0].speech == 0, "сцену можно оставить без слов")
+check(Set(said.scenes.map(\.key)).count == said.scenes.count, "ключи сцен разные")
+
+// 16. Главное не уходит из кадра ни в одном формате.
+for format in ReelFormat.allCases { for focus in [(0.2, 0.3), (0.5, 0.5), (0.8, 0.7)] { for aspect in [0.7, 4.0 / 3, 16.0 / 9] { for n in 0..<4 {
+    let still = ReelStill(id: "f", aspect: aspect, focusX: focus.0, focusY: focus.1)
+    let move = ReelMove.pick(n, still: still, frameAspect: format.aspect)
+    for p in [0.0, 0.5, 1] {
+        let r = move.crop(imageAspect: aspect, frameAspect: format.aspect, progress: p)
+        check(focus.0 > r.x && focus.0 < r.x + r.width && focus.1 > r.y && focus.1 < r.y + r.height, "главное в кадре: \(format) \(focus) \(aspect) \(n) \(p)")
+    }
+} } } }
+
+// 17. «Было и стало»: ровно 10 секунд, шторка открывает всё, под речь не растягивается.
+let duel = ReelScriptBuilder.compare(facts: demo, before: stills(1)[0], after: stills(2)[1], options: ReelOptions(format: .square))
+near(duel.duration, 10, "десять секунд")
+check(duel.scenes.first?.headline == "Стало" && duel.scenes.first?.kicker == "Было" && duel.scenes.first?.other == 1, "подписи и вторая картинка")
+near(duel.retimed(speech: [0: 9]).duration, 10, "речь длину не меняет")
+check(ReelWipe.after(at: 0, duration: 8) == 0 && ReelWipe.after(at: 8, duration: 8) == 1 && ReelWipe.after(at: 4.4, duration: 8) == 1, "сначала «было», в конце «стало»")
+check((0...80).allSatisfy { (0...1).contains(ReelWipe.after(at: Double($0) / 10, duration: 8)) }, "шторка в границах")
+
+// 18. Лучшие кадры: резкий первым, повтор и смаз — в стороне, комнаты разные.
+func shot(_ id: String, _ sharp: Double, _ light: Double, _ place: String, _ tone: UInt8, photo: Bool = false) -> ReelPick.Shot {
+    ReelPick.Shot(id: id, sharpness: sharp, light: light, print: [UInt8](repeating: tone, count: 256), place: place, photo: photo)
+}
+let picked = ReelPick.best([shot("blur", 5, 0.5, "Кухня", 10), shot("a", 100, 0.5, "Кухня", 60), shot("a2", 99, 0.5, "Кухня", 61), shot("b", 130, 0.55, "Спальня", 120),
+                            shot("dark", 100, 0.05, "Холл", 5), shot("c", 90, 0.5, "Ванная", 200), shot("site", 120, 0.5, "", 150, photo: true)], limit: 4)
+check(picked.first == "b" && Set(picked) == ["b", "a", "c", "site"], "выбраны: \(picked)")
+check(ReelPick.best([]).isEmpty && ReelPick.best([shot("x", 0, 0, "", 0)]) == ["x"], "мало кадров — берём что есть")
+// Чья картинка: имя комнаты в подписи.
+let roomNames = [["Комната 1"], ["Комната 12"], ["Спальня", "Bedroom"], ["Кухня"]]
+check(ReelPick.room(on: "Комната 12", names: roomNames) == 1 && ReelPick.room(on: "Комната 1", names: roomNames) == 0, "«Комната 12» — не «Комната 1»")
+check(ReelPick.room(on: "bedroom, вечер", names: roomNames) == 2 && ReelPick.room(on: "Спальня 2", names: roomNames) == nil, "«Спальня 2» — не «Спальня»")
+check(ReelPick.room(on: "Кухня‑гостиная", names: roomNames) == 3 && ReelPick.room(on: "Фасад", names: roomNames) == nil, "часть подписи; чужая подпись")
+
 print("Reel tests passed: \(passed)")

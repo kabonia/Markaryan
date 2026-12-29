@@ -65,9 +65,7 @@ struct BuildSketchView: View {
 }
 
 extension HouseParams {
-    var sketch: BuildSketch {
-        .house(length: length, width: width, floors: Array(floorHeights.prefix(floors)), basement: basement, roof: roof, pitch: flatRoof ? 0 : pitch)
-    }
+    var sketch: BuildSketch { sketch(.whole) }
 
     /// Цвет стен по фасаду, а без отделки — по самой стене.
     var wallTint: UInt32 {
@@ -76,7 +74,7 @@ extension HouseParams {
         case "siding": return 0xDDE3E6
         case "metal_siding", "fibrocement", "porcelain": return 0xA9AFB5
         case "planken": return 0xB98554
-        case "none": return ["timber", "log", "frame", "sip"].contains(walls) ? 0xC89A66 : ["brick", "ceramic"].contains(walls) ? 0xB5694A : 0xC9C8C2
+        case "none": return bareWallTint
         default: return 0xECE6D8
         }
     }

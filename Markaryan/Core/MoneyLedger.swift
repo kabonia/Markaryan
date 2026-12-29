@@ -406,8 +406,16 @@ struct MoneyLedger: Equatable {
         case purchase(UUID)
         /// Квитанция к платежу по договору. `title` — название статьи на случай, если этап ещё не оплачен.
         case payment(PaymentStage, title: String)
+        /// Чек разложен по статьям сам: название статьи, сумма и что в неё вошло.
+        case split([Share])
         /// Только сохранить чек, в «Потрачено» не писать.
         case keep
+
+        struct Share: Equatable {
+            var article: String
+            var amount: Double
+            var names: [String]
+        }
     }
 
     /// Чек с QR получает номер от самого чека: снятый двумя людьми, он остаётся одним. Такой уже лежит — это он и есть.
@@ -453,6 +461,14 @@ struct MoneyLedger: Equatable {
                                    payee: saved.storeName, receiptID: saved.id, source: .receipt, createdAt: saved.createdAt))?.purchaseID
         case .shopping(let draft):
             return record(draft, receipt: saved, date: saved.createdAt, what: what)
+        case .split(let shares):
+            let parts = shares.compactMap { share -> Part? in
+                guard Self.isMoney(share.amount), let id = addItem(share.article) else { return nil }
+                return Part(itemID: id, amount: share.amount, what: share.names.isEmpty ? saved.what : what(share.names))
+            }
+            // Номер покупки — номер чека: двое, снявшие один чек, получат одну запись.
+            return addPurchase(parts, template: SpendRecord(itemID: "", amount: 0, date: saved.date ?? saved.createdAt, payee: saved.storeName, receiptID: saved.id,
+                                                            source: .receipt, createdAt: saved.createdAt), number: saved.id)
         case .purchase(let number):
             attach(saved.id, to: number)
             return purchase(number) == nil ? nil : number
@@ -646,7 +662,7 @@ struct MoneyLedger: Equatable {
     func payments(_ stages: [PaymentStage], contract: Double) -> [PaymentLine] {
         let amounts = PaymentStage.amounts(stages, total: contract)
         return stages.enumerated().map { index, stage in
-            PaymentLine(stage: stage, number: index + 1, full: index < amounts.count ? amounts[index] : 0, paid: paid(stage) ?? 0)
+            PaymentLine(stage: stage, number: index + 1, full: stage.owed(index < amounts.count ? amounts[index] : 0), paid: paid(stage) ?? 0)
         }
     }
 
@@ -708,7 +724,7 @@ struct PaymentLine: Identifiable, Equatable {
     let stage: PaymentStage
     /// Номер в графике, с единицы.
     let number: Int
-    /// Сумма этапа по договору.
+    /// Сколько всего за этап: по договору, без неустойки.
     let full: Double
     /// Заплачено; 0 — ещё нет.
     let paid: Double
@@ -726,8 +742,8 @@ struct PaymentLine: Identifiable, Equatable {
 
     /// Сколько платить сейчас: этап без удержания, а у оплаченного — удержанный остаток.
     var now: Double { isPaid ? held : full - held }
-    /// Ещё есть что платить.
-    var isOpen: Bool { !isPaid || held > 0 }
+    /// Ещё есть что платить. Весь этап ушёл на неустойку — платить нечего.
+    var isOpen: Bool { isPaid ? held > 0 : full > 0 || (stage.penalty ?? 0) <= 0 }
     /// К какому дню платить. Удержанный остаток отдают, когда исправят замечания: дата этапа прошла вместе с оплатой, и
     /// «Платёж просрочен» на следующий день после неё был бы неправдой.
     var due: Date? { isPaid ? nil : stage.due }
@@ -737,6 +753,36 @@ struct PaymentLine: Identifiable, Equatable {
     /// Сколько дней до оплаты; меньше нуля — просрочен, nil — даты нет.
     func daysLeft(_ today: Date = Date(), calendar: Calendar = .current) -> Int? {
         due.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: $0)).day }
+    }
+
+    /// Вычесть неустойку: из первого платежа, не хватило — из следующего. Возвращает этапы, которые изменились.
+    static func deducting(_ sum: Double, from lines: [PaymentLine]) -> [PaymentStage] {
+        var rest = sum.rounded()
+        return lines.compactMap { line in
+            let part = min(rest, line.full)
+            guard !line.isPaid, part > 0 else { return nil }
+            rest -= part
+            var stage = line.stage
+            stage.penalty = (stage.penalty ?? 0) + part
+            return stage
+        }
+    }
+
+    /// Вернуть неустойку в платежи; у оплаченного она становится остатком, который ещё отдать.
+    static func returning(_ sum: Double, to lines: [PaymentLine]) -> [PaymentStage] {
+        var rest = sum.rounded()
+        return lines.compactMap { line in
+            let part = min(rest, line.stage.penalty ?? 0)
+            guard part > 0 else { return nil }
+            rest -= part
+            var stage = line.stage
+            stage.penalty = (stage.penalty ?? 0) - part
+            if line.isPaid {
+                stage.agreedHold = stage.agreedHold ?? stage.hold
+                stage.hold = (line.held + part) / (line.full + part) * 100
+            }
+            return stage
+        }
     }
 
     /// Когда платить — для слов «Платёж в пятницу».
@@ -845,7 +891,7 @@ enum PaymentActState: Equatable {
 }
 
 extension PaymentStage {
-    /// Соавтор на старой версии поправил график и потерял выбранные акты и статьи (его версия о них не знает) — вернуть их.
+    /// Соавтор на старой версии поправил график и потерял выбранные акты, статьи и неустойку (его версия о них не знает) — вернуть их.
     /// «Ничего не выбрано» в этой версии — пустой список, а не nil.
     static func keepingLinks(_ stages: [PaymentStage]?, from known: [PaymentStage]) -> [PaymentStage]? {
         stages.map { list in
@@ -853,9 +899,25 @@ extension PaymentStage {
                 var out = stage
                 if out.actIDs == nil { out.actIDs = known.first { $0.id == stage.id && $0.actIDs != nil }?.actIDs }
                 if out.itemIDs == nil { out.itemIDs = known.first { $0.id == stage.id && $0.itemIDs != nil }?.itemIDs }
+                if out.penalty == nil { out.penalty = known.first { $0.id == stage.id && $0.penalty != nil }?.penalty }
+                // Доля та же — значит, договорённость до частичной оплаты потерялась, а не отменена.
+                if out.agreedHold == nil { out.agreedHold = known.first { $0.id == stage.id && $0.hold == stage.hold && $0.agreedHold != nil }?.agreedHold }
                 return out
             }
         }
+    }
+
+    /// Платёж этому человеку: по номеру в команде (`team`), а кого там нет — по имени.
+    func isFor(_ id: UUID?, _ name: String, team: Set<UUID>) -> Bool {
+        if let payeeID, let id, team.contains(payeeID), team.contains(id) { return payeeID == id }
+        func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        return !clean(name).isEmpty && clean(payee) == clean(name)
+    }
+
+    /// Доля удержания, когда акты платежа изменились (`was` → `acts`, %): за актами она идёт следом, а большую, которую поставил
+    /// человек, не трогаем.
+    static func following(_ hold: Double, was: Double, acts: Double) -> Double {
+        abs(hold - min(100, was)) < 1 ? min(100, acts) : max(hold, min(100, acts))
     }
 
     /// Аванс или материалы по чекам: акта приёмки к ним не бывает.

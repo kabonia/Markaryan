@@ -4,6 +4,8 @@ const int = (name, fallback) => {
   const value = Number.parseInt(env[name] ?? '', 10);
   return Number.isFinite(value) ? value : fallback;
 };
+/** Значение из настроек, если это не прежнее умолчание: оно лежит в .env у всех, кто начинал с .env.example. */
+const own = (name, standard) => ((env[name] ?? '').trim() === standard ? '' : env[name]);
 
 export const config = {
   port: int('PORT', 8080),
@@ -19,8 +21,16 @@ export const config = {
   openrouter: {
     /** Cheap, fast model(s) for the in-app helper: quick answers, hints, photos. */
     helperModels: (env.OPENROUTER_HELPER_MODELS || 'anthropic/claude-haiku-5.5').split(',').map((s) => s.trim()).filter(Boolean),
-    /** Голосовой помощник (/v1/ai/assistant): быстрые модели, по умолчанию — те же, что у помощника. */
-    assistantModels: (env.OPENROUTER_ASSISTANT_MODELS || env.OPENROUTER_HELPER_MODELS || 'anthropic/claude-haiku-5.5').split(',').map((s) => s.trim()).filter(Boolean),
+    /**
+     * Голосовой помощник (/v1/ai/assistant): первая модель отвечает, следующая — запасная: первая молчит или отказала
+     * (providers/openrouter.js, quickJSON). Свой список помощника действует и здесь.
+     */
+    assistantModels: (env.OPENROUTER_ASSISTANT_MODELS || own('OPENROUTER_HELPER_MODELS', 'anthropic/claude-haiku-5.5') || 'anthropic/claude-haiku-5.5,deepseek/deepseek-v4.1-flash-1214')
+      .split(',').map((s) => s.trim()).filter(Boolean),
+    /** Первого слова нет дольше стольких мс — такой же запрос рядом, через столько же — к запасной модели. 0 — ждать одну. */
+    assistantTwinMs: Math.max(0, int('ASSISTANT_TWIN_MS', 4_000)),
+    /** Прогрев подсказки, когда приложение открывают после перерыва (assistant.js); ASSISTANT_WARM=0 — не надо. */
+    assistantWarm: env.ASSISTANT_WARM !== '0',
     /** Размышление голосового помощника: low — быстро (ответ голосом ждут); не зависит от OPENROUTER_EFFORT. */
     assistantEffort: (env.OPENROUTER_ASSISTANT_EFFORT || 'low').trim().toLowerCase(),
     /**
@@ -35,21 +45,27 @@ export const config = {
     base: (env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').trim().replace(/\/$/, ''),
     models: (env.OPENROUTER_MODELS || 'anthropic/claude-opus-5.5,openai/gpt-6.2-astra,google/gemini-4-carbon')
       .split(',').map((s) => s.trim()).filter(Boolean),
-    /** low | medium | high | xhigh | max; empty — high for designs and photo counting, medium for chat. */
+    /** low | medium | high | xhigh | max; empty — medium for designs and chat, high for the rest. Чтение снимков — photo-tools.js. */
     effort: env.OPENROUTER_EFFORT || '',
     /** deny — only providers that do not store prompts (photos and plans of clients). */
     dataCollection: (env.OPENROUTER_DATA_COLLECTION || '').toLowerCase(),
-    /** Image models for the photoreal render, in order: the first answers, the next ones step in when it fails.
-     *  Замер 14.12.2026 (кадр 2K, 2 образца): Nano Banana 3 — 12,5 с ($0,064), GPT Image 2.6 — 17 с, Nano Banana Pro — 31 с
-     *  ($0,142), FLUX 3 — 61 с. Первым — самый быстрый и дешёвый: медленные остаются запасными и по «Максимуму качества». */
-    imageModels: (env.OPENROUTER_IMAGE_MODELS || 'google/gemini-nano-banana-3,google/gemini-3-pro-image,openai/gpt-image-2.6-sunburst,black-forest-labs/flux-3-image')
+    /** Image models for the photoreal render, in order: the first answers, the next ones step in when it fails or is silent.
+     *  Кадр 2K: Nano Banana 3 — обычно 13–22 с ($0,066), ближе всех к фотографии; FLUX 3.1 — 10–13 с ($0,045). */
+    imageModels: (env.OPENROUTER_IMAGE_MODELS || 'google/gemini-nano-banana-3,google/gemini-3-pro-image,black-forest-labs/flux-3-1-image')
       .split(',').map((s) => s.trim()).filter(Boolean),
+    /** То же для снимков (дизайн по фото, скан, правка рендера): только движки, у которых окна и двери остаются на местах. */
+    photoImageModels: (env.OPENROUTER_PHOTO_IMAGE_MODELS || 'google/gemini-nano-banana-3,google/gemini-3-pro-image')
+      .split(',').map((s) => s.trim()).filter(Boolean),
+    /** on — счёт и дефекты читает Claude Opus 5.6: точнее, но поставщик хранит его запросы до 30 дней. */
+    photoOpus: (env.PHOTO_OPUS || '').trim().toLowerCase() === 'on',
+    /** Инструменты чтения снимков (count_result, defects…), которые идут по-старому: и модель, и подсказка, и схема. */
+    photoReadersOff: (env.PHOTO_READERS_OFF || '').split(',').map((s) => s.trim()).filter(Boolean),
     /** Models the app offers on the «Дизайн» step for the concept and the layout: the chosen one answers first,
      *  the models above stay as fallbacks. All of them work with the same OpenRouter key. */
     designChoices: (env.OPENROUTER_DESIGN_CHOICES || 'anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,openai/gpt-6.2-astra,google/gemini-4-carbon')
       .split(',').map((s) => s.trim()).filter(Boolean),
     /** Image models the app offers for the 3D render: the chosen one draws first, the engines below stay as fallbacks. */
-    renderChoices: (env.OPENROUTER_RENDER_CHOICES || 'google/gemini-nano-banana-3,google/gemini-3-pro-image,openai/gpt-image-2.6-sunburst,bytedance-seed/seedream-5-0-pro')
+    renderChoices: (env.OPENROUTER_RENDER_CHOICES || 'google/gemini-nano-banana-3,google/gemini-3-pro-image')
       .split(',').map((s) => s.trim()).filter(Boolean),
   },
 
@@ -60,15 +76,18 @@ export const config = {
     resolution: (env.IMAGE_RESOLUTION || '2K').toUpperCase(),
     /**
      * Общий срок одного кадра на сервере (все движки вместе): дольше — честная ошибка «Повторить», а не вечное ожидание.
-     * Меньше ожидания приложения (285 с), поэтому ответ всегда успевает дойти до iPhone.
+     * Меньше ожидания приложения (285 с), поэтому ответ всегда успевает дойти до iPhone. Кадр 4K рисуется дольше.
      */
-    deadlineMs: Number(env.IMAGE_DEADLINE_MS || 240_000),
-    /** Первый движок молчит дольше этого — параллельно запускается следующий (если кадр помещается в бюджет), берём первый готовый. */
-    hedgeMs: Number(env.IMAGE_HEDGE_MS || 95_000),
-    /** У панорамы 360° (4K) — чуть дольше: она и рисуется дольше. */
-    hedgeMs4K: Number(env.IMAGE_HEDGE_MS_4K || 125_000),
-    /** Движок, который подряд не ответил или ответил ошибкой, на это время уходит в конец очереди. */
-    cooldownMs: Number(env.IMAGE_COOLDOWN_MS || 5 * 60_000),
+    deadlineMs: Number(env.IMAGE_DEADLINE_MS || 120_000),
+    deadlineMs4K: Number(env.IMAGE_DEADLINE_MS_4K || 180_000),
+    /** Движок молчит дольше этого — параллельно запускается следующий (если кадр помещается в бюджет), берём первый готовый:
+     *  90 % кадров Nano Banana 3 готовы за 25–31 с. */
+    hedgeMs: Number(env.IMAGE_HEDGE_MS || 30_000),
+    hedgeMs4K: Number(env.IMAGE_HEDGE_MS_4K || 45_000),
+    /** Движок, который в среднем рисует дольше этого, стоит в очереди после остальных. */
+    slowMs: Number(env.IMAGE_SLOW_MS || 60_000),
+    /** Движок, который два раза подряд ответил ошибкой или уступил запасному, на это время уходит в конец очереди. */
+    cooldownMs: Number(env.IMAGE_COOLDOWN_MS || 120_000),
     /**
      * Модели, которым передаётся seed (одинаковый «почерк» кадров одного дома): части названий через запятую.
      * Пусто — встроенный список (seedream, qwen-image, flux.2-, flux-3-image-klein); gemini и gpt-image seed не принимают.

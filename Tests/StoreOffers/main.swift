@@ -45,6 +45,7 @@ check(StoreOffers.restoreResult(sync: .ok, found: 2, notDelivered: false, otherA
 check(StoreOffers.restoreResult(sync: .failed, found: 1, notDelivered: false, otherAccount: false) == .restored, "Нашлось на устройстве — восстановлено")
 check(StoreOffers.restoreResult(sync: .ok, found: 1, notDelivered: true, otherAccount: true) == .serverUnavailable, "Сервер не ответил")
 check(StoreOffers.restoreResult(sync: .ok, found: 1, notDelivered: false, otherAccount: true) == .otherAccount, "Другой аккаунт")
+check(StoreOffers.restoreResult(sync: .ok, found: 2, notDelivered: false, otherAccount: false, refused: true) == .refused, "Сервер не принял — не «нет связи»")
 
 if failures > 0 { print("StoreOffers: \(failures) FAIL"); exit(1) }
 print("StoreOffers tests passed")

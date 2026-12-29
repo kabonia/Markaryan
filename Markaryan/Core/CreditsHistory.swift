@@ -160,14 +160,14 @@ struct CreditLocalFile: Hashable {
 enum CreditHistory {
     // MARK: Даты
 
-    static func date(_ iso: String) -> Date? {
-        let full = ISO8601DateFormatter()
-        full.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = full.date(from: iso) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: iso)
-    }
+    private static let precise: ISO8601DateFormatter = {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return format
+    }()
+    private static let plain = ISO8601DateFormatter()
+
+    static func date(_ iso: String) -> Date? { precise.date(from: iso) ?? plain.date(from: iso) }
 
     // MARK: Вид функции: название, значок, цвет плитки
 
@@ -211,6 +211,8 @@ enum CreditHistory {
             case "welcome", "trial", "dev": return "gift.fill"
             case "monthly": return "crown.fill"
             case "support": return "bubble.left.and.bubble.right.fill"
+            case "joined": return "person.crop.circle.badge.plus"
+            case "moved": return "iphone.gen3"
             default: return "arrow.uturn.backward.circle.fill"
             }
         }
@@ -239,10 +241,10 @@ enum CreditHistory {
         switch op.work {
         case .render, .picture, .photoDesign, .facade: return "violet"
         case .smeta, .quoteCheck, .materialPrices, .receipt, .photoCount: return "blue"
-        case .roomDesign, .ownMaterial: return "pink"
+        case .roomDesign, .ownMaterial, .similar: return "pink"
         case .question, .photoQuestion, .photo360: return "teal"
-        case .walkVideo, .defects: return "orange"
-        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel: return "green"
+        case .walkVideo, .defects, .fixCheck: return "orange"
+        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel, .yardBuild: return "green"
         case nil: break
         }
         switch op.kind {
@@ -265,9 +267,11 @@ enum CreditHistory {
         case .receipt: return .receipts
         case .quoteCheck: return .quotes
         case .materialPrices: return .estimates
-        case .defects: return .remarks
+        case .defects, .fixCheck: return .remarks
         case .parcel: return .parcel
         case .question, .photoQuestion: return .helper
+        // Постройка стоит в живой студии, а не в комнате.
+        case .yardBuild: return .none
         default: break
         }
         switch op.kind {
@@ -328,9 +332,10 @@ enum CreditHistory {
             let cutoff = filter == .ai ? nil : loadedUntil
             rows += actions.filter { cutoff == nil || $0.at >= cutoff! }.map(CreditHistoryRow.action)
         }
-        let groups = Dictionary(grouping: rows) { calendar.startOfDay(for: $0.date) }
+        // Время строки разбираем из текста один раз, а не на каждое сравнение.
+        let groups = Dictionary(grouping: rows.map { (row: $0, date: $0.date) }) { calendar.startOfDay(for: $0.date) }
         return groups.keys.sorted(by: >).map { day in
-            (day, groups[day]!.sorted { $0.date != $1.date ? $0.date > $1.date : $0.id < $1.id })
+            (day, groups[day]!.sorted { $0.date != $1.date ? $0.date > $1.date : $0.row.id < $1.row.id }.map(\.row))
         }
     }
 

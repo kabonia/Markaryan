@@ -221,12 +221,12 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     /// Уведомление прямо сейчас; касание ведёт к самой вещи (`result`, nil — просто откроет приложение) — это весь путь для любой
     /// новости: ответ оператора, мастер прислал фото или назвал цену. `id` — номер события: то же ещё раз заменит прежнее, а не
     /// придёт вторым. `kind` — вид из «Уведомлений» (Core/NotifyPrefs.swift), nil — ответ оператора; `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
-    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, kind: NotifyKind? = .ready, silent: Bool = false) {
+    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, kind: NotifyKind? = .ready, group: String = NotifyCategories.support, silent: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = title.tr
         content.body = body.tr
         // Звук и важность — по виду и часу; вид выключен в «Уведомлениях» — не присылаем.
-        guard NotifyPrefs.configure(content, kind) else { return }
+        guard NotifyPrefs.configure(content, kind, group: group) else { return }
         if silent {
             content.sound = nil
             content.interruptionLevel = .passive
@@ -293,8 +293,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         BackgroundAI.shared.reconnect()
         FrameCourier.shared.reconnect()
         BackgroundRefresh.register()
+        // Кнопки списка на экране блокировки будят приложение в фоне: ответить должны сразу.
+        MainActor.assumeIsolated { ShoppingActivityCenter.shared.install() }
+        MainActor.assumeIsolated { HandsFreeCenter.connect() }
         // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
-        DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
+        DispatchQueue.global(qos: .utility).async {
+            UndoTrash.sweep()
+            if !ScreenshotMode.active { ExampleHouse.sweep() }
+        }
         // Ответы ИИ, которые пришли без нас: разложить по местам, когда приложение на экране (сообщения — людям, а не фону).
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             BackgroundAI.shared.aliveTickets { alive in
@@ -346,7 +352,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { @MainActor in
             // «Смета, наверное, готова», а она на глазах ещё считается: ход видно на плашке.
             let isRunning = TaskCenter.shared.running.contains { ResultAddress.readyID($0.id) == id }
-            completionHandler(isRunning || ShownResults.shows(address) ? [] : [.banner, .list, .sound])
+            // «Руки заняты» на экране: шаг уже сказан голосом.
+            completionHandler(isRunning || HandsFreeCenter.isSpoken(id) || ShownResults.shows(address) ? [] : [.banner, .list, .sound])
         }
     }
 
@@ -358,10 +365,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// Приложение только запускается — ссылка дождётся главного экрана. «Позвонить» в напоминании о задаче — сразу звонок.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         if let url = TaskReminders.callURL(response) { Task { @MainActor in UIApplication.shared.open(url) } }
+        let request = response.notification.request, action = response.actionIdentifier
+        if request.identifier.hasPrefix(ShopNearbyCenter.prefix), action != UNNotificationDismissActionIdentifier {
+            let info = request.content.userInfo, route = action == NotifyCategories.routeAction, address = Self.address(request)
+            Task { @MainActor in
+                ShopNearbyCenter.opened(info, object: address?.object, route: route)
+                if !route, let address { DeepLinkCenter.shared.open(.result(address)) }
+            }
+            completionHandler()
+            return
+        }
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let address = Self.address(response.notification.request) {
             Task { @MainActor in DeepLinkCenter.shared.open(.result(address)) }
         }
-        completionHandler()
+        // «Перенести», «Продлить», «Дальше» — сделать и только потом отпустить систему.
+        Task { @MainActor in
+            _ = WorkActions.handle(response)
+            completionHandler()
+        }
     }
 }
 

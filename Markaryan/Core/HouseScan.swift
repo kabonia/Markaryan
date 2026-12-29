@@ -191,6 +191,8 @@ struct HouseScanManifest: Codable {
     private var groundY: Float?
     private var centerSum = SIMD3<Float>(repeating: 0)
     private var centerCount: Float = 0
+    /// Середина дома по обходу — от чужих стен отличаем свои; nil — ещё не нашли.
+    var houseCenter: SIMD3<Float>? { centerCount >= 5 ? centerSum / centerCount : nil }
     private var lastDepthMedian: Float?
     private var limitedReason: ARCamera.TrackingState.Reason?
     private var startTime: TimeInterval?
@@ -1043,29 +1045,47 @@ struct HouseScanUploader {
         if remote.status != "uploading" { HouseScanStore.removeData(in: folder) }
     }
 
+    /// Сколько частей уходит одновременно: по одной связь простаивает, пока сервер отвечает.
+    private static let partsAtOnce = 3
+
     /// Отправляет части, которых у сервера ещё нет (`remote.received`).
     private func sendParts(_ remote: Remote, zip: URL, size: Int64, progress: @escaping @MainActor (Double, String) -> Void) async throws {
         let handle = try FileHandle(forReadingFrom: zip)
         defer { try? handle.close() }
         var done = Set(remote.received)
-        for part in 0..<remote.parts where !done.contains(part) {
-            // Согласие отозвали посреди загрузки — остальные кадры не уходят.
-            guard await AIConsent.shared.isGranted else { throw AIConsentDeclined() }
-            try handle.seek(toOffset: UInt64(part * remote.partBytes))
-            let chunk = try handle.read(upToCount: remote.partBytes) ?? Data()
-            var put = request("v1/ai/house/scans/\(remote.id)/parts/\(part)", method: "PUT")
-            put.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-            var attempt = 0
-            while true {
-                do { _ = try await call(put, body: chunk); break } catch {
-                    attempt += 1
-                    if attempt >= 4 { throw error }
-                    try await Task.sleep(for: .seconds(Double(attempt * attempt) * 2))
+        var waiting = (0..<remote.parts).filter { !done.contains($0) }[...]
+        try await withThrowingTaskGroup(of: Int.self) { group in
+            func next() async throws {
+                guard let part = waiting.popFirst() else { return }
+                // Согласие отозвали посреди загрузки — остальные кадры не уходят.
+                guard await AIConsent.shared.isGranted else { throw AIConsentDeclined() }
+                try handle.seek(toOffset: UInt64(part * remote.partBytes))
+                let chunk = try handle.read(upToCount: remote.partBytes) ?? Data()
+                group.addTask {
+                    try await sendPart(part, chunk, of: remote.id)
+                    return part
                 }
             }
-            done.insert(part)
-            let sent = Double(min(Int64(done.count * remote.partBytes), size))
-            await progress(sent / Double(max(size, 1)), String(format: "Загружаем %@ из %@".tr, Self.mb(Int64(sent)), Self.mb(size)))
+            for _ in 0..<Self.partsAtOnce { try await next() }
+            while let part = try await group.next() {
+                done.insert(part)
+                let sent = Double(min(Int64(done.count * remote.partBytes), size))
+                await progress(sent / Double(max(size, 1)), String(format: "Загружаем %@ из %@".tr, Self.mb(Int64(sent)), Self.mb(size)))
+                try await next()
+            }
+        }
+    }
+
+    private func sendPart(_ part: Int, _ chunk: Data, of id: String) async throws {
+        var put = request("v1/ai/house/scans/\(id)/parts/\(part)", method: "PUT")
+        put.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        var attempt = 0
+        while true {
+            do { _ = try await call(put, body: chunk); return } catch {
+                attempt += 1
+                if attempt >= 4 || Task.isCancelled { throw error }
+                try await Task.sleep(for: .seconds(Double(attempt * attempt) * 2))
+            }
         }
     }
 

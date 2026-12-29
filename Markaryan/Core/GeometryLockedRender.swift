@@ -44,7 +44,7 @@ struct LockedRenderRequest {
     /// Сдвиг зерна дома для этого кадра: перерисовка по просьбе человека («Перерисовать бесплатно») — новый вариант
     /// того же кадра, а не та же картинка (0 — зерно дома, как у всех кадров).
     var seedOffset = 0
-    /// Подпись кадра в «Мои файлы» (название проекта); nil — «Визуализация» («Прогулка» у кадров прогулки).
+    /// Подпись кадра в «Мои файлы» (название проекта); nil — «Рендер» («Прогулка» у кадров прогулки).
     var libraryTitle: String? = nil
 
     init(sketch: SketchPasses, recipe: RenderRecipe, facts: String) {
@@ -446,7 +446,7 @@ private struct LockedVerifyPrep: Sendable {
                 // Движок дома закрепляется только по кадру, прошедшему строгую проверку: запасной движок, нарисовавший
                 // после сбоя первого (часто тот, что сильнее всех перекраивает кадр), облик дома не задаёт.
                 if verdict.strict {
-                    job.pin(rendered.engine)
+                    if rendered.engine == (engine ?? store.renderPrefer ?? RenderSpeed.fastEngines[0]) { job.pin(rendered.engine) }
                     accepted = current
                     break attempts
                 }

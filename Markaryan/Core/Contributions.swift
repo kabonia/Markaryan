@@ -11,14 +11,27 @@ struct Contribution: Identifiable, Equatable {
 }
 
 enum Contributions {
-    /// Кто платил — по записям трат; больше внёс — первым. Возвраты уменьшают вклад того же человека.
-    static func list(_ spends: [SpendRecord]) -> [Contribution] {
+    /// Кто платил — по записям трат; больше внёс — первым. Возвраты уменьшают вклад того же человека. `me` — своё имя в общем
+    /// объекте: записанное им и без имени — это «вы».
+    static func list(_ spends: [SpendRecord], me: String = "") -> [Contribution] {
         var sums: [String: Double] = [:]
-        for spend in spends { sums[spend.payer.trimmingCharacters(in: .whitespacesAndNewlines), default: 0] += spend.amount }
+        for spend in spends {
+            let name = spend.payer.trimmingCharacters(in: .whitespacesAndNewlines)
+            sums[name == me ? "" : name, default: 0] += spend.amount
+        }
         let total = sums.values.reduce(0) { $0 + max(0, $1) }
         guard total > 0 else { return [] }
         return sums.filter { $0.value > 0.5 }.map { Contribution(name: $0.key, sum: $0.value, share: $0.value / total) }
             .sorted { ($0.sum, $1.name) > ($1.sum, $0.name) }
+    }
+
+    /// Доли целыми процентами, в сумме ровно 100: недостающее — тем, у кого отброшено больше.
+    static func percents(_ people: [Contribution]) -> [String: Int] {
+        let exact = people.map { max(0, $0.share) * 100 }
+        var out = exact.map { Int($0.rounded(.down)) }
+        let left = Int(exact.reduce(0, +).rounded()) - out.reduce(0, +)
+        for index in exact.indices.sorted(by: { exact[$0] - exact[$0].rounded(.down) > exact[$1] - exact[$1].rounded(.down) }).prefix(max(0, left)) { out[index] += 1 }
+        return Dictionary(zip(people.map(\.name), out), uniquingKeysWith: { a, _ in a })
     }
 
     struct Transfer: Equatable {

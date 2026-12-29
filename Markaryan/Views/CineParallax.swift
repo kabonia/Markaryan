@@ -186,8 +186,8 @@ enum CineParallax {
         self.fps = fps
     }
 
-    /// Кадр номер `n`: `fill` рисует его в буфер.
-    func append(_ n: Int, _ fill: (CVPixelBuffer) -> Void) async throws {
+    /// Кадр номер `n`: `fill` рисует его в буфер — может и в фоне.
+    func append(_ n: Int, _ fill: @MainActor (CVPixelBuffer) async -> Void) async throws {
         while !input.isReadyForMoreMediaData {
             // Запись сорвалась (приложение свернули, кончилось место) — «готов» уже не станет: выходим с ошибкой.
             if writer.status != .writing { throw writer.error ?? CineParallax.Failure.writer }
@@ -197,7 +197,7 @@ enum CineParallax {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
         guard let buffer else { throw CineParallax.Failure.writer }
-        fill(buffer)
+        await fill(buffer)
         _ = adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: CMTimeScale(fps)))
     }
 

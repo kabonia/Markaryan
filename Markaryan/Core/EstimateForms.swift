@@ -400,6 +400,9 @@ extension HouseParams {
 
 extension MetalParams {
     var isFence: Bool { type == "fence" }
+    /// До какой длины считаем, м: забор идёт вокруг всего участка.
+    static let longestFence = 1_000.0
+    var longest: Double { isFence ? Self.longestFence : 200 }
 
     /// Почему посчитать нельзя — под кнопкой (ключ); nil — можно. Размеры — как вписаны в поля.
     func problem(length: Double?, width: Double?, height: Double?) -> String? {

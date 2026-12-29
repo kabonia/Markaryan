@@ -118,7 +118,7 @@ struct CIPerfCheck: View {
             var choice = FinishChoice()
             choice.wall = SIMD3<Float>(0.62, 0.55, 0.48)
             await after("Примерка отделки (стены, фото 1400 px)") {
-                _ = try await FinishEngine.apply(photo, choice: choice) { _, _ in }
+                _ = try await FinishEngine.apply(photo, choice: choice)
             }
         } else {
             lines.append("✗ Нет демо‑фото для примерки")

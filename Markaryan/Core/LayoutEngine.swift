@@ -589,6 +589,11 @@ private struct Arranger {
 
     private func under(_ item: DesignBrief.Item, _ target: DesignFurniture) -> [Candidate] {
         let rect = target.footprint
+        // Тумба под настенным ТВ стоит у той же стены, а не перед экраном.
+        if target.isMounted, !target.isCeiling, target.wall != nil {
+            let back = rect.center + rect.axisY * ((item.depth - target.depth) / 2)
+            return [0, -0.1, 0.1, -0.2, 0.2].map { Candidate(furniture: make(item, back + rect.axisX * $0, target.rotation, wall: target.wall), score: -abs($0)) }
+        }
         return [0, 0.2, 0.4].map { shift in
             Candidate(furniture: make(item, rect.center + rect.axisY * shift, target.rotation), score: -shift)
         }

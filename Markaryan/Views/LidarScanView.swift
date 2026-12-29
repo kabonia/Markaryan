@@ -105,6 +105,12 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         DispatchQueue.main.async { if self.phase == .scanning { self.phase = .paused } }
     }
 
+    /// Есть снятое — камера сначала находит, где остановились: иначе новое ляжет рядом со старым.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { hasCapture }
+    func sessionInterruptionEnded(_ session: ARSession) {
+        DispatchQueue.main.async { if !self.hasCapture, let view = self.view { self.start(view) } }
+    }
+
     func session(_ session: ARSession, didFailWithError error: Error) {
         let message: String
         if let arError = error as? ARError, arError.code == .cameraUnauthorized {
@@ -229,7 +235,7 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         let sx = CGFloat(w) / CGFloat(sw), sy = CGFloat(h) / CGFloat(sh)
         let image = CIImage(cvPixelBuffer: buffer).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
         guard let cg = ci.createCGImage(image, from: CGRect(x: 0, y: 0, width: w, height: h)),
-              let rgba = PanoramaStitcher.rgba(cg, width: w, height: h) else { return }
+              let rgba = PictureBytes.rgba(cg, width: w, height: h) else { return }
         var depth: [Float] = [], dw = 0, dh = 0
         if let map = frame.sceneDepth?.depthMap ?? frame.smoothedSceneDepth?.depthMap {
             CVPixelBufferLockBaseAddress(map, .readOnly)
@@ -467,7 +473,7 @@ struct LidarScanView: View {
         .sheet(isPresented: $showGuide) { ScanGuideHelpSheet(kind: .mesh, hasLiDAR: LidarScanModel.supported) }
         .onAppear {
             // Экран не гаснет посреди скана.
-            UIApplication.shared.isIdleTimerDisabled = true
+            ScreenAwake.hold("lidar")
             model.onSaved = { item in
                 onSaved(item)
                 dismiss()
@@ -476,7 +482,7 @@ struct LidarScanView: View {
             if demo { model.showDemo() }
             #endif
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { ScreenAwake.release("lidar") }
         .holdsScreen(model.hasCapture)
         .confirmationDialog("Закрыть скан? Снятое не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Закрыть", role: .destructive) { model.stop(); dismiss() }
@@ -503,7 +509,7 @@ struct LidarScanView: View {
 
     private var intro: some View {
         ScanGuideView(kind: .mesh, hasLiDAR: LidarScanModel.supported, onClose: { model.stop(); dismiss() },
-                      onStart: { model.begin() }, onManual: nil) {
+                      onStart: LidarScanModel.supported ? { model.begin() } : nil, onManual: nil) {
             HStack(alignment: .top, spacing: 14) {
                 GradientIconTile("square.dashed", palette: .slate, size: 42)
                 Text("Нужен план с размерами стен, окон и дверей — это «Скан комнаты». Здесь получится только 3D‑модель как есть.")

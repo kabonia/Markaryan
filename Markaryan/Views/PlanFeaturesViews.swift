@@ -121,7 +121,7 @@ enum PlanFeatureText {
     }
 
     /// Все детали списком — для голосового помощника (`helperScreen(details:)`) и чтобы отправить текстом.
-    static func listing(_ features: [PlanFeature], limit: Int = 3000) -> String {
+    static func listing(_ features: [PlanFeature], names: WallNames, limit: Int = 3000) -> String {
         guard !features.isEmpty else { return "Деталей помещения пока нет.".tr }
         var lines = [String(format: "Детали помещения: %lld".tr, features.count)]
         for group in PlanFeature.Group.allCases {
@@ -130,7 +130,7 @@ enum PlanFeatureText {
             lines.append(groupTitle(group) + ":")
             for f in items {
                 var line = "— " + f.displayTitle
-                let sub = subtitle(f)
+                let sub = subtitle(f, names: names)
                 if !sub.isEmpty { line += " (" + sub + ")" }
                 line += ", " + source(f.source)
                 if f.needsCheck && !f.confirmed { line += ", " + "проверить".tr }
@@ -581,9 +581,13 @@ struct PlanFeaturesList: View {
     }
 
     private func delete(_ id: UUID) {
-        features.removeAll { $0.id == id }
+        guard let index = features.firstIndex(where: { $0.id == id }) else { return }
+        let gone = features.remove(at: index), list = $features
         if selected == id { selected = nil }
         Haptics.tap()
+        UndoCenter.shared.deleted(String(format: "Убрано: %@".tr, gone.displayTitle.lowercased())) {
+            if !list.wrappedValue.contains(where: { $0.id == id }) { list.wrappedValue.insert(gone, at: min(index, list.wrappedValue.count)) }
+        }
     }
 
     private func add(_ kind: PlanFeature.Kind) {
@@ -594,16 +598,23 @@ struct PlanFeaturesList: View {
     }
 }
 
-/// Размер в сантиметрах: поле для ввода и «− / +» (до метра — по 1 см, дальше — по 5 см).
+/// Размер в сантиметрах или дюймах: поле для ввода и «− / +» (до сотни — по одному, дальше — по пять).
 private struct FeatureSizeRow: View {
     let title: String
     let meters: Double
+    /// Пределы, см.
     let range: ClosedRange<Int>
     let set: (Double) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    private var cm: Int { min(range.upperBound, max(range.lowerBound, Int((meters * 100).rounded()))) }
+    private var unit: Double { Units.imperial ? 0.0254 : 0.01 }
+    private var limits: ClosedRange<Int> {
+        guard Units.imperial else { return range }
+        let low = Int((Double(range.lowerBound) / 2.54).rounded(.up))
+        return low...max(low, Int(Double(range.upperBound) / 2.54))
+    }
+    private var count: Int { min(limits.upperBound, max(limits.lowerBound, Int((meters / unit).rounded()))) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -617,22 +628,22 @@ private struct FeatureSizeRow: View {
                 .focused($focused)
                 .onSubmit(commit)
                 .accessibilityLabel(Text(title.tr))
-            Text("см").font(.subheadline).foregroundStyle(Theme.muted)
-            Stepper("", value: Binding(get: { cm }, set: { set(Double($0) / 100) }), in: range, step: cm >= 100 ? 5 : 1).labelsHidden()
+            Text(verbatim: Units.imperial ? "″" : "см".tr).font(.subheadline).foregroundStyle(Theme.muted)
+            Stepper("", value: Binding(get: { count }, set: { set(Double($0) * unit) }), in: limits, step: count >= 100 ? 5 : 1).labelsHidden()
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .fieldSurface(14, focused: focused)
-        .onAppear { text = "\(cm)" }
-        .onChange(of: cm) { _, value in if !focused { text = "\(value)" } }
+        .onAppear { text = "\(count)" }
+        .onChange(of: count) { _, value in if !focused { text = "\(value)" } }
         .onChange(of: focused) { _, now in if !now { commit() } }
     }
 
     private func commit() {
         let digits = text.filter(\.isNumber)
-        guard let value = Int(digits) else { text = "\(cm)"; return }
-        let clamped = min(range.upperBound, max(range.lowerBound, value))
+        guard let value = Int(digits) else { text = "\(count)"; return }
+        let clamped = min(limits.upperBound, max(limits.lowerBound, value))
         text = "\(clamped)"
-        if clamped != cm { set(Double(clamped) / 100) }
+        if clamped != count { set(Double(clamped) * unit) }
     }
 }
 
@@ -682,7 +693,7 @@ struct PlanFeaturesScreen: View {
                         }
                         InfoNote(text: "Детали видны на плане, в 3D, в прогулке и в студии. Размеры по фото — ориентир: сверьте рулеткой то, что отмечено «проверить».")
                         if !plan.features.isEmpty {
-                            ShareLink(item: PlanFeatureText.listing(plan.features, limit: 20_000)) {
+                            ShareLink(item: PlanFeatureText.listing(plan.features, names: WallNames(plan), limit: 20_000)) {
                                 SecondaryActionLabel(title: "Отправить список", icon: "square.and.arrow.up")
                             }
                             .buttonStyle(PremiumPressStyle())
@@ -698,7 +709,7 @@ struct PlanFeaturesScreen: View {
         }
         .screenBackground(mesh: false)
         .pageTitle("Детали комнаты")
-        .helperScreen("Детали комнаты", details: plan.map { PlanFeatureText.listing($0.features) } ?? "")
+        .helperScreen("Детали комнаты", details: plan.map { PlanFeatureText.listing($0.features, names: WallNames($0)) } ?? "")
     }
 
     private var binding: Binding<[PlanFeature]> {

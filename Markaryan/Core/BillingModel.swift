@@ -53,6 +53,10 @@ struct BillingMe: Decodable {
         var defaultModel: String?
         var json: [String: Int]?
         var vision: Int?
+        /// Чтение снимка своей моделью: инструмент → цена за одно, два, три, четыре фото.
+        var photoTools: [String: [Int]]?
+        /// Инструменты без снимка со своей моделью (постройка словами).
+        var tools: [String: Int]?
         var chat: Int?
         var priceEstimate25: Int?
         /// Цена поиска цен по числу позиций: место в списке — сколько позиций (0…40).
@@ -65,6 +69,8 @@ struct BillingMe: Decodable {
         /// перед запуском сервер считает позиции и показывает цену (`smetaQuote`).
         var smetaFrom: Int?
         var smetaQuote: Bool?
+        /// Сервер (с 26.12) слышит задание человека к смете и до оплаты отвечает, что увидел в файле и как понял.
+        var smetaWish: Bool?
     }
     var pricing: Pricing?
     /// Вопросы Нике на сегодня (сервер с 22.12: голос ответа — внутри вопроса); nil — сервер старше, смотрите `questions`.
@@ -99,6 +105,13 @@ extension BillingMe {
         return price
     }
 
+    /// Цена инструмента, у которого на сервере своя модель; nil — сервер старше: цена по виду (`credits(for:)`).
+    func toolCredits(_ tool: String, photos: Int = 1) -> Int? {
+        guard enabled, let pricing else { return nil }
+        if let list = pricing.photoTools?[tool], !list.isEmpty { return list[min(max(photos, 1), list.count) - 1] }
+        return pricing.tools?[tool]
+    }
+
     /// Больше позиций за один запрос цен сервер не ищет.
     static let priceItemsLimit = 40
     /// «До N» за поиск цен по `items` позициям — столько сервер спишет самое большее.
@@ -122,6 +135,7 @@ extension BillingMe {
 
     /// Смета по документам — по числу позиций: перед запуском сервер считает позиции и показывает цену.
     var smetaByContent: Bool { pricing?.smetaQuote == true }
+    var smetaHearsWish: Bool { pricing?.smetaWish == true }
 
     /// Точная цена кадра (дробная) — для задач из многих кадров (6 граней точки 360°, кадры видеоролика).
     func frameCreditsExact(resolution: String = "2K", engine: String? = nil) -> Double? {
@@ -156,7 +170,14 @@ extension BillingMe {
     func isEstimate(_ kind: String) -> Bool { sizeBased && ["json", "vision", "chat", "priceEstimate25", "smeta", "smetaPage"].contains(kind) }
 
     /// Под каким ключом сервер хранит остаток пакета: цены материалов продаются позициями.
-    static func packKey(_ kind: String) -> String { kind == "priceEstimate25" ? "priceEstimateItem" : kind }
+    static func packKey(_ kind: String) -> String {
+        switch kind {
+        case "priceEstimate25": return "priceEstimateItem"
+        // Картинка по словам — такой же кадр из пакета, как правка фото.
+        case "image": return "imageEdit"
+        default: return kind
+        }
+    }
     /// Сколько единиц купленного пакета осталось на эту функцию (0 — пакета нет или оплата выключена).
     func packLeft(_ kind: String) -> Int { enabled ? max(0, packs?[Self.packKey(kind)] ?? 0) : 0 }
 
@@ -213,6 +234,23 @@ enum CreditsText {
     static func estimate(approx: Int?, max top: Int) -> String {
         guard let approx, approx < top else { return count(top) }
         return String(format: "≈ %@, не больше %lld".tr, count(approx), top)
+    }
+
+    /// Рядом со значком кредитов слово лишнее: «4 кредита» → «4», «от 18 кредитов» → «от 18», «−7 кредитов» → «−7». Узнаёт только
+    /// то, что написали функции выше, на любом языке; прочее — nil, и текст остаётся словами.
+    static func short(_ text: String) -> String? {
+        guard let first = text.firstIndex(where: \.isNumber), let n = Int(text[first...].prefix(while: \.isNumber)) else { return nil }
+        if text == from(n) { return AppLanguage.isRussian ? "от \(n)" : String(format: "от %lld".tr, n) }
+        if text == upTo(n) { return AppLanguage.isRussian ? "до \(n)" : String(format: "до %lld".tr, n) }
+        for sign in ["", "≈ ", "−", "+"] where text == sign + count(n) { return sign + "\(n)" }
+        return nil
+    }
+
+    /// Кнопка «Сделать · 4 кредита» → «Сделать», «4» и слова для VoiceOver. nil — цены на кнопке нет.
+    static func priced(_ title: String) -> (title: String, price: String, words: String)? {
+        guard let dot = title.range(of: " · ", options: .backwards) else { return nil }
+        let words = String(title[dot.upperBound...])
+        return short(words).map { (String(title[..<dot.lowerBound]), $0, words) }
     }
 
     /// Только слово под числом баланса: «кредит», «кредита», «кредитов».

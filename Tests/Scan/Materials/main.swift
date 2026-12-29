@@ -502,6 +502,19 @@ do {
     let nicheSide = PlanWalls.numbered(carried).first { $0.number == niche?.wall }
     check(nicheSide.map { PlanMath.distance(late.center ?? pt(9, 9), toSegment: $0.start, $0.end) < 1e-6 } == true,
           "late detail into an edited draft: on its own wall")
+    // Тот же замер уточнил потолок, а 3D‑модель комнаты собралась.
+    original.scan3D = RoomScan3D(folder: "room")
+    stored.scan3D = RoomScan3D(folder: "room", seen: 0.9, items: 4)
+    stored = stored.withScannedCeiling(2.62)
+    var open = draft
+    open.scan3D = original.scan3D
+    let whole = PlanEditor.carryingLateScan(open, original: original, stored: stored)
+    check(whole.ceilingHeight == 2.62 && whole.scan3D?.items == 4, "late ceiling and 3D model into an edited draft")
+    open.ceilingHeight = 2.5
+    check(PlanEditor.carryingLateScan(open, original: original, stored: stored).ceilingHeight == 2.5, "ceiling set by hand stays")
+    check(PlanEditor.carryingLateScan(whole, original: whole, stored: whole).features == whole.features, "nothing new: the draft stays as it is")
+    stored.scan3D = nil
+    check(PlanEditor.carryingLateScan(open, original: original, stored: stored).scan3D == nil, "the 3D model failed: no link to it")
 }
 
 // Подгонка плана по рулетке (+4 %): клетки карты стены вдоль неё длиннее, уклон пола на метр меньше.

@@ -1,6 +1,5 @@
 # Все остальные экраны в чёрном виде: сверка с макетами. Снимаются пятью частями рядом (look-shots.yml).
 nav-selftest@120
-maket-design
 maket-money
 maket-works
 search
@@ -107,7 +106,6 @@ manualroom
 market-estimate
 myfiles
 files
-pano-intro
 permissions
 photo-room
 photo-room-result

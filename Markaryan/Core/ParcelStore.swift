@@ -48,10 +48,10 @@ enum ParcelStore {
     }
 
     static func load(_ id: UUID?) -> CadastralParcel? {
-        let object = id ?? AppStore.looseWorkID
-        guard let data = try? Data(contentsOf: url(object)) else { return nil }
-        return try? JSONDecoder().decode(CadastralParcel.self, from: data)
+        saved.value(url(id ?? AppStore.looseWorkID))
     }
+
+    private static let saved = FileMemo<CadastralParcel>()
 
     /// false — не записалось: на iPhone нет места.
     @discardableResult static func save(_ parcel: CadastralParcel, object: UUID) -> Bool {
@@ -330,7 +330,8 @@ enum ParcelStore {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
-            for location in locations where location.horizontalAccuracy >= 0 {
+            // Первой приходит запомненная точка — с прошлого места: ждём свежую.
+            for location in locations where location.horizontalAccuracy >= 0 && abs(location.timestamp.timeIntervalSinceNow) < 15 {
                 if self.best == nil || location.horizontalAccuracy < self.best!.horizontalAccuracy { self.best = location }
             }
             if let best = self.best, best.horizontalAccuracy <= 15 { self.finish(best) }

@@ -76,6 +76,7 @@ enum EngineeringSettings {
 /// Схема и всё, что о ней говорят на экране: сумма, разбор замечаний, вопросы. Считается вместе с ней, не на главном потоке.
 struct EngineeringReady {
     let plan: EngineeringPlan
+    let sockets: SocketAdvice
     let money: EngineeringMoney
     let review: EngReview
     let questions: [EngQuestion]
@@ -85,6 +86,7 @@ struct EngineeringReady {
         money = EngineeringMoney(plan)
         review = EngReview(plan)
         questions = EngClarify.questions(plan)
+        sockets = SocketAdvice(plan)
     }
 
     func group(_ id: String) -> EngIssueGroup? { review.groups.first { $0.id == id } }
@@ -262,6 +264,8 @@ struct EngineeringScreen: View {
     @State private var visible: Set<EngLayer> = Set(EngLayer.allCases)
     @State private var level = 0
     @State private var threeD = false
+    /// «Рентген»: весь дом прозрачный, внутри светятся трубы и провода.
+    @State private var xray: LiveHouseRequest?
     @State private var tab: EngineeringTab = .layers
     /// Автомат, которого коснулись на щитке.
     @State private var breaker: PanelStrip.Kind?
@@ -286,7 +290,7 @@ struct EngineeringScreen: View {
     @State private var example: [FloorPlan]?
 
     private enum Window: Identifiable, Hashable {
-        case settings, norms, clarify, send(SendRecipient?)
+        case settings, norms, clarify, panelPhoto, load, send(SendRecipient?)
         var id: Self { self }
     }
 
@@ -328,7 +332,7 @@ struct EngineeringScreen: View {
 
     private func metrics(_ size: CGSize) -> Metrics {
         let wide = sizeClass == .regular && size.width >= 760
-        let sheet: CGFloat = wide || noRooms ? 0 : (expanded ? size.height * 0.6 : 184)
+        let sheet: CGFloat = wide || noRooms ? 0 : (expanded ? max(size.height * 0.5, min(size.height * 0.6, size.height - topHeight - 200)) : 184)
         return Metrics(wide: wide, side: wide && !noRooms ? min(420, size.width * 0.38) : 0, sheet: sheet)
     }
 
@@ -364,6 +368,13 @@ struct EngineeringScreen: View {
         .navigationDestination(item: $pushed) { step in PlaceView(step.place) }
         .navigationDestination(isPresented: $drawings) { DrawingsPage(recipient: .master, sections: DrawingSection.networks) }
         .sheet(item: $window) { item in sheetContent(item) }
+        .fullScreenCover(item: $xray) { request in
+            LiveHouseScreen(request) { exit in
+                xray = nil
+                // Сцена на этом iPhone не запустилась — обычный 3D.
+                if exit == .failed { threeD = true }
+            }
+        }
     }
 
     @ViewBuilder private func sheetContent(_ item: Window) -> some View {
@@ -380,6 +391,8 @@ struct EngineeringScreen: View {
             .presentationDetents([.large])
         case .norms:
             EngineeringNormsSheet(standard: result?.standard ?? standard).presentationDetents([.large])
+        case .panelPhoto: PanelPhotoView(panel: isDemo ? nil : result?.panel)
+        case .load: LineLoadView(panel: result?.panel, standard: standard)
         case .clarify:
             EngineeringClarifySheet(ready: ready, computing: computing, onShow: { question, index in show(question, index) },
                                     onConfirm: confirm, onPower: { value in setPower(value) }, onFix: { place in fix(place) })
@@ -434,6 +447,8 @@ struct EngineeringScreen: View {
     private func apply(_ made: EngineeringReady) {
         ready = made
         let plan = made.plan
+        var next = saved
+        if next.edits.renamed(for: plan.devices) { persist(next) }
         if !plan.levels.contains(level) { level = plan.levels.first ?? 0 }
         if let selection, !made.has(selection) { self.selection = nil }
         guard !focused else { return }
@@ -455,7 +470,7 @@ struct EngineeringScreen: View {
 
     private func resetEdit(_ id: String) {
         var next = saved
-        if id == "panel" { next.edits.resetPanel() } else { next.edits.reset(id) }
+        if id == "panel" { next.edits.resetPanel() } else { next.edits.reset(id, was: result?.device(id)?.was) }
         persist(next)
         Haptics.selection()
     }
@@ -470,7 +485,7 @@ struct EngineeringScreen: View {
             next.edits.movePanel(to: point, in: host)
         } else {
             guard let device = result?.device(id), let room = result?.room(device.roomID) else { return }
-            next.edits.move(id, to: point, in: room)
+            next.edits.move(id, was: device.was, to: point, in: room)
         }
         asked.remove(id)
         persist(next)
@@ -553,7 +568,7 @@ struct EngineeringScreen: View {
         .padding(.horizontal, 16)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             // Раскрытая карточка и подсказка режима не должны каждый раз менять масштаб плана: берём верх без них.
-            if mode == .look && selection == nil && free { topHeight = height }
+            if mode == .look && selection == nil { topHeight = height }
         }
     }
 
@@ -586,10 +601,20 @@ struct EngineeringScreen: View {
         load()
     }
 
+    private enum Look: Hashable { case plan, solid, xray }
+
+    /// «Рентген» открывается поверх и закрывается туда, откуда его открыли.
+    private var lookBinding: Binding<Look> {
+        Binding(get: { threeD ? .solid : .plan }, set: { look in
+            guard look == .xray else { threeD = look == .solid; return }
+            xray = LiveHouseRequest(plans: plans, kind: kind, demo: isDemo, only: true)
+        })
+    }
+
     private var controls: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                MaketSegments(selection: $threeD, items: [(false, "План", nil), (true, "3D", "cube")])
+                MaketSegments(selection: lookBinding, items: [(Look.plan, "План", nil), (Look.solid, "3D", nil), (Look.xray, "Рентген", nil)])
                 if let levels = result?.levels, levels.count > 1 { levelMenu(levels) }
                 Spacer(minLength: 0)
                 if computing { ProgressView().tint(Theme.accent).accessibilityLabel(Text("Считаем схему…")) }
@@ -612,7 +637,8 @@ struct EngineeringScreen: View {
                 }
             }
         } label: {
-            Label(String(format: "Этаж %lld".tr, level + 1), systemImage: "square.stack.3d.up")
+            // Рядом три вида: на узком iPhone важнее слово, чем значок.
+            Text(verbatim: String(format: "Этаж %lld".tr, level + 1)).lineLimit(1)
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .glassPanel(in: MaketPlate(), chip: true)
@@ -729,6 +755,11 @@ struct EngineeringScreen: View {
                 load()
             }
             .font(.headline).buttonStyle(.quiet)
+            // Щиток на стене есть и у того, кто комнат ещё не снимал.
+            MaketActionGroup {
+                MaketActionRow(symbol: "camera", title: "Щиток на фото", detail: "подпишем автоматы и покажем, какой поднять", separator: true) { window = .panelPhoto }
+                MaketActionRow(symbol: "powerplug", title: "Не выбьет ли?", detail: "что можно включить вместе") { window = .load }
+            }
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -917,9 +948,14 @@ struct EngineeringScreen: View {
         if let ready {
             switch tab {
             case .layers:
-                EngineeringLayersPane(plan: ready.plan, level: level, visible: $visible, onSettings: { window = .settings })
+                VStack(alignment: .leading, spacing: 16) {
+                    if !ready.sockets.rooms.isEmpty, visible.contains(.power) {
+                        SocketAdviceCard(advice: ready.sockets, onRoom: { look(at: $0) }, onFurnish: isDemo ? nil : { go(.room($0, .design)) })
+                    }
+                    EngineeringLayersPane(plan: ready.plan, level: level, visible: $visible, onSettings: { window = .settings })
+                }
             case .panel:
-                EngineeringPanelPane(plan: ready.plan, title: title, picked: $breaker)
+                EngineeringPanelPane(plan: ready.plan, title: title, picked: $breaker, onPhoto: { window = .panelPhoto }, onLoad: { window = .load })
             case .lint:
                 EngineeringLintPane(plan: ready.plan, review: ready.review, demo: isDemo, onShow: { group in show(.issue(group: group.id, index: 0)) },
                                     onSend: { who in send(SendRecipient(who)) })
@@ -944,6 +980,13 @@ struct EngineeringScreen: View {
     private func follow(_ kind: PanelStrip.Kind?) {
         guard case .circuit(let number) = kind, let circuit = ready?.plan.panel?.circuits.first(where: { $0.number == number }) else { return }
         if circuit.level != level, ready?.plan.levels.contains(circuit.level) == true { level = circuit.level }
+    }
+
+    /// Комната крупно: её розетки видно, пока читают список.
+    private func look(at room: UUID) {
+        guard let place = result?.room(room) else { return }
+        level = place.level
+        withAnimation(.snappy) { viewport = EngViewport(turn: viewport.turn, room: room) }
     }
 
     /// Место замечания на плане: его этаж, сеть и комната.
@@ -973,7 +1016,7 @@ struct EngineeringScreen: View {
             try io.save(list)
         } catch {
             Haptics.warning()
-            flash("Список покупок не сохранился. Попробуйте ещё раз.".tr)
+            flash("Закупка не сохранилась. Попробуйте ещё раз.".tr)
             return
         }
         store.track("engineering_to_shopping")
