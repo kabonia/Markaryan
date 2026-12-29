@@ -357,8 +357,9 @@ enum DefectFinder {
 
     private static func turns(_ images: [UIImage], _ room: String) -> [ClaudeTurn] {
         guard images.count > 1 else { return [ClaudeTurn(role: .user, text: "Помещение: \(room). Найди дефекты.", image: images.first)] }
-        return images.prefix(4).enumerated().map { index, image in
-            ClaudeTurn(role: .user, text: index == images.count - 1 ? "Помещение: \(room). Фото \(index). Найди дефекты на всех фото." : "Фото \(index).", image: image)
+        let sent = Array(images.prefix(4))
+        return sent.enumerated().map { index, image in
+            ClaudeTurn(role: .user, text: index == sent.count - 1 ? "Помещение: \(room). Фото \(index). Найди дефекты на всех фото." : "Фото \(index).", image: image)
         }
     }
 

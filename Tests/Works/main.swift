@@ -547,6 +547,13 @@ do {
     book.schedule[0].status = .inProgress
     book.stampDone(from: before, now: t0)
     check(book.schedule[0].doneAt == nil, "отметку сняли — забыли")
+    // Сняли на прежней версии: старый день остался в записи, но отметили заново — день сегодняшний.
+    var undone = book
+    undone.schedule[0].doneAt = t0 - 9 * day
+    var redone = undone
+    redone.schedule[0].status = .done
+    redone.stampDone(from: undone, now: t0 + day)
+    check(redone.schedule[0].doneAt == t0 + day, "закончили второй раз — новый день")
     func usual(_ title: String) -> Int? { Drying.usual(WorkItem(title: title, start: t0, end: t0)) }
     check(usual("Демонтаж стяжки") == nil && usual("Наливной пол") == 5 && usual("Покраска стен") == 1 && usual("Полки в кладовой") == nil && usual("Плитка") == 1 && usual("Лампы") == nil, "по названию")
     check(usual("Tiling") == 1 && usual("Solera") == 28 && usual("刷漆") == 1, "на других языках")
